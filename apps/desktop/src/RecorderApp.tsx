@@ -11,12 +11,15 @@ import { cutLength, locate, overlayTimeAt, shotStart, shotTimeAt, type Cut } fro
 import { captionAt } from './cut-captions';
 import { drawFrame, exportSize } from './video-export';
 import { filmFrom, filmOf, firstWords, lengthWords, pausesOfRecording, pauseWords, zoomsOf } from './recorder-film';
-import { byDay, cutSeconds, recordingPicture, shownOf, trackSource, type RecorderPlace, type RecorderState } from './recorder-state';
+import { byDay, cutSeconds, recordingPicture, shotFile, shownOf, trackSource, type RecorderPlace, type RecorderState } from './recorder-state';
 import { toBase64, type Part } from './recorder-capture';
 import { isMarked, readMarkup, type Markup } from './markup';
 import { BackgroundChoice, finishedPicture, MarkUpCanvas, MarkUpLook, useMarkUp } from './MarkUpCanvas';
 import type { SentFile } from './recorder-send';
-import { KIND_ICONS, PART, PAUSE, PLAY, RECORD, WINDOW } from './recorder-icons';
+import { ChooseOther, CompareShots } from './CompareShots';
+import { Loupe } from './Loupe';
+import { longWords } from './recorder-long';
+import { KIND_ICONS, PAGE, PART, PAUSE, PIN, PLAY, RECORD, WINDOW } from './recorder-icons';
 import { AppSidebar, BAR_ICONS, Busy, Button, Dialog, OneBarEnd, OneBarTools, OneTool, PointMenu, SidebarRow, SidebarSearch, SidebarSection, Switch, TextField, type MenuEntry } from './ui';
 import './recorder-app.css';
 
@@ -44,6 +47,9 @@ export interface RecorderTo {
   video: (project: string) => void;
   slide: (name: string, file: SentFile) => Promise<string | null>;
   note: (name: string, file: SentFile, words: string) => Promise<string | null>;
+  doc: (name: string, file: SentFile) => Promise<string | null>;
+  /** Into Photo's library, as a photo of its own. */
+  photo: (file: File) => void;
   mail: (name: string, file: SentFile) => Promise<string | null>;
   paint: (name: string, picture: HTMLCanvasElement) => void;
   settings: () => void;
@@ -54,6 +60,9 @@ const MOST = 20 * 1024 * 1024;
 export function RecorderView({ recorder: r, to }: { recorder: RecorderState; to: RecorderTo }) {
   const [menu, setMenu] = useState<{ x: number; y: number; rec: Recording } | null>(null);
   const [naming, setNaming] = useState<{ rec: Recording; what: 'name' | 'collection' } | null>(null);
+  /** The two screenshots compared, and the one whose other is being chosen. */
+  const [pair, setPair] = useState<{ first: string; second: string } | null>(null);
+  const [pairing, setPairing] = useState<Recording | null>(null);
   const { message, setMessage } = r;
   useEffect(() => { if (!message) return undefined; const t = window.setTimeout(() => setMessage(''), 8000); return () => window.clearTimeout(t); }, [message, setMessage]);
   const busy = r.state !== 'idle';
@@ -61,15 +70,19 @@ export function RecorderView({ recorder: r, to }: { recorder: RecorderState; to:
     { label: 'Rename…', run: () => setNaming({ rec, what: 'name' }) },
     { label: rec.about.collection ? 'Move to another collection…' : 'Put in a collection…', run: () => setNaming({ rec, what: 'collection' }) },
     ...(rec.about.collection ? [{ label: `Take out of ${rec.about.collection}`, run: () => void r.changeAbout(rec.name, { collection: null }) }] : []),
+    ...(rec.kind === 'screenshot' ? [{ label: 'Compare with…', separated: true, run: () => setPairing(rec) }] : []),
     { label: 'Show in folder', run: () => void window.mobius.recordings?.showFolder(rec.name), separated: true },
     { label: 'Move to Trash', run: () => void r.trash(rec.name), separated: true },
   ];
   const record = { label: 'Record', title: 'Record the screen, camera or voice', icon: <span className="rec-red">{RECORD}</span>, disabled: busy, run: () => r.setChoosing('record') };
   const shoot = { label: 'Screenshot', title: 'Take a screenshot', icon: KIND_ICONS.screenshot, disabled: busy, run: () => r.setChoosing('screenshot') };
 
+  const second = pair && r.open?.name === pair.first ? r.all.find((x) => x.name === pair.second) : undefined;
+
   let body: ReactNode;
   if (r.fresh) body = <PartChooser r={r} />;
   else if (busy) body = <RecordingNow r={r} />;
+  else if (r.open && second) body = <div className="rec-page"><OneBarTools app="recorder" groups={[[record, shoot]]} /><CompareShots key={`${r.open.name}\n${second.name}`} r={r} first={r.open} second={second} onClose={() => setPair(null)} /></div>;
   else if (r.open?.kind === 'screenshot') body = <ShotPage key={r.open.name} r={r} rec={r.open} to={to} base={[record, shoot]} more={entries(r.open)} />;
   else if (r.open) body = <FilmPage key={r.open.name} r={r} rec={r.open} to={to} base={[record, shoot]} more={entries(r.open)} />;
   else body = <Library r={r} onMenu={(x, y, rec) => setMenu({ x, y, rec })} />;
@@ -81,6 +94,7 @@ export function RecorderView({ recorder: r, to }: { recorder: RecorderState; to:
       {message && <p className="rec-toast" role="status">{message}{/Settings, Voice/.test(message) && <button type="button" className="rec-link" onClick={to.settings}>Open Settings</button>}</p>}
       {r.choosing && <ChooseDialog r={r} what={r.choosing} />}
       {menu && <PointMenu x={menu.x} y={menu.y} label={menu.rec.name} entries={entries(menu.rec)} onClose={() => setMenu(null)} />}
+      {pairing && <ChooseOther r={r} rec={pairing} cover={(x) => <Cover rec={x} />} onClose={() => setPairing(null)} onChoose={(other) => { setPair({ first: pairing.name, second: other }); setPairing(null); r.openRecording(pairing.name); }} />}
       {naming && <NameDialog r={r} {...naming} onClose={() => setNaming(null)} />}
     </section>
   );
@@ -115,7 +129,7 @@ function whenOf(rec: Recording, now = new Date()): string {
 function Cover({ rec }: { rec: Recording }) {
   const [src, setSrc] = useState<string | null>(null);
   const box = useRef<HTMLSpanElement>(null);
-  const file = rec.kind === 'screenshot' ? (rec.markedUp ? 'Marked up.png' as const : 'Screenshot.png' as const) : 'Cover.jpg' as const;
+  const file = rec.kind === 'screenshot' ? shotFile(rec) : 'Cover.jpg' as const;
   const stamp = rec.kind === 'screenshot' ? JSON.stringify(rec.about.marks ?? '') : String(rec.about.seconds);
   useEffect(() => {
     if (rec.kind === 'voice') return undefined;
@@ -206,23 +220,24 @@ function ChooseDialog({ r, what }: { r: RecorderState; what: 'record' | 'screens
   const shot = what === 'screenshot';
   const [sources, setSources] = useState<Awaited<ReturnType<NonNullable<typeof window.mobius.recording>['sources']>> | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
-  const now = shot && (choice.what === 'camera' || choice.what === 'voice') ? 'screen' : choice.what;
-  const seen = now === 'screen' || now === 'part' || now === 'window';
+  const now = shot && (choice.what === 'camera' || choice.what === 'voice') ? 'screen' : !shot && choice.what === 'page' ? 'window' : choice.what;
+  const seen = now !== 'camera' && now !== 'voice', ofWindow = now === 'window' || now === 'page';
   useEffect(() => { let live = true; void (window.mobius.recording?.sources() ?? Promise.resolve({ ok: false as const, message: 'Recording a screen is not available here.' })).then((s) => { if (live) setSources(s); }).catch((e: unknown) => { if (live) setSources({ ok: false, message: String(e) }); }); return () => { live = false; }; }, []);
-  const list = sources?.ok ? (now === 'window' ? sources.windows : sources.screens) : [];
-  const source: RecordingSource | undefined = list.find((s) => s.id === picked) ?? list.find((s) => s.main) ?? (now === 'window' ? undefined : list[0]);
+  const list = sources?.ok ? (ofWindow ? sources.windows : sources.screens) : [];
+  const source: RecordingSource | undefined = list.find((s) => s.id === picked) ?? list.find((s) => s.main) ?? (ofWindow ? undefined : list[0]);
   const cameras = useDevices('videoinput', !shot), mics = useDevices('audioinput', !shot);
   const camera = now === 'camera' || (choice.camera && seen);
   const go = (same = false) => {
     if (choice.what !== now) setChoice({ what: now });
     if (!seen) { void r.record(); return; }
     if (!source) return;
+    if (now === 'page') { void r.takeLong(source); return; }
     if (now === 'part' && !shot && same && choice.part) { void r.record(source, choice.part); return; }
     if (shot || now === 'part') void r.snap(source, shot ? 'screenshot' : 'record', same); else void r.record(source);
   };
   const kinds = [
     { value: 'screen', label: 'Screen', icon: KIND_ICONS.screen }, { value: 'window', label: 'Window', icon: WINDOW }, { value: 'part', label: 'Part', icon: PART },
-    ...(shot ? [] : [{ value: 'camera', label: 'Camera', icon: KIND_ICONS.camera }, { value: 'voice', label: 'Voice', icon: KIND_ICONS.voice }]),
+    ...(shot ? [{ value: 'page', label: 'Long page', icon: PAGE }] : [{ value: 'camera', label: 'Camera', icon: KIND_ICONS.camera }, { value: 'voice', label: 'Voice', icon: KIND_ICONS.voice }]),
   ] as const;
   const pickDevice = (list: { id: string; name: string }[], value: string, set: (id: string) => void, label: string) => list.length > 1 && (
     <select className="rec-device" aria-label={label} value={list.some((d) => d.id === value) ? value : ''} onChange={(e) => set(e.target.value)}><option value="">The usual one</option>{list.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
@@ -232,7 +247,7 @@ function ChooseDialog({ r, what }: { r: RecorderState; what: 'record' | 'screens
       actions={<>
         <Button onClick={() => r.setChoosing(null)}>Cancel</Button>
         {now === 'part' && choice.part && <Button disabled={!source} onClick={() => go(true)}>The same part again</Button>}
-        <Button kind="primary" className={shot ? undefined : 'rec-go'} disabled={seen && !source} onClick={() => go()}>{now === 'part' ? 'Choose the part' : shot ? 'Take it' : 'Record'}</Button>
+        <Button kind="primary" className={shot ? undefined : 'rec-go'} disabled={seen && !source} onClick={() => go()}>{now === 'part' ? 'Choose the part' : now === 'page' ? 'Start' : shot ? 'Take it' : 'Record'}</Button>
       </>}>
       <div className="rec-kinds" role="radiogroup" aria-label="What to record">
         {kinds.map((k) => <button key={k.value} type="button" role="radio" aria-checked={now === k.value} onClick={() => { setPicked(null); setChoice({ what: k.value as typeof now }); }}>{k.icon}<span>{k.label}</span></button>)}
@@ -245,6 +260,7 @@ function ChooseDialog({ r, what }: { r: RecorderState; what: 'record' | 'screens
               <span className="rec-source-pic">{s.picture && <img src={s.picture} alt="" />}</span><b>{s.name}</b><small>{s.app ?? `${s.width} × ${s.height}`}</small>
             </button></li>))}</ul>
         : <p className="rec-none">No other windows are open.</p>)}
+      {now === 'page' && <p className="rec-none">Scroll the window down yourself, then press Done. What comes into view becomes one picture.</p>}
       {now === 'camera' && <CameraLook id={choice.cameraId} />}
       {now === 'voice' && <p className="rec-none">Only your microphone. Good for an idea, a memo or a voiceover.</p>}
       <div className="rec-with">
@@ -257,7 +273,7 @@ function ChooseDialog({ r, what }: { r: RecorderState; what: 'record' | 'screens
           {(now === 'voice' || choice.mic) && pickDevice(mics, choice.micId, (id) => setChoice({ micId: id }), 'Which microphone')}
         </div>}
         {!shot && seen && <div><Switch label="Computer sound" detail="What plays from any program" checked={choice.sound} onChange={(on) => setChoice({ sound: on })} /></div>}
-        <div><Switch label="Wait 3 seconds first" detail={shot ? 'Time to open a menu' : 'Time to get ready'} checked={choice.wait === 3} onChange={(on) => setChoice({ wait: on ? 3 : 0 })} /></div>
+        {now !== 'page' && <div><Switch label="Wait 3 seconds first" detail={shot ? 'Time to open a menu' : 'Time to get ready'} checked={choice.wait === 3} onChange={(on) => setChoice({ wait: on ? 3 : 0 })} /></div>}
       </div>
     </Dialog>
   );
@@ -284,6 +300,13 @@ function RecordingNow({ r }: { r: RecorderState }) {
   useEffect(() => { const t = window.setInterval(() => tick((n) => n + 1), 250); return () => window.clearInterval(t); }, []);
   const on = r.state === 'running' || r.state === 'paused';
   const now = r.running.current;
+  if (r.longNow && on) return (
+    <div className="rec-now" onKeyDown={(e) => { if (e.key === 'Escape') void r.stop(); }}>
+      <span className="rec-lamp" aria-hidden="true">{PAGE}</span>
+      <p className="rec-long" role="status">{longWords(r.longNow)}</p>
+      <div className="rec-now-tools"><Button kind="primary" autoFocus onClick={() => void r.stop()}>Done</Button><Button kind="quiet" onClick={() => void r.discard()}>Discard</Button></div>
+    </div>
+  );
   return (
     <div className="rec-now" data-state={r.state}>
       {r.countdown > 0 ? <p className="rec-count" role="timer" aria-label={`Starts in ${r.countdown}`}>{r.countdown}</p>
@@ -309,18 +332,28 @@ function PartChooser({ r }: { r: RecorderState }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [part, setPart] = useState<Part | null>(null);
   const from = useRef<{ x: number; y: number } | null>(null);
+  /** Where the pointer is, for the magnifier. */
+  const [spot, setSpot] = useState<{ x: number; y: number } | null>(null);
   const { width, height } = fresh.picture;
   useEffect(() => { const el = canvas.current; if (!el) return; el.width = width; el.height = height; el.getContext('2d')!.drawImage(fresh.picture, 0, 0); el.parentElement?.focus(); }, [fresh.picture, width, height]);
   const at = (e: { clientX: number; clientY: number }) => { const b = canvas.current!.getBoundingClientRect(); const in1 = (n: number) => Math.min(1, Math.max(0, n)); return { x: in1((e.clientX - b.left) / b.width), y: in1((e.clientY - b.top) / b.height) }; };
+  /** The arrows move the corner at the lower right by one point of the picture. */
+  const nudge = (p: Part, key: string, by: number) => {
+    const w = Math.min(1 - p.x, Math.max(1 / width, p.w + ((key === 'ArrowRight' ? by : key === 'ArrowLeft' ? -by : 0) / width)));
+    const h = Math.min(1 - p.y, Math.max(1 / height, p.h + ((key === 'ArrowDown' ? by : key === 'ArrowUp' ? -by : 0) / height)));
+    setPart({ ...p, w, h });
+    setSpot({ x: p.x + w, y: p.y + h });
+  };
   const good = part !== null && part.w * width >= 8 && part.h * height >= 8;
   const pc = (n: number) => `${n * 100}%`;
   return (
-    <div className="rec-part" tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Escape') void r.choosePart(null); else if (e.key === 'Enter' && good) { e.preventDefault(); void r.choosePart(part); } }}>
+    <div className="rec-part" tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Escape') void r.choosePart(null); else if (e.key === 'Enter' && good) { e.preventDefault(); void r.choosePart(part); } else if (part && e.key.startsWith('Arrow') && !(e.target as HTMLElement).closest('button')) { e.preventDefault(); nudge(part, e.key, e.shiftKey ? 10 : 1); } }}>
       <div className="rec-part-pic" style={{ '--ratio': width / Math.max(1, height) } as React.CSSProperties} tabIndex={0} role="group" aria-label="Your screen. Drag over the part you want.">
         <canvas ref={canvas} onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); from.current = at(e); setPart(null); }}
-          onPointerMove={(e) => { const f = from.current; if (!f) return; const p = at(e); setPart({ x: Math.min(f.x, p.x), y: Math.min(f.y, p.y), w: Math.abs(p.x - f.x), h: Math.abs(p.y - f.y) }); }}
-          onPointerUp={() => { from.current = null; }} onPointerCancel={() => { from.current = null; }} />
+          onPointerMove={(e) => { const p = at(e); setSpot(p); const f = from.current; if (!f) return; setPart({ x: Math.min(f.x, p.x), y: Math.min(f.y, p.y), w: Math.abs(p.x - f.x), h: Math.abs(p.y - f.y) }); }}
+          onPointerUp={() => { from.current = null; }} onPointerCancel={() => { from.current = null; }} onPointerLeave={() => setSpot(null)} />
         {part && <i className="rec-part-box" aria-hidden="true" style={{ left: pc(part.x), top: pc(part.y), width: pc(part.w), height: pc(part.h) }}><span>{Math.round(part.w * width)} × {Math.round(part.h * height)}</span></i>}
+        {spot && <Loupe picture={fresh.picture} width={width} height={height} at={{ x: spot.x * width, y: spot.y * height }} x={spot.x} y={spot.y} />}
       </div>
       <div className="rec-now-tools">
         <span className="rec-none">{part ? 'Drag again to choose another part.' : 'Drag over the part you want.'}</span>
@@ -578,13 +611,13 @@ function ShotPage({ r, rec, to, base, more }: PageProps) {
   }, [rec.name, setMessage]);
   // Kept shortly after each change: the marks as they are, and the picture with them drawn in.
   const timer = useRef<number | undefined>(undefined);
-  const waiting = useRef<(() => void) | null>(null);
+  const waiting = useRef<(() => Promise<void>) | null>(null);
   const onChange = useCallback((next: Markup) => {
     setMarkup(next);
     window.clearTimeout(timer.current);
     waiting.current = () => {
       waiting.current = null;
-      void (async () => {
+      return (async () => {
         if (!picture) return;
         const data = finishedPicture(picture, next).toDataURL('image/png');
         const saved = await window.mobius.recordings?.savePicture(rec.name, 'Marked up.png', data.slice(data.indexOf(',') + 1));
@@ -592,9 +625,9 @@ function ShotPage({ r, rec, to, base, more }: PageProps) {
         await changeAbout(rec.name, { marks: next });
       })();
     };
-    timer.current = window.setTimeout(() => waiting.current?.(), 600);
+    timer.current = window.setTimeout(() => void waiting.current?.(), 600);
   }, [picture, rec.name, setMessage, changeAbout]);
-  useEffect(() => () => { window.clearTimeout(timer.current); waiting.current?.(); }, []);
+  useEffect(() => () => { window.clearTimeout(timer.current); void waiting.current?.(); }, []);
   const m = useMarkUp(picture, markup, onChange);
   const done = () => (picture ? finishedPicture(picture, markup) : null);
   const blobOf = (c: HTMLCanvasElement) => new Promise<Blob | null>((ok) => { c.toBlob(ok, 'image/png'); });
@@ -609,13 +642,15 @@ function ShotPage({ r, rec, to, base, more }: PageProps) {
   return (
     <div className="rec-page" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'c' && !(e.target as HTMLElement).closest('input, textarea')) { e.preventDefault(); void copy(); } }}>
       <OneBarTools app="recorder" groups={[base, m.history, m.tools]} name={more} />
-      <OneBarEnd last><OneTool align="end" tool={{ label: 'Copy', title: 'Copy the picture (Ctrl+C)', icon: BAR_ICONS.copy, run: () => void copy() }} /><OneTool align="end" tool={{ label: 'Save as a file', title: 'Save the picture as a file', icon: BAR_ICONS.share, run: () => void save() }} /></OneBarEnd>
+      <OneBarEnd last><OneTool align="end" tool={{ label: 'Pin on top', title: 'Keep it on top of everything', icon: PIN, run: () => void (async () => { window.clearTimeout(timer.current); await waiting.current?.(); await r.pin(rec.name); })() }} /><OneTool align="end" tool={{ label: 'Copy', title: 'Copy the picture (Ctrl+C)', icon: BAR_ICONS.copy, run: () => void copy() }} /><OneTool align="end" tool={{ label: 'Save as a file', title: 'Save the picture as a file', icon: BAR_ICONS.share, run: () => void save() }} /></OneBarEnd>
       <div className="rec-main"><MarkUpCanvas m={m} name={rec.name} /></div>
       <aside className="rec-side-panel" aria-label="Marks">
         <h2>{isMarked(markup) ? 'Marked up' : 'Mark it up'}</h2>
         <MarkUpLook m={m} />
         <UseIn rows={[
           { app: 'canvas', label: 'Paint', run: () => { const c = done(); if (c) to.paint(rec.name, c); } },
+          { app: 'photo', label: 'Photo', run: () => void (async () => { const c = done(), b = c ? await blobOf(c) : null; if (b) to.photo(new File([b], `${rec.name}.png`, { type: 'image/png' })); else setMessage('The picture could not be made.'); })() },
+          { app: 'docs', label: 'A document', run: () => void send((f) => to.doc(rec.name, f)) },
           { app: 'slides', label: 'A slide', run: () => void send((f) => to.slide(rec.name, f)) },
           { app: 'notes', label: 'A note', run: () => void send((f) => to.note(rec.name, f, '')) },
           { app: 'mail', label: 'An email', run: () => void send((f) => to.mail(rec.name, f)) },

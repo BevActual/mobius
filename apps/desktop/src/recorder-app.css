@@ -72,6 +72,8 @@
 .rec-clock i { width: 14px; height: 14px; border-radius: 50%; background: #d8433f; }
 .rec-now[data-state="paused"] .rec-clock i { background: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .rec-cover { transition: none; } .rec-library li > button:hover .rec-cover { transform: none; } }
+/* A long page being taken */
+.rec-long { margin: 0; font-size: var(--fs-2xl); font-weight: 650; font-variant-numeric: tabular-nums; }
 .rec-lamp { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: color-mix(in srgb, #d8433f 14%, transparent); color: #d8433f; }
 .rec-lamp svg { width: 38px; height: 38px; }
 .rec-now-tools { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); margin-top: var(--sp-3); }
@@ -83,6 +85,14 @@
 .rec-part-pic canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
 .rec-part-box { position: absolute; border: 1.5px solid #fff; box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.5); pointer-events: none; }
 .rec-part-box span { position: absolute; right: 0; bottom: -26px; padding: 1px 7px; border-radius: 5px; background: rgb(20 20 24 / 0.8); color: #fff; font-size: var(--fs-xs); font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* The magnifier beside the pointer */
+.rec-loupe { position: absolute; z-index: 2; display: grid; gap: 4px; justify-items: center; pointer-events: none; }
+.rec-loupe canvas, .rec-shot .rec-loupe canvas { display: block; width: 120px; height: 120px; border-radius: 14px; box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.9), 0 0 0 2.5px rgb(0 0 0 / 0.35), 0 8px 22px rgb(0 0 0 / 0.4); }
+.rec-loupe span { padding: 1px 7px; border-radius: 5px; background: rgb(20 20 24 / 0.8); color: #fff; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.rec-loupe { --dx: 20px; --dy: 20px; transform: translate(var(--dx), var(--dy)); }
+.rec-loupe[data-x="left"] { --dx: calc(-100% - 20px); }
+.rec-loupe[data-y="above"] { --dy: calc(-100% - 20px); }
 
 /* One open: the work, and what can be done with it at its right */
 .rec-page { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 292px; }
@@ -154,6 +164,32 @@
 .rec-around { position: absolute; border-radius: 5px; box-shadow: 0 0 0 1.5px #3b82f6; pointer-events: none; }
 .rec-typing { position: absolute; min-width: 8ch; padding: 0; border: 0; outline: 1.5px dashed #3b82f6; outline-offset: 4px; background: none; font-family: inherit; font-weight: 650; line-height: 1.25; resize: none; overflow: hidden; field-sizing: content; white-space: pre; }
 
+/* A long page is as wide as fits, and scrolls */
+.rec-stage[data-long] { display: block; overflow: hidden auto; }
+.rec-stage[data-long] .rec-shot { width: min(100%, var(--own)); margin: 0 auto; }
+.rec-stage[data-long] .rec-shot[data-back] { box-sizing: border-box; aspect-ratio: auto; padding: 10.4%; }
+.rec-stage[data-long] .rec-shot[data-back] .rec-shot-in { width: 100%; }
+
+/* Two compared */
+.rec-over { position: relative; overflow: hidden; border-radius: 8px; box-shadow: var(--shadow-3); }
+.rec-over img { display: block; width: 100%; height: 100%; user-select: none; }
+.rec-shot.rec-over { cursor: ew-resize; touch-action: none; }
+.rec-shot.rec-over img { position: absolute; inset: 0; object-fit: contain; object-position: top; }
+.rec-over img[data-over] { clip-path: inset(0 calc(100% - var(--edge)) 0 0); }
+.rec-edge { position: absolute; top: 0; bottom: 0; left: var(--edge); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.35), 0 0 6px rgb(0 0 0 / 0.4); outline-offset: 2px; }
+.rec-edge::after { content: ""; position: sticky; top: 45cqh; display: block; width: 26px; height: 26px; margin-left: -12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgb(0 0 0 / 0.45); }
+.rec-differs { position: absolute; box-sizing: content-box; margin: -4px; padding: 4px; border-radius: 6px; box-shadow: 0 0 0 2px #e5484d; pointer-events: none; }
+.rec-stage[data-beside] { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); align-content: safe center; align-items: start; overflow: hidden auto; }
+.rec-stage figure { min-width: 0; margin: 0; padding: 4px; }
+.rec-pair { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--sp-3); margin: var(--sp-4) 0 0; font-size: var(--fs-sm); }
+.rec-pair dt { color: var(--muted); } .rec-pair dd { margin: 0; overflow-wrap: anywhere; }
+.rec-side-panel .rec-pair + .rec-link { margin: var(--sp-2) 0 var(--sp-3); }
+.rec-compare-end { display: flex; gap: var(--sp-2); margin-top: var(--sp-5); }
+.rec-others { list-style: none; margin: 0; padding: 3px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-3); max-height: 50vh; overflow: auto; }
+.rec-others button { display: block; width: 100%; padding: 6px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.rec-others button:hover { background: var(--sel); }
+.rec-others b { display: block; overflow: hidden; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+
 /* Recorder's bar over other programs, a window of its own */
 .recorder-window, .recorder-window body { height: 100%; margin: 0; overflow: hidden; background: #1d1e22; }
 .rec-bar { display: flex; align-items: center; gap: 4px; height: 100vh; padding: 0 10px 0 16px; box-sizing: border-box; color: #fff; font-size: var(--fs-md); user-select: none; }
@@ -164,5 +200,7 @@
 .rec-bar button:hover { background: rgb(255 255 255 / 0.14); }
 .rec-bar button[data-stop] { width: auto; padding: 0 15px 0 11px; display: flex; align-items: center; gap: 5px; border-radius: 20px; background: #d8433f; font: inherit; font-weight: 600; }
 .rec-bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.rec-bar-says { flex: 1; min-width: 0; margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rec-bar[data-lost] .rec-bar-says { color: #ffc46b; }
 .rec-bar video { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; transform: scaleX(-1); background: #333; }
 @media (max-width: 900px) { .rec-page { grid-template-columns: minmax(0, 1fr) 240px; } .rec-with { grid-template-columns: 1fr; } }

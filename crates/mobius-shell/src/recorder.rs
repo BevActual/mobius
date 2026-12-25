@@ -195,7 +195,8 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             }
             Ok(Value::Null)
         }
-        // A screen or window is about to be recorded: the bar shows, Mobius steps aside, and presses are noted.
+        // A screen or window is about to be recorded: the bar shows, Mobius steps aside, and presses are noted, unless the
+        // third says not to: a long page is only looked at.
         "begin" => {
             #[cfg(windows)]
             let source = text(0).and_then(watch::Source::read).ok_or_else(|| invalid("That cannot be recorded."))?;
@@ -208,7 +209,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                 let _ = main.minimize();
             }
             #[cfg(windows)]
-            {
+            if args.get(2).and_then(Value::as_bool) != Some(false) {
                 let handle = bar.hwnd().map_or(0, |h| h.0 as usize);
                 *CLICKS.lock().unwrap_or_else(PoisonError::into_inner) = watch::watch(source, handle);
             }
