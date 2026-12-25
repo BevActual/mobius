@@ -4,7 +4,7 @@ import { MAIN_BOT_ID, botOfConversation, conversationIdFor, splitContext, type C
 import { preferencesSettled } from '../common/basics/usePreferences';
 import { saysThis } from '../live/live-pointing';
 import { liveNow, withLiveReads } from '../live/live-state';
-import { findToolArguments, findToolResult, initialConversation, reduce, type ConversationState } from './conversation';
+import { findToolArguments, findToolResult, initialConversation, reduce, unansweredIn, type ConversationState } from './conversation';
 
 /**
  * A turn's steps, with the time since it was sent, on the console as `[mobius] turn …`: the e2e runs print these, so a
@@ -86,9 +86,12 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
   const heard = useRef(new Set<string>());
   /** The chat whose running turn this window sent, until it ends. */
   const ownTurn = useRef<string | null>(null);
-  const refresh = useCallback(async () => {
-    setList(await window.mobius.agent.conversations());
+  const readList = useCallback(async () => {
+    const all = await window.mobius.agent.conversations();
+    setList(all);
+    return all;
   }, []);
+  const refresh = useCallback(async () => { await readList(); }, [readList]);
 
   useEffect(
     () =>
@@ -109,7 +112,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
         // So was a turn sent from elsewhere into the open chat (the Ask card asks in the item's chat): its question too.
         if (ended && notification.params.conversation === active.current && (!stateNow.current.items.some((item) => item.kind === 'user') || ownTurn.current !== active.current)) {
           const id = active.current;
-          void window.mobius.agent.history(id).then((messages) => { if (active.current === id) dispatch({ type: 'loaded', messages, conversation: id }); });
+          void Promise.all([window.mobius.agent.history(id), window.mobius.agent.conversations()]).then(([messages, all]) => { if (active.current === id) dispatch({ type: 'loaded', messages, conversation: id, ...unansweredIn(all, id) }); });
         }
         if (ended && notification.params.conversation === ownTurn.current) ownTurn.current = null;
       }),
@@ -123,11 +126,11 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEY, id);
     let live = true;
-    void Promise.all([window.mobius.agent.history(id), window.mobius.agent.waiting(id), window.mobius.agent.question(id), window.mobius.agent.control?.(id).catch(() => null) ?? Promise.resolve(null), refresh()]).then(([messages, requests, question, control]) => {
+    void Promise.all([window.mobius.agent.history(id), window.mobius.agent.waiting(id), window.mobius.agent.question(id), window.mobius.agent.control?.(id).catch(() => null) ?? Promise.resolve(null), readList()]).then(([messages, requests, question, control, all]) => {
       if (!live) return;
       // On a busy computer this can come back after a whole turn has been sent and answered here; it is then older than
       // what is shown, and the reducer leaves it (it once took the reply and the review strip away).
-      dispatch({ type: 'loaded', messages, onOpen: true, conversation: id });
+      dispatch({ type: 'loaded', messages, onOpen: true, conversation: id, ...unansweredIn(all, id) });
       dispatch({ type: 'pending', requests });
       dispatch({ type: 'question-open', question });
       if (control?.theirs && typeof control.step === 'number') dispatch({ type: 'control', control: { step: control.step, ...(typeof control.of === 'number' ? { of: control.of } : {}) } });
@@ -135,7 +138,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
     return () => {
       live = false;
     };
-  }, [id, refresh]);
+  }, [id, readList]);
 
   // A chat opened while its turn runs elsewhere (handed off, scheduled, left running) shows it running, with Stop and
   // the pill, even before it says anything.

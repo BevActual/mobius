@@ -46,6 +46,25 @@ test('a question asked in the floating field is answered in the same place, in a
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeFocused();
 });
 
+test('a file and a picture dropped together both go with the question', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData });
+  await shell().goto(`${LOCAL_URL}?view=float`);
+  await expect(field()).toBeFocused();
+  await float().evaluate(async (el) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 40, height: 30 });
+    canvas.getContext('2d')!.fillRect(0, 0, 40, 30);
+    const picture = await new Promise<Blob>((done) => canvas.toBlob((blob) => done(blob!), 'image/png'));
+    const data = new DataTransfer();
+    data.items.add(new File(['pack 40'], 'prices.txt', { type: 'text/plain' }));
+    data.items.add(new File([picture], 'dock.png', { type: 'image/png' }));
+    for (const type of ['dragover', 'drop']) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data }));
+  });
+  const goes = shell().getByRole('list', { name: 'Goes with your question' });
+  await expect(goes.getByRole('listitem')).toHaveCount(2);
+  for (const name of ['prices.txt', 'dock.png']) await expect(goes.getByText(name, { exact: true })).toBeInViewport({ ratio: 1 });
+});
+
 test('a file dropped on the field goes with the question, and × takes it away', async () => {
   model = await startModel([says(['Forty each.'])]);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });

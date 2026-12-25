@@ -756,6 +756,9 @@ impl AgentService {
                 let mut info = json!({ "id": id, "title": title, "updated_ms": updated, "messages": messages, "activity": activity, "waiting": waiting });
                 if let Some(retry) = row.get("retry").and_then(Value::as_str).filter(|_| activity == "failed") {
                     info["retry"] = json!(retry);
+                    if let Some(why) = row.get("why").and_then(Value::as_str) {
+                        info["why"] = json!(why);
+                    }
                 }
                 Some(info)
             })

@@ -133,6 +133,63 @@ test('it knows the words selected in the program under it, and Insert puts an an
   }
 });
 
+test('it knows the words selected in a page in Edge, and never what a password field holds', async () => {
+  test.setTimeout(120_000);
+  const SECRET = 'made-up-hunter2';
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-under-'));
+  const file = path.join(folder, 'dock.html');
+  // Each part is as wide as the page, so a press at its height is on it.
+  fs.writeFileSync(file, `<!doctype html><meta charset="utf-8"><title>Made-up dock</title>
+<style>body { margin: 0; font: 20px sans-serif; } p, input { display: block; box-sizing: border-box; width: 100%; height: 60px; margin: 0; border: 0; padding: 16px; }</style>
+<p>Dock 2 opens at 8:40.</p><input aria-label="Reply" value="See you there">
+<input type="password" aria-label="Password" value="${SECRET}"><input aria-label="Password" value="${SECRET}">`);
+  const fixture = await startFixture();
+  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
+  const program = path.join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe');
+  const edge = spawn(program, [`--user-data-dir=${path.join(folder, 'edge')}`, '--no-first-run', '--no-default-browser-check', '--window-position=0,0', '--window-size=700,500', `--app=file:///${file.replaceAll('\\', '/')}`], { stdio: 'ignore' });
+  let top = 0;
+  const part = (n: number) => ({ x: 200, y: top + n * 60 + 30 });
+  try {
+    await mobius.shell.evaluate(() => window.mobius.preferences.set({ computerUse: true }));
+    const titled = () => execFileSync('powershell', ['-NoProfile', '-Command', `@(Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like '*Made-up dock*' }).Count`]).toString().trim();
+    await expect.poll(titled, { timeout: 30_000 }).toBe('1');
+    const seen = async () => {
+      await toggleFloatingMobius(mobius.app);
+      await expect.poll(async () => (await windowsOnScreen(mobius.app)).float).toEqual({ visible: true, front: true });
+      await expect.poll(async () => (await otherWindows(mobius.app)).length).toBe(1);
+      const { here } = await (await otherWindows(mobius.app))[0]!.evaluate(() => window.mobius.float!.shows());
+      type('{ESC}');
+      await expect.poll(async () => (await windowsOnScreen(mobius.app)).float!.visible).toBe(false);
+      return here ?? null;
+    };
+    // The window's own title row is above the page: how tall it is differs, so the page's first line is looked for.
+    await expect(async () => {
+      top = top >= 60 ? 20 : top + 10;
+      press(part(1));
+      type('^a');
+      expect(await seen()).toMatchObject({ app: 'msedge', selected: 'See you there', writes: true });
+    }).toPass({ timeout: 60_000 });
+    // A page's own words, with all of it selected: a password that shows its letters is left out.
+    press(part(0));
+    type('^a');
+    const all = await seen();
+    expect(all).toMatchObject({ app: 'msedge', writes: false });
+    expect(all!.selected).toContain('Dock 2 opens at 8:40.');
+    expect(JSON.stringify(all)).not.toContain(SECRET);
+    // In a password field nothing is looked at, dots or letters.
+    for (const field of [2, 3]) {
+      press(part(field));
+      type('^a');
+      expect(await seen()).toBeNull();
+    }
+  } finally {
+    try { execFileSync('taskkill', ['/PID', String(edge.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* It has closed. */ }
+    await mobius.close();
+    await fixture.close();
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  }
+});
+
 test('closing Mobius Live\'s card gives the keyboard back to the program you were in, with Live on, ended or never started', async () => {
   const fixture = await startFixture();
   // Without a model the card's message box can't be typed in.

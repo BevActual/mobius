@@ -160,27 +160,44 @@ pub(crate) mod win {
         let mut handles: Vec<HWND> = Vec::new();
         // SAFETY: `collect` only pushes into `handles`, which outlives the call.
         unsafe { EnumWindows(Some(collect), LPARAM((&raw mut handles) as isize)) }.map_err(|_| "The windows could not be listed.".to_owned())?;
+        // Mobius's own are left out before anything is asked of the rest: the title of a window of this program is asked
+        // of the thread it lives on, which may be waiting for this very answer.
+        Ok(handles.into_iter().filter(|h| !own(*h) && switchable(*h)).map(described_window).collect())
+    }
+
+    /// The window in front, unless it is one of Mobius's own or not one a person could switch to.
+    pub(crate) fn in_front() -> Option<Window> {
         // SAFETY: a plain query.
         let front = unsafe { GetForegroundWindow() };
-        let own = std::process::id();
-        Ok(handles
-            .into_iter()
-            .filter(|h| switchable(*h))
-            .filter(|h| {
-                let mut pid = 0u32;
-                // SAFETY: a plain query on a live handle.
-                unsafe { GetWindowThreadProcessId(*h, Some(&mut pid)) };
-                pid != own
-            })
-            .map(|h| Window {
-                id: h.0 as usize as u64,
-                app: app_of(h),
-                title: title_of(h),
-                focused: h == front,
-                // SAFETY: a plain query.
-                minimized: unsafe { IsIconic(h) }.as_bool(),
-            })
-            .collect())
+        (!front.is_invalid() && !own(front) && switchable(front)).then(|| described_window(front))
+    }
+
+    fn own(handle: HWND) -> bool {
+        let mut pid = 0u32;
+        // SAFETY: a plain query on a window handle.
+        unsafe { GetWindowThreadProcessId(handle, Some(&mut pid)) };
+        pid == std::process::id()
+    }
+
+    fn described_window(handle: HWND) -> Window {
+        Window {
+            id: handle.0 as usize as u64,
+            app: app_of(handle),
+            title: title_of(handle),
+            // SAFETY: plain queries.
+            focused: handle == unsafe { GetForegroundWindow() },
+            // SAFETY: a plain query.
+            minimized: unsafe { IsIconic(handle) }.as_bool(),
+        }
+    }
+
+    /// Whether a window is drawn by Chromium (Edge, Chrome and many programs): it tells Windows what its page holds only
+    /// once it has been asked, so the first answer can be empty.
+    pub(crate) fn by_chromium(handle: HWND) -> bool {
+        let mut class = [0u16; 32];
+        // SAFETY: the buffer outlives the call.
+        let length = unsafe { GetClassNameW(handle, &mut class) };
+        String::from_utf16_lossy(&class[..length.max(0) as usize]).starts_with("Chrome_WidgetWin_")
     }
 
     /// How large a program draws its window, as a share of its size on the screen: less than 1 for one that doesn't know
@@ -471,9 +488,7 @@ pub(crate) mod win {
             let any = automation.CreateOrConditionFromNativeArray(&any).map_err(failed)?;
             let walker = automation.RawViewWalker().map_err(failed)?;
             for part in with_menus(handle) {
-                let mut class = [0u16; 32];
-                let length = GetClassNameW(part, &mut class);
-                let browser = part == handle && String::from_utf16_lossy(&class[..length.max(0) as usize]).starts_with("Chrome_WidgetWin_");
+                let browser = part == handle && by_chromium(part);
                 let started = std::time::Instant::now();
                 loop {
                     let root = match automation.ElementFromHandleBuildCache(part, &cache) {
