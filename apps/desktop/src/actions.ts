@@ -106,6 +106,7 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'computer.keys': return `press ${s('keys') || 'keys'} in ${programName(s('app'))}`;
     case 'computer.scroll': return `scroll in ${programName(s('app'))}`;
     case 'computer.steps': return `do a few steps in ${programName(s('app'))}`;
+    case 'computer.play': return `play in ${programName(s('app'))}`;
     case 'computer.point': return `point at ${s('control') ? quote(s('control'), 40) : 'a spot'} in ${programName(s('app'))}`;
     case 'computer.commit': return `press ${s('control') ? quote(s('control'), 40) : s('keys') || 'a button'} in ${programName(s('app'))}`;
     case 'browser.open': return s('url') ? `open ${host(s('url'))} in the browser` : 'open a page in the browser';

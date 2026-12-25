@@ -8,7 +8,7 @@
 use crate::message::Message;
 
 /// Steps that change something in another program. A scroll changes nothing the person asked for.
-const ACTS: [&str; 6] = ["computer.click", "computer.click_at", "computer.type", "computer.keys", "computer.steps", "computer.commit"];
+const ACTS: [&str; 7] = ["computer.click", "computer.click_at", "computer.type", "computer.keys", "computer.steps", "computer.play", "computer.commit"];
 const LOOKS: [&str; 4] = ["computer.read", "computer.look", "computer.front", "computer.windows"];
 
 /// What a step's result says when the window did not change, and when a step of several was not done: mobius-host's

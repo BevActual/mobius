@@ -7,6 +7,7 @@
 //! It is off until the person turns on "Let Mobius use this computer" (the `computerUse` preference): only then are
 //! these tools offered. Each tool names the app it acts in, and the core asks the person about each app the first
 //! time ("Always for this app" covers that app only).
+use crate::computer_play::PLAY;
 use serde_json::{Value, json};
 
 pub const WINDOWS: &str = "computer.windows";
@@ -164,7 +165,7 @@ pub struct Seen {
 
 impl Seen {
     /// A point on the picture, as a point on the screen.
-    fn on_screen(&self, x: i32, y: i32) -> (i32, i32) {
+    pub(crate) fn on_screen(&self, x: i32, y: i32) -> (i32, i32) {
         let s = if self.scale > 0.0 { self.scale } else { 1.0 };
         (self.left + (x as f32 / s).round() as i32, self.top + (y as f32 / s).round() as i32)
     }
@@ -297,7 +298,7 @@ const MAX_CHANGES: usize = 12;
 /// The most controls marked and numbered on a picture.
 const MAX_MARKS: usize = 60;
 /// A picture's longest side, in pixels, and the most bytes it may be once encoded (it goes to the model as text).
-const LOOK_EDGE: u32 = 1280;
+pub(crate) const LOOK_EDGE: u32 = 1280;
 const LOOK_BYTES: usize = 600_000;
 
 /// How long a pointed-out control stays ringed on the screen.
@@ -306,12 +307,12 @@ const POINT_HOLD_SECS: u64 = 8;
 const NO_ACTING: &str = "Mobius cannot act in other programs on this system yet.";
 
 pub fn is_computer_tool(name: &str) -> bool {
-    matches!(name, WINDOWS | FRONT | READ | LOOK | POINT | OPEN | FOCUS | CLICK | CLICK_AT | TYPE | KEYS | SCROLL | STEPS | COMMIT)
+    matches!(name, WINDOWS | FRONT | READ | LOOK | POINT | OPEN | FOCUS | CLICK | CLICK_AT | TYPE | KEYS | SCROLL | STEPS | PLAY | COMMIT)
 }
 
 /// The tools that change something in another program (all but looking).
 pub fn is_acting_tool(name: &str) -> bool {
-    matches!(name, CLICK | CLICK_AT | TYPE | KEYS | SCROLL | STEPS | COMMIT)
+    matches!(name, CLICK | CLICK_AT | TYPE | KEYS | SCROLL | STEPS | PLAY | COMMIT)
 }
 
 /// Words on a control that mean pressing it sends, pays, deletes, installs or confirms something: those go through
@@ -353,7 +354,7 @@ pub fn parse_keys(keys: &str) -> Result<Vec<String>, String> {
 }
 
 /// Keys that send, delete or close without asking in common programs: they go through the person each time.
-fn risky_keys(keys: &[String]) -> bool {
+pub(crate) fn risky_keys(keys: &[String]) -> bool {
     let has = |k: &str| keys.iter().any(|x| x == k);
     (has("ctrl") && has("enter")) || (has("alt") && has("s")) || has("delete") || (has("alt") && has("f4")) || (has("ctrl") && has("d") && has("shift"))
 }
@@ -432,7 +433,7 @@ pub fn tool_descriptions() -> Vec<Value> {
     let aim = "Aim with control (and role or index when several share the name), or with x and y on the screen.";
     let app = json!({ "type": "string", "description": "The app, as computer.windows names it (\"excel\", \"chrome\")." });
     let window = json!({ "type": "integer", "description": "The window's id, as computer.windows gives it." });
-    vec![
+    let mut tools = vec![
         json!({ "name": WINDOWS, "capability": "computer.list",
             "description": "List the windows open on this computer, front first: each one's app, title and id. Use it before reading or acting in another program.",
             "input_schema": { "type": "object", "properties": {} } }),
@@ -486,7 +487,12 @@ pub fn tool_descriptions() -> Vec<Value> {
         json!({ "name": COMMIT, "capability": "computer.commit", "resource_arg": "app",
             "description": "Press a control that sends, pays, deletes, installs or confirms something (Send, Place order, Delete), or press keys that do (keys). The person is asked every time, with what it is.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window, "control": { "type": "string", "description": "The control's name, as computer.read shows it." }, "role": { "type": "string" }, "index": { "type": "integer" }, "keys": { "type": "string", "description": "Instead of a control: keys that send or delete, such as \"ctrl+enter\"." } }, "required": ["app", "window"] } }),
-    ]
+    ];
+    // The trial of a quick model that picks the moves, where it is set up.
+    if crate::computer_play::on() {
+        tools.push(crate::computer_play::tool_description());
+    }
+    tools
 }
 
 /// Run one of the tools. `computer` is the window system; `None` where Mobius cannot use the computer.
@@ -516,6 +522,7 @@ pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, 
         POINT => point(computer, args),
         CLICK | CLICK_AT | TYPE | KEYS | SCROLL | COMMIT => act(computer, tool, args).map(|said| with_new_picture(computer, args, said)),
         STEPS => steps(computer, args, &|| true).map(|said| with_new_picture(computer, args, said)),
+        PLAY => crate::computer_play::run(computer, args, &|| true),
         _ => Err("unknown tool".into()),
     }
 }
@@ -1262,11 +1269,11 @@ fn center(c: &Control) -> (i32, i32) {
     (c.bounds.0 + c.bounds.2 / 2, c.bounds.1 + c.bounds.3 / 2)
 }
 
-fn described(c: &Control) -> String {
+pub(crate) fn described(c: &Control) -> String {
     if c.name.trim().is_empty() { c.role.clone() } else { format!("{} \"{}\"", c.role, cut(&c.name)) }
 }
 
-fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, String> {
+pub(crate) fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, String> {
     let window = find_window(computer, args)?;
     let mut target = target_of(args)?;
     // computer.click given a point still clicks it (an older chat, or a step), though it now asks for a name.
@@ -1565,30 +1572,7 @@ fn changes(before: &Snapshot, after: &Snapshot) -> String {
 fn look(computer: &dyn Computer, args: &Value) -> Result<String, String> {
     let window = find_window(computer, args)?;
     let controls = computer.read(window.id, MAX_CONTROLS).unwrap_or_default();
-    // Asked for before and after the picture, so a field that moves or appears while it is taken is covered too.
-    let mut fields = fields_of(&controls);
-    fields.extend(computer.fields(window.id).map_err(no_picture)?);
-    let mut shot = computer.capture(window.id)?;
-    fields.extend(computer.fields(window.id).map_err(no_picture)?);
-    if shot.width == 0 || shot.height == 0 || shot.rgba.len() != shot.width as usize * shot.height as usize * 4 {
-        return Err("The picture of that window came back empty. Is it minimised? Use computer.focus first.".into());
-    }
-    // A password can be on the screen in plain letters ("Show password"), so its field is painted over before anything
-    // else is made from the picture.
-    let small = picture::drawn_small(&shot);
-    let mut covered = false;
-    for field in fields.iter().filter(|c| secret(c)) {
-        // Where it is on the screen, and where it is at the program's own size, whenever that differs: a bit too much
-        // covered is better than a password missed.
-        covered |= picture::cover(&mut shot, field.bounds);
-        if (shot.own_scale - 1.0).abs() > f32::EPSILON {
-            let own = picture::at_own_size(&shot, field.bounds);
-            covered |= picture::cover(&mut shot, own);
-        }
-    }
-    if small {
-        picture::enlarge(&mut shot);
-    }
+    let (shot, covered) = covered_shot(computer, &window, &controls)?;
     let inside = |c: &Control| {
         let (x, y, w, h) = c.bounds;
         w > 0 && h > 0 && x + w > shot.left && y + h > shot.top && x < shot.left + shot.width as i32 && y < shot.top + shot.height as i32
@@ -1630,6 +1614,35 @@ fn look(computer: &dyn Computer, args: &Value) -> Result<String, String> {
     Ok(json!({ "text": text, "pictures": [url] }).to_string())
 }
 
+/// The window as it is on the screen now, with every password field painted over, and whether any was.
+pub(crate) fn covered_shot(computer: &dyn Computer, window: &Window, controls: &[Control]) -> Result<(Shot, bool), String> {
+    // Asked for before and after the picture, so a field that moves or appears while it is taken is covered too.
+    let mut fields = fields_of(controls);
+    fields.extend(computer.fields(window.id).map_err(no_picture)?);
+    let mut shot = computer.capture(window.id)?;
+    fields.extend(computer.fields(window.id).map_err(no_picture)?);
+    if shot.width == 0 || shot.height == 0 || shot.rgba.len() != shot.width as usize * shot.height as usize * 4 {
+        return Err("The picture of that window came back empty. Is it minimised? Use computer.focus first.".into());
+    }
+    // A password can be on the screen in plain letters ("Show password"), so its field is painted over before anything
+    // else is made from the picture.
+    let small = picture::drawn_small(&shot);
+    let mut covered = false;
+    for field in fields.iter().filter(|c| secret(c)) {
+        // Where it is on the screen, and where it is at the program's own size, whenever that differs: a bit too much
+        // covered is better than a password missed.
+        covered |= picture::cover(&mut shot, field.bounds);
+        if (shot.own_scale - 1.0).abs() > f32::EPSILON {
+            let own = picture::at_own_size(&shot, field.bounds);
+            covered |= picture::cover(&mut shot, own);
+        }
+    }
+    if small {
+        picture::enlarge(&mut shot);
+    }
+    Ok((shot, covered))
+}
+
 /// Why no picture of a window is given: a password showing in it could not be ruled out.
 fn no_picture(why: String) -> String {
     format!("No picture of that window: Mobius could not tell where its password fields are, so one could show. {why} Read it with computer.read, or ask the person.")
@@ -1663,7 +1676,7 @@ fn point(computer: &dyn Computer, args: &Value) -> Result<String, String> {
 }
 
 /// Controls worth a number on a picture: the ones a person presses, fills or picks.
-fn is_pressable(role: &str) -> bool {
+pub(crate) fn is_pressable(role: &str) -> bool {
     matches!(role, "button" | "edit" | "check box" | "radio button" | "combo box" | "link" | "menu item" | "tab" | "list item" | "tree item" | "split button" | "slider" | "spinner" | "row" | "header item")
 }
 
@@ -1673,7 +1686,7 @@ fn text_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
 
 /// The window named, checked to belong to the app named: the person allowed that app, so a window of another one is
 /// not read under its name.
-fn find_window(computer: &dyn Computer, args: &Value) -> Result<Window, String> {
+pub(crate) fn find_window(computer: &dyn Computer, args: &Value) -> Result<Window, String> {
     let app = text_arg(args, "app")?;
     let id = args.get("window").and_then(Value::as_u64).ok_or("window is needed: its id, as computer.windows gives it")?;
     let window = computer.windows()?.into_iter().find(|w| w.id == id).ok_or("That window has closed. Use computer.windows to see what is open now.")?;
@@ -1730,7 +1743,7 @@ fn fields_of(controls: &[Control]) -> Vec<Control> {
 }
 
 /// One control as a line of the outline: indent, role, "name", = value, [where] when asked for, and its state.
-fn control_line(c: &Control, place: bool) -> String {
+pub(crate) fn control_line(c: &Control, place: bool) -> String {
     let mut line = "  ".repeat(usize::from(c.depth.min(30)));
     line.push_str(&c.role);
     if !c.name.trim().is_empty() {
@@ -1776,7 +1789,7 @@ pub fn png(pixels: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
 }
 
 /// Making the picture computer.look gives: scaled down, controls boxed and numbered, encoded as PNG.
-mod picture {
+pub(crate) mod picture {
     use super::Shot;
 
     /// The marks' colour: Mobius's violet, and the white of the numbers.
@@ -1889,6 +1902,27 @@ mod picture {
             }
         }
         (w, h, out)
+    }
+
+    /// Keep only one area of the shot, given where it is on the screen.
+    ///
+    /// # Errors
+    /// When none of the area is on the picture.
+    pub fn crop(shot: &mut Shot, (x, y, w, h): (i32, i32, i32, i32)) -> Result<(), String> {
+        let part = |from: i32, long: i32, origin: i32, most: u32| {
+            let at = |v: i64| v.clamp(0, i64::from(most)) as usize;
+            let start = i64::from(from) - i64::from(origin);
+            (at(start), at(start + i64::from(long.max(0))))
+        };
+        let ((left, right), (top, bottom)) = (part(x, w, shot.left, shot.width), part(y, h, shot.top, shot.height));
+        if left >= right || top >= bottom {
+            return Err("That area is not in the window's picture.".into());
+        }
+        let row = shot.width as usize * 4;
+        shot.rgba = shot.rgba.chunks_exact(row).take(bottom).skip(top).flat_map(|line| &line[left * 4..right * 4]).copied().collect();
+        (shot.left, shot.top) = (shot.left + left as i32, shot.top + top as i32);
+        (shot.width, shot.height) = ((right - left) as u32, (bottom - top) as u32);
+        Ok(())
     }
 
     fn put(pixels: &mut [u8], w: u32, h: u32, x: i32, y: i32, colour: [u8; 3]) {

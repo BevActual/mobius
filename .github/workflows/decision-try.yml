@@ -4,7 +4,7 @@ name: Decision model try
 on:
   push:
     branches: [claude/project-thread-ent88z]
-    paths: [.github/workflows/decision-try.yml, scripts/live-bench/decision/**]
+    paths: [.github/workflows/decision-try.yml, scripts/live-bench/decision/runtime.patch]
 permissions:
   contents: read
 env:

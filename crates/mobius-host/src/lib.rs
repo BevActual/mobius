@@ -12,6 +12,7 @@ pub mod access;
 pub mod ad_block;
 mod ad_hide;
 pub mod computer;
+mod computer_play;
 pub mod antigravity;
 pub mod homeserver;
 pub mod ask_each;

@@ -72,7 +72,7 @@ impl Bridge {
             {
                 *lock(&self.computer_acting) = Some((conversation.to_owned(), std::time::Instant::now(), false));
             }
-            if tool == crate::computer::STEPS {
+            if tool == crate::computer::STEPS || tool == crate::computer_play::PLAY {
                 // Between steps: still this turn's to act (the person hasn't taken over or stopped it), and the clock
                 // that tells Mobius's acting from the person's own input starts again.
                 let conversation = params.get("conversation").and_then(Value::as_str).map(str::to_owned);
@@ -86,7 +86,8 @@ impl Bridge {
                         _ => false,
                     },
                 };
-                return crate::computer::steps(computer.as_ref(), &args, &keep_going).map(Value::String);
+                let run = if tool == crate::computer::STEPS { crate::computer::steps } else { crate::computer_play::run };
+                return run(computer.as_ref(), &args, &keep_going).map(Value::String);
             }
             return crate::computer::run(computer.as_ref(), tool, &args).map(Value::String);
         }
