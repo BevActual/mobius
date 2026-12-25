@@ -39,7 +39,7 @@ and `reading/` to see every place below in a working app.
 | Step | Where |
 | --- | --- |
 | A folder in the workspace (`reading/`, `photos/`). Plain files people can open elsewhere wherever possible | `crates/mobius-workspace` |
-| The store and its calls on the bridge, and the event it sends when files change (`mobius:<app>-changed`), including changes made by another app or by Mobius | The file for its area in `crates/mobius-host/src/bridge/`, and one line in `call` in `bridge.rs` |
+| The store and its calls on the bridge, and the event it sends when files change (`mobius:<app>-changed`), including changes made by another app or by Mobius | The file for its area in `crates/mobius-host/src/bridge/` (or `bridge/calls/`), and one line in `call` in `bridge.rs` |
 | The calls in the shared types and the desktop bridge | The file for its area in `packages/shared/src/ipc/` and in `apps/desktop/src/bridge/tauri/` |
 | Tell the agent where its files live | `crates/mobius-host/src/assistant/workspace_guide.rs` |
 | What Mobius may read and change in it, and the Settings row that turns that off or to ask | `crates/mobius-host/src/assistant/access.rs`, `apps/desktop/src/settings/sections.tsx` |
