@@ -1,7 +1,7 @@
 import { showPiece } from '../../pieces';
 import { DAY_ALERTS, TIMED_ALERTS, alertLabel } from './calendar-alerts';
 import { BIRTHDAYS } from './birthday-events';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboard, type ReactNode } from 'react';
+import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboard, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { CalendarDraft, CalendarEvent, CalendarMeeting, CalendarPerson, CalendarSuggestion, CalendarWith, RepeatScope } from '@mobius/shared';
 import { meetingKey, meetingOfKey, roomLabel, roomName, teamCallChoices, useTeamRooms, type TeamRoom } from './calendar-meeting';
@@ -13,7 +13,9 @@ import { formatWith } from '../../dates';
 import { settleBy, settleGone } from '../../settle';
 import { ContactPanel, useAddressSuggestions } from '../contacts/ContactPanel';
 import { addDays, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, keyOf, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, repeatLabel, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, suggestedId, type CalendarMode } from './calendar-view';
-import { DEFAULT_LIST_NAME, parseWhen } from '../tasks/tasks-view';
+import { DEFAULT_LIST_NAME, parseWhen, planDay } from '../tasks/tasks-view';
+import { marksOf } from '../../task-days';
+import { sameThing, tasksOn, type DayTask } from './calendar-tasks';
 import type { CalendarState, DueTask } from './useCalendar';
 import { landing, newIn, useArrivals } from '../../arrive';
 import './calendar.css';
@@ -202,9 +204,9 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
             {local.map(row)}
             {window.mobius.tasks && (
               <li>
-                <button type="button" className="list-row calendar-row" aria-pressed={calendar.showTasks} title={calendar.showTasks ? 'Tasks with a due date show on their day. Press to hide them.' : 'Hidden. Press to show tasks on their due day.'} onClick={calendar.toggleTasks}>
+                <button type="button" className="list-row calendar-row" aria-pressed={calendar.showTasks} title={calendar.showTasks ? 'Tasks show on the day they are planned for and the day they are due. Press to hide them.' : 'Hidden. Press to show tasks on their days.'} onClick={calendar.toggleTasks}>
                   <span className="cal-dot" data-tasks aria-hidden="true"><svg viewBox="0 0 12 12"><path d="m2.8 6.2 2.1 2.1 4.3-4.6" /></svg></span>
-                  <span className="ui-side-name">Tasks with due dates</span>
+                  <span className="ui-side-name">Tasks</span>
                 </button>
               </li>
             )}
@@ -447,31 +449,42 @@ export function MiniMonth({ calendar, today = new Date() }: { calendar: Pick<Cal
   );
 }
 
-/** A task due that day, ticked off here as in Tasks. */
-function TaskChip({ calendar, item, style }: { calendar: CalendarState; item: DueTask; /** Placed at its hour in Day and Week. */ style?: React.CSSProperties }) {
-  const at = item.task.time && item.task.due ? clock(`${item.task.due}T${item.task.time}`) : null;
-  const repeats = item.task.repeat ? ', repeats' : '';
+/** The task under the pointer or the keyboard, so its other day lights up with it. */
+const LitTask = createContext<{ lit: string | null; light: (task: string | null) => void }>({ lit: null, light: () => undefined });
+function LightTasks({ children }: { children: ReactNode }) {
+  const [lit, light] = useState<string | null>(null);
+  const value = useMemo(() => ({ lit, light }), [lit]);
+  return <LitTask.Provider value={value}>{children}</LitTask.Provider>;
+}
+/** A task on one of its days, ticked off here as in Tasks. With both days it is on each, and says "Due" on its deadline. */
+function TaskChip({ calendar, item, style }: { calendar: CalendarState; item: DayTask; /** Placed at its hour in Day and Week. */ style?: React.CSSProperties }) {
+  const { lit, light } = useContext(LitTask);
+  const { task, list, end, other } = item;
+  const at = end === 'due' && task.time ? clock(`${task.due}T${task.time}`) : null;
+  const repeats = task.repeat ? ', repeats' : '';
+  const key = `${list}:${task.line}`;
+  const onDay = (d: string) => formatWith(localDate(d), { weekday: 'short', day: 'numeric', month: 'short' });
+  const days = end === 'due' ? (other ? `Planned for ${onDay(other)}, due ${onDay(task.due!)}` : '') : other ? `Planned for ${onDay(planDay(task)!)}, due ${onDay(other)}` : 'Planned for this day';
+  const tip = [`${task.text}${at ? ` · ${at}` : ''}`, days, list].filter(Boolean).join('\n');
   return (
-    <label className="cal-task" data-done={item.task.done || undefined} data-timed={style ? true : undefined} style={style} title={`${item.task.text}${at ? ` · ${at}` : ''}\n${item.list}`}>
-      <input type="checkbox" checked={item.task.done} aria-label={`${item.task.text}${at ? `, ${at}` : ''}, task in ${item.list}${repeats}`} onChange={(e) => void calendar.tickTask(item, e.target.checked)} />
-      <span>{item.task.text}</span>
-      {item.task.repeat && <svg className="cal-task-repeat" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 9a6 6 0 0 1 10.5-4M16 11a6 6 0 0 1-10.5 4M14.5 2v3h-3M5.5 18v-3h3" /></svg>}
+    <label className="cal-task" data-done={task.done || undefined} data-timed={style ? true : undefined} data-lit={(other && lit === key) || undefined} style={style} title={tip}
+      onPointerEnter={() => light(key)} onPointerLeave={() => light(null)} onFocus={() => light(key)} onBlur={() => light(null)}>
+      <input type="checkbox" checked={task.done} aria-label={`${task.text}${at ? `, ${at}` : ''}, task in ${list}${repeats}${days ? `. ${days}` : ''}`} onChange={(e) => void calendar.tickTask(item.from, e.target.checked)} />
+      <span>{end === 'due' && other && <i className="cal-task-due">Due </i>}{task.text}</span>
+      {task.repeat && <svg className="cal-task-repeat" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 9a6 6 0 0 1 10.5-4M16 11a6 6 0 0 1-10.5 4M14.5 2v3h-3M5.5 18v-3h3" /></svg>}
     </label>
   );
 }
-/** The task in Tasks that is the same thing as an event: the same words, due on one of its days. */
-function taskFor(due: readonly DueTask[], event: Shown): DueTask | undefined {
-  if (due.length === 0) return undefined;
-  const words = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const title = words(event.title);
+/** The task in Tasks that is the same thing as an event: made for it (Set aside time), or the same words on one of its days. */
+function taskFor(tasks: readonly DueTask[], event: Shown): DueTask | undefined {
+  if (tasks.length === 0) return undefined;
   const first = isoDay(localDate(event.start));
   const last = event.allDay ? isoDay(addDays(localDate(event.end), -1)) : isoDay(localDate(event.end));
-  return due.find((d) => d.task.due !== undefined && d.task.due !== null && d.task.due >= first && d.task.due <= last && words(d.task.text) === title);
+  return tasks.find((d) => sameThing(d, event) && marksOf(d.task).some((m) => m.day >= first && m.day <= last));
 }
 
-const tasksOn = (due: readonly DueTask[], day: Date) => due.filter((d) => d.task.due === isoDay(day)).sort((a, b) => Number(a.task.done) - Number(b.task.done) || (a.task.time ?? '').localeCompare(b.task.time ?? ''));
 /** A task's due time in minutes from midnight, or null when it is due only on a day. */
-const taskMinutes = (item: DueTask) => (item.task.time && /^\d{2}:\d{2}$/.test(item.task.time) ? Number(item.task.time.slice(0, 2)) * 60 + Number(item.task.time.slice(3, 5)) : null);
+const taskMinutes = (item: DayTask) => (item.end === 'due' && item.task.time && /^\d{2}:\d{2}$/.test(item.task.time) ? Number(item.task.time.slice(0, 2)) * 60 + Number(item.task.time.slice(3, 5)) : null);
 
 /** A day's cell takes an event carried from another day; the cell shows it will. */
 function useDrop(onMove: MoveEvent) {
@@ -640,16 +653,16 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
   const allDay = days.map((d) => allDayOn(shown, d));
   const [allDayOpen, setAllDayOpen] = useState(false);
   // Tasks with a time sit at their hour; the rest wait in the all-day row.
-  const dueAll = days.map((d) => tasksOn(calendar.due, d));
+  const dueAll = days.map((d) => tasksOn(calendar.due, d, eventsOn(all, d)));
   // Done ones leave the all-day row in Day and Week, folded into a quiet "N done" count, so open ones have the room.
   const due = dueAll.map((list) => list.filter((t) => taskMinutes(t) === null && !t.task.done));
   const doneOn = dueAll.map((list) => list.filter((t) => taskMinutes(t) === null && t.task.done).length);
   // A timed task with a block of its own (an event or suggestion of the same name that day) is drawn by that block,
   // which says it is also a task: drawn twice, the two split the column and the block shrinks to a sliver.
-  const timed = dueAll.map((list) => list.filter((t) => taskMinutes(t) !== null && !all.some((e) => taskFor([t], e) !== undefined)));
+  const timed = dueAll.map((list) => list.filter((t) => taskMinutes(t) !== null && !eventsOn(all, localDate(t.task.due!)).some((e) => sameThing(t, e))));
   // Each timed task as a half-hour slot, so it is laid out beside the events it meets instead of over them.
-  const slotTask = new Map<string, DueTask>();
-  const asSlot = (t: DueTask): Shown => {
+  const slotTask = new Map<string, DayTask>();
+  const asSlot = (t: DayTask): Shown => {
     const id = `task:${t.list}:${t.task.line}`;
     slotTask.set(id, t);
     const start = `${t.task.due}T${t.task.time}`;
@@ -796,7 +809,7 @@ function spanOn(e: Shown, day: Date, rowStart: boolean, timed = false): { from: 
 function AgendaList({ calendar, days, onOpen, picking }: { calendar: CalendarState; days: Date[]; onOpen: (e: Shown, at?: DOMRect) => void; picking: Picking }) {
   const shown = onScreen(calendar);
   const today = new Date();
-  const filled = days.map((d) => ({ d, events: eventsOn(shown, d) as Shown[], tasks: tasksOn(calendar.due, d) })).filter((x) => x.events.length + x.tasks.length > 0);
+  const filled = days.map((d) => ({ d, events: eventsOn(shown, d) as Shown[], tasks: tasksOn(calendar.due, d, eventsOn(shown, d)) })).filter((x) => x.events.length + x.tasks.length > 0);
   return (
     <div className="cal-agenda" role="list" aria-label="Agenda">
       {filled.length === 0 && <p className="cal-agenda-empty">Nothing in the {days.length} days from {formatWith(days[0]!, { day: 'numeric', month: 'long' })}.</p>}
@@ -852,7 +865,7 @@ function MonthGrid({ calendar, days, onNew, onOpen, onMove, picking, onSlotMenu,
           // Events of several days go first, earliest first, so each keeps the same row across the days it joins.
           const many = (e: Shown) => (spanOn(e, d, false, true) ? 1 : 0);
           const on = eventsOn(shown, d).sort((a, b) => many(b) - many(a) || (many(a) ? a.start.localeCompare(b.start) : 0));
-          const tasks = tasksOn(calendar.due, d);
+          const tasks = tasksOn(calendar.due, d, on);
           // Events first, then tasks in the room left; the rest are counted.
           const shownEvents = on.slice(0, CELL_ROWS);
           const shownTasks = tasks.slice(0, CELL_ROWS - shownEvents.length);
@@ -903,9 +916,9 @@ function YearGrid({ calendar }: { calendar: CalendarState }) {
               {days.map((d) => {
                 if (d.getMonth() !== first.getMonth()) return <span key={isoDay(d)} aria-hidden="true" />;
                 const events = eventsOn(shown, d).length;
-                const tasks = tasksOn(calendar.due, d).length;
+                const tasks = tasksOn(calendar.due, d, eventsOn(shown, d)).length;
                 const count = events + tasks;
-                const said = [events ? `${events} ${events === 1 ? 'event' : 'events'}` : '', tasks ? `${tasks} ${tasks === 1 ? 'task' : 'tasks'} due` : ''].filter(Boolean);
+                const said = [events ? `${events} ${events === 1 ? 'event' : 'events'}` : '', tasks ? `${tasks} ${tasks === 1 ? 'task' : 'tasks'}` : ''].filter(Boolean);
                 const label = [formatWith(d, { weekday: 'long', day: 'numeric', month: 'long' }), ...said].join(', ');
                 return (
                   <button key={isoDay(d)} type="button" className="cal-year-day" aria-label={label} title="Open this day" data-today={sameDay(d, today) || undefined} data-past={d < startOfToday || undefined} data-busy={count > 0 || undefined} onClick={() => go(d, 'day')}>
@@ -1708,7 +1721,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     const tasks = window.mobius.tasks;
     if (!tasks) return;
     const text = prepareWords(event.title);
-    const made = await tasks.add(DEFAULT_LIST_NAME, text, event.start.slice(0, 10)).catch(() => null);
+    const made = await tasks.add(DEFAULT_LIST_NAME, text, event.start.slice(0, 10), { from: { kind: 'event', id: `${event.start.slice(0, 10)}/${event.id}`, title: event.title } }).catch(() => null);
     if (!made || isNotesFailure(made)) { setUndoable(null); setProblem(made ? made.message : 'The task could not be added.'); return; }
     setProblem('');
     // The event keeps its task where that tells no one: an account's server may email the guests about any change.
@@ -1842,7 +1855,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
   const views = <ViewSwitch label="View" views={MODES} value={calendar.mode} onChange={calendar.setMode} />;
   const quickEntry = quick && <QuickEvent calendar={calendar} into={into} choices={writable} onAdded={(start) => { setQuick(false); calendar.setAnchor(localDate(start)); }} onClose={closeQuick} {...(one ? { onDetails: (said: { title: string; into: string }) => { setQuick(false); setEditing({ start: newStart(calendar.anchor), allDay: false, said }); } } : {})} />;
   return (
-    <section className="calendar-page" aria-label="Calendar" ref={page}>
+    <LightTasks><section className="calendar-page" aria-label="Calendar" ref={page}>
       {one ? (
         <>
           <CalendarBar onAdd={() => setQuick(true)} onAddDetails={create} picked={pickedEvent && !pickedEvent.suggestion ? {
@@ -1910,7 +1923,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
       {editing && <EventEditor key={'event' in editing ? editing.event.id + editing.event.start : editing.start} calendar={calendar} me={me} editing={editing} onClose={() => setEditing(null)} onDeleted={deleted} onAdded={(start) => { if (!days.some((d) => sameDay(d, localDate(start)))) calendar.setAnchor(localDate(start)); }} onPlaced={setPlaced} askScope={askScope} onMeeting={onMeeting} rooms={rooms} {...(onJoinCall ? { onJoinCall } : {})} {...(onOpen ? { onOpen } : {})} onDock={() => setEditing((e) => (e ? { ...e, docked: true } : e))} onPerson={setPerson} />}
       {/* Person: only once someone invited is picked (from their name on the event), so an event's page stands alone. */}
       {person && <PanelTab id="person" name="Person" shown><ContactPanel person={person} empty="Pick someone invited to an event to see who they are." onOpenEvent={(event) => setEditing({ event })} /></PanelTab>}
-    </section>
+    </section></LightTasks>
   );
 }
 

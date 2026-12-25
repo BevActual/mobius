@@ -114,3 +114,15 @@ event tool carries its name ("Event"), as the tool row rule asks.
   unless it repeats or is on an account's calendar.
 - **Other apps** open a new event with `EventFor` (calendar-view.ts): a title kept word for word, a day, guests and what
   it goes with. Nothing is saved until Add.
+
+## Tasks on their days
+
+Agreed with Tasks and approved by Andrew on 25 December 2026, with the timeline in Tasks, which shows the same dates.
+
+- **A task is on the day it is planned for and on its deadline**, never on the days between: those are the timeline's.
+  Someday is no day, and with both on the same day it is there once, as due. A planned day that has passed keeps it.
+- **On its deadline** it has a gray "Due" when it is on another day too, and sits at its hour if it has one. On its
+  planned day it is always in the all-day row.
+- **In a full day** come events, then what is due, then what is planned. Pointing at one end lights up both, and the
+  tooltip gives both dates.
+- **Time set aside** for a task (an event that goes with it, or with the same words) stands for it on its planned day.
