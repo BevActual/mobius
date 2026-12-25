@@ -191,6 +191,7 @@ These have no picture here yet.
 | [**CAD**](docs/apps/create.md#cad) | 3D parts for printing and making |
 | [**3D**](docs/apps/create.md#3d) | 3D scenes with materials, lights and cameras |
 | [**Circuits**](docs/apps/create.md#circuits) | Circuits drawn, checked and tried out |
+| [**Play**](docs/apps/create.md#play) | Games made by describing them, changed while they run, shared as a web page |
 | [**Rooms**](docs/apps/create.md#rooms) | A home drawn as a plan and seen in 3D |
 | [**Type**](docs/apps/create.md#type) | Draw a typeface and export a font that installs |
 

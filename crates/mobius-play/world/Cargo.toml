@@ -11,15 +11,20 @@ rust-version.workspace = true
 
 [dependencies]
 # Things with parts, worked through together on every core (MIT OR Apache-2.0). Bevy's own, used here without the rest of it.
-bevy_ecs = { version = "=0.20.1", default-features = false, features = ["std", "multi_threaded"] }
+bevy_ecs = { version = "=0.20.1", default-features = false, features = ["std"] }
 # Falling and touching, in exact large numbers and the same on every computer (Apache-2.0), as 3D uses it.
 rapier3d-f64 = { version = "0.36.1", default-features = false, features = ["dim3", "f64", "std", "enhanced-determinism"] }
 # The same sine on every computer, where the system's own differs in its last digits (MIT).
 libm = "0.2"
 # The threads bevy_ecs works on (MIT OR Apache-2.0).
-bevy_tasks = { version = "=0.20.1", default-features = false, features = ["multi_threaded"] }
+bevy_tasks = { version = "=0.20.1", default-features = false, features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[features]
+default = ["threads"]
+# Working through many things on every core.
+threads = ["bevy_ecs/multi_threaded", "bevy_tasks/multi_threaded"]
 
 [lints]
 workspace = true

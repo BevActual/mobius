@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const game = path.join(path.dirname(fileURLToPath(import.meta.url)), '../games/lantern-island');
+const game = path.join(path.dirname(fileURLToPath(import.meta.url)), '../world/games/lantern-island');
 const TAU = Math.PI * 2;
 const near = (v) => Math.round(v * 1000) / 1000;
 /** The same numbers every time from the same seed. */

@@ -5,7 +5,7 @@
 use play_world::bevy_ecs::prelude::*;
 use play_world::things::{Known, Rules};
 use play_world::trial;
-use play_world::{Folder, Happened, Held, Keys, Lit, Pack, Place, Player, Score, State, Thing, begin, start_again, step};
+use play_world::{Folder, Happened, Held, Keys, Lit, Pack, Place, Player, Score, State, Thing, begin, change, start_again, step};
 use std::sync::Arc;
 
 const GAME: &str = r#"{"version":1,"name":"Test","play":"me","start":[1,1,0],"square":16,"reach":20}"#;
@@ -164,9 +164,46 @@ fn a_rule_cannot_go_round_for_ever_and_a_big_field_stands() {
 /// Lantern Island itself: every file reads, and it can be played to its end, the same way twice.
 #[test]
 fn lantern_island_can_be_won() {
-    let folder = Folder(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../games/lantern-island"));
+    let folder = Folder(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("games/lantern-island"));
     let pack = Arc::new(Pack::read(&folder).expect("it reads"));
     let report = trial::play(pack.clone(), 400.0).expect("it begins");
     assert!(report.won, "{report:?}");
     assert_eq!(report.seconds.to_bits(), trial::play(pack, 400.0).expect("again").seconds.to_bits());
+}
+
+#[test]
+fn it_is_changed_while_it_plays() {
+    let mut held = files(r#",{"id":"a","kind":"lamp","at":[2,1,0]},{"id":"b","kind":"lamp","at":[5,5,0]},{"id":"c","kind":"crate","at":[1,5,2]}"#);
+    let mut w = world(&held);
+    run(&mut w, 0.6, Keys { go: [0.3, 0.0], jump: false });
+    let (at, crate_at) = (me(&mut w).at, thing(&mut w, "c").expect("the crate").at);
+    assert_eq!(w.resource::<Score>().0, [1], "the first lamp is lit");
+    assert!(crate_at.z < 1.9, "the crate falls: {crate_at:?}");
+
+    // A higher jump, a second lamp somewhere else, and one more rule before the others.
+    held.0.insert("game.json".into(), GAME.replace(r#""square":16"#, r#""moves":{"jump":3},"square":16"#).into());
+    held.0.insert("rules.json".into(), RULES.replacen("[", r#"[{"when":{"counted":{"what":"lamps","reaches":9}},"do":["win"]},"#, 1).into());
+    let things = String::from_utf8(held.0["squares/0_0.json"].clone()).expect("text").replace("[5,5,0]", "[5,1,0]");
+    held.0.insert("squares/0_0.json".into(), things.into());
+    change(&mut w, Arc::new(Pack::read(&held).expect("still a good game"))).expect("it goes on");
+
+    assert_eq!(me(&mut w).at, at, "the player stays where it is");
+    assert_eq!(w.resource::<Score>().0, [1]);
+    assert_eq!(w.query_filtered::<&Thing, With<Lit>>().iter(&w).map(|t| t.id.to_string()).collect::<Vec<_>>(), ["a"]);
+    assert_eq!(thing(&mut w, "b").expect("the other lamp").at.y, 1.0);
+    assert_eq!(thing(&mut w, "c").expect("the crate").at, crate_at, "what fell lies where it fell");
+    // The first lamp is not counted twice.
+    run(&mut w, 0.2, Keys::default());
+    assert_eq!(w.resource::<Score>().0, [1]);
+    let mut top: f64 = 0.0;
+    *w.resource_mut::<Keys>() = Keys { go: [0.0; 2], jump: true };
+    for _ in 0..60 { step(&mut w); top = top.max(me(&mut w).at.z) }
+    assert!(top > 2.7, "{top}");
+    run(&mut w, 2.0, Keys { go: [1.0, 0.0], jump: false });
+    assert_eq!(*w.resource::<State>(), State::Won);
+}
+
+#[test]
+fn every_start_is_a_good_game() {
+    for name in play_world::starts::names() { Pack::read(&play_world::starts::start(name).expect(name)).expect(name); }
 }

@@ -1,4 +1,5 @@
 //! What is written over the game: what is counted, how to play until you have moved, what a rule says, and the end.
+use crate::build::Building;
 use crate::show::{Do, News};
 use bevy::prelude::*;
 use bevy::text::FontSize;
@@ -17,10 +18,15 @@ struct Counted;
 #[derive(Component)]
 struct Hint(f32);
 #[derive(Component)]
+struct How;
+#[derive(Component)]
 struct Said(f32);
+/// Everything written over the game: out of the way while it is built in.
+#[derive(Component)]
+struct Over;
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, write).add_systems(Update, (count, hint, say).in_set(Do::Show));
+    app.add_systems(crate::show::Renew, write).add_systems(Update, (count, hint, say, over).in_set(Do::Show));
 }
 
 fn text(font: &Handle<Font>, words: impl Into<String>, size: f32) -> impl Bundle { faded(font, words, size, 1.0) }
@@ -30,20 +36,28 @@ fn faded(font: &Handle<Font>, words: impl Into<String>, size: f32, seen: f32) ->
 /// Dark glass, as over the work in Mobius.
 fn glass() -> BackgroundColor { BackgroundColor(Color::srgba(0.10, 0.10, 0.14, 0.42)) }
 
-fn write(mut commands: Commands, mut fonts: ResMut<Assets<Font>>, playing: Res<Playing>, rules: Res<Rules>) {
-    let font = fonts.add(Font::from_bytes(include_bytes!("../assets/Inter-SemiBold.ttf").to_vec()));
+fn over(building: Res<Building>, mut words: Query<&mut Visibility, With<Over>>) {
+    let want = if building.on { Visibility::Hidden } else { Visibility::Inherited };
+    for mut seen in &mut words { seen.set_if_neq(want); }
+}
+
+fn write(mut commands: Commands, had: Option<Res<Words>>, old: Query<(Entity, Has<How>), With<Over>>, renewed: Res<crate::live::Renewed>, mut fonts: ResMut<Assets<Font>>, playing: Res<Playing>, rules: Res<Rules>) {
+    let font = had.map_or_else(|| fonts.add(Font::from_bytes(include_bytes!("../assets/Inter-SemiBold.ttf").to_vec())), |w| w.font.clone());
+    // How to play is said once for a game, and not again when it is changed.
+    let first = renewed.was.is_none() || renewed.another;
+    for (e, hint) in &old { if !hint || first { commands.entity(e).despawn() } }
     let of = rules.0.rules.iter().find_map(|(when, _)| match when { If::AllLit(kind) => Some(*kind), _ => None });
     let all = of.map_or(0, |k| playing.0.squares.values().flatten().filter(|t| playing.0.kind(&t.kind) == Some(k)).count());
     if all > 0 {
-        commands.spawn((Node { position_type: PositionType::Absolute, top: px(20), left: px(20), padding: UiRect::axes(px(16), px(10)), column_gap: px(9), align_items: AlignItems::Center, border_radius: BorderRadius::MAX, ..default() }, glass())).with_children(|on| {
+        commands.spawn((Over, Node { position_type: PositionType::Absolute, top: px(20), left: px(20), padding: UiRect::axes(px(16), px(10)), column_gap: px(9), align_items: AlignItems::Center, border_radius: BorderRadius::MAX, ..default() }, glass())).with_children(|on| {
             if all <= 10 { for i in 0..all { on.spawn((Dot(i as i64), Node { width: px(13), height: px(13), border: UiRect::all(px(1.5)), border_radius: BorderRadius::MAX, ..default() }, BorderColor::all(Color::WHITE.with_alpha(0.75)), BackgroundColor(Color::NONE))); } }
             on.spawn((Counted, text(&font, "", 16.0)));
         });
     }
     let across = || Node { position_type: PositionType::Absolute, left: px(0), right: px(0), justify_content: JustifyContent::Center, ..default() };
-    commands.spawn(Node { bottom: px(34), ..across() }).with_children(|on| {
+    if first { commands.spawn((Over, How, Node { bottom: px(34), ..across() })).with_children(|on| {
         on.spawn((Hint(1.0), Node { padding: UiRect::axes(px(18), px(11)), border_radius: BorderRadius::MAX, ..default() }, glass())).with_child(text(&font, "Arrows or WASD to run, Space to jump, drag to look around", 15.0));
-    });
+    }); }
     commands.insert_resource(Words { font, of });
 }
 
@@ -84,7 +98,7 @@ fn say(mut commands: Commands, words: Res<Words>, time: Res<Time>, news: Res<New
     }
     if let Some(w) = fresh {
         let column = Node { position_type: PositionType::Absolute, bottom: percent(12), left: px(0), right: px(0), flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: px(16), ..default() };
-        commands.spawn((Said(0.0), column)).with_children(|on| {
+        commands.spawn((Over, Said(0.0), column)).with_children(|on| {
             on.spawn(faded(&words.font, w.to_string(), 46.0, 0.0));
             if *state == State::Won { on.spawn((Node { padding: UiRect::axes(px(18), px(11)), border_radius: BorderRadius::MAX, ..default() }, glass())).with_child(text(&words.font, "Press Enter to play again", 15.0)); }
         });

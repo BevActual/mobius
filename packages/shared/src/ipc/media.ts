@@ -594,6 +594,23 @@ export interface MediaBridge {
     /** A file saved with the home's files (its plan, a picture, a glTF), taking the place of the one of that name saved before. */
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
   };
+  /** The Play app: games kept like notes, as JSON in `play/<folder>/<name>.json` with the rest of each game's files in `<name> files/` beside it (docs/agent/play.md). The game itself is drawn by its engine in a framed page of its own (crates/mobius-play/web). Only the Tauri shell has it. */
+  play?: NonNullable<MobiusBridge['notes']> & {
+    /** Every file of a game: text as it is, models and sounds in base64. The game's own page is `game.json`. */
+    files(path: string): Promise<{ ok: true; texts: Record<string, string>; data: Record<string, string> } | NotesFailure>;
+    /** Writes kinds, squares and rules beside the page; null takes one away. */
+    put(path: string, files: Record<string, string | null>): Promise<{ ok: true } | NotesFailure>;
+    /** The game read as the engine reads it: what is wrong with it, if anything. */
+    check(path: string): Promise<{ ok: true; said: { ok: boolean; problem?: string } } | NotesFailure>;
+    /** The game played by itself, to see whether it can be won. */
+    try(path: string): Promise<{ ok: true; won: boolean; seconds: number; falls: number; stuck: string | null } | NotesFailure>;
+    /** A new game from a finished one (`lantern-island`, `open-ground`). */
+    start(folder: string, title: string, from: string): Promise<{ ok: true; path: string; content: string; modified: number } | NotesFailure>;
+    /** The game as one web page, saved in exports; gives where. */
+    sharePage(path: string): Promise<{ ok: true; saved: string; name: string } | NotesFailure>;
+    /** The game's picture as it was last seen (JPEG), or a new one to keep. */
+    cover(path: string, base64?: string): Promise<{ ok: true; base64: string | null } | NotesFailure>;
+  };
   /** The Circuits app: circuits kept like notes, as JSON in `circuits/<folder>/<name>.json` (parts, and the wires between their pins); what is joined and what it does is worked out by the host (crates/mobius-circuit). Only the Tauri shell has it. */
   circuits?: NonNullable<MobiusBridge['notes']> & {
     /** What is joined to what, and what is wrong with it. */

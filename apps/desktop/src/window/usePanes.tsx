@@ -159,6 +159,7 @@ export function usePanes(w: WithAppData) {
   const inScene = app === 'scene';
   const inRooms = app === 'rooms';
   const inCircuits = app === 'circuits';
+  const inPlay = app === 'play';
   const inNotebook = app === 'notebook';
   const inMoney = app === 'money';
   const inForms = app === 'forms';
@@ -212,7 +213,7 @@ export function usePanes(w: WithAppData) {
     split, other, panesNow, splitByMobius, following, setApp, share, setShare, miniOpen, liveOn, setLiveOn, splitDrag,
     setSplitDrag, openSplit, closePane, choosePane, swapPanes, finding, findOpen, setFindOpen, openFind, inBrowser,
     inAgent, inActivity, inAgents, inChanges, shownAgent, agentSchedulesList, activityFeed, inNotes, inDocs, inSlides,
-    inSheets, inMail, inMessages, inCode, inDesign, inCanvas, inPublish, inMotion, inModel, inScene, inRooms, inCircuits,
+    inSheets, inMail, inMessages, inCode, inDesign, inCanvas, inPublish, inMotion, inModel, inScene, inRooms, inCircuits, inPlay,
     inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch, inReader, inWiki, inDatabase, inTerminal,
     inFiles, inPhoto, inPaint, inStudio, inVideo, inSkills, extPlace, setExtPlace, storeItemOpen, inTasks, inCalendar,
     shows, changed, setChanged, here, showBeside,

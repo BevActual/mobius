@@ -20,6 +20,7 @@ export type HubTarget =
   | { app: 'scene'; path: string; title: string }
   | { app: 'rooms'; path: string; title: string }
   | { app: 'circuits'; path: string; title: string }
+  | { app: 'play'; path: string; title: string }
   | { app: 'notebook'; path: string; title: string }
   | { app: 'money'; path: string; title: string }
   | { app: 'forms'; path: string; title: string }

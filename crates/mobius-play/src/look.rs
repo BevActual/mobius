@@ -185,7 +185,12 @@ impl Coloured {
 pub struct Bulb { pub mesh: Handle<Mesh>, pub off: Handle<StandardMaterial>, pub on: Handle<StandardMaterial> }
 /// A kind, ready to draw.
 #[derive(Clone, Default)]
-pub struct Drawn { pub parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>, bool)>, pub bulbs: Vec<Bulb> }
+pub struct Drawn {
+    pub parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>, bool)>,
+    pub bulbs: Vec<Bulb>,
+    /// Its shape, z up, to find what is under the pointer, and the box round it. What only grows on it is left out.
+    pub shape: std::sync::Arc<Tri>, pub low: Vec3, pub high: Vec3,
+}
 
 /// The finishes made so far, shared by every kind.
 #[derive(Resource, Default)]
@@ -202,6 +207,15 @@ pub fn glow(colour: LinearRgba, emit: f64) -> LinearRgba { colour * (emit as f32
 pub fn draw(kind: &Kind, finishes: &mut Finishes, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) -> Drawn {
     let mut parts: BTreeMap<Finish, Coloured> = BTreeMap::new();
     let mut drawn = Drawn::default();
+    let mut whole = Tri::default();
+    for o in &kind.look.objects {
+        let t = shape(o);
+        let n = whole.at.len() as u32;
+        whole.at.extend(t.at);
+        whole.sides.extend(t.sides.iter().map(|s| s.map(|i| i + n)));
+    }
+    (drawn.low, drawn.high) = whole.at.iter().fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(a, b), p| (a.min(*p), b.max(*p)));
+    drawn.shape = std::sync::Arc::new(whole);
     for o in &kind.look.objects {
         if let Some(lit) = &o.lit {
             let mut c = Coloured::default();

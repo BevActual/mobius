@@ -18,7 +18,7 @@ const APPS: Array<[string, string]> = [
   ['Video', 'video'], ['Code', 'code'], ['Terminal', 'terminal'], ['Whiteboard', 'board'], ['Files', 'files'], ['Dashboards', 'views'],
   // The newer apps, opened on the dev preview's sample content (e2e/samples.ts).
   ['Contacts', 'contacts'], ['Money', 'money'], ['Forms', 'forms'], ['Cards', 'cards'], ['Type', 'type'], ['PDF', 'pdf'],
-  ['Notebook', 'notebook'], ['Page layout', 'publish'], ['Rooms', 'rooms'], ['Motion', 'motion'], ['3D', 'scene'], ['CAD', 'cad'], ['Circuits', 'circuits'],
+  ['Notebook', 'notebook'], ['Page layout', 'publish'], ['Rooms', 'rooms'], ['Motion', 'motion'], ['3D', 'scene'], ['CAD', 'cad'], ['Circuits', 'circuits'], ['Play', 'play'],
 ];
 
 /** Kept in a bigger app's list, under its icon. */

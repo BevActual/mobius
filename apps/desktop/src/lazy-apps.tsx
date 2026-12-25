@@ -27,6 +27,7 @@ type Cad = typeof import('./ModelApp');
 type Scene = typeof import('./SceneApp');
 type Rooms = typeof import('./RoomsApp');
 type Circuits = typeof import('./CircuitsApp');
+type Play = typeof import('./PlayApp');
 type Notebooks = typeof import('./NotebookApp');
 type Money = typeof import('./MoneyApp');
 type Forms = typeof import('./FormsApp');
@@ -60,6 +61,8 @@ export const SceneView = later<Scene['SceneView']>(() => import('./SceneApp').th
 export const SceneSidebar = later<Scene['SceneSidebar']>(() => import('./SceneApp').then((m) => m.SceneSidebar));
 export const CircuitsView = later<Circuits['CircuitsView']>(() => import('./CircuitsApp').then((m) => m.CircuitsView));
 export const CircuitsSidebar = later<Circuits['CircuitsSidebar']>(() => import('./CircuitsApp').then((m) => m.CircuitsSidebar));
+export const PlayView = later<Play['PlayView']>(() => import('./PlayApp').then((m) => m.PlayView));
+export const PlaySidebar = later<Play['PlaySidebar']>(() => import('./PlayApp').then((m) => m.PlaySidebar));
 export const RoomsView = later<Rooms['RoomsView']>(() => import('./RoomsApp').then((m) => m.RoomsView));
 export const RoomsSidebar = later<Rooms['RoomsSidebar']>(() => import('./RoomsApp').then((m) => m.RoomsSidebar));
 export const NotebookView = later<Notebooks['NotebookView']>(() => import('./NotebookApp').then((m) => m.NotebookView));

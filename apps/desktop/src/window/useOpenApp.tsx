@@ -10,7 +10,7 @@ import type { WithPanes } from './usePanes';
 
 export function useOpenApp(w: WithPanes) {
   const {
-    notes, docs, slides, calendar, sheets, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books,
+    notes, docs, slides, calendar, sheets, designs, boards, publish, motion, cad, scenes, homes, circuits, games, nbooks, books,
     formsList, decks, faces, views, research, reading, databases, tasks, here, setChanged, showBeside, setApp,
     setSettingsOpen, setExtPlace, chat, code, app,
   } = w;
@@ -40,6 +40,8 @@ export function useOpenApp(w: WithPanes) {
   homesNow.current = homes;
   const circuitsNow = useRef(circuits);
   circuitsNow.current = circuits;
+  const gamesNow = useRef(games);
+  gamesNow.current = games;
   const nbooksNow = useRef(nbooks);
   nbooksNow.current = nbooks;
   const booksNow = useRef(books);
@@ -107,6 +109,13 @@ export function useOpenApp(w: WithPanes) {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('rooms')) { void homesNow.current.open(c.path); return; }
       mark('rooms');
+    });
+    const offPlay = window.mobius.play?.onChanged((c) => {
+      if (c.by === 'person' || c.by === 'undo') return;
+      // Any of a game's own files stands for the game.
+      const game = c.path?.replace(/ files\/.*$/, '.json');
+      if (c.by === 'assistant' && game && showBeside('play')) { void gamesNow.current.open(game); return; }
+      mark('play');
     });
     const offCircuits = window.mobius.circuits?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
@@ -199,7 +208,7 @@ export function useOpenApp(w: WithPanes) {
       if (c.by === 'assistant' && showBeside('calendar')) { calendarNow.current.showDay(new Date()); return; }
       mark('calendar');
     });
-    return () => { offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offMail?.(); offCalendar?.(); offDesigns?.(); offBoards?.(); offPublish?.(); offMotion?.(); offCad?.(); offScene?.(); offRooms?.(); offCircuits?.(); offNotebooks?.(); offMoney?.(); offForms?.(); offCards?.(); offType?.(); offPdf?.(); offViews?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
+    return () => { offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offMail?.(); offCalendar?.(); offDesigns?.(); offBoards?.(); offPublish?.(); offMotion?.(); offCad?.(); offScene?.(); offRooms?.(); offCircuits?.(); offPlay?.(); offNotebooks?.(); offMoney?.(); offForms?.(); offCards?.(); offType?.(); offPdf?.(); offViews?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
   }, [showBeside]);
   // Work tabs (docs/design/work-tabs.md): a tab for each thing open, kept for the next time Mobius opens.
   const [work, setWork] = useState<WorkState>(() => { try { return workRestored(WORK_WINDOW ? null : localStorage.getItem(WORK_KEY), (id) => !!findApp(id)); } catch { return workRestored(null, () => false); } });

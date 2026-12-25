@@ -3,7 +3,7 @@
 //!
 //! The interface has a Chromium profile of its own, beside the one web pages use, and only that profile knows the
 //! interface's addresses: `http://tauri.localhost` (the built files and, under `/__ipc/`, the door into Rust: `ui_ipc.rs`) and
-//! `http://media.localhost` (Video's clips). A web page asking for them gets nothing. Inside the window, the door opens
+//! `http://media.localhost` (Video's clips), and `http://play.localhost` (the page Play draws a game in, framed). A web page asking for them gets nothing. Inside the window, the door opens
 //! only with the key put in the page itself, so a framed page cannot use it either.
 use tauri::Manager as _;
 
@@ -120,7 +120,7 @@ wrap_request_context_handler! {
     impl RequestContextHandler {
         fn on_request_context_initialized(&self, request_context: Option<&mut RequestContext>) {
             let Some(context) = request_context else { return };
-            for host in ["tauri.localhost", "media.localhost"] {
+            for host in ["tauri.localhost", "media.localhost", "play.localhost"] {
                 let mut factory = DoorFactory::new(self.shared.clone());
                 context.register_scheme_handler_factory(Some(&CefString::from("http")), Some(&CefString::from(host)), Some(&mut factory));
             }
@@ -635,8 +635,13 @@ wrap_resource_handler! {
 fn answer(shared: &Arc<Shared>, browser: Option<i32>, asked: Asked, give: impl FnOnce(Answer) + Send + 'static) {
     let Some(app) = shared.interface.app.get().cloned() else { return give(Answer::empty(503)) };
     let Ok(url) = url::Url::parse(&asked.url) else { return give(Answer::empty(400)) };
-    if url.host_str() == Some("media.localhost") {
-        std::thread::spawn(move || give(clip(&app, &asked)));
+    let from: Option<Serves> = match url.host_str() {
+        Some("media.localhost") => Some(crate::media_response),
+        Some("play.localhost") => Some(crate::play_response),
+        _ => None,
+    };
+    if let Some(from) = from {
+        std::thread::spawn(move || give(served(&app, &asked, from)));
         return;
     }
     if let Some(command) = url.path().strip_prefix(IPC_PREFIX) {
@@ -665,7 +670,9 @@ fn first_script(label: &str, page: &Page) -> String {
     format!("{}({}, {});\n{}", FIRST.trim_end(), text(label), text(&page.key), page.script)
 }
 
-fn clip(app: &tauri::AppHandle, asked: &Asked) -> Answer {
+/// What answers an address that is not the interface's own: clips, and Play's engine.
+type Serves = fn(Option<&mobius_host::Bridge>, &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>>;
+fn served(app: &tauri::AppHandle, asked: &Asked, from: Serves) -> Answer {
     let mut request = tauri::http::Request::builder().uri(&asked.url);
     for name in ["range", "origin"] {
         if let Some(value) = asked.header(name) {
@@ -674,7 +681,7 @@ fn clip(app: &tauri::AppHandle, asked: &Asked) -> Answer {
     }
     let Ok(request) = request.body(Vec::new()) else { return Answer::empty(400) };
     let bridge = app.try_state::<crate::Shell>().map(|s| s.bridge.clone());
-    let response = crate::media_response(bridge.as_deref(), &request);
+    let response = from(bridge.as_deref(), &request);
     Answer {
         status: response.status().as_u16(),
         headers: response.headers().iter().filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned()))).collect(),

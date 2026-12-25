@@ -19,10 +19,10 @@ import type { WithWorkTabs } from './useWorkTabs';
 export function useLayout(w: WithWorkTabs) {
   const {
     inTasks, tasks, notes, calendar, activity, needsYou, conversation, browser, docs, sheets, slides, code, video,
-    skills, songs, photos, recorder, paint, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, formsList,
+    skills, songs, photos, recorder, paint, designs, boards, publish, motion, cad, scenes, homes, circuits, games, nbooks, books, formsList,
     decks, faces, pdfs, views, databases, terminal, research, reading, mail, chatOpen, app, setChatOpen, panes,
     turnMarks, sideMode, appearance, newLook, split, inBrowser, inMail, inMessages, inCode, inDesign, inCanvas,
-    inPublish, inMotion, inModel, inScene, inRooms, inCircuits, inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch,
+    inPublish, inMotion, inModel, inScene, inRooms, inCircuits, inPlay, inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch,
     inReader, inDatabase, inTerminal, inFiles, inWiki, inPhoto, inPaint, inStudio, inVideo, inSkills, inNotes, inDocs,
     inSheets, inSlides, inCalendar, shows, inActivity, inChanges, settings, surface, miniOpen, settingsOpen,
   } = w;
@@ -57,6 +57,7 @@ export function useLayout(w: WithWorkTabs) {
     motion: some(motion.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'animation'),
     cad: some(cad.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'part'),
     scene: some(scenes.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'scene'),
+    play: some(games.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'game'),
     circuits: some(circuits.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'circuit'),
     rooms: some(homes.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'home'),
     notebook: some(nbooks.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'notebook'),
@@ -169,7 +170,7 @@ export function useLayout(w: WithWorkTabs) {
   ] satisfies PanelSpec[]])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, workBeside, newLook, tuckedNow.docs, tuckedNow.notes, tuckedNow.sheets, listAsked]); // eslint-disable-line react-hooks/exhaustive-deps
   // The agent panel sits beside the Browser and Notes; the Agent app is the conversation itself.
   // With the Agent app open in a pane, the conversation is already on screen.
-  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inCircuits || inNotebook || inMoney || inForms || inCards || inType || app === 'pdf' || app === 'contacts' || app === 'media' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inStudio || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
+  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inCircuits || inPlay || inNotebook || inMoney || inForms || inCards || inType || app === 'pdf' || app === 'contacts' || app === 'media' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inStudio || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
     || ((inActivity || inChanges) && !split); // Activity and Changes (marked): its page fills the stage, so Mobius sits beside it as in every app
   const rightFloating = appearance.value.rightSidebar === 'floating';
   const rightOpen = hasRight && chatOpen && !learnOpen;

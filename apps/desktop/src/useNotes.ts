@@ -35,14 +35,14 @@ export const pathOfKey = (key: string): string => key.replace(/\?way=[^?]*$/, ''
 // Music (marked, Music's own): a song opens on arrival too, never "No song open".
 /** The kinds whose open page is shared live between windows as text (live-text.ts). Notes and Docs share theirs in the
  *  editor (live-editor.ts); the rest are read-only lists, binary files, or apps that write elsewhere. */
-export const LIVE_TEXT_KINDS: ReadonlySet<NotesKind> = new Set(['slides', 'designs', 'boards', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebooks', 'forms', 'cards', 'type']);
-const OPENS_NEWEST: ReadonlySet<NotesKind> = new Set(['notes', 'docs', 'slides', 'songs', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebooks', 'money', 'forms', 'cards', 'type', 'pdf']);
+export const LIVE_TEXT_KINDS: ReadonlySet<NotesKind> = new Set(['slides', 'designs', 'boards', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'play', 'notebooks', 'forms', 'cards', 'type']);
+const OPENS_NEWEST: ReadonlySet<NotesKind> = new Set(['notes', 'docs', 'slides', 'songs', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'play', 'notebooks', 'money', 'forms', 'cards', 'type', 'pdf']);
 /** The most recently changed page, if any. */
 export function newestPage<T extends { modified: number }>(pages: readonly T[]): T | undefined {
   return pages.reduce<T | undefined>((best, pg) => (!best || pg.modified > best.modified ? pg : best), undefined);
 }
 
-export type NotesKind = 'notes' | 'docs' | 'slides' | 'designs' | 'songs' | 'boards' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebooks' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'research' | 'reading' | 'wiki' | 'views';
+export type NotesKind = 'notes' | 'docs' | 'slides' | 'designs' | 'songs' | 'boards' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'play' | 'notebooks' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'research' | 'reading' | 'wiki' | 'views';
 /** Said on the window when the person moves a page or renames a folder of pages, so what holds them by path (a
  * space's things, docs/design/spaces.md) can follow. `from` and `to` are page paths, or folder names. */
 export const PAGES_MOVED = 'mobius-pages-moved';

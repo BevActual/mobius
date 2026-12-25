@@ -11,19 +11,26 @@ const UP: [f32; 8] = [1.0, 1.125, 1.25, 1.5, 1.6667, 2.0, 2.25, 2.5];
 
 #[derive(Resource)]
 struct Sounds { all: HashMap<String, Handle<AudioSource>>, song: Option<Handle<AudioSource>>, counted: usize }
+#[derive(Component)]
+struct Song;
 
-pub fn plugin(app: &mut App) { app.add_systems(Startup, fetch).add_systems(Update, (song, hear, feet).in_set(Do::Show)); }
+pub fn plugin(app: &mut App) { app.add_systems(crate::show::Renew, fetch).add_systems(Update, (song, hear, feet).in_set(Do::Show)); }
 
-fn fetch(mut commands: Commands, playing: Res<Playing>, assets: Res<AssetServer>) {
+fn fetch(mut commands: Commands, playing: Res<Playing>, renewed: Res<crate::live::Renewed>, had: Option<Res<Sounds>>, played: Query<Entity, With<Song>>, assets: Res<AssetServer>) {
     let all: HashMap<String, Handle<AudioSource>> = playing.0.sounds.iter().map(|(name, path)| (name.clone(), assets.load(format!("game://{path}")))).collect();
-    let song = playing.0.game.music.as_ref().and_then(|m| all.get(m).cloned());
-    commands.insert_resource(Sounds { all, song, counted: 0 });
+    let another = renewed.other(&playing.0, |p| p.game.music.clone());
+    // The same song goes on where it is.
+    let song = if another { playing.0.game.music.as_ref().and_then(|m| all.get(m).cloned()) } else { had.as_ref().and_then(|h| h.song.clone()) };
+    if another { for e in &played { commands.entity(e).despawn() } }
+    commands.insert_resource(Sounds { all, song, counted: if renewed.another { 0 } else { had.map_or(0, |h| h.counted) } });
 }
 
 /// The song begins once something is pressed: a web page may make no sound before that.
-fn song(mut commands: Commands, mut sounds: ResMut<Sounds>, keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>, who: Query<&Player>) {
+fn song(mut commands: Commands, building: Res<crate::build::Building>, resting: Res<crate::live::Resting>, playing: Query<&AudioSink, With<Song>>, mut sounds: ResMut<Sounds>, keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>, who: Query<&Player>) {
     let begun = keys.get_pressed().next().is_some() || mouse.get_pressed().next().is_some() || who.iter().any(|p| p.moving == Moving::Runs);
-    if begun && let Some(song) = sounds.song.take() { commands.spawn((AudioPlayer(song), PlaybackSettings { mode: PlaybackMode::Loop, volume: Volume::Linear(0.42), ..default() })); }
+    let still = building.on || resting.0;
+    for sink in &playing { if still != sink.is_paused() { if still { sink.pause() } else { sink.play() } } }
+    if begun && !still && let Some(song) = sounds.song.take() { commands.spawn((Song, AudioPlayer(song), PlaybackSettings { mode: PlaybackMode::Loop, volume: Volume::Linear(0.42), ..default() })); }
 }
 
 fn once(commands: &mut Commands, sounds: &Sounds, name: &str, loud: f32, speed: f32) {
@@ -44,9 +51,9 @@ fn hear(mut commands: Commands, mut sounds: ResMut<Sounds>, news: Res<News>, sta
     if state.is_changed() && *state == State::Going { sounds.counted = 0 }
 }
 
-fn feet(mut commands: Commands, sounds: Res<Sounds>, time: Res<Time>, mut far: Local<f32>, mut left: Local<bool>, who: Query<&Player>) {
+fn feet(mut commands: Commands, building: Res<crate::build::Building>, resting: Res<crate::live::Resting>, sounds: Res<Sounds>, time: Res<Time>, mut far: Local<f32>, mut left: Local<bool>, who: Query<&Player>) {
     let Some(p) = who.iter().next() else { return };
-    if p.moving != Moving::Runs { *far = 0.5; return }
+    if p.moving != Moving::Runs || building.on || resting.0 { *far = 0.5; return }
     *far += (p.speed.x as f32).hypot(p.speed.y as f32) * time.delta_secs();
     if *far > 0.78 { *far = 0.0; *left = !*left; once(&mut commands, &sounds, "step", 0.16, if *left { 0.94 } else { 1.05 }) }
 }

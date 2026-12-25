@@ -34,7 +34,7 @@ export function describeChange(path: string): ReturnType<typeof describeFile> {
   return title ? { kind: described.kind, name: p.split('/').length === 3 && folder ? `${folder} / ${title}` : title } : described;
 }
 
-function describeFile(path: string): { kind: 'Note' | 'PDF' | 'Doc' | 'Deck' | 'Sheet' | 'Tasks' | 'Calendar' | 'Code' | 'Design' | 'Board' | 'Publication' | 'Animation' | 'Part' | 'Scene' | 'Home' | 'Circuit' | 'Notebook' | 'Book' | 'Form' | 'Library' | 'Typeface' | 'Deck' | 'Report' | 'Article' | 'Database' | 'Photo' | 'Song' | 'Cut' | 'Recording' | 'Skill' | 'File'; name: string } {
+function describeFile(path: string): { kind: 'Note' | 'PDF' | 'Doc' | 'Deck' | 'Sheet' | 'Tasks' | 'Calendar' | 'Code' | 'Design' | 'Board' | 'Publication' | 'Animation' | 'Part' | 'Scene' | 'Home' | 'Circuit' | 'Game' | 'Notebook' | 'Book' | 'Form' | 'Library' | 'Typeface' | 'Deck' | 'Report' | 'Article' | 'Database' | 'Photo' | 'Song' | 'Cut' | 'Recording' | 'Skill' | 'File'; name: string } {
   const strip = (p: string) => p.replace(/\.md$/i, '');
   if (path.startsWith('notes/')) return { kind: 'Note', name: strip(path.slice('notes/'.length)).replace('/', ' / ') };
   if (path.startsWith('docs/')) return { kind: 'Doc', name: strip(path.slice('docs/'.length)).replace('/', ' / ') };
@@ -50,6 +50,7 @@ function describeFile(path: string): { kind: 'Note' | 'PDF' | 'Doc' | 'Deck' | '
   if (path.startsWith('reading/')) return { kind: 'Article', name: strip(path.slice('reading/'.length)).replace('/', ' / ') };
   if (path.startsWith('research/')) return { kind: 'Report', name: strip(path.slice('research/'.length)).replace('/', ' / ') };
   if (path.startsWith('publish/')) return { kind: 'Publication', name: path.slice('publish/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
+  if (path.startsWith('play/')) return { kind: 'Game', name: path.slice('play/'.length).replace(/\.json$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
   if (path.startsWith('circuits/')) return { kind: 'Circuit', name: path.slice('circuits/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
   if (path.startsWith('rooms/')) return { kind: 'Home', name: path.slice('rooms/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
   if (path.startsWith('pdf/')) return { kind: 'PDF', name: path.slice('pdf/'.length).replace(/\.pdf$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
@@ -80,9 +81,9 @@ const isChanges = (value: unknown): value is TurnChanges => typeof value === 'ob
  * What a Keep covers: one app's changes in a turn (Keep on the Tasks bar keeps the tasks, not the calendar events or a
  * sheet the person never saw), or the whole turn ('all': the strip under the conversation, which says so).
  */
-export type KeepScope = 'all' | 'notes' | 'docs' | 'slides' | 'sheets' | 'tasks' | 'calendar' | 'design' | 'board' | 'research' | 'reader' | 'database' | 'studio' | 'photo' | 'video' | 'code' | 'skills';
+export type KeepScope = 'all' | 'notes' | 'docs' | 'slides' | 'sheets' | 'tasks' | 'calendar' | 'design' | 'board' | 'research' | 'reader' | 'database' | 'studio' | 'photo' | 'video' | 'code' | 'skills' | 'play';
 /** The workspace folders each app's changes are in. */
-const SCOPE_FOLDERS: Record<Exclude<KeepScope, 'all'>, string> = { notes: 'notes/', docs: 'docs/', slides: 'slides/', sheets: 'sheets/', tasks: 'tasks/', calendar: 'calendar/', design: 'designs/', board: 'boards/', research: 'research/', reader: 'reading/', database: 'databases/', studio: 'studio/', photo: 'photos/', video: 'video/', code: 'code/', skills: 'skills/' };
+const SCOPE_FOLDERS: Record<Exclude<KeepScope, 'all'>, string> = { notes: 'notes/', docs: 'docs/', slides: 'slides/', sheets: 'sheets/', tasks: 'tasks/', calendar: 'calendar/', design: 'designs/', board: 'boards/', play: 'play/', research: 'research/', reader: 'reading/', database: 'databases/', studio: 'studio/', photo: 'photos/', video: 'video/', code: 'code/', skills: 'skills/' };
 
 /** The app a workspace file's change belongs to, for that app's own Keep ('all' for a file no app shows). */
 export function scopeOf(path: string): KeepScope {
@@ -120,7 +121,7 @@ export const keepTurn = (id: string, scope: KeepScope = 'all') => {
 };
 /** The apps a list of changed files belongs to, by name, in the order they first appear: "Tasks, Calendar, Sheets". */
 export function appsOf(paths: readonly string[]): string[] {
-  const NAMES: Record<string, string> = { Note: 'Notes', Doc: 'Docs', Deck: 'Slides', Sheet: 'Sheets', Tasks: 'Tasks', Calendar: 'Calendar', Code: 'Code', Design: 'Design', Board: 'Whiteboard', Report: 'Research', Article: 'Reader', Database: 'Database', Photo: 'Photo', Song: 'Music', Cut: 'Video', Recording: 'Recorder', Skill: 'Store', File: 'Files' };
+  const NAMES: Record<string, string> = { Note: 'Notes', Doc: 'Docs', Deck: 'Slides', Sheet: 'Sheets', Tasks: 'Tasks', Calendar: 'Calendar', Code: 'Code', Design: 'Design', Board: 'Whiteboard', Game: 'Play', Report: 'Research', Article: 'Reader', Database: 'Database', Photo: 'Photo', Song: 'Music', Cut: 'Video', Recording: 'Recorder', Skill: 'Store', File: 'Files' };
   const out: string[] = [];
   for (const p of paths) { const name = NAMES[describeChange(p).kind] ?? 'Files'; if (!out.includes(name)) out.push(name); }
   return out;
@@ -415,7 +416,7 @@ export function WaitingRow({ app, name, state, title, onOpen }: { app: AppId; na
 }
 
 /** The rail's icon for each app the summary names. */
-const APP_IDS: Record<string, string> = { Notes: 'notes', Docs: 'docs', Slides: 'slides', Sheets: 'sheets', Tasks: 'tasks', Calendar: 'calendar', Code: 'code', Design: 'design', Whiteboard: 'board', Research: 'research', Reader: 'reader', Database: 'database', Photo: 'photo', Music: 'studio', Video: 'video', Recorder: 'recorder', Abilities: 'skills', Store: 'skills', Files: 'files', Mail: 'mail' };
+const APP_IDS: Record<string, string> = { Notes: 'notes', Docs: 'docs', Slides: 'slides', Sheets: 'sheets', Tasks: 'tasks', Calendar: 'calendar', Code: 'code', Design: 'design', Whiteboard: 'board', Research: 'research', Reader: 'reader', Database: 'database', Photo: 'photo', Music: 'studio', Video: 'video', Recorder: 'recorder', Abilities: 'skills', Store: 'skills', Files: 'files', Mail: 'mail', Play: 'play' };
 
 interface SummaryEntry { key: string; app: string; name: string; count: number; unit: string; title: string; target: HubTarget | null; undo: () => void }
 

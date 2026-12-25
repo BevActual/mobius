@@ -3,7 +3,7 @@ use crate::show::{Do, News, Origin, placed};
 use bevy::prelude::*;
 use bevy::world_serialization::{WorldAssetRoot, WorldInstanceReady};
 use play_world::rules::What;
-use play_world::{Moving, Place, Player, Playing, State};
+use play_world::{Moving, Pack, Place, Player, Playing, State};
 use std::time::Duration;
 
 /// How far a round of the run goes, in metres, so that feet stay where they land.
@@ -20,11 +20,13 @@ struct Squash(f32);
 #[derive(Component)]
 struct Dressed;
 
-pub fn plugin(app: &mut App) { app.add_systems(Startup, fetch).add_systems(Update, (arrive, act, squash).chain().in_set(Do::Show)); }
+pub fn plugin(app: &mut App) { app.add_systems(crate::show::Renew, fetch).add_systems(Update, (arrive, act, squash).chain().in_set(Do::Show)); }
 
-fn fetch(mut commands: Commands, playing: Res<Playing>, assets: Res<AssetServer>) {
-    let pack = &playing.0;
-    if let Some(path) = pack.kind(&pack.game.play).and_then(|k| pack.kinds[k].look.model.clone()) { commands.insert_resource(Model { gltf: assets.load(format!("game://{path}")), graph: None }) }
+fn fetch(mut commands: Commands, playing: Res<Playing>, renewed: Res<crate::live::Renewed>, assets: Res<AssetServer>) {
+    let model = |pack: &Pack| pack.kind(&pack.game.play).and_then(|k| pack.kinds[k].look.model.clone());
+    if !renewed.other(&playing.0, model) { return }
+    commands.remove_resource::<Model>();
+    if let Some(path) = model(&playing.0) { commands.insert_resource(Model { gltf: assets.load(format!("game://{path}")), graph: None }) }
 }
 
 fn arrive(mut commands: Commands, model: Option<ResMut<Model>>, gltfs: Res<Assets<Gltf>>, assets: Res<AssetServer>, origin: Res<Origin>, mut graphs: ResMut<Assets<AnimationGraph>>, who: Query<(Entity, &Place), (With<Player>, Without<Dressed>)>) {

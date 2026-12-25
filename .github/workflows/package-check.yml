@@ -68,6 +68,17 @@ jobs:
       - name: CAD's kernel
         shell: pwsh
         run: ./scripts/build-occt.ps1
+      # Play's engine as a page (crates/mobius-play/web), staged in target\play-bundle and installed as a play folder
+      # (scripts/package.mjs). Made again only when the engine changes.
+      - name: Where Play's engine is kept
+        id: play
+        uses: actions/cache@v4
+        with:
+          path: target/play-bundle
+          key: play-bundle-${{ hashFiles('crates/mobius-play/**') }}
+      - name: Play's engine
+        if: steps.play.outputs.cache-hit != 'true'
+        run: node crates/mobius-play/web/make.mjs target/play-bundle --install
 
       # The programs first (the shell, the core, mobius-inert-mcp, mobius-cad, mobius-plugins), so they are signed before the installer packs them.
       # No updater key here, so package.mjs makes no updater files from the unsigned build.

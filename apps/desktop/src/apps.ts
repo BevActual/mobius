@@ -1,4 +1,4 @@
-export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'recorder' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'views' | 'messages';
+export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'recorder' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'play' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'views' | 'messages';
 
 /** The seven groups apps are listed in, in this order, and Mobius itself: what everyone uses first, then by the kind of work. Which apps suit a line of work, from any group, is in fields.ts. */
 export type AppGroup = 'Assistant' | 'Communication' | 'Essentials' | 'Business' | 'Engineering and architecture' | 'Software and data' | 'Design and art' | 'Film and music';
@@ -45,6 +45,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'photo', name: 'Photo', available: true, group: 'Design and art' },
   { id: 'canvas', name: 'Paint', available: true, group: 'Design and art', also: 'Canvas Draw Drawing Painting Sketch Brushes Layers Pixels Retouch Photoshop Procreate' },
   { id: 'scene', name: '3D', available: true, group: 'Design and art', also: 'Scene Blender Render Objects Materials Lights Camera glTF GLB Mesh Sculpt Animation Maya Cinema 4D' },
+  { id: 'play', name: 'Play', available: true, group: 'Design and art', also: 'Games Game engine Game maker Unreal Unity Godot Roblox GameMaker Construct Scratch Platformer Level Play' },
   { id: 'video', name: 'Video', available: true, group: 'Film and music' },
   { id: 'motion', name: 'Motion', available: true, group: 'Film and music', modeOf: 'video', also: 'Animation Animate Motion graphics After Effects Keyframes Timeline Titles Lottie Logo sting Explainer' },
   { id: 'studio', name: 'Music', available: true, group: 'Film and music', also: 'Studio songs' },
@@ -110,7 +111,7 @@ export function noteOpened(opened: AppId): void {
 /** What the ask box in the title row offers to talk about, for the app that is open. */
 const ASK_ABOUT: Partial<Record<AppId, string>> = {
   browser: 'this page', notes: 'this note', tasks: 'your tasks', mail: 'your mail', calendar: 'your calendar', docs: 'this document',
-  sheets: 'this sheet', slides: 'these slides', reader: 'this article', research: 'this research', code: 'this code', board: 'this board', publish: 'this publication', motion: 'this animation', cad: 'this part', scene: 'this scene', rooms: 'this home', circuits: 'this circuit', notebook: 'this notebook', money: 'your money', forms: 'this form', cards: 'these cards', type: 'this typeface', contacts: 'your contacts', media: 'your library',
+  sheets: 'this sheet', slides: 'these slides', reader: 'this article', research: 'this research', code: 'this code', board: 'this board', publish: 'this publication', motion: 'this animation', cad: 'this part', scene: 'this scene', rooms: 'this home', circuits: 'this circuit', play: 'this game', notebook: 'this notebook', money: 'your money', forms: 'this form', cards: 'these cards', type: 'this typeface', contacts: 'your contacts', media: 'your library',
   database: 'this database', design: 'this design', photo: 'this picture', video: 'this video', studio: 'this song', terminal: 'this terminal',
   files: 'your files', wiki: 'what Mobius knows', views: 'this view',
 };

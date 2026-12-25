@@ -1487,6 +1487,31 @@ What it shows is worked out from simple models of usual parts. A built circuit d
 [docs/agent/circuits.md](../agent/circuits.md)). How it works and what comes next is in
 [docs/design/circuits.md](../design/circuits.md).
 
+## Play
+
+Games made by describing them, changed while they run, and shared as a web page.
+
+- **Start** by saying what you want to play, or from a game that plays: Lantern Island, where you run and jump to light every
+  lantern, or Open ground, one island ready to build on.
+- **Play** (**3**) it at once: W A S D or the arrows to run, Space to jump, the mouse to look round; a gamepad works too. Press Esc to
+  get your mouse back and build.
+- **Build** (**1**): look round with the mouse and press a thing to choose it. Drag it, or use the panel at the right for its size, which way
+  it faces and whether it travels. **Add** puts down one more of anything the game has. At the left is what there is to find, to
+  stand on and to look at. With nothing chosen, the panel has how the one you play moves, and the light: day, evening, night.
+- **Rules** (**2**) reads as sentences: "When the explorer first touches a lantern, it lights up". Change them there, or say
+  what should happen.
+- **Mobius changes the game while it is open.** Say it in Rules, or with **Change it with Mobius…** under the game's name. You stay where you were, with what
+  you had already done. A line says what is different; **Keep** or **Discard** it.
+- **Share** (**4**) saves the whole game as one web page. It opens in the newest Chrome or Edge, with nothing to install;
+  the newest Safari and Firefox should show it too, but have not been tried. **Play it through** has Mobius play your game and say whether it can be won.
+- **Undo** steps back through every change, 100 deep.
+
+Play is young: it is for small games in 3D with running, jumping and things to find. Enemies, levels, saving and flat games come next.
+
+**Kept in:** `workspace/play/`, each game a JSON file with a folder beside it for its things, rules, models and sounds (see the agent guide,
+[docs/agent/play.md](../agent/play.md)). How it works and what comes next is in
+[docs/design/play.md](../design/play.md).
+
 ## Rooms
 
 Homes drawn as a plan: walls, doors and windows, and the rooms they close round, with their areas; the same home in

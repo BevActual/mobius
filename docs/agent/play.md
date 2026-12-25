@@ -1,0 +1,89 @@
+# Play: a game's files
+
+A game is a page and the folder beside it. Start a new one with `play.start` (it copies a finished game that plays), then
+change its files with the file tools. When it is open, what you write is in the game at once, while the person plays.
+
+| File | What it says |
+|---|---|
+| `play/<folder>/<name>.json` | The game: who you play, where you start, how you move, the camera, the sky, the music |
+| `play/<folder>/<name> files/kinds/<kind>.json` | One kind of thing: how it looks and what it is to the touch |
+| `…/squares/<x>_<y>.json` | What stands in one square of the world |
+| `…/rules.json` | What happens when |
+| `…/models/*.glb`, `…/sounds/*.ogg` | Models made in 3D, and sounds. You can use the ones that are there, not write new ones |
+
+Work in this order: `play.start`, `play.check` (what there is and where), your changes, `play.check` again (it names the
+file and word that is wrong), then `play.try`, which plays the game itself and says whether it can be won. If it gets
+stuck, put right what stops it, and only then say the game is done. Every file keeps `"version": 1`. A word a file does not know
+is an error, so use only what is here.
+
+Distances are in metres, **z is up**, angles in degrees counted to the left from +x. The person is 1.6 m tall.
+
+## The game
+
+```json
+{"version":1,"name":"Lantern Island","play":"explorer","start":[0,0,0.05],"facing":40,
+ "moves":{"speed":4.2,"jump":1.2},"camera":{"back":7,"down":20,"wide":46},"music":"evening",
+ "sky":{"top":"#3d5cae","middle":"#a98fd0","horizon":"#ffc08e","below":"#5f58a6","strength":0.8,"clear":210,
+        "sun":{"from":215,"height":19,"colour":"#ffc58f","strength":1}}}
+```
+
+`play` is a kind. `start` is where the feet are: just above ground. `jump` is how high a full jump goes. `clear` is how far
+one sees. Day: a blue `top`, pale `horizon`, sun `height` 45, `strength` 1. Night: dark colours, `strength` 0.3, sun 0.15.
+
+**What can be reached.** With speed 4.2 and jump 1.2 a running jump is sure to cross 2.2 m to the same height, and 1.7 m to ground
+0.7 m higher. Steps up to 0.3 m are walked up, and slopes up to 50 degrees. Leave some room: make gaps at most 1.8 m.
+
+## Things in a square
+
+```json
+{"version":1,"things":[
+ {"id":"plank-1","kind":"plank","at":[3.5,1.6,0.1],"turn":[0,0,23]},
+ {"id":"raft-1","kind":"plank","at":[20,4,2],"size":1.5,"travels":{"by":[0,6,0],"seconds":8}}]}
+```
+
+A thing's file is that of the square its `at` is in: a square is 64 m wide unless the game says `"square"`, so `0_0` holds x and y from
+0 up to 64, and x = -3, y = 5 is in `squares/-1_0.json`. Each `id` is used once in the whole game. `size` makes it larger or
+smaller. `travels` moves it there and back, `seconds` for both ways, and it carries who stands on it.
+
+## A kind
+
+```json
+{"version":1,"name":"Lantern",
+ "look":{"objects":[
+   {"name":"post","kind":"cylinder","at":[0,0,0.5],"scale":[0.04,0.04,0.5],"material":{"colour":"#4a4038","rough":0.7}},
+   {"name":"glass","kind":"sphere","at":[0,0,1.1],"scale":[0.16,0.16,0.2],"smooth":true,"lit":{"colour":"#ffd27a","emit":9}}],
+   "light":{"at":[0,0,1.1],"colour":"#ffc46a","power":900,"far":7}},
+ "body":{"as":"stays","near":0.9}}
+```
+
+- **Objects** are 3D's: `kind` cube, sphere, cylinder, cone, torus, plane; `scale` is **half** the size for a cube and the radius for
+  round ones, so a cube with `scale` [1,1,1] is 2 m wide; `at` its middle; `turn` about x, y, z; `material` colour, metal,
+  rough, emit; `"modifiers":[{"type":"bevel","width":0.03,"segments":2}]` rounds edges. A thing stands on its `at`, so
+  build upwards from z = 0, but ground has its **top** at z = 0. `lit` is how an object looks once a rule lights the thing.
+- **Light** is on once the thing is lit: `power` 900 for a lantern, 60000 for a lighthouse; `far` is how many metres it reaches.
+- **Body**: `"as"` is `stays` (solid), `falls` (can be pushed; `kg`) or `nothing` (walked through: clouds, coins). `near` is how
+  many metres from its `at` count as touching it, for things to find; without it only its solid parts do. `solid` is a list of
+  simpler objects to be solid as; `grip` 0 to 2, `bounce` 0 to 1.
+- Things to pick up: `"as":"nothing"` with `near`, and a rule that makes them vanish.
+
+## Rules
+
+```json
+{"version":1,"rules":[
+ {"when":{"touches":{"what":"lantern","first_time":true}},"do":[{"light":"it"},{"play":"chime"},{"count":"lanterns"}]},
+ {"when":{"all_lit":"lantern"},"do":[{"light":"lighthouse"},{"say":"The lighthouse shines"},"win"]},
+ {"when":{"falls_below":-9},"do":[{"play":"back"},"go_back"]}]}
+```
+
+- **When**: `touches` a kind (`first_time`: once for each); `counted` `{"what":"coins","reaches":10}`; `all_lit` a kind;
+  `falls_below` a height. Always keep a `falls_below` rule with `"go_back"`, lower than the lowest ground.
+- **Do**: `light`, `dark`, `vanish` a kind or `"it"` (what was touched); `play` a sound by name; `count` a name of your own;
+  `say` words; `"go_back"`; `"win"`. A game can be won only if some rule says `"win"`.
+
+## A good small game
+
+- Make what was asked for, not Lantern Island with other names: its own places, colours, light and things to find.
+- The first thing to do is in sight from the start. What is hard comes later, and a fall costs a few seconds.
+- Five to ten things to find, on three to seven places that look different from each other. Something tall to walk towards.
+- Give each place something to look at that nothing happens with: trees, stones, clouds (`nothing`, far away and high).
+- When changing a game, change only what was asked, keep the ids, and say in one sentence what is different.

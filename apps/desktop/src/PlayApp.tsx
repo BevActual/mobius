@@ -1,0 +1,428 @@
+/**
+ * Play (docs/design/play.md): games made by describing them, changed while they run, and shared as a web page. The game
+ * is drawn and run by the engine (crates/mobius-play) in a page of its own, PlayGame.tsx; its files are play-format.ts,
+ * the panels beside it PlayPanels.tsx.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isNotesFailure } from '@mobius/shared';
+import { onCommand } from './commands';
+import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
+import { KEPT_EVENT, fileKept, keepTurn, keptTurns, turnId } from './ReviewStrip';
+import { WorkWall, hasWork, useWall } from './WorkWall';
+import type { NotesState } from './useNotes';
+import { AppMenu, Button, Dialog, OneBarTools, PanelLayout, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, barIcon, useListAside, useOneBar, useToolbarTabs, type BarTool, type MenuEntry, type PanelSpec } from './ui';
+import { addThing, apply, between, changeFile, changePrompt, changeRules, changeThing, differences, makePrompt, nameOf, ofKind, readGame, removeThing, tidy, undoing, type Game, type Patch, type Texts, type Thing } from './play-format';
+import { usePlayGame } from './PlayGame';
+import { GamePanel, InThisGame, RulesPanel, SharePanel, ThingPanel } from './PlayPanels';
+import islandPicture from './assets/play-lantern-island.jpg';
+import openPicture from './assets/play-open-ground.jpg';
+import './play-app.css';
+
+export const PLAY_WORDS: SidebarWords = {
+  app: 'Play', group: 'folder', groups: 'Folders', item: 'game', items: 'games', defaultGroup: 'Games',
+  about: 'Games are kept as small text files in your workspace: what there is, where it stands and what happens when, so Mobius can read and change them too.',
+};
+export function PlaySidebar(props: { games: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
+  const { games, ...rest } = props;
+  return <NotesSidebar notes={games} words={PLAY_WORDS} {...rest} />;
+}
+
+type ViewProps = {
+  games: NotesState;
+  /** The list of games, from the shell. */
+  listPanels: readonly PanelSpec[];
+  /** Asks Mobius; `about` sends the open game along. */
+  onAsk?: (prompt: string, about: boolean) => void;
+  /** The conversation whose last turn may have changed the game, and whether it is still at work. */
+  review: string | null;
+  busy: boolean;
+};
+
+const STARTS = [
+  { id: 'lantern-island', name: 'Lantern Island', line: 'Run and jump, and light every lantern', picture: islandPicture },
+  { id: 'open-ground', name: 'Open ground', line: 'One island, ready to build on', picture: openPicture },
+] as const;
+
+export function PlayView(props: ViewProps) {
+  const { games: notes } = props;
+  const wall = useWall(notes.page?.path);
+  const [fresh, setFresh] = useState(false);
+  if (notes.page && !wall.open) return <OpenGame key={notes.page.path} {...props} onAll={wall.show} />;
+  const start = async (id: string, name: string) => {
+    const got = await window.mobius.play?.start(notes.notebooks[0]?.name ?? 'Games', name, id);
+    if (!got || isNotesFailure(got)) return;
+    setFresh(false);
+    wall.hide();
+    await notes.refresh();
+    await notes.open(got.path, name);
+  };
+  const work = hasWork(notes) && !fresh;
+  return (
+    <PanelLayout app="play" panels={props.listPanels}>
+      <section className="play-view play-empty empty" data-wall={work || undefined} aria-label="Play">
+        {work ? <WorkWall notes={notes} app="play" item="game" items="games" onNew={() => setFresh(true)} onOpen={(f) => { wall.hide(); void notes.open(f.path, f.title); }} cover={(f) => <Cover path={f.path} modified={f.modified} />} />
+          : notes.loaded && <NewGame onStart={start} onMake={props.onAsk && ((words) => props.onAsk!(makePrompt(words), false))} onBack={fresh ? () => setFresh(false) : undefined} />}
+      </section>
+    </PanelLayout>
+  );
+}
+/** A new game: said in words, or from one that plays. */
+function NewGame({ onStart, onMake, onBack }: { onStart: (id: string, name: string) => Promise<void>; onMake: ((words: string) => void) | undefined; onBack: (() => void) | undefined }) {
+  const [words, setWords] = useState('');
+  const make = () => { if (words.trim()) onMake?.(words); };
+  return (
+    <div className="play-new">
+      <h2>What do you want to play?</h2>
+      {onMake && <div className="play-say">
+        <input type="text" aria-label="What do you want to play?" placeholder="A fox who collects acorns before the snow comes" value={words} maxLength={1000} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') make(); }} />
+        <Button kind="primary" disabled={!words.trim()} onClick={make}>Make it</Button>
+      </div>}
+      <h3>{onMake ? 'Or start from one that plays' : 'Start from one that plays'}</h3>
+      <div className="play-starts">{STARTS.map((s) => (
+        <button key={s.id} type="button" className="play-start" onClick={() => void onStart(s.id, s.name)}><img src={s.picture} alt="" draggable={false} /><strong>{s.name}</strong><span>{s.line}</span></button>
+      ))}</div>
+      {onBack && <Button kind="quiet" onClick={onBack}>Back to your games</Button>}
+    </div>
+  );
+}
+/** The game as it was last seen. */
+function Cover({ path, modified }: { path: string; modified: number }) {
+  const [picture, setPicture] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.mobius.play?.cover(path).then((got) => { if (live && !isNotesFailure(got)) setPicture(got.base64); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [path, modified]);
+  return <span className="wall-cover play-cover" data-app="play">{picture && <img src={`data:image/jpeg;base64,${picture}`} alt="" draggable={false} />}</span>;
+}
+
+const LIMIT = 100;
+const NO_DATA: Readonly<Record<string, string>> = {};
+
+/** The files of the open game, together with those beside its page: read, changed and put back as one. */
+function useGameFiles(notes: NotesState) {
+  const path = notes.page?.path ?? null;
+  const [side, setSide] = useState<{ texts: Texts; data: Readonly<Record<string, string>> } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [steps, setSteps] = useState({ back: 0, ahead: 0 });
+  const texts = useMemo<Texts | null>(() => (side ? { ...side.texts, 'game.json': notes.text } : null), [side, notes.text]);
+  const now = useRef({ side, notes });
+  now.current = { side, notes };
+  const history = useRef<{ back: Patch[]; ahead: Patch[] }>({ back: [], ahead: [] });
+  const count = () => setSteps({ back: history.current.back.length, ahead: history.current.ahead.length });
+  /** Undo never puts back what someone else has changed since. */
+  const forget = useCallback((paths: readonly string[]) => {
+    const touched = (steps: readonly Patch[]) => steps.some((p) => paths.some((x) => x in p));
+    if (touched(history.current.back) || touched(history.current.ahead)) { history.current = { back: [], ahead: [] }; count(); }
+  }, []);
+
+  /** Writes and reads of what is beside the page go one after another, so that a reading never puts back an older one. */
+  const line = useRef<Promise<void>>(Promise.resolve());
+  const writes = useRef(0);
+  const read = useCallback(() => {
+    if (!path) return;
+    line.current = line.current.then(async () => {
+      const seen = writes.current, got = await window.mobius.play?.files(path).catch(() => null);
+      if (!got || now.current.notes.page?.path !== path) return;
+      if (isNotesFailure(got)) { setProblem(got.message); return; }
+      // Changed here while it was read: what is here is newer, and the writing of it is followed by its own reading.
+      if (seen !== writes.current) return;
+      const { 'game.json': _page, ...texts } = got.texts, was = now.current.side;
+      const other = was ? Object.keys(between(was.texts, texts)) : [];
+      if (was && !other.length && Object.keys(between(was.data, got.data)).length === 0) return;
+      forget(other);
+      setSide({ texts, data: was && Object.keys(between(was.data, got.data)).length === 0 ? was.data : got.data });
+      setProblem(null);
+    });
+  }, [path, forget]);
+  useEffect(() => { read(); }, [read]);
+  useEffect(() => window.mobius.play?.onChanged((c) => {
+    const beside = path?.replace(/\.json$/, ' files/');
+    if (!c.path || !beside || c.path === path || c.path.startsWith(beside)) read();
+  }), [path, read]);
+
+  /** The page's text as this editor last wrote it: any other is someone else's change. */
+  const mine = useRef(notes.text);
+  useEffect(() => { if (notes.text !== mine.current) { mine.current = notes.text; forget(['game.json']); } }, [notes.text, forget]);
+
+  const write = useCallback((patch: Patch) => {
+    const { side: was, notes: n } = now.current;
+    if (!was || !path) return;
+    const { 'game.json': page, ...rest } = patch;
+    if (typeof page === 'string') { mine.current = page; n.edit(page); }
+    if (!Object.keys(rest).length) return;
+    writes.current++;
+    const next = { ...was, texts: apply(was.texts, rest) };
+    now.current.side = next;
+    setSide(next);
+    line.current = line.current.then(async () => {
+      const got = await window.mobius.play?.put(path, rest).catch(() => null);
+      if (!got || isNotesFailure(got)) setProblem(got ? got.message : 'The change could not be saved.');
+    });
+  }, [path]);
+  const change = useCallback((patch: Patch) => {
+    const { side: was, notes: n } = now.current;
+    if (!was) return;
+    const texts = { ...was.texts, 'game.json': n.text }, real = Object.fromEntries(Object.entries(patch).filter(([p, t]) => (texts[p as keyof typeof texts] ?? null) !== t));
+    if (!Object.keys(real).length) return;
+    history.current = { back: [...history.current.back, undoing(texts, real)].slice(-LIMIT), ahead: [] };
+    count();
+    write(real);
+  }, [write]);
+  const step = useCallback((from: 'back' | 'ahead', to: 'back' | 'ahead') => {
+    const { side: was, notes: n } = now.current, patch = history.current[from].at(-1);
+    if (!was || !patch) return;
+    history.current = { ...history.current, [from]: history.current[from].slice(0, -1), [to]: [...history.current[to], undoing({ ...was.texts, 'game.json': n.text }, patch)] };
+    count();
+    write(patch);
+  }, [write]);
+  const undo = useCallback(() => step('back', 'ahead'), [step]), redo = useCallback(() => step('ahead', 'back'), [step]);
+  return { texts, data: side?.data ?? NO_DATA, problem, change, undo, redo, canUndo: steps.back > 0, canRedo: steps.ahead > 0 };
+}
+
+/** What Mobius changed in the game in its last turn, until it is kept or put back. */
+function useWaiting(conversation: string | null, busy: boolean, path: string, texts: Texts | null, now: Game | null) {
+  const [turn, setTurn] = useState<{ id: string; files: string[]; before: Texts } | null>(null);
+  const again = JSON.stringify(texts ? Object.keys(texts).length : 0);
+  useEffect(() => {
+    let live = true;
+    const look = async () => {
+      if (!conversation || busy) { if (live) setTurn(null); return; }
+      const last = await window.mobius.changes?.lastTurn(conversation).catch(() => null);
+      const id = last && 'checkpoint' in last ? turnId(conversation, last.checkpoint) : null, beside = `play/${path.replace(/\.json$/, ' files/')}`;
+      const files = id && last && 'files' in last && !keptTurns('play').includes(id) ? last.files.map((f) => f.replace(/\\/g, '/')).filter((f) => (f === `play/${path}` || f.startsWith(beside)) && !fileKept(id, f)) : [];
+      if (!id || !files.length) { if (live) setTurn(null); return; }
+      const before: Record<string, string> = {};
+      const gone: string[] = [];
+      for (const f of files) {
+        const was = await window.mobius.changes.before(conversation, f).catch(() => null), name = f === `play/${path}` ? 'game.json' : f.slice(beside.length);
+        if (was?.ok && was.text !== null) before[name] = was.text; else gone.push(name);
+      }
+      if (live) setTurn({ id, files, before: { ...before, ...Object.fromEntries(gone.map((g) => [g, ''])) } });
+    };
+    void look();
+    window.addEventListener(KEPT_EVENT, look);
+    return () => { live = false; window.removeEventListener(KEPT_EVENT, look); };
+  }, [conversation, busy, path, again]);
+  const words = useMemo(() => {
+    if (!turn || !texts || !now) return null;
+    // Made in this turn: there is nothing to compare it with.
+    if (turn.before['game.json'] === '') return ['A new game'];
+    const was = readGame(apply(texts, Object.fromEntries(Object.entries(turn.before).map(([p, t]) => [p, t === '' ? null : t]))));
+    return 'problem' in was ? ['Changed'] : differences(was, now);
+  }, [turn, texts, now]);
+  if (!turn || !words?.length || !conversation) return null;
+  return {
+    words: words.length > 2 ? `${words.slice(0, 2).join('. ')}, and ${words.length - 2} more` : words.join('. '),
+    fresh: turn.before['game.json'] === '',
+    keep: () => { keepTurn(turn.id, 'play'); setTurn(null); },
+    discard: async (): Promise<string | null> => {
+      const all = await window.mobius.changes.undoFiles?.(conversation, turn.files).catch(() => null);
+      if (!all) for (const f of turn.files) { const one = await window.mobius.changes.undoFile(conversation, f).catch(() => null); if (!one?.ok) return one ? one.error : 'It could not be put back. Try once more.'; }
+      else if (!all.ok) return all.error;
+      setTurn(null);
+      return null;
+    },
+  };
+}
+
+const likeIt = ({ kind, at, turn, size, travels }: Thing): Omit<Thing, 'id'> => ({ kind, at, ...(turn && { turn }), ...(size && { size }), ...(travels && { travels }) });
+
+type Mode = 'build' | 'rules' | 'play' | 'share';
+const MODES = [
+  { id: 'build', label: 'Build', title: 'Build: look round, and move and add things (1)' }, { id: 'rules', label: 'Rules', title: 'Rules: what happens when (2)' },
+  { id: 'play', label: 'Play', title: 'Play it (3)' }, { id: 'share', label: 'Share', title: 'Share it as a web page (4)' },
+] as const;
+const ICONS = {
+  again: barIcon('M4.500 10a5.500 5.500 0 1 0 1.700-4M4.500 3.500v3h3'), fill: barIcon('M4 7.500V4h3.500M12.500 4H16v3.500M16 12.500V16h-3.500M7.500 16H4v-3.500'),
+};
+const TABS = [{ id: 'home', label: 'Game', key: 'G' }] as const;
+function PlayTabs() { useToolbarTabs(TABS); return null; }
+
+function OpenGame({ games: notes, listPanels, onAsk, review, busy, onAll }: ViewProps & { onAll: () => void }) {
+  const one = useOneBar();
+  const aside = useListAside(listPanels);
+  const path = notes.page!.path, title = notes.page!.title;
+  const files = useGameFiles(notes);
+  const { texts, data, change } = files;
+  const read = useMemo(() => (texts ? readGame(texts, Object.keys(data)) : null), [texts, data]);
+  const wrong = read && 'problem' in read ? read.problem : null;
+  // While one of its files cannot be read (Mobius is half way through writing it), the panels keep what they had.
+  const last = useRef<Game | null>(null);
+  if (read && !('problem' in read)) last.current = read;
+  const game = last.current;
+  const [mode, setMode] = useState<Mode>('play');
+  const [chosen, setChosen] = useState<{ kind: string; id: string } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const root = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 5000); return () => window.clearTimeout(t); }, [note]);
+
+  // ---- The game itself ----
+  const [away, setAway] = useState(document.hidden);
+  useEffect(() => { const look = () => setAway(document.hidden); document.addEventListener('visibilitychange', look); return () => document.removeEventListener('visibilitychange', look); }, []);
+  const gameNow = useRef(game);
+  gameNow.current = game;
+  const play = usePlayGame({
+    name: title, texts: wrong && !last.current ? null : texts, data, building: mode !== 'play', resting: away,
+    hears: {
+      chosen: (id) => { const t = gameNow.current?.things.find((x) => x.id === id); setChosen(t ? { kind: t.kind, id: t.id } : null); },
+      moved: (id, at) => { const g = gameNow.current; if (g) change(changeThing(g, id, { at: tidy(at) })); },
+    },
+  });
+  const { ask, focus, state, picture } = play;
+  const chooseMode = useCallback((m: Mode) => { setMode(m); if (m === 'play') { setChosen(null); ask({ do: 'choose', id: null }); focus(); } else root.current?.focus({ preventScroll: true }); }, [ask, focus]);
+  const choose = (kind: string, id?: string) => {
+    const all = game ? ofKind(game, kind) : [];
+    // The same again goes on to the next of them.
+    const next = id ?? (chosen?.kind === kind ? all[(all.findIndex((t) => t.id === chosen.id) + 1) % all.length] : all[0])?.id;
+    if (!next) return;
+    if (mode === 'play' || mode === 'share') setMode('build');
+    setChosen({ kind, id: next });
+    ask({ do: 'choose', id: next, see: true });
+  };
+  const chooseNothing = () => { setChosen(null); ask({ do: 'choose', id: null }); };
+  // Started, it has the keyboard, unless something is being typed.
+  useEffect(() => { if (state === 'going' && mode === 'play' && (document.activeElement === document.body || root.current?.contains(document.activeElement))) focus(); }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Its picture, for the wall of games: once it has stood still for a moment.
+  useEffect(() => {
+    if (state !== 'going' || mode !== 'play') return undefined;
+    const t = window.setTimeout(() => { void picture(640).then((got) => { if (got) void window.mobius.play?.cover(path, got).catch(() => undefined); }); }, 3000);
+    return () => window.clearTimeout(t);
+  }, [state, mode, texts, path, picture]);
+
+  // ---- Changing it ----
+  const thing = chosen && game?.things.find((t) => t.id === chosen.id) ? game.things.find((t) => t.id === chosen.id)! : null;
+  useEffect(() => { if (chosen && game && !game.things.some((t) => t.id === chosen.id)) setChosen(null); }, [game, chosen]);
+  const filesNow = useRef(files);
+  filesNow.current = files;
+  useEffect(() => {
+    const offUndo = onCommand('undo', () => filesNow.current.undo()), offRedo = onCommand('redo', () => filesNow.current.redo());
+    return () => { offUndo(); offRedo(); };
+  }, []);
+  const set = (id: string, to: Partial<Omit<Thing, 'id' | 'kind'>>) => { if (game) change(changeThing(game, id, to)); };
+  const put = (kind: string) => {
+    if (!game) return;
+    const by = thing ?? null, wide = 1.5, from = by?.at ?? game.file.start, way = ((game.file.facing ?? 0) * Math.PI) / 180;
+    // Another of the chosen one is as it is, beside it.
+    const { id, patch } = addThing(game, by?.kind === kind ? { ...likeIt(by), at: [by.at[0] + wide, by.at[1], by.at[2]] } : { kind, at: [from[0] + Math.cos(way) * wide, from[1] + Math.sin(way) * wide, Math.max(0, from[2] - (by ? 0 : 0.05))] });
+    change(patch);
+    if (mode === 'play' || mode === 'share') setMode('build');
+    setChosen({ kind, id });
+    ask({ do: 'choose', id, see: false });
+  };
+  const takeAway = () => { if (game && thing) { change(removeThing(game, thing.id)); chooseNothing(); } };
+  // The engine marks what is chosen once it has the thing, which for a new one is after the change.
+  useEffect(() => { if (chosen && mode !== 'play') ask({ do: 'choose', id: chosen.id }); }, [texts]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- What Mobius changed ----
+  const waiting = useWaiting(review, busy, path, texts, game);
+  const say = onAsk && ((words: string) => { if (game) onAsk(changePrompt(words, path, game, chosen ? `${nameOf(game, chosen.kind)} (${mode === 'rules' ? `kind ${chosen.kind}` : chosen.id})` : null), true); });
+
+  // ---- Keys ----
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (!root.current?.isConnected || e.defaultPrevented) return;
+      if (el?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="slider"]')) return;
+      if (el && el !== document.body && !root.current.contains(el) && !el.closest('.play-inspector, .play-list')) return;
+      const k = e.key.toLowerCase(), does = (fn: () => void) => { e.preventDefault(); fn(); };
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        if (k === 'z' || k === 'y') does(() => (k === 'y' || e.shiftKey ? files.redo() : files.undo()));
+        else if (k === 'd' && thing) does(() => put(thing.kind));
+        return;
+      }
+      if (e.altKey) return;
+      const at = '1234'.indexOf(k);
+      if (at >= 0 && k) does(() => chooseMode(MODES[at]!.id));
+      else if (e.key === 'Escape' && !e.repeat) does(() => { if (mode === 'play') chooseMode('build'); else if (chosen) chooseNothing(); });
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && thing) does(takeAway);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // ---- Sharing ----
+  const savePage = async () => {
+    const got = await window.mobius.play?.sharePage(path);
+    return !got || isNotesFailure(got) ? got?.message ?? 'The page could not be saved.' : `Saved as ${got.name} in your workspace’s Exports.`;
+  };
+  const tryIt = async () => {
+    const got = await window.mobius.play?.try(path);
+    if (!got || isNotesFailure(got)) return got?.message ?? 'It could not be played.';
+    if (!got.won) return `Mobius could not win it: ${got.stuck ?? 'it ran out of time'}`;
+    const time = got.seconds < 90 ? `${Math.round(got.seconds)} seconds` : `${Math.round(got.seconds / 60)} minutes`;
+    return `Yes. Mobius won it in ${time}, and ${got.falls === 0 ? 'never fell' : got.falls === 1 ? 'fell once' : `fell ${got.falls} times`}.`;
+  };
+
+  if (files.problem || (wrong && !game)) return (
+    <PanelLayout app="play" panels={listPanels}><section className="play-view" aria-label="Play"><p className="play-problem" role="alert">{files.problem ?? wrong}</p></section></PanelLayout>
+  );
+
+  // ---- What is drawn ----
+  const kinds = game ? [...game.kinds.keys()].filter((k) => k !== game.file.play).sort((a, b) => nameOf(game, a).localeCompare(nameOf(game, b))) : [];
+  const add: MenuEntry[] = [
+    ...(onAsk ? [{ label: 'Something new…', run: () => setAsking(true) }] : []),
+    ...kinds.map((k, i) => ({ label: nameOf(game!, k), run: () => put(k), separated: i === 0 && !!onAsk })),
+  ];
+  const fill = () => { void stage.current?.requestFullscreen?.().then(focus).catch(() => undefined); };
+  const groups: BarTool[][] = mode === 'play' ? [[
+    { label: 'Start again', title: 'Start again: from the beginning', icon: ICONS.again, run: () => { ask({ do: 'again' }); focus(); } },
+    { label: 'Fill the screen', title: 'Fill the screen', icon: ICONS.fill, run: fill },
+  ]] : [];
+  const menu: MenuEntry[] = [
+    ...(onAsk ? [{ label: 'Change it with Mobius…', run: () => setAsking(true) }] : []),
+    { label: 'New game', run: () => newItemIn(notes, null, PLAY_WORDS.defaultGroup) }, { label: 'All games', run: onAll }, { label: 'Show the list of games', run: aside.show },
+    { label: 'Start again', separated: true, run: () => ask({ do: 'again' }) }, { label: 'Fill the screen', run: fill },
+  ];
+  const partsPanel: PanelSpec = { id: 'parts', name: 'In this game', dock: 'left', group: 'side', shown: true, render: () => game && <InThisGame game={game} chosen={chosen?.kind ?? null} onChoose={choose} onGame={() => { chooseNothing(); if (mode !== 'build') chooseMode('build'); }} /> };
+  const sky = game?.file.sky;
+  // Said once it has not been put right in a moment: a change of several files comes one by one.
+  const refused = !busy && (wrong ?? play.refused);
+  return (
+    <PanelLayout app="play" {...(one ? { mode: 'edit' } : {})} panels={mode === 'play' ? aside.panels : [...aside.panels, partsPanel]}>
+      <section ref={root} className="play-view" aria-label={`Game: ${title}`} tabIndex={-1}>
+        <ToolbarUndoFrom undo={files.undo} redo={files.redo} canUndo={files.canUndo} canRedo={files.canRedo} />
+        {one ? <OneBarTools app="play" add={add} name={menu} modes={{ label: 'Work on', now: mode, items: MODES, choose: (id) => chooseMode(id as Mode) }} groups={groups} />
+          : <>
+            <PlayTabs />
+            <ToolbarControls label="Work on"><Segmented label="Work on" value={mode} onChange={chooseMode} choices={MODES.map((m) => ({ value: m.id, label: m.label }))} /></ToolbarControls>
+            <AppMenu label="Play" entries={menu} />
+          </>}
+        <div ref={stage} className="play-stage" data-one={one || undefined} data-mode={mode} data-state={state} style={{ background: sky?.top }}>
+          {state === 'stopped' ? <div className="play-stopped" role="alert">
+            <p>{play.why === 'no-webgpu' ? 'This computer’s graphics can’t draw games here. You can still change it, and share it as a page for a browser that can.' : 'The game stopped.'}</p>
+            {play.why !== 'no-webgpu' && <Button onClick={play.restart}>Start it again</Button>}
+          </div> : play.frame}
+          {waiting && <div className="play-kept" role="status">
+            <span>{waiting.words}</span>
+            <Button onClick={() => void waiting.discard().then((why) => { if (why) setNote(why); else if (waiting.fresh) onAll(); })}>Discard</Button>
+            <Button kind="primary" onClick={waiting.keep}>Keep</Button>
+          </div>}
+          {!waiting && (note || refused) && <p className="play-word" role="status">{note ?? `The game can’t take the last change: ${refused}`}</p>}
+        </div>
+        {game && mode !== 'play' && <PanelTab id="inspector" name={mode === 'rules' ? 'Rules' : mode === 'share' ? 'Share' : 'Inspector'} shown>
+          {mode === 'share' ? <SharePanel onSave={savePage} onTry={tryIt} winnable={game.rules.some((r) => r.do.includes('win'))} />
+            : mode === 'rules' ? <RulesPanel game={game} kind={chosen?.kind ?? null} onRules={(rules) => change(changeRules(rules))} onAsk={say} onAll={chooseNothing} />
+            : thing ? <ThingPanel key={thing.id} game={game} thing={thing} onSet={(to) => set(thing.id, to)} onMore={() => put(thing.kind)} onDelete={takeAway} onGo={(id) => choose(thing.kind, id)} />
+            : <GamePanel game={game} onChange={(fn) => { if (texts) change(changeFile(texts, fn)); }} />}
+        </PanelTab>}
+        {say && <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); say(words); }} />}
+      </section>
+    </PanelLayout>
+  );
+}
+
+const IDEAS = ['Make the jump higher', 'Add three more islands to reach', 'Make it night, with stars', 'A door that opens once every lantern is lit'];
+function AskDialog({ open, onOpenChange, onAsk }: { open: boolean; onOpenChange: (o: boolean) => void; onAsk: (words: string) => void }) {
+  const [words, setWords] = useState('');
+  useEffect(() => { if (open) setWords(''); }, [open]);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Change it with Mobius" description="Say what should be different or what to add. The game goes on while Mobius changes it, and you keep or discard it."
+      actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" disabled={!words.trim()} onClick={() => onAsk(words)}>Ask Mobius</Button></>}>
+      <textarea className="play-words" rows={3} aria-label="What should be different?" value={words} maxLength={1000} placeholder="A fox who runs away when you come near" onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && words.trim()) { e.preventDefault(); onAsk(words); } }} />
+      <div className="play-ideas" role="group" aria-label="Ideas">{IDEAS.map((idea) => <Button key={idea} kind="quiet" onClick={() => setWords(idea)}>{idea}</Button>)}</div>
+    </Dialog>
+  );
+}

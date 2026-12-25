@@ -103,7 +103,7 @@ export function showing(s: WorkState, app: string, label: string, ref?: string, 
   return ref && thing(ref) ? passed(made, made.active!, true) : made;
 }
 /** The apps that open one document at a time and say which: with none open, their tab stands for nothing. */
-const DOCUMENT_APPS: ReadonlySet<string> = new Set(['docs', 'notes', 'slides', 'sheets', 'design', 'board', 'code', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf']);
+const DOCUMENT_APPS: ReadonlySet<string> = new Set(['docs', 'notes', 'slides', 'sheets', 'design', 'board', 'code', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'play', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf']);
 /** Such an app looked at and left with nothing open in it is not open work: its tab goes, unless it is pinned or in a space. */
 export function withoutLookedAt(s: WorkState): WorkState {
   const tabs = s.tabs.filter((t) => t.id === s.active || t.ref !== '' || !DOCUMENT_APPS.has(t.app) || !!t.pinned || t.group !== undefined || !!t.away);
@@ -231,7 +231,7 @@ export function restored(text: string | null, apps: (id: string) => boolean): Wo
   } catch { return NO_WORK; }
 }
 
-const FOLDERS: Record<string, string> = { docs: 'docs', notes: 'notes', slides: 'slides', design: 'designs', board: 'boards', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', circuits: 'circuits', notebook: 'notebooks', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf' };
+const FOLDERS: Record<string, string> = { docs: 'docs', notes: 'notes', slides: 'slides', design: 'designs', board: 'boards', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', circuits: 'circuits', play: 'play', notebook: 'notebooks', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf' };
 
 /** Whether a workspace file (`docs/Work/Plan.md`) is the thing a tab shows; false when the tab cannot say. */
 export function tabHolds(tab: Pick<WorkItem, 'app' | 'ref'>, file: string): boolean {

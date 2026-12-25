@@ -44,7 +44,7 @@ export const FIELDS: readonly Field[] = [
   {
     id: 'designers', name: 'Designers', line: 'From a first idea to something ready to print or build.',
     main: [['design', 'Screens, logos and typefaces, in frames and layers.'], ['photo', 'Pictures corrected and cut out.'], ['canvas', 'Drawing, painting and retouching.']],
-    beside: [['scene', 'Products and scenes in 3D.'], ['video', 'Animations and short films.'], ['board', 'Ideas and references side by side.'], ['docs', 'Pages laid out for print.']],
+    beside: [['scene', 'Products and scenes in 3D.'], ['play', 'Small games, made and shared.'], ['video', 'Animations and short films.'], ['board', 'Ideas and references side by side.'], ['docs', 'Pages laid out for print.']],
   },
   {
     id: 'makers', name: 'Film makers and musicians', line: 'Cut a film, write a song, and finish both.',

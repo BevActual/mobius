@@ -42,6 +42,7 @@
 [data-app="recorder"] { --app-tile: var(--app-recorder); }
 [data-app="rooms"] { --app-tile: var(--app-rooms); }
 [data-app="circuits"] { --app-tile: var(--app-circuits); }
+[data-app="play"] { --app-tile: var(--app-play); }
 [data-app="type"] { --app-tile: var(--app-type); }
 [data-app="views"] { --app-tile: var(--app-views); }
 

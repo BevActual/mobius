@@ -66,6 +66,7 @@ const STORES: Answers = {
   ...folderStore('boards', 'json', samplesIn(ALL, 'boards'), () => json({ version: 1, items: [] })),
   ...folderStore('rooms', 'json', samplesIn(ALL, 'rooms'), () => ''),
   ...folderStore('circuits', 'json', samplesIn(ALL, 'circuits'), () => ''),
+  ...folderStore('play', 'json', samplesIn(ALL, 'play'), () => ''),
   ...folderStore('motion', 'json', samplesIn(ALL, 'motion'), () => ''),
   ...folderStore('scene', 'json', samplesIn(ALL, 'scene'), () => ''),
 };

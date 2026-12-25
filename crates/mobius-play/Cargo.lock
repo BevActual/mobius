@@ -3672,8 +3672,11 @@ name = "mobius-play"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "js-sys",
  "play-world",
+ "serde",
  "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]

@@ -51,7 +51,7 @@ export interface SurfaceState {
   pages?: number;
   /** The note open in Notes (or the document open in Docs, with `folder` 'docs'), if any. */
   /** `extra` is what is said about it, such as its open comments, sent after its text. */
-  note: { path: string; title: string; text: string; extra?: string; folder?: 'notes' | 'docs' | 'slides' | 'designs' | 'studio' | 'boards' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebooks' | 'money' | 'forms' | 'cards' | 'type' | 'views' | 'research' | 'reading' | 'databases' | 'terminal' } | null;
+  note: { path: string; title: string; text: string; extra?: string; folder?: 'notes' | 'docs' | 'slides' | 'designs' | 'studio' | 'boards' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'play' | 'notebooks' | 'money' | 'forms' | 'cards' | 'type' | 'views' | 'research' | 'reading' | 'databases' | 'terminal' } | null;
   /** The view open in Tasks, written out as a checklist, if Tasks is open. */
   tasks?: { title: string; text: string } | null;
   /** The sheet open in Sheets, as values with their formulas, if Sheets is open. */
@@ -383,7 +383,7 @@ export function databaseOutline(name: string, tables: { name: string; rows: numb
 }
 
 /** The open note as an attachment, cut to what one attachment may carry. */
-export function noteContext(note: { path: string; title: string; text: string; extra?: string; folder?: 'notes' | 'docs' | 'slides' | 'designs' | 'studio' | 'boards' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebooks' | 'money' | 'forms' | 'cards' | 'type' | 'views' | 'research' | 'reading' | 'databases' | 'terminal' | 'wiki' }): ContextItem {
+export function noteContext(note: { path: string; title: string; text: string; extra?: string; folder?: 'notes' | 'docs' | 'slides' | 'designs' | 'studio' | 'boards' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'play' | 'notebooks' | 'money' | 'forms' | 'cards' | 'type' | 'views' | 'research' | 'reading' | 'databases' | 'terminal' | 'wiki' }): ContextItem {
   // What is said about the page (its open comments) goes after it, and is never cut off by a long page.
   const extra = note.extra ? `\n\n---\n${note.extra.slice(0, MAX_CONTEXT_ITEM_CHARS / 4)}` : '';
   return { kind: 'file', title: note.title || note.path, source: `${note.folder ?? 'notes'}/${note.path}`, text: note.text.slice(0, MAX_CONTEXT_ITEM_CHARS - extra.length) + extra };
@@ -444,7 +444,7 @@ export interface Here {
   item: ContextItem;
 }
 
-const NOTE_WORDS: Record<string, string> = { docs: 'document', slides: 'deck', designs: 'design', studio: 'song', boards: 'board', views: 'view', research: 'report', reading: 'article', databases: 'database', terminal: 'terminal', publish: 'publication', motion: 'animation', cad: 'part', scene: 'scene', rooms: 'home', circuits: 'circuit', notebooks: 'notebook', money: 'book', forms: 'form', cards: 'deck', type: 'typeface', wiki: 'page' };
+const NOTE_WORDS: Record<string, string> = { docs: 'document', slides: 'deck', designs: 'design', studio: 'song', boards: 'board', views: 'view', research: 'report', reading: 'article', databases: 'database', terminal: 'terminal', publish: 'publication', motion: 'animation', cad: 'part', scene: 'scene', rooms: 'home', circuits: 'circuit', play: 'game', notebooks: 'notebook', money: 'book', forms: 'form', cards: 'deck', type: 'typeface', wiki: 'page' };
 
 /** A chip already says what kind of thing it is (Email, Photo, Cut), so its name drops that word. */
 const bare = (title: string) => title.replace(/^(Email|Photo|Video|Picture): /, '');

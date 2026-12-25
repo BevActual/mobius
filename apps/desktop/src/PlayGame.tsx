@@ -1,0 +1,119 @@
+/**
+ * The game itself, inside the Play app: the engine (crates/mobius-play) drawing in a framed page at an address of its
+ * own, so a game runs in a process apart from Mobius's window and reaches nothing of it but these messages. What is
+ * asked of it is in crates/mobius-play/src/live.rs; what the page adds is in crates/mobius-play/web/play.js.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Texts, V3 } from './play-format';
+
+/** Chromium takes a scheme's name as a host; the other engines take the scheme itself (as `mediaUrl` does for clips). */
+export const engineAddress = (agent: string): string => (/Chrome\//.test(agent) ? 'http://play.localhost/' : 'play://localhost/');
+
+/** A key pressed in the game that is Mobius's. */
+interface Key { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }
+type Said = { here?: true; ready?: true; opened?: string; changed?: boolean; refused?: string; chosen?: string | null; moved?: { id: string; at: V3 }; won?: boolean; stopped?: string; picture?: string; id?: number; key?: Key; pressed?: true };
+export interface Hears { chosen: (id: string | null) => void; moved: (id: string, at: V3) => void }
+export interface PlayGame {
+  frame: ReactNode;
+  /** `waiting` until the first picture is drawn; `stopped` when it cannot go on. */
+  state: 'waiting' | 'going' | 'stopped';
+  /** Why it stopped: `no-webgpu` where the computer cannot draw games. */
+  why: string | null;
+  /** What was wrong with the last change, which the game did not take. */
+  refused: string | null;
+  won: boolean;
+  ask: (what: Record<string, unknown>) => void;
+  /** Gives the keyboard to the game. */
+  focus: () => void;
+  /** Loads it again from the beginning. */
+  restart: () => void;
+  /** What is on the screen, as a JPEG in base64. */
+  picture: (wide: number) => Promise<string | null>;
+}
+
+const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+const words = new TextEncoder();
+
+/** Shows the game `texts` and `data` (models and sounds in base64), and carries every change of them into it while it runs. */
+interface Files { texts: Texts; data: Readonly<Record<string, string>> }
+export function usePlayGame({ name, texts, data, building, resting, hears }: { name: string; texts: Texts | null; data: Readonly<Record<string, string>>; building: boolean; resting: boolean; hears: Hears }): PlayGame {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [state, setState] = useState<PlayGame['state']>('waiting');
+  const [why, setWhy] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [won, setWon] = useState(false);
+  const [run, setRun] = useState(0);
+  /** The page is loaded and has the game: changes go to it from here on. */
+  const [has, setHas] = useState(false);
+  const here = useRef(false);
+  /** The files as the game has them, and those on their way: it answers each change with whether it took it. */
+  const taken = useRef<Files | null>(null);
+  const going = useRef<Files[]>([]);
+  const pictures = useRef(new Map<number, (got: string | null) => void>());
+  const now = useRef({ texts, data, hears });
+  now.current = { texts, data, hears };
+
+  const post = useCallback((message: unknown, move: Transferable[] = []) => frame.current?.contentWindow?.postMessage(message, '*', move), []);
+  const ask = useCallback((what: Record<string, unknown>, files?: Record<string, Uint8Array | null>) => post({ ask: JSON.stringify(what), ...(files ? { files } : {}) }), [post]);
+  const open = useCallback(() => {
+    const { texts: t, data: d } = now.current;
+    if (!here.current || taken.current || !t) return;
+    taken.current = { texts: t, data: d };
+    ask({ do: 'open' }, { ...Object.fromEntries(Object.entries(t).map(([p, text]) => [p, words.encode(text)])), ...Object.fromEntries(Object.entries(d).map(([p, bytes]) => [p, bytesOf(bytes)])) });
+    setHas(true);
+  }, [ask]);
+
+  useEffect(() => {
+    const hear = (e: MessageEvent) => {
+      const el = frame.current;
+      if (!el || e.source !== el.contentWindow || !e.data || typeof e.data !== 'object') return;
+      const said = e.data as Said, h = now.current.hears;
+      if (said.here) { here.current = true; open(); }
+      if (said.ready) setState((was) => (was === 'stopped' ? was : 'going'));
+      if (said.changed) { taken.current = going.current.shift() ?? taken.current; setRefused(null); }
+      if (said.refused) { going.current.shift(); setRefused(said.refused); }
+      if (said.chosen !== undefined) h.chosen(said.chosen);
+      if (said.moved) h.moved(said.moved.id, said.moved.at);
+      if (said.won !== undefined) setWon(said.won);
+      if (said.stopped) { setState('stopped'); setWhy(said.stopped); }
+      if (said.picture && said.id !== undefined) { pictures.current.get(said.id)?.(said.picture.slice(said.picture.indexOf(',') + 1)); pictures.current.delete(said.id); }
+      // The game has the keyboard: what is Mobius's goes on as if it were pressed here.
+      if (said.key) el.dispatchEvent(new KeyboardEvent('keydown', { ...said.key, bubbles: true, cancelable: true }));
+      if (said.pressed) for (const type of ['pointerdown', 'mousedown']) el.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    };
+    window.addEventListener('message', hear);
+    return () => window.removeEventListener('message', hear);
+  }, [open]);
+
+  useEffect(() => { open(); }, [texts, open]);
+  // What is other than the game has it, and only that. One it did not take (half of what is being written) goes along
+  // with the next.
+  useEffect(() => {
+    const had = taken.current, last = going.current.at(-1) ?? had;
+    if (!has || !had || !last || !texts || (last.texts === texts && last.data === data)) return;
+    const files: Record<string, Uint8Array | null> = {};
+    const differ = (was: Texts, is: Texts, bytes: (text: string) => Uint8Array) => { for (const p of new Set([...Object.keys(was), ...Object.keys(is)])) if (was[p] !== is[p]) files[p] = is[p] === undefined ? null : bytes(is[p]); };
+    // Beside what is on its way, too: a file changed and changed back is other than that.
+    for (const f of [had, ...going.current]) { differ(f.texts, texts, (t) => words.encode(t)); differ(f.data, data, bytesOf); }
+    if (!Object.keys(files).length) return;
+    going.current.push({ texts, data });
+    ask({ do: 'change' }, files);
+  }, [has, texts, data, ask]);
+  useEffect(() => { if (has) ask({ do: 'build', on: building }); }, [has, building, ask]);
+  useEffect(() => { if (has) ask({ do: 'rest', on: resting }); }, [has, resting, ask]);
+
+  const restart = useCallback(() => { here.current = false; taken.current = null; going.current = []; setHas(false); setState('waiting'); setWhy(null); setRefused(null); setWon(false); setRun((n) => n + 1); }, []);
+  const focus = useCallback(() => { frame.current?.focus(); frame.current?.contentWindow?.focus(); }, []);
+  const next = useRef(0);
+  const picture = useCallback((wide: number) => new Promise<string | null>((done) => {
+    const id = ++next.current;
+    pictures.current.set(id, done);
+    post({ picture: { wide, id } });
+    window.setTimeout(() => { if (pictures.current.delete(id)) done(null); }, 4000);
+  }), [post]);
+  return useMemo(() => ({
+    frame: <iframe key={run} ref={frame} className="play-frame" title={`${name}, the game`} src={engineAddress(navigator.userAgent)} allow="autoplay; gamepad; fullscreen" />,
+    state, why, refused, won, ask, focus, restart, picture,
+  }), [run, name, state, why, refused, won, ask, focus, restart, picture]);
+}
+

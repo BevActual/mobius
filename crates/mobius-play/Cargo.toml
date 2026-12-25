@@ -38,11 +38,15 @@ play-world = { path = "world" }
 # Drawing, sound, keys and gamepads (MIT OR Apache-2.0). Kept at one exact version, and only here: a game's files and what
 # happens in it are play-world's, so moving to a newer Bevy, or to another renderer, never touches a game.
 bevy = { version = "=0.20.1", default-features = false, features = ["default_app", "std", "multi_threaded", "3d_bevy_render", "ui_api", "ui_bevy_render", "bevy_winit", "bevy_gilrs", "custom_cursor", "audio", "x11", "wayland"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # In a web page it draws with WebGPU.
 bevy = { version = "=0.20.1", default-features = false, features = ["webgpu"] }
+# How the page's own words and files reach it; Bevy has both already (MIT OR Apache-2.0).
+js-sys = "0.3"
+wasm-bindgen = "0.2"
 
 [profile.release]
 lto = "thin"

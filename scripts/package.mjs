@@ -133,6 +133,19 @@ const occtResources = () => {
   return ['--config', file];
 };
 
+// Play's engine as a page (crates/mobius-play/web/make.mjs makes it in target/play-bundle): installed as a play folder,
+// where crates/mobius-host/src/bridge/games.rs looks. Without it games can be changed but not played; the release workflow
+// always builds it.
+const playBundle = path.join(root, 'target', 'play-bundle');
+const playResources = () => {
+  if (!fs.existsSync(path.join(playBundle, 'play.html'))) return [];
+  const rel = (p) => path.relative(shell, p).split(path.sep).join('/');
+  const file = path.join(root, 'target', 'package-play.json');
+  fs.writeFileSync(file, JSON.stringify({ bundle: { resources: Object.fromEntries(fs.readdirSync(playBundle).map((name) => [rel(path.join(playBundle, name)), `play/${name}`])) } }));
+  console.log('› Play\'s engine for the installer, in play/');
+  return ['--config', file];
+};
+
 // The shell for the sandbox (Windows): CEF's bootstrap program as mobius-shell.exe, given Mobius's icon, version and
 // manifest, and the shell's DLL as mobius-shell.dll, which the bootstrap loads by its own name. The bundler writes the
 // bundle type the updater reads into the program it installs; here that is the bootstrap, which has none, so it goes
@@ -173,7 +186,7 @@ if (stage === 'build' || stage === 'all') {
   stageChromium();
   await sandboxShell();
 }
-if (stage === 'bundle' || stage === 'all') run('npx', ['tauri', 'bundle', ...configs, ...chromiumResources(), ...occtResources(), ...bundles], shell, env);
+if (stage === 'bundle' || stage === 'all') run('npx', ['tauri', 'bundle', ...configs, ...chromiumResources(), ...occtResources(), ...playResources(), ...bundles], shell, env);
 
 const out = path.join(root, 'target', 'release', 'bundle');
 console.log(`› done: ${out}`);

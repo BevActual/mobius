@@ -1,11 +1,11 @@
 # Play
 
-Play is Mobius's game engine, with an app over it to come. The aim is an engine that can one day stand beside
+Play is Mobius's game engine, and the app over it. The aim is an engine that can one day stand beside
 Unreal, so the first game is small and what it stands on is not. This page says what is built, how a game is kept, and
 why it is built this way.
 
-**State:** the engine and one game, Lantern Island, in `crates/mobius-play`. It runs as a program of its own. The app,
-sharing a game as a web page, and Mobius making one from words come after it has been tried on a real computer.
+**State:** the engine and one game, Lantern Island, in `crates/mobius-play`; and the app, where a game is made from
+words or from one that plays, changed while it runs, and shared as a web page.
 
 ## What is where
 
@@ -13,11 +13,40 @@ sharing a game as a web page, and Mobius making one from words come after it has
 | --- | --- |
 | `crates/mobius-play/world` (`play-world`) | What a game is: its files, places, physics, rules, the one you play, and a player that tries a game by itself. It draws nothing |
 | `crates/mobius-play/src` | Drawing, the camera, keys and gamepads, sound, words on the screen, measuring |
-| `crates/mobius-play/games/lantern-island` | The game's files, also built into the program |
+| `crates/mobius-play/world/games/lantern-island` | The game's files, also built into the program |
+| `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, or its first island alone |
+| `crates/mobius-play/web` | The engine as a web page: what the app shows, and what a shared game is made of |
+| `crates/mobius-host/src/games.rs`, `src/bridge/games.rs` | A game in the workspace: read, checked, tried, started, shared |
+| `apps/desktop/src/PlayApp.tsx`, `PlayGame.tsx`, `PlayPanels.tsx`, `play-format.ts` | The app |
 | `crates/mobius-play/maker` | The scripts that made those files, from 3D's own shapes and characters and Music's own song file |
 
 It is a workspace of its own, like `mobius-plugins`, because Bevy needs a newer Rust and a long build that the rest of
 Mobius shouldn't wait for. `.github/workflows/play.yml` checks it on Linux and Windows and keeps the Windows program.
+
+## The app
+
+**The game is a page inside the window.** The engine is also built for the web, and the app shows that build in a frame of its
+own (`play://`, which Chromium sees as `http://play.localhost`). The plan had been a program of its own with its picture
+laid into the window. A page was chosen instead because:
+
+- menus, glass and Ask lie over it as over anything else, where a second program's picture would cover them;
+- it is what a shared game is, so what you see while making it is what others get;
+- it runs apart from Mobius's own window: a game that stops leaves the rest going, and it can't read your files. It is
+  given the game's files and nothing else.
+
+What it costs: a page draws slower than the program does, and has no ray-traced light. The app and the game only talk in small messages
+(`src/live.rs`), and the program understands the same ones (`--live`), so a large game can later be drawn by the program
+without the app being different.
+
+**Four things to do with a game:** Build, Rules, Play, Share. There is one panel at the right and, outside Play, a list at the
+left. A thing's numbers show only when it is chosen, and the game has the whole window while it is played.
+
+**From words.** Mobius starts from a game that plays, changes its files, checks them, and plays the game through before it
+says it is done ([docs/agent/play.md](../agent/play.md)). It never writes programs: a game is things, places and rules, so
+one made by someone else is safe to open.
+
+**Sharing.** One `.html` file with the engine and the game in it. It needs a browser with WebGPU and says so where there is none.
+Mobius puts nothing on the internet: you send the file, or put it where you like.
 
 ## Bevy, or wgpu directly
 
@@ -43,6 +72,8 @@ Bevy changes in ways that break things every few months, so:
 
 A folder of small text files, so that two people, or a person and Mobius, can change parts of it at once.
 
+In the workspace the first is the page itself, `play/<folder>/<name>.json`, and the rest is in `<name> files` beside it.
+
 | File | What it says |
 | --- | --- |
 | `game.json` | Name, version, who you play, where you start, how you move, the camera, the sky, the music |
@@ -61,6 +92,8 @@ word, so that a mistake is seen when it is made.
 - **Places** are 64-bit numbers, drawn from a point near the camera, so things far out don't shake.
 - **Squares** near the player are loaded and far ones let go. What was changed in them is remembered.
 - **Rules** become small steps that can touch the game and nothing else. Scripts will become the same steps.
+- **Changed while it runs.** A changed file is taken between two steps. You stay where you are, and what is lit, found and
+  counted stays so. A change that has a mistake in it is refused whole, and the game goes on as it was.
 - **Trying itself.** `--try` plays a game without a window: it finds the ground, plans the way with jumps, and presses
   the keys a person would. If it wins, the game can be won. If it doesn't, it says where it stopped. This is how Mobius
   will test a game it makes.
@@ -74,6 +107,8 @@ cargo run --release -- <folder>            play another game's folder
 cargo run --release -- --try               can it be won?
 cargo run --release -- --measure 30 --out speed.json          how fast is it here?
 cargo run --release -- --measure 30 --many 10000              with 10,000 more things
+cargo +1.97.1 test -p play-world           the rules, the physics and every start
+node web/make.mjs <folder>                 the web page, into a folder
 cargo run --release -- --film pictures --seconds 10           a picture for each frame, without a window
 ```
 
@@ -102,7 +137,8 @@ world: without a window that took 72 ms on a cloud processor, where the longest 
 Each step is a game that plays, and shows what the next one needs.
 
 1. **Lantern Island**, steady on a real computer. *Done: see How fast it is.*
-2. **Making and changing:** the app, the rules as sentences, Mobius making a game from words, sharing it as a page.
+2. **Making and changing:** the app, the rules as sentences, Mobius making a game from words, sharing it as a page. *Built;
+   not yet tried on a real computer.*
 3. **A real small game:** several levels, others who find their way, menus, saving, flat games drawn in Paint.
 4. **A good-looking one:** real light, weather, water, plants, blended movement.
 5. **A big world:** land shaped by hand or by Mobius, far things drawn simply, very detailed models.

@@ -64,7 +64,7 @@ fn plain(path: &str) -> bool {
 pub type V3 = [f64; 3];
 fn ones() -> V3 { [1.0; 3] }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Game {
     pub version: u32,
@@ -94,14 +94,14 @@ fn square() -> f64 { 64.0 }
 fn reach() -> f64 { 200.0 }
 
 /// How the one you play moves: metres a second, and how high a full jump goes in metres.
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Moves { pub speed: f64, pub jump: f64 }
 impl Default for Moves {
     fn default() -> Self { Moves { speed: 4.2, jump: 1.2 } }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Camera {
     /// Metres behind, degrees down, and how wide it sees from top to bottom in degrees.
@@ -114,7 +114,7 @@ impl Default for Camera {
 }
 
 /// The light all round: the sky's colours from overhead to under the horizon, and the sun.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Sky {
     pub top: String,
@@ -132,7 +132,7 @@ impl Default for Sky {
         Sky { top: "#5b8fd0".into(), middle: "#a9c9ea".into(), horizon: "#e8eef2".into(), below: "#c9d4dc".into(), strength: 1.0, sun: Sun::default(), clear: 600.0 }
     }
 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Sun { /// Degrees to the left of +x where it stands, and degrees over the horizon.
     pub from: f64, pub height: f64, pub colour: String, pub strength: f64 }
@@ -141,7 +141,7 @@ impl Default for Sun {
 }
 
 /// One kind of thing: every lantern is of the kind `lantern`.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Kind {
     pub version: u32,
@@ -152,7 +152,7 @@ pub struct Kind {
     pub body: Body,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Look {
     /// 3D's own scene objects, as its files have them.
@@ -164,7 +164,7 @@ pub struct Look {
     /// Small things that grow on it, only to look at.
     pub grows: Vec<Grows>,
 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lamp {
     pub at: V3,
@@ -177,7 +177,7 @@ pub struct Lamp {
     pub beam: Option<f64>,
 }
 fn far() -> f64 { 8.0 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grows {
     /// The object it grows on, by name: on the parts of it that face up.
@@ -190,7 +190,7 @@ pub struct Grows {
 }
 
 /// One of 3D's scene objects. What only 3D uses (its id, group and keys) is not kept in a game.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Object {
     #[serde(default)]
@@ -218,19 +218,19 @@ pub struct Object {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Shape { Cube, Sphere, Cylinder, Cone, Torus, Plane, Mesh }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Material { pub colour: String, pub metal: f64, pub rough: f64, pub emit: f64 }
 impl Default for Material {
     fn default() -> Self { Material { colour: "#c8c8c8".into(), metal: 0.0, rough: 0.5, emit: 0.0 } }
 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LitLook { pub colour: String, pub emit: f64 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mesh { pub positions: Vec<f64>, pub indices: Vec<u32> }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Modifier { Bevel { width: f64, #[serde(default = "one")] segments: u32 } }
 fn one() -> u32 { 1 }
@@ -248,7 +248,7 @@ pub fn turned(turn: V3) -> Rotation {
 }
 
 /// What a thing is to the touch.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Body {
     #[serde(rename = "as")]
@@ -272,10 +272,10 @@ pub enum Does {
 }
 
 /// What stands in one square.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Square { pub version: u32, pub things: Vec<Stands> }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stands {
     /// Its own name in the game, which no other thing has.
@@ -291,17 +291,17 @@ pub struct Stands {
     pub travels: Option<Travels>,
 }
 fn single() -> f64 { 1.0 }
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Travels { pub by: V3, pub seconds: f64 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RulesFile { pub version: u32, pub rules: Vec<Rule> }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rule { pub when: When, #[serde(rename = "do")] pub does: Vec<Do> }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum When {
     /// The one you play touches a thing of this kind; with `first_time`, once for each of them.
@@ -313,7 +313,7 @@ pub enum When {
     /// The one you play is lower than this.
     FallsBelow(f64),
 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Do {
     /// `it` is the thing that was touched; any other word is a kind, and means all of them.
@@ -379,6 +379,10 @@ impl Pack {
         self.kinds.push(kind);
     }
     pub fn kind(&self, name: &str) -> Option<usize> { self.names.get(name).copied() }
+    /// The file name of a kind, without its ending: what rules and squares call it.
+    pub fn name_of(&self, kind: usize) -> &str { self.names.iter().find(|(_, k)| **k == kind).map_or("", |(n, _)| n) }
+    /// Everything that stands in the game.
+    pub fn stands(&self) -> impl Iterator<Item = &Stands> { self.squares.values().flatten() }
     /// The square a place is in.
     pub fn square_of(&self, at: Vector) -> (i32, i32) {
         ((at.x / self.game.square).floor() as i32, (at.y / self.game.square).floor() as i32)

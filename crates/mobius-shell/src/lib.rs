@@ -224,6 +224,17 @@ fn media_response(bridge: Option<&Bridge>, request: &tauri::http::Request<Vec<u8
     }
 }
 
+/// One answer of the `play` address: a file of the page a game is drawn in (crates/mobius-play/web). It is an address of
+/// its own, so a game runs apart from the interface and reaches nothing of it but the messages the Play app sends.
+fn play_response(bridge: Option<&Bridge>, request: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
+    use tauri::http::{Response, StatusCode, header};
+    let name = request.uri().path().trim_start_matches('/');
+    match bridge.and_then(|b| b.play_file(if name.is_empty() { "play.html" } else { name })) {
+        Some((bytes, kind)) => Response::builder().header(header::CONTENT_TYPE, kind).header(header::CONTENT_LENGTH, bytes.len()).body(bytes).unwrap_or_default(),
+        None => Response::builder().status(StatusCode::NOT_FOUND).body(Vec::new()).unwrap_or_default(),
+    }
+}
+
 /// The interface page's own origin, if the request came from it, else nothing another page could use.
 fn own_origin(request: &tauri::http::Request<Vec<u8>>) -> &'static str {
     match request.headers().get(tauri::http::header::ORIGIN).and_then(|v| v.to_str().ok()) {
@@ -705,6 +716,11 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("media", |ctx, request, responder| {
             let shell = ctx.app_handle().try_state::<Shell>().map(|s| s.bridge.clone());
             std::thread::spawn(move || responder.respond(media_response(shell.as_deref(), &request)));
+        })
+        // Play's engine and the page it draws games in.
+        .register_asynchronous_uri_scheme_protocol("play", |ctx, request, responder| {
+            let shell = ctx.app_handle().try_state::<Shell>().map(|s| s.bridge.clone());
+            std::thread::spawn(move || responder.respond(play_response(shell.as_deref(), &request)));
         })
         .setup(|app| {
             // Asked to quit with no Mobius running: there is nothing to quit, so start nothing.

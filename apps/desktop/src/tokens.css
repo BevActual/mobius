@@ -258,6 +258,7 @@
   --app-recorder: #d8433f;
   --app-rooms: #2a7f78;
   --app-circuits: #1f8a68;
+  --app-play: #c2426c;
   --app-type: #4b5563;
   --app-views: #3a6fb0;
   /* Shared controls (src/ui, Instrument "Controls" and "Pro app readouts"). Owned by the component library; compact

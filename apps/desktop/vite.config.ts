@@ -8,7 +8,7 @@ const productionCsp = (connect = "'self'"): Plugin => ({
   transformIndexHtml: (html) =>
     html.replace(
       '<!--csp-->',
-      `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' media: http://media.localhost blob:; connect-src ${connect}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'" />`,
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' media: http://media.localhost blob:; connect-src ${connect}; worker-src 'self' blob:; frame-src 'self' http://play.localhost play:; object-src 'none'; base-uri 'none'; form-action 'none'" />`,
     ),
 });
 
