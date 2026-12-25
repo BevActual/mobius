@@ -48,7 +48,7 @@ import { spaceOnHome, comingUp } from '../projects-view';
 import { SpaceWays } from '../SpaceWays';
 import { SpaceCards } from '../SpaceCards';
 import { NoteEditor } from '../NoteEditor';
-import { toDeck, toDraft, toNote } from '../recorder-send';
+import { toDeck, toDoc, toDraft, toNote } from '../recorder-send';
 import { notebookText, WORK_WINDOW } from './parts';
 import type { WithRequests } from './useRequests';
 
@@ -184,6 +184,18 @@ export function paneContentOf(w: WithRequests) {
             openTarget({ app: 'notes', path: made.path, title: made.title });
             return null;
           },
+          doc: async (name, file) => {
+            const made = await toDoc(docs.page?.path.split('/')[0] ?? docs.notebooks[0]?.name, name, file);
+            if ('problem' in made) return made.problem;
+            openTarget({ app: 'docs', path: made.path, title: made.title });
+            return null;
+          },
+          photo: (file) => void (async () => {
+            const album = photos.albums.find((a) => a.name === 'Screenshots')?.name ?? await photos.createAlbum('Screenshots');
+            if (!album) return;
+            openApp('photo');
+            await photos.addFiles(album, [file]);
+          })(),
           slide: async (name, file) => {
             const made = await toDeck(slides.page?.path.split('/')[0] ?? slides.notebooks[0]?.name, name, file);
             if ('problem' in made) return made.problem;

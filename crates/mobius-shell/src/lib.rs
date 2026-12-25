@@ -32,6 +32,7 @@ mod float_here;
 mod front;
 mod live_float;
 mod recorder;
+mod recorder_pin;
 #[cfg(windows)]
 mod recorder_watch;
 mod menu;
@@ -415,6 +416,11 @@ async fn bridge(app: tauri::AppHandle, webview: tauri::Webview, namespace: Strin
 /// drawn by Chromium, which has no Tauri web view to name.
 pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, label: String, namespace: String, method: String, args: Vec<Value>) -> Result<Value, Value> {
     let shell = app.state::<Shell>();
+    // A pinned screenshot's window has three calls of its own and no others.
+    if recorder_pin::is_pin(&label) {
+        let bridge = Arc::clone(&shell.bridge);
+        return tauri::async_runtime::spawn_blocking(move || recorder_pin::call(&app, &bridge, &label, &namespace, &method, &args)).await.unwrap_or_else(|e| Err(serde_json::json!({ "kind": "failed", "message": e.to_string() })));
+    }
     // Software Update is the shell's own: it replaces the shell.
     if namespace == "updates" {
         return updater::call(&app, &method).await;
@@ -491,6 +497,11 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
         let bar = label == recorder::LABEL;
         if bar != matches!(method.as_str(), "last" | "act") || !(bar || label == "main") {
             return Err(serde_json::json!({ "kind": "not_available", "message": "Not a call for this window." }));
+        }
+        if method == "pin" {
+            let bridge = Arc::clone(&shell.bridge);
+            let name = args.first().and_then(Value::as_str).unwrap_or_default().to_owned();
+            return tauri::async_runtime::spawn_blocking(move || recorder_pin::pin(&app, &bridge, &name)).await.unwrap_or_else(|e| Err(serde_json::json!({ "kind": "failed", "message": e.to_string() })));
         }
         return tauri::async_runtime::spawn_blocking(move || recorder::call(&app, &method, &args)).await.unwrap_or_else(|e| Err(serde_json::json!({ "kind": "failed", "message": e.to_string() })));
     }
@@ -936,9 +947,10 @@ pub fn run() {
                         }
                     }
                 }
-                // And Recorder's bar, with its listening to the mouse.
+                // And Recorder's bar, with its listening to the mouse, and its pinned screenshots.
                 if let WindowEvent::Destroyed = event {
                     recorder::over(&window_handle);
+                    recorder_pin::over(&window_handle);
                 }
                 // And the Live bar's window.
                 if let WindowEvent::Destroyed = event && let Some(bar) = window_handle.get_window(live_float::LABEL) {

@@ -1,0 +1,13 @@
+/* A pinned screenshot, a window of its own (RecorderPin.tsx). */
+html:has(.rec-pin), html:has(.rec-pin) body { height: 100%; margin: 0; overflow: hidden; background: #1d1e22; }
+.rec-pin { position: relative; height: 100vh; }
+.rec-pin-view { height: 100%; overflow: hidden auto; scrollbar-width: none; outline: none; }
+.rec-pin-picture { position: relative; min-height: 100%; }
+.rec-pin-picture img { display: block; width: 100%; height: auto; }
+.rec-pin-picture i { position: absolute; inset: 0; cursor: move; }
+.rec-pin::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.28); pointer-events: none; }
+.rec-pin-tools { position: absolute; z-index: 1; top: 8px; right: 8px; display: flex; gap: 2px; padding: 3px; border-radius: 18px; background: rgb(20 20 24 / 0.78); opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.rec-pin:hover .rec-pin-tools, .rec-pin-tools:focus-within { opacity: 1; }
+.rec-pin-tools button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: #fff; cursor: pointer; }
+.rec-pin-tools button:hover { background: rgb(255 255 255 / 0.18); }
+.rec-pin-tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }

@@ -10,7 +10,7 @@ export async function standInForScreen(page: Page, userData: string): Promise<vo
   // The shell answers the media address (Windows); in a plain browser the files are read from here.
   await page.exposeFunction('recorderFile', (name: string, file: string) => { try { return fs.readFileSync(path.join(userData, 'workspace', 'recordings', name, file)).toString('base64'); } catch { return null; } });
   await page.evaluate(() => {
-    const seen = { allowed: 0, refused: 0, bar: null as unknown, calls: [] as string[] };
+    const seen = { allowed: 0, refused: 0, bar: null as unknown, calls: [] as string[], scroll: 0 };
     (window as unknown as { recorderSeen: typeof seen }).recorderSeen = seen;
     const plain = window.fetch.bind(window);
     if (window.mobius.platform !== 'win32') window.fetch = async (what, init) => {
@@ -34,6 +34,21 @@ export async function standInForScreen(page: Page, userData: string): Promise<vo
       // The mouse goes to the button.
       const go = Math.min(1, t / 2), mx = 700 + go * 385, my = 540 + go * 70;
       g.fillStyle = '#111'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(mx, my); g.lineTo(mx, my + 25); g.lineTo(mx + 6, my + 19); g.lineTo(mx + 17, my + 18); g.closePath(); g.fill(); g.stroke();
+    };
+    // A long page in a program's window: what the person scrolls (`seen.scroll`), between its own bar and a list beside it.
+    const drawPage = (g: CanvasRenderingContext2D) => {
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, 1100, 620);
+      g.save(); g.beginPath(); g.rect(230, 56, 870, 564); g.clip();
+      for (let i = 0; i < 60; i++) {
+        const y = 56 + i * 46 - seen.scroll;
+        g.fillStyle = `hsl(${(i * 47) % 360} 60% 55%)`; g.beginPath(); g.roundRect(262, y + 10, 26, 26, 6); g.fill();
+        g.fillStyle = '#2f3440'; g.font = '500 18px system-ui'; g.fillText(`Order ${1000 + i * 37}, ${['lamp', 'shade', 'cable', 'bulb'][i % 4]} number ${i + 1}`, 306, y + 30);
+        g.fillText(String((i * 7919) % 900), 980, y + 30);
+      }
+      g.fillStyle = '#b9bcc6'; g.beginPath(); g.roundRect(1088, 60 + (seen.scroll / 2760) * 560, 8, 110, 4); g.fill();
+      g.restore();
+      g.fillStyle = '#2f3440'; g.fillRect(0, 0, 1100, 56); g.fillStyle = '#fff'; g.font = '700 20px system-ui'; g.fillText('Orders', 24, 35);
+      g.fillStyle = '#f0f1f5'; g.fillRect(0, 56, 230, 564); g.fillStyle = '#2f3440'; g.font = '500 17px system-ui'; ['Open', 'Packed', 'Sent', 'Returned'].forEach((name, i) => g.fillText(name, 24, 96 + i * 38));
     };
     const drawFace = (g: CanvasRenderingContext2D, t: number) => {
       g.fillStyle = '#7d9bb0'; g.fillRect(0, 0, 640, 360);
@@ -66,7 +81,7 @@ export async function standInForScreen(page: Page, userData: string): Promise<vo
       if (typeof video === 'object' && video.mandatory) {
         if (!seen.allowed) { seen.refused++; throw new DOMException('no', 'NotAllowedError'); }
         seen.allowed--;
-        tracks.push(film(1280, 720, drawScreen));
+        tracks.push(video.mandatory.chromeMediaSourceId === 'window:42:0' ? film(1100, 620, drawPage) : film(1280, 720, drawScreen));
       } else if (video) tracks.push(film(640, 360, drawFace));
       if (audio) tracks.push(voice());
       return new MediaStream(tracks);
@@ -78,7 +93,8 @@ export async function standInForScreen(page: Page, userData: string): Promise<vo
       sources: () => Promise.resolve({ ok: true, screens: [{ id: 'screen:0:0', name: 'Screen 1', main: true, width: 1280, height: 720, picture }, { id: 'screen:1:0', name: 'Screen 2', width: 1920, height: 1080, picture }], windows: [{ id: 'window:42:0', name: 'Spring orders', app: 'Sheets', width: 1100, height: 620, picture }] }),
       allow: () => { seen.allowed = 1; return none(); },
       aside: () => { seen.calls.push('aside'); return none(); },
-      begin: (source: string) => { seen.calls.push(`begin ${source}`); begun = Date.now(); return none(); },
+      pin: (name: string) => { seen.calls.push(`pin ${name}`); return Promise.resolve({ ok: true }); },
+      begin: (source: string, _aside: boolean, presses = true) => { seen.calls.push(`begin ${source}${presses ? '' : ' without presses'}`); begun = Date.now(); return none(); },
       push: (view: unknown) => { seen.bar = view; return none(); },
       end: () => { if (!begun) return Promise.resolve([]); begun = 0; seen.calls.push('end'); return Promise.resolve([{ at: 1200, x: 0.84, y: 0.84 }]); },
       forward: () => { seen.calls.push('forward'); return none(); },

@@ -810,16 +810,25 @@ Record your screen, your camera or your voice, take screenshots, and have them r
   recording itself stays as it was made.
 - **Screenshots** of a screen, a window or a part, with "The same part again" for a series. Mark one up with arrows, boxes,
   freehand lines, a highlighter, text and numbered steps, put a spotlight on what matters, hide what nobody should see,
-  crop it, and put a background behind it. Ctrl+C copies the marked-up picture.
+  crop it, and put a background behind it. Ctrl+C copies the marked-up picture. While you choose a part or crop, a
+  magnifier shows the exact point, and the arrow keys move the part by one.
+- **A long page** becomes one picture: choose the window, scroll it down yourself, and press Done. What stays put, such as
+  a bar at the top, is kept once. If you scroll too fast for the pieces to be matched, Mobius says so and waits for you to
+  scroll back. It ends by itself when the window closes, when the picture is as tall as it can be, or after a minute
+  without scrolling, and keeps what it has.
+- **Pin on top** keeps a screenshot over your other programs, to copy from or look at while you work. Drag it anywhere,
+  make it bigger or smaller, and press Esc in it to close it. Up to five at once; they stay out of your recordings.
+- **Compare with** (under the name, or by right-click in the library) lays one screenshot over another with an edge to
+  drag, or shows them side by side, and outlines what changed. Keep the two as one picture if you want to send it.
 - **Use it in** sends it on: a film opens in Video as a project you can cut further, or goes into a new slide, note or
-  email draft; a screenshot can also open in Paint. A slide, a note and an email take up to 20 MB. Nothing is sent
-  for you.
+  email draft; a screenshot can also go into a new document, or open in Paint or Photo. A document, a slide, a note and an
+  email take up to 20 MB. Nothing is sent for you.
 - **The library** keeps everything by day, by kind and in collections of your own. Search finds a recording by its name and
   by what was said in it.
 - **Words** of a voice recording are written down when you ask, by the listener chosen in Settings, Voice.
 
-Only you can start a recording. Mobius's agent has no tool for it, and Mobius may look at a screen only for the moment after
-you press Record or Screenshot. While a screen is recorded, Mobius notes where the mouse is pressed, for the zooms, in that
+Only you can start a recording. Mobius's agent has no tool for it, and Mobius may look at a screen only when
+you press Record or Screenshot, and for a long page only until you press Done. While a screen is recorded, Mobius notes where the mouse is pressed, for the zooms, in that
 recording's own files and nowhere else. It never notes keys.
 
 What you hide in a screenshot is gone from the picture you copy, save or send on. The picture as it was taken stays in the

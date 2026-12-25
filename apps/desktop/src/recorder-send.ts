@@ -15,10 +15,11 @@ export function boxFor(kind: 'video' | 'picture', src: string, ratio: number): B
   return { kind, x: tidy((100 - w) / 2), y: tidy((100 - h) / 2), w: tidy(w), h: tidy(h), src };
 }
 
-/** A new page in `folder` (made when there is none) of Notes or Slides, with the file in it. */
-async function newPage(app: 'notes' | 'slides', folder: string | undefined, first: string, title: string, file: SentFile, words: (ref: string, name: string) => string): Promise<Sent> {
+const APPS = { notes: 'Notes', docs: 'Docs', slides: 'Slides' } as const;
+/** A new page in `folder` (made when there is none) of Notes, Docs or Slides, with the file in it. */
+async function newPage(app: keyof typeof APPS, folder: string | undefined, first: string, title: string, file: SentFile, words: (ref: string, name: string) => string): Promise<Sent> {
   const api = window.mobius[app];
-  if (!api?.attach) return { problem: `${app === 'notes' ? 'Notes' : 'Slides'} is not available.` };
+  if (!api?.attach) return { problem: `${APPS[app]} is not available.` };
   let into = folder;
   if (!into) {
     const made = await api.createNotebook(first);
@@ -40,6 +41,10 @@ async function newPage(app: 'notes' | 'slides', folder: string | undefined, firs
 
 export const toNote = (folder: string | undefined, title: string, file: SentFile, said: string): Promise<Sent> =>
   newPage('notes', folder, 'Notes', title, file, (ref, name) => `# ${title}\n\n${fileMarkdown(ref, name, true)}\n${said ? `\n${said}\n` : ''}`);
+
+/** A document with a picture in it. Docs shows the page's own name as its title, so the page starts with the picture. It has no player for a film. */
+export const toDoc = (folder: string | undefined, title: string, file: SentFile): Promise<Sent> =>
+  newPage('docs', folder, 'Documents', title, file, (ref, name) => `${fileMarkdown(ref, name, true)}\n`);
 
 export const toDeck = (folder: string | undefined, title: string, file: SentFile): Promise<Sent> =>
   newPage('slides', folder, 'Presentations', title, file, (ref) => writeDeck([{ ...blankSlide(), boxes: [boxFor(file.picture ? 'picture' : 'video', ref, file.ratio)] }]));
