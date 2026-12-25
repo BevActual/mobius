@@ -512,6 +512,14 @@ impl Device {
         out
     }
 
+    /// How many files here changed since the last round that reached the server, so they still wait to go.
+    pub fn unsent(&self) -> usize {
+        let here = self.local_files();
+        let known: BTreeMap<&str, &Known> = self.state.files.values().map(|k| (k.path.as_str(), k)).collect();
+        let changed = here.iter().filter(|(p, (size, at))| known.get(p.as_str()).is_none_or(|k| (k.size, k.modified_ms) != (*size, *at))).count();
+        changed + known.keys().filter(|p| self.ok(p) && !here.contains_key(**p)).count()
+    }
+
     /// Where each live document goes: its index path, and when two share one, the lowest id keeps it and the rest
     /// are numbered (the same on every device).
     fn placements(&self) -> BTreeMap<String, String> {

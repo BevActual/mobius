@@ -246,9 +246,10 @@ pub fn device_id(state: &Path) -> String {
 
 /// What this computer is called, for the list on the others.
 pub fn device_name() -> String {
-    let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default();
+    let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| gethostname::gethostname().to_string_lossy().into_owned());
     let name = name.trim();
-    if name.is_empty() { "Another computer".to_owned() } else { name.chars().take(60).collect() }
+    let name = name.strip_suffix(".local").unwrap_or(name);
+    if name.is_empty() { "Another computer".to_owned() } else { name.chars().filter(|c| !c.is_control()).take(60).collect() }
 }
 
 #[cfg(test)]

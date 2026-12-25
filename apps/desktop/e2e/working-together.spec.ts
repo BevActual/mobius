@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { goToSection, launch, openSettings, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 
 /**
  * Two copies of Mobius, each with a workspace of its own, kept in step by a real Mobius server (crates/mobius-server)
@@ -150,4 +150,50 @@ test('two people filling in one sheet: every cell either typed is there at both'
     await expect.poll(() => read(at)).toContain('Hotel,400');
   }
   await expect.poll(() => ann.read(at) === ben.read(at)).toBe(true);
+});
+
+test('one switch and a code keep two computers in step, with no server and no address', async () => {
+  test.setTimeout(180_000);
+  const at = 'docs/Work/Plan.md';
+  const [studio, laptop] = [await copy('studio', { [at]: 'First.\n' }), await copy('laptop', { 'docs/Mine.md': 'Only here.\n' })];
+  const settings = async (page: Page): Promise<Locator> => {
+    await openSettings(page);
+    await goToSection(page, 'Sync and backup');
+    const r = page.getByRole('region', { name: 'Settings' });
+    await expect(r.getByRole('switch', { name: 'Keep my computers in step' })).not.toBeChecked();
+    return r;
+  };
+  const here = await settings(studio.page);
+  await here.getByRole('switch', { name: 'Keep my computers in step' }).click();
+  await expect(here.locator('[data-home-state="upToDate"]')).toHaveText('Up to date');
+  // A server and the switch are two ways to do one thing: asking for the other says so.
+  await here.getByRole('button', { name: 'Set up…' }).click();
+  await expect(here.getByText('Turn off “Keep my computers in step” first.')).toBeVisible();
+  await here.getByRole('button', { name: 'Show a code…' }).click();
+  const sheet = studio.page.getByRole('dialog', { name: 'Add a computer' });
+  await expect(sheet.getByLabel('Code', { exact: true }).locator('code')).toHaveCount(4);
+  const code = (await sheet.getByLabel('Code', { exact: true }).locator('code').allTextContents()).join('-');
+  expect(code).toMatch(/^([A-Z2-7]{4}-){3}[A-Z2-7]{4}$/);
+
+  const there = await settings(laptop.page);
+  await there.getByRole('button', { name: 'Join with a code…' }).click();
+  const join = laptop.page.getByRole('dialog', { name: 'Join with a code' });
+  await expect(join.getByRole('button', { name: 'Join' })).toBeDisabled();
+  await join.getByRole('textbox', { name: 'Code' }).fill(code.toLowerCase().replaceAll('-', ' '));
+  await expect(join.getByRole('status')).toContainText('on this network.', { timeout: 20_000 });
+  await join.getByRole('button', { name: 'Join' }).click();
+  await expect(join).toBeHidden({ timeout: 30_000 });
+  // The sheet with the code closes by itself, and the other computer is on the list.
+  await expect(sheet).toBeHidden();
+  await expect(here.getByText('Connected', { exact: true })).toBeVisible();
+  await expect.poll(() => laptop.read(at)).toBe('First.\n');
+  await expect.poll(() => studio.read('docs/Mine.md')).toBe('Only here.\n');
+
+  await here.getByRole('button', { name: /^Remove / }).click();
+  await here.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(there.locator('[data-home-state="removed"]')).toContainText('took this computer off its list.', { timeout: 30_000 });
+  await there.getByRole('button', { name: 'Leave…' }).click();
+  await there.getByRole('button', { name: 'Leave', exact: true }).click();
+  await expect(there.getByRole('switch', { name: 'Keep my computers in step' })).not.toBeChecked();
+  expect(laptop.read(at), 'its files stay').toBe('First.\n');
 });
