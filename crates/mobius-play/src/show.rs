@@ -4,6 +4,7 @@
 use crate::look::{self, Drawn, Finishes};
 use crate::{colour, gl};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
+use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use play_world::{DT, Happened, Lit, Place, Playing, Size, Thing, Vector, Was};
 use std::collections::HashMap;
@@ -19,9 +20,9 @@ pub struct Between { pub part: f64, left: f64 }
 /// What the last frame's steps brought, for everything that shows or sounds it.
 #[derive(Resource, Default)]
 pub struct News(pub Vec<play_world::rules::What>);
-/// How long the steps of the last frame took, in milliseconds.
-#[derive(Resource, Default)]
-pub struct StepTime(pub f64);
+/// How long the steps of the last frame took, in milliseconds, and how long the player that plays by itself thought.
+#[derive(Resource, Default, Clone, Copy)]
+pub struct StepTime { pub steps: f64, pub thought: f64 }
 
 #[derive(Resource, Default)]
 struct Kinds(HashMap<usize, Drawn>);
@@ -45,14 +46,22 @@ pub fn plugin(app: &mut App) {
 fn steps(world: &mut World) {
     let passed = world.resource::<Time<Real>>().delta_secs_f64();
     let passed = if world.resource::<crate::Asked>().film.is_some() { world.resource::<Time>().delta_secs_f64() } else { passed };
-    let began = bevy::platform::time::Instant::now();
     // After a long wait (the window was put away) it goes on from where it was rather than catching up.
     let mut left = (world.resource::<Between>().left + passed).min(DT * 6.0);
-    while left >= DT { crate::measure::steer(world); play_world::step(world); left -= DT }
+    let mut took = StepTime::default();
+    while left >= DT {
+        let began = Instant::now();
+        crate::measure::steer(world);
+        let thought = Instant::now();
+        play_world::step(world);
+        took.thought += (thought - began).as_secs_f64() * 1e3;
+        took.steps += thought.elapsed().as_secs_f64() * 1e3;
+        left -= DT;
+    }
     *world.resource_mut::<Between>() = Between { left, part: left / DT };
     let news = std::mem::take(&mut world.resource_mut::<Happened>().0);
     world.resource_mut::<News>().0 = news;
-    world.resource_mut::<StepTime>().0 = began.elapsed().as_secs_f64() * 1e3;
+    *world.resource_mut::<StepTime>() = took;
 }
 
 /// Where something is on the screen's own numbers.

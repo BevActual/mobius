@@ -39,6 +39,11 @@ base64 = "0.22"
 pdf-extract = "0.12"
 # "More like this" for photos (similar.rs) reads JPEGs. MIT, Apache-2.0 or Zlib.
 zune-jpeg = "0.4"
+# Citations and reference lists in Docs (papers.rs), in the styles journals ask for, and BibTeX files in. MIT or
+# Apache-2.0. Never its "archive" feature: those styles are CC BY-SA 3.0, so each is downloaded when first used.
+hayagriva = { version = "0.10.1", default-features = false, features = ["biblatex", "csl-json"] }
+citationberg = { version = "0.7", features = ["json"] }
+biblatex = "0.12"
 
 # Photo reads raw camera files with Windows' own codecs (WIC) where they are installed. MIT or Apache-2.0.
 [target.'cfg(windows)'.dependencies]

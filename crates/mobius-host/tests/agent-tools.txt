@@ -109,6 +109,8 @@ circuit.case
 scene.check
 scene.look
 pdf.fill
+papers.find
+papers.add
 audio.analyze
 audio.picture
 audio.listen

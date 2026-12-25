@@ -79,6 +79,8 @@ const LABELS: Record<string, string> = {
   'publish.check': 'Checking a publication',
   'motion.check': 'Checking an animation',
   'pdf.fill': 'Filling in a form',
+  'papers.find': 'Looking for a paper',
+  'papers.add': 'Adding a paper',
   'audio.analyze': 'Listening to a recording',
   'audio.picture': 'Looking at a recording',
   'audio.listen': 'Having a recording listened to',
