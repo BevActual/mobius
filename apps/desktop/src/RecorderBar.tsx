@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RecorderBarView } from '@mobius/shared';
 import { lengthWords } from './recorder-film';
-import { PAUSE, RECORD, STOP } from './recorder-icons';
+import { longWords } from './recorder-long';
+import { PAUSE, RECORD, STOP, TICK } from './recorder-icons';
 import { BAR_ICONS } from './ui';
 import './recorder-app.css';
 
@@ -36,6 +37,13 @@ export function RecorderBar() {
   }, [camera]);
   const act = (a: 'stop' | 'pause' | 'resume' | 'discard') => void window.mobius?.recording?.act(a);
   const paused = view ? view.since === null : false;
+  if (view?.page) return (
+    <div className="rec-bar" role="group" aria-label="Taking a long page" data-lost={view.page.lost || undefined}>
+      <p className="rec-bar-says" role="status">{longWords(view.page)}</p>
+      <button type="button" aria-label="Discard" title="Discard" onClick={() => act('discard')}>{BAR_ICONS.trash}</button>
+      <button type="button" data-stop onClick={() => act('stop')}>{TICK}Done</button>
+    </div>
+  );
   const seconds = view ? view.seconds + (view.since === null ? 0 : Math.max(0, Date.now() - view.since) / 1000) : 0;
   return (
     <div className="rec-bar" role="group" aria-label="Recording" data-paused={paused || undefined}>
