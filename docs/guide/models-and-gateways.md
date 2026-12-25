@@ -51,7 +51,7 @@ Mobius. If Hugging Face later stops accepting the sign-in, remove the key and si
 | **Model Mobius uses** | The model Mobius talks to. Also switchable from the message box. |
 | **If it is unavailable** | Asked when the first is busy, down or cannot be reached. |
 | **For quick jobs** | Quick jobs, such as checking a step under the Auto permission before it runs, and short questions under **Best fit**. |
-| **Pictures** | Makes pictures for Photo, Design and Slides when you ask. Pictures are saved to Photo. |
+| **Pictures** | Makes pictures for Photo, Design and Slides when you ask, with a service or, for free, on this computer. Pictures are saved to Photo. |
 | **Hearing** | Lets Mobius describe sound, such as a song or a recording, with a model that can listen: MOSS-Music on this computer (Windows, free, one download of about 7 GB, for music rather than speech), Gemini, GPT Audio, Qwen Omni, any model on OpenRouter or in a running llama.cpp server that takes sound, or another you name, on a service you have a key for or on your own server. **Try it** plays it three beeps and shows what it says it heard. Off until you choose one. |
 | **Effort** | How hard a reasoning model is asked to think. Also in the message box. |
 | **Listen with** | Turns your speech into text when you dictate. See [Voice](voice.md). |
@@ -70,8 +70,8 @@ App modes such as Triage always use the chat model. Each reply names the model t
 
 **For quick jobs** also lists the models you have downloaded under **This computer**. Mobius runs the one you choose, starts
 it again each time Mobius opens, and leaves your chat model as it is. While it loads and gets ready, or when a question is
-too long for it, your chat model answers. It stays in your graphics card's memory until you choose another quick model or stop it in
-**This computer**. Checking a step under Auto stays with your chat model. Only one model runs on this computer at a time, so if
+too long for it, your chat model answers. It [rests when nobody uses it](#when-a-model-rests), and your chat model answers while
+it loads again. Checking a step under Auto stays with your chat model. Only one model runs on this computer at a time, so if
 your chat uses one too, both have to be the same one.
 
 ## What it costs
@@ -90,6 +90,28 @@ nothing you ask leaves your computer.
 - **Find models** searches Hugging Face, or lets Mobius suggest what will run well here.
 - **On this computer** lists downloaded models. Run one to use it for the agent.
 - **Context size** (search Settings for it) sets how much text a local model keeps in view. More uses more graphics memory.
+
+- **Rest when unused** (search Settings for it) sets how soon a local model frees the graphics memory: after 10 minutes,
+  after an hour, or never.
+
+### When a model rests
+
+A model on this computer holds several gigabytes of your graphics card's memory while it is loaded, so Mobius keeps it
+loaded only while it is useful:
+
+- **Nobody has used it for a while.** It rests, and loads again when you ask something. That takes a few seconds, longer
+  for a large model.
+- **Mobius needs the memory** to make a song or a sound, change a voice or listen to a recording. The local model rests
+  for that long and comes back afterwards.
+- **A game or another heavy program needs it.** On an NVIDIA card, Mobius notices that the card is nearly full and gives
+  the memory up, then loads the model again once the program has closed.
+
+A model that is answering, speaking or making something is never stopped. **Running now** says when a model is resting.
+
+When a model doesn't fit even so, Mobius uses what does: your chat model instead of the quick one, your other voice
+instead of the Studio voice, the processor instead of the graphics card (slower), or a smaller model you have downloaded
+when the usual one can't load at all. Mobius reads how much memory is free on NVIDIA cards only. With any other card it
+keeps one model loaded at a time instead.
 
 The engine is the official llama.cpp release, checked against its published checksum before it is used. Downloaded
 models are shared by all [profiles](privacy-and-profiles.md#profiles).

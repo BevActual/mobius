@@ -1,12 +1,14 @@
 /** Documents: Notes, Docs, Knowledge, Reader, PDF, Cards, Forms and Notebook. */
 import type { MobiusBridge } from '../ipc';
-import type { CodeCellResult } from './code';
+import type { CodeCellFailure, CodeCellResult } from './code';
+import type { WayHere } from './ways';
 
 /** `preview` is the first line under the title and `tags` its `#tags`, for Markdown pages (notes, docs, wiki). */
 /** `created`: when the page was made (Notes keeps it through saves and moves); missing from apps that do not. */
 export interface NotePage { path: string; title: string; modified: number; created?: number; preview?: string; tags?: string[]; links?: string[]; /** A Knowledge page's kind, from `kind:` in its front matter (knowledge-page.ts). */ kind?: string }
 export interface Notebook { name: string; pages: NotePage[] }
-export interface NoteContent { path: string; content: string; modified: number }
+/** `way` when it was read from the other way being tried, not the real page (ipc/ways.ts). */
+export interface NoteContent { path: string; content: string; modified: number; way?: WayHere }
 export interface NoteHit { path: string; title: string; notebook: string; line: string }
 /** A page or notebook in the Trash. `from` is the page's path or the notebook's name; `pages` counts a notebook's pages. */
 export interface DeletedNote { id: string; kind: 'page' | 'notebook'; title: string; from: string; deletedMs: number; pages?: number }
@@ -50,7 +52,7 @@ export interface NotesBridge {
   /** The Notebook app: Jupyter notebooks kept like notes, as `.ipynb` in `notebooks/<folder>/<name>.ipynb`. Only the Tauri shell has it. */
   notebooks?: NonNullable<MobiusBridge['notes']> & {
     /** Runs one cell in the notebook's own kernel (Python or Node.js on this computer, by `lang`, the notebook's kernel name), in its folder. */
-    run(path: string, lang: string, code: string): Promise<CodeCellResult | (NotesFailure & { stopped?: true })>;
+    run(path: string, lang: string, code: string): Promise<CodeCellResult | CodeCellFailure>;
     /** Ends the notebook's kernel, a running cell with it; its variables are gone. */
     stop(path: string): Promise<unknown>;
     /** The variables of the notebook's kernel (none when it has no kernel yet, or a cell is running). */

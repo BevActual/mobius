@@ -204,13 +204,106 @@ pub fn target_of(notes: &[Note], lyrics: &[String], dictionary: &Dictionary) -> 
 }
 
 /// What to sing: `notes` (seconds from the clip's start) to `lyrics`, the new take named after `name`, `seed` picking
-/// one of the ways it could be sung.
+/// one of the ways it could be sung, by `singer` (a voice Mobius can speak in) or, with none, the example singer.
 #[derive(Debug, PartialEq)]
 pub struct Ask {
     pub notes: Vec<Note>,
     pub lyrics: String,
     pub name: String,
     pub seed: u32,
+    pub singer: Option<crate::singer::Voice>,
+    /// How far to move it, when that is settled (another try of a take already moved); none works it out.
+    pub octaves: Option<i32>,
+    pub again: Option<Again>,
+}
+
+/// A few words of a take sung again: between `from` and `to` seconds of `file` (in the song's folder), the rest left as
+/// it was. `line` is the pitch drawn for them, if any: seconds and MIDI notes, as the take sounds.
+#[derive(Debug, PartialEq)]
+pub struct Again {
+    pub file: String,
+    pub from: f64,
+    pub to: f64,
+    pub line: Vec<(f64, f64)>,
+}
+
+impl Again {
+    fn of(v: &Value) -> Result<Option<Again>, String> {
+        let Some(file) = v["file"].as_str() else { return Ok(None) };
+        // A name inside the song's folder, never a way out of it.
+        let inside = !file.is_empty() && file.len() <= 400 && Path::new(file).components().all(|c| matches!(c, std::path::Component::Normal(_)));
+        let (from, to) = (v["from"].as_f64().unwrap_or(0.0).max(0.0), v["to"].as_f64().unwrap_or(0.0));
+        if !inside || !to.is_finite() || to - from < 0.03 {
+            return Err("Choose the words to sing again first.".into());
+        }
+        let mut line: Vec<(f64, f64)> = v["line"].as_array().into_iter().flatten().filter_map(|p| Some((p["at"].as_f64()?, p["pitch"].as_f64()?))).filter(|(at, pitch)| at.is_finite() && (0.0..=127.0).contains(pitch)).take(20_000).collect();
+        line.sort_by(|a, b| a.0.total_cmp(&b.0));
+        Ok(Some(Again { file: file.to_owned(), from, to, line }))
+    }
+
+    /// The notes and words to sing for these words: theirs, and one word either side, so the voice comes into them and
+    /// leaves them as in the whole part.
+    fn part(&self, notes: &[Note], lyrics: &[String]) -> (Vec<Note>, Vec<String>) {
+        let held = |i: usize| !lyrics.is_empty() && lyrics.get(i).is_none_or(|w| w == "-" || w == "_");
+        let theirs = |n: &Note| n.start < self.to - 0.01 && n.start + n.length > self.from + 0.01;
+        let Some(first) = notes.iter().position(theirs) else { return (Vec::new(), Vec::new()) };
+        let last = notes.iter().rposition(theirs).unwrap_or(first);
+        let mut from = first.saturating_sub(1);
+        while from > 0 && held(from) {
+            from -= 1;
+        }
+        let to = (last + 1).min(notes.len() - 1);
+        let said = if lyrics.is_empty() { Vec::new() } else { (from..=to).map(|i| lyrics.get(i).cloned().unwrap_or_else(|| "-".into())).collect() };
+        (notes[from..=to].to_vec(), said)
+    }
+
+    /// Writes the pitch line into `metadata`: the one drawn where there is one, else the take's own, silent where the
+    /// take has no pitch (its consonants).
+    fn draw(&self, metadata: &mut Value, take: &mobius_audio::wav::Sound) {
+        let (curve, _) = mobius_audio::pitch::track(take);
+        let own = |at: f64, near: usize| {
+            let i = (at / mobius_audio::pitch::HOP_SECONDS).round() as usize;
+            (0..=near).find_map(|d| [i.checked_sub(d), Some(i + d)].into_iter().flatten().find_map(|j| curve.get(j).copied().flatten()))
+        };
+        let drawn = |at: f64| {
+            let next = self.line.iter().position(|p| p.0 >= at)?;
+            let (b, a) = (self.line[next], self.line[next.checked_sub(1)?]);
+            // A gap in the drawing is not a line across it.
+            (b.0 - a.0 < 0.25).then(|| a.1 + (b.1 - a.1) * (at - a.0) / (b.0 - a.0).max(1e-6))
+        };
+        for phrase in metadata.as_array_mut().into_iter().flatten() {
+            let start = phrase["time"][0].as_f64().unwrap_or(0.0) / 1000.0;
+            let seconds: f64 = phrase["duration"].as_str().unwrap_or("").split_whitespace().filter_map(|d| d.parse::<f64>().ok()).sum();
+            let line: Vec<String> = (0..(seconds / FRAME).round() as usize)
+                .map(|i| {
+                    let at = start + i as f64 * FRAME;
+                    let pitch = own(at, 4).and_then(|_| (self.from..self.to).contains(&at).then(|| drawn(at)).flatten()).or_else(|| own(at, 0).map(f64::from));
+                    pitch.map_or_else(|| "0.0".to_owned(), |p| format!("{:.1}", hertz(p)))
+                })
+                .collect();
+            phrase["f0"] = json!(line.join(" "));
+        }
+    }
+
+    /// The take with these words from `sung` in their place, faded into it over [`SEAM`] at each end.
+    fn put(&self, take: &[f32], sung: &[f32]) -> Vec<f32> {
+        let edge = |at: f64, from: f64| (((at - from) / SEAM) + 0.5).clamp(0.0, 1.0) as f32;
+        (0..take.len().max(((self.to + SEAM) * RATE) as usize).min(take.len().max(sung.len())))
+            .map(|i| {
+                let at = i as f64 / RATE;
+                let new = edge(at, self.from) * (1.0 - edge(at, self.to));
+                take.get(i).copied().unwrap_or(0.0) * (1.0 - new) + sung.get(i).copied().unwrap_or(0.0) * new
+            })
+            .collect()
+    }
+}
+
+/// Seconds between SoulX-Singer's readings of a pitch line.
+pub(crate) const FRAME: f64 = 0.02;
+/// How long a take fades into words sung again, in seconds.
+const SEAM: f64 = 0.016;
+pub(crate) fn hertz(note: f64) -> f64 {
+    440.0 * 2f64.powf((note - 69.0) / 12.0)
 }
 
 /// The longest part sung at once.
@@ -218,11 +311,25 @@ const MAX_SECONDS: f64 = 10.0 * 60.0;
 /// What the new take is kept at.
 const RATE: f64 = 44_100.0;
 
+/// A sound's two sides at [`RATE`].
+fn at_rate(sound: &mobius_audio::wav::Sound) -> (Vec<f32>, Vec<f32>) {
+    let (mut left, mut right) = (Vec::new(), Vec::new());
+    let mut resample = mobius_audio::record::Resample::new(sound.rate, RATE);
+    for (l, r) in sound.left.iter().zip(&sound.right) {
+        resample.push((*l, *r), |(l, r)| {
+            left.push(l);
+            right.push(r);
+        });
+    }
+    (left, right)
+}
+
 impl Ask {
-    /// From `{ notes: [{ start, length, pitch }], lyrics?, name?, seed? }`.
+    /// From `{ notes: [{ start, length, pitch }], lyrics?, name?, seed?, singer?: { voice, tune? }, octaves?,
+    /// again?: { file, from, to, line?: [{ at, pitch }] } }`.
     ///
     /// # Errors
-    /// When there are no notes to sing, or they run past ten minutes.
+    /// When there are no notes to sing, or they run past ten minutes, or no words are chosen to sing again.
     pub fn of(v: &Value) -> Result<Ask, String> {
         let notes: Vec<Note> = v["notes"]
             .as_array()
@@ -249,6 +356,9 @@ impl Ask {
             lyrics: v["lyrics"].as_str().unwrap_or("").chars().take(4000).collect(),
             name: if name.is_empty() { "Vocal".into() } else { name },
             seed: v["seed"].as_u64().map_or(42, |s| (s % u64::from(u32::MAX)) as u32),
+            singer: crate::singer::Voice::of(&v["singer"]),
+            octaves: v["octaves"].as_i64().map(|o| o.clamp(-4, 4) as i32),
+            again: Again::of(&v["again"])?,
         })
     }
 }
@@ -263,17 +373,31 @@ fn fresh(folder: &Path, name: &str) -> (PathBuf, String) {
         .unwrap_or_else(|| (base.join(format!("{name}.wav")), format!("Samples/Processed/Sing/{name}.wav")))
 }
 
-/// Sings the part `ask` names with the example singer set up beside the model: `{ ok, file }`, the new take in the
-/// song's folder, starting where the clip starts.
+/// Sings the part `ask` names: `{ ok, file, octaves }`, the new take in the song's folder, starting where the clip
+/// starts, and how many octaves it was moved to where its singer sings easily. `speak` has the singer's voice say a
+/// line, as a WAV; the example singer, set up beside the model, needs none.
 #[must_use]
-pub fn sing(device: &DeviceSound, folder: &Path, ask: &Ask) -> Value {
+pub fn sing(device: &DeviceSound, folder: &Path, ask: &Ask, speak: impl FnOnce(&crate::singer::Voice, &str) -> Result<Vec<u8>, String>) -> Value {
     let files = |name: &str| device.extra_path(name);
-    let done = singer_wav(&files("singer.mp3"), &files(SINGER_WAV)).and_then(|()| {
-        let dictionary = std::fs::read_to_string(files("cmudict.dict")).map(|t| Dictionary::parse(&t)).unwrap_or_default();
-        sing_with(folder, ask, &dictionary, |[target, out]| device.sing_part([target, &files(SINGER_WAV), &files("singer.json"), out], ask.seed))
-    });
+    let dictionary = || std::fs::read_to_string(files("cmudict.dict")).map(|t| Dictionary::parse(&t)).unwrap_or_default();
+    let melody = ask.again.as_ref().is_some_and(|a| !a.line.is_empty());
+    let done = match &ask.singer {
+        None => singer_wav(&files("singer.mp3"), &files(SINGER_WAV)).and_then(|()| {
+            let octaves = ask.octaves.unwrap_or(0);
+            sing_with(folder, ask, octaves, &dictionary(), |[target, out]| device.sing_part([target, &files(SINGER_WAV), &files("singer.json"), out], ask.seed, melody)).map(|file| (file, octaves))
+        }),
+        // Said first: without the singing model there is nothing to make a singer for.
+        Some(_) if !device.can_sing() => Err("Singing needs the singer set up first.".into()),
+        Some(voice) => {
+            let dictionary = dictionary();
+            crate::singer::singer(&files("singers"), voice, &dictionary, |line| speak(voice, line)).and_then(|singer| {
+                let octaves = ask.octaves.unwrap_or_else(|| crate::singer::octaves(&ask.notes, singer.speaks_at));
+                sing_with(folder, ask, octaves, &dictionary, |[target, out]| device.sing_part([target, &singer.sound, &singer.notes, out], ask.seed, melody)).map(|file| (file, octaves))
+            })
+        }
+    };
     match done {
-        Ok(file) => json!({ "ok": true, "file": file }),
+        Ok((file, octaves)) => json!({ "ok": true, "file": file, "octaves": octaves }),
         Err(message) => json!({ "ok": false, "message": message }),
     }
 }
@@ -295,25 +419,37 @@ fn singer_wav(mp3: &Path, wav: &Path) -> Result<(), String> {
     std::fs::write(wav, bytes).map_err(|e| format!("The singer could not be made ready: {e}"))
 }
 
-fn sing_with(folder: &Path, ask: &Ask, dictionary: &Dictionary, run: impl FnOnce([&Path; 2]) -> Result<(), String>) -> Result<String, String> {
+fn sing_with(folder: &Path, ask: &Ask, octaves: i32, dictionary: &Dictionary, run: impl FnOnce([&Path; 2]) -> Result<(), String>) -> Result<String, String> {
     let (out, rel) = fresh(folder, &ask.name);
     let dir = out.parent().unwrap_or(folder).to_path_buf();
     std::fs::create_dir_all(&dir).map_err(|e| format!("The singing folder could not be made: {e}"))?;
+    let take = match &ask.again {
+        Some(again) => Some(mobius_audio::wav::read(&std::fs::read(folder.join(&again.file)).map_err(|e| format!("The take could not be read: {e}"))?)?),
+        None => None,
+    };
     let (target, made) = (dir.join(".target.json"), dir.join(".made.wav"));
-    let metadata = target_of(&ask.notes, &words(&ask.lyrics), dictionary);
+    let notes: Vec<Note> = ask.notes.iter().map(|n| Note { pitch: (i32::from(n.pitch) + 12 * octaves).clamp(0, 127) as u8, ..*n }).collect();
+    let lyrics = words(&ask.lyrics);
+    let (notes, lyrics) = ask.again.as_ref().map_or((notes.clone(), lyrics.clone()), |a| a.part(&notes, &lyrics));
+    if notes.is_empty() {
+        return Err("There are no notes there to sing again.".into());
+    }
+    let mut metadata = target_of(&notes, &lyrics, dictionary);
+    if let (Some(again), Some(take)) = (&ask.again, &take)
+        && !again.line.is_empty()
+    {
+        again.draw(&mut metadata, take);
+    }
     let done = std::fs::write(&target, metadata.to_string())
         .map_err(|e| format!("The part could not be made ready: {e}"))
         .and_then(|()| run([&target, &made]))
         .and_then(|()| {
             // Kept as the song's own sounds are: 32-bit float stereo at 44.1 kHz.
             let sound = mobius_audio::wav::read(&std::fs::read(&made).map_err(|e| format!("The sung part could not be read: {e}"))?)?;
-            let (mut left, mut right) = (Vec::new(), Vec::new());
-            let mut resample = mobius_audio::record::Resample::new(sound.rate, RATE);
-            for (l, r) in sound.left.iter().zip(&sound.right) {
-                resample.push((*l, *r), |(l, r)| {
-                    left.push(l);
-                    right.push(r);
-                });
+            let (mut left, mut right) = at_rate(&sound);
+            if let (Some(again), Some(take)) = (&ask.again, &take) {
+                let (was_left, was_right) = at_rate(take);
+                (left, right) = (again.put(&was_left, &left), again.put(&was_right, &right));
             }
             let mut file = std::fs::File::create(&out).map(std::io::BufWriter::new).map_err(|e| format!("The sung part could not be saved: {e}"))?;
             mobius_audio::wav::write(&mut file, &left, &right, RATE as u32).map_err(|e| format!("The sung part could not be saved: {e}"))
@@ -389,7 +525,7 @@ mod tests {
         assert_eq!(ask.name, "Lead 1");
         assert!(Ask::of(&json!({ "notes": [] })).is_err());
         let d = Dictionary::parse(DICT);
-        let file = sing_with(&folder, &ask, &d, |[target, out]| {
+        let file = sing_with(&folder, &ask, 0, &d, |[target, out]| {
             let meta: Value = serde_json::from_str(&std::fs::read_to_string(target).unwrap()).unwrap();
             assert_eq!(meta[0]["phoneme"], "<SP> en_HH-UW1 <SP>");
             let half = vec![0.25_f32; 12_000];
@@ -403,8 +539,42 @@ mod tests {
         assert!((kept.rate - 44_100.0).abs() < 1.0);
         assert!((kept.left.len() as f64 - 22_050.0).abs() < 64.0);
         assert!(!folder.join("Samples/Processed/Sing/.target.json").exists());
-        let failed = sing_with(&folder, &ask, &d, |_| Err("no".into()));
+        let failed = sing_with(&folder, &ask, 0, &d, |_| Err("no".into()));
         assert_eq!(failed, Err("no".into()));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_few_words_are_sung_again_with_a_word_either_side_and_the_rest_stays() {
+        let folder = std::env::temp_dir().join(format!("mobius-sing-again-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let second = 44_100_usize;
+        // The take is at another rate, as a sound brought in could be.
+        let was = vec![0.1_f32; 4 * 48_000];
+        mobius_audio::wav::write(&mut std::fs::File::create(folder.join("Take.wav")).unwrap(), &was, &was, 48_000).unwrap();
+        let notes: Vec<Value> = [60, 62, 64, 65].iter().enumerate().map(|(i, p)| json!({ "start": i, "length": 1.0, "pitch": p })).collect();
+        let ask = |again: Value| Ask::of(&json!({ "notes": notes, "lyrics": "who - says pretty", "name": "Take", "octaves": -1, "again": again }));
+        assert!(ask(json!({ "file": "../Other.wav", "from": 0.0, "to": 1.0 })).is_err());
+        assert!(ask(json!({ "file": "Take.wav", "from": 1.0, "to": 1.0 })).is_err());
+        let d = Dictionary::parse(DICT);
+        // "says" again: the held word before it comes from its start, and the word after it is there to lead into.
+        let again = ask(json!({ "file": "Take.wav", "from": 2.0, "to": 3.0, "line": [{ "at": 2.0, "pitch": 60 }, { "at": 2.2, "pitch": 62 }] })).unwrap();
+        let file = sing_with(&folder, &again, again.octaves.unwrap(), &d, |[target, out]| {
+            let meta: Value = serde_json::from_str(&std::fs::read_to_string(target).unwrap()).unwrap();
+            assert_eq!(meta[0]["text"], "who who says pretty <SP>");
+            assert_eq!(meta[0]["note_pitch"], "48 50 52 53 0");
+            assert_eq!(meta[0]["f0"].as_str().unwrap().split(' ').count(), 210);
+            let sung = vec![0.5_f32; 4 * 24_000];
+            mobius_audio::wav::write(&mut std::fs::File::create(out).unwrap(), &sung, &sung, 24_000).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        let made = mobius_audio::wav::read(&std::fs::read(folder.join(&file)).unwrap()).unwrap();
+        let at = |s: f64| made.left[(s * 44_100.0) as usize];
+        assert!([(1.9, 0.1), (2.5, 0.5), (3.1, 0.1)].iter().all(|(s, v): &(f64, f32)| (at(*s) - v).abs() < 1e-3));
+        assert!((at(2.0) - 0.3).abs() < 0.02, "it fades in: {}", at(2.0));
+        assert!(made.left.len().abs_diff(4 * second) < 100);
         let _ = std::fs::remove_dir_all(&folder);
     }
 }

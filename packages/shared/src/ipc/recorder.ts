@@ -54,6 +54,8 @@ export interface RecorderBarView {
   /** The camera shown as a small round, by its device id ('' for the usual one); null when it is off. */
   camera: string | null;
   mic: boolean;
+  /** A long page being taken instead of a film: how far it is, in windows' heights, and whether it went by too fast. */
+  page?: { screens: number; lost: boolean };
 }
 export type RecorderBarAction = 'stop' | 'pause' | 'resume' | 'discard' | 'open';
 
@@ -85,13 +87,19 @@ export interface RecorderBridge {
     allow(): Promise<void>;
     /** Mobius steps out of the picture. */
     aside(): Promise<void>;
-    /** Shows the bar and notes where the mouse is pressed, until `end`. */
-    begin(source: string, aside: boolean): Promise<void>;
+    /** Shows the bar and notes where the mouse is pressed, until `end`. With `presses` false the mouse is not listened to (a long page). */
+    begin(source: string, aside: boolean, presses?: boolean): Promise<void>;
     push(view: RecorderBarView): Promise<void>;
     /** Puts the bar away; answers the presses, `at` in milliseconds since `begin`. */
     end(): Promise<RecordedClick[]>;
     /** Brings Mobius back to the front. */
     forward(): Promise<void>;
+    /** A screenshot on top of everything, in a small window of its own. */
+    pin(name: string): Promise<{ ok: true } | NotesFailure>;
+    /** From a pinned screenshot's window only: its own picture, a step bigger (1) or smaller (-1), and closing it. */
+    pinned(): Promise<{ name: string; picture: string } | null>;
+    sizePin(by: 1 | -1): Promise<void>;
+    closePin(): Promise<void>;
     last(): Promise<RecorderBarView | null>;
     act(action: RecorderBarAction): Promise<void>;
     onView(listener: (view: RecorderBarView) => void): () => void;

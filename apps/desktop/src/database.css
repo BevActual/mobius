@@ -65,23 +65,33 @@ input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--contro
 .db-grid[data-looks] td[data-look="key"] { color: var(--muted); font-size: var(--fs-sm); }
 .db-grid[data-looks] td[data-look="title"] { font-weight: var(--fw-semibold); }
 
-/* Structure: the columns as a short list, and the statement that made the table. */
-.db-structure { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-4); }
-.db-columns { width: 100%; max-width: var(--reading-w); border-collapse: separate; border-spacing: 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); overflow: hidden; font-size: var(--fs-md); }
-.db-columns th { height: var(--row-list); padding: 0 var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); color: var(--muted); font-weight: var(--fw-semibold); text-align: left; }
-.db-columns td { height: var(--row-list); padding: 0 var(--sp-3); border-bottom: var(--hairline-w) solid var(--line-soft); }
-.db-columns tr:last-child td { border-bottom: 0; }
-.db-col-name { font-weight: var(--fw-medium); }
-/* A column's type is a label, not content: grey, with no colour of its own. */
-.db-type { color: var(--muted); font-size: var(--fs-sm); }
-.db-mono { font-family: var(--font-mono); font-size: var(--fs-sm); line-height: var(--lh-body); }
-.db-made { max-width: var(--reading-w); margin-top: var(--sp-4); }
-.db-made-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-1); }
-.db-made-head h3 { margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
-.db-made pre { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-panel); background: var(--field); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A page of the table (Columns, New row, SQL) stands where the views were: its name, and Done to go back. */
+.db-page-name { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: var(--control-h); }
 
-/* SQL: a line before anything has run. */
-.db-hint { margin-top: var(--sp-3); }
+/* Columns: one to a line, what it holds in plain words; renaming and deleting come when pointed at. */
+.db-structure { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-2) var(--sp-4) var(--sp-6); }
+.db-structure > * { max-width: var(--reading-w); margin-inline: auto; }
+.db-columns { list-style: none; padding: 0; margin-block: 0; font-size: var(--fs-md); }
+.db-columns li { display: flex; align-items: center; gap: var(--sp-3); min-height: calc(var(--sp-8) + var(--sp-3)); padding: 0 var(--sp-2); border-bottom: var(--hairline-w) solid var(--line-soft); }
+.db-col-kind { flex: none; width: var(--sp-5); height: var(--sp-5); fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.db-col-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+.db-col-name small { color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-regular); }
+.db-type { color: var(--muted); font-size: var(--fs-sm); }
+.db-columns .db-col-form { flex: 1; min-width: 0; }
+.db-columns .db-col-actions { width: auto; opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.db-columns li:is(:hover, :focus-within) .db-col-actions { opacity: 1; }
+.db-mono { font-family: var(--font-mono); font-size: var(--fs-sm); line-height: var(--lh-body); }
+
+/* How the table was made: SQL, for whoever works in it. */
+.db-made { padding: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
+.db-made summary { width: fit-content; cursor: pointer; }
+.db-made summary:hover { color: var(--ink); }
+.db-made pre { margin: var(--sp-3) 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* SQL is written straight on the page, above what it gives. */
+.db-page > .db-editor { padding: 0 var(--sp-3) var(--sp-3); }
+.db-page > .db-editor textarea { padding: var(--sp-2) 0; border: 0; border-radius: 0; background: none; line-height: var(--lh-body); resize: none; field-sizing: content; }
+.db-page > .db-editor textarea:focus-visible { box-shadow: none; }
 
 /* Changing rows: a double-click types into a cell; Add row in the bar; the last change can be undone, as in Tasks. */
 .db-grid[data-editable] tbody td { cursor: default; }
@@ -216,10 +226,8 @@ input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--contro
 .db-cal-card[data-tone] { background: color-mix(in srgb, var(--choice) 20%, transparent); box-shadow: inset 3px 0 var(--choice); }
 /* Form: one field to a column, down the middle. */
 .db-form { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-3); width: 100%; max-width: calc(36 * var(--sp-4)); margin: 0 auto; padding: var(--sp-5) var(--sp-4); }
-.db-form-title { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
 .db-form-field { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
 .db-form-field > span { display: flex; align-items: baseline; gap: var(--sp-2); font-weight: var(--fw-medium); }
-.db-form-type { color: var(--muted); font-weight: var(--fw-regular); font-size: var(--fs-xs); }
 .db-form-field input, .db-form-field textarea, .db-form-field select { min-height: var(--control-h); padding: var(--sp-1) var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper, var(--bg)); color: var(--ink); font: inherit; font-size: var(--fs-md); resize: vertical; }
 .db-form-foot { display: flex; align-items: center; gap: var(--sp-3); }
 
@@ -241,6 +249,8 @@ input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--contro
 /* Linked records: a linked row is a chip with its name; one that has gone is struck through. */
 .db-link { display: inline-flex; align-items: center; max-width: 100%; height: 20px; padding: 0 var(--sp-2); border-radius: var(--radius-small); background: var(--soft); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); color: var(--ink); font-size: var(--fs-sm); line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 .db-link[data-gone] { color: var(--muted); text-decoration: line-through; }
+.db-link[data-unfound] { color: var(--muted); background: none; box-shadow: none; border: var(--hairline-w) dashed var(--line); line-height: 18px; }
+.db-link-found { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .db-choose-none { font-style: italic; cursor: default; }
 .db-link-pick { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--muted); }
 .db-link-pick select { font: inherit; font-size: var(--fs-md); color: var(--ink); background: var(--field); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); height: var(--control-h); padding: 0 var(--sp-2); }
@@ -266,3 +276,43 @@ input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--contro
 .db-saved-open .db-count { color: var(--muted); font-size: var(--fs-xs); }
 .db-saved-new { display: flex; gap: var(--sp-2); padding: var(--sp-2) var(--sp-1) var(--sp-1); }
 .db-saved-new input { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); }
+
+/* A column that works itself out: ƒ before its name, and while its card is open, its cells are tinted. */
+.db-fx { flex: none; color: var(--muted); font-family: Georgia, "Times New Roman", serif; font-style: italic; font-weight: var(--fw-regular); }
+.db-columns .db-fx { display: grid; place-items: center; font-size: var(--fs-lg); }
+.db-grid th[data-works="gone"] .db-fx, .db-col-name small[data-gone] { color: var(--danger); }
+.db-grid[data-looks] th[data-picked], .db-grid td[data-picked] { background: color-mix(in srgb, var(--app-database) 7%, var(--bg)); }
+
+/* Its card stands over the foot of the rows, so what it comes to can be read beside them. */
+.db-work { position: absolute; z-index: 4; right: var(--sp-4); bottom: calc(var(--info-h) + var(--sp-4)); display: flex; flex-direction: column; gap: var(--sp-3); width: min(calc(var(--card-w) + var(--sp-8) + var(--sp-8)), calc(100% - 2 * var(--sp-4))); max-height: calc(100% - var(--bar-h) - var(--info-h) - 2 * var(--sp-4)); overflow: auto; padding: var(--sp-4); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-float); background: var(--raised); box-shadow: var(--shadow-menu); font-size: var(--fs-md); animation: db-pop var(--dur-fast) var(--ease); }
+.db-work h2 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.db-work p { margin: 0; }
+.db-work .ui-views { display: flex; }
+.db-work .ui-views > * { flex: 1; }
+.db-work-name, .db-work-ask, .db-formula { border: 0; border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; }
+.db-work-name { height: var(--row-list); padding: 0 var(--sp-3); }
+/* The words typed and the tint behind them are laid out alike, letter for letter. */
+.db-formula { position: relative; display: block; }
+.db-formula-under, .db-formula textarea { display: block; width: 100%; margin: 0; padding: var(--sp-2) var(--sp-3); border: 0; font: inherit; line-height: calc(var(--sp-6) + var(--sp-1)); letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.db-formula-under { min-height: calc(var(--sp-6) + var(--sp-1) + 2 * var(--sp-2)); color: transparent; }
+.db-formula-under mark { border-radius: var(--radius-pill); background: color-mix(in srgb, var(--app-database) 18%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-database) 18%, transparent); color: transparent; }
+.db-formula textarea { position: absolute; inset: 0; height: 100%; background: none; color: var(--ink); resize: none; overflow: hidden; border-radius: inherit; }
+.db-work-columns { display: flex; flex-wrap: wrap; gap: var(--sp-1); max-height: calc(3 * var(--control-h)); overflow: auto; }
+.db-work-columns button { height: calc(var(--control-h) - var(--sp-1)); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-pill); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); }
+.db-work-columns button:hover { background: var(--soft); color: var(--ink); }
+.db-work-words { display: flex; flex-direction: column; gap: var(--sp-1); }
+.db-work-words label, .db-work-now > p { color: var(--muted); font-size: var(--fs-sm); }
+.db-work-ask { display: flex; align-items: center; padding-right: var(--sp-1); }
+.db-work-ask:has(input:focus-visible) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+.db-work .db-work-ask input:focus-visible { box-shadow: none; }
+.db-work-ask input { flex: 1; min-width: 0; height: var(--row-list); padding: 0 var(--sp-3); border: 0; background: none; color: var(--ink); font: inherit; outline: none; }
+.db-work-says { color: var(--muted); line-height: calc(var(--sp-6) + var(--sp-2)); }
+.db-work-pick { box-sizing: border-box; height: var(--sp-6); max-width: 100%; padding: 0 var(--sp-2); vertical-align: middle; border: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--app-database) 18%, transparent); color: var(--ink); font: inherit; line-height: var(--sp-6); field-sizing: content; }
+.db-work-more { padding: 0 var(--sp-1); vertical-align: middle; border: 0; background: none; color: var(--accent); font: inherit; line-height: var(--sp-6); }
+.db-work-problem { color: var(--danger); font-size: var(--fs-sm); line-height: var(--lh-tight); }
+.db-work-now dl { margin: var(--sp-1) 0 0; }
+.db-work-now dl > div { display: flex; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-1) 0; }
+.db-work-now dt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-work-now dd { flex: none; max-width: 60%; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.db-work-now dd[data-empty] { color: var(--muted); font-weight: var(--fw-regular); }
+.db-work-foot { display: flex; justify-content: flex-end; gap: var(--sp-2); }

@@ -1,5 +1,7 @@
-import { Mp4Recorder, SystemMp4Failed, systemMp4 } from './system-mp4';
+import { framesHere, Mp4Recorder, mustLast, SystemMp4Failed, systemMp4 } from './system-mp4';
 import { dissolveAt, moveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, type Overlay, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, backgroundOf, BACKGROUND_CORNER, BACKGROUND_EDGE, roundRect, type BackgroundId, type Cut, type Shot } from './cut-format';
+import { drawPicture, soundsUnder, type ClipPicture, type Drawn } from './clip-picture';
+import { paintOf } from './paint-link';
 import { captionAt } from './cut-captions';
 import { barHeight, drawOver } from './video-grade';
 import { drawTitle } from './video-title';
@@ -50,6 +52,13 @@ export const windowMakesMp4 = (supported: (mime: string) => boolean = recorderSu
   const f = exportFormat(supported);
   return f !== null && f.ext === 'mp4' && f.mime !== SYSTEM_MP4;
 };
+
+/** Fails for an MP4 shorter than what was played into it, so it is made another way instead of saved. */
+export async function wholeFilm(film: Blob, seconds: number): Promise<Blob> {
+  if (!film.type.startsWith('video/mp4') || film.size === 0) return film;
+  try { mustLast(new Uint8Array(await film.arrayBuffer()), seconds); } catch (e) { throw new RecorderFailed(e instanceof Error ? e.message : undefined); }
+  return film;
+}
 
 /** The recorder itself failed (the encoder gave up), as opposed to a clip that cannot be read or a stop. */
 export class RecorderFailed extends Error {
@@ -103,7 +112,10 @@ export function untilRecording(draw: () => void, begun: () => boolean, signal: A
  * later films go straight to WebM). Gives back what `make` made and the format it was made in, for the file's name.
  */
 export async function recordFilm<T>(supported: (mime: string) => boolean, make: (format: ExportFormat, again: boolean) => Promise<T>): Promise<{ film: T; format: ExportFormat }> {
-  const format = exportFormat(supported);
+  // The graphics card's encoder first, where the window can use it: it begins before the film does and is known to have
+  // every picture. The window's own MP4 recorder can take seconds to begin, and what is shown meanwhile is lost.
+  const card = !systemFailedHere && can(supported, SYSTEM_MP4) && (await framesHere(1920, 1080, 30));
+  const format = card ? FORMATS.find((f) => f.mime === SYSTEM_MP4)! : exportFormat(supported);
   if (!format) throw new Error('This window cannot record films.');
   try {
     return { film: await madeWhole(make, format), format };
@@ -128,6 +140,16 @@ export function newRecorder(stream: MediaStream, options: MediaRecorderOptions):
     try { return new Mp4Recorder(stream, stream.getVideoTracks()[0]?.getSettings().frameRate || 30) as unknown as MediaRecorder; } catch (e) { throw new RecorderFailed(e instanceof SystemMp4Failed ? e.message : `The system\u2019s MP4 encoders cannot be used (${e instanceof Error ? e.message : String(e)}).`); }
   }
   try { return new MediaRecorder(stream, options); } catch (e) { throw new RecorderFailed(`This window cannot record ${options.mimeType ?? 'films'} (${e instanceof Error ? e.message : String(e)}).`); }
+}
+
+/** Until the recorder takes pictures: before this is over, nothing that belongs in the film may be played. */
+export async function recorderReady(recorder: MediaRecorder): Promise<void> {
+  if ((recorder as unknown) instanceof Mp4Recorder) await (recorder as unknown as Mp4Recorder).ready();
+}
+
+/** What to say of a finished film with far fewer pictures than its length asks for; '' for one that has them. */
+export function picturesMissed(made: { pictures: number; meant: number } | null): string {
+  return made && made.pictures < made.meant * 0.8 ? `It may look jerky: this computer kept ${made.pictures} of its ${made.meant} pictures. Close other programs and export it again.` : '';
 }
 
 /** The usual check: what this window's MediaRecorder says it can make (nothing where there is none). */
@@ -183,11 +205,13 @@ export function exportName(project: string, format: ExportFormat): string {
   return `${base}.${format.ext}`;
 }
 
+/** A clip over the shots at a moment: a playing one, or one that is drawn. */
+export type Over = { el: HTMLVideoElement; overlay: Overlay } | Drawn;
 /**
  * One frame of a shot as the film shows it: black, the picture fitted with its look, darkened by its fades, and its
  * title over it. `dt` is how far into the shot (film seconds). Used by the export and by Save still frame.
  */
-export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | null, shot: Shot, dt: number, w: number, h: number, over?: readonly { el: HTMLVideoElement; overlay: Overlay }[], caption?: string | null, background?: BackgroundId): void {
+export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | null, shot: Shot, dt: number, w: number, h: number, over?: readonly Over[], caption?: string | null, background?: BackgroundId): void {
   // A title card is its colour, its words dark or light to suit it.
   g.fillStyle = shot.card ?? '#000';
   g.fillRect(0, 0, w, h);
@@ -238,7 +262,7 @@ export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | nu
     g.restore();
   }
   // The second picture track, over the shot and under its title: a cutaway over the whole picture, or a corner.
-  for (const o of over ?? []) drawOverlay(g, o.el, o.overlay, w, h);
+  for (const o of over ?? []) { if ('pic' in o) drawPicture(g, o, w, h); else drawOverlay(g, o.el, o.overlay, w, h); }
   const dark = fadeAt(shot, dt);
   if (dark > 0) { g.fillStyle = `rgba(0, 0, 0, ${dark})`; g.fillRect(0, 0, w, h); }
   drawTitle(g, shot, dt, w, h, 1 - dark);
@@ -355,9 +379,9 @@ const once = (el: HTMLMediaElement, ok: string, signal: AbortSignal) => new Prom
 
 /**
  * Plays the cut through onto a canvas and records it. `source` gives each clip's playable address; `progress` hears
- * how far along the film is, from 0 to 1. Stops with an AbortError when `signal` is aborted.
+ * how far along the film is, from 0 to 1; `missed` what is wrong with a film that was made all the same. Stops with an AbortError when `signal` is aborted.
  */
-export async function renderCut(cut: Cut, source: (clip: string) => Promise<string>, format: ExportFormat, progress: (done: number) => void, signal: AbortSignal): Promise<Blob> {
+export async function renderCut(cut: Cut, source: (clip: string) => Promise<string>, format: ExportFormat, progress: (done: number) => void, signal: AbortSignal, /** Told each clip that can't be read, so the film is made without it. */ left?: (clip: string) => void, missed: (what: string) => void = () => undefined): Promise<Blob> {
   const total = cutLength(cut);
   if (cut.shots.length === 0 || total <= 0) throw new Error('The cut has no shots yet.');
   const canvas = document.createElement('canvas');
@@ -417,11 +441,12 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     }
   };
   // The second picture track: each overlay its own player, kept to the film's clock like the sounds; drawn when showing.
-  const overlays: { el: HTMLVideoElement; overlay: Overlay }[] = [];
-  const syncOverlays = (t: number, on: boolean): { el: HTMLVideoElement; overlay: Overlay }[] => {
-    const showing: { el: HTMLVideoElement; overlay: Overlay }[] = [];
+  const overlays: ({ el: HTMLVideoElement; overlay: Overlay } | { pic: ClipPicture; overlay: Overlay })[] = [];
+  const syncOverlays = (t: number, on: boolean): Over[] => {
+    const showing: Over[] = [];
     for (const o of overlays) {
       const want = on ? overlayTimeAt(o.overlay, t) : null;
+      if ('pic' in o) { if (want !== null) showing.push({ ...o, at: want }); continue; }
       if (want === null) { if (!o.el.paused) o.el.pause(); continue; }
       if (o.el.paused || Math.abs(o.el.currentTime - want) > 0.3) o.el.currentTime = want;
       if (o.el.paused) void o.el.play().catch(() => undefined);
@@ -445,15 +470,24 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       players.push(el);
       music = { el, gain };
     }
-    for (const placed of cut.sounds ?? []) {
+    // Drawings from Paint are read as they are now and drawn, see-through and at full quality; they may bring sounds.
+    const drawings = new Map<string, ClipPicture>();
+    for (const v of cut.overlays ?? []) {
+      const name = v.at < total ? paintOf(v.clip) : null;
+      const pic = name && await import('./paint-clip').then((m) => m.paintPicture(name, v.whole)).catch(() => null);
+      if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
+      if (pic) drawings.set(v.id, pic);
+      else if (name) left?.(v.clip);
+    }
+    for (const placed of [...(cut.sounds ?? []), ...(cut.overlays ?? []).flatMap((v) => { const pic = drawings.get(v.id); return pic ? soundsUnder(v, pic) : []; })]) {
       if (placed.at >= total) continue;
       const el = document.createElement('audio');
       el.crossOrigin = 'anonymous';
       el.preload = 'auto';
       const ready = once(el, 'loadeddata', signal);
-      el.setAttribute('src', await source(placed.clip));
+      el.setAttribute('src', placed.clip.startsWith('blob:') ? placed.clip : await source(placed.clip));
       // A sound that cannot be read is left out; the film is still made.
-      try { await ready; } catch (e) { if (signal.aborted) throw e; continue; }
+      try { await ready; } catch (e) { if (signal.aborted) throw e; left?.(placed.clip); continue; }
       const gain = audio.createGain();
       gain.gain.value = placed.volume;
       audio.createMediaElementSource(el).connect(gain).connect(sound);
@@ -462,6 +496,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     }
     for (const placed of cut.overlays ?? []) {
       if (placed.at >= total) continue;
+      if (paintOf(placed.clip)) { const pic = drawings.get(placed.id); if (pic) overlays.push({ pic, overlay: placed }); continue; }
       const el = document.createElement('video');
       el.crossOrigin = 'anonymous';
       el.preload = 'auto';
@@ -469,7 +504,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       const ready = once(el, 'loadeddata', signal);
       el.setAttribute('src', await source(placed.clip));
       // An overlay that cannot be read is left out, as a sound is.
-      try { await ready; } catch (e) { if (signal.aborted) throw e; continue; }
+      try { await ready; } catch (e) { if (signal.aborted) throw e; left?.(placed.clip); continue; }
       const gain = audio.createGain();
       gain.gain.value = placed.volume;
       audio.createMediaElementSource(el).connect(gain).connect(sound);
@@ -495,8 +530,11 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     const stopped = new Promise<void>((resolve) => { recorder!.onstop = () => resolve(); });
     const rec = recorder;
     const watch = watchRecorder(rec);
-    /** Records (again) from here: started the first time, resumed after the pause between shots. */
-    const roll = () => watch.run(() => { if (rec.state === 'inactive') rec.start(1000); else if (rec.state === 'paused') rec.resume(); });
+    /** Records (again) from here: started the first time, once the recorder is ready, and resumed after the pause between shots. */
+    const roll = async () => {
+      if (rec.state === 'inactive') await recorderReady(rec);
+      watch.run(() => { if (rec.state === 'inactive') rec.start(1000); else if (rec.state === 'paused') rec.resume(); });
+    };
     // Made while the click that asked for the export still counts, so the window lets it play; never waited on for long.
     await Promise.race([audio.resume(), new Promise((r) => window.setTimeout(r, 1000))]);
 
@@ -527,7 +565,9 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
         // A title card is drawn for its length by the clock; the next clip is read meanwhile.
         if (!next && first && !firstUsed && cut.shots[i + 1] === firstClip) { next = Promise.resolve(first); firstUsed = true; }
         else if (!next) { next = clipAfter(i); next?.catch(() => undefined); }
-        roll();
+        // On the canvas before the recorder takes its first picture.
+        drawFrame(g, null, shot, 0, canvas.width, canvas.height);
+        await roll();
         if (music) void music.el.play().catch(() => undefined);
         const len = shotLength(shot);
         const began = performance.now();
@@ -570,7 +610,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       let fading = false;
       const draw = () => { const dt = shotTimeAt(shot, el.currentTime); drawFrame(g, el, shot, dt, canvas.width, canvas.height, syncOverlays(start + dt, true), null, cut.background); over(i, dt); words(start + dt); };
       draw();
-      roll();
+      await roll();
       if (music) void music.el.play().catch(() => undefined);
       // A window that will not play sound without a click plays the shot muted: the film is still made, silent.
       await el.play().catch(async (e: unknown) => {
@@ -607,7 +647,8 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     watch.run(() => rec.stop());
     await stopped;
     watch.check();
-    return new Blob(parts, { type: format.mime.split(';')[0] });
+    if ((rec as unknown) instanceof Mp4Recorder) missed(picturesMissed((rec as unknown as Mp4Recorder).made));
+    return await wholeFilm(new Blob(parts, { type: format.mime.split(';')[0] }), total);
   } finally {
     if (recorder && recorder.state !== 'inactive') { recorder.ondataavailable = null; try { recorder.stop(); } catch { /* already stopping */ } }
     for (const el of players) { el.pause(); el.removeAttribute('src'); el.load(); }

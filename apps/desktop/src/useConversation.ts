@@ -103,7 +103,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
           if (['done', 'failed', 'cancelled'].includes(event.kind)) heard.current.delete(conversation);
           else if (!heard.current.has(conversation)) { heard.current.add(conversation); void refresh(); }
         }
-        // A turn started elsewhere (a schedule, Little Mobius) was opened while it ran, before its request was saved:
+        // A turn started elsewhere (a schedule, the floating Mobius) was opened while it ran, before its request was saved:
         // once it ends, read it again so the request shows above the reply.
         const ended = notification.method === 'agent.event' && ['done', 'failed', 'cancelled'].includes(notification.params.event.kind);
         // So was a turn sent from elsewhere into the open chat (the Ask card asks in the item's chat): its question too.

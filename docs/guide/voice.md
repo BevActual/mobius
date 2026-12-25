@@ -17,6 +17,9 @@ meeting with the same service and writes it into the page ([Notes](../apps/write
   [faster-whisper](https://github.com/SYSTRAN/faster-whisper). Give its address.
 - **ElevenLabs**, with a key added in [AI services](models-and-gateways.md#paste-an-api-key).
 
+Mobius starts with this computer. If nobody chose who listens and the chat model's server can't, it moves to this
+computer too, where one press of **Set up** gets it ready.
+
 **If that cannot listen** picks what to try next. **Try listening** checks that the chosen service answers.
 
 ## Replies read aloud

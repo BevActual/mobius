@@ -65,12 +65,16 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `crates/mobius-claude` | Claude Pro/Max through the official Claude Code CLI, with Mobius's tools and approvals |
 | `crates/mobius-audio` | Music's sound engine: plays and renders a `song.json` on a sample clock, away from the window (see `docs/reference/music-parity.md`) |
 | `crates/mobius-plugin-link`, `crates/mobius-plugins` | Music's CLAP and VST3 plug-ins, each in a process of its own (`mobius-plugins` is a separate workspace) |
+| `crates/mobius-play` | Play's game engine, on Bevy, and its first game: a program and workspace of its own (see `docs/design/play.md`) |
 | `crates/mobius-stress` | CAD's stress check: finite elements on a grid laid over a part, on its own so that it is built optimised in a dev build too |
 | `crates/mobius-circuit` | Circuits: the table of parts, what is wired to what, the checks, the voltages and currents over time, and the board: places, copper and a maker's files |
 | `crates/mobius-occt` | CAD's exact solids, through Open CASCADE, in a program of their own (`mobius-cad`) that starts when first needed |
 | `crates/mobius-voice` | Listening and speaking on this computer: a separate program (and workspace) that Mobius downloads when it is first needed |
 | `crates/mobius-sync` | Device sync: the vault key, sealing, merging, and the sync round |
 | `crates/mobius-server` | The server people run themselves for sync and teams ([Mobius server](mobius-server.md)) |
+| `crates/mobius-computers` | The line between one person's own computers, found on the network and joined with a code ([One switch](../design/one-switch.md)) |
+| `crates/mobius-phone` | The computer's side of Mobius on a phone: letting one in, and answering it ([plan](../design/phone.md)) |
+| `apps/phone` | The page a phone opens, and its end of the link (`link/`, a separate workspace built for browsers) |
 | `crates/mobius-runtime` | Local models: finding and ranking them, downloads, supervising `llama-server` |
 | `crates/mobius-host` | What the window may ask for: validation, the bridge, services (mail, calendar accounts, voice, images, projects, schedules, memory, MCP, updates, secrets) |
 | `crates/mobius-store` | Small JSON stores (settings, history, bookmarks, bots), written atomically and read defensively |

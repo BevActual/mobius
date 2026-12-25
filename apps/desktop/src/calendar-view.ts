@@ -1,5 +1,5 @@
 import { formatWith, timeLabel as timeOf, weekStart as computerWeekStart } from './dates';
-import type { CalendarAnswer, CalendarDraft, CalendarEvent, CalendarPerson, RepeatScope } from '@mobius/shared';
+import type { CalendarAnswer, CalendarDraft, CalendarEvent, CalendarPerson, CalendarWith, RepeatScope } from '@mobius/shared';
 import { readRepeat } from './task-repeat';
 import { isRule, ruleWords, writeRule } from './calendar-rule';
 import type { WhenSaid } from './when-said';
@@ -706,3 +706,21 @@ export function scoped(event: CalendarEvent, change: CalendarDraft, scope: Repea
 export const keyOf = (e: Pick<CalendarEvent, 'id' | 'start'>): string => `${e.id}:${e.start}`;
 /** A suggestion's id among the events it is drawn with. */
 export const suggestedId = (id: string): string => `suggested:${id}`;
+
+/** A new event asked for elsewhere in Mobius; `n` changes to ask again. `title` is kept word for word, `day` is YYYY-MM-DD,
+ *  and `with` is what it goes with ("Goes with this"). Nothing is saved until the person adds it. */
+export interface EventFor { who: string; title?: string; day?: string; with?: CalendarWith[]; n: number }
+
+/** Everyone else on an event, once each: who is invited and who sent it, without the person's own addresses (`me`). */
+export function guestsOf(event: Pick<CalendarEvent, 'attendees' | 'organizer'>, me: readonly string[]): CalendarPerson[] {
+  const seen = new Set(me.map((m) => m.toLowerCase()));
+  return [...(event.organizer ? [event.organizer] : []), ...(event.attendees ?? [])].filter((p) => {
+    const key = p.email.trim().toLowerCase();
+    if (!key.includes('@') || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** What the task to get ready for an event is called. */
+export const prepareWords = (title: string): string => `Prepare for ${title.replace(/\s+/g, ' ').trim() || 'the event'}`;

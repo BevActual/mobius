@@ -93,6 +93,7 @@ const SECTIONS: readonly SettingsSection[] = [
       ] },
       { id: 'tasks', label: 'Pictures and sound', rows: [
         row('images', 'Pictures', 'Makes pictures for Photo, Design and Slides when you ask.', 'images', 'image generation', 'pictures', 'dall-e', 'gpt image', 'flux', 'generate image', 'art', 'models by task', 'image model'),
+        row('video-model', 'Video', 'Makes shots for Video when you ask.', 'video generation', 'generate video', 'shots', 'veo', 'seedance', 'wan', 'grok imagine', 'text to video', 'models by task', 'video model'),
         row('hearing', 'Hearing', 'Listens to recordings when Mobius needs to know how they feel. Off until you choose one.', 'audio understanding', 'listen to music', 'emotion', 'mood', 'gemini audio', 'gpt audio', 'models by task', 'hearing model'),
       ] },
     ],
@@ -109,6 +110,7 @@ const SECTIONS: readonly SettingsSection[] = [
         row('engine', 'Engine', 'The program that runs models: llama.cpp, in the build for your graphics card.', 'llama.cpp', 'llama-server', 'cuda', 'vulkan', 'install', 'update', 'gpu', 'runtime'),
         row('running', 'Running now', 'The model running here now.', 'llama', 'llama.cpp', 'stop', 'server', 'local', 'runtime'),
         row('context-size', 'Context size', 'How much text a local model keeps in view. More uses more graphics memory.', 'context length', 'context window', 'tokens', 'ctx', 'memory', 'vram'),
+        row('rest', 'Rest when unused', 'When a local model nobody uses frees the graphics memory. It loads again when you ask something.', 'unload', 'idle', 'keep loaded', 'vram', 'gpu', 'game', 'free memory'),
         row('local-models', 'On this computer', 'Models you have downloaded. Run one to use it for Mobius.', 'gguf', 'run', 'files', 'offline', 'private'),
         row('find-models', 'Find models', 'Search Hugging Face, or let Mobius suggest what will run well here, and download one.', 'download', 'search', 'recommend', 'suggest', 'huggingface', 'hugging face', 'gguf'),
       ] },
@@ -261,18 +263,26 @@ const SECTIONS: readonly SettingsSection[] = [
       { id: 'accounts', label: 'Accounts', rows: [row('contacts-accounts', 'Contacts accounts', 'Connect iCloud, Fastmail or Nextcloud contacts with an app password, or remove an account. Its cards stay here and on the server.', 'contacts', 'address book', 'carddav', 'vcard', 'icloud', 'fastmail', 'nextcloud', 'people', 'add account', 'remove account')] },
     ],
   },
-  // Sync: every app's files kept the same on every computer through a Mobius server (docs/design/mobius-server.md).
+  // Sync: every app's files kept the same on every computer, by one switch (docs/design/one-switch.md) or through a
+  // Mobius server someone runs (docs/design/mobius-server.md).
   {
     id: 'sync',
     label: 'Sync and backup',
-    description: "Every app's files kept the same on every computer, through a Mobius server you run.",
-    keywords: ['server', 'devices', 'computers', 'mobius server', 'self-hosted', 'end-to-end', 'encrypted'],
+    description: 'Your files the same on every computer you use, and the phones you connect.',
+    keywords: ['server', 'phone', 'devices', 'computers', 'mobius server', 'self-hosted', 'end-to-end', 'encrypted'],
     subpages: [
-      { id: 'server', label: 'Mobius server', rows: [
-        row('server-sync', 'Mobius server', 'Turn on sync with a Mobius server: its address and an invite code on the first computer, a pairing code or the recovery key on the others. Status, Sync now and Pause.', 'sync', 'server', 'devices', 'computers', 'laptop', 'self-hosted', 'set up', 'pause', 'sync now', 'encrypted'),
+      { id: 'computers', label: 'Your computers', rows: [
+        row('in-step', 'Keep my computers in step', 'Keep the same files on every computer you use, with no account and no server to set up. How it is going, Sync now and Pause.', 'sync', 'devices', 'computers', 'laptop', 'same files', 'pause', 'sync now', 'encrypted'),
+        row('join', 'Join with a code', 'Type the code your other computer shows, so this one is kept in step too.', 'join', 'code', 'another computer', 'laptop'),
+        row('computers', 'Your computers', 'The computers kept in step: when each was last here, and remove one or leave.', 'devices', 'list', 'remove', 'leave', 'disconnect'),
+        row('add-computer', 'Add a computer', 'Show a code to type on another computer. It works once, for ten minutes.', 'pairing code', 'pair', 'add computer', 'another computer', 'laptop', 'link'),
+        row('phones', 'Phones', 'Connect a phone to see what waits, ask Mobius and send it photos and voice notes, or remove one.', 'phone', 'mobile', 'iphone', 'android', 'qr', 'scan', 'code', 'camera', 'connect a phone', 'home screen'),
+      ] },
+      { id: 'server', label: 'Other people and servers', rows: [
         row('team', 'Team', 'Sign in to your team on its Mobius server with email and password, make a team, or join one from an invitation. Admins invite people, change who is an admin and remove people.', 'team', 'account', 'sign in', 'log in', 'email', 'password', 'organization', 'company', 'invite', 'admin', 'members', 'people', 'sign out'),
         row('shared-folders', 'Shared folders', 'Share a folder with other people through your Mobius server, invite them with a link, see who is in it, or join a folder from a link someone sent you.', 'share', 'sharing', 'shared folder', 'invite', 'link', 'collaborate', 'co-edit', 'people', 'join', 'leave'),
-        row('add-computer', 'Add a computer', 'Show a one-time pairing code to type on another computer so it syncs too.', 'pairing code', 'pair', 'add computer', 'another computer', 'laptop', 'link'),
+        row('server-sync', 'A server somewhere else', 'Sync through a Mobius server you or someone you trust runs: its address and an invite code on the first computer, a pairing code or the recovery key on the others.', 'mobius server', 'server', 'self-hosted', 'set up', 'pause', 'sync now', 'encrypted'),
+        row('pair-computer', 'Add a computer through the server', 'Show a one-time pairing code to type on another computer so it syncs through the same server.', 'pairing code', 'pair'),
         row('recovery-key', 'Recovery key', 'The key that opens your synced files, to type on another computer or keep safe.', 'recovery', 'key', 'another computer', 'backup'),
         row('turn-off', 'Turn off sync', 'Stop syncing on this computer and forget the key. Files stay.', 'turn off', 'stop', 'disconnect', 'remove'),
       ] },
@@ -389,7 +399,7 @@ const SECTIONS: readonly SettingsSection[] = [
     description: 'Click a shortcut to change it.',
     subpages: [{ id: 'shortcuts', label: 'Shortcuts', rows: [
       row('shortcut-list', 'Keyboard shortcuts', 'Change the keys for each shortcut.', 'keys', 'hotkeys', 'keybindings', 'rebind', 'remap', 'ctrl', 'command', 'reset shortcuts'),
-      row('launcher-anywhere', 'Launcher from anywhere', 'Open the launcher over any app, even when Mobius is in the background.', 'ctrl+space', 'raycast', 'spotlight', 'alfred', 'command bar', 'system-wide', 'tray'),
+      row('launcher-anywhere', 'Mobius from anywhere', 'Ask, find or open something over any app, even when Mobius is in the background.', 'launcher', 'floating mobius', 'little mobius', 'ctrl+space', 'raycast', 'spotlight', 'alfred', 'command bar', 'system-wide', 'tray'),
       row('talk-anywhere', 'Talk from anywhere', 'Starts Talk mode while you are in another program.', 'voice', 'speak', 'microphone', 'hands free'),
       row('quick-entry', 'Quick entry from anywhere', 'A shortcut that works even when Mobius is in the background.', 'global shortcut', 'global hotkey', 'summon', 'bring up', 'wake', 'launch'),
     ] }],

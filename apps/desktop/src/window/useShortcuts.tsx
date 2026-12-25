@@ -29,8 +29,8 @@ export function useShortcuts(w: WithOpening) {
   const {
     setSettingsOpen, setSettingsSection, setFindOpen, address, homeTab, narrow, split, closePane, focused, openSplit,
     miniOpen, setChatOpen, openLauncher, active, openSettings, openFind, setLauncherOpen, setFocusToken, setTalkToken,
-    preferences, appearance, openApp, workKeys, bindings, app, setEventToken, conversation, draft, inReader, settings,
-    setNotice, setDraft, sheets, setToast, slides, notes, tasks, setTaskFocus, docs, mail, designs, views, boards,
+    preferences, appearance, openApp, workKeys, bindings, app, setEventToken, conversation, addressDraft, inReader, settings,
+    setNotice, setAddressDraft, sheets, setToast, slides, notes, tasks, setTaskFocus, docs, mail, designs, views, boards,
     publish, motion, cad, scenes, homes, circuits, nbooks, faces, decks, formsList, books, setTerminalFocus, setAskingResearch,
     songs, setExtPlace, skills, cardsDue, pdfs,
   } = w;
@@ -58,13 +58,13 @@ export function useShortcuts(w: WithOpening) {
   // our apps"): with the work tabs on, Ctrl+T and New tab open Home, the same as the list's +, in the Browser too. An
   // address typed in Home's box opens the page in that tab (sendAsked). With the tabs off, Ctrl+T is the Browser's.
   const anyNewTab = useCallback(() => { if (loadBar().work) homeTab.current(); else newTab(); }, [newTab]);
-  // The same as the toolbar's split and Little Mobius buttons, for their shortcuts.
+  // The same as the toolbar's split and the floating Mobius buttons, for their shortcuts.
   const toggleSplit = useCallback(() => {
     if (narrow) return;
     if (split) closePane(focused === 0 ? 1 : 0); else openSplit();
   }, [narrow, split, focused, closePane, openSplit]);
-  // Little Mobius never sits over the open panel: opening it puts the panel away, and opening the panel closes it.
-  const toggleMini = useCallback(() => { if (miniOpen) void window.mobius.mini.close(); else { setChatOpen(false); void window.mobius.mini.open(); } }, [miniOpen]);
+  // The floating Mobius never sits over the open panel: opening it puts the panel away, and opening the panel closes it.
+  const toggleMini = useCallback(() => { if (miniOpen) void window.mobius.float.close(); else { setChatOpen(false); void window.mobius.float.open(); } }, [miniOpen]);
 
   useEffect(
     () =>
@@ -140,7 +140,7 @@ export function useShortcuts(w: WithOpening) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!active) return;
-    const typed = draft ?? active.url;
+    const typed = addressDraft ?? active.url;
     // Going somewhere from reader mode leaves it, for the page.
     if (inReader) openApp('browser');
     // An address the person typed is theirs: Air Traffic Control never moves the tab for it.
@@ -156,14 +156,14 @@ export function useShortcuts(w: WithOpening) {
       // A question is for the agent, not the web.
       setChatOpen(true);
       setNotice('');
-      setDraft(null);
+      setAddressDraft(null);
       address.current?.blur();
       void conversation.send(typed.trim());
       return;
     }
     if (outcome === 'ask') setChatOpen(true);
     setNotice(NOTICES[outcome] ?? '');
-    if (outcome === 'navigated') { setDraft(null); address.current?.blur(); }
+    if (outcome === 'navigated') { setAddressDraft(null); address.current?.blur(); }
   };
 
   // Apps lead: the open workbook saved as an Excel file to Exports, from the App menu and Sheets' Share.

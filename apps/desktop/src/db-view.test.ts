@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { insertRowsSql, pastedCells, updateCellsSql, addColumnSql, boardGroupFor, boardLanes, boardQuery, cleanName, condSql, dropColumnSql, freeName, newTableSql, renameColumnSql, summaryQuery, addRowSql, deleteRowSql, editText, restoreRowSql, sqlLiteral, typedValue, updateCellSql, browseQuery, columnDecimals, showCellIn, countQuery, FIRST_BROWSE, nextSort, pageLine, renameTableSql, sqlString, sheetToCsv, databaseNameFor, databasePlaceFor, databaseFile, databaseOfFile, databaseLabel, cleanSavedViews, savedViewOf, isSavedView, isReading, quoteIdent, showCell, tableNameFor, tableQuery, toCsv } from './db-view';
+import { columnKind, insertRowsSql, pastedCells, updateCellsSql, addColumnSql, boardGroupFor, boardLanes, boardQuery, cleanName, condSql, dropColumnSql, freeName, newTableSql, renameColumnSql, summaryQuery, addRowSql, deleteRowSql, editText, restoreRowSql, sqlLiteral, typedValue, updateCellSql, browseQuery, columnDecimals, showCellIn, countQuery, FIRST_BROWSE, nextSort, pageLine, renameTableSql, sqlString, sheetToCsv, databaseNameFor, databasePlaceFor, databaseFile, databaseOfFile, databaseLabel, cleanSavedViews, savedViewOf, isSavedView, isReading, quoteIdent, showCell, tableNameFor, tableQuery, toCsv } from './db-view';
 
 describe('database view', () => {
+  it('says what a column holds in plain words', () => {
+    const kinds = ['INTEGER', 'REAL', 'DECIMAL(8,2)', 'DATE', 'datetime', 'BOOLEAN', 'TEXT', ''].map((type) => columnKind({ type }));
+    expect(kinds).toEqual(['Number', 'Number', 'Number', 'Date', 'Date', 'Yes or no', 'Text', 'Text']);
+    expect(columnKind({ type: 'TEXT', choices: [{}] })).toBe('Choice');
+    expect(columnKind({ type: 'INTEGER', link: 'suppliers' })).toBe('Link');
+  });
+
   it('quotes names and opens a table with its first rows', () => {
     expect(quoteIdent('my "table"')).toBe('"my ""table"""');
     expect(tableQuery('hotels')).toBe('SELECT * FROM "hotels" LIMIT 100;');
@@ -34,6 +41,8 @@ describe('database view', () => {
     expect(databaseOfFile('Trips.sqlite')).toBe('Trips');
     expect(databaseOfFile('.lists/Trips.sqlite')).toBeNull();
     expect(databaseOfFile('Trips.choices.json')).toBeNull();
+    // What Mobius changes beside the rows, its links and worked-out columns, is the database's change too.
+    expect(['Trips.works.json', 'Team/Leads.links.json'].map(databaseOfFile)).toEqual(['Trips', 'Team/Leads']);
     expect([databaseLabel('Trips'), databaseLabel('Team/Leads'), databaseLabel('Leads/Leads')]).toEqual(['Trips', 'Team / Leads', 'Leads']);
     expect(isReading('-- hotels\nSELECT 1')).toBe(true);
     expect(isReading('with x as (select 1) select * from x')).toBe(true);

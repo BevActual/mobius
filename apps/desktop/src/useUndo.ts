@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeptSteps } from './kept-steps';
 import { cameFrom, carriedAll } from './live-text';
 
@@ -23,11 +23,14 @@ const KEPT = new KeptSteps<Steps>(24, (s, was, now) => {
  *
  * The history is kept per file while Mobius is open: leaving a file (for another file, or another app's tab) and coming
  * back to it unchanged gives back its undo; coming back to it changed starts again. `scope` is the app, so two apps'
- * files of the same name keep their own.
+ * files of the same name keep their own. `canUndo` and `canRedo` say whether there is a step to take, for the bar's buttons.
  */
 export function useUndo(scope: string, key: string | null, text: string, write: (text: string) => void) {
   const id = key === null ? null : `${scope}\u0000${key}`;
   const steps = useRef<Steps>(fresh());
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const tell = useCallback(() => { setCanUndo(steps.current.back.length > 0); setCanRedo(steps.current.ahead.length > 0); }, []);
   /** The text this editor last wrote or saw; anything else arriving means the history no longer fits. */
   const mine = useRef<string | null>(null);
   /** The file was just come to: its kept steps are checked against the first text seen for it. */
@@ -39,16 +42,17 @@ export function useUndo(scope: string, key: string | null, text: string, write: 
     steps.current = KEPT.get(id, fresh);
   }, [id]);
   useEffect(() => {
-    if (id === null) { steps.current = fresh(); mine.current = null; due.current = false; return; }
+    if (id === null) { steps.current = fresh(); mine.current = null; due.current = false; tell(); return; }
     steps.current = KEPT.get(id, fresh);
     mine.current = null;
     due.current = true;
+    tell();
     return () => {
       // Not yet checked since it was come to: the stamp from when it was last left still stands.
       if (mine.current !== null && !due.current) KEPT.left(id, mine.current);
       due.current = false;
     };
-  }, [id]);
+  }, [id, tell]);
   useEffect(() => {
     if (due.current) settle(text);
     else if (mine.current !== null && text !== mine.current) {
@@ -61,6 +65,7 @@ export function useUndo(scope: string, key: string | null, text: string, write: 
       s.ahead = ahead ?? [];
     }
     mine.current = text;
+    tell();
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** `merge` folds this change into the last one (typing in one place): one undo takes back both. */
@@ -71,7 +76,8 @@ export function useUndo(scope: string, key: string | null, text: string, write: 
     if (!merge || s.back.length === 0) s.back = [...s.back, before].slice(-LIMIT);
     s.ahead = [];
     mine.current = after;
-  }, [settle]);
+    tell();
+  }, [settle, tell]);
   const undo = useCallback(() => {
     settle(text);
     const s = steps.current;
@@ -79,9 +85,10 @@ export function useUndo(scope: string, key: string | null, text: string, write: 
     if (prev === undefined) return false;
     s.ahead.push(text);
     mine.current = prev;
+    tell();
     write(prev);
     return true;
-  }, [settle, text, write]);
+  }, [settle, tell, text, write]);
   const redo = useCallback(() => {
     settle(text);
     const s = steps.current;
@@ -89,8 +96,9 @@ export function useUndo(scope: string, key: string | null, text: string, write: 
     if (next === undefined) return false;
     s.back.push(text);
     mine.current = next;
+    tell();
     write(next);
     return true;
-  }, [settle, text, write]);
-  return { record, undo, redo, canUndo: () => steps.current.back.length > 0, canRedo: () => steps.current.ahead.length > 0 };
+  }, [settle, tell, text, write]);
+  return { record, undo, redo, canUndo, canRedo };
 }

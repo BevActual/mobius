@@ -1,6 +1,8 @@
 import type { HubTarget } from './search-hub';
 import { dayLabel } from './dates';
+import type { DbWork } from '@mobius/shared';
 import { databaseOfFile } from './db-view';
+import { saysOf } from './db-works';
 
 /** Whether files.move names files by a pattern ("*receipt*"), so one move can be many files. */
 const byPattern = (from: unknown): boolean => typeof from === 'string' && /[*?]/.test(from);
@@ -36,6 +38,11 @@ export function previewArguments(name: string, args: unknown): { label: string; 
       return words.length > 1 ? { label: 'The tasks', text: cut(words.join('\n')), mono: false } : null;
     }
     case 'files.rename': return s('name') ? { label: 'The new names', text: `${s('match') || 'Every file'} → ${s('name')}`, mono: true } : null;
+    case 'db.column': {
+      if (s('kind') === 'link') return a.add_missing === true ? { label: 'What it does', text: `Names that ${s('to')} does not have are added to it as new rows.`, mono: false } : null;
+      const { kind, formula, link, column, how, where } = a as unknown as DbWork;
+      return kind === 'work' || kind === 'look' || kind === 'add' ? { label: 'How it works out', text: saysOf({ name: s('name'), kind, formula, link, column, how, table: s('from'), where }), mono: false } : null;
+    }
     case 'db.query': case 'db.execute': case 'db.analyze': case 'db.chart': case 'sheets.analyze': case 'sheets.chart': return s('sql') ? { label: 'The statement', text: s('sql'), mono: true } : null;
     case 'code.run': case 'code.start': return s('command') ? { label: 'The command', text: s('command'), mono: true } : null;
     case 'web.search': return s('query') ? { label: 'Searching for', text: s('query'), mono: false } : null;
@@ -136,10 +143,15 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'comments.reply': return 'reply to a comment';
     case 'comments.resolve': return 'mark a comment as resolved';
     case 'images.generate': return 'make a picture';
+    case 'music.make_song': return 'have a song made, on this computer when it can, else on your account for about $0.10';
+    case 'video.plan_film': return s('project') ? `plan the film ${quote(s('project'))}` : 'plan a film';
+    case 'video.make_shot': return s('project') ? `have a shot made for ${quote(s('project'))}, on your account` : 'have a shot made, on your account';
     case 'studio.bass_and_pad': return 'add a bass and a pad to the song';
     case 'terminal.read': return 'read what the terminal shows';
     case 'tasks.add': return newTasks.length > 1 ? `add ${newTasks.length} tasks to ${s('list') || 'Inbox'} in Tasks` : newTasks[0] ? `add ${quote(newTasks[0])} to ${s('list') || 'Inbox'} in Tasks` : 'add a task';
     case 'tasks.update': return extra > 0 ? `change ${extra + 1} tasks${s('list') ? ` in ${s('list')}` : ''}` : s('task') || s('text') ? `change the task ${quote(s('task') || s('text'))}` : 'change a task';
+    case 'ways.start': return s('name') ? `try it another way: ${quote(s('name'))}` : 'try it another way';
+    case 'ways.compare': return 'compare the two ways';
     case 'projects.list': return s('project') ? `read the project ${quote(s('project'))}` : 'read your projects';
     case 'projects.update': return s('project') ? `change the project ${quote(s('project'))}` : 'change a project';
     case 'circuit.check': return s('path') ? `check the circuit ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a circuit';
@@ -189,6 +201,10 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'db.query': return `read from the database ${quote(s('database') || 'one of yours')}`;
     case 'db.analyze': return `work out numbers from the database ${quote(s('database') || 'one of yours')}`;
     case 'db.chart': return `chart data from the database ${quote(s('database') || 'one of yours')}`;
+    case 'db.column': {
+      const [name, table, db] = [quote(s('name') || 'a column'), s('table'), quote(s('database') || 'one of your databases')];
+      return s('kind') === 'link' ? `link ${name} in ${table} to ${s('to') || 'another table'}, in ${db}` : s('kind') === 'remove' ? `take away the worked-out column or link ${name} from ${table} in ${db}` : `put the worked-out column ${name} in ${table} in ${db}`;
+    }
     case 'db.execute': return `change the database ${quote(s('database') || 'one of yours')}`;
     case 'code.test': return `run the tests of ${quote(s('project') || 'a project')}`;
     case 'code.run': return s('command') ? `run ${quote(s('command'), 60)} in ${quote(s('project') || 'a project')}` : 'run a command';
@@ -234,7 +250,7 @@ export function plainUse(name: string, args: unknown): string {
 }
 
 /** What a finished tool did, in the past tense: "Added “Order brake kit” to P2 build in Tasks". */
-const PAST: Record<string, string> = { add: 'Added', read: 'Read', write: 'Wrote', change: 'Changed', open: 'Opened', search: 'Searched', draft: 'Drafted', check: 'Checked', see: 'Looked at', suggest: 'Suggested', remember: 'Remembered', forget: 'Forgot', schedule: 'Scheduled', run: 'Ran', start: 'Started', stop: 'Stopped', commit: 'Committed', push: 'Pushed', type: 'Typed', click: 'Clicked', look: 'Looked', use: 'Used', press: 'Pressed', scroll: 'Scrolled', bring: 'Brought', point: 'Pointed', work: 'Worked', give: 'Gave', reply: 'Replied', mark: 'Marked', make: 'Made', find: 'Found', move: 'Moved', rename: 'Renamed', fill: 'Filled', export: 'Exported', show: 'Showed', compare: 'Compared', chart: 'Charted', sort: 'Sorted' };
+const PAST: Record<string, string> = { add: 'Added', try: 'Tried', read: 'Read', write: 'Wrote', change: 'Changed', open: 'Opened', search: 'Searched', draft: 'Drafted', check: 'Checked', see: 'Looked at', suggest: 'Suggested', remember: 'Remembered', forget: 'Forgot', schedule: 'Scheduled', run: 'Ran', start: 'Started', stop: 'Stopped', commit: 'Committed', push: 'Pushed', type: 'Typed', click: 'Clicked', look: 'Looked', use: 'Used', press: 'Pressed', scroll: 'Scrolled', bring: 'Brought', point: 'Pointed', work: 'Worked', give: 'Gave', reply: 'Replied', mark: 'Marked', make: 'Made', find: 'Found', move: 'Moved', rename: 'Renamed', fill: 'Filled', export: 'Exported', show: 'Showed', compare: 'Compared', chart: 'Charted', sort: 'Sorted' };
 export function pastAction(name: string, args: unknown): string | null {
   const words = describeAction(name, args);
   if (!words) return null;

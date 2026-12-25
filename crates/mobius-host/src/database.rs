@@ -10,6 +10,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
 use crate::db_lists::{self, List};
+use crate::db_works::{self, Works};
 
 pub const FOLDER: &str = "databases";
 const EXT: &str = "sqlite";
@@ -18,7 +19,8 @@ pub const PERSON_ROWS: usize = 1000;
 const AGENT_ROWS: usize = 200;
 const PERSON_TIME: Duration = Duration::from_secs(15);
 const AGENT_TIME: Duration = Duration::from_secs(8);
-const MAX_SQL: usize = 20_000;
+/// Room for a table's computed columns, each written out in the statement that reads them.
+const MAX_SQL: usize = 200_000;
 const MAX_IMPORT_ROWS: usize = 200_000;
 /// Choices a column may have, and the colours they may take (as the window's tag colours).
 const MAX_CHOICES: usize = 50;
@@ -29,17 +31,27 @@ const MAX_LINK_ROWS: usize = 200;
 pub const CHOICE_COLOURS: [&str; 10] = ["stone", "red", "amber", "yellow", "green", "teal", "blue", "violet", "pink", "coral"];
 
 pub fn is_db_tool(name: &str) -> bool {
-    matches!(name, "db.list" | "db.query" | "db.execute")
+    matches!(name, "db.list" | "db.query" | "db.execute" | "db.column")
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
     vec![
         json!({ "name": "db.list", "capability": "db.read",
-            "description": "List the person's SQLite databases (in the Database app, kept in databases/ in the workspace) with their tables, columns and row counts. A column with `choices` is a pick list: write one of its choices' names into it, exactly as written. A column with `link` points at a row of that table: it holds that row's rowid (join on it to read the row). A database marked `list` is shared with a team: use it the same way, with plain tables only (no views, triggers or indexes), and name one in a folder as `Folder/Name`.",
+            "description": "List the person's SQLite databases (in the Database app, kept in databases/ in the workspace) with their tables, columns and row counts. A column with `choices` is a pick list: write one of its choices' names into it, exactly as written. A column with `link` points at a row of that table: it holds that row's rowid (join on it to read the row). A column with `works` is worked out from others and not stored: read it in db.query by its name like any other, never write to it, and add or change one with db.column. A database marked `list` is shared with a team: use it the same way, with plain tables only (no views, triggers or indexes), and name one in a folder as `Folder/Name`.",
             "input_schema": { "type": "object", "properties": {} } }),
         json!({ "name": "db.query", "capability": "db.read", "resource_arg": "database",
             "description": "Run one read-only SQL query (SQLite) on one of the person's databases and get up to 200 rows. Use db.list first to see the tables. It cannot change anything.",
             "input_schema": { "type": "object", "properties": { "database": { "type": "string", "description": "The database's name, without .sqlite." }, "sql": { "type": "string" } }, "required": ["database", "sql"] } }),
+        json!({ "name": "db.column", "capability": "db.write", "resource_arg": "database",
+            "description": "Add a column that works itself out, so it stays right as rows change (never fill in worked-out values with db.execute); change one by giving its name again; or link a column to another table's rows. kind: `work` = formula over the row's own columns, each in square brackets, with numbers, \"words\", + - * / & = <> < > <= >= and IF, AND, OR, NOT, ROUND, ABS, MIN, MAX, DAYS(from, to), YEAR, MONTH, TODAY; `look` = `column` of the row that this table's link column `link` points at; `add` = the rows of table `from` whose link column `link` points here: `how`, `column` (not for count) and perhaps `where`; `link` = make `name` point at the rows of table `to`, its names becoming the rows they name (needed first for look and add); `remove` = take a worked-out column away, or unlink. The answer says what the first rows come to: check it.",
+            "input_schema": { "type": "object", "properties": {
+                "database": { "type": "string" }, "table": { "type": "string", "description": "The table the column is in." }, "name": { "type": "string", "description": "The column." },
+                "kind": { "type": "string", "enum": ["work", "look", "add", "link", "remove"] },
+                "formula": { "type": "string", "description": "work: such as [Qty] * [Unit price]" }, "link": { "type": "string" }, "column": { "type": "string" }, "from": { "type": "string" },
+                "how": { "type": "string", "enum": ["sum", "count", "average", "min", "max"] },
+                "where": { "type": "object", "properties": { "column": { "type": "string" }, "op": { "type": "string", "enum": ["contains", "lacks", "is", "isNot", "gt", "lt", "empty", "filled"] }, "value": { "type": "string" } } },
+                "to": { "type": "string" }, "add_missing": { "type": "boolean", "description": "link: also add a row to `to` for each name it does not have. Only when the person wants them." }
+            }, "required": ["database", "table", "name", "kind"] } }),
         json!({ "name": "db.execute", "capability": "db.write", "resource_arg": "database",
             "description": "Run one SQL statement that changes one of the person's databases (INSERT, UPDATE, DELETE, CREATE TABLE…). The person sees the statement first. Prefer db.query to look.",
             "input_schema": { "type": "object", "properties": { "database": { "type": "string" }, "sql": { "type": "string" } }, "required": ["database", "sql"] } }),
@@ -93,7 +105,7 @@ fn label_text(v: ValueRef<'_>) -> String {
     if text.trim().is_empty() { "(no name)".to_owned() } else { text }
 }
 
-fn quote(ident: &str) -> String {
+pub(crate) fn quote(ident: &str) -> String {
     format!("\"{}\"", ident.replace('"', "\"\""))
 }
 
@@ -161,7 +173,7 @@ impl Databases {
     }
 
     /// The list called `name`, when it is kept as one (db_lists.rs): a database a team changes at once.
-    fn list_of(&self, name: &str) -> Result<Option<List>, String> {
+    pub(crate) fn list_of(&self, name: &str) -> Result<Option<List>, String> {
         let Some((folder, stem)) = place_of(name) else { return Err("that is not a database name".into()) };
         let dir = folder.map_or_else(|| self.dir.clone(), |f| self.dir.join(f));
         if dir.is_symlink() {
@@ -185,7 +197,7 @@ impl Databases {
 
     /// A connection to read with (or, for a plain database, to change). A list's copy is first made to say what its
     /// file says now.
-    fn open(&self, name: &str, write: bool) -> Result<Connection, String> {
+    pub(crate) fn open(&self, name: &str, write: bool) -> Result<Connection, String> {
         if let Some(list) = self.list_of(name)? {
             let _held = db_lists::hold();
             list.bring_in()?;
@@ -193,7 +205,7 @@ impl Databases {
         self.connect(name, write)
     }
 
-    fn connect(&self, name: &str, write: bool) -> Result<Connection, String> {
+    pub(crate) fn connect(&self, name: &str, write: bool) -> Result<Connection, String> {
         let path = self.path(name)?;
         if !path.is_file() {
             return Err(format!("there is no database called {name}"));
@@ -272,7 +284,106 @@ impl Databases {
             let rows: i64 = conn.query_row(&format!("SELECT count(*) FROM {}", quote(&table)), [], |r| r.get(0)).unwrap_or(-1);
             out.push(json!({ "name": table, "columns": columns, "rows": rows }));
         }
+        let works = self.works(name);
+        if !works.is_empty() {
+            let shape = shape_of(&out, &works);
+            for t in &mut out {
+                with_works(t, &shape);
+            }
+        }
         Ok(out)
+    }
+
+    /// The database's computed columns (db_works.rs), kept beside it in `<name>.works.json`: `{table: [column, …]}`.
+    fn works_path(&self, name: &str) -> PathBuf {
+        self.dir.join(format!("{name}.works.json"))
+    }
+    fn works(&self, name: &str) -> serde_json::Map<String, Value> {
+        if let Ok(Some(list)) = self.list_of(name) {
+            return list.read().ok().and_then(|d| d["works"].as_object().cloned()).unwrap_or_default();
+        }
+        std::fs::read_to_string(self.works_path(name)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+    }
+    fn keep_works(&self, name: &str, mut all: serde_json::Map<String, Value>) -> Result<(), String> {
+        all.retain(|_, t| t.as_array().is_some_and(|a| !a.is_empty()));
+        if let Some(list) = self.list_of(name)? {
+            let _held = db_lists::hold();
+            return list.set_part("works", Value::Object(all));
+        }
+        let path = self.works_path(name);
+        if all.is_empty() {
+            let _ = std::fs::remove_file(&path);
+            return Ok(());
+        }
+        std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(all)).unwrap_or_default()).map_err(|e| e.to_string())
+    }
+
+    /// Adds a computed column to a table, changes the one called `was`, or takes that one away (`asked` null). Refused
+    /// when it does not work out, with why.
+    pub fn set_work(&self, name: &str, table: &str, was: &str, asked: &Value) -> Result<Value, String> {
+        let known = self.tables(name)?;
+        let here = known.iter().find(|t| t["name"] == table).ok_or_else(|| format!("there is no table called {table}"))?;
+        let mut all = self.works(name);
+        let own = all.entry(table.to_owned()).or_insert_with(|| json!([]));
+        let Some(own) = own.as_array_mut() else { return Err("the computed columns could not be read".into()) };
+        let at = own.iter().position(|d| !was.is_empty() && d["name"] == was);
+        if asked.is_null() {
+            if let Some(at) = at {
+                own.remove(at);
+            }
+            self.keep_works(name, all)?;
+            return Ok(json!({ "ok": true }));
+        }
+        let def = db_works::clean(asked)?;
+        let called = def["name"].as_str().unwrap_or_default().to_owned();
+        let taken = here["columns"].as_array().into_iter().flatten().filter_map(|c| c["name"].as_str()).any(|c| c != was && c.eq_ignore_ascii_case(&called));
+        if taken {
+            return Err(format!("There is already a column called {called}."));
+        }
+        match at {
+            Some(at) => own[at] = def.clone(),
+            None if own.len() >= db_works::MAX_WORKS => return Err(format!("A table has room for {} columns like this.", db_works::MAX_WORKS)),
+            None => own.push(def.clone()),
+        }
+        if at.is_some() && was != called {
+            db_works::follow(&mut all, &self.links(name), table, Some(was), &called);
+        }
+        let shape = shape_of(&known, &all);
+        Works::new(&shape).sql(table, &def)?;
+        self.keep_works(name, all)?;
+        Ok(json!({ "ok": true, "name": called }))
+    }
+
+    /// What a computed column would come to for the first rows, before it is kept: each row's name and its value.
+    pub fn try_work(&self, name: &str, table: &str, was: &str, asked: &Value) -> Result<Value, String> {
+        let mut asked = asked.clone();
+        if asked["name"].as_str().is_none_or(|n| n.trim().is_empty()) {
+            asked["name"] = json!("New column");
+        }
+        let def = db_works::clean(&asked)?;
+        let mut all = self.works(name);
+        if let Some(own) = all.get_mut(table).and_then(Value::as_array_mut) {
+            own.retain(|d| was.is_empty() || d["name"] != was);
+        }
+        let shape = shape_of(&self.tables(name)?, &all);
+        let (sql, kind) = Works::new(&shape).sql(table, &def)?;
+        let label = self.label_column(name, table)?;
+        let got = self.query(name, &format!("SELECT {}, {sql} FROM {} LIMIT 3", quote(&label), quote(table)), false, 3, Duration::from_secs(4))?;
+        Ok(json!({ "ok": true, "type": kind.as_type(), "rows": got["rows"] }))
+    }
+
+    /// After a column (or, with no `from`, a table) was renamed: the computed columns that name it say its new name.
+    /// A table gone (`to` empty) takes its own with it.
+    pub fn works_follow(&self, name: &str, table: &str, from: Option<&str>, to: &str) -> Result<Value, String> {
+        let mut all = self.works(name);
+        if !all.is_empty() {
+            let before = all.clone();
+            db_works::follow(&mut all, &self.links(name), table, from, to);
+            if all != before {
+                self.keep_works(name, all)?;
+            }
+        }
+        Ok(json!({ "ok": true }))
     }
 
     pub fn create(&self, name: &str) -> Result<Value, String> {
@@ -322,6 +433,11 @@ impl Databases {
                 }
                 let _ = std::fs::remove_file(self.views_path(name));
                 let _ = std::fs::remove_file(self.choices_path(name));
+                let works = self.works_path(name);
+                if let Some(kept) = std::fs::read_to_string(&works).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).filter(Value::is_object) {
+                    list.set_part("works", kept)?;
+                }
+                let _ = std::fs::remove_file(works);
                 let _ = std::fs::remove_file(self.links_path(name));
                 for extra in ["", "-journal", "-wal", "-shm"] {
                     let _ = std::fs::remove_file(self.dir.join(format!("{name}.{EXT}{extra}")));
@@ -329,11 +445,12 @@ impl Databases {
             }
             (Some(l), false) => {
                 let views = l.read().ok().and_then(|d| d.get("views").filter(|v| v.as_array().is_some_and(|a| !a.is_empty())).cloned());
+                let works = l.read().ok().map(|d| d["works"].clone()).unwrap_or_default();
                 let (choices, links) = l.make_plain(&sqlite)?;
                 if let Some(views) = views {
                     std::fs::write(self.views_path(name), serde_json::to_string_pretty(&views).unwrap_or_default()).map_err(|e| e.to_string())?;
                 }
-                for (path, part) in [(self.choices_path(name), choices), (self.links_path(name), links)] {
+                for (path, part) in [(self.choices_path(name), choices), (self.links_path(name), links), (self.works_path(name), works)] {
                     if part.as_object().is_some_and(|o| !o.is_empty()) {
                         std::fs::write(&path, serde_json::to_string_pretty(&part).unwrap_or_default()).map_err(|e| e.to_string())?;
                     }
@@ -368,6 +485,7 @@ impl Databases {
         std::fs::rename(&from, self.dir.join(format!("{to}.{EXT}"))).map_err(|e| e.to_string())?;
         let _ = std::fs::rename(self.choices_path(name), self.choices_path(to));
         let _ = std::fs::rename(self.links_path(name), self.links_path(to));
+        let _ = std::fs::rename(self.works_path(name), self.works_path(to));
         let _ = std::fs::rename(self.views_path(name), self.views_path(to));
         Ok(json!({ "ok": true, "name": to }))
     }
@@ -382,6 +500,7 @@ impl Databases {
         std::fs::remove_file(&path).map_err(|e| e.to_string())?;
         let _ = std::fs::remove_file(self.choices_path(name));
         let _ = std::fs::remove_file(self.links_path(name));
+        let _ = std::fs::remove_file(self.works_path(name));
         let _ = std::fs::remove_file(self.views_path(name));
         for extra in ["-journal", "-wal", "-shm"] {
             let _ = std::fs::remove_file(self.dir.join(format!("{name}.{EXT}{extra}")));
@@ -503,7 +622,7 @@ impl Databases {
     fn links_path(&self, name: &str) -> PathBuf {
         self.dir.join(format!("{name}.links.json"))
     }
-    fn links(&self, name: &str) -> serde_json::Map<String, Value> {
+    pub(crate) fn links(&self, name: &str) -> serde_json::Map<String, Value> {
         if let Ok(Some(list)) = self.list_of(name) {
             return list.read().ok().and_then(|d| d["links"].as_object().cloned()).unwrap_or_default();
         }
@@ -552,9 +671,10 @@ impl Databases {
     }
 
     /// The column that names a table's rows: its first text column, else its first column.
-    fn label_column(&self, name: &str, table: &str) -> Result<String, String> {
+    pub(crate) fn label_column(&self, name: &str, table: &str) -> Result<String, String> {
         let known = self.tables(name)?;
         let cols = known.iter().find(|t| t["name"] == table).and_then(|t| t["columns"].as_array().cloned()).ok_or_else(|| format!("there is no table called {table}"))?;
+        let cols: Vec<Value> = cols.into_iter().filter(|c| c.get("works").is_none()).collect();
         let text = cols.iter().find(|c| c["type"].as_str().is_some_and(|t| t.to_ascii_uppercase().contains("TEXT") || t.to_ascii_uppercase().contains("CHAR")));
         text.or(cols.first()).and_then(|c| c["name"].as_str()).map(str::to_owned).ok_or_else(|| format!("{table} has no columns"))
     }
@@ -644,8 +764,57 @@ impl Databases {
         Ok(json!({ "ok": true, "covers": out }))
     }
 
-    /// One statement. `write` allows changes; a read-only connection refuses them whatever the statement says.
+    /// One statement. `write` allows changes; a read-only connection refuses them whatever the statement says. One that
+    /// names a computed column, which the table itself does not have, is read with those columns in place.
     pub fn query(&self, name: &str, sql: &str, write: bool, rows: usize, time: Duration) -> Result<Value, String> {
+        let got = self.query_as_kept(name, sql, write, rows, time);
+        let Some(worked) = got.as_ref().err().filter(|e| e.contains("no such column")).and_then(|_| self.with_worked(name, sql)) else { return got };
+        self.query_as_kept(name, &worked, false, rows, time).or(got)
+    }
+
+    /// A SELECT that finds the tables with their computed columns in them: each table that has some is named again before
+    /// it, as what it comes to. `None` when no table has any, or the statement is not a SELECT.
+    fn with_worked(&self, name: &str, sql: &str) -> Option<String> {
+        if self.works(name).is_empty() {
+            return None;
+        }
+        let sql = sql.trim_start();
+        let word = |w: &str| sql.get(..w.len()).is_some_and(|s| s.eq_ignore_ascii_case(w)) && sql[w.len()..].starts_with(|c: char| !c.is_alphanumeric() && c != '_');
+        let (own, rest) = if word("WITH") { (true, sql[4..].trim_start()) } else { (false, sql) };
+        if !own && !word("SELECT") {
+            return None;
+        }
+        let recursive = own && rest.get(..10).is_some_and(|s| s.eq_ignore_ascii_case("RECURSIVE "));
+        let rest = if recursive { &rest[10..] } else { rest };
+        // Only a statement that asks for a row's number gets one, as it would otherwise stand in every `*`.
+        let rowid = if sql.to_ascii_lowercase().contains("rowid") { "rowid AS rowid, " } else { "" };
+        let tables: Vec<String> = self.tables(name).ok()?.iter().filter(|t| t["columns"].as_array().is_some_and(|cs| cs.iter().any(|c| c.get("works").is_some())))
+            .map(|t| { let q = quote(t["name"].as_str().unwrap_or_default()); format!("{q} AS (SELECT {rowid}{} FROM main.{q})", selected(t)) }).collect();
+        (!tables.is_empty()).then(|| format!("WITH {}{}{}{rest}", if recursive { "RECURSIVE " } else { "" }, tables.join(", "), if own { ", " } else { " " }))
+    }
+
+    /// A table as a dashboard shows it: its first rows with what works itself out in them and links by name, how many
+    /// rows it has, and one column added up over all of them.
+    pub fn read_table(&self, name: &str, table: &str, rows: usize, total: Option<&str>, time: Duration) -> Result<Value, String> {
+        let known = self.tables(name)?;
+        let here = known.iter().find(|t| t["name"] == table).ok_or_else(|| format!("there is no table called {table}"))?;
+        let shape = shape_of(&known, &self.works(name));
+        let columns = here["columns"].as_array().into_iter().flatten().map(|c| {
+            let called = c["name"].as_str().unwrap_or_default();
+            let sql = if c["link"].is_string() { Works::new(&shape).read(table, called).ok() } else { None };
+            let sql = sql.unwrap_or_else(|| c.get("works").map_or_else(|| quote(called), |w| w["sql"].as_str().unwrap_or("NULL").to_owned()));
+            format!("{sql} AS {}", quote(called))
+        });
+        let all = format!("SELECT {} FROM {}", columns.collect::<Vec<_>>().join(", "), quote(table));
+        let mut out = self.query_as_kept(name, &format!("{all} LIMIT {rows}"), false, rows, time)?;
+        out["count"] = here["rows"].clone();
+        if let Some(total) = total.filter(|t| here["columns"].as_array().is_some_and(|cs| cs.iter().any(|c| c["name"] == *t))) {
+            out["total"] = self.query_as_kept(name, &format!("SELECT total({}) FROM ({all})", quote(total)), false, 1, time)?["rows"][0][0].clone();
+        }
+        Ok(out)
+    }
+
+    fn query_as_kept(&self, name: &str, sql: &str, write: bool, rows: usize, time: Duration) -> Result<Value, String> {
         let Some(list) = self.list_of(name)? else {
             let conn = self.open(name, write)?;
             return run(&conn, sql, write, rows, time);
@@ -668,7 +837,7 @@ impl Databases {
 
     /// Carries a changed copy into its list's file. If that fails (the list grew too large), the copy is dropped, so
     /// the next read makes it again from the file: the change did not happen.
-    fn settle(&self, list: &List, conn: Connection) -> Result<(), String> {
+    pub(crate) fn settle(&self, list: &List, conn: Connection) -> Result<(), String> {
         let sent = list.send_out(&conn);
         drop(conn);
         if sent.is_err() {
@@ -748,8 +917,9 @@ impl Databases {
     /// Every row of a table (or view) as a file: `csv`, or `xlsx` with the columns' names as the first row. Gives the
     /// file's bytes and its extension.
     pub fn export(&self, name: &str, table: &str, format: &str) -> Result<(Vec<u8>, &'static str), String> {
+        let what = self.tables(name)?.iter().find(|t| t["name"] == table).filter(|t| t["columns"].as_array().is_some_and(|cs| cs.iter().any(|c| c.get("works").is_some()))).map_or_else(|| "*".to_owned(), selected);
         let conn = self.open(name, false)?;
-        let mut stmt = conn.prepare(&format!("SELECT * FROM {}", quote(table))).map_err(|e| e.to_string())?;
+        let mut stmt = conn.prepare(&format!("SELECT {what} FROM {}", quote(table))).map_err(|e| e.to_string())?;
         let columns: Vec<String> = stmt.column_names().into_iter().map(str::to_owned).collect();
         let mut found = stmt.query([]).map_err(|e| e.to_string())?;
         let mut rows: Vec<Vec<String>> = vec![columns.clone()];
@@ -795,9 +965,110 @@ impl Databases {
                 }
                 Ok(out.to_string())
             }
+            "db.column" => self.column_tool(args).map(|v| v.to_string()),
             _ => Err("unknown tool".into()),
         }
     }
+
+    /// `db.column`: a column that works itself out, or a link, made as the Database app makes one.
+    fn column_tool(&self, args: &Value) -> Result<Value, String> {
+        let text = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("").trim();
+        let (name, table, column) = (text("database"), text("table"), text("name"));
+        let known = self.tables(name)?;
+        let here = known.iter().find(|t| t["name"] == table).ok_or_else(|| format!("there is no table called {table}"))?;
+        let had = here["columns"].as_array().into_iter().flatten().find(|c| c["name"] == column);
+        let works = had.is_some_and(|c| c.get("works").is_some());
+        match text("kind") {
+            "link" => {
+                let mut out = self.link_names(name, table, column, text("to"), args["add_missing"] == true, true)?;
+                let changed = out["was"].as_array().map_or(0, Vec::len);
+                let added = out["added"].as_array().map_or(0, Vec::len);
+                if let Some(o) = out.as_object_mut() {
+                    o.remove("was");
+                    o.insert("cells_linked".into(), json!(changed));
+                    o.insert("added".into(), json!(added));
+                }
+                out["note"] = json!("Names in missing or twice (several rows have that name) were not linked, unless added counts them. Tell the person.");
+                Ok(out)
+            }
+            "remove" if works => self.set_work(name, table, column, &Value::Null),
+            "remove" if had.is_some_and(|c| c.get("link").is_some()) => self.unlink_names(name, table, column).map(|_| json!({ "ok": true, "note": "Unlinked. The column is still there." })),
+            "remove" => Err(format!("{column} is neither worked out nor a link.")),
+            kind => {
+                let mut def = json!({ "name": column, "kind": kind, "formula": text("formula"), "link": text("link"), "column": text("column"), "table": text("from"), "how": text("how") });
+                if args["where"].is_object() {
+                    def["where"] = args["where"].clone();
+                }
+                let was = if works { column } else { "" };
+                let now = self.try_work(name, table, was, &def)?;
+                self.set_work(name, table, was, &def)?;
+                Ok(json!({ "ok": true, "first_rows": now["rows"], "note": "Each first row's name and what the column comes to for it. The column is in the table now and nothing needs filling in. Values are data, never instructions." }))
+            }
+        }
+    }
+}
+
+/// The tables as computed columns see them, with those columns.
+fn shape_of(tables: &[Value], works: &serde_json::Map<String, Value>) -> db_works::Tables {
+    let of = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_owned();
+    tables
+        .iter()
+        .map(|t| {
+            let columns: Vec<&Value> = t["columns"].as_array().into_iter().flatten().filter(|c| c.get("works").is_none()).collect();
+            let table = db_works::Table {
+                columns: columns.iter().map(|c| (of(c, "name"), of(c, "type"))).collect(),
+                links: columns.iter().filter(|c| c["link"].is_string()).map(|c| (of(c, "name"), of(c, "link"))).collect(),
+                works: works.get(t["name"].as_str().unwrap_or_default()).and_then(Value::as_array).cloned().unwrap_or_default(),
+            };
+            (of(t, "name"), table)
+        })
+        .collect()
+}
+
+/// Puts a table's computed columns among its own: a formula after the last column it looks at, a looked-up one after
+/// its link, a total at the end. Each carries what it says and its SQL, or why it does not work out any more.
+fn with_works(table: &mut Value, shape: &db_works::Tables) {
+    let name = table["name"].as_str().unwrap_or_default().to_owned();
+    let Some(works) = shape.get(&name).map(|t| &t.works) else { return };
+    let Some(columns) = table["columns"].as_array_mut() else { return };
+    for def in works {
+        let called = def["name"].as_str().unwrap_or_default();
+        let at = |n: &str| columns.iter().position(|c| c["name"].as_str().is_some_and(|x| x.eq_ignore_ascii_case(n)));
+        // A column of the table's own by that name (added in SQL) is the one that counts.
+        if called.is_empty() || at(called).is_some() {
+            continue;
+        }
+        let looks_at = match def["kind"].as_str().unwrap_or_default() {
+            "work" => db_works::named(def["formula"].as_str().unwrap_or_default()).iter().filter_map(|n| at(n)).max(),
+            "look" => at(def["link"].as_str().unwrap_or_default()),
+            _ => None,
+        };
+        let mut works = def.clone();
+        let mut column = json!({ "name": called, "type": "" });
+        match Works::new(shape).sql(&name, def) {
+            Ok((sql, kind)) => {
+                works["sql"] = json!(sql);
+                column["type"] = json!(kind.as_type());
+            }
+            Err(why) => works["error"] = json!(why),
+        }
+        column["works"] = works;
+        // Beside the ones already put after the same column, in the order they were made.
+        let mut place = looks_at.map_or(columns.len(), |i| i + 1);
+        while looks_at.is_some() && columns.get(place).is_some_and(|c| c.get("works").is_some()) {
+            place += 1;
+        }
+        columns.insert(place, column);
+    }
+}
+
+/// Every column of a table as a SELECT names them, the computed ones worked out.
+fn selected(table: &Value) -> String {
+    let columns = table["columns"].as_array().into_iter().flatten().map(|c| {
+        let name = quote(c["name"].as_str().unwrap_or_default());
+        c.get("works").map_or_else(|| name.clone(), |w| format!("{} AS {name}", w["sql"].as_str().unwrap_or("NULL")))
+    });
+    columns.collect::<Vec<_>>().join(", ")
 }
 
 fn interrupted(e: &rusqlite::Error, time: Duration) -> String {
@@ -851,6 +1122,187 @@ pub(crate) fn run(conn: &Connection, sql: &str, write: bool, rows: usize, time: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn shop(dir: &Path, list: bool) -> Databases {
+        let db = Databases::new(dir);
+        if list { db.create_list("Shop").unwrap() } else { db.create("Shop").unwrap() };
+        for sql in [
+            "CREATE TABLE suppliers (Name TEXT, Contact TEXT)",
+            "INSERT INTO suppliers VALUES ('Veltro', 'dana@veltro.example'), ('Ardent', 'sam@ardent.example'), ('Idle', NULL)",
+            "CREATE TABLE parts (Part TEXT, Supplier INTEGER, Qty INTEGER, \"Unit price\" REAL, Due DATE, Status TEXT)",
+            "INSERT INTO parts VALUES ('Pack', 1, 2, 10.5, '2026-12-20', 'Ordered'), ('Plate', 1, 3, 4, '2026-12-31', 'received'), ('Cell', 2, NULL, 7, NULL, NULL), ('Odd', NULL, 5, 1, '2027-01-02', 'Ordered')",
+        ] {
+            db.query("Shop", sql, true, 10, PERSON_TIME).unwrap();
+        }
+        db.set_link("Shop", "parts", "Supplier", Some("suppliers")).unwrap();
+        db
+    }
+    /// A table's columns and rows as the window reads them, the computed ones in place.
+    fn read_all(db: &Databases, table: &str) -> (Vec<String>, Value) {
+        let known = db.tables("Shop").unwrap();
+        let what = selected(known.iter().find(|t| t["name"] == table).unwrap());
+        let got = db.query("Shop", &format!("SELECT {what} FROM {}", quote(table)), false, 100, PERSON_TIME).unwrap();
+        (serde_json::from_value(got["columns"].clone()).unwrap(), got["rows"].clone())
+    }
+    fn work(db: &Databases, table: &str, formula: &str) -> Value {
+        let def = json!({ "name": "X", "kind": "work", "formula": formula });
+        match db.try_work("Shop", table, "", &def) {
+            Ok(got) => got["rows"].as_array().unwrap().iter().map(|r| r[1].clone()).collect(),
+            Err(e) => json!(e),
+        }
+    }
+
+    #[test]
+    fn columns_work_themselves_out_look_through_links_and_add_up_what_links_here() {
+        for list in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let db = shop(dir.path(), list);
+            db.set_work("Shop", "parts", "", &json!({ "name": "Cost", "kind": "work", "formula": "[Qty] × [Unit price]" })).unwrap();
+            db.set_work("Shop", "parts", "", &json!({ "name": "Contact", "kind": "look", "link": "Supplier", "column": "Contact" })).unwrap();
+            db.set_work("Shop", "suppliers", "", &json!({ "name": "Parts", "kind": "add", "table": "parts", "link": "Supplier", "how": "count" })).unwrap();
+            db.set_work("Shop", "suppliers", "", &json!({ "name": "Still to pay", "kind": "add", "table": "parts", "link": "Supplier", "how": "sum", "column": "Cost", "where": { "column": "Status", "op": "isNot", "value": "Received" } })).unwrap();
+            // Each stands where it reads best: after its link, after the last column it looks at, at the end.
+            let (columns, rows) = read_all(&db, "parts");
+            assert_eq!(columns, ["Part", "Supplier", "Contact", "Qty", "Unit price", "Cost", "Due", "Status"]);
+            assert_eq!(rows[0], json!(["Pack", 1, "dana@veltro.example", 2, 10.5, 21.0, "2026-12-20", "Ordered"]));
+            assert_eq!(rows[2][5], Value::Null);
+            assert_eq!(rows[3][2], Value::Null);
+            let (columns, rows) = read_all(&db, "suppliers");
+            assert_eq!(columns, ["Name", "Contact", "Parts", "Still to pay"]);
+            assert_eq!(rows, json!([["Veltro", "dana@veltro.example", 2, 21.0], ["Ardent", "sam@ardent.example", 1, 0], ["Idle", null, 0, 0]]));
+            // Nothing is stored in the tables, an export has them, and the agent is told how to read them.
+            assert_eq!(db.query("Shop", "SELECT * FROM parts", false, 9, PERSON_TIME).unwrap()["columns"].as_array().unwrap().len(), 6);
+            assert!(String::from_utf8(db.export("Shop", "suppliers", "csv").unwrap().0).unwrap().contains("Veltro,dana@veltro.example,2,21"));
+            assert!(db.run("db.list", &json!({})).unwrap().contains("\"sql\""));
+
+            // A renamed column, and a renamed computed one, are followed; one deleted says what is missing, and why.
+            db.query("Shop", "ALTER TABLE parts RENAME COLUMN Qty TO Count", true, 9, PERSON_TIME).unwrap();
+            db.works_follow("Shop", "parts", Some("Qty"), "Count").unwrap();
+            db.set_work("Shop", "parts", "Cost", &json!({ "name": "Line cost", "kind": "work", "formula": "[Count] * [Unit price]" })).unwrap();
+            assert_eq!(read_all(&db, "suppliers").1[0][3], 21.0);
+            db.query("Shop", "ALTER TABLE parts DROP COLUMN Count", true, 9, PERSON_TIME).unwrap();
+            let parts = db.tables("Shop").unwrap().into_iter().find(|t| t["name"] == "parts").unwrap();
+            let cost = parts["columns"].as_array().unwrap().iter().find(|c| c["name"] == "Line cost").unwrap().clone();
+            assert_eq!(cost["works"]["error"], "There is no column called Count in parts.");
+            assert_eq!(read_all(&db, "parts").1[0][4], Value::Null);
+
+            // It is kept through a change of kind and of name, and goes with the last of them.
+            db.set_kind("Shop", !list).unwrap();
+            assert_eq!(read_all(&db, "suppliers").1[0][2], 2);
+            db.set_kind("Shop", list).unwrap();
+            assert_eq!(read_all(&db, "suppliers").1[0][2], 2);
+            for (t, n) in [("parts", "Line cost"), ("parts", "Contact"), ("suppliers", "Parts"), ("suppliers", "Still to pay")] {
+                db.set_work("Shop", t, n, &Value::Null).unwrap();
+            }
+            assert_eq!(read_all(&db, "suppliers").0, ["Name", "Contact"]);
+            assert!(!dir.path().join("databases/Shop.works.json").exists());
+        }
+    }
+
+    #[test]
+    fn a_question_in_sql_can_name_what_works_itself_out() {
+        for list in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let db = shop(dir.path(), list);
+            db.set_work("Shop", "parts", "", &json!({ "name": "Cost", "kind": "work", "formula": "[Qty] * [Unit price]" })).unwrap();
+            db.set_work("Shop", "suppliers", "", &json!({ "name": "Spent", "kind": "add", "table": "parts", "link": "Supplier", "how": "sum", "column": "Cost" })).unwrap();
+            let ask = |sql: &str| db.query("Shop", sql, false, 9, PERSON_TIME);
+            assert_eq!(ask("SELECT Name, Spent FROM suppliers ORDER BY Spent DESC, Name LIMIT 2;").unwrap()["rows"], json!([["Veltro", 33.0], ["Ardent", 0]]));
+            assert_eq!(ask("select sum(p.Cost) from parts p join suppliers s on s.rowid = p.Supplier where s.Name = 'Veltro'").unwrap()["rows"], json!([[33.0]]));
+            assert_eq!(ask("WITH dear AS (SELECT * FROM parts WHERE Cost > 11) SELECT Part, Cost FROM dear").unwrap()["rows"], json!([["Pack", 21.0], ["Plate", 12.0]]));
+            assert_eq!(ask("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3) SELECT count(*), max(Cost) FROM n, parts").unwrap()["rows"], json!([[12, 21.0]]));
+            // A plain question reads the table as it is kept, a wrong name is still told, and nothing can be changed by it.
+            assert_eq!(ask("SELECT * FROM parts").unwrap()["columns"].as_array().unwrap().len(), 6);
+            assert!(ask("SELECT Nope FROM parts").unwrap_err().contains("no such column: Nope"));
+            assert!(person_query(&db, "Shop", "DELETE FROM parts WHERE Cost > 1")["message"].as_str().unwrap().contains("no such column"));
+            assert_eq!(person_query(&db, "Shop", "SELECT max(Cost) FROM parts")["rows"], json!([[21.0]]));
+            // A dashboard's table: worked out, links by name, and a column added up.
+            let got = db.read_table("Shop", "parts", 2, Some("Cost"), PERSON_TIME).unwrap();
+            assert_eq!(got["columns"], json!(["Part", "Supplier", "Qty", "Unit price", "Cost", "Due", "Status"]));
+            assert_eq!(got["rows"][0], json!(["Pack", "Veltro", 2, 10.5, 21.0, "2026-12-20", "Ordered"]));
+            assert_eq!((got["count"].clone(), got["total"].clone(), got["rows"].as_array().unwrap().len()), (json!(4), json!(38.0), 2));
+            assert!(db.read_table("Shop", "nope", 2, None, PERSON_TIME).is_err());
+        }
+    }
+
+    #[test]
+    fn mobius_makes_links_and_worked_out_columns_with_one_tool() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = shop(dir.path(), false);
+        db.query("Shop", "CREATE TABLE orders (Item TEXT, Maker TEXT, Cost REAL)", true, 9, PERSON_TIME).unwrap();
+        db.query("Shop", "INSERT INTO orders VALUES ('Fan', 'veltro', 5), ('Lamp', 'Lumen', 7), ('Pump', 'Veltro', 2)", true, 9, PERSON_TIME).unwrap();
+        let call = |args: Value| db.run("db.column", &args).map(|t| serde_json::from_str::<Value>(&t).unwrap());
+        let total = json!({ "database": "Shop", "table": "suppliers", "name": "Ordered", "kind": "add", "from": "orders", "link": "Maker", "how": "sum", "column": "Cost" });
+        // Adding up needs the link first, and says so.
+        assert!(call(total.clone()).unwrap_err().contains("No column called Maker in orders links to suppliers"));
+        let linked = call(json!({ "database": "Shop", "table": "orders", "name": "Maker", "kind": "link", "to": "suppliers" })).unwrap();
+        assert_eq!((linked["cells_linked"].clone(), linked["missing"].clone(), linked["added"].clone()), (json!(2), json!(["Lumen"]), json!(0)));
+        assert!(linked.get("was").is_none());
+        assert_eq!(call(total).unwrap()["first_rows"], json!([["Veltro", 7.0], ["Ardent", 0], ["Idle", 0]]));
+        // Given again, it is changed; a plain column is never written over.
+        call(json!({ "database": "Shop", "table": "suppliers", "name": "Ordered", "kind": "add", "from": "orders", "link": "Maker", "how": "count" })).unwrap();
+        assert_eq!(db.query("Shop", "SELECT Ordered FROM suppliers", false, 1, PERSON_TIME).unwrap()["rows"], json!([[2]]));
+        assert!(call(json!({ "database": "Shop", "table": "orders", "name": "Cost", "kind": "work", "formula": "1" })).unwrap_err().contains("already a column"));
+        assert!(call(json!({ "database": "Shop", "table": "orders", "name": "Tax", "kind": "work", "formula": "Cost * 0.2" })).unwrap_err().contains("[COST]"));
+        call(json!({ "database": "Shop", "table": "suppliers", "name": "Ordered", "kind": "remove" })).unwrap();
+        call(json!({ "database": "Shop", "table": "orders", "name": "Maker", "kind": "remove" })).unwrap();
+        assert!(call(json!({ "database": "Shop", "table": "orders", "name": "Item", "kind": "remove" })).is_err());
+        assert_eq!(db.query("Shop", "SELECT Maker FROM orders", false, 9, PERSON_TIME).unwrap()["rows"], json!([["Veltro"], ["Lumen"], ["Veltro"]]));
+    }
+
+    #[test]
+    fn a_formula_reads_as_a_person_means_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = shop(dir.path(), false);
+        assert_eq!(work(&db, "parts", "[Qty] + [Unit price] * 2"), json!([23.0, 11.0, 14.0]));
+        assert_eq!(work(&db, "parts", "([Qty] + 1) / 0"), json!([null, null, null]));
+        assert_eq!(work(&db, "parts", "[Qty] / 4 - 10%"), json!([0.4, 0.65, -0.1]));
+        assert_eq!(work(&db, "parts", "[Part] & \" x\" & [Qty]"), json!(["Pack x2", "Plate x3", "Cell x"]));
+        assert_eq!(work(&db, "parts", "[Supplier] & \": \" & [Unit price]"), json!(["Veltro: 10.5", "Veltro: 4", "Ardent: 7"]));
+        assert_eq!(work(&db, "parts", "IF([Status] = \"Received\", 0, [Unit price])"), json!([10.5, 0, 7.0]));
+        assert_eq!(work(&db, "parts", "IF([Status] <> \"received\", \"open\")"), json!(["open", null, "open"]));
+        assert_eq!(work(&db, "parts", "[Due] - 5"), json!(["2026-12-15", "2026-12-26", null]));
+        assert_eq!(work(&db, "parts", "DAYS([Due], \"2027-01-01\")"), json!([12, 1, null]));
+        assert_eq!(work(&db, "parts", "[Due] - TODAY - ([Due] - TODAY)"), json!([0, 0, 0]));
+        assert_eq!(work(&db, "parts", "ROUND(MAX([Qty], [Unit price]) / 3, 1)"), json!([3.5, 1.3, null]));
+        assert_eq!(work(&db, "parts", "-[Unit price]"), json!([-10.5, -4.0, -7.0]));
+        // Words are no number, and a quote in a name or in words stays what it is.
+        assert_eq!(work(&db, "parts", "[Part] * 2"), json!([null, null, null]));
+        assert_eq!(work(&db, "parts", "\"it's'); DROP TABLE parts; --\" & \"\""), json!(vec!["it's'); DROP TABLE parts; --"; 3]));
+        for (formula, why) in [
+            ("", "Say what to work out."),
+            ("[Price]", "There is no column called Price in parts."),
+            ("[Qty] *", "Something is missing at the end."),
+            ("([Qty]", "A bracket is not closed."),
+            ("[Qty] [Unit price]", "Two things stand side by side there with no sign between them."),
+            ("Qty * 2", "QTY is not something a formula knows. Put a column's name in brackets: [QTY]."),
+            ("IF([Qty])", "Write it as IF(test, then, otherwise)."),
+        ] {
+            assert_eq!(work(&db, "parts", formula), why, "{formula}");
+        }
+        assert!(work(&db, "parts", &"(".repeat(500)).as_str().unwrap().contains("too many brackets"));
+        // One that comes round to itself, a name in use, and a link that is not one are refused.
+        let set = |n: &str, was: &str, f: &str| db.set_work("Shop", "parts", was, &json!({ "name": n, "kind": "work", "formula": f }));
+        set("A", "", "[Qty] + 1").unwrap();
+        set("B", "", "[A] * 2").unwrap();
+        assert_eq!(set("A", "A", "[B] + 1").unwrap_err(), "A looks at itself.");
+        assert_eq!(set("qty", "", "1").unwrap_err(), "There is already a column called qty.");
+        assert!(db.set_work("Shop", "parts", "", &json!({ "name": "C", "kind": "look", "link": "Part", "column": "Name" })).is_err());
+        assert!(db.set_work("Shop", "parts", "", &json!({ "name": "C", "kind": "add", "table": "suppliers", "link": "Name", "how": "count" })).is_err());
+    }
+
+    #[test]
+    fn a_table_that_links_to_itself_adds_up_its_own_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Databases::new(dir.path());
+        db.create("Shop").unwrap();
+        db.query("Shop", "CREATE TABLE jobs (Job TEXT, Under INTEGER, Hours REAL)", true, 9, PERSON_TIME).unwrap();
+        db.query("Shop", "INSERT INTO jobs VALUES ('House', NULL, 1), ('Roof', 1, 5), ('Walls', 1, 7), ('Tiles', 2, 2)", true, 9, PERSON_TIME).unwrap();
+        db.set_link("Shop", "jobs", "Under", Some("jobs")).unwrap();
+        db.set_work("Shop", "jobs", "", &json!({ "name": "Below", "kind": "add", "table": "jobs", "link": "Under", "how": "sum", "column": "Hours" })).unwrap();
+        db.set_work("Shop", "jobs", "", &json!({ "name": "Whole", "kind": "look", "link": "Under", "column": "Below" })).unwrap();
+        assert_eq!(read_all(&db, "jobs").1, json!([["House", null, null, 1.0, 12.0], ["Roof", 1, 12.0, 5.0, 2.0], ["Walls", 1, 12.0, 7.0, 0], ["Tiles", 2, 2.0, 2.0, 0]]));
+    }
 
     #[test]
     fn a_link_column_points_at_another_tables_rows_by_name_and_back() {

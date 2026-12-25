@@ -5,16 +5,17 @@ import { installTauriBridge } from './bridge/tauri';
 import { installPreviewBridge } from './bridge/preview';
 import { App } from './App';
 import { WindowBoundary } from './AppBoundary';
-import { MiniApp, isMiniWindow } from './MiniApp';
-import { LauncherWindow, isLauncherWindow } from './LauncherWindow';
+import { FloatWindow, isFloatWindow } from './FloatWindow';
 import { LiveWindow, isLiveBarWindow } from './LiveWindow';
 import { RecorderBar, isRecorderBarWindow } from './RecorderBar';
+import { RecorderPin, isRecorderPinWindow } from './RecorderPin';
 import { MotionRoot } from './motion';
 import { startKeepingEarlyKeys } from './early-keys';
 import { preloadPreferences } from './usePreferences';
 import { settleOpenViewState } from './viewState';
 import { carryOverViewState, keepViewStateCopy } from './view-state-carry';
 import { noteEngine } from './clip-play';
+import { followSync } from './apart-id';
 // Inter, bundled so every platform draws the same letters; its optical sizes give the display cut at large sizes.
 import '@fontsource-variable/inter/opsz.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
@@ -59,36 +60,45 @@ try {
   }).observe({ type: 'longtask', buffered: false });
 } catch { /* Not every web view reports long tasks. */ }
 
-// The main window: view state saved from another web engine comes back if this one starts empty, and a copy is kept.
-const mainWindow = !isMiniWindow() && !isLauncherWindow() && !isLiveBarWindow();
-if (mainWindow) await carryOverViewState();
+// A pinned screenshot's window may only ask for its own picture, so it starts none of what follows.
+if (isRecorderPinWindow()) createRoot(document.getElementById('root')!).render(<RecorderPin />);
+else await start();
 
-// This profile's own view state (hidden calendars, the last sheet), before anything reads it.
-settleOpenViewState();
-if (mainWindow) keepViewStateCopy();
-// Whether films can show their picture in this window (Chromium without the GPU cannot), before an app asks.
-// Glass is drawn solid when Chromium has no GPU: blurring in software slowed scrolling to about 22 frames a second.
-void window.mobius?.uiEngine?.get().then((state) => {
-  noteEngine(state);
-  if (state?.gpu === false) document.documentElement.dataset.drawing = 'software';
-}, () => undefined);
+async function start(): Promise<void> {
+  // The main window: view state saved from another web engine comes back if this one starts empty, and a copy is kept.
+  const mainWindow = !isFloatWindow() && !isLiveBarWindow();
+  if (mainWindow) await carryOverViewState();
 
-// Shortcuts pressed before the saved ones are read are kept, and answered once they are (see App).
-startKeepingEarlyKeys();
+  // This profile's own view state (hidden calendars, the last sheet), before anything reads it.
+  settleOpenViewState();
+  if (mainWindow) keepViewStateCopy();
+  // Whether films can show their picture in this window (Chromium without the GPU cannot), before an app asks.
+  // Glass is drawn solid when Chromium has no GPU: blurring in software slowed scrolling to about 22 frames a second.
+  void window.mobius?.uiEngine?.get().then((state) => {
+    noteEngine(state);
+    if (state?.gpu === false) document.documentElement.dataset.drawing = 'software';
+  }, () => undefined);
 
-// No see-through glass when the system asks for none: the shell reads Windows' Transparency effects setting, which
-// prefers-reduced-transparency may not follow.
-if ((window as unknown as { __MOBIUS_SYSTEM__?: { reducedTransparency?: boolean } }).__MOBIUS_SYSTEM__?.reducedTransparency) document.documentElement.dataset.transparency = 'reduced';
+  // New things get ids of their own while other computers may add to the same files.
+  followSync();
 
-// The saved preferences first (a moment, from this computer), so the window opens with the person's shortcuts working.
-await Promise.race([preloadPreferences(), new Promise((resolve) => setTimeout(resolve, 1500))]);
+  // Shortcuts pressed before the saved ones are read are kept, and answered once they are (see App).
+  startKeepingEarlyKeys();
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <WindowBoundary>
-    <MotionRoot>
-      {isMiniWindow() ? <MiniApp /> : isLauncherWindow() ? <LauncherWindow /> : isLiveBarWindow() ? <LiveWindow /> : isRecorderBarWindow() ? <RecorderBar /> : <App />}
-    </MotionRoot>
-    </WindowBoundary>
-  </StrictMode>,
-);
+  // No see-through glass when the system asks for none: the shell reads Windows' Transparency effects setting, which
+  // prefers-reduced-transparency may not follow.
+  if ((window as unknown as { __MOBIUS_SYSTEM__?: { reducedTransparency?: boolean } }).__MOBIUS_SYSTEM__?.reducedTransparency) document.documentElement.dataset.transparency = 'reduced';
+
+  // The saved preferences first (a moment, from this computer), so the window opens with the person's shortcuts working.
+  await Promise.race([preloadPreferences(), new Promise((resolve) => setTimeout(resolve, 1500))]);
+
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <WindowBoundary>
+      <MotionRoot>
+        {isFloatWindow() ? <FloatWindow /> : isLiveBarWindow() ? <LiveWindow /> : isRecorderBarWindow() ? <RecorderBar /> : <App />}
+      </MotionRoot>
+      </WindowBoundary>
+    </StrictMode>,
+  );
+}

@@ -656,7 +656,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onAll }: Vie
   return (
     <PanelLayout app="circuits" {...(one ? { mode: 'edit' } : {})} panels={one ? [...aside.panels, partsPanel] : listPanels}>
       <section ref={root} className="circ-view" aria-label={`Circuit: ${title}`} tabIndex={-1}>
-        <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+        <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
         {one ? <>
           <OneBarTools app="circuits" add={partRows} name={menu} modes={{ label: 'Work on', now: mode, items: MODES, choose: (id) => chooseMode(id as Mode) }} groups={groups} tools={onBoard ? [] : [{ label: 'Part', entries: partMenu }]} />
           <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: a picture of it, or its parts list', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>

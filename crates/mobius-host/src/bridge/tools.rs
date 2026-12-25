@@ -56,8 +56,12 @@ impl Bridge {
             slow("tool", "waiting for the checkpoint before the turn", waited);
         }
         stage.store(1, std::sync::atomic::Ordering::Relaxed);
-        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::look::is_look_tool(t) || mobius_workspace::facts::is_facts_tool(t) || mobius_workspace::reading::is_reading_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::settings_tools::is_settings_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_index::is_find_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::data_tools::is_data_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::circuit_tools::is_circuit_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::hearing::is_audio_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || crate::terminal_pty::is_terminal_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
+        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || crate::ways_tools::is_way_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::look::is_look_tool(t) || mobius_workspace::facts::is_facts_tool(t) || mobius_workspace::reading::is_reading_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::settings_tools::is_settings_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_index::is_find_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::data_tools::is_data_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || crate::shots::is_shot_tool(t) || crate::song_make::is_song_tool(t) || crate::film_plan::is_plan_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::circuit_tools::is_circuit_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::hearing::is_audio_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || crate::terminal_pty::is_terminal_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
+        // A chat trying something another way changes that way's copy, and nothing real.
+        if let Some(done) = self.tool_in_way(tool, &args, params.get("conversation").and_then(Value::as_str).unwrap_or("")) {
+            return done;
+        }
         if crate::computer::is_computer_tool(tool) {
             if self.preference("computerUse") != Value::Bool(true) {
                 return Err("Using the computer is off. The person can turn it on in Settings > Safety > Let Mobius use this computer.".into());
@@ -104,7 +108,7 @@ impl Bridge {
         }
         if crate::database::is_db_tool(tool) {
             let result = self.databases.run(tool, &args);
-            if result.is_ok() && tool == "db.execute" {
+            if result.is_ok() && matches!(tool, "db.execute" | "db.column") {
                 (self.emit)("mobius:databases-changed", json!({ "name": args.get("database"), "by": "assistant" }));
             }
             return result.map(Value::String);
@@ -114,7 +118,15 @@ impl Bridge {
         }
         if crate::web::is_web_tool(tool) {
             let allow_private = self.preference("agentPrivateUrls") == Value::Bool(true);
-            return crate::web::run(tool, &args, allow_private).map(Value::String);
+            let result = crate::web::run(tool, &args, allow_private);
+            // The core says when this turn may read the notes: a small model looks on the web for what a note holds.
+            if tool == "web.search"
+                && params.get("notes") == Some(&Value::Bool(true))
+                && let Some(note) = args.get("query").and_then(Value::as_str).and_then(|q| self.notes.answering(q))
+            {
+                return Ok(Value::String(crate::web::with_note(result, &note).to_string()));
+            }
+            return result.map(Value::String);
         }
         if mobius_workspace::skills::is_skill_tool(tool) {
             // `app:<name>` is one of Mobius's own guides to an app's files, not one of the person's skills.
@@ -270,6 +282,18 @@ impl Bridge {
         }
         if crate::comments::is_comment_tool(tool) {
             return self.comment_tool(tool, &args).map(Value::String);
+        }
+        if crate::shots::is_shot_tool(tool) {
+            return self.shot_tool(&args).map(Value::String);
+        }
+        if crate::song_make::is_song_tool(tool) {
+            return self.song_tool(&args).map(Value::String);
+        }
+        if crate::film_plan::is_plan_tool(tool) {
+            let (project, said) = crate::film_plan::plan(&self.video, &self.data_dir.join("workspace"), &args)?;
+            (self.emit)("mobius:video-changed", json!({ "project": project, "by": "assistant" }));
+            (self.emit)("mobius:film-plan", json!({ "project": project }));
+            return Ok(Value::String(said));
         }
         if crate::images::is_image_tool(tool) {
             return self.image_tool(&args).map(Value::String);

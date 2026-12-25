@@ -11,9 +11,9 @@
 .rooms-day { position: absolute; left: 50%; bottom: var(--sp-4); z-index: 2; width: min(calc(var(--sp-8) * 11), calc(100% - var(--sp-8))); display: grid; align-items: center; transform: translateX(-50%); }
 .rooms-day .ui-slider { margin: 0 var(--sp-4); }
 .rooms-stage[data-tool="select"] .rooms-plan { cursor: default; }
-.rooms-stage[data-tool="wall"] .rooms-plan, .rooms-stage[data-tool="door"] .rooms-plan, .rooms-stage[data-tool="window"] .rooms-plan { cursor: crosshair; }
+.rooms-stage[data-tool="wall"] .rooms-plan, .rooms-stage[data-tool="door"] .rooms-plan, .rooms-stage[data-tool="window"] .rooms-plan, .rooms-stage[data-tool="stairs"] .rooms-plan { cursor: crosshair; }
 .rooms-stage[data-gesture="pan"] .rooms-plan { cursor: grabbing; }
-.rooms-stage[data-gesture="wall"] .rooms-plan, .rooms-stage[data-gesture="label"] .rooms-plan, .rooms-stage[data-gesture="opening"] .rooms-plan { cursor: move; }
+.rooms-stage[data-gesture="wall"] .rooms-plan, .rooms-stage[data-gesture="label"] .rooms-plan, .rooms-stage[data-gesture="stairs"] .rooms-plan, .rooms-stage[data-gesture="opening"] .rooms-plan { cursor: move; }
 
 .rooms-view svg.rooms-plan { fill: none; stroke: none; stroke-width: 1; }
 .rooms-plan text { stroke: none; }
@@ -82,3 +82,16 @@
 .rooms-piece { cursor: move; }
 .rooms-piece[data-chosen] .rooms-piece-part { stroke: var(--accent); stroke-width: 2; }
 .rooms-ghost-piece .rooms-ghost { opacity: 0.3; stroke: var(--accent); stroke-width: 1; }
+
+/* Stairs: a line at each step and an arrow the way up; fainter on the level they arrive at. The roof's edge is dashed. */
+.rooms-stairs-floor { fill: var(--bg); fill-opacity: 0.5; stroke: none; }
+.rooms-stairs-line, .rooms-stairs-way { fill: none; stroke: var(--rooms-wall); stroke-width: 1; }
+.rooms-stairs-line { opacity: 0.55; }
+.rooms-stairs:not([data-up]):not([data-chosen]) { pointer-events: none; }
+.rooms-stairs:not([data-up]):not([data-chosen]) :is(.rooms-stairs-line, .rooms-stairs-way) { opacity: 0.35; }
+.rooms-stairs:not([data-up]) .rooms-stairs-floor { fill-opacity: 1; }
+.rooms-stairs[data-chosen] :is(.rooms-stairs-line, .rooms-stairs-way) { stroke: var(--accent); opacity: 1; }
+.rooms-eaves { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 6 4; pointer-events: none; }
+.rooms-roof > :is(.ui-segmented, .rooms-row) { margin-top: var(--sp-2); }
+.rooms-roof > .ui-segmented { margin-bottom: var(--sp-2); }
+.rooms-roof > .rooms-swatches + .rooms-row { margin-top: var(--sp-4); }

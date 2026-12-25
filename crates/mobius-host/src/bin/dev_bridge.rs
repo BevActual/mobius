@@ -54,12 +54,17 @@ fn main() {
     let bridge = Arc::new(Bridge::new(core.clone(), base_dir.clone(), hub.emit(), secrets));
     let _ = slot.set(bridge.clone());
     bridge.share_self();
+    // As the shell does: the tests' own folder, never the computer's.
+    if let Some(dir) = std::env::var_os("MOBIUS_DOWNLOADS_DIR").filter(|_| test_mode) {
+        bridge.set_downloads_dir(PathBuf::from(dir));
+    }
     bridge.start_models();
     bridge.start_schedules();
     bridge.on_core_status(core.status());
     if test_mode {
         mobius_host::start::ready_for_tests(&bridge, &core);
     }
+    bridge.resume_shots();
     let stopping = core.clone();
     let quit = Arc::new(move || {
         stopping.stop_shared();

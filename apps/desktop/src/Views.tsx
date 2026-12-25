@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { BAR_ICONS, OneBarTools, useOneBar, type BarTool, type MenuEntry, UndoToast } from './ui';
+import { BAR_ICONS, Button, Dialog, OneBarTools, useOneBar, ToolbarUndoFrom, type BarTool, type MenuEntry, UndoToast } from './ui';
 import { EmptyState } from './EmptyState';
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { APP_ICONS } from './Rail';
 import type { NotesState } from './useNotes';
+import { databaseLabel } from './db-view';
 import { useFileReview } from './useFileReview';
-import type { DbInfo, DbResult } from '@mobius/shared';
-import { tileContent, tileQueries, tileQueryKey, tileSummary, type TileTarget, type ViewSources } from './views-data';
+import type { DbInfo } from '@mobius/shared';
+import { countText, TILE_ROWS, tileContent, tileQueries, tileQueryKey, tileSummary, type TileTarget, type ViewSources } from './views-data';
 import {
   CALENDAR_SHOW, TASKS_SHOW, TILE_KINDS, addTile, changeTile, changedTiles, moveTile, parseView, removeTile, removedTiles, starterView, tileKind,
   tileTitle, writeView, type Tile, type TileKind, type View,
@@ -70,6 +71,38 @@ function Placeholder() {
   );
 }
 
+/** What a Table tile shows: its table, the column beside each row's name, and what stands on top. */
+function TileDialog({ tile, databases, onDone, onClose }: { tile: Tile; databases: readonly DbInfo[]; onDone: (change: Pick<Tile, 'database' | 'table' | 'column' | 'total' | 'sql'>) => void; onClose: () => void }) {
+  const all = databases.flatMap((d) => d.tables.map((t) => ({ database: d.name, table: t })));
+  const start = all.findIndex((x) => x.database === tile.database && x.table.name === tile.table);
+  const [at, setAt] = useState(tile.sql ? -1 : start);
+  const [column, setColumn] = useState(tile.column ?? '');
+  const [total, setTotal] = useState(tile.total ?? '');
+  const here = all[at];
+  const columns = here?.table.columns ?? [];
+  // The first column that is not a bare number names each row; the next stands beside it unless another is picked.
+  const first = Math.max(0, columns.findIndex((c) => !/^(id|rowid)$/i.test(c.name)));
+  const beside = columns.filter((_, i) => i !== first);
+  const numbers = columns.filter((c) => !c.link && !/^id$/i.test(c.name) && /int|real|floa|doub|num|dec/i.test(c.type));
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="What this tile shows"
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!here} onClick={() => onDone({ database: here!.database, table: here!.table.name, sql: undefined, column: column || undefined, total: total || undefined })}>Show</Button></>}>
+      <label className="view-choose"><span>Table</span>
+        <select value={at} onChange={(e) => { setAt(Number(e.target.value)); setColumn(''); setTotal(''); }}>
+          {at < 0 && <option value={-1}>{tile.sql ? 'Its own query' : 'Choose a table'}</option>}
+          {all.map((x, i) => <option key={i} value={i}>{databases.length > 1 ? `${databaseLabel(x.database)} › ${x.table.name}` : x.table.name}</option>)}
+        </select>
+      </label>
+      {here && beside.length > 0 && <label className="view-choose"><span>Beside each row</span>
+        <select value={column || beside[0]!.name} onChange={(e) => setColumn(e.target.value)}>{beside.map((c) => <option key={c.name}>{c.name}</option>)}</select>
+      </label>}
+      {here && numbers.length > 0 && <label className="view-choose"><span>On top</span>
+        <select value={total} onChange={(e) => setTotal(e.target.value)}><option value="">How many rows</option>{numbers.map((c) => <option key={c.name} value={c.name}>{`Total of ${c.name}`}</option>)}</select>
+      </label>}
+    </Dialog>
+  );
+}
+
 /** Mobius's schedules, for the Next tile, kept current. */
 function useSchedules(): ViewSources['schedules'] {
   const [list, setList] = useState<ViewSources['schedules']>([]);
@@ -87,7 +120,7 @@ function useSchedules(): ViewSources['schedules'] {
 
 /** What the database tiles' statements give, read now, whenever a database changes, and each minute. */
 function useTileTables(tiles: readonly Tile[]): ViewSources['tables'] {
-  const [got, setGot] = useState<Record<string, { rows: DbResult; count: DbResult }>>({});
+  const [got, setGot] = useState<NonNullable<ViewSources['tables']>>({});
   const wanted = tiles.filter((t) => t.kind === 'database' && t.database && tileQueries(t));
   const key = wanted.map(tileQueryKey).join('\u0001');
   useEffect(() => {
@@ -96,9 +129,15 @@ function useTileTables(tiles: readonly Tile[]): ViewSources['tables'] {
     let live = true;
     const load = () => {
       for (const tile of wanted) {
+        const keep = (now: NonNullable<ViewSources['tables']>[string]) => { if (live) setGot((g) => ({ ...g, [tileQueryKey(tile)]: now })); };
+        // A table comes with what works itself out in it, and links by name; a query gives what it says.
+        if (!tile.sql && api.readTable) {
+          void api.readTable(tile.database!, tile.table!, TILE_ROWS, tile.total ?? null).then((rows) => keep({ rows, count: rows.ok ? { ...rows, columns: ['count'], rows: [[rows.count]] } : rows, ...(rows.ok ? { total: rows.total } : {}) })).catch(() => undefined);
+          continue;
+        }
         const q = tileQueries(tile)!;
         void Promise.all([api.read!(tile.database!, q.rows), api.read!(tile.database!, q.count)]).then(([rows, count]) => {
-          if (live) setGot((g) => ({ ...g, [tileQueryKey(tile)]: { rows, count } }));
+          keep({ rows, count });
         }).catch(() => undefined);
       }
     };
@@ -133,6 +172,8 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; tile: Tile } | null>(null);
+  /** The Table tile whose table and columns are being chosen. */
+  const [choosing, setChoosing] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [removed, setRemoved] = useState<{ tile: Tile; at: number; path: string } | null>(null);
   const [tick, setTick] = useState(0);
@@ -140,7 +181,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
   // The tiles say "today" and "left today": they read the clock again each minute.
   useEffect(() => { const id = window.setInterval(() => setTick((n) => n + 1), 60_000); return () => window.clearInterval(id); }, []);
   const now = useMemo(() => fixedNow ?? new Date(), [fixedNow, tick]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setEditing(false); setAdding(false); setRemoved(null); }, [views.page?.path]);
+  useEffect(() => { setEditing(false); setAdding(false); setRemoved(null); setChoosing(null); }, [views.page?.path]);
 
   const file = views.page ? `views/${views.page.path}` : null;
   const { before, keep, discard } = useFileReview(review, file, views.page?.base);
@@ -193,9 +234,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
     if (tile.kind === 'tasks') for (const s of TASKS_SHOW) items.push({ label: `Show ${s.name}`, disabled: (tile.show ?? 'today') === s.id, run: () => save(changeTile(view, tile.id, { show: s.id })) });
     if (tile.kind === 'calendar') for (const s of CALENDAR_SHOW) items.push({ label: `Show ${s.name}`, disabled: (tile.show ?? 'today') === s.id, run: () => save(changeTile(view, tile.id, { show: s.id })) });
     if (tile.kind === 'database') {
-      for (const d of databases) for (const t of d.tables.slice(0, 12)) {
-        items.push({ label: `Show ${d.name} › ${t.name}`, disabled: !tile.sql && tile.database === d.name && tile.table === t.name, run: () => save(changeTile(view, tile.id, { database: d.name, table: t.name, sql: undefined })) });
-      }
+      items.push({ label: 'Choose what it shows…', run: () => setChoosing(tile.id) });
     }
     items.push(
       { label: 'Move earlier', keys: 'Alt+←', disabled: at <= 0, run: () => move(tile, -1), separated: true },
@@ -208,9 +247,11 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
   const tiles: MenuEntry[] = TILE_KINDS.map((k) => ({ label: kindName(k), icon: <AppIcon app={k.app} />, run: () => add(k.kind) }));
   const onHome = pinned === views.page.path;
   const pinTool: BarTool = { label: onHome ? 'Pinned to Home' : 'Pin to Home', title: onHome ? 'Take this dashboard off Home' : 'Pin to Home: show this dashboard at the top of Home', icon: BAR_ICONS.pin, pressed: onHome, run: () => setPinnedViewPath(onHome ? null : views.page!.path) };
+  const chosen = view.tiles.find((t) => t.id === choosing);
   const anyChange = proposed.size > 0 || gone.length > 0;
   return (
     <section className="views-page" aria-label={views.page.title} data-editing={editing || undefined}>
+      {removed && <ToolbarUndoFrom undo={undoRemove} canRedo={false} />}
       {one ? <OneBarTools app="views" tools={[{ label: 'Dashboard', entries: [...tiles, { label: 'Move and remove tiles', run: () => setEditing((e) => !e) }, { label: pinTool.label, run: pinTool.run! }] }]} groups={[
         [{ label: 'Add tile', icon: BAR_ICONS.add, menu: tiles }],
         [...(view.tiles.length > 0 ? [{ label: editing ? 'Done' : 'Edit', title: editing ? 'Done' : 'Edit: move and remove tiles', icon: editing ? BAR_ICONS.tick : BAR_ICONS.write, pressed: editing, run: () => setEditing((e) => !e) }] : []), pinTool],
@@ -288,7 +329,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
                   )}
                 </header>
                 {content.count && (
-                  <p className="view-tile-count"><span className="view-tile-number">{content.count.value}</span> <span>{content.count.label}</span></p>
+                  <p className="view-tile-count"><span className="view-tile-number">{countText(content.count)}</span> <span>{content.count.label}</span></p>
                 )}
                 {content.rows.length > 0 ? (
                   <ul className="view-tile-rows" role="list">
@@ -313,6 +354,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
       )}
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} label={tileTitle(menu.tile)} items={menuItems(menu.tile)} onClose={() => setMenu(null)} />}
+      {chosen && <TileDialog tile={chosen} databases={databases} onClose={() => setChoosing(null)} onDone={(change) => { setChoosing(null); save(changeTile(view, chosen.id, change)); }} />}
       {removed && removed.path === views.page.path && (
         <UndoToast text={`Removed ${tileTitle(removed.tile)}`} onUndo={undoRemove} onDismiss={() => setRemoved(null)} />
       )}
@@ -366,7 +408,7 @@ export function PinnedView({ path, apps, onOpen, onOpenView, now: fixedNow }: { 
               <header className="view-tile-head">
                 <button type="button" className="view-tile-name" onClick={() => onOpen(content.target)}><AppIcon app={content.app} /><span>{name}</span></button>
               </header>
-              {content.count && <p className="view-tile-count"><span className="view-tile-number">{content.count.value}</span> <span>{content.count.label}</span></p>}
+              {content.count && <p className="view-tile-count"><span className="view-tile-number">{countText(content.count)}</span> <span>{content.count.label}</span></p>}
               {content.rows.length > 0 ? (
                 <ul className="view-tile-rows" role="list">
                   {content.rows.map((row) => (

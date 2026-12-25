@@ -49,6 +49,7 @@ impl Bridge {
             },
             "remove" => text(0).ok_or_else(|| "a project is needed".to_owned()).and_then(|id| {
                 p.remove(id)?;
+                self.ways.remove_space(id);
                 let _ = self.core.call("permissions.set_project_rules", json!({ "project": id, "rules": [] }), Duration::from_secs(5));
                 Ok(json!({ "ok": true }))
             }),
@@ -410,10 +411,9 @@ impl Bridge {
 
     /// The Sheets app. Every answer is the sheet as it is now (typed and worked out) or `{ ok: false, message }`; a
     /// change to a sheet that changed meanwhile also says `conflict: true`, so the window reloads it.
-    pub(super) fn sheets_call(&self, method: &str, args: &[Value]) -> Value {
+    pub(super) fn sheets_call(&self, s: &mobius_workspace::sheets::Sheets, method: &str, args: &[Value]) -> Value {
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let num = |i: usize| args.get(i).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
-        let s = &self.sheets;
         let result = match method {
             "list" => s.list(),
             "read" => match (text(0), text(1)) {
@@ -489,6 +489,10 @@ impl Bridge {
                 (Some(w), Some(sh), Some(asked)) => s.change_names(w, sh, asked),
                 _ => Err("a sheet and its names are needed".to_owned()),
             },
+            "filtered" => match (text(0), text(1), args.get(2).and_then(|h| serde_json::from_value::<Vec<(usize, usize)>>(h.clone()).ok())) {
+                (Some(w), Some(sh), Some(hidden)) => s.filtered(w, sh, &hidden),
+                _ => Err("a sheet and the rows its filter hides are needed".to_owned()),
+            },
             "goalSeek" => match (text(0), text(1), text(2), args.get(3).and_then(Value::as_f64), text(4)) {
                 (Some(w), Some(sh), Some(target), Some(want), Some(changing)) => s.goal_seek(w, sh, target, want, changing),
                 _ => Err("a cell to set, a value and a cell to change are needed".to_owned()),
@@ -501,7 +505,7 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "list" | "read" | "exportXlsx" | "sql" | "goalSeek") {
+                if !matches!(method, "list" | "read" | "exportXlsx" | "sql" | "goalSeek" | "filtered") {
                     let workbook = value.get("workbook").or_else(|| value.get("name")).cloned().unwrap_or(Value::Null);
                     (self.emit)("mobius:sheets-changed", json!({ "workbook": workbook, "sheet": value.get("sheet"), "version": value.get("version"), "by": "person" }));
                 }
@@ -530,6 +534,21 @@ impl Bridge {
             "importCsv" => self.databases.import_csv(text(0), text(1), text(2)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "setChoices" => self.databases.set_choices(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "setLink" => self.databases.set_link(text(0), text(1), text(2), Some(text(3))).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            "setWork" => self.databases.set_work(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            "tryWork" => self.databases.try_work(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)).unwrap_or_else(failed),
+            "worksFollow" => self.databases.works_follow(text(0), text(1), args.get(2).and_then(Value::as_str), text(3)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            "linkNames" => {
+                let flag = |i: usize| args.get(i).and_then(Value::as_bool).unwrap_or(false);
+                let keep = flag(5);
+                self.databases.link_names(text(0), text(1), text(2), text(3), flag(4), keep).inspect(|_| if keep { changed(text(0)) }).unwrap_or_else(failed)
+            }
+            "unlinkNames" => self.databases.unlink_names(text(0), text(1), text(2)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            "linkBack" => self.databases.link_back(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            "rowsNamed" => {
+                let names: Vec<String> = args.get(2).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+                self.databases.rows_named(text(0), text(1), &names).unwrap_or_else(failed)
+            }
+            "readTable" => self.databases.read_table(text(0), text(1), args.get(2).and_then(Value::as_u64).map_or(6, |n| n.clamp(1, 50) as usize), args.get(3).and_then(Value::as_str), std::time::Duration::from_secs(5)).unwrap_or_else(failed),
             "linkRows" => self.databases.link_rows(text(0), text(1), text(2)).unwrap_or_else(failed),
             "linkLabels" => {
                 let ids: Vec<i64> = args.get(2).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default();

@@ -5,7 +5,7 @@ import { startBranch } from './code-branch';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { onCommand } from './commands';
 import type { TaskAt, TaskHeading, TaskItem, TaskRepeat } from '@mobius/shared';
-import { arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, parseWhenAndTime, REPEATS, repeatName, searchTasks, SMART_VIEWS, tagSearched, tasksTagged, withTags, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from './tasks-view';
+import { canWaitFor, isWaiting, waitsWords, arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, parseWhenAndTime, REPEATS, repeatName, searchTasks, SMART_VIEWS, tagSearched, tasksTagged, withTags, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from './tasks-view';
 import { taskKey, type Chosen, type TasksState } from './useTasks';
 import { useArrivals } from './arrive';
 import { ChangeBar, ReviewActions, WhyThis } from './ReviewBar';
@@ -14,7 +14,7 @@ import { useTurnFileChanged } from './liveMarks';
 import { tasksIn } from './tasks-view';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
-import { AppSidebar, DateField, Menu, PointMenu, Select, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, PanelLayout, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { AppSidebar, DateField, Menu, PointMenu, Select, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, PanelLayout, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from './ui';
 import { TasksBar, TasksOver, type TasksLook } from './TasksBar';
 import './tasks.css';
 import './tasks-one.css';
@@ -438,6 +438,8 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
     ...days.map((q, i) => ({ label: `Deadline ${q.label.toLowerCase()}`, separated: i === 0, disabled: task.due === q.day, run: () => setDue(q.day) })),
     ...(task.due ? [{ label: 'No deadline', run: () => setDue(null) }] : []),
     { label: task.flagged ? 'Unflag' : 'Flag', separated: true, run: () => void tasks.change(list, task, { flagged: !task.flagged }) },
+    // In Details, where the tasks to choose from are.
+    ...(!task.done && canWaitFor(task, tasks.all[list] ?? []).length > 0 ? [{ label: 'Wait for another task…', run: () => { tasks.pick({ list, text: task.text }); window.setTimeout(() => document.querySelector<HTMLElement>('.inspector-waits [role="combobox"]')?.focus(), 80); } }] : []),
     ...others.map((l, i) => ({ label: `Move to ${l.name}`, separated: i === 0, run: () => void tasks.move(list, task, l.name) })),
     // Shell: Assign to Mobius (assign.ts) works on it in the background; the result lands in Home's Inbox.
     ...(task.done ? [] : assignEntries(() => taskAssignment(list, task), () => line.current)),
@@ -445,10 +447,11 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
     ...(task.done || !window.mobius.code ? [] : [{ label: 'Start a branch in Code', run: () => startBranch(task.text) }]),
     { label: 'Delete', danger: true, separated: true, keys: 'Delete', run: remove },
   ];
+  const waiting = isWaiting(task) ? task.waiting! : null;
   const note = (task.notes ?? '').split('\n')[0] ?? '';
   const subsDone = subtasks.filter((s) => s.done).length;
   return (
-    <li ref={completing.row} className="task" data-chosen={chosen || undefined} data-done={task.done || completing.on || undefined} data-task={taskKey(list, task.text)} data-proposed={proposed || undefined} data-picked={isPicked || undefined}
+    <li ref={completing.row} className="task" data-chosen={chosen || undefined} data-done={task.done || completing.on || undefined} data-task={taskKey(list, task.text)} data-proposed={proposed || undefined} data-picked={isPicked || undefined} data-waiting={waiting ? true : undefined}
       data-color={listColor(list)} data-sub={task.parent != null || undefined} data-drop={dropBefore || undefined}
       draggable={reorder && !editing && !dating}
       onDragStart={(e) => { e.dataTransfer.setData(DRAG, JSON.stringify({ list, line: task.line, text: task.text })); e.dataTransfer.effectAllowed = 'move'; }}
@@ -478,8 +481,9 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
         </div>
         {/* The trailing edge, as in Linear: the subtask count, the list (in views across lists), the flag, then the
             due date in tabular figures, grey unless overdue. */}
-        {((task.due && (!hideDue || task.time || task.repeat)) || task.repeat || showList || subtasks.length > 0 || task.flagged || (task.when && !hideWhen)) && (
+        {((task.due && (!hideDue || task.time || task.repeat)) || task.repeat || showList || subtasks.length > 0 || task.flagged || waiting || (task.when && !hideWhen)) && (
           <span className="task-meta">
+            {waiting && <span className="task-waits" title={`Waits for ${waiting.join(', ')}`}>{waitsWords(waiting)}</span>}
             {subtasks.length > 0 && <span className="task-subcount" title={`${subsDone} of ${subtasks.length} subtasks done`}>{subsDone}/{subtasks.length}</span>}
             {showList && <span className="task-list"><span className="list-dot" data-color={listColor(list)} aria-hidden="true" />{list}</span>}
             {task.flagged && <span className="task-flagged" role="img" aria-label="Flagged" title="Flagged"><FlagGlyph /></span>}
@@ -592,6 +596,11 @@ function TaskInspector({ tasks, list, task, onAsk }: { tasks: TasksState; list: 
     if (words && await tasks.add(list, words, null, { under: { line: task.line, expect: task.text } })) setSub('');
   };
   const ask = (prompt: string) => onAsk?.(prompt);
+  // The tasks it comes after that are still in the list, done or not, and those it could wait for as well.
+  const here = tasks.all[list] ?? [];
+  const after = (task.after ?? []).flatMap((words) => here.find((t) => t.text === words && !t.done) ?? here.find((t) => t.text === words) ?? []);
+  const could = task.done ? [] : canWaitFor(task, here);
+  const setAfter = (next: string[]) => void tasks.change(list, task, { after: next });
   return (
     <aside className="task-inspector" aria-label="Details" data-color={listColor(list)}>
       <header className="task-inspector-head">
@@ -641,6 +650,28 @@ function TaskInspector({ tasks, list, task, onAsk }: { tasks: TasksState; list: 
         {task.repeat && <p className="inspector-hint">{!task.due && planDay(task) ? 'Ticking it off moves When to its next day.' : 'Ticking it off moves it to its next day.'}</p>}
         {!one && task.due && <div className="inspector-chips"><button type="button" className="chip" onClick={() => void tasks.change(list, task, { due: null })}>No deadline</button></div>}
       </section>
+      {(after.length > 0 || could.length > 0) && (
+        <section className="inspector-group inspector-waits" aria-label="Waits for">
+          {could.length > 0 ? (
+            <div className="inspector-row">
+              <span className="inspector-label">Waits for</span>
+              <Select label="Waits for" hideLabel value="" onChange={(words) => { if (words) setAfter([...after.map((t) => t.text), words]); }}
+                choices={[{ value: '', label: after.length > 0 ? 'Add another' : 'Nothing' }, ...[...new Set(could.map((t) => t.text))].map((words) => ({ value: words, label: words }))]} />
+            </div>
+          ) : <h3 className="inspector-heading">Waits for</h3>}
+          {after.length > 0 && (
+            <ul className="inspector-subtasks" role="list" aria-label="Tasks it waits for">
+              {after.map((t) => (
+                <li key={t.text} data-done={t.done || undefined}>
+                  <span className="inspector-wait" title={t.text}>{t.text}</span>
+                  {t.done && <span className="inspector-wait-done">Done</span>}
+                  <button type="button" className="strip-btn" aria-label={`Don't wait for ${t.text}`} title="Don't wait for it" onClick={() => setAfter(after.filter((o) => o !== t).map((o) => o.text))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg></button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {!one && <section className="inspector-group">
         <div className="inspector-row inspector-switch">
           <span className="inspector-label"><span className="task-flagged"><FlagGlyph /></span>Flagged</span>
@@ -1052,6 +1083,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
   return (
     <PanelLayout app="tasks" panels={panels}>
       {bar}
+      <ToolbarUndoFrom canUndo={!!(tasks.deleted || tasks.finished)} canRedo={false} />
       <section className="tasks-page" aria-label={query ? 'Search results' : title} data-inspecting={picked ? true : undefined}>
         <div ref={main} className="tasks-main" data-color={view.kind === 'list' && !query ? listColor(view.name) : undefined}>
           {/* The list's name leads the page, as in Things, with how many are left beside it (subtasks not counted on their own, as in the top bar). */}
@@ -1085,7 +1117,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
           )}
         </div>
         {tasks.finished && !tasks.deleted && (
-          <UndoToast text={`Completed “${tasks.finished.text}”`} onUndo={() => void tasks.undoComplete()} onDismiss={tasks.dismissFinished} />
+          <UndoToast text={`Completed “${tasks.finished.text}”.${tasks.finished.freed.length === 1 ? ` “${tasks.finished.freed[0]}” can start` : tasks.finished.freed.length > 1 ? ` ${tasks.finished.freed.length} tasks can start` : ''}`.replace(/\.$/, '')} onUndo={() => void tasks.undoComplete()} onDismiss={tasks.dismissFinished} />
         )}
         {tasks.deleted && (
           <UndoToast text={tasks.deleted.kind === 'tasks' ? `Deleted ${tasks.deleted.count} ${tasks.deleted.count === 1 ? 'task' : 'tasks'}` : `${tasks.deleted.kind === 'list' ? 'Deleted the list' : 'Deleted'} “${tasks.deleted.kind === 'list' ? tasks.deleted.list : tasks.deleted.text}”`} onUndo={() => void tasks.undoDelete()} onDismiss={tasks.dismissDeleted} />

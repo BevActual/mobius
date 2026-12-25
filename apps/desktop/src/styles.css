@@ -907,11 +907,6 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .split-divider:hover::after, .split-divider:focus-visible::after { background: var(--muted); }
 .split-divider:focus-visible { outline: none; }
 
-/* Little Mobius: the conversation alone, filling a small window. */
-.mini { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--panel); }
-.mini > .chat { flex: 1; min-height: 0; }
-.mini-controls { display: inline-flex; align-items: center; gap: 2px; }
-
 /* Agent replies: Markdown shown as formatting, on a calm reading rhythm. */
 .msg.assistant { white-space: normal; }
 .msg.assistant > * { margin: 0 0 0.65em; }
@@ -1301,29 +1296,24 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 
 
 /* Review: everything Mobius changed, by day, and what waits for you. */
-.review-filters { list-style: none; margin: 0; padding: 0 var(--sp-2); display: flex; flex-direction: column; gap: 1px; }
-.review-filter { width: 100%; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; text-align: left; color: inherit; font-size: var(--fs-sm); }
-.review-filter svg { width: 18px; height: 18px; padding: 2px; border-radius: var(--radius-control); color: #fff; fill: none; stroke: currentColor; stroke-width: 1.8; flex-shrink: 0; }
-.review-count { margin-left: auto; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .stage .review-page { position: absolute; z-index: 1; inset: 0; overflow-y: auto; padding: var(--sp-5) clamp(16px, 5vw, 56px) var(--sp-8); background: var(--bg); }
-/* Below the heading and its line, the empty state sits just under them, not centred in what is left. */
+/* Below the heading, the empty state sits just under them, not centred in what is left. */
 .review-page .empty-state { min-height: 0; padding-top: var(--sp-6); }
-.review-title { margin: 0 0 4px; font-size: 24px; }
-.review-lede { margin: 0 0 var(--sp-4); color: var(--muted); max-width: 640px; }
-.review-day { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }
-.review-turn { max-width: 760px; margin-bottom: var(--sp-2); padding: 10px 12px; border-radius: var(--radius-sheet); border: 1px solid var(--line); background: var(--panel); }
+.review-title { margin: 0 0 var(--sp-5); font-size: 24px; }
+.review-day { margin: var(--sp-6) 0 var(--sp-3); font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }
+.review-turn { max-width: 760px; margin-bottom: var(--sp-6); }
 .review-turn-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
 .review-ask { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.review-conv { color: var(--mobius); font-size: var(--fs-sm); white-space: nowrap; }
+.review-conv { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.review-conv:hover, .review-conv:focus-visible { color: var(--ink); }
 .review-when { margin-left: auto; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .review-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .review-file { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: var(--fs-sm); }
-.review-file > svg { width: 20px; height: 20px; padding: 3px; border-radius: var(--radius-control); color: #fff; fill: none; stroke: currentColor; stroke-width: 1.8; flex-shrink: 0; }
+.review-file > svg { width: 20px; height: 20px; padding: 2px; stroke-width: 1.5; flex-shrink: 0; }
 .review-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.review-file-name .review-kind { color: var(--muted); font-size: var(--fs-xs); margin-right: 4px; }
+.review-what { margin-left: 6px; color: var(--muted); }
 .review-back { color: var(--success, #248a3d); font-size: var(--fs-xs); }
 .review-waiting-title { font-weight: 600; }
-.review-filter svg[data-app], .review-file > svg[data-app] { background: var(--muted); }
 
 /* Terminal: a dark screen of what was run and printed, and the line to type on. */
 .stage .term-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: #1c1c1e; color: #e5e5ea; font: 13px/1.5 var(--font-mono); }
@@ -2360,7 +2350,7 @@ html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-me
 .strip-right { position: relative; z-index: 1; background-color: inherit; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: var(--radius-control); }
 :is(.strip-right .strip-btn, .cap-group) { border-radius: var(--radius-control); }
 /* A button with words is a capsule with a soft fill and no line (guide.md, Shape). */
-:is(.btn, .tool-btn, .starter, .desk .starter, .desk-act, .suggest-chip, .review-btn, .doc-tool.mobius) { border-radius: var(--radius-pill); }
+:is(.btn, .tool-btn, .starter, .desk .starter, .desk-act, .desk-answer, .suggest-chip, .review-btn, .doc-tool.mobius) { border-radius: var(--radius-pill); }
 :is(.btn, .tool-btn) { background: var(--fill); box-shadow: none; }
 :is(.btn, .tool-btn):hover:not(:disabled) { background: var(--fill-hover); }
 :is(.btn, .tool-btn):active:not(:disabled) { background: var(--fill-press); }
@@ -2487,7 +2477,7 @@ html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-me
 .context-strip .sheet-tool-group + .sheet-tool-group::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: var(--hairline-w); background: var(--line); }
 /* The frame draws line icons. Colour is for what people make (a list's colour shows as its icon's line, not a filled
    disc) and for an app's tile where apps are chosen or listed (app-tiles.css). These win over each app's own sheet. */
-:is(.launcher-icon svg:not([data-app]), .launcher-icon svg[data-app="agent"], .hub-icon:not([data-app]), .hub-icon[data-app="agent"], .files-icon[data-app], .sidebar-app-show svg, .rail-pin-open svg, .review-filter svg, .review-file > svg, .empty-state-icon, .act-row-icon[data-tile], .act-tile, .desk svg[style]) {
+:is(.launcher-icon svg:not([data-app]), .launcher-icon svg[data-app="agent"], .hub-icon:not([data-app]), .hub-icon[data-app="agent"], .files-icon[data-app], .sidebar-app-show svg, .rail-pin-open svg, .review-file > svg, .empty-state-icon, .act-row-icon[data-tile], .act-tile, .desk svg[style]) {
   background: none !important;
   box-shadow: none !important;
   color: var(--muted) !important;

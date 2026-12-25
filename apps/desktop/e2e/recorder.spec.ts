@@ -162,6 +162,126 @@ test('a screenshot is marked up, a word is hidden, and the picture kept has the 
   await shot('13-slide.png');
 });
 
+const seen = <T>(what: 'calls' | 'bar') => shell().evaluate((k) => (window as unknown as { recorderSeen: Record<string, unknown> }).recorderSeen[k], what) as Promise<T>;
+const scrollTo = async (to: number, step = 60) => {
+  await shell().evaluate(async ([end, by]) => {
+    const s = (window as unknown as { recorderSeen: { scroll: number } }).recorderSeen;
+    while (s.scroll < end!) { s.scroll = Math.min(end!, s.scroll + by!); await new Promise((r) => { setTimeout(r, 70); }); }
+  }, [to, step]);
+};
+const useIn = (name: string) => view().locator('.rec-use').getByRole('button', { name, exact: true });
+const madeIn = (app: string, what: RegExp) => { const at = path.join(userData, 'workspace', app); return fs.existsSync(at) && fs.readdirSync(at, { recursive: true }).some((f) => what.test(String(f))); };
+const back = async () => { await shell().keyboard.press('Control+k'); await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Recorder'); await shell().keyboard.press('Enter'); await expect(view()).toBeVisible({ timeout: 15_000 }); };
+
+test('a long page is scrolled by the person and becomes one picture, which goes into a document and Photo', async () => {
+  await start();
+  await bar('Screenshot').first().click();
+  await choose().getByRole('radio', { name: 'Long page' }).click();
+  await choose().getByRole('button', { name: /Spring orders/ }).click();
+  await shot('60-long-choose.png');
+  await choose().getByRole('button', { name: 'Start' }).click();
+  await expect(view().getByText('Scroll down slowly')).toBeVisible({ timeout: 10_000 });
+  // The bar with Done is up, and the mouse is not listened to.
+  expect(await seen<string[]>('calls')).toContain('begin window:42:0 without presses');
+  await scrollTo(1240);
+  await expect(view().getByText(/screens long/)).toHaveText('3.0 screens long', { timeout: 10_000 });
+  expect(await seen('bar')).toMatchObject({ page: { screens: 3, lost: false } });
+  await shot('61-long-running.png');
+  // Too far at once: said, and left out until it is scrolled back.
+  await shell().evaluate(() => { (window as unknown as { recorderSeen: { scroll: number } }).recorderSeen.scroll = 2100; });
+  await expect(view().getByText('Too fast. Scroll back a little')).toBeVisible({ timeout: 10_000 });
+  await shell().evaluate(() => { (window as unknown as { recorderSeen: { scroll: number } }).recorderSeen.scroll = 1400; });
+  await expect(view().getByText('3.3 screens long')).toBeVisible({ timeout: 10_000 });
+  await view().getByRole('button', { name: 'Done' }).click();
+  const canvas = view().locator('.rec-shot canvas');
+  await expect(canvas).toBeVisible({ timeout: 15_000 });
+  expect(await canvas.evaluate((c: HTMLCanvasElement) => [c.width, c.height])).toEqual([1100, 620 + 1400]);
+  expect(await seen<string[]>('calls')).toEqual(expect.arrayContaining(['end', 'forward']));
+  // It is shown wide enough to read, and scrolls.
+  expect((await canvas.boundingBox())!.width).toBeGreaterThan(500);
+  await shot('62-long.png');
+  await canvas.evaluate((c) => { c.closest('.rec-stage')!.scrollTop = 1e6; });
+  await shot('63-long-end.png');
+  const [name] = kept();
+  expect(name).toMatch(/^Long page/);
+  await useIn('A document').click();
+  await expect.poll(() => madeIn('documents', /\.png$/) || madeIn('docs', /\.png$/), { timeout: 20_000 }).toBe(true);
+  await expect(shell().locator('.note-figure img').first()).toBeVisible({ timeout: 15_000 });
+  await shot('64-long-document.png');
+  await back();
+  await useIn('Photo').click();
+  await expect.poll(() => madeIn('photos', /Screenshots.+\.png$/), { timeout: 20_000 }).toBe(true);
+  await shot('65-long-photo.png');
+});
+
+test('two screenshots are compared, what changed is outlined, and one is pinned', async () => {
+  await start();
+  const take = async () => { await bar('Screenshot').first().click(); await choose().getByRole('radio', { name: 'Screen' }).click(); await choose().getByRole('button', { name: 'Take it' }).click(); await expect(view().locator('.rec-shot canvas')).toBeVisible({ timeout: 15_000 }); };
+  await take();
+  const first = kept()[0]!;
+  // The second one has a mark on it, so the two differ there.
+  await take();
+  await expect.poll(() => kept().length).toBe(2);
+  const canvas = view().locator('.rec-shot canvas'), b = (await canvas.boundingBox())!;
+  await bar('Hide').click();
+  await shell().mouse.move(b.x + b.width * 0.29, b.y + b.height * 0.23); await shell().mouse.down();
+  await shell().mouse.move(b.x + b.width * 0.4, b.y + b.height * 0.27); await shell().mouse.move(b.x + b.width * 0.45, b.y + b.height * 0.3); await shell().mouse.up();
+  await bar('Pin on top').click();
+  await expect.poll(async () => (await seen<string[]>('calls')).filter((c) => c.startsWith('pin ')).length).toBe(1);
+  // What was drawn a moment before is in what is pinned.
+  const second = kept().find((n) => n !== first)!;
+  expect(fs.existsSync(path.join(userData, 'workspace', 'recordings', second, 'Marked up.png'))).toBe(true);
+  // The magnifier shows while a crop is chosen.
+  await bar('Crop').click();
+  await shell().mouse.move(b.x + b.width * 0.8, b.y + b.height * 0.8);
+  await expect(view().locator('.rec-loupe')).toBeVisible();
+  await shot('70-magnifier.png');
+  await shell().keyboard.press('Escape');
+  await shell().getByRole('complementary', { name: 'Recorder' }).getByRole('button', { name: /^Everything/ }).click();
+  await view().getByRole('listitem').first().getByRole('button').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Compare with…' }).click();
+  await shot('71-compare-choose.png');
+  await choose().getByRole('listitem').first().getByRole('button').click();
+  await expect(view().getByText('1 place differs')).toBeVisible({ timeout: 15_000 });
+  await shot('72-compare.png');
+  await shell().emulateMedia({ colorScheme: 'dark' });
+  await shot('72-compare-dark.png');
+  await shell().emulateMedia({ colorScheme: 'light' });
+  const edge = view().getByRole('slider');
+  await edge.focus();
+  await shell().keyboard.press('Shift+ArrowLeft');
+  await expect(edge).toHaveAttribute('aria-valuenow', '40');
+  await view().getByRole('radio', { name: 'Side by side' }).click();
+  await shot('73-beside.png');
+  await view().getByRole('button', { name: 'Keep side by side' }).click();
+  await expect.poll(() => kept().length, { timeout: 15_000 }).toBe(3);
+  await expect.poll(() => view().locator('.rec-shot canvas').evaluate((c: HTMLCanvasElement) => c.width)).toBeGreaterThan(2560);
+  await shot('74-kept.png');
+});
+
+test('a pinned screenshot shows its picture and its own three buttons', async () => {
+  test.skip(process.platform === 'win32', 'the shell opens the window there');
+  await start();
+  // The window's own half answers with a picture, as the shell does.
+  await shell().addInitScript(() => {
+    let mobius: typeof window.mobius;
+    Object.defineProperty(window, 'mobius', { configurable: true, get: () => mobius, set: (m: typeof window.mobius) => {
+      const c = document.createElement('canvas'), g = c.getContext('2d')!;
+      c.width = 640; c.height = 360;
+      g.fillStyle = '#e8ebf4'; g.fillRect(0, 0, 640, 360);
+      g.fillStyle = '#2f3341'; g.font = '600 32px Inter, sans-serif'; g.fillText('Spring orders', 60, 90);
+      mobius = m;
+      Object.assign(m.recording!, { pinned: () => Promise.resolve({ name: 'Spring orders', picture: c.toDataURL() }) });
+    } });
+  });
+  await shell().goto(`${LOCAL_URL}?view=recorder-pin`);
+  for (const name of ['Smaller', 'Bigger', 'Close']) await expect(shell().getByRole('button', { name })).toBeAttached({ timeout: 15_000 });
+  await expect(shell().getByRole('img', { name: 'Spring orders' })).toBeVisible();
+  await shell().setViewportSize({ width: 640, height: 360 });
+  await shell().mouse.move(300, 200);
+  await shot('80-pin.png');
+});
+
 test('only a part of the screen, a voice, and everything in the library by day', async () => {
   await start();
   await bar('Screenshot').first().click();
@@ -175,6 +295,11 @@ test('only a part of the screen, a voice, and everything in the library by day',
   await shell().mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.5);
   await shell().mouse.move(b.x + b.width * 0.78, b.y + b.height * 0.7);
   await shell().mouse.up();
+  await expect(shell().locator('.rec-loupe')).toBeVisible();
+  // The arrows move the corner by a point of the picture.
+  const wide = Number((await shell().locator('.rec-part-box span').innerText()).split(' ')[0]);
+  await shell().keyboard.press('ArrowRight');
+  await expect(shell().locator('.rec-part-box span')).toHaveText(new RegExp(`^${wide + 1} `));
   await shot('20-part.png');
   await shell().getByRole('button', { name: 'Keep this part' }).click();
   await expect(view().locator('.rec-shot canvas')).toBeVisible({ timeout: 15_000 });

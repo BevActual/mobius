@@ -1,9 +1,10 @@
 //! Where conversations are kept between runs.
 use std::collections::HashMap;
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, Row, params};
 
 use crate::compaction::Compaction;
 use crate::message::Message;
@@ -43,6 +44,16 @@ fn fits(compaction: Option<Compaction>, messages: &[Message]) -> Option<Compacti
 pub trait ConversationStore: Send {
     /// The most recently updated conversations first, at most `limit` of them. Rows that cannot be read are skipped.
     fn load_all(&self, limit: usize) -> Result<Vec<SavedConversation>, StoreError>;
+    /// Every conversation, the most recently updated first, given to `take` one at a time so they are never all held
+    /// at once, until it breaks. Rows that cannot be read are skipped.
+    fn each(&self, take: &mut dyn FnMut(SavedConversation) -> ControlFlow<()>) -> Result<(), StoreError> {
+        let _ = self.load_all(usize::MAX)?.into_iter().try_for_each(take);
+        Ok(())
+    }
+    /// One conversation, or `None` when it is not there or cannot be read.
+    fn load(&self, id: &str) -> Result<Option<SavedConversation>, StoreError> {
+        Ok(self.load_all(usize::MAX)?.into_iter().find(|c| c.id == id))
+    }
     fn save(&mut self, id: &str, messages: &[Message], updated_ms: u64) -> Result<(), StoreError>;
     fn delete(&mut self, id: &str) -> Result<(), StoreError>;
     /// Remember (or forget, with `None`) how a saved conversation is shortened for the model.
@@ -64,6 +75,10 @@ impl ConversationStore for MemoryStore {
         all.sort_by(|a, b| b.updated_ms.cmp(&a.updated_ms).then_with(|| a.id.cmp(&b.id)));
         all.truncate(limit);
         Ok(all)
+    }
+
+    fn load(&self, id: &str) -> Result<Option<SavedConversation>, StoreError> {
+        Ok(self.rows.get(id).map(|(messages, updated_ms)| SavedConversation { id: id.to_owned(), messages: messages.clone(), updated_ms: *updated_ms, compaction: fits(self.compactions.get(id).cloned(), messages) }))
     }
 
     fn save(&mut self, id: &str, messages: &[Message], updated_ms: u64) -> Result<(), StoreError> {
@@ -130,31 +145,56 @@ impl SqliteStore {
     }
 }
 
+/// A row of `id, messages, updated_ms, compaction` as a conversation; `None`, said in the log, when it cannot be read.
+fn read_row(row: &Row) -> Result<Option<SavedConversation>, StoreError> {
+    let id: String = row.get(0)?;
+    let json: String = row.get(1)?;
+    let updated: i64 = row.get(2)?;
+    let Ok(messages) = serde_json::from_str::<Vec<Message>>(&json) else {
+        eprintln!("mobius: skipping a saved conversation that cannot be read");
+        return Ok(None);
+    };
+    if !valid_conversation_id(&id) {
+        eprintln!("mobius: skipping a saved conversation with an invalid id");
+        return Ok(None);
+    }
+    let compaction: Option<String> = row.get(3)?;
+    let compaction = fits(compaction.and_then(|j| serde_json::from_str(&j).ok()), &messages);
+    Ok(Some(SavedConversation { id, messages, updated_ms: u64::try_from(updated).unwrap_or(0), compaction }))
+}
+
+const NEWEST_FIRST: &str = "SELECT id, messages, updated_ms, compaction FROM conversations ORDER BY updated_ms DESC, id";
+
 impl ConversationStore for SqliteStore {
     fn load_all(&self, limit: usize) -> Result<Vec<SavedConversation>, StoreError> {
-        let mut statement = self.conn.prepare("SELECT id, messages, updated_ms, compaction FROM conversations ORDER BY updated_ms DESC, id")?;
+        let mut statement = self.conn.prepare(NEWEST_FIRST)?;
         let mut rows = statement.query([])?;
         let mut found = Vec::new();
-        while let Some(row) = rows.next()? {
-            if found.len() >= limit {
-                break;
-            }
-            let id: String = row.get(0)?;
-            let json: String = row.get(1)?;
-            let updated: i64 = row.get(2)?;
-            let Ok(messages) = serde_json::from_str::<Vec<Message>>(&json) else {
-                eprintln!("mobius: skipping a saved conversation that cannot be read");
-                continue;
-            };
-            if !valid_conversation_id(&id) {
-                eprintln!("mobius: skipping a saved conversation with an invalid id");
-                continue;
-            }
-            let compaction: Option<String> = row.get(3)?;
-            let compaction = fits(compaction.and_then(|j| serde_json::from_str(&j).ok()), &messages);
-            found.push(SavedConversation { id, messages, updated_ms: u64::try_from(updated).unwrap_or(0), compaction });
+        while found.len() < limit
+            && let Some(row) = rows.next()?
+        {
+            found.extend(read_row(row)?);
         }
         Ok(found)
+    }
+
+    fn each(&self, take: &mut dyn FnMut(SavedConversation) -> ControlFlow<()>) -> Result<(), StoreError> {
+        let mut statement = self.conn.prepare(NEWEST_FIRST)?;
+        let mut rows = statement.query([])?;
+        while let Some(row) = rows.next()? {
+            if let Some(conversation) = read_row(row)?
+                && take(conversation).is_break()
+            {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn load(&self, id: &str) -> Result<Option<SavedConversation>, StoreError> {
+        let mut statement = self.conn.prepare("SELECT id, messages, updated_ms, compaction FROM conversations WHERE id = ?1")?;
+        let mut rows = statement.query([id])?;
+        rows.next()?.map_or(Ok(None), read_row)
     }
 
     fn save(&mut self, id: &str, messages: &[Message], updated_ms: u64) -> Result<(), StoreError> {

@@ -11,7 +11,7 @@ import { freshGroupId, type PaintGroup } from './paint-groups';
 /** When a drawing shows: its first frame, from 1, and how many frames it is held for. */
 export interface Cel { at: number; hold: number }
 /** What the timeline needs to know of a layer. */
-export interface CelLayer { id: string; name: string; visible: boolean; opacity: number; group?: PaintGroup; cel?: Cel; clip?: boolean }
+export interface CelLayer { id: string; name: string; visible: boolean; opacity: number; group?: PaintGroup; cel?: Cel; clip?: boolean; /** Which mouth it is (paint-mouths.ts). */ pose?: string }
 
 /** The furthest frame a drawing can be at, and the longest it can be held (paint.rs has the same). */
 export const MAX_FRAMES = 9999;
@@ -31,6 +31,9 @@ export const drawingsOf = <L extends CelLayer>(layers: readonly L[], row: string
 export const drawingAt = <L extends CelLayer>(layers: readonly L[], row: string, frame: number): (L & { cel: Cel }) | null =>
   drawingsOf(layers, row).find((l) => covers(l.cel, frame)) ?? null;
 
+/** A mouth as it was drawn, which shows on no frame itself: the ones on frames are the same drawing. */
+export const isMaster = (l: CelLayer) => !!l.pose && !l.cel;
+
 export type TimelineRow<L extends CelLayer> = { id: string; name: string; visible: boolean; group: PaintGroup | null } & (
   | { kind: 'drawings'; drawings: (L & { cel: Cel })[] }
   | { kind: 'still'; layers: L[] });
@@ -46,7 +49,7 @@ export function rowsOf<L extends CelLayer>(layers: readonly L[]): TimelineRow<L>
     const group = l.group ?? null;
     const about = { id, name: group?.name ?? l.name, visible: group ? group.visible : l.visible, group };
     const drawings = drawingsOf(layers, id);
-    rows.push(drawings.length ? { ...about, kind: 'drawings', drawings } : { ...about, kind: 'still', layers: group ? layers.filter((x) => x.group?.id === id) : [l] });
+    rows.push(drawings.length || isMaster(l) ? { ...about, kind: 'drawings', drawings } : { ...about, kind: 'still', layers: group ? layers.filter((x) => x.group?.id === id) : [l] });
   }
   return rows;
 }
@@ -59,13 +62,17 @@ export const lengthOf = (layers: readonly CelLayer[], set?: number) => Math.max(
 /**
  * The layers that make up `frame`: the still ones and the drawings showing then. The drawings of other frames are
  * taken out rather than hidden, so a layer clipped to the one below is clipped to the drawing showing. A row with
- * nothing on this frame keeps one drawing, hidden, for what is clipped to it to stay hidden with.
+ * nothing on this frame keeps one drawing, hidden, for what is clipped to it to stay hidden with. A mouth being drawn
+ * (`posing`) shows in place of its row's own.
  */
-export function layersAt<L extends CelLayer>(layers: readonly L[], frame: number): L[] {
+export function layersAt<L extends CelLayer>(layers: readonly L[], frame: number, posing?: string): L[] {
+  const master = posing ? layers.find((l) => l.id === posing && isMaster(l)) : undefined;
   const shows = new Set<string>();
   for (const l of layers) if (covers(l.cel, frame)) shows.add(rowOf(l));
   const kept = new Set<string>();
   return layers.flatMap((l) => {
+    if (isMaster(l)) return l === master ? [l] : [];
+    if (master && l.cel && rowOf(l) === rowOf(master)) return [];
     if (!l.cel || covers(l.cel, frame)) return [l];
     const row = rowOf(l);
     if (shows.has(row) || kept.has(row)) return [];
@@ -182,7 +189,7 @@ export function animateLayer<L extends CelLayer>(layers: readonly L[], id: strin
 export function stillLayer<L extends CelLayer>(layers: readonly L[], id: string): L[] {
   const l = layers.find((x) => x.id === id);
   if (!l?.cel) return [...layers];
-  const { cel: _cel, group: _group, ...still } = l;
+  const { cel: _cel, group: _group, pose: _pose, ...still } = l;
   const first = layers.findIndex((x) => rowOf(x) === rowOf(l));
   const above = layers.slice(0, first), rest = layers.slice(first).filter((x) => x.id !== id);
   return [...above, still as L, ...rest];

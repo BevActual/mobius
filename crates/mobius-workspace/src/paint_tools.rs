@@ -80,6 +80,11 @@ fn read(paint: &Paint, picture: Option<&str>) -> Res<String> {
     let groups = crate::paint::layer_groups(&doc.stack);
     for (i, l) in doc.layers.iter().enumerate() {
         let attr = |k: &str| l.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+        // A mouth is told once, with how many places it has on frames.
+        let mouth = attr("mobius:mouth").is_some();
+        if mouth && doc.layers[..i].iter().any(|o| o.iter().any(|(n, v)| n == "src" && Some(v.as_str()) == attr("src"))) {
+            continue;
+        }
         let mut line = format!("\n- {}", attr("name").unwrap_or("Layer"));
         if let Some(text) = attr("mobius:text") {
             let words = serde_json::from_str::<Value>(text).ok().and_then(|t| t["text"].as_str().map(str::to_owned)).unwrap_or_default();
@@ -95,7 +100,10 @@ fn read(paint: &Paint, picture: Option<&str>) -> Res<String> {
         if let Some(o) = attr("opacity").and_then(|o| o.parse::<f64>().ok()).filter(|o| *o < 0.999) {
             line.push_str(&format!(", opacity {o:.2}"));
         }
-        if attr("visibility") == Some("hidden") {
+        if mouth {
+            let times = doc.layers.iter().filter(|o| o.iter().any(|(n, _)| n == "mobius:cel") && o.iter().any(|(n, v)| n == "src" && Some(v.as_str()) == attr("src"))).count();
+            line.push_str(&format!(", a mouth, eyes or brows that follow a voice (times used: {times})"));
+        } else if attr("visibility") == Some("hidden") {
             line.push_str(", hidden");
         }
         if attr("mobius:mask").is_some() {
@@ -107,7 +115,7 @@ fn read(paint: &Paint, picture: Option<&str>) -> Res<String> {
         if attr("mobius:reference") == Some("true") {
             line.push_str(", the reference layer (the paint bucket and magic wand read its lines)");
         }
-        if let Some((at, hold)) = attr("mobius:cel").and_then(|c| c.split_once(' ')) {
+        if let Some((at, hold)) = attr("mobius:cel").filter(|_| !mouth).and_then(|c| c.split_once(' ')) {
             line.push_str(&format!(", a drawing of the animation from frame {at}, held for {hold}"));
         }
         if let Some(Some((_, g))) = groups.get(i) {
@@ -129,7 +137,9 @@ fn add_layers(paint: &Paint, picture: &str, given: &[Value]) -> Res<(String, Str
     // From the read to the write, so a save from the window comes before both or after both.
     let _alone = paint.alone();
     let doc = paint.stack(picture)?;
-    if doc.layers.len() + given.len() > MAX_LAYERS {
+    // A drawing on many frames (a mouth) is one picture, as in Paint.
+    let drawn: std::collections::HashSet<_> = doc.layers.iter().map(|l| l.iter().find(|(n, _)| n == "src")).collect();
+    if drawn.len() + given.len() > MAX_LAYERS {
         return Err(format!("a picture holds at most {MAX_LAYERS} layers"));
     }
     // Every layer is made before the picture is touched, so a mistake in one changes nothing.

@@ -12,7 +12,7 @@ const PARTS: readonly { id: ScenePart; label: string; title: string }[] = [
   { id: 'build', label: 'Build', title: 'Build: the shapes, their corners and faces' }, { id: 'look', label: 'Look', title: 'Look: light and materials' },
   { id: 'animate', label: 'Animate', title: 'Animate: keys on a timeline' }, { id: 'render', label: 'Render', title: 'Render: pictures and films through the camera' },
 ];
-const ICONS = {
+export const SCENE_ICONS = {
   select: barIcon('M5.500 3.500v12l3.200-2.900 2 4.200 1.900-.9-2-4.100 4.400-.3z'),
   move: barIcon('M10 3.500v13M3.500 10h13M8 5.500l2-2 2 2M8 14.500l2 2 2-2M5.500 8l-2 2 2 2M14.500 8l2 2-2 2'),
   turn: barIcon('M15.500 10a5.500 5.500 0 1 1-1.700-4M14 3v3.200h-3.200'),
@@ -34,20 +34,22 @@ const ICONS = {
   rendered: barIcon('M7.500 7.800a3.600 3.600 0 0 1 2.700-1.200', <><circle cx="10" cy="9.300" r="5.300" /><path d="M4 16.800h12" /></>),
   light: barIcon('M8 14.500h4M8.500 17h3M7.500 12.200a4.500 4.500 0 1 1 5 0v.8h-5z'),
   smooth: barIcon('M10 3.500a6.500 6.500 0 0 1 0 13c3-2.500 3-10.500 0-13z', <circle cx="10" cy="10" r="6.500" />),
+  tree: barIcon('M10 2.800 14 8h-2.200l3.200 4.500H5L8.200 8H6zM10 12.500v4.700'),
   bones: barIcon('M10 7v5M5.500 9 10 7.500 14.500 9M10 12l-3 4.500M10 12l3 4.500', <circle cx="10" cy="4.800" r="1.900" />),
   fall: barIcon('M10 3.500v9M6.500 9 10 12.500 13.500 9M4 16.500h12'),
   key: barIcon('M10 4l6 6-6 6-6-6z'),
   unkey: barIcon('M10 4l6 6-6 6-6-6zM7.500 10h5'),
   camera: barIcon('m12.500 9 5-2.500v7l-5-2.500', <rect x="2.500" y="6" width="10" height="8" rx="1.500" />),
   film: barIcon('M7 4.500v11M13 4.500v11M3.500 8H7M3.500 12H7M13 8h3.500M13 12h3.500', <rect x="3.500" y="4.500" width="13" height="11" rx="1.500" />),
+  finish: barIcon('M3.500 15.500 9 7l3.200 5 1.700-2.500 2.600 6zM14.500 2.500l.7 1.800 1.800.7-1.800.7-.7 1.800-.7-1.800-1.800-.7 1.800-.7z'),
   toVideo: barIcon('M4 5.500h7.500v9H4zM11.500 9l4.500-2.500v7L11.500 11'),
 };
 
 export interface SceneDo { run: () => void; off?: boolean; on?: boolean }
 const row = (t: BarTool): MenuEntry[] => (t.menu ? [...t.menu] : [{ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }]);
 
-export type SceneAct = 'edit' | 'sculpt' | 'group' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'lit' | 'rendered' | 'smooth' | 'picture' | 'bones' | 'fall' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video';
-export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, solids, choose, brushes, lights, add, name, share, more }: {
+export type SceneAct = 'edit' | 'sculpt' | 'group' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'lit' | 'rendered' | 'smooth' | 'picture' | 'bones' | 'fall' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video' | 'finish';
+export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, solids, grow, choose, brushes, lights, add, name, share, more }: {
   part: ScenePart;
   onPart: (part: ScenePart) => void;
   /** Null while sculpting: the brush is in the hand. */
@@ -59,6 +61,8 @@ export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, sol
   modifiers: readonly MenuEntry[];
   /** The chosen shapes joined, or cut out of each other. */
   solids: readonly MenuEntry[];
+  /** What can grow over the ground. */
+  grow: readonly MenuEntry[];
   /** Corners, edges or faces, and the brushes: each a menu with the one in use ticked. */
   choose: readonly MenuEntry[];
   brushes: readonly MenuEntry[];
@@ -70,31 +74,31 @@ export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, sol
   more: readonly MenuEntry[];
 }) {
   const does = (id: SceneAct, label: string, title: string, icon: BarTool['icon']): BarTool => { const d = act[id]; return { label, title, icon, run: d.run, ...(d.off ? { disabled: true } : {}), ...(d.on === undefined ? {} : { pressed: d.on }) }; };
-  const held = (id: SceneHand, label: string, title: string): BarTool => ({ label, title, icon: ICONS[id], pressed: hand === id, disabled: hand === null, run: () => onHand(id) });
+  const held = (id: SceneHand, label: string, title: string): BarTool => ({ label, title, icon: SCENE_ICONS[id], pressed: hand === id, disabled: hand === null, run: () => onHand(id) });
   const hands = [
     held('select', 'Select', 'Select: click to choose, drag to turn the view'), held('move', 'Move', 'Move: drag an object along the floor (G moves it freely)'),
     held('turn', 'Turn', 'Turn: drag an object round (R)'), held('scale', 'Size', 'Size: drag an object larger or smaller (S)'),
   ];
-  const edit = does('edit', 'Edit', act.edit.on ? 'Back to objects (Tab)' : 'Edit the chosen shape’s corners, edges and faces (Tab)', ICONS.edit);
-  const sculpt = does('sculpt', 'Sculpt', act.sculpt.on ? 'Stop sculpting (Tab)' : 'Sculpt the chosen shape with brushes, as clay', ICONS.sculpt);
-  const modifier: BarTool = { label: 'Add modifier', title: 'Add a modifier: mirror, array, subdivision, solidify, bevel', icon: ICONS.modifier, menu: modifiers, disabled: modifiers.every((m) => m.disabled) };
+  const edit = does('edit', 'Edit', act.edit.on ? 'Back to objects (Tab)' : 'Edit the chosen shape’s corners, edges and faces (Tab)', SCENE_ICONS.edit);
+  const sculpt = does('sculpt', 'Sculpt', act.sculpt.on ? 'Stop sculpting (Tab)' : 'Sculpt the chosen shape with brushes, as clay', SCENE_ICONS.sculpt);
+  const modifier: BarTool = { label: 'Add modifier', title: 'Add a modifier: mirror, array, subdivision, solidify, bevel', icon: SCENE_ICONS.modifier, menu: modifiers, disabled: modifiers.every((m) => m.disabled) };
   const mesh = [
-    { label: 'Choose', title: 'Choose corners (1), edges (2) or faces (3)', icon: ICONS.choose, menu: choose },
-    does('extrude', 'Extrude', 'Extrude: pull the chosen faces out (E)', ICONS.extrude), does('inset', 'Inset', 'Inset: draw the chosen faces in, with a ring round them (I)', ICONS.inset),
-    { label: 'Cut and join', title: 'Cut and join: a loop cut, a bevel, corners merged', icon: ICONS.loop, menu: [
-      { label: 'Loop cut', detail: 'Round the shape, across the chosen edge', keys: 'Ctrl+R', icon: ICONS.loop, run: act.loop.run }, { label: 'Bevel', detail: 'The chosen edges cut off, rounder with the wheel', keys: 'Ctrl+B', icon: ICONS.bevel, run: act.bevel.run },
-      { label: 'Merge', detail: 'The chosen corners made one, at their middle', keys: 'M', icon: ICONS.merge, run: act.merge.run },
+    { label: 'Choose', title: 'Choose corners (1), edges (2) or faces (3)', icon: SCENE_ICONS.choose, menu: choose },
+    does('extrude', 'Extrude', 'Extrude: pull the chosen faces out (E)', SCENE_ICONS.extrude), does('inset', 'Inset', 'Inset: draw the chosen faces in, with a ring round them (I)', SCENE_ICONS.inset),
+    { label: 'Cut and join', title: 'Cut and join: a loop cut, a bevel, corners merged', icon: SCENE_ICONS.loop, menu: [
+      { label: 'Loop cut', detail: 'Round the shape, across the chosen edge', keys: 'Ctrl+R', icon: SCENE_ICONS.loop, run: act.loop.run }, { label: 'Bevel', detail: 'The chosen edges cut off, rounder with the wheel', keys: 'Ctrl+B', icon: SCENE_ICONS.bevel, run: act.bevel.run },
+      { label: 'Merge', detail: 'The chosen corners made one, at their middle', keys: 'M', icon: SCENE_ICONS.merge, run: act.merge.run },
     ] },
   ];
-  const clay = [{ label: 'Brush', title: 'The brush (X, S, G, I or T)', icon: ICONS.brush, menu: brushes }, does('finer', 'More detail', 'More detail: the shape cut four times finer', ICONS.finer)];
+  const clay = [{ label: 'Brush', title: 'The brush (X, S, G, I or T)', icon: SCENE_ICONS.brush, menu: brushes }, does('finer', 'More detail', 'More detail: the shape cut four times finer', SCENE_ICONS.finer)];
   const groups: Record<ScenePart, BarTool[][]> = {
-    build: mode === 'edit' ? [[edit], mesh] : mode === 'sculpt' ? [[sculpt], clay] : [[edit, sculpt], [modifier, { label: 'Join and cut', title: 'Join and cut: the chosen shapes made one, or cut out of each other', icon: ICONS.solids, menu: solids, disabled: solids.every((m) => m.disabled) }],
-      [does('group', act.group.on ? 'Ungroup' : 'Group', act.group.on ? 'Ungroup: each shape on its own again (Ctrl+Shift+G)' : 'Group: the chosen things move as one (Ctrl+G)', ICONS.group)]],
-    look: [[does('lit', 'Lit', 'Lit: the scene’s own lights and materials (Z)', ICONS.lit), does('rendered', 'Rendered', 'Rendered: soft shadows, reflections and glass, as a photograph (Shift+Z)', ICONS.rendered)], [{ label: 'Add a light', title: 'Add a light: point, sun, spot or soft box', icon: ICONS.light, menu: lights },
-      does('picture', 'Picture on it', 'A picture over the chosen shape’s surface', I.picture), does('smooth', 'Shade smooth', 'Shade smooth: the chosen shape without its edges showing', ICONS.smooth)]],
-    animate: [[act.bones.on === undefined ? does('bones', 'Make a character', 'Make a character: bones for what is chosen, or a ready-made one', ICONS.bones) : does('bones', 'Bones', 'Bones: shown over the character, to drag a hand or a foot', ICONS.bones), does('fall', 'Falls', act.fall.on ? 'Stays: the chosen things stay where they are again' : 'Falls: the chosen things fall, roll and bounce when it plays', ICONS.fall), does('key', 'Key', 'Key: hold the chosen objects here at this frame (I)', ICONS.key), does('unkey', 'Delete key', 'Delete the key at this frame (Alt+I)', ICONS.unkey)]], // playing it is on the timeline
-    render: [[does('through', 'Through the camera', 'Look through the scene’s camera (0)', ICONS.camera)],
-      [does('photo', 'Picture', 'Picture: taken through the camera, lit (F12)', I.picture), does('film', 'Film', 'Film: the animation through the camera, lit (Ctrl+F12)', ICONS.film), does('video', 'Send to Video', 'Send a film to a Video project', ICONS.toVideo)]],
+    build: mode === 'edit' ? [[edit], mesh] : mode === 'sculpt' ? [[sculpt], clay] : [[edit, sculpt], [modifier, { label: 'Join and cut', title: 'Join and cut: the chosen shapes made one, or cut out of each other', icon: SCENE_ICONS.solids, menu: solids, disabled: solids.every((m) => m.disabled) }, { label: 'Grow', title: 'Grow: trees, grass, stones or what is chosen, over the ground', icon: SCENE_ICONS.tree, menu: grow }],
+      [does('group', act.group.on ? 'Ungroup' : 'Group', act.group.on ? 'Ungroup: each shape on its own again (Ctrl+Shift+G)' : 'Group: the chosen things move as one (Ctrl+G)', SCENE_ICONS.group)]],
+    look: [[does('lit', 'Lit', 'Lit: the scene’s own lights and materials (Z)', SCENE_ICONS.lit), does('rendered', 'Rendered', 'Rendered: soft shadows, reflections and glass, as a photograph (Shift+Z)', SCENE_ICONS.rendered)], [{ label: 'Add a light', title: 'Add a light: point, sun, spot or soft box', icon: SCENE_ICONS.light, menu: lights },
+      does('picture', 'Picture on it', 'A picture over the chosen shape’s surface', I.picture), does('smooth', 'Shade smooth', 'Shade smooth: the chosen shape without its edges showing', SCENE_ICONS.smooth)]],
+    animate: [[does('finish', 'Finish this shot', 'Finish this shot: as it is, or made real by a video model that follows your camera', SCENE_ICONS.finish)], [act.bones.on === undefined ? does('bones', 'Make a character', 'Make a character: bones for what is chosen, or a ready-made one', SCENE_ICONS.bones) : does('bones', 'Bones', 'Bones: shown over the character, to drag a hand or a foot', SCENE_ICONS.bones), does('fall', 'Falls', act.fall.on ? 'Stays: the chosen things stay where they are again' : 'Falls: the chosen things fall, roll and bounce when it plays', SCENE_ICONS.fall), does('key', 'Key', 'Key: hold the chosen objects here at this frame (I)', SCENE_ICONS.key), does('unkey', 'Delete key', 'Delete the key at this frame (Alt+I)', SCENE_ICONS.unkey)]], // playing it is on the timeline
+    render: [[does('through', 'Through the camera', 'Look through the scene’s camera (0)', SCENE_ICONS.camera)],
+      [does('photo', 'Picture', 'Picture: taken through the camera, lit (F12)', I.picture), does('finish', 'Finish this shot', 'Finish this shot: as it is, or made real by a video model that follows your camera', SCENE_ICONS.finish), does('film', 'Film', 'Film: the animation through the camera, lit (Ctrl+F12)', SCENE_ICONS.film), does('video', 'Send to Video', 'Send a film to a Video project', SCENE_ICONS.toVideo)]],
   };
   const all = (p: ScenePart) => groups[p].flat().flatMap(row);
   const drawn = new Set([...all('build'), ...all('look'), ...all('render')].map((e) => e.label));

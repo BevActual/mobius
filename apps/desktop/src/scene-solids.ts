@@ -4,7 +4,7 @@
  * until it comes a shape is drawn as it was, and everyone listening (`onSolids`) is told when there is a new one.
  */
 import { isNotesFailure } from '@mobius/shared';
-import { matrixOf, type SceneDoc, type SceneObject, type SolidOp, type SolidPart, type Vec3 } from './scene-format';
+import { comesLater, matrixOf, type SceneDoc, type SceneObject, type SolidOp, type SolidPart, type Vec3 } from './scene-format';
 import { weld, type MeshData } from './scene-edit';
 import { modifiedMesh } from './scene-modifiers';
 import { turnMatrix, turnOf } from './scene-turn';
@@ -21,7 +21,8 @@ let maker: SolidMaker = withRust;
 export function setSolidMaker(to: SolidMaker | null) { maker = to ?? withRust; made.clear(); }
 
 const KEEP = 200;
-const made = new Map<string, MeshData | { problem: string } | Promise<void>>();
+export type Asked = MeshData | { problem: string };
+const made = new Map<string, Asked | Promise<void>>();
 const listeners = new Set<() => void>();
 let version = 0;
 let waiting = 0;
@@ -66,27 +67,29 @@ function shapesOf(m: MeshData, mod: Combine): MeshData[] {
   })];
 }
 
-/** The mesh with the parts joined to it or cut out of it; as it was while that is worked out, or when it cannot be. */
-export function combine(m: MeshData, mod: Combine): MeshData {
-  const shapes = shapesOf(m, mod);
-  const key = `${mod.op}:${sumOf(shapes)}`;
+/** What was worked out for `key`, or null while it is: the first time, `work` is asked for it. */
+export function fromRust(key: string, work: () => Promise<Asked>): Asked | null {
   const had = made.get(key);
-  if (had && !(had instanceof Promise)) {
-    if ('problem' in had) return m;
-    return { ...had, positions: had.positions.map((v, i) => v / mod.from[i % 3]!) };
-  }
+  if (had && !(had instanceof Promise)) return had;
   waiting += 1;
   if (!had) {
     if (made.size > KEEP) for (const [k, v] of made) if (!(v instanceof Promise)) { made.delete(k); break; }
-    const asked = maker;
-    made.set(key, asked(mod.op, shapes).catch((e: unknown) => ({ problem: e instanceof Error ? e.message : 'The shapes could not be put together.' })).then((got) => {
-      if (asked !== maker) return;
+    const asked: Promise<void> = work().catch((e: unknown) => ({ problem: e instanceof Error ? e.message : 'The shape could not be worked out.' })).then((got) => {
+      if (made.get(key) !== asked) return;
       made.set(key, got);
       version += 1;
       for (const l of [...listeners]) l();
-    }));
+    });
+    made.set(key, asked);
   }
-  return m;
+  return null;
+}
+
+/** The mesh with the parts joined to it or cut out of it; as it was while that is worked out, or when it cannot be. */
+export function combine(m: MeshData, mod: Combine): MeshData {
+  const shapes = shapesOf(m, mod);
+  const had = fromRust(`${mod.op}:${sumOf(shapes)}`, () => maker(mod.op, shapes));
+  return !had || 'problem' in had ? m : { ...had, positions: had.positions.map((v, i) => v / mod.from[i % 3]!) };
 }
 
 /** Why the object's joins and cuts cannot be done, if one cannot. */
@@ -105,7 +108,7 @@ export function solidProblem(o: SceneObject): string | null {
 
 /** Waits until every join and cut in the scene is worked out, for a picture, a film or a file of it. */
 export async function solidsReady(doc: SceneDoc): Promise<void> {
-  const solid = doc.objects.filter((o) => o.modifiers?.some((m) => m.type === 'combine' && m.on !== false));
+  const solid = doc.objects.filter(comesLater);
   // One inside another is asked for once the inner one is there, so this goes round.
   for (let round = 0; round < 50; round++) {
     if (!whileMaking(() => solid.forEach((o) => modifiedMesh(o))).waiting) return;

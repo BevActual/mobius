@@ -158,7 +158,7 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
   const views = <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'study', label: 'Study' }, { value: 'cards', label: `Cards ${deck.cards.length}` }, { value: 'progress', label: 'Progress' }]} />;
   return (
     <section className="cards-view" aria-label={`Cards: ${title}`}>
-      <ToolbarUndoFrom undo={undo} redo={redo} />
+      <ToolbarUndoFrom undo={undo} redo={redo} canUndo={history.canUndo || (view === 'study' && rated.current.length > 0)} canRedo={history.canRedo} />
       {one && <OneBarTools app="cards" first={{ label: 'Add a card', icon: BAR_ICONS.add, run: addCard }} name={menu.filter((m) => m.label !== 'Add a card')} />}
       {!one && <>
       <ToolbarControls label="Add">

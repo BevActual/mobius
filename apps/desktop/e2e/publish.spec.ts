@@ -131,8 +131,12 @@ test('pages are added, moved and removed from the page strip', async () => {
   const strip = shell().getByRole('navigation', { name: 'Pages' });
   await expect(strip.getByRole('button', { name: /^Page \d$/ })).toHaveCount(2);
   await strip.getByRole('button', { name: 'Page 2' }).click();
-  await strip.getByRole('button', { name: 'Move the page up' }).click();
+  await strip.getByRole('button', { name: 'Page 2' }).press('Alt+ArrowUp');
   await expect.poll(() => saved().pages[0]!.items[0]!.id).toBe('r1');
+  // Its menu moves it too.
+  await strip.getByRole('button', { name: 'Page 1' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Move down' }).click();
+  await expect.poll(() => saved().pages[1]!.items[0]!.id).toBe('r1');
   await strip.getByRole('button', { name: 'Add page' }).click();
   await expect(strip.getByRole('button', { name: /^Page \d$/ })).toHaveCount(3);
   await expect.poll(() => saved().pages.length).toBe(3);

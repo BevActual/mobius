@@ -9,6 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mobius_sync::account;
+use mobius_sync::doc::Content;
 use mobius_sync::grant::{self, BoxKey};
 use mobius_sync::key::VaultKey;
 use mobius_sync::pair::{CODE_MINUTES, PairCode};
@@ -25,6 +26,11 @@ use crate::secrets::Secrets;
 type Res<T> = Result<T, String>;
 
 const SECRET: &str = "server-sync:key";
+/// The turn saves in the workspace take, for a round to take too.
+fn turn() -> Box<dyn std::any::Any> {
+    Box::new(mobius_workspace::saving::turn())
+}
+
 /// The team this computer is signed in to, its device token among it (docs/design/mobius-accounts.md).
 const TEAM_SECRET: &str = "server-sync:team";
 
@@ -76,10 +82,17 @@ fn read_team_link(link: &str) -> Res<(String, String, Option<String>)> {
     Ok((server.to_string(), team.to_string(), code))
 }
 /// How often a round runs while Mobius is open. The end-to-end tests (MOBIUS_TEST) take two seconds.
+mod home;
 mod jobs;
 mod runner_chat;
 
 const EVERY: Duration = Duration::from_secs(60);
+/// A saved file is sent this long after the save, so files saved together go together.
+const SAVED: Duration = Duration::from_millis(100);
+/// A big file (a recording, a film) is sent once nothing was written to it for this long.
+const SETTLE_MS: u64 = 3_000;
+/// While edits keep coming in, a checkpoint is kept at most this often. A round that takes something away keeps one always.
+const CHECKPOINT_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// The group name a shared folder gives to mean everyone in the team.
 const EVERYONE: &str = "*";
@@ -159,6 +172,14 @@ pub trait Host: Send + Sync {
     fn root(&self) -> Res<PathBuf>;
     /// Workspace paths in `folder` the agent changed and the person hasn't kept, from turns since `since` (ms).
     fn held(&self, folder: &str, since: u64) -> Res<std::collections::HashSet<String>>;
+    /// The same for every synced folder at once, as workspace paths.
+    fn held_everywhere(&self, since: u64) -> Res<std::collections::HashSet<String>> {
+        let mut held = std::collections::HashSet::new();
+        for folder in FOLDERS {
+            held.extend(self.held(folder, since)?.into_iter().map(|p| format!("{folder}/{p}")));
+        }
+        Ok(held)
+    }
     fn checkpoint(&self, reason: &str) -> Res<()>;
     /// The status changed: tell the window.
     fn changed(&self, status: &Value);
@@ -200,6 +221,16 @@ struct Config {
     /// When sync was turned on (ms): the agent's changes from turns before it are never held.
     since: u64,
     paused: bool,
+    /// Set when the computers are kept in step by one switch, with no server set up by hand: `address` is then empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    home: Option<home::Home>,
+}
+
+impl Config {
+    /// No rounds run: paused, or this computer was taken off the other one's list.
+    fn stopped(&self) -> bool {
+        self.paused || self.home.as_ref().is_some_and(|h| h.over.is_some())
+    }
 }
 
 #[derive(Default)]
@@ -214,6 +245,12 @@ struct Inner {
     failures: usize,
     next: u64,
     now: bool,
+    /// A round is due by then (ms) for a big file that was still being written.
+    soon: Option<u64>,
+    /// When a round last also asked the team's server for new shared folders and groups; None makes the next one ask.
+    asked_team: Option<std::time::Instant>,
+    /// When a checkpoint was last taken before a round wrote.
+    checkpointed: Option<std::time::Instant>,
     started: bool,
     /// A round is running (set up runs one itself, so the worker waits).
     busy: bool,
@@ -231,6 +268,8 @@ struct Inner {
     runner: Option<String>,
     /// When busy times were last written for the team (ms).
     busy_kept: u64,
+    /// Files changed here that wait for the other computer to be back.
+    unsent: usize,
 }
 
 pub struct ServerSync {
@@ -242,6 +281,8 @@ pub struct ServerSync {
     wake: Condvar,
     /// Held while a round runs or the list of shared folders changes, so the two never touch the state at once.
     rounds: Mutex<()>,
+    /// One switch: this computer's end of the line to the others, opened when first needed.
+    link: Mutex<Option<home::Link>>,
     /// This run of Mobius, in the presences it sends, so it knows its own when they come back.
     session: String,
 }
@@ -251,9 +292,10 @@ impl ServerSync {
         let file = data_dir.join("server-sync.json");
         let config = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Config>(&t).ok());
         let inner = Inner { state: if config.as_ref().is_some_and(|c| c.paused) { "paused".into() } else { "upToDate".into() }, config, ..Inner::default() };
-        let s = Arc::new(ServerSync { file, state_dir: data_dir.join("server-sync"), secrets, host, inner: Mutex::new(inner), wake: Condvar::new(), rounds: Mutex::new(()), session: mobius_sync::key::new_doc_id().unwrap_or_default() });
+        let s = Arc::new(ServerSync { file, state_dir: data_dir.join("server-sync"), secrets, host, inner: Mutex::new(inner), wake: Condvar::new(), rounds: Mutex::new(()), link: Mutex::new(None), session: mobius_sync::key::new_doc_id().unwrap_or_default() });
         if s.lock().config.is_some() {
             s.start();
+            s.open_home();
         }
         s
     }
@@ -281,6 +323,8 @@ impl ServerSync {
 
     /// The status for Settings: whether sync is on, the server, and how it is going.
     pub fn status(&self) -> Value {
+        // Read before the state is held: the line may be opening.
+        let home = self.home_status();
         let i = self.lock();
         match &i.config {
             None => json!({ "on": false, "folders": &FOLDERS[..] }),
@@ -293,6 +337,7 @@ impl ServerSync {
                 "lastSync": i.last_sync,
                 "retryIn": (i.state == "offline").then(|| i.next.saturating_sub(now_ms()) / 1000),
                 "folders": &FOLDERS[..],
+                "home": home,
             }),
         }
     }
@@ -332,7 +377,7 @@ impl ServerSync {
         let key = key.clone();
         let _ = std::fs::remove_dir_all(&self.state_dir);
         std::fs::create_dir_all(&self.state_dir).map_err(|e| format!("could not make the sync folder: {e}"))?;
-        let config = Config { address: address.clone(), since: now_ms(), paused: false };
+        let config = Config { address: address.clone(), since: now_ms(), paused: false, home: None };
         let first = self.run_round(&key, &config, invite);
         if let Err(e) = first {
             let _ = std::fs::remove_dir_all(&self.state_dir);
@@ -359,6 +404,7 @@ impl ServerSync {
 
     /// The recovery key, to write down or add another computer with.
     pub fn recovery_key(&self) -> Res<Value> {
+        self.not_home("There is no recovery key: your files are on your own computers.")?;
         if self.lock().config.is_none() {
             return Err("Sync is off.".into());
         }
@@ -367,6 +413,7 @@ impl ServerSync {
 
     /// A pairing code for adding another computer: its sealed vault key waits on the server for ten minutes, once.
     pub fn pair_code(&self) -> Res<Value> {
+        self.not_home("Show a code under Your computers instead.")?;
         let Some(config) = self.lock().config.clone() else {
             return Err("Sync is off.".into());
         };
@@ -400,6 +447,7 @@ impl ServerSync {
                 return Err("Sync is off.".into());
             }
             i.now = true;
+            i.asked_team = None;
             i.failures = 0;
         }
         self.wake.notify_all();
@@ -409,6 +457,7 @@ impl ServerSync {
     /// Turns sync off on this computer: forgets the server, the key and the round's state. The files stay, here and
     /// on the other computers; the vault stays on the server.
     pub fn turn_off(&self) -> Res<Value> {
+        let home = self.not_home("").is_err();
         {
             let mut i = self.lock();
             i.config = None;
@@ -419,7 +468,11 @@ impl ServerSync {
         self.save(None)?;
         self.secrets.delete(SECRET);
         self.secrets.delete(TEAM_SECRET);
+        self.close_home();
+        // A round under way ends first (its line just closed), so it doesn't write its state again after it is gone.
+        let round = home.then(|| self.rounds.lock().unwrap_or_else(PoisonError::into_inner));
         let _ = std::fs::remove_dir_all(&self.state_dir);
+        drop(round);
         self.wake.notify_all();
         self.tell();
         Ok(self.status())
@@ -462,6 +515,7 @@ impl ServerSync {
 
     /// The vault key a new account's bundle carries: this computer's own when sync is on (and on that server), else a new one.
     fn key_for_team(&self, server: &str) -> Res<VaultKey> {
+        self.not_home("This computer is kept in step with your others. Turn that off first to use a team's server.")?;
         match self.lock().config.clone() {
             Some(c) if c.address.trim_end_matches('/') != server.trim_end_matches('/') => Err("Sync is on with another server. Turn it off first to use this team's server.".into()),
             Some(_) => self.key(),
@@ -810,16 +864,20 @@ impl ServerSync {
     fn run_round(&self, key: &VaultKey, config: &Config, invite: Option<&str>) -> Res<mobius_sync::round::Report> {
         let _round = self.rounds.lock().unwrap_or_else(PoisonError::into_inner);
         let root = self.host.root()?;
-        let remote = HttpRemote::new(&config.address, &key.vault_id(), &key.token())?;
+        let remote = HttpRemote::new(&self.base(config)?, &key.vault_id(), &key.token())?;
         let mut device = Device::open(&root, &self.state_dir, key.clone())?;
-        let mut held = std::collections::HashSet::new();
         // A runner's changes go out at once: they are kept or discarded per job, from the person's other computers.
         let runner = self.lock().runner.is_some();
-        for folder in FOLDERS.iter().filter(|_| !runner) {
-            held.extend(self.host.held(folder, config.since)?.into_iter().map(|p| format!("{folder}/{p}")));
-        }
-        let checkpoint = || self.host.checkpoint("Before sync from the Mobius server");
-        let opts = RoundOptions { held, invite, before_here: Some(&checkpoint) };
+        let held = if runner { Default::default() } else { self.host.held_everywhere(config.since)? };
+        let checkpoint = |takes: bool| {
+            if !takes && self.lock().checkpointed.is_some_and(|at| at.elapsed() < CHECKPOINT_EVERY) {
+                return Ok(());
+            }
+            self.host.checkpoint("Before sync from the Mobius server")?;
+            self.lock().checkpointed = Some(std::time::Instant::now());
+            Ok(())
+        };
+        let opts = RoundOptions { held, invite, before_here: Some(&checkpoint), settle_ms: SETTLE_MS, turn: Some(&turn) };
         self.host.before_round(&root);
         let report = device.round(&remote, &opts);
         self.host.after_round(&root);
@@ -829,9 +887,21 @@ impl ServerSync {
         }
         // Folders people in the team shared with this person since the last round, and the people of groups this
         // person's own shared folders are shared with.
-        self.take_grants(&root, &mut device, &config.address);
+        // Asked at most once in the usual time between rounds: a round for one saved edit is about that edit.
+        let every = if testing() { Duration::from_secs(2) } else { EVERY };
+        let ask = {
+            let mut i = self.lock();
+            let ask = i.asked_team.is_none_or(|at| at.elapsed() >= every);
+            if ask {
+                i.asked_team = Some(std::time::Instant::now());
+            }
+            ask
+        };
+        if ask {
+            self.take_grants(&root, &mut device, &config.address);
+            self.keep_groups(&mut device, &config.address);
+        }
         self.keep_busy(&root, &mut device, &remote, &config.address);
-        self.keep_groups(&mut device, &config.address);
         self.run_jobs(&mut device, &remote);
         self.keep_chat(&config.address);
         self.keep_runner_chat(&mut device);
@@ -839,11 +909,12 @@ impl ServerSync {
         let spaces = device.spaces();
         let mut errors = std::collections::HashMap::new();
         let mut spaces = spaces;
+        let mut report = report;
         let round_space = |id: &str, space: &Space| {
             space.remote().and_then(|remote| {
                 let scope = Scope { folder: Some(space.folder.clone()), read_only: !space.role.writes() };
                 let mut d = Device::open_space(&root, self.space_dir(id), space.space_key()?, scope)?;
-                d.round(&remote, &RoundOptions { held: opts.held.clone(), invite: None, before_here: Some(&checkpoint) })
+                d.round(&remote, &RoundOptions { held: opts.held.clone(), invite: None, before_here: Some(&checkpoint), settle_ms: SETTLE_MS, turn: Some(&turn) })
             })
         };
         for (id, space) in spaces.clone() {
@@ -861,8 +932,12 @@ impl ServerSync {
             }
             let (id, space) = (&id, &space);
             match r {
-                Ok(r) if !r.changed.is_empty() => self.host.brought_in(&r.changed),
-                Ok(_) => {}
+                Ok(r) => {
+                    report.waiting |= r.waiting;
+                    if !r.changed.is_empty() {
+                        self.host.brought_in(&r.changed);
+                    }
+                }
                 Err(e) => {
                     let e = if e.contains("isn't signed in") { format!("{} is no longer shared with you.", space.name) } else { e };
                     errors.insert(id.clone(), e);
@@ -917,6 +992,7 @@ impl ServerSync {
 
     /// Shares a workspace folder: makes its space on this person's server and lists it in their vault.
     pub fn share_folder(&self, folder: &str) -> Res<Value> {
+        self.not_home("Sharing with other people needs a Mobius server they can reach too. Your own computers are kept in step without one.")?;
         let folder = folder.trim().trim_matches('/').to_string();
         let name = folder.rsplit('/').next().unwrap_or(&folder).to_string();
         let id = self.own(|config, key, d| {
@@ -1085,7 +1161,7 @@ impl ServerSync {
     /// old key, never learns the new one. Kept versions stay behind on the old space and go.
     pub fn change_key(&self, id: &str) -> Res<Value> {
         let root = self.host.root()?;
-        let checkpoint = || self.host.checkpoint("Before changing a shared folder's key");
+        let checkpoint = |_: bool| self.host.checkpoint("Before changing a shared folder's key");
         let new_id = self.own(|config, key, d| {
             let old = d.spaces().remove(id).ok_or_else(|| "That folder isn't shared any more.".to_string())?;
             if old.role != Role::Owner {
@@ -1094,11 +1170,11 @@ impl ServerSync {
             let scope = || Scope { folder: Some(old.folder.clone()), read_only: false };
             // This computer first takes everything the old space has, and sends what it has.
             let mut was = Device::open_space(&root, self.space_dir(id), old.space_key()?, scope())?;
-            was.round(&old.remote()?, &RoundOptions { held: Default::default(), invite: None, before_here: Some(&checkpoint) })?;
+            was.round(&old.remote()?, &RoundOptions { held: Default::default(), invite: None, before_here: Some(&checkpoint), settle_ms: 0, turn: Some(&turn) })?;
             let own = HttpRemote::new(&config.address, &key.vault_id(), &key.token())?;
             let (new_id, new) = share::new_key(&own, &old)?;
             let mut now = Device::open_space(&root, self.space_dir(&new_id), new.space_key()?, scope())?;
-            now.round(&new.remote()?, &RoundOptions { held: Default::default(), invite: None, before_here: Some(&checkpoint) })?;
+            now.round(&new.remote()?, &RoundOptions { held: Default::default(), invite: None, before_here: Some(&checkpoint), settle_ms: 0, turn: Some(&turn) })?;
             d.set_space(id, None)?;
             d.set_space(&new_id, Some(&new))?;
             old.remote()?.set_moved(&share::moved_note(&old, &new)?)?;
@@ -1133,6 +1209,7 @@ impl ServerSync {
         let me = Arc::downgrade(self);
         let _ = std::thread::Builder::new().name("mobius-server-listen".into()).spawn(move || {
             let mut wait = Duration::from_secs(1);
+            let mut away = false;
             loop {
                 let Some(s) = me.upgrade() else { return };
                 let (config, current) = {
@@ -1140,20 +1217,24 @@ impl ServerSync {
                     (i.config.clone(), i.generation == generation)
                 };
                 let Some(config) = config.filter(|_| current) else { return };
-                if config.paused {
+                if config.stopped() {
                     drop(s);
                     std::thread::sleep(Duration::from_secs(5));
                     continue;
                 }
-                let remote = s.key().and_then(|k| HttpRemote::new(&config.address, &k.vault_id(), &k.token()));
+                let remote = s.key().and_then(|k| HttpRemote::new(&s.base(&config)?, &k.vault_id(), &k.token()));
                 drop(s);
                 let w = me.clone();
                 let heard = remote.and_then(|r| {
-                    r.listen(|_| {
+                    r.listen_all(|heard| {
                         let Some(s) = w.upgrade() else { return false };
                         let mut i = s.lock();
                         if i.config.is_none() || i.generation != generation {
                             return false;
+                        }
+                        // The server is back after a while away: what waited goes now, not at the next timed try.
+                        if heard == Heard::Open && !away {
+                            return true;
                         }
                         i.now = true;
                         drop(i);
@@ -1161,7 +1242,12 @@ impl ServerSync {
                         true
                     })
                 });
-                wait = if heard.is_ok() { Duration::from_secs(1) } else { (wait * 2).min(Duration::from_secs(60)) };
+                away = heard.is_err();
+                if let Some(s) = me.upgrade() {
+                    s.note_home();
+                }
+                let longest = Duration::from_secs(if config.home.is_some() { 20 } else { 60 });
+                wait = if heard.is_ok() { Duration::from_secs(1) } else { (wait * 2).min(longest) };
                 std::thread::sleep(wait);
             }
         });
@@ -1236,6 +1322,7 @@ impl ServerSync {
                                 return false;
                             }
                             match heard {
+                                Heard::Open => {}
                                 Heard::Seq(_) => {
                                     s.lock().now = true;
                                     s.wake.notify_all();
@@ -1252,7 +1339,53 @@ impl ServerSync {
         }
     }
 
+    /// Something the person made may be sent now: a file was saved, or the agent's changes were kept. While the server
+    /// can't be reached the wait between tries stays as it is, and the next try sends it.
+    pub fn saved(&self) {
+        {
+            let mut i = self.lock();
+            if i.config.is_none() || (i.failures > 0 && now_ms() < i.next) {
+                return;
+            }
+            i.now = true;
+        }
+        self.wake.notify_all();
+    }
+
+    /// Watches the synced folders while sync is on, so an edit goes as soon as it is saved, whichever program saved it.
+    /// Where a folder can't be watched, the timed rounds still find its changes.
+    fn watch_saves(self: &Arc<Self>) -> Option<crate::code_watch::CodeWatch> {
+        let root = self.host.root().ok()?.canonicalize().ok()?;
+        let me = Arc::downgrade(self);
+        let (top, within) = (root.clone(), root.clone());
+        let inside = move |p: &std::path::Path, root: &std::path::Path| {
+            let rel = p.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/");
+            mobius_sync::round::path_ok(&rel).then_some(rel)
+        };
+        crate::code_watch::watch_tree(
+            &root,
+            SAVED,
+            move |dir| inside(&dir.join("x"), &within).is_some(),
+            move |paths| {
+                let Some(s) = me.upgrade() else { return };
+                // Pages and lists go at once, and so does anything deleted. A picture, a recording or a film may still
+                // be being written, and a folder that came whole may still be being copied.
+                let at_once = paths.iter().any(|p| inside(p, &top).is_some_and(|f| (Content::of(&f) != Content::Whole && !p.is_dir()) || !p.exists()));
+                if at_once {
+                    s.saved();
+                    s.recount();
+                } else if paths.iter().any(|p| inside(p, &top).is_some()) {
+                    s.lock().soon = Some(now_ms() + SETTLE_MS);
+                    s.wake.notify_all();
+                }
+            },
+        )
+    }
+
     fn start(self: &Arc<Self>) {
+        // One for each time sync is turned on: the one from before ends by itself. The worker below may still be
+        // running, when sync was turned off only a moment ago, and then carries on.
+        self.listen();
         {
             let mut i = self.lock();
             if i.started {
@@ -1260,17 +1393,29 @@ impl ServerSync {
             }
             i.started = true;
         }
-        self.listen();
         let me = Arc::downgrade(self);
         let _ = std::thread::Builder::new().name("mobius-server-sync".into()).spawn(move || {
+            let _watch = me.upgrade().and_then(|s| s.watch_saves());
+            let mut last = std::time::Instant::now();
             loop {
                 let Some(s) = me.upgrade() else { return };
                 let every = if testing() { Duration::from_secs(2) } else { EVERY };
                 let due = {
                     let i = s.lock();
-                    let (i, _) = s.wake.wait_timeout_while(i, every, |i| !i.now && i.config.is_some()).unwrap_or_else(PoisonError::into_inner);
+                    let wait = i.soon.map_or(every, |at| every.min(Duration::from_millis(at.saturating_sub(now_ms()))));
+                    let soon = i.soon;
+                    let (mut i, _) = s.wake.wait_timeout_while(i, wait, |i| !i.now && i.soon == soon && i.config.is_some()).unwrap_or_else(PoisonError::into_inner);
+                    if !i.now && i.soon.is_some_and(|at| at > now_ms()) && last.elapsed() < every {
+                        // Still being written: wait again, from its last change.
+                        continue;
+                    }
+                    i.soon = None;
+                    if i.config.as_ref().is_some_and(Config::stopped) {
+                        // Nothing goes until it is resumed, which starts a round itself.
+                        i.now = false;
+                    }
                     match &i.config {
-                        Some(c) if !c.paused && !i.busy && (i.now || now_ms() >= i.next) => Some(c.clone()),
+                        Some(c) if !c.stopped() && !i.busy && (i.now || now_ms() >= i.next) => Some(c.clone()),
                         Some(_) => None,
                         None => {
                             drop(i);
@@ -1287,13 +1432,20 @@ impl ServerSync {
                     i.state = "syncing".into();
                 }
                 s.tell();
+                last = std::time::Instant::now();
                 let result = s.key().and_then(|k| s.run_round(&k, &config, None));
                 s.listen_spaces();
+                let unsent = if result.is_err() { s.count_unsent() } else { 0 };
+                s.note_home();
                 {
                     let mut i = s.lock();
                     i.busy = false;
+                    i.unsent = unsent;
                     match &result {
-                        Ok(_) => {
+                        Ok(r) => {
+                            if r.waiting {
+                                i.soon.get_or_insert(now_ms() + SETTLE_MS);
+                            }
                             i.state = "upToDate".into();
                             i.message = None;
                             i.failures = 0;
@@ -1336,6 +1488,47 @@ mod tests {
         }
         fn delete(&self, name: &str) {
             self.0.lock().unwrap().remove(name);
+        }
+    }
+
+    #[test]
+    fn a_way_being_tried_never_syncs_and_what_is_kept_does() {
+        const PLAN: &str = "docs/Work/Plan.md";
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config::default()).unwrap();
+        let k = mobius_sync::key::VaultKey::generate().unwrap();
+        let remote = mobius_sync::remote::HttpRemote::new(&format!("http://{addr}"), &k.vault_id(), &k.token()).unwrap();
+        // As on a real computer: the ways and what sync keeps are beside the workspace.
+        let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let device = |d: &std::path::Path| mobius_sync::round::Device::open(&d.join("workspace"), &d.join("sync"), k.clone()).unwrap();
+        std::fs::create_dir_all(da.path().join("workspace/docs/Work")).unwrap();
+        std::fs::create_dir_all(db.path().join("workspace")).unwrap();
+        let read = |d: &std::path::Path| std::fs::read_to_string(d.join("workspace").join(PLAN)).unwrap();
+        std::fs::write(da.path().join("workspace").join(PLAN), "# Plan\n\nIn January.\n\nFour people.\n").unwrap();
+        let (mut a, mut b) = (device(da.path()), device(db.path()));
+        let mut both = || for _ in 0..2 {
+            a.round(&remote, &mobius_sync::round::RoundOptions::default()).unwrap();
+            b.round(&remote, &mobius_sync::round::RoundOptions::default()).unwrap();
+        };
+        both();
+
+        // Tried in March on one computer, while the other changes the real page.
+        let ways = mobius_workspace::ways::Ways::new(da.path().join("ways"), da.path().join("workspace"));
+        let way = ways.start("s1", "In March", "As planned", &[PLAN.to_owned()], 1000).unwrap();
+        ways.workspace(&way.id).run("files.edit", &json!({ "path": PLAN, "old": "January", "new": "March" })).unwrap();
+        std::fs::write(db.path().join("workspace").join(PLAN), "# Plan\n\nIn January.\n\nFive people.\n").unwrap();
+        both();
+        for d in [&da, &db] {
+            assert_eq!(read(d.path()), "# Plan\n\nIn January.\n\nFive people.\n");
+            assert_eq!(std::fs::read_dir(d.path().join("workspace/docs/Work")).unwrap().filter(|f| f.as_ref().unwrap().path().is_file()).count(), 1);
+        }
+        assert!(!db.path().join("ways").exists());
+        assert_eq!(std::fs::read_to_string(ways.root(&way.id).join(PLAN)).unwrap(), "# Plan\n\nIn March.\n\nFour people.\n", "the copy is not synced into either");
+
+        // Kept, it is the real page, with what the other computer changed, and both have it.
+        ways.keep(&way.id, &[]).unwrap();
+        both();
+        for d in [&da, &db] {
+            assert_eq!(read(d.path()), "# Plan\n\nIn March.\n\nFive people.\n");
         }
     }
 
@@ -1524,6 +1717,106 @@ mod tests {
         assert_eq!(b.status()["on"], false);
         assert!(!db.path().join("server-sync").exists());
         assert!(wb.path().join("notes/Shopping.md").exists(), "files stay");
+    }
+
+    /// The switch, with no server, address or invite: a code brings the other computer in, an edit crosses each way,
+    /// what is written while the first computer is away waits, and one taken off the list is out.
+    #[test]
+    fn one_switch_and_a_code_keep_two_computers_in_step() {
+        let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        std::fs::create_dir_all(wa.path().join("notes")).unwrap();
+        std::fs::create_dir_all(wb.path().join("notes")).unwrap();
+        std::fs::write(wa.path().join("notes/Shopping.md"), "milk\n").unwrap();
+        std::fs::write(wb.path().join("notes/Mine.md"), "only here\n").unwrap();
+        let read = |w: &tempfile::TempDir, p: &str| std::fs::read_to_string(w.path().join(p)).unwrap_or_default();
+        let mem = Arc::new(Mem::default());
+        let open_a = || ServerSync::open(da.path(), mem.clone(), Arc::new(H(wa.path().into())));
+        let a = open_a();
+        assert_eq!(a.keep_in_step("Studio PC").unwrap()["home"]["first"], true);
+        assert!(a.keep_in_step("Studio PC").is_err(), "it is on already");
+        let code = a.computer_code().unwrap()["code"].as_str().unwrap().to_string();
+
+        let b = ServerSync::open(db.path(), Arc::new(Mem::default()), Arc::new(H(wb.path().into())));
+        assert_eq!(b.find_computer(&code).unwrap()["name"], "Studio PC");
+        assert!(b.join_computer("AAAA-BBBB-CCCC-DDDD", "Laptop").unwrap_err().contains("No computer"));
+        assert_eq!(b.status()["on"], false);
+        assert_eq!(b.join_computer(&code, "Laptop").unwrap()["home"]["name"], "Studio PC");
+        wait_for("the note to reach the laptop", || read(&wb, "notes/Shopping.md") == "milk\n");
+        wait_for("the laptop's own note to reach the first", || read(&wa, "notes/Mine.md") == "only here\n");
+        wait_for("the list to show it", || a.status()["home"]["computers"][0]["here"] == true);
+        assert_eq!(a.status()["home"]["computers"][0]["name"], "Laptop");
+        assert!(a.share_folder("docs/Trip").unwrap_err().contains("Mobius server"));
+
+        // The first computer goes: an edit waits, and is counted. It comes back: the edit goes by itself.
+        drop(a);
+        wait_for("the laptop to notice", || b.sync_now().is_ok() && b.status()["state"] == "offline");
+        std::fs::write(wb.path().join("notes/Shopping.md"), "milk\neggs\n").unwrap();
+        wait_for("the edit to be counted", || b.status()["home"]["waiting"] == 1);
+        let a = open_a();
+        wait_for("the edit to go", || read(&wa, "notes/Shopping.md") == "milk\neggs\n");
+
+        let id = a.status()["home"]["computers"][0]["id"].as_str().unwrap().to_string();
+        assert_eq!(a.remove_computer(&id).unwrap()["home"]["computers"], json!([]));
+        wait_for("the laptop to be told", || b.status()["home"]["over"] == "removed");
+        std::fs::write(wa.path().join("notes/After.md"), "not for the laptop").unwrap();
+        std::thread::sleep(Duration::from_secs(3));
+        assert_eq!(read(&wb, "notes/After.md"), "");
+        b.turn_off().unwrap();
+
+        // Back with a new code, and told when the switch is turned off.
+        let code = a.computer_code().unwrap()["code"].as_str().unwrap().to_string();
+        b.join_computer(&code, "Laptop").unwrap();
+        wait_for("what it missed to come", || read(&wb, "notes/After.md") == "not for the laptop");
+        a.turn_off().unwrap();
+        assert!(!da.path().join("server-sync-home").exists() && !da.path().join("server-sync").exists(), "the sealed copy goes");
+        assert_eq!(read(&wa, "notes/Shopping.md"), "milk\neggs\n", "the files stay");
+        wait_for("the laptop to be told", || b.status()["home"]["over"] == "ended");
+        // And one that leaves by itself goes from the list.
+        b.turn_off().unwrap();
+        // Turned on again a moment after it went off: news still comes at once.
+        a.keep_in_step("Studio PC").unwrap();
+        a.turn_off().unwrap();
+        a.keep_in_step("Studio PC").unwrap();
+        let code = a.computer_code().unwrap()["code"].as_str().unwrap().to_string();
+        b.join_computer(&code, "Laptop").unwrap();
+        std::fs::write(wb.path().join("notes/News.md"), "now").unwrap();
+        wait_for("news from the laptop", || read(&wa, "notes/News.md") == "now");
+        wait_for("the laptop to be here", || a.status()["home"]["computers"][0]["here"] == true);
+        b.turn_off().unwrap();
+        wait_for("it to go from the list", || a.status()["home"]["computers"] == json!([]));
+    }
+
+    /// Nobody asks for a round here and the timed ones are a minute apart: only the save itself can send it.
+    #[test]
+    fn a_saved_edit_reaches_another_computer_in_about_a_second() {
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), Default::default()).unwrap();
+        let server = format!("http://{addr}");
+        let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        for i in 0..50 {
+            let dir = wa.path().join(format!("notes/Book {}", i % 5));
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(format!("{i}.md")), "a note\n").unwrap();
+        }
+        let a = ServerSync::open(da.path(), Arc::new(Mem::default()), Arc::new(H(wa.path().into())));
+        let recovery = a.set_up(&server, None, None).unwrap()["recoveryKey"].as_str().unwrap().to_string();
+        let b = ServerSync::open(db.path(), Arc::new(Mem::default()), Arc::new(H(wb.path().into())));
+        b.set_up(&server, None, Some(&recovery)).unwrap();
+        // The watching and the lines to the server start in the background.
+        std::thread::sleep(Duration::from_millis(1500));
+        let mut slowest = Duration::ZERO;
+        for (n, (from, to)) in [(&wa, &wb), (&wb, &wa), (&wa, &wb)].into_iter().enumerate() {
+            // The last in a folder made only now, as a new notebook is.
+            let file = if n == 2 { "boards/New/Plan.json".to_string() } else { format!("notes/Book {n}/{n}.md") };
+            let word = format!("edit {n}");
+            let text = format!("{{\"text\":\"{word}\"}}");
+            std::fs::create_dir_all(from.path().join(&file).parent().unwrap()).unwrap();
+            let at = std::time::Instant::now();
+            std::fs::write(from.path().join(&file), &text).unwrap();
+            wait_for(&format!("edit {n} to arrive"), || std::fs::read_to_string(to.path().join(&file)).is_ok_and(|t| t.contains(&word)));
+            slowest = slowest.max(at.elapsed());
+        }
+        eprintln!("the slowest edit took {slowest:?}");
+        assert!(slowest < Duration::from_secs(5), "took {slowest:?}");
     }
 
     /// A host whose Browser keeps bookmarks outside the workspace, carried by browser_sync around each round.

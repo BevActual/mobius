@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decimal, money, parseBook, partsOf, readYear, starterBook, writeBook, writeYear, type Txn } from './money-format';
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, readQif, newOnes, parseAmount, parseDate, readCsvRows, readOfx } from './money-import';
-import { balances, categoryFor, fileAll, goalProgress, learn, lookAhead, oddCharges, reportCsv, yearReport, yearsOf, monthSummary, monthsTo, payeeKeyOf, spendingByDay, spendingByGroup, subscriptions, unfiledPart, upcoming, worthByMonth } from './money-logic';
+import { balances, categoryFor, fileAll, goalProgress, learn, lookAhead, oddCharges, reportCsv, yearReport, yearsOf, monthSummary, monthsTo, payeeKeyOf, spendingByDay, spendingByGroup, subscriptions, thingWorth, unfiledPart, upcoming, worthByMonth } from './money-logic';
 
 const tx = (date: string, payee: string, amount: number, extra: Partial<Txn> = {}): Txn => ({ id: `t${date}${payee}`, date, account: 'a1', payee, amount, category: '', memo: '', ref: '', ...extra });
 
@@ -244,6 +244,26 @@ describe('looking ahead and back', () => {
     const t = [tx('2026-02-10', 'Shop', -5000), tx('2026-02-20', 'Shop', -1000, { account: 'a2' }), tx('2026-04-01', 'Pay', 30000), tx('2026-04-02', 'Gone', -999, { account: 'closed' })];
     expect(worthByMonth({ accounts }, t, monthsTo('2026-05', 6))).toEqual([{ month: '2026-02', worth: 74000 }, { month: '2026-03', worth: 74000 }, { month: '2026-04', worth: 104000 }]);
     expect(worthByMonth({ accounts }, [], ['2026-05'])).toEqual([]);
+  });
+  it('counts what is owned and owed from the day it was first said, at its last said worth', () => {
+    const accounts = [{ id: 'a1', name: 'Checking', kind: 'checking' as const, opening: 100000 }];
+    const things = [
+      { id: 'w1', name: 'House', worth: [{ on: '2026-03-15', amount: 30000000 }, { on: '2026-06-01', amount: 31000000 }] },
+      { id: 'w2', name: 'Mortgage', owe: true, worth: [{ on: '2026-03-15', amount: 20000000 }] },
+    ];
+    const t = [tx('2026-02-10', 'Shop', -5000), tx('2026-04-01', 'Pay', 30000)];
+    expect(worthByMonth({ accounts, things }, t, monthsTo('2026-07', 7))).toEqual([
+      { month: '2026-02', worth: 95000 }, { month: '2026-03', worth: 10095000 }, { month: '2026-04', worth: 10125000 }, { month: '2026-05', worth: 10125000 }, { month: '2026-06', worth: 11125000 },
+    ]);
+    expect(thingWorth(things[1]!, '2026-05')).toEqual({ on: '2026-03-15', amount: -20000000 });
+    expect(thingWorth(things[0]!, '2026-02')).toBeNull();
+  });
+  it('keeps what is owned and owed in the book, oldest first, and leaves out what is not one', () => {
+    const things = [{ id: 'w1', name: 'House', worth: [{ on: '2026-06-01', amount: 31000000 }, { on: '2025-03-15', amount: 30000000 }] }, { id: 'w2', name: 'Loan', owe: true, worth: [{ on: '2026-01-01', amount: 5000 }] }];
+    const read = parseBook(writeBook({ ...starterBook(), things }));
+    expect('book' in read && read.book.things?.map((x) => [x.name, x.owe, x.worth.map((w) => w.on)])).toEqual([['House', undefined, ['2025-03-15', '2026-06-01']], ['Loan', true, ['2026-01-01']]]);
+    const bad = parseBook(JSON.stringify({ ...starterBook(), things: [{ id: 'x', name: 'No worth' }, { id: 'y', worth: [{ on: 'June', amount: 1 }, { on: '2026-01-01', amount: -5 }] }, 7] }));
+    expect('book' in bad && bad.book.things).toBeUndefined();
   });
 });
 
