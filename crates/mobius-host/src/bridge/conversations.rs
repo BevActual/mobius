@@ -493,7 +493,9 @@ impl Bridge {
         if status == Status::Ready {
             let prefs = lock(&self.preferences).get();
             let _ = self.core.call("permissions.set_mode", json!({ "mode": prefs["approvalMode"] }), Duration::from_secs(5));
-            let _ = self.core.call("permissions.set_rules", crate::assistant::access::rules_of(&prefs), Duration::from_secs(5));
+            if let Err(e) = self.core.call("permissions.set_rules", crate::assistant::access::rules_of(&prefs), Duration::from_secs(5)) {
+                eprintln!("[mobius] what Mobius may do in each app could not be set: {e:?}");
+            }
             for project in self.projects.list() {
                 self.push_project_rules(&project);
             }
