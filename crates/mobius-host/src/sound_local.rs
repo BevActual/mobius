@@ -174,10 +174,10 @@ const LISTEN_WITHIN: Duration = Duration::from_secs(20 * 60);
 const LISTEN_WORDS: u32 = 700;
 
 /// The program that makes pictures and shots: its own zip from the Pictures workflow (`.github/workflows/pictures.yml`),
-/// signed. None until that build is published, and with it None nothing offers it.
+/// signed (published 2026-12-25). With it None nothing offers it.
 const PICTURE_VERSION: &str = "0.1.0";
 const PICTURE_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/pictures-0.1.0/";
-const PICTURE_PROGRAM: Option<(&str, u64, &str)> = None;
+const PICTURE_PROGRAM: Option<(&str, u64, &str)> = Some(("mobius-pictures-0.1.0-windows-x64.zip", 30_690_888, "99ac28cb15b76de6bffdf9aeaddfb95cf8d7bd6d6b940a0b40c48bd1c3fbab60"));
 /// FLUX.2 klein 4B at Q8_0, from revision a09d5bb51ac4000ccd9643d10e9db3ed14200508, with the text encoder it reads with
 /// (Qwen3 4B, Apache-2.0) and its VAE, each pinned to its commit. Sizes and SHA-256s as Hugging Face gives them.
 const PICTURE_REPO: &str = "unsloth/FLUX.2-klein-4B-GGUF";
