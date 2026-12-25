@@ -27,6 +27,7 @@ pub mod making;
 pub mod notes;
 pub mod paint;
 pub mod paint_tools;
+pub mod papers;
 pub mod pptx;
 pub mod pptx_chart;
 pub mod photos;

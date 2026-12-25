@@ -1447,9 +1447,15 @@ impl Notes {
         Ok((format!("{}.docx", file_name_for(&title)), self.word_bytes(path, &content, &title, None, &[])?))
     }
 
+    /// A document's text for a copy that leaves Mobius, its citations and reference list in words (papers.rs).
+    fn cited(&self, content: &str, mark: &str) -> Res<String> {
+        if self.root.file_name().is_some_and(|f| f == "docs") { crate::papers::Papers::new(&self.workspace).written_out(content, mark) } else { Ok(content.to_owned()) }
+    }
+
     fn word_bytes(&self, path: &str, content: &str, title: &str, look: Option<&Value>, comments: &[crate::docx::WordComment]) -> Res<Vec<u8>> {
         // A Word copy holds its pictures inside, read from the page's own files folder.
         let picture = |link: &str| self.asset_bytes(path, link);
+        let content = &self.cited(content, crate::docx::REFERENCE_LINE)?;
         let look = look.map(crate::docx::PageLook::from_json).unwrap_or_default();
         // A page that came in from Word goes back in that file's own look (its styles, page, headers and footers).
         let kept = self.files_folder(path).and_then(|f| fs::read(f.join(WORD_LOOK)).ok()).and_then(|b| crate::docx::read_look(&b));
@@ -1482,7 +1488,7 @@ impl Notes {
         }
         let (body, ext) = match kind {
             "html" => (html.filter(|h| h.len() <= MAX_PAGE * 30).ok_or("there is nothing to export")?.to_owned(), "html"),
-            "md" => (content, "md"),
+            "md" => (self.cited(&content, "")?, "md"),
             _ => return Err("that kind of export is not known".into()),
         };
         let name = write_fresh(&folder, &title, ext, body.as_bytes())?;
@@ -1903,6 +1909,32 @@ pub fn from_base64(text: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_documents_copies_say_its_citations_in_words_and_word_gets_a_bibliography() {
+        let dir = std::env::temp_dir().join(format!("mobius-cited-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let papers = crate::papers::Papers::new(&dir.join("workspace"));
+        crate::papers::tests::our_styles();
+        let paper = papers.add(&json!({ "type": "article-journal", "title": "Building better batteries", "author": [{ "family": "Armand", "given": "M." }, { "family": "Tarascon", "given": "J.-M." }], "issued": { "date-parts": [[2008]] }, "container-title": "Nature", "volume": "451" })).unwrap();
+        let key = paper["id"].as_str().unwrap();
+        let text = format!("# Cells\n\nThey age [@{key}].\n\n## References\n\n<!-- references: apa -->\n");
+        let docs = Notes::in_folder(dir.join("workspace"), dir.join("checkpoints"), "docs");
+        docs.create_notebook("Work").unwrap();
+        let path = docs.create_page("Work", "Cells").unwrap()["path"].as_str().unwrap().to_owned();
+        docs.save(&path, &text, None).unwrap();
+        let word = docs.word_bytes(&path, &text, "Cells", None, &[]).unwrap();
+        let back = crate::docx::docx_to_markdown(&word, "files").unwrap().markdown;
+        assert!(back.contains("They age (Armand & Tarascon, 2008).") && back.contains("*Nature*") && !back.contains("[@"), "{back}");
+        let mut doc = String::new();
+        std::io::Read::read_to_string(&mut zip::ZipArchive::new(std::io::Cursor::new(word)).unwrap().by_name("word/document.xml").unwrap(), &mut doc).unwrap();
+        assert_eq!(doc.matches("w:val=\"Bibliography\"").count(), 1, "{doc}");
+        // The document itself keeps the citation; so do pages that are not Docs'.
+        assert!(docs.read(&path).unwrap()["content"].as_str().unwrap().contains(&format!("[@{key}]")));
+        let notes = Notes::in_folder(dir.join("workspace"), dir.join("checkpoints"), "notes");
+        assert_eq!(notes.cited(&text, "").unwrap(), text);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn pdfs_are_kept_as_bytes_listed_by_name_and_saved_only_over_what_was_read() {
