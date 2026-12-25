@@ -67,6 +67,8 @@ Tasks differs where it should: its thing is a list in `tasks/` ending in `.md`, 
 - **`mobius`** is what the levels in Settings and the rules of a space are made from. An app with no `mobius` part has to say
   why in `"mobiusNone"`, so that leaving it out is a choice.
 - **`sees`, `tools` and `checks`** are what any model gets to work with in the app. See the next section.
+- **`controls`** is kept free for sliders on request (approved by Andrew on 25 December 2026, built after the clean-up): the app's own
+  settings that Mobius may offer as a slider, such as Photo's Warmth. Neither of the first two cards has it.
 - **`gives` and `takes`** are for handing work over (step 3). They stay out of the first two cards until that step.
 
 ## What a model gets from each app
@@ -111,6 +113,19 @@ How a check that runs by itself behaves:
 - Its answer is short: the worst first, about five things.
 - Something unfinished is a note, not an error. A half-built circuit or part is normal.
 - Before the other four apps get theirs, one real build in Circuits is tried on Qwen3.5 9B with and without the check.
+
+### Controls
+
+```json
+"controls": [
+  { "id": "warmth", "name": "Warmth", "from": -100, "to": 100, "rest": 0, "does": "Makes the picture warmer or cooler" }
+]
+```
+
+The numbers above only show the shape. The real ones are the app's own, and a test holds the card's range against the app's, so the
+two can't drift apart. The model chooses from this list and names the slider in the person's words. The engine drops what
+is not on the list or is out of range before it shows. The list goes to the model only when it is asked for, never with every
+request. Whoever builds the sliders settles the fields.
 
 ## Mobius's tools
 
