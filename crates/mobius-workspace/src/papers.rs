@@ -984,7 +984,7 @@ fn read_ris(text: &str) -> Vec<(Option<String>, Map<String, Value>)> {
             "CY" => set("publisher-place", value.into()),
             "DO" => set("DOI", value.into()),
             "UR" => set("URL", value.into()),
-            "SN" => set(if now_is_book(&value) { "ISBN" } else { "ISSN" }, value.into()),
+            "SN" => set(if now_is_book(value) { "ISBN" } else { "ISSN" }, value.into()),
             "AB" | "N2" => set("abstract", value.into()),
             "ER" => {
                 if !pages.0.is_empty() {
