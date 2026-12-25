@@ -1137,7 +1137,7 @@ list, among the documents.
   cut, as a print shop wants.
 
 **Kept in:** `workspace/publish/`, each publication a JSON file of pages, frames in millimetres, and its stories as
-Markdown. The format is described in `apps/desktop/src/publish-format.ts`.
+Markdown. The format is described in `apps/desktop/src/apps/docs/publish/publish-format.ts`.
 
 ## Motion
 
@@ -1181,7 +1181,7 @@ in [Video](#video), under its projects: New animation is beside New project, and
   masks and effects stay out, and the note says how many.
 
 **Kept in:** `workspace/motion/`, each animation a JSON file of its stage and layers, with keyed properties. The
-format is described in `apps/desktop/src/motion-format.ts`.
+format is described in `apps/desktop/src/apps/video/motion/motion-format.ts`.
 
 
 ## CAD

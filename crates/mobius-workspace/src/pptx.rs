@@ -61,7 +61,7 @@ fn pt100(pt: f64) -> i64 {
 }
 
 /// Words as runs, each bold or italic or plain, from Markdown marks (`**bold**`, `*italic*`), by the rules
-/// `apps/desktop/src/slides-marks.ts` reads them: a mark opens only before a letter that is not a space and closes
+/// `apps/desktop/src/apps/slides/slides-marks.ts` reads them: a mark opens only before a letter that is not a space and closes
 /// only after one, and a mark left open at the end is only its stars.
 pub fn word_runs(text: &str) -> Vec<(String, bool, bool)> {
     // Pieces: plain words, or a mark (bold or not) that opens or closes.

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { agoLabel } from './desk-view';
-import { isTemplate } from './docs-view';
-import { isLockedNote } from './note-lock';
+import { agoLabel } from './apps/home/desk-view';
+import { isTemplate } from './apps/docs/docs-view';
+import { isLockedNote } from './apps/notes/note-lock';
 import { Starts, PagePreview, type Start } from './StartChoices';
-import type { NotesState } from './useNotes';
+import type { NotesState } from './apps/notes/useNotes';
 
 const MOST = 6;
 

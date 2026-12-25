@@ -1,17 +1,17 @@
 // The main window, part 7: work handed to Mobius (tasks and code tasks), what waits for an answer, and the launcher's home.
 import { useState, useEffect, useRef, type ReactNode, useCallback } from 'react';
 import { botOfConversation, MAIN_BOT_ID, type UsageRow, type CodeCheck, isNotesFailure } from '@mobius/shared';
-import { keepTurn } from '../ReviewStrip';
+import { keepTurn } from '../review/ReviewStrip';
 import { type AppId, appName } from '../apps';
-import { doneText, type BackgroundDone, answerOf } from '../background';
-import { useTaskProgress, progressText, STARTING } from '../task-progress';
-import type { CodeTaskRow } from '../CodeTasks';
-import { type CodeTask, codeTaskPrompt, CODE_TASK_ITEM, codeTaskOf, codeTaskStep, fixCiPrompt, codeTaskText } from '../code-task';
-import { readWidgets, onWidgetsChanged, type LauncherWidget, launcherWidgets } from '../launcher-widgets';
+import { doneText, type BackgroundDone, answerOf } from '../mobius/background';
+import { useTaskProgress, progressText, STARTING } from '../apps/tasks/task-progress';
+import type { CodeTaskRow } from '../apps/code/CodeTasks';
+import { type CodeTask, codeTaskPrompt, CODE_TASK_ITEM, codeTaskOf, codeTaskStep, fixCiPrompt, codeTaskText } from '../apps/code/code-task';
+import { readWidgets, onWidgetsChanged, type LauncherWidget, launcherWidgets } from '../launcher/launcher-widgets';
 import { useSame } from '../use-same';
 import { dayOf } from '../settings/usage-data';
 import type { OwnApp } from '../Rail';
-import { smartView } from '../tasks-view';
+import { smartView } from '../apps/tasks/tasks-view';
 import type { WithLayout } from './useLayout';
 import type { Later } from './later';
 

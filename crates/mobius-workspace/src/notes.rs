@@ -148,7 +148,7 @@ fn deck_unnamed(stem: &str) -> bool {
 }
 
 /// A deck's title: its file's name, or what its first slide says while nobody has named it (`deckTitle` in
-/// `apps/desktop/src/notes-state.ts` says the same of the open one).
+/// `apps/desktop/src/apps/notes/notes-state.ts` says the same of the open one).
 pub(crate) fn deck_title(content: &str, stem: &str) -> String {
     let heading = |l: &str| l.strip_prefix("## ").or_else(|| l.strip_prefix("# ")).map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
     let found = deck_unnamed(stem).then(|| content.lines().map(str::trim_end).skip_while(|l| l.is_empty() || *l == "---").take_while(|l| *l != "---").find_map(heading)).flatten();
@@ -161,7 +161,7 @@ const MAX_LINKS: usize = 100;
 /// The other pages a page links to, as Markdown links that work in any editor: `[Plan](Plan.md)` in the same
 /// notebook, `[Plan](../Home/Plan.md)` in another, spaces written `%20`. Given as `notebook/page.md`, each once, in
 /// the order they come. Web links, pictures, files and links in code are not pages. The same rules as `linksIn` in
-/// `apps/desktop/src/note-links.ts`.
+/// `apps/desktop/src/apps/notes/note-links.ts`.
 pub fn links_in(content: &str, from: &str) -> Vec<String> {
     let Some((notebook, _)) = from.split_once('/') else { return Vec::new() };
     let mut out: Vec<String> = Vec::new();
@@ -226,7 +226,7 @@ const MAX_TAGS: usize = 50;
 /// The `#tags` in a page, as Bear writes them: a `#` at the start of a word, then a letter, then letters, digits, `_`,
 /// `-` or `/` (`#kestrel/p2`). Headings (`# Title`), `\#`, links (`page#part`) and code are not tags. The first spelling
 /// is kept, a tag written twice in other case is one tag, and they come sorted. The same rules as `tagsIn` in
-/// `apps/desktop/src/note-tags.ts`.
+/// `apps/desktop/src/apps/notes/note-tags.ts`.
 pub fn tags_in(content: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut fenced = false;
@@ -265,7 +265,7 @@ pub fn tags_in(content: &str) -> Vec<String> {
 }
 
 /// Whether a page is locked with a password: its words are sealed in a `<!-- mobius-locked: {...} -->` line under its
-/// title (`apps/desktop/src/note-lock.ts`), and only the window that knows the password reads them.
+/// title (`apps/desktop/src/apps/notes/note-lock.ts`), and only the window that knows the password reads them.
 pub fn is_locked(content: &str) -> bool {
     content.lines().any(|l| l.trim_start().starts_with("<!-- mobius-locked:"))
 }
@@ -349,7 +349,7 @@ fn without_footnote_refs(line: &str) -> String {
     out
 }
 
-/// What a Knowledge page is about, from `kind:` in its front matter (`apps/desktop/src/knowledge-page.ts`): one
+/// What a Knowledge page is about, from `kind:` in its front matter (`apps/desktop/src/apps/notes/knowledge/knowledge-page.ts`): one
 /// lowercase word such as `person` or `topic`, or None.
 pub fn kind_of(content: &str) -> Option<String> {
     let n = front_matter_lines(content);
@@ -362,7 +362,7 @@ pub fn kind_of(content: &str) -> Option<String> {
 }
 
 /// How many lines front matter takes at the top of a page (`---`, `key: value` lines, `---`), else 0: it is the
-/// page's settings for other apps, not its words. The same test as `FRONT_MATTER` in `apps/desktop/src/note-kept.ts`.
+/// page's settings for other apps, not its words. The same test as `FRONT_MATTER` in `apps/desktop/src/apps/notes/note-kept.ts`.
 fn front_matter_lines(content: &str) -> usize {
     let mut lines = content.lines();
     if lines.next().map(str::trim_end) != Some("---") {
@@ -415,30 +415,30 @@ fn modified_ms(path: &Path) -> u64 {
     fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
-/// What a new design holds: one empty phone-sized frame. See `apps/desktop/src/design-format.ts` for the format.
+/// What a new design holds: one empty phone-sized frame. See `apps/desktop/src/apps/design/design-format.ts` for the format.
 pub fn design_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"styles\": [],\n  \"frames\": [\n    { \"id\": \"f1\", \"name\": \"Frame 1\", \"x\": 0, \"y\": 0, \"w\": 393, \"h\": 852, \"fill\": \"#ffffff\", \"radius\": 0, \"children\": [] }\n  ]\n}\n".to_owned()
 }
 
-/// What a new Canvas board holds: nothing on it yet. See `apps/desktop/src/board-format.ts`.
+/// What a new Canvas board holds: nothing on it yet. See `apps/desktop/src/apps/whiteboard/board-format.ts`.
 pub fn board_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"items\": []\n}\n".to_owned()
 }
 
 /// What a new publication holds: one A4 page with margins and a text frame inside them, its story empty. See
-/// `apps/desktop/src/publish-format.ts` for the format.
+/// `apps/desktop/src/apps/docs/publish/publish-format.ts` for the format.
 pub fn publication_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"page\": {\"w\": 210, \"h\": 297, \"facing\": false, \"margins\": {\"top\": 15, \"bottom\": 15, \"inside\": 15, \"outside\": 15}, \"bleed\": 3},\n  \"pages\": [\n    {\"items\": [{\"id\": \"t1\", \"kind\": \"text\", \"story\": \"s1\", \"x\": 15, \"y\": 15, \"w\": 180, \"h\": 267}]}\n  ],\n  \"stories\": {\"s1\": \"\"}\n}\n".to_owned()
 }
 
 /// What a new composition holds: a 1920 by 1080 stage, four seconds at 30 frames a second, and no layers yet. See
-/// `apps/desktop/src/motion-format.ts` for the format.
+/// `apps/desktop/src/apps/video/motion/motion-format.ts` for the format.
 pub fn composition_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"stage\": {\"w\": 1920, \"h\": 1080, \"fps\": 30, \"duration\": 4, \"background\": \"#101418\"},\n  \"layers\": []\n}\n".to_owned()
 }
 
 /// What a new scene holds: Blender's start, a cube on the floor, a light and a camera looking at it. See
-/// `apps/desktop/src/scene-format.ts` for the format.
+/// `apps/desktop/src/apps/3d/scene-format.ts` for the format.
 pub fn scene_starter(_title: &str) -> String {
     concat!(
         "{\n  \"version\": 1,\n  \"world\": {\"colour\":\"#30343c\",\"strength\":1},\n  \"camera\": \"camera\",\n  \"objects\": [\n",
@@ -472,7 +472,7 @@ pub fn circuit_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"parts\": [],\n  \"joints\": [],\n  \"wires\": []\n}\n".to_owned()
 }
 
-/// What a new home holds (as `starterHome` in apps/desktop/src/rooms-format.ts): one room of 6 by 4 metres with a door
+/// What a new home holds (as `starterHome` in apps/desktop/src/apps/rooms/rooms-format.ts): one room of 6 by 4 metres with a door
 /// and a window. See `docs/agent/rooms.md` for the format.
 pub fn rooms_starter(_title: &str) -> String {
     concat!(
@@ -492,7 +492,7 @@ pub fn rooms_starter(_title: &str) -> String {
 }
 
 /// What a new money book holds: one account and a few broad categories, as `starterBook` in
-/// `apps/desktop/src/money-format.ts` writes it (a test there checks the two agree). Its transactions go beside it,
+/// `apps/desktop/src/apps/money/money-format.ts` writes it (a test there checks the two agree). Its transactions go beside it,
 /// one CSV a year, in `<book> files/`.
 pub fn money_starter(_title: &str) -> String {
     concat!(
@@ -523,7 +523,7 @@ pub fn money_starter(_title: &str) -> String {
     .to_owned()
 }
 
-/// What a new deck holds: one plain card and one cloze card, as `starterDeck` in `apps/desktop/src/cards-format.ts`
+/// What a new deck holds: one plain card and one cloze card, as `starterDeck` in `apps/desktop/src/apps/notes/cards/cards-format.ts`
 /// writes it (a test there checks the two agree). Its reviews go beside it as `<deck> files/reviews.csv`.
 pub fn cards_starter(_title: &str) -> String {
     concat!(
@@ -538,7 +538,7 @@ pub fn cards_starter(_title: &str) -> String {
     .to_owned()
 }
 
-/// What a new form holds: two questions to start from, as `starterForm` in `apps/desktop/src/forms-format.ts` writes it
+/// What a new form holds: two questions to start from, as `starterForm` in `apps/desktop/src/apps/database/forms/forms-format.ts` writes it
 /// (a test there checks the two agree). Its answers go beside it as `<form> files/answers.csv`.
 pub fn forms_starter(_title: &str) -> String {
     concat!(
@@ -554,7 +554,7 @@ pub fn forms_starter(_title: &str) -> String {
 }
 
 /// What a new typeface holds: a space and the letters H, O, n and o to start from, as `starterFace` in
-/// `apps/desktop/src/type-format.ts` writes it (a test there checks the two agree). What it exports goes beside it in
+/// `apps/desktop/src/apps/design/type/type-format.ts` writes it (a test there checks the two agree). What it exports goes beside it in
 /// `<family> files/`.
 pub fn type_starter(_title: &str) -> String {
     concat!(
@@ -602,12 +602,12 @@ pub fn pdf_starter(title: &str) -> String {
     out
 }
 
-/// What a new view holds: the tiles most people want first. See `apps/desktop/src/views-format.ts` for the format.
+/// What a new view holds: the tiles most people want first. See `apps/desktop/src/apps/database/views/views-format.ts` for the format.
 pub fn view_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"tiles\": [\n    {\"id\":\"t1\",\"kind\":\"mobius\",\"size\":\"wide\"},\n    {\"id\":\"t2\",\"kind\":\"tasks\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t3\",\"kind\":\"calendar\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t4\",\"kind\":\"mail\",\"size\":\"small\"},\n    {\"id\":\"t5\",\"kind\":\"notes\",\"size\":\"small\"}\n  ]\n}\n".to_owned()
 }
 
-/// What a new song holds: tempo, key and length, and no tracks yet. See `apps/desktop/src/song-format.ts`.
+/// What a new song holds: tempo, key and length, and no tracks yet. See `apps/desktop/src/apps/music/song-format.ts`.
 pub fn song_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"tempo\": 112,\n  \"key\": \"A minor\",\n  \"bars\": 8,\n  \"tracks\": []\n}\n".to_owned()
 }

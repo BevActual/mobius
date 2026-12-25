@@ -33,7 +33,7 @@ The host is the authority (`crates/mobius-host/src/live_docs.rs`). It uses Prose
 
 ## For an app
 
-`apps/desktop/src/live-document.ts` holds two things:
+`apps/desktop/src/editor/live-document.ts` holds two things:
 
 - `LiveDocument`, the sync itself, tested in `live-document.test.ts` with two editors and the host's protocol in
   memory.

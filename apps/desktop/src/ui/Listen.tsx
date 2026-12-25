@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useSpeech } from '../useSpeech';
+import { useSpeech } from '../mobius/useSpeech';
 
 /** Asks the shell to open Settings at speaking (App listens for it): a Listen button sits in apps that can't reach it. */
 export const OPEN_SPEAKING_SETTINGS = 'mobius:open-speaking-settings';

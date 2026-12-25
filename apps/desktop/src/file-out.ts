@@ -1,5 +1,5 @@
-import { appOf } from './review-view';
-import { deckTitle } from './notes-state';
+import { appOf } from './review/review-view';
+import { deckTitle } from './apps/notes/notes-state';
 import type { FoundEntry } from '@mobius/shared';
 
 /**
@@ -80,7 +80,7 @@ export async function workspaceFile(path: string, { most = MOST_BYTES }: { most?
     const inner = path.slice(path.indexOf('/') + 1);
     const page = await window.mobius.slides?.read(inner).catch(() => null);
     if (!page || !('content' in page)) throw failed('the deck could not be read');
-    const { deckForPowerPoint } = await import('./Slides');
+    const { deckForPowerPoint } = await import('./apps/slides/Slides');
     title = deckTitle(page.content, inner, named.replace(/\.md$/i, ''));
     deck = await deckForPowerPoint(page.content, title, inner);
   }

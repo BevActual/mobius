@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { withLive } from './liveMarks';
-import { marksOf } from './useTurnChanges';
+import { marksOf } from './mobius/useTurnChanges';
 
 describe('the running turn\'s marks', () => {
   it('adds the files changed so far to the last turn\'s marks, once each', () => {
