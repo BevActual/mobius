@@ -93,7 +93,7 @@ continuous integration. The results are printed and kept as JSON.
 | Workflow | When | What |
 | --- | --- | --- |
 | **Checks** ([`ci.yml`](../../.github/workflows/ci.yml)) | Each pull request (on its merge with `main`) and each commit on `main` | Type checking, TypeScript tests, every Rust test, and a check that the generated types match the Rust ones, on Linux |
-| **Windows end-to-end** ([`windows-e2e.yml`](../../.github/workflows/windows-e2e.yml)) | Pull requests, pushes to `main`, and by hand | The Playwright suite against the real app on Windows, in six shards, with one summary check named `e2e` |
+| **Windows end-to-end** ([`windows-e2e.yml`](../../.github/workflows/windows-e2e.yml)) | Pull requests, pushes to `main`, and by hand | The Playwright suite against the real app on Windows, in six shards, with one summary check named `e2e`. Mobius is built once, by [`windows-build.yml`](../../.github/workflows/windows-build.yml), for all six |
 | **macOS build** ([`macos-build.yml`](../../.github/workflows/macos-build.yml)) | Pull requests and pushes to `main` that change something macOS compiles | Compiles the shell on macOS so macOS-only code is checked. Nothing runs the app there yet |
 | **Release** ([`release.yml`](../../.github/workflows/release.yml)) | A `v*` tag | Builds, signs and drafts a release; see [Releases and updates](releasing.md) |
 | **Branch cleanup** ([`branch-cleanup.yml`](../../.github/workflows/branch-cleanup.yml)) | A pull request closes; Mondays, and by hand | On close, deletes the branch (merged or not) and its screenshot branches. The weekly sweep deletes screenshot branches whose pull request is not open, and any branch with no open pull request whose last commit is over a week old, listing each in the run's summary. Keeps `main`, `shell/demo-recording` and `claude/` branches |
@@ -121,6 +121,13 @@ restored from its pull request page.
 
 Re-run only what failed while you fix it, then run the whole suite once. Don't skip or disable a test to get green;
 fix the cause or the test.
+
+### Where the app tests are
+
+`apps/desktop/e2e/apps/<app>/` holds an app's tests, named as its folder in `src/apps`. Beside it: `mobius` (talking to
+Mobius and what it may do), `models`, `spaces`, `sync` (several windows, computers or people) and `window` (tabs, panels,
+settings, looks, start and speed). What they share, `harness.ts` with the stand-in services and `fixtures/`, is at the top
+of `e2e`. A file's name is unique across the folders, because its time goes by it.
 
 ### How the app tests are shared out
 

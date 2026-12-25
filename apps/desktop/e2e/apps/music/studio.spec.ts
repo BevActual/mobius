@@ -4304,10 +4304,10 @@ test('MIDI map learns a control for a setting, then the control moves it through
   await expect.poll(() => (saved() as unknown as { midiMap?: unknown[] }).midiMap).toBeUndefined();
 });
 
-/** Builds mobius-plugins and the test plug-ins (crates/mobius-plugins), and puts the plug-ins alone in a folder of their own. */
+/** Builds mobius-plugins and the test plug-ins (crates/mobius-plugins; built already in CI, by windows-build.yml), and puts the plug-ins alone in a folder of their own. */
 function testPlugin(): { exe: string; folder: string } {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..', '..', '..', 'crates', 'mobius-plugins');
-  execFileSync('cargo', ['build', '-q', '--manifest-path', path.join(root, 'Cargo.toml'), '--workspace'], { stdio: 'inherit' });
+  if (!process.env.MOBIUS_E2E_BUILT) execFileSync('cargo', ['build', '-q', '--manifest-path', path.join(root, 'Cargo.toml'), '--workspace'], { stdio: 'inherit' });
   const built = path.join(root, 'target', 'debug');
   const lib = process.platform === 'win32' ? 'mobius_test_plugin.dll' : process.platform === 'darwin' ? 'libmobius_test_plugin.dylib' : 'libmobius_test_plugin.so';
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-clap-'));
