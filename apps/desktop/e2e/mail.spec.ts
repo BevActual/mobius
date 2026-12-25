@@ -898,10 +898,21 @@ test('Email from Whiteboard puts the board on a new message as a picture, and se
   const workspace = path.join(userData, 'workspace');
   fs.mkdirSync(path.join(workspace, 'boards', 'Offsite'), { recursive: true });
   fs.writeFileSync(path.join(workspace, 'boards', 'Offsite', 'Ideas.json'), JSON.stringify({ version: 1, items: [{ id: 's1', type: 'sticky', x: 0, y: 0, w: 180, h: 180, color: 'yellow', text: 'Walkable' }] }));
+  fs.writeFileSync(path.join(workspace, 'boards', 'Offsite', 'Blank.json'), JSON.stringify({ version: 1, items: [] }));
   await start();
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Whiteboard');
   await shell().keyboard.press('Enter');
+  // An empty board has no picture to send, and its menu says so.
+  await shell().getByRole('button', { name: 'Blank', exact: true }).click();
+  await expect(shell().getByText('Double-click anywhere to add a sticky note.')).toBeVisible();
+  await barShare(shell()).click();
+  const email = shell().getByRole('menuitem', { name: /^Email as picture/ });
+  await expect(email).toHaveAttribute('aria-disabled', 'true');
+  await expect(email).toContainText('The board is empty');
+  await expect(shell().getByRole('menuitem', { name: 'PNG picture' })).toHaveAttribute('aria-disabled', 'true');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'board-empty-export.png') }); }
+  await shell().keyboard.press('Escape');
   await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
   await expect(shell().getByLabel('Sticky: Walkable')).toBeVisible();
   await barShare(shell()).click();
