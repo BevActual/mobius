@@ -1253,7 +1253,7 @@ format is described in `apps/desktop/src/motion-format.ts`.
   go of its sum, and so does dragging a shape that was placed by one. Sums take + − × ÷ ^, brackets, units (2in, 3cm),
   sqrt, min, max, round, and sin, cos and tan in degrees.
 - **Make a drawing** (in Drawing) makes a workshop drawing of the part: its front, top and right views and a view from above a corner on
-  an A4 or A3 sheet, at the biggest standard scale that fits (or one you choose), with hidden edges dashed, its overall
+  a Letter, Tabloid, A4 or A3 sheet, at the biggest standard scale that fits (or one you choose), with hidden edges dashed, its overall
   sizes, round holes' diameters and a title block (name, scale, units, projection, date). Third angle (the top view
   above the front) or first angle. **Save as DXF** for AutoCAD and other CAD programs (lines on PART, HIDDEN, SIZES and
   FRAME layers), **Save as SVG**, or **Print or save as PDF**. The views come from CAD's exact kernel.
@@ -1299,7 +1299,8 @@ format is described in `apps/desktop/src/motion-format.ts`.
   added as a shape, standing on what is there, to place, turn, **scale** and cut with like any other. It must be a
   closed solid to join or cut; one with holes in its surface says so.
 - **Save a picture** (in Drawing) keeps the part as it is seen, 3840 pixels wide and without the floor, as a PNG with the part's files, to put in Docs or
-  Slides.
+  Slides. **Copy as a picture** (in Export, and in a drawing) puts it on the clipboard instead, to paste on a slide, in a
+  doc or in a message.
 - **Export** (at the right of the bar) STL or 3MF for a slicer, OBJ for other 3D apps, or **STEP** for other CAD apps (Fusion, SolidWorks,
   FreeCAD): saved in the part's `<part> files` folder. STEP is built on CAD's exact kernel (Open CASCADE), so circles
   and roundings are true curves rather than flat sides; a machine's components stay solids of their own with their

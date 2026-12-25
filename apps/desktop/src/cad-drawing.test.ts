@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CadDrawingData, CadDrawingView } from '@mobius/shared';
-import { layOut, pickScale, roundSizes, scaleWords, toDxf, toSvg } from './cad-drawing';
+import { layOut, pickScale, roundSizes, scaleWords, sheetsFor, toDxf, toSvg } from './cad-drawing';
 
 /** A plain box's views, as the kernel draws them: one rectangle each, plus a hidden line in the front. */
 function boxDrawing(w: number, d: number, h: number): CadDrawingData {
@@ -20,6 +20,14 @@ describe('CAD drawings', () => {
     expect(pickScale([400, 300, 100], 'A3')).toBe(1 / 5);
     expect(pickScale([200, 150, 50], 'A3')).toBe(1 / 2);
     expect([2, 1, 0.5, 0.2].map(scaleWords)).toEqual(['2:1', '1:1', '1:2', '1:5']);
+  });
+
+  it('offers the sheets used where the person is first, and lays out on them', () => {
+    expect(sheetsFor('en-US').slice(0, 2)).toEqual(['Letter', 'Tabloid']);
+    expect(sheetsFor('de-DE').slice(0, 2)).toEqual(['A4', 'A3']);
+    const s = layOut(boxDrawing(40, 30, 10), { sheet: 'Tabloid' });
+    expect([s.w, s.h]).toEqual([431.8, 279.4]);
+    expect(Math.max(...s.lines.flatMap((l) => l.points.map((p) => p[0])))).toBeLessThan(431.8);
   });
 
   it('lines the views up: the top above the front and the right beside it, or the other way round', () => {
