@@ -103,6 +103,28 @@ test('a project made while Video is open shows there', async () => {
   await expect(page).not.toContainText('No project');
 });
 
+test('a change made while the film is read again stays in it', async () => {
+  // A planned film's parts are written down as they come, and Video reads the film again at each: what was changed
+  // here meanwhile went back to what the file had.
+  await start();
+  await footage().getByRole('button', { name: 'Add terrace.webm to the cut' }).click();
+  await expect.poll(() => fs.existsSync(cutFile()) && saved().shots.length).toBe(1);
+  await expect(shell().getByText('Saving…')).toHaveCount(0);
+  await shell().evaluate(async () => {
+    const page = window as unknown as { film?: string }, video = window.mobius.video!, read = video.readCut;
+    // The disk answers late.
+    video.readCut = async (project) => { const got = await read(project); await new Promise<void>((go) => { page.film = 'read'; window.addEventListener('film-answer', () => go(), { once: true }); }); page.film = 'answered'; return got; };
+    await video.savePlan!('Offsite recap', { version: 1, state: 'left', parts: [] } as never);
+  });
+  const film = () => shell().evaluate(() => (window as unknown as { film?: string }).film);
+  await expect.poll(film).toBe('read');
+  await footage().getByRole('button', { name: 'Add sunset.webm to the cut' }).click();
+  await shell().evaluate(() => window.dispatchEvent(new Event('film-answer')));
+  await expect.poll(film).toBe('answered');
+  await expect.poll(() => saved().shots.map((s) => s.clip)).toEqual(['terrace.webm', 'sunset.webm']);
+  await expect(timeline().getByRole('option')).toHaveCount(2);
+});
+
 test('a rough cut from Mobius is shown dashed, and kept', async () => {
   await start([
     callsTool('files-write', { path: 'video/Offsite recap/cut.json', content: JSON.stringify(ROUGH) }),
