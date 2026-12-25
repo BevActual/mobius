@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::bridge::Emit;
-use crate::code_lsp::{find_program, read_message, write_message};
+use crate::code_lsp::{find_program, find_programs, read_message, write_message};
 
 /// How long a request waits for its answer.
 const ASK_TIMEOUT: Duration = Duration::from_secs(10);
@@ -41,10 +41,81 @@ fn exe(name: &str) -> String {
     if cfg!(windows) { format!("{name}.exe") } else { name.to_owned() }
 }
 
-/// The project's own Python (a `.venv` or `venv` in it) or this computer's.
+/// The project's own Python (a `.venv` or `venv` in it) or this computer's: one that runs, never the Microsoft Store's
+/// shortcut to a Python that is not there.
 pub(crate) fn python(dir: &Path) -> Option<PathBuf> {
     let own = [".venv", "venv"].iter().map(|v| if cfg!(windows) { dir.join(v).join("Scripts").join("python.exe") } else { dir.join(v).join("bin").join("python") }).find(|p| p.is_file());
-    own.or_else(|| find_program(dir, "python3")).or_else(|| find_program(dir, "python"))
+    own.or_else(|| ["python3", "python"].iter().flat_map(|name| find_programs(dir, name)).find(|p| !is_store_alias(p) || answers(p))).or_else(installed_python)
+}
+
+/// Whether this is one of Windows' "app execution aliases" (`...\Microsoft\WindowsApps\python.exe`): with Python from the
+/// Store it is Python; without, a stand-in that only offers the Store. Both look the same until they are started.
+fn is_store_alias(path: &Path) -> bool {
+    path.parent().is_some_and(|d| {
+        let mut parts = d.components().rev().filter_map(|c| c.as_os_str().to_str());
+        parts.next().is_some_and(|p| p.eq_ignore_ascii_case("WindowsApps")) && parts.next().is_some_and(|p| p.eq_ignore_ascii_case("Microsoft"))
+    })
+}
+
+/// How long a Python may take to start before it is taken for the Store's stand-in.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Whether this Python runs: it is started with nothing to do, and stopped when it takes too long.
+fn answers(program: &Path) -> bool {
+    let mut cmd = Command::new(program);
+    cmd.args(["-c", "pass"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let Ok(mut child) = cmd.spawn() else { return false };
+    let until = Instant::now() + ANSWER_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(15)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return false;
+            }
+        }
+    }
+}
+
+/// A Python installed on Windows that the search path does not name: python.org's installer leaves that out unless
+/// asked, and a Mobius that was open during an install still has the old path.
+fn installed_python() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    let roots = [local.as_ref().map(|l| l.join("Programs").join("Python")), local.as_ref().map(|l| l.join("Python")), std::env::var_os("ProgramFiles").map(PathBuf::from)];
+    roots.into_iter().flatten().find_map(|root| newest_python(&root))
+}
+
+/// The newest Python in a folder that holds one folder for each (`Python313`, `Python 3.16`, `pythoncore-3.14-64`).
+fn newest_python(root: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+            let version = python_version(name.strip_prefix("python")?)?;
+            let program = e.path().join(exe("python"));
+            program.is_file().then_some((version, program))
+        })
+        .max()
+        .map(|(_, program)| program)
+}
+
+/// The version in the end of such a folder's name: `313` and ` 3.13` are 3.13, `core-3.14-64` is 3.14.
+fn python_version(name: &str) -> Option<(u32, u32)> {
+    let digits = name.trim_start_matches(|c: char| !c.is_ascii_digit());
+    let first = digits.split(['-', '_', ' ']).next()?;
+    let (major, minor) = first.split_once('.').or_else(|| first.split_at_checked(1))?;
+    Some((major.parse().ok()?, minor.parse().ok()?))
 }
 
 /// Node's version, from what `node --version` says (`v22.6.0`), as major and minor.
@@ -876,6 +947,42 @@ fn set_breakpoints(session: &Session, file: &str, spots: &[Spot]) -> Result<Valu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_stores_stand_in_is_not_python() {
+        let dir = tempfile::tempdir().unwrap();
+        let aliases = dir.path().join("Microsoft").join("WindowsApps");
+        std::fs::create_dir_all(&aliases).unwrap();
+        assert!(is_store_alias(&aliases.join("python.exe")));
+        assert!(!is_store_alias(&dir.path().join("Python313").join("python.exe")));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // As Windows' does: it says where to get Python, and ends with a code of its own.
+            for (name, does, runs) in [("none", "exit 49", false), ("real", "exit 0", true)] {
+                let program = aliases.join(name);
+                std::fs::write(&program, format!("#!/bin/sh\n{does}\n")).unwrap();
+                std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+                assert_eq!(answers(&program), runs, "{name}");
+            }
+        }
+        assert!(!answers(&aliases.join("nothing")));
+    }
+
+    #[test]
+    fn the_newest_installed_python_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["Python39", "Python313", "Python 3.12", "pythoncore-3.14-64", "Python315", "Launcher"] {
+            std::fs::create_dir_all(dir.path().join(name)).unwrap();
+            // 3.15 was taken off again and left its folder.
+            if name != "Python315" { std::fs::write(dir.path().join(name).join(exe("python")), "").unwrap(); }
+        }
+        assert_eq!(newest_python(dir.path()), Some(dir.path().join("pythoncore-3.14-64").join(exe("python"))));
+        assert_eq!(newest_python(&dir.path().join("none")), None);
+        assert_eq!(python_version("313-32"), Some((3, 13)));
+        assert_eq!(python_version(" 3.12"), Some((3, 12)));
+        assert_eq!(python_version("launcher"), None);
+    }
 
     #[test]
     fn gdbs_notes_are_not_the_programs_output() {

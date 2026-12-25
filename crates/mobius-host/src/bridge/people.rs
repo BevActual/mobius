@@ -159,12 +159,8 @@ impl Bridge {
     /// key), the recovery key, Pause, Sync now and turning it off; and shared folders (share, invite, join from a
     /// link, who's in it, remove, leave or stop sharing; a shared file's versions and a shared folder's activity).
     pub(super) fn server_sync_call(&self, method: &str, args: &[Value]) -> Value {
-        // What this computer is called in a person's list of signed-in devices.
-        fn device_name() -> String {
-            let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default();
-            let name: String = name.trim().chars().filter(|c| !c.is_control()).take(60).collect();
-            if name.is_empty() { "This computer".into() } else { name }
-        }
+        // What this computer is called in a person's lists of computers.
+        let device_name = crate::browser_sync::device_name;
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let s = &self.server_sync;
         let result = match method {
@@ -181,6 +177,13 @@ impl Bridge {
                 Some(address) => s.set_up(address, text(1), text(2)),
                 None => Err("Type the server's address.".to_owned()),
             },
+            // One switch (docs/design/one-switch.md).
+            "keepInStep" => s.keep_in_step(&device_name()),
+            "findComputer" => s.find_computer(text(0).unwrap_or("")),
+            "joinComputer" => s.join_computer(text(0).unwrap_or(""), &device_name()),
+            "computerCode" => s.computer_code(),
+            "cancelComputerCode" => s.cancel_computer_code(),
+            "removeComputer" => s.remove_computer(text(0).unwrap_or("")),
             "recoveryKey" => s.recovery_key(),
             "pairCode" => s.pair_code(),
             "pause" => s.pause(args.first().and_then(Value::as_bool).unwrap_or(true)),
@@ -342,7 +345,7 @@ impl Bridge {
                     });
                     // A time on the due date and a repeat ride with the options too.
                     let opt = |k: &str| opts.and_then(|o| o.get(k)).and_then(Value::as_str).filter(|v| !v.is_empty());
-                    let when = mobius_workspace::tasks::When { due: text(2).filter(|d| !d.is_empty()), time: opt("time"), repeat: opt("repeat"), start: opt("when") };
+                    let when = mobius_workspace::tasks::When { due: text(2).filter(|d| !d.is_empty()), time: opt("time"), repeat: opt("repeat"), start: opt("when"), after: &[] };
                     // Or the heading whose section it goes at the end of ({ line, expect }).
                     let heading = opts.and_then(|o| o.get("heading")).and_then(|h| {
                         let at = h.get("line").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok())?;
@@ -383,6 +386,8 @@ impl Bridge {
                         flagged: change.get("flagged").and_then(Value::as_bool),
                         notes: change.get("notes").and_then(Value::as_str).map(str::to_owned),
                         start,
+                        // The words of every task it waits for, in place of the ones before.
+                        after: change.get("after").and_then(Value::as_array).map(|a| a.iter().filter_map(|w| w.as_str().map(str::to_owned)).collect()),
                     };
                     tasks.update(list, at, expect, change)
                 }
@@ -847,6 +852,11 @@ impl Bridge {
             },
             "file" => match (text(0), args.get(1).filter(|f| f.is_object())) {
                 (Some(a), Some(f)) => accounts.file(a, f),
+                _ => Err("an attachment is needed".to_owned()),
+            },
+            // An attachment, saved where the Browser's downloads go.
+            "saveFile" => match (text(0), args.get(1).filter(|f| f.is_object())) {
+                (Some(a), Some(f)) => accounts.file_bytes(a, f).and_then(|bytes| self.save_download(f.get("name").and_then(Value::as_str).unwrap_or("file"), &bytes)),
                 _ => Err("an attachment is needed".to_owned()),
             },
             // Team chat (docs/design/mobius-team-chat.md): only for the account of the team this computer is in.

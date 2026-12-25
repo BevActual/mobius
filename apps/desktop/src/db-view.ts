@@ -1,4 +1,4 @@
-import type { DbCell, DbChoice, DbSavedView } from '@mobius/shared';
+import type { DbCell, DbChoice, DbColumn, DbSavedView } from '@mobius/shared';
 
 /** A table or column name as SQL: in double quotes, any inside doubled. */
 export const quoteIdent = (name: string): string => `"${name.replace(/"/g, '""')}"`;
@@ -59,9 +59,9 @@ export function databaseLabel(name: string): string {
 /** The file a database is kept in, in the workspace. */
 export const databaseFile = (name: string, list?: boolean): string => `databases/${name}.${list ? 'list.json' : 'sqlite'}`;
 
-/** A database's name from its file's path inside databases/ (`Trips.sqlite`, `Team/Leads.list.json`), or null for another file. */
+/** A database's name from its file's path inside databases/ (`Trips.sqlite`, `Team/Leads.list.json`, or its links or worked-out columns, kept beside it), or null for another file. */
 export function databaseOfFile(rest: string): string | null {
-  const m = /^((?:[^/.][^/]*\/)?[^/.][^/]*?)\.(?:sqlite|list\.json)$/i.exec(rest);
+  const m = /^((?:[^/.][^/]*\/)?[^/.][^/]*?)\.(?:sqlite|(?:list|links|works)\.json)$/i.exec(rest);
   return m ? m[1]! : null;
 }
 
@@ -135,10 +135,28 @@ function whereFilter(columns: readonly string[], filter: string, where: readonly
   return ` WHERE ${[...(any ? [`(${any})`] : []), ...conds].join(' AND ')}`;
 }
 
+/** A table to read from: by name, or with its columns when some of them work themselves out. */
+export type Source = string | { name: string; columns: readonly DbColumn[] };
+/** What to read FROM. Columns that work themselves out are worked out inside, so sorting and conditions see them as any other. */
+function fromSql(t: Source, withRowid = false): string {
+  if (typeof t === 'string') return quoteIdent(t);
+  if (!t.columns.some((c) => c.works)) return quoteIdent(t.name);
+  const columns = t.columns.map((c) => (c.works ? `${c.works.sql ?? 'NULL'} AS ${quoteIdent(c.name)}` : quoteIdent(c.name)));
+  return `(SELECT ${withRowid ? `rowid AS ${quoteIdent(ROWID)}, ` : ''}${columns.join(', ')} FROM ${quoteIdent(t.name)})`;
+}
+/** Every column of a table, each row's rowid first when asked for. */
+const allFrom = (t: Source, withRowid: boolean): string => {
+  const from = fromSql(t, withRowid);
+  return `SELECT ${withRowid && !from.startsWith('(') ? `rowid AS ${quoteIdent(ROWID)}, ` : ''}* FROM ${from}`;
+};
+
+/** A thousand rows of a table, every column, from `offset`. */
+export const pageQuery = (table: Source, offset: number): string => `${allFrom(table, false)} LIMIT 1000 OFFSET ${offset}`;
+
 /** The statement for one page of the Data view. */
-export function browseQuery(table: string, columns: readonly string[], b: Browse, withRowid = false): string {
+export function browseQuery(table: Source, columns: readonly string[], b: Browse, withRowid = false): string {
   const order = b.sort ? ` ORDER BY ${quoteIdent(b.sort.column)} ${b.sort.desc ? 'DESC' : 'ASC'}` : '';
-  return `SELECT ${withRowid ? `rowid AS ${quoteIdent(ROWID)}, ` : ''}* FROM ${quoteIdent(table)}${whereFilter(columns, b.filter, b.where)}${order} LIMIT ${PAGE_ROWS} OFFSET ${b.page * PAGE_ROWS}`;
+  return `${allFrom(table, withRowid)}${whereFilter(columns, b.filter, b.where)}${order} LIMIT ${PAGE_ROWS} OFFSET ${b.page * PAGE_ROWS}`;
 }
 
 /** The hidden first column of the Data view's rows when they can be changed: each row's rowid, to say which row. */
@@ -172,7 +190,11 @@ export const restoreRowSql = (table: string, rowid: number, columns: readonly st
   `INSERT INTO ${quoteIdent(table)} (rowid, ${columns.map(quoteIdent).join(', ')}) VALUES (${rowid}, ${values.map(sqlLiteral).join(', ')})`;
 
 /** How many rows the Data view's filter keeps. */
-export const countQuery = (table: string, columns: readonly string[], filter: string, where: readonly Cond[] = []): string => `SELECT count(*) FROM ${quoteIdent(table)}${whereFilter(columns, filter, where)}`;
+export function countQuery(table: Source, columns: readonly string[], filter: string, where: readonly Cond[] = []): string {
+  const which = whereFilter(columns, filter, where);
+  // Counting every row needs nothing worked out.
+  return `SELECT count(*) FROM ${which || typeof table === 'string' ? fromSql(table) : quoteIdent(table.name)}${which}`;
+}
 
 /** What a column's summary shows, under the grid: over every row the filter keeps, not only this page. */
 export type Summary = 'none' | 'count' | 'filled' | 'unique' | 'sum' | 'average' | 'min' | 'max';
@@ -198,10 +220,10 @@ const summarySql = (column: string, s: Summary): string => {
   }
 };
 /** One row: each picked column's summary, in the order given, over the rows the Data view's filter keeps. */
-export function summaryQuery(table: string, columns: readonly string[], b: Browse, picks: readonly { column: string; summary: Summary }[]): string | null {
+export function summaryQuery(table: Source, columns: readonly string[], b: Browse, picks: readonly { column: string; summary: Summary }[]): string | null {
   const shown = picks.filter((p) => p.summary !== 'none');
   if (shown.length === 0) return null;
-  return `SELECT ${shown.map((p) => summarySql(p.column, p.summary)).join(', ')} FROM ${quoteIdent(table)}${whereFilter(columns, b.filter, b.where)}`;
+  return `SELECT ${shown.map((p) => summarySql(p.column, p.summary)).join(', ')} FROM ${fromSql(table)}${whereFilter(columns, b.filter, b.where)}`;
 }
 
 /** A click on a column's heading: sort up by it, then down, then not at all. */
@@ -251,6 +273,15 @@ export const COLUMN_TYPES: readonly { type: string; name: string }[] = [
   { type: 'REAL', name: 'Number' },
   { type: 'DATE', name: 'Date' },
 ];
+export type ColumnKind = 'Text' | 'Number' | 'Date' | 'Yes or no' | 'Choice' | 'Link';
+/** What a column holds, in a word for people: its pick list or link first, else what its SQL type means. */
+export function columnKind(c: { type: string; choices?: readonly unknown[]; link?: string }): ColumnKind {
+  if (c.link) return 'Link';
+  if (c.choices?.length) return 'Choice';
+  if (/bool/i.test(c.type)) return 'Yes or no';
+  if (/date|time/i.test(c.type)) return 'Date';
+  return /int|real|floa|doub|num|dec/i.test(c.type) ? 'Number' : 'Text';
+}
 /** A column or table name as typed: no quotes or control characters, at most 60 letters. */
 export const cleanName = (typed: string): string => [...typed.trim()].filter((c) => c !== '"' && !/\p{Cc}/u.test(c)).join('').slice(0, 60).trim();
 export const addColumnSql = (table: string, column: string, type: string): string => `ALTER TABLE ${quoteIdent(table)} ADD COLUMN ${quoteIdent(column)} ${COLUMN_TYPES.some((t) => t.type === type) ? type : 'TEXT'}`;
@@ -315,13 +346,13 @@ export function isSavedView(v: DbSavedView, show: string, browse: Browse, prefs:
 
 /** Rows the board shows: every row the filter and conditions keep (up to a thousand), each with its rowid first. */
 export const BOARD_ROWS = 1000;
-export function boardQuery(table: string, columns: readonly string[], b: Browse): string {
-  return `SELECT rowid AS ${quoteIdent(ROWID)}, * FROM ${quoteIdent(table)}${whereFilter(columns, b.filter, b.where)} LIMIT ${BOARD_ROWS}`;
+export function boardQuery(table: Source, columns: readonly string[], b: Browse): string {
+  return `${allFrom(table, true)}${whereFilter(columns, b.filter, b.where)} LIMIT ${BOARD_ROWS}`;
 }
 
 /** Each value a column holds anywhere in the table (at most 50): a board's lanes. */
-export const laneValuesQuery = (table: string, column: string): string =>
-  `SELECT DISTINCT ${quoteIdent(column)} FROM ${quoteIdent(table)} WHERE ${quoteIdent(column)} IS NOT NULL AND CAST(${quoteIdent(column)} AS TEXT) <> '' LIMIT 50`;
+export const laneValuesQuery = (table: Source, column: string): string =>
+  `SELECT DISTINCT ${quoteIdent(column)} FROM ${fromSql(table)} WHERE ${quoteIdent(column)} IS NOT NULL AND CAST(${quoteIdent(column)} AS TEXT) <> '' LIMIT 50`;
 
 /** The column a board groups by when none was picked: the first text column with a few repeated values. */
 export function boardGroupFor(columns: readonly { name: string; type: string }[], rows: readonly DbCell[][]): string | null {
@@ -463,8 +494,8 @@ export function insertRowSql(table: string, values: readonly { column: string; v
   return `INSERT INTO ${quoteIdent(table)} (${values.map((v) => quoteIdent(v.column)).join(', ')}) VALUES (${values.map((v) => sqlLiteral(v.value)).join(', ')})`;
 }
 /** The columns a form asks for: every column but an integer key (SQLite fills it in). */
-export const formColumns = <T extends { name: string; type: string; pk?: boolean }>(columns: readonly T[]): T[] =>
-  columns.filter((c) => !(c.pk && /int/i.test(c.type)) && !(/^id$/i.test(c.name) && /^integer$/i.test(c.type.trim())));
+export const formColumns = <T extends { name: string; type: string; pk?: boolean; works?: unknown }>(columns: readonly T[]): T[] =>
+  columns.filter((c) => !c.works && !(c.pk && /int/i.test(c.type)) && !(/^id$/i.test(c.name) && /^integer$/i.test(c.type.trim())));
 
 /** A cell that looks like a picture: a blob (shown as its size), a data: picture, or the path of a picture file. */
 export function looksLikePicture(v: DbCell): boolean {
@@ -474,9 +505,10 @@ export function looksLikePicture(v: DbCell): boolean {
 }
 
 /** The column a gallery takes its pictures from: a BLOB column, else the one with the most picture-like values. */
-export function coverColumnFor(columns: readonly { name: string; type: string }[], rows: readonly DbCell[][]): string | null {
+export function coverColumnFor(columns: readonly { name: string; type: string; works?: unknown }[], rows: readonly DbCell[][]): string | null {
   let best: { name: string; n: number } | null = null;
   columns.forEach((c, i) => {
+    if (c.works) return;
     const n = rows.filter((r) => looksLikePicture(r[i] ?? null)).length;
     if (n > 0 && (!best || n > best.n)) best = { name: c.name, n };
   });

@@ -29,7 +29,7 @@ The Agent app is Mobius's home, named **Home** in Ctrl+K. It opens on the **desk
   build"), and, at the end, a card naming each app it changed.
 
 The same conversation is available in every app in the Mobius panel beside your work, which starts closed (the Mobius
-icon at the end of the tool row, or Ctrl+Shift+M, shows and hides it), or in **Little Mobius** (View › Little Mobius).
+icon at the end of the tool row, or Ctrl+Shift+M, shows and hides it), or over any other program in the **floating Mobius** (Ctrl+Space, or View › Floating Mobius).
 
 ## Agents
 

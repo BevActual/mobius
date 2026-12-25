@@ -1,0 +1,26 @@
+//! What a game is, without how it looks. `Pack` reads a game's files (files.rs), `begin` puts it in a world of things
+//! with parts (things.rs), and one `Step` moves it on by a sixtieth of a second: the player (player.rs), what falls and
+//! travels (physics.rs), the squares that are near (squares.rs) and the rules (rules.rs). `trial` plays it by itself
+//! (trial.rs). The window, and Mobius trying a game without one, run the same step.
+//!
+//! Metres, z up, places in f64: as 3D has them.
+pub mod files;
+pub mod many;
+pub mod physics;
+pub mod player;
+pub mod rules;
+pub mod shapes;
+pub mod squares;
+pub mod things;
+pub mod trial;
+
+pub use bevy_ecs;
+pub use files::{Files, Folder, Game, Held, Pack};
+pub use physics::{Physics, Pose, Rotation, Vector};
+pub use player::{Keys, Moving, Player};
+pub use rules::{Happened, Score};
+pub use things::{Clock, Lit, Place, Playing, Rules, Size, State, Thing, Was, begin, start_again, step};
+
+/// Steps a second. Drawing goes at its own speed between them.
+pub const RATE: f64 = 60.0;
+pub const DT: f64 = 1.0 / RATE;

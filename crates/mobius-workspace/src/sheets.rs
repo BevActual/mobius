@@ -344,6 +344,8 @@ pub struct Sheets {
     workspace: PathBuf,
     /// The workbooks used last, worked out, the latest at the end.
     kept: Mutex<Vec<Kept>>,
+    /// The workspace whose `Exports` folder copies are saved in, when it is not this one (a way being tried, ways.rs).
+    exports_in: Option<PathBuf>,
 }
 
 /// A workbook worked out from its files, and what those files held then: it is used only while they still hold it, so
@@ -412,7 +414,13 @@ pub fn is_sheet_tool(name: &str) -> bool {
 impl Sheets {
     pub fn new(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>) -> Sheets {
         let workspace = workspace.into();
-        Sheets { root: workspace.join(FOLDER), checkpoints: Checkpoints::new(checkpoint_store), workspace, kept: Mutex::new(Vec::new()) }
+        Sheets { root: workspace.join(FOLDER), checkpoints: Checkpoints::new(checkpoint_store), workspace, kept: Mutex::new(Vec::new()), exports_in: None }
+    }
+
+    /// Copies made from these workbooks go in another workspace's `Exports` folder.
+    pub fn exporting_to(mut self, workspace: &std::path::Path) -> Sheets {
+        self.exports_in = Some(workspace.to_path_buf());
+        self
     }
 
     fn folder(&self, workbook: &str) -> Res<PathBuf> {
@@ -552,6 +560,18 @@ impl Sheets {
         self.keep(held);
         let value = found.map_err(str::to_owned)?;
         Ok(json!({ "value": value, "text": crate::formula::show_number(value) }))
+    }
+
+    /// What a sheet's cells come to while the window's filter hides some of its rows, each `(first, last)`: only the
+    /// cells that differ for it (SUBTOTAL and what looks at one), with the version they were worked out from. Nothing
+    /// is written, and nothing else that reads the workbook sees it.
+    pub fn filtered(&self, workbook: &str, sheet: &str, hidden: &[(usize, usize)]) -> Res<Value> {
+        let (mut held, _) = self.opened(workbook)?;
+        let version = held.files.iter().find(|f| f.0 == sheet).map(|f| f.2.clone());
+        let values = held.book.filtered(sheet, hidden);
+        self.keep(held);
+        let version = version.ok_or("that sheet is not there")?;
+        Ok(json!({ "version": version, "values": values }))
     }
 
     /// Each sheet's worked-out values, in tab order (SQL on a workbook reads these).
@@ -959,6 +979,7 @@ impl Sheets {
     /// As [`Sheets::set_cells`], but with `part` only what the change reached, when the workbook was as it was left:
     /// `{ workbook, sheet, version, rows, cols, values: [[row, column, shown], ...] }`.
     pub fn change_cells(&self, workbook: &str, sheet: &str, changes: &[(usize, usize, String)], expect: Option<&str>, part: bool) -> Res<Changed> {
+        let _turn = crate::saving::turn();
         let (mut held, known) = self.opened(workbook)?;
         let Some(at) = held.files.iter().position(|f| f.0 == sheet) else { return Err("that sheet is not there".into()) };
         if expect.is_some_and(|e| e != held.files[at].2) {
@@ -1300,7 +1321,7 @@ impl Sheets {
         let defined: Vec<crate::xlsx::DefinedName> = held.named.iter().filter_map(|n| Some(crate::xlsx::DefinedName { name: n["name"].as_str()?.to_owned(), sheet: n["sheet"].as_str()?.to_owned(), range: n["range"].as_str()?.to_owned() })).collect();
         self.keep(held);
         let bytes = crate::xlsx::named_sheets_to_xlsx(&sheets, workbook, &defined)?;
-        let folder = self.workspace.join(crate::notes::EXPORTS);
+        let folder = self.exports_in.as_ref().unwrap_or(&self.workspace).join(crate::notes::EXPORTS);
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
         let name = crate::notes::write_fresh(&folder, &file_name_for(workbook), "xlsx", &bytes)?;
         Ok(json!({ "workbook": workbook, "saved": format!("{}/{name}", crate::notes::EXPORTS), "name": name }))

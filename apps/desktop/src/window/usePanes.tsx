@@ -4,6 +4,7 @@ import { settleBindings, botOfConversation } from '@mobius/shared';
 import type { AppId } from '../apps';
 import { useActivityFeed } from '../ActivityApp';
 import { useSchedules } from '../AgentPage';
+import type { EventFor } from '../calendar-view';
 import { setShellBindings } from '../early-keys';
 import { type ExtensionPlace, useStoreItem } from '../Extensions';
 import { loadPanes, savePanes, loadByMobius, leavesSplit, saveByMobius, loadShare, companionFor } from '../split';
@@ -16,7 +17,7 @@ export function usePanes(w: WithAppData) {
     agentRun, setAgentRun,
   } = w;
   const [eventToken, setEventToken] = useState(0);
-  const [meetWith, setMeetWith] = useState({ who: '', n: 0 });
+  const [meetWith, setMeetWith] = useState<EventFor>({ who: '', n: 0 });
   // An event to open in Calendar, from the Inbox's Answer: its id and day, and a count so the same one opens again.
   const [showEvent, setShowEvent] = useState<{ id: string; date: string; n: number } | null>(null);
   // A saved shortcut on a key Mobius keeps for itself (Little Mobius was Ctrl+Shift+M) goes back to its usual keys.
@@ -84,11 +85,11 @@ export function usePanes(w: WithAppData) {
     setPanes(f === 0 ? [id, b] : [a, id]);
   }, []);
   const [share, setShare] = useState(loadShare);
-  // Little Mobius: the conversation in a small window of its own, kept above other apps.
+  // The floating Mobius: the conversation in its own window, kept above other apps.
   const [miniOpen, setMiniOpen] = useState(false);
   // Mobius Live (talking while it works) is on in the Mobius panel: the panel stays, out of sight if closed.
   const [liveOn, setLiveOn] = useState(false);
-  useEffect(() => window.mobius.mini?.onChange(setMiniOpen), []);
+  useEffect(() => window.mobius.float?.onChange(setMiniOpen), []);
   const [splitDrag, setSplitDrag] = useState<number | null>(null);
   const openSplit = useCallback(() => {
     if (ALONE) return;

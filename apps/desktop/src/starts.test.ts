@@ -7,7 +7,7 @@ import { HOME_STARTS } from './home-starts';
 import { NOTEBOOK_STARTS } from './notebook-starts';
 import { parseHome, writeHome } from './rooms-format';
 import { onPiece } from './rooms-furniture';
-import { roomsOf } from './rooms-plan';
+import { roomsOf } from './rooms-walls';
 import { fillTemplate } from './docs-view';
 
 describe('what a first one can start from', () => {

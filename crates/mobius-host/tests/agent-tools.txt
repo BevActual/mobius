@@ -15,6 +15,8 @@ files.write
 files.edit
 files.rename
 files.move
+ways.start
+ways.compare
 tasks.list
 tasks.add
 tasks.update
@@ -71,6 +73,7 @@ show.doc
 show.point
 db.list
 db.query
+db.column
 db.execute
 sheets.analyze
 sheets.chart
@@ -80,6 +83,9 @@ comments.list
 comments.reply
 comments.resolve
 images.generate
+video.make_shot
+music.make_song
+video.plan_film
 video.clips
 drives.list
 drives.read

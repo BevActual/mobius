@@ -17,7 +17,7 @@ import type { CameraInfo } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { useTurnFileChanged } from './liveMarks';
 import { onCommand } from './commands';
-import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, PointMenu, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useOneBar, useShowPanelTab, useToolbarTabs, OverMenu, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, PointMenu, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useOneBar, useShowPanelTab, useToolbarTabs, OverMenu, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from './ui';
 
 import { ExportDialog, ExportFields } from './PhotoExport';
 import { PHOTO_ICONS, PhotoEditBar, PhotoLibraryBar, PhotoOver } from './PhotoBar';
@@ -30,6 +30,7 @@ import { money } from './photo-make';
 import { discardFiles } from './discard-file';
 import './photo.css';
 import { ColourWheel } from './ColourWheel';
+import { apartId } from './apart-id';
 
 /** Holding the backslash key also shows the original, as in Lightroom; M is Photos' key. */
 const HOLD_ALSO = ['\\'] as const;
@@ -356,7 +357,7 @@ const slideKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.shiftKey &
 /** Whether to open Print: Ctrl+P, when nothing is being typed. */
 const printKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && !typing(e.target);
 /** Draws photos for Print: with their edits, from the small copy for the preview. */
-const drawerFor = (read: PhotosState['read']): DrawPhoto => async (path, max, small) => {
+export const drawerFor = (read: PhotosState['read']): DrawPhoto => async (path, max, small) => {
   const file = await read(path, small)?.catch(() => null);
   if (!file || !('dataUrl' in file)) return null;
   const img = await loadImage(file.dataUrl).catch(() => null);
@@ -1609,9 +1610,8 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   const addPicture = (file: string) => {
     if (!placeableFile(file) || images.length >= MAX_IMAGES) return;
     const used = new Set([...edits.adjustments.map((a) => a.id), ...images.map((p) => p.id)]);
-    let n = images.length + 1;
-    while (used.has(`i${n}`)) n++;
-    const p = newPlaced(`i${n}`, file);
+    const id = apartId('i', images.length + 1, used);
+    const p = newPlaced(id, file);
     photos.change({ ...edits, images: [...images, p] });
     photos.setSelected(p.id);
   };
@@ -1843,9 +1843,8 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
       const file = await photos.addLayer(fillFileName(open.path), pngOf(px.data, w, h));
       if (!file) return;
       const used = new Set([...start.adjustments.map((a) => a.id), ...(start.images ?? []).map((p) => p.id)]);
-      let n = (start.images?.length ?? 0) + 1;
-      while (used.has(`i${n}`)) n++;
-      const layer = fillLayer(`i${n}`, file, fillPrompt);
+      const id = apartId('i', (start.images?.length ?? 0) + 1, used);
+      const layer = fillLayer(id, file, fillPrompt);
       photos.change({ ...start, images: [...(start.images ?? []), layer] });
       photos.setSelected(layer.id);
       setFillMade({ id: layer.id, file, photo: open.path });
@@ -2094,6 +2093,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
+      <ToolbarUndoFrom canUndo={photos.canUndo} canRedo={photos.canRedo} />
       {one && <PhotoEditBar tab={tab} onTab={(t) => { setTab(t); showPanel('adjust'); }} auto={{ on: auto !== undefined, toggle: toggleAuto }} comparing={comparing}
         turn={{ left: rotate, flipped: geometry.flip, flip: () => setGeometry({ ...geometry, flip: !geometry.flip, crop: flippedCrop(geometry.crop) }) }} onCompare={() => setComparing((c) => !c)}
         onCopy={() => copyNow(copyParts())} onChooseCopy={() => setChoosingCopy(true)} onPaste={photos.copied ? pasteNow : null} pasteTitle={PASTE_HINT(photos.copied)}

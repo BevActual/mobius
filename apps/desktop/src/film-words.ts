@@ -1,6 +1,7 @@
 import { freshShotId, isCard, shotLength, shotStart, speedOf, type Cut, type Shot } from './cut-format';
 import { MOST_SHOTS, takeOut, talking, type Piece, type Span } from './film-cuts';
 import { CannotListen, saidIn, wordsOf, type Part } from './video-words';
+import { apartId } from './apart-id';
 
 /**
  * The film as its words: what is said in its shots, phrase by phrase, to read, and to cut by. A phrase is what is said
@@ -140,8 +141,7 @@ function putOneBack(cut: Cut, words: ClipWords, clip: string, phrase: Phrase): C
   if (cut.captions) {
     // A film with captions gets this phrase's again, as they are written.
     const taken = new Set(cut.captions.map((c) => c.id));
-    let n = 0;
-    const id = () => { do n += 1; while (taken.has(`c${n}`)); taken.add(`c${n}`); return `c${n}`; };
+    const id = () => { const next = apartId('c', 1, taken); taken.add(next); return next; };
     const mine = saidIn(0, (phrase.to - phrase.from) / speedOf(piece), { text: phrase.text }).map((c) => ({ id: id(), at: round(moment + c.start), end: round(moment + c.end), text: c.text }));
     joined.captions = [...cut.captions.map((c) => (c.at >= moment - 0.005 ? { ...c, at: round(c.at + long), end: round(c.end + long) } : { ...c, end: Math.max(round(c.at + 0.2), Math.min(c.end, round(moment))) })), ...mine].sort((a, b) => a.at - b.at);
   }
@@ -215,7 +215,8 @@ export function writeWords(words: ClipWords): string {
   return `${JSON.stringify({ version: 1, clips }, null, 1)}\n`;
 }
 
-type Bridge = NonNullable<Window['mobius']['video']>;
+/** Whoever keeps the sound: Video, or Paint for a voice under an animation. */
+type Bridge = Pick<NonNullable<Window['mobius']['video']>, 'spoken' | 'writeDown'> & { doneListening?(): Promise<unknown> };
 /** What the host says when a stretch held sound but no words. */
 const NOTHING = 'No speech was heard.';
 

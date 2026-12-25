@@ -5,6 +5,7 @@
  * the walls each time, so moving a wall moves the rooms with it; a room's name and floor are kept by a point inside it.
  */
 import { readPiece, type Piece } from './rooms-furniture';
+import { apartId } from './apart-id';
 
 export type Vec2 = [number, number];
 
@@ -22,13 +23,52 @@ export interface Opening {
   swing?: 1 | 2 | 3;
 }
 export interface RoomLabel { id: string; level: string; name: string; /** A point inside the room: the room it falls in has this name. */ at: Vec2; /** The floor's colour. */ floor?: string }
-export interface Home { version: 1; levels: Level[]; walls: Wall[]; openings: Opening[]; rooms: RoomLabel[]; /** Furniture, on levels (written only when there is some). */ furniture: Piece[] }
+export const STAIR_SHAPES = ['straight', 'l', 'u', 'spiral'] as const;
+export type StairShape = (typeof STAIR_SHAPES)[number];
+/** Stairs from a level to the one above it. How many steps there are follows from the height between the two. */
+export interface Stair {
+  id: string; level: string; shape: StairShape;
+  /** The middle of the floor they take up. */
+  at: Vec2;
+  /** Degrees anticlockwise: at 0 the first step goes up the page (north). */
+  turn: number;
+  /** How wide a step is, side to side. */
+  width: number;
+  /** How deep each step is, front to back. */
+  step: number;
+  /** They turn right going up, and not left (not for straight ones). */
+  mirror?: boolean;
+}
+export const ROOF_KINDS = ['gable', 'hip', 'shed', 'flat'] as const;
+export type RoofKind = (typeof ROOF_KINDS)[number];
+/** The roof over the whole home, laid out from its outer walls. */
+export interface Roof {
+  kind: RoofKind;
+  /** How steep it is, degrees (not for a flat one). */
+  pitch: number;
+  /** How far it reaches out past the walls. */
+  overhang: number;
+  colour: string;
+  /** Quarter turns anticlockwise of a shed roof's low side, from the south. */
+  turn?: 1 | 2 | 3;
+}
+export interface Home {
+  version: 1; levels: Level[]; walls: Wall[]; openings: Opening[]; rooms: RoomLabel[];
+  /** Furniture, stairs and the roof are written only when there are some. */
+  furniture: Piece[]; stairs: Stair[]; roof?: Roof;
+}
 
 export const WALL_THICKNESS = 0.15;
 export const WALL_HEIGHT = 2.7;
 export const DOOR: Readonly<Pick<Opening, 'width' | 'height' | 'sill'>> = { width: 0.9, height: 2.1, sill: 0 };
 export const WINDOW: Readonly<Pick<Opening, 'width' | 'height' | 'sill'>> = { width: 1.2, height: 1.2, sill: 0.9 };
+export const STAIR: Readonly<Pick<Stair, 'width' | 'step'>> = { width: 0.9, step: 0.25 };
 export const MAX_WALLS = 2000;
+/** Roofs by name, with their colours; the first is what a new roof has. */
+export const ROOF_COLOURS: { name: string; colour: string }[] = [
+  { name: 'Slate', colour: '#4e5359' }, { name: 'Clay', colour: '#8e4632' }, { name: 'Brown', colour: '#6d3a2e' }, { name: 'Zinc', colour: '#9aa3a8' }, { name: 'Cedar', colour: '#9a7450' },
+];
+export const ROOF: Readonly<Roof> = { kind: 'gable', pitch: 35, overhang: 0.4, colour: ROOF_COLOURS[0]!.colour };
 /** Floors a room can have, by name, with their colours. */
 export const FLOORS: { name: string; colour: string }[] = [
   { name: 'Oak', colour: '#b98a5a' }, { name: 'Walnut', colour: '#6f4e37' }, { name: 'Tiles', colour: '#d9d6cf' },
@@ -98,7 +138,18 @@ export function parseHome(text: string): { home: Home } | { problem: string } {
     if (!f || !readPiece(f, 'x', 'x')) return [];
     return [readPiece(f, id(f.id, 'f'), levelOf(f.level))!];
   });
-  return { home: { version: 1, levels, walls, openings, rooms, furniture } };
+  const stairs: Stair[] = (Array.isArray(r.stairs) ? r.stairs : []).slice(0, 200).flatMap((x): Stair[] => {
+    const s = x && typeof x === 'object' ? x as Record<string, unknown> : null, at = s && vec2(s.at);
+    if (!s || !at) return [];
+    const shape = STAIR_SHAPES.find((k) => k === s.shape) ?? 'straight';
+    return [{ id: id(s.id, 's'), level: levelOf(s.level), shape, at, turn: num(s.turn, 0, -3600, 3600), width: num(s.width, STAIR.width, 0.4, 5), step: num(s.step, STAIR.step, 0.1, 1), ...(s.mirror === true && shape !== 'straight' ? { mirror: true } : {}) }];
+  });
+  return { home: { version: 1, levels, walls, openings, rooms, furniture, stairs, ...(r.roof && typeof r.roof === 'object' ? { roof: readRoof(r.roof as Record<string, unknown>) } : {}) } };
+}
+
+function readRoof(r: Record<string, unknown>): Roof {
+  const turn = r.turn === 1 || r.turn === 2 || r.turn === 3 ? r.turn : undefined;
+  return { kind: ROOF_KINDS.find((k) => k === r.kind) ?? ROOF.kind, pitch: num(r.pitch, ROOF.pitch, 2, 70), overhang: num(r.overhang, ROOF.overhang, 0, 3), colour: colour(r.colour) ?? ROOF.colour, ...(turn ? { turn } : {}) };
 }
 
 /** The home as its file is written: numbers rounded to a tenth of a millimetre, one thing a line. */
@@ -112,15 +163,17 @@ export function writeHome(h: Home): string {
     list('openings', h.openings.map((o) => ({ id: o.id, wall: o.wall, kind: o.kind, at: round(o.at), width: round(o.width), height: round(o.height), sill: round(o.sill), ...(o.swing ? { swing: o.swing } : {}) }))),
     list('rooms', h.rooms.map((r) => ({ id: r.id, level: r.level, name: r.name, at: v2(r.at), ...(r.floor ? { floor: r.floor } : {}) }))),
     ...(h.furniture.length ? [list('furniture', h.furniture.map((f) => ({ id: f.id, level: f.level, kind: f.kind, at: v2(f.at), w: round(f.w), d: round(f.d), h: round(f.h), turn: round(f.turn, 0.01), ...(f.colour ? { colour: f.colour } : {}) })))] : []),
+    ...(h.stairs.length ? [list('stairs', h.stairs.map((s) => ({ id: s.id, level: s.level, shape: s.shape, at: v2(s.at), turn: round(s.turn, 0.01), width: round(s.width), step: round(s.step), ...(s.mirror ? { mirror: true } : {}) })))] : []),
+    ...(h.roof ? [`  "roof": ${JSON.stringify({ kind: h.roof.kind, pitch: round(h.roof.pitch, 0.01), overhang: round(h.roof.overhang), colour: h.roof.colour, ...(h.roof.turn ? { turn: h.roof.turn } : {}) })}`] : []),
   ].join(',\n')}\n}\n`;
 }
 
 export const wallLength = (w: Pick<Wall, 'a' | 'b'>) => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
 
 /** A fresh id of the given kind, not used in the home yet. */
-export function freshId(h: Home, prefix: 'w' | 'o' | 'r' | 'l' | 'f'): string {
-  const used = new Set([...h.levels, ...h.walls, ...h.openings, ...h.rooms, ...h.furniture].map((x) => x.id));
-  for (let n = 1; ; n++) if (!used.has(`${prefix}${n}`)) return `${prefix}${n}`;
+export function freshId(h: Home, prefix: 'w' | 'o' | 'r' | 'l' | 'f' | 's'): string {
+  const used = new Set([...h.levels, ...h.walls, ...h.openings, ...h.rooms, ...h.furniture, ...h.stairs].map((x) => x.id));
+  return apartId(prefix, 1, used);
 }
 
 /** What a new home holds (as Rust's `rooms_starter`): one room of 6 by 4 metres with a door and a window. */
@@ -141,6 +194,7 @@ export function starterHome(): Home {
     ],
     rooms: [{ id: 'r1', level: 'l1', name: 'Living room', at: [3, 2], floor: '#b98a5a' }],
     furniture: [],
+    stairs: [],
   };
 }
 

@@ -1,0 +1,52 @@
+{
+ "version": 1,
+ "rules": [
+  {
+   "when": {
+    "touches": {
+     "what": "lantern",
+     "first_time": true
+    }
+   },
+   "do": [
+    {
+     "light": "it"
+    },
+    {
+     "play": "chime"
+    },
+    {
+     "count": "lanterns"
+    }
+   ]
+  },
+  {
+   "when": {
+    "all_lit": "lantern"
+   },
+   "do": [
+    {
+     "light": "lighthouse"
+    },
+    {
+     "play": "shine"
+    },
+    {
+     "say": "The lighthouse shines"
+    },
+    "win"
+   ]
+  },
+  {
+   "when": {
+    "falls_below": -9
+   },
+   "do": [
+    {
+     "play": "back"
+    },
+    "go_back"
+   ]
+  }
+ ]
+}

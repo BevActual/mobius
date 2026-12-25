@@ -29,7 +29,8 @@ import { CarryOn } from './CarryOn';
 import { EmptyState } from './EmptyState';
 import { PagePreview } from './StartChoices';
 import { DOC_STARTS } from './starts';
-import type { NotesState } from './useNotes';
+import { pageKey, pathOfKey, type NotesState } from './useNotes';
+import { useWayMarks } from './useWayMarks';
 import type { ReactNode } from 'react';
 import type { NoteComment } from '@mobius/shared';
 import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, whyLine } from './ReviewBar';
@@ -321,6 +322,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
     selector: ({ editor: e }) => ({
       style: e.isActive('heading', { level: 1 }) ? 'h1' : e.isActive('heading', { level: 2 }) ? 'h2' : e.isActive('heading', { level: 3 }) ? 'h3' : e.isActive('codeBlock') ? 'code' : 'p',
       bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), strike: e.isActive('strike'), code: e.isActive('code'), link: e.isActive('link'),
+      undo: e.can().undo(), redo: e.can().redo(),
       highlight: e.isActive('highlight'), sup: e.isActive('superscript'), sub: e.isActive('subscript'),
       look: { color: (e.getAttributes('wordsLook').color as string | null) ?? null, font: (e.getAttributes('wordsLook').font as string | null) ?? null, size: (e.getAttributes('wordsLook').size as number | null) ?? null },
       bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'), quote: e.isActive('blockquote'), table: e.isActive('table'),
@@ -452,7 +454,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
       ];
       const shares = extras.onShare ? shareRows(extras.onShare, extras.canEmail) : [];
       return (<>
-        {!viewing && <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} />}
+        {!viewing && <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} canUndo={state.undo} canRedo={state.redo} />}
         <OneBarEnd>
           {reading && <ListenButton id="docs" text={() => editor.getText({ blockSeparator: '\n\n' })} className="one-tool one-listen" startNow />}
           {extras.mode && extras.mode !== 'editing' && <button type="button" className="one-pill one-mode" title="Back to editing" onClick={() => extras.onMode?.('editing')}>{viewing ? 'Just reading' : 'Suggesting'}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3.5 3.5 5 5M8.5 3.5l-5 5" /></svg></button>}
@@ -491,7 +493,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
     return (<>
       <DocTabs />
       {/* Undo and Redo are the shell's, pinned at the tool row's start on every tab: they press the document's own. */}
-      {!viewing && <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} />}
+      {!viewing && <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} canUndo={state.undo} canRedo={state.redo} />}
       {extras.mode === 'suggesting' && <ToolbarMode><span>Suggesting</span></ToolbarMode>}
       <ToolbarControls label="Text">
         <div className="doc-toolbar doc-bar" data-frame data-flush={flush || undefined} data-mode={extras.mode} role="toolbar" aria-label="Format">
@@ -800,6 +802,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   busy?: boolean;
 }) {
   const path = docs.page?.path ?? null;
+  const key = pageKey(docs.page);
   // History, comments, files and export are kept for Docs' own documents; the wiki keeps its own history.
   const own = docs.kind === 'docs' ? window.mobius.docs : undefined;
   const section = useRef<HTMLElement>(null);
@@ -1006,7 +1009,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const followNow = useRef(docs.follow);
   followNow.current = docs.follow;
   // Its copy is known by the app's folder and the page's path (`notes/Home/Garden.md`).
-  const liveLink = useLiveLink(editor, (at, owner, left) => followNow.current(owner ? null : at.slice(at.indexOf('/') + 1), left ? 'left' : 'took'));
+  const liveLink = useLiveLink(editor, (at, owner, left) => followNow.current(owner ? null : pathOfKey(at.slice(at.indexOf('/') + 1)), left ? 'left' : 'took'));
   // Leaving Docs for another app takes its editor away: what this document was is kept, undo history and all, for when
   // Docs comes back (`restoreKept` moves it onto the new editor).
   useEffect(() => {
@@ -1019,17 +1022,20 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   }, [editor]);
   useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(mode !== 'viewing', false); }, [editor, mode]);
   useEffect(() => {
-    if (!editor || editor.isDestroyed || docs.text === known.current) return;
+    if (!editor || editor.isDestroyed) return;
+    // The same words in the other way of this page: nothing to put in, and what is typed next is that way's.
+    if (docs.text === known.current && placed.current && key && placed.current !== key && pathOfKey(placed.current) === path) placed.current = key;
+    if (docs.text === known.current) return;
+    // Typed on since this was drawn: the newer text is drawn next, and putting this one in would take those keys away.
+    if (docs.text !== docs.textNow()) return;
     const left = placed.current && known.current !== null ? { key: placed.current, text: known.current } : null;
     known.current = docs.text;
-    const opened = placed.current !== path;
-    const was = editor.state.selection.from;
-    const hadFocus = editor.view.hasFocus();
+    const opened = placed.current !== key;
     // The document being left leaves its live copy first: putting the next one in the editor is not an edit of it.
     if (opened) liveLink.to(null);
     // A document left for another keeps its state (undo history) for when its tab brings it back.
-    loadIntoEditor(editor, docs.text, opened, { states: keptStates.current, left, key: path ?? null });
-    placed.current = path;
+    loadIntoEditor(editor, docs.text, opened, { states: keptStates.current, left, key: key ?? null });
+    placed.current = key;
     // Where this document was left, when it has been open before (doc-places.ts): going back to it by its tab shows
     // it as it was, not from its top.
     const kept = opened && path ? placeOf(`docs:${path}`, editor.state.doc.content.size) : null;
@@ -1038,7 +1044,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       const scroller = section.current?.querySelector('.doc-scroll');
       scroller?.scrollTo({ top: kept.top });
       // Again once the page is laid out: pictures and tables give it its height after the text is in.
-      requestAnimationFrame(() => { if (placed.current === path) scroller?.scrollTo({ top: kept.top }); });
+      requestAnimationFrame(() => { if (placed.current === key) scroller?.scrollTo({ top: kept.top }); });
     } else if (opened) {
       // At the top, focused or not, so the outline and the toolbar speak of the start of the document.
       editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atStart(editor.state.doc)).setMeta('mobius-load', true).setMeta('addToHistory', false));
@@ -1051,15 +1057,14 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     const at = untitledHeading(editor);
     if (at) { editor.commands.setTextSelection(at); focusOpened(editor, true); }
     else if (opened) focusOpened(editor); // its cursor was placed above: where it was left, or at the start
-    else if (hadFocus) editor.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(Math.max(1, Math.min(was, editor.state.doc.content.size - 1))).run();
-    // Changed while the keyboard was elsewhere (asked from the Ask box): the cursor still waits where it was, not at the end.
-    else if (!opened) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(Math.max(1, Math.min(was, editor.state.doc.content.size - 1))))).setMeta('mobius-load', true).setMeta('addToHistory', false));
-  }, [editor, docs.text, path]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Changed from outside while open: only what changed was put in, so the cursor is still in its words.
+  }, [editor, docs.text, key]); // eslint-disable-line react-hooks/exhaustive-deps
   // Once the editor shows the document, it joins the document's live copy.
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    liveLink.to(path && placed.current === path ? `docs/${path}` : null);
-  }, [editor, liveLink, path, docs.text]);
+    liveLink.to(key && placed.current === key ? `docs/${key}` : null);
+  }, [editor, liveLink, key, docs.text]);
+  useWayMarks(editor, path && `docs/${path}`, docs.page?.way, docs.text);
   const quoteKey = quotesNow.current.join('\u0000');
   useEffect(() => { redrawMarks(editor, commentKey); }, [editor, quoteKey]);
   const view = useEditorState({
@@ -1094,13 +1099,13 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   useEffect(() => {
     if (!scroller || !editor || !path) return undefined;
     const keep = () => {
-      if (editor.isDestroyed || placed.current !== path) return;
+      if (editor.isDestroyed || placed.current !== key) return;
       notePlace(`docs:${path}`, { top: scroller.scrollTop, from: editor.state.selection.from, to: editor.state.selection.to });
     };
     scroller.addEventListener('scroll', keep, { passive: true });
     editor.on('selectionUpdate', keep);
     return () => { scroller.removeEventListener('scroll', keep); editor.off('selectionUpdate', keep); };
-  }, [scroller, editor, path]);
+  }, [scroller, editor, path, key]);
   // Counted when typing rests, not on every key: a long document's count takes longer than the key does.
   const counted = useWhenPaused(docs.text, docs.page?.path);
   const stats = useMemo(() => docStats(counted), [counted]);

@@ -24,7 +24,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     launcherOpen, opener, setLauncherOpen, setSettingsOpen, openApp, browser, panesNow, splitByMobius, setPanes, views,
     code, setExtPlace, skills, conversation, setWork, notes, docs, slides, sheets, mail, tasks, designs, boards,
     publish, motion, cad, scenes, homes, circuits, nbooks, books, formsList, decks, faces, pdfs, databases, reading,
-    setAskingResearch, research, songs, photos, video, recorder, calendar, contacts, setShowEvent, turnMarks, liveMarks, app, split, panes,
+    setAskingResearch, research, songs, photos, video, recorder, calendar, contacts, chat, setShowEvent, turnMarks, liveMarks, app, split, panes,
     following, setFocused, windowForward, setToast,
   } = w;
   // The launcher's key pressed again while it is open switches it between its start and All apps.
@@ -178,6 +178,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     else if (target.app === 'calendar') { openApp('calendar'); if (target.date) { const day = new Date(`${target.date}T12:00:00`); if (!Number.isNaN(day.getTime())) calendar.setAnchor(day); if (target.event) { const id = target.event, date = target.date; setShowEvent((was) => ({ id, date, n: (was?.n ?? 0) + 1 })); } } }
     // Among everyone, so the list beside the card holds them whatever was picked or searched for there before.
     else if (target.app === 'contacts') { openApp('contacts'); contacts.setPlace('all'); contacts.setQuery(''); contacts.setChosen(target.person); }
+    else if (target.app === 'messages') { openApp('messages'); chat.choose({ account: target.account, channel: target.channel, ...(target.message ? { message: target.message } : {}) }); }
     else if (target.app === 'open') openApp(target.id);
     else showPage(target.url);
   };

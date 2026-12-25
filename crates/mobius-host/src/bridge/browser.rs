@@ -266,6 +266,22 @@ impl Bridge {
         Some(accepted.path)
     }
 
+    /// Saves a file an app was sent (a chat's attachment) where the Browser's downloads go, and lists it with them, so it
+    /// opens and shows in its folder as they do.
+    pub(super) fn save_download(&self, name: &str, bytes: &[u8]) -> Result<Value, String> {
+        let accepted = lock(&self.downloads).accept(name, u64::try_from(bytes.len()).unwrap_or(0)).ok_or_else(|| format!("“{name}” could not be saved in your downloads folder."))?;
+        let written = std::fs::write(&accepted.path, bytes);
+        if written.is_err() {
+            // Part of a file is worse than none.
+            let _ = std::fs::remove_file(&accepted.path);
+        }
+        self.download_finished(&accepted.path, written.is_ok());
+        written.map_err(|e| format!("“{name}” could not be saved: {e}."))?;
+        let words = |p: Option<&std::ffi::OsStr>| p.map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let risky = lock(&self.downloads).file(&accepted.id).is_some_and(|(_, risky)| risky);
+        Ok(json!({ "ok": true, "id": accepted.id, "name": words(accepted.path.file_name()), "folder": words(accepted.path.parent().and_then(Path::file_name)), "risky": risky }))
+    }
+
     /// Bytes arrived for the download being saved at `path`.
     pub fn download_progress(&self, path: &Path, received: u64, total: u64) {
         let changed = {

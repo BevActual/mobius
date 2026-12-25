@@ -295,11 +295,16 @@ impl Accounts {
 
     /// An attachment from a message (`ChatFile`), as base64, decrypted when it came from an encrypted room.
     pub fn file(&self, id: &str, file: &Value) -> Res<Value> {
+        let bytes = self.file_bytes(id, file)?;
+        Ok(json!({ "data": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes) }))
+    }
+
+    /// An attachment as it was sent, decrypted when it came from an encrypted room.
+    pub fn file_bytes(&self, id: &str, file: &Value) -> Res<Vec<u8>> {
         if !self.is_matrix(id) {
             return Err("Opening files works in Matrix rooms for now.".into());
         }
-        let bytes = self.with_matrix(id, |m, s| m.download(s, file))?;
-        Ok(json!({ "data": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes) }))
+        self.with_matrix(id, |m, s| m.download(s, file))
     }
 
     pub fn mark_read(&self, id: &str, channel: &str, up_to: &str) -> Res<()> {

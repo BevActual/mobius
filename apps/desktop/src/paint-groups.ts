@@ -101,6 +101,38 @@ export function moveGroup<T extends Grouped>(layers: readonly T[], id: string, b
   return [...rest.slice(0, to), ...block, ...rest.slice(to)];
 }
 
+/**
+ * Layer `id` dragged to just above or below layer `target`, or into group `target` (at its top). It takes on the group
+ * of the layer it lands beside; dropped above a group's own row it stands outside it.
+ */
+export function placeLayer<T extends Grouped>(layers: readonly T[], id: string, target: { layer: string } | { group: string }, place: 'above' | 'below'): T[] {
+  const moved = layers.find((l) => l.id === id);
+  if (!moved || ('layer' in target && target.layer === id)) return [...layers];
+  const rest = layers.filter((l) => l.id !== id);
+  const { group: _, ...bare } = moved;
+  if ('layer' in target) {
+    const at = rest.findIndex((l) => l.id === target.layer);
+    if (at < 0) return [...layers];
+    const group = rest[at]!.group, to = place === 'above' ? at : at + 1;
+    return [...rest.slice(0, to), (group ? { ...bare, group } : bare) as T, ...rest.slice(to)];
+  }
+  // Its only layer: the group is the row itself, so there is nowhere to go inside it.
+  const span = groupSpan(rest, target.group);
+  if (!span) return place === 'above' && moved.group?.id === target.group ? layers.map((l) => (l.id === id ? bare as T : l)) : [...layers];
+  const group = rest[span[0]]!.group;
+  return [...rest.slice(0, span[0]), (place === 'below' ? { ...bare, group } : bare) as T, ...rest.slice(span[0])];
+}
+
+/** Group `id` dragged whole to above or below layer `target`, or group `target`: a group never goes inside another. */
+export function placeGroup<T extends Grouped>(layers: readonly T[], id: string, target: { layer: string } | { group: string }, place: 'above' | 'below'): T[] {
+  const block = layers.filter((l) => l.group?.id === id), rest = layers.filter((l) => l.group?.id !== id);
+  const at = rest.findIndex((l) => ('layer' in target ? l.id === target.layer : l.group?.id === target.group));
+  if (!block.length || at < 0) return [...layers];
+  const near = rest[at]!.group, span = near ? groupSpan(rest, near.id)! : [at, at];
+  const to = place === 'above' ? span[0]! : span[1]! + 1;
+  return [...rest.slice(0, to), ...block, ...rest.slice(to)];
+}
+
 /** `id` made the reference layer (the only one), or none when it already was. */
 export function toggleReference<T extends Grouped>(layers: readonly T[], id: string): T[] {
   const on = !layers.find((l) => l.id === id)?.reference;

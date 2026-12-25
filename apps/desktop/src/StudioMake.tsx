@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { DeviceSoundStatus } from '@mobius/shared';
 import { Button, NumberField, Segmented, TextField } from './ui';
 import { SAMPLE_DRAG, sampleName } from './StudioSample';
@@ -7,12 +7,12 @@ import { extendSpan, partSpan, repaintSpan, type MakeArrange } from './studio-ma
 const STORE = 'mobius.music.make';
 /** What Make makes: a sound (MOSS-SoundEffect), a loop in the song's time, a part for the arrangement, or the open
  *  audio clip made again or carried on (ACE-Step). */
-export type MakeKind = 'sound' | 'loop' | 'part' | 'clip';
+export type MakeKind = 'sound' | 'loop' | 'part' | 'clip' | 'song';
 type Ask = { kind: MakeKind; prompt: string; seconds: number; bars: number; partBars: number; takes: number; seed: number; clipWay: 'repaint' | 'extend'; moreBars: number };
 const ASK: Ask = { kind: 'sound', prompt: '', seconds: 4, bars: 4, partBars: 8, takes: 2, seed: 1, clipWay: 'repaint', moreBars: 4 };
-const KINDS = [{ value: 'sound', label: 'Sound' }, { value: 'loop', label: 'Loop' }, { value: 'part', label: 'Part' }, { value: 'clip', label: 'Clip' }] as const;
+const KINDS = [{ value: 'sound', label: 'Sound' }, { value: 'loop', label: 'Loop' }, { value: 'part', label: 'Part' }, { value: 'clip', label: 'Clip' }, { value: 'song', label: 'Song' }] as const;
 const WAYS = [{ value: 'repaint', label: 'Repaint' }, { value: 'extend', label: 'Extend' }] as const;
-const WHAT: Record<MakeKind, string> = { sound: 'sound', loop: 'loop', part: 'part', clip: 'new music' };
+const WHAT: Record<MakeKind, string> = { sound: 'sound', loop: 'loop', part: 'part', clip: 'new music', song: 'song' };
 
 function load(): Ask {
   try {
@@ -39,14 +39,13 @@ const gigabytes = (bytes: number) => `${Math.max(0.1, Math.round(bytes / 100_000
 /** Mobius's own sound add-on (crates/mobius-host/src/sound_local.rs): a one-time download of the sound program and
  *  model (or, for loops, ACE-Step's models beside the same program), its progress, and Stop. Says nothing when this
  *  computer has no build of it. */
-function SoundSetup({ kind, onReady }: { kind: MakeKind; onReady: () => void }) {
+export function SoundSetup({ kind, what = kind === 'loop' ? 'loops' : 'sounds', onReady }: { kind: 'sound' | 'loop'; /** What it is wanted for, in words. */ what?: string; onReady: () => void }) {
   const [status, setStatus] = useState<DeviceSoundStatus | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const music = window.mobius?.music;
   const api = kind === 'loop'
     ? { status: music?.loopStatus, setup: music?.loopSetup, cancel: music?.loopCancel, on: music?.onLoop }
     : { status: music?.soundStatus, setup: music?.soundSetup, cancel: music?.soundCancel, on: music?.onSound };
-  const what = kind === 'loop' ? 'loops' : 'sounds';
   useEffect(() => {
     let live = true;
     setStatus(null);
@@ -85,13 +84,18 @@ function SoundSetup({ kind, onReady }: { kind: MakeKind; onReady: () => void }) 
   );
 }
 
+/** Make opens at Song: the way in from Music's first page. */
+export function openAtSong(): void {
+  try { window.localStorage.setItem(STORE, JSON.stringify({ ...load(), kind: 'song' })); } catch { /* not kept */ }
+}
+
 /**
  * The Browser's Make place (docs/design/sample-generation.md): a sound from words, made on this computer by a sound
  * server (MOSS-SoundEffect, through openmoss) and kept in the song's Samples/Made folder. Each take is listed under
  * the form, to drag onto a sampler, pad or audio track or put on the chosen track with Enter, like any of the song's
  * samples. Nothing is made until Make is pressed, and nothing is sent off the computer.
  */
-export function StudioMake({ songPath, songTime, made, targetName, onMade, onUseSample, arrange }: {
+export function StudioMake({ songPath, songTime, made, targetName, onMade, onUseSample, arrange, song }: {
   songPath: string;
   /** The song's tempo, key and time signature, which a loop is made in. */
   songTime: { tempo: number; key: string; signature: readonly [number, number] };
@@ -103,6 +107,8 @@ export function StudioMake({ songPath, songTime, made, targetName, onMade, onUse
   onUseSample?: (file: string) => void;
   /** The arrangement, for a part (its time selection) and Repaint and Extend (its open audio clip). */
   arrange?: MakeArrange;
+  /** A whole song with singing (StudioSung.tsx). */
+  song?: ReactNode;
 }) {
   const [ask, setAsk] = useState<Ask>(load);
   const [busy, setBusy] = useState(false);
@@ -184,10 +190,11 @@ export function StudioMake({ songPath, songTime, made, targetName, onMade, onUse
     setNote('Saved. Press Make to try it.');
   };
 
+  const kinds = <Segmented label="Make" value={ask.kind} choices={KINDS} disabled={busy} onChange={(kind) => { setSetup(false); setNote(null); setAsk((a) => ({ ...a, kind })); }} />;
   return (
     <div className="studio-browser-main studio-make">
-      <form className="studio-make-form" aria-label={ask.kind === 'clip' ? 'Change a clip' : `Make a ${what}`} onSubmit={(e) => { e.preventDefault(); if (!busy) void make(); }}>
-        <Segmented label="Make" value={ask.kind} choices={KINDS} disabled={busy} onChange={(kind) => { setSetup(false); setNote(null); setAsk((a) => ({ ...a, kind })); }} />
+      {ask.kind === 'song' ? <div className="studio-make-form">{kinds}{song}</div> : <form className="studio-make-form" aria-label={ask.kind === 'clip' ? 'Change a clip' : `Make a ${what}`} onSubmit={(e) => { e.preventDefault(); if (!busy) void make(); }}>
+        {kinds}
         <TextField label={`Describe the ${what}`} placeholder={loop ? 'warm rhodes chords over a lazy hip hop beat' : 'a dusty vinyl kick with a short tail'} value={ask.prompt} maxLength={500}
           onChange={(prompt) => setAsk((a) => ({ ...a, prompt }))} />
         {ask.kind === 'clip' && <Segmented label="Do" value={ask.clipWay} choices={WAYS} disabled={busy} onChange={(clipWay) => setAsk((a) => ({ ...a, clipWay }))} />}
@@ -229,7 +236,7 @@ export function StudioMake({ songPath, songTime, made, targetName, onMade, onUse
             </div>
           </div>
         )}
-      </form>
+      </form>}
       <ul className="studio-library-results" role="listbox" aria-label="Made">
         {made.length === 0 && <li className="side-empty" role="presentation">Takes you make are kept in this song’s Samples, under Made.</li>}
         {newestFirst(made).map((f) => (

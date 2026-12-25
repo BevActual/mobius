@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "recorder-pin",
+  "description": "A pinned screenshot's window (docs/design/recorder.md) may be dragged, and nothing else. Its own three calls go through the one bridge command, which refuses it every other.",
+  "windows": [
+    "recorder-pin-*"
+  ],
+  "permissions": [
+    "core:window:allow-start-dragging"
+  ]
+}

@@ -162,6 +162,8 @@ export interface VoiceBridge {
     fromRecording?(wav: string): Promise<{ ok: true; voice: string } | { ok: false; error: string; setup?: boolean }>;
     /** A new voice made from a description (about half a minute, another one each time): its name for speakVoice, the character effects described, and a line said in it as a data: URL. */
     make?(description: string): Promise<{ ok: true; voice: string; speakTune: SpeakTune; sample: string } | { ok: false; error: string; setup?: boolean }>;
+    /** A line said in one of Mobius's voices with a voice box, as a data: URL: to hear one before it is kept. */
+    say?(text: string, voice: string, tune: SpeakTune): Promise<{ ok: true; audio: string } | { ok: false; error: string }>;
     /** Takes a voice made here off this computer. */
     forget?(voice: string): Promise<{ ok: true } | { ok: false; error: string }>;
     /** Listening on this computer, for free: whether the program and a Whisper model (the chosen one when none is named) are here. */

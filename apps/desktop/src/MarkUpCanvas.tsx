@@ -2,9 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { BACKGROUNDS, backgroundCss, type BackgroundId } from './cut-format';
 import { MARK_ICONS, REDO, UNDO } from './recorder-icons';
 import {
-  boxOf, cropIn, drawMarkedUp, drawMarks, freshMarkId, lineOf, MARK_COLORS, MARK_TOOLS, markAt, measureWords, movedMark, stepOf, unitOf, wordsOf,
+  boxOf, cropIn, drawMarkedUp, isLong, drawMarks, freshMarkId, lineOf, MARK_COLORS, MARK_TOOLS, markAt, measureWords, movedMark, stepOf, unitOf, wordsOf,
   type Mark, type MarkKind, type Markup, type MarkSize,
 } from './markup';
+import { Loupe } from './Loupe';
 import type { BarTool } from './ui';
 
 type Tool = MarkKind | 'select' | 'crop';
@@ -65,6 +66,8 @@ export function MarkUpCanvas({ m, name }: { m: MarkUpState; name: string }) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [typing, setTyping] = useState<Mark | null>(null);
   const [shown, setShown] = useState(1);
+  /** Where the pointer is while a crop is chosen, for the magnifier. */
+  const [spot, setSpot] = useState<{ x: number; y: number } | null>(null);
   const w = picture?.naturalWidth ?? 0, h = picture?.naturalHeight ?? 0;
   const unit = unitOf(w, h);
   const crop = cropIn(markup.crop, w, h);
@@ -141,8 +144,9 @@ export function MarkUpCanvas({ m, name }: { m: MarkUpState; name: string }) {
     setDrag({ mark: fresh(tool), from: at, how: 'new', moved: false });
   };
   const move = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (!drag) return;
     const at = place(e);
+    if (cropping) setSpot(at);
+    if (!drag) return;
     const dx = at.x - drag.from.x, dy = at.y - drag.from.y;
     const start = drag.how === 'move' ? markup.marks.find((x) => x.id === drag.mark.id)! : drag.mark;
     let mark: Mark;
@@ -207,11 +211,12 @@ export function MarkUpCanvas({ m, name }: { m: MarkUpState; name: string }) {
   const at = (n: number, from: number, size: number) => `${((n - from) / size) * 100}%`;
   const t = typing;
   return (
-    <div className="rec-stage" tabIndex={0} role="group" aria-label={`${name}, to mark up`} onKeyDown={keys}>
+    <div className="rec-stage" data-long={isLong(view.w, view.h) || undefined} tabIndex={0} role="group" aria-label={`${name}, to mark up`} onKeyDown={keys}>
       <div className="rec-shot" data-back={back ?? undefined} style={{ '--ratio': view.w / Math.max(1, view.h), '--own': `${view.w}px`, ...(back ? { background: backgroundCss(back) } : {}) } as React.CSSProperties}>
         <div className="rec-shot-in">
-          <canvas ref={canvas} aria-label="The screenshot" role="img" data-tool={tool} data-marks={markup.marks.length} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)}
+          <canvas ref={canvas} aria-label="The screenshot" role="img" data-tool={tool} data-marks={markup.marks.length} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)} onPointerLeave={() => setSpot(null)}
             onDoubleClick={(e) => { const p = place(e); const hit = markAt(markup.marks, p.x, p.y, unit, measure, reach); if (hit?.kind === 'text') setTyping(hit); }} />
+          {cropping && spot && <Loupe picture={picture} width={w} height={h} at={spot} x={(spot.x - view.x) / view.w} y={(spot.y - view.y) / view.h} />}
           {ends && tool === 'select' && ([[ends.x, ends.y], [ends.x2, ends.y2]] as const).map(([x, y], i) => <i key={i} className="rec-end" aria-hidden="true" style={{ left: at(x, view.x, view.w), top: at(y, view.y, view.h) }} />)}
           {now && !ends && tool === 'select' && (() => {
             const p = now.points;

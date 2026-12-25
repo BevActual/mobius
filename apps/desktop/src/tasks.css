@@ -122,6 +122,11 @@ html[data-density='compact'] .task-line:has(.task-note) { height: var(--row-list
 /* When it is planned for (Things' When), grey beside the deadline: a day, or Someday. */
 .task-plan { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .inspector-someday { color: var(--ink); }
+/* A task that waits for another: its words step back, and the row says what it waits for, cut short when it is long. */
+.task[data-waiting] > .task-line .task-text { color: var(--muted); }
+.task-waits { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
+.inspector-wait { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.inspector-wait-done { flex: none; font-size: var(--fs-sm); color: var(--muted); }
 .task-list .list-dot { width: var(--sp-4); height: var(--sp-4); }
 .task-list .list-dot::before { width: 6px; height: 6px; }
 :is(.tasks-page, .tasks-piece) .task-due { color: var(--muted); font-weight: var(--fw-regular); }

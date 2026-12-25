@@ -1,4 +1,5 @@
 import { backgroundOf, type BackgroundId } from './cut-format';
+import { apartId } from './apart-id';
 
 /**
  * Marks on a screenshot: arrows, boxes, words, numbers and the rest, kept as what they are (in the recording's
@@ -58,12 +59,18 @@ export function readMarkup(raw: unknown): Markup {
   return { version: 1, marks, ...(background ? { background: background.id } : {}), ...(x !== null && y !== null && w !== null && h !== null && x >= 0 && y >= 0 && w >= 1 && h >= 1 ? { crop: { x, y, w, h } } : {}) };
 }
 
-export const freshMarkId = (marks: readonly Mark[]): string => { let n = marks.length + 1; while (marks.some((m) => m.id === `m${n}`)) n++; return `m${n}`; };
+export const freshMarkId = (marks: readonly Mark[]): string => apartId('m', marks.length + 1, new Set(marks.map((m) => m.id)));
 /** The box around a mark, its corners put in order. */
 export const boxOf = (m: Pick<Mark, 'x' | 'y' | 'x2' | 'y2'>) => ({ x: Math.min(m.x, m.x2), y: Math.min(m.y, m.y2), w: Math.abs(m.x2 - m.x), h: Math.abs(m.y2 - m.y) });
 
 /** One point of line on this picture: a big picture needs bolder marks to look the same. */
-export const unitOf = (width: number, height: number): number => Math.max(1, Math.max(width, height) / 1000);
+export const unitOf = (width: number, height: number): number => Math.max(1, sideOf(width, height) / 1000);
+/** A picture much taller than it is wide: a long page, which is scrolled rather than shown whole. */
+export const isLong = (width: number, height: number): boolean => height > width * LONG;
+// Past an ordinary screen stood on its side (16 to 9), which is still shown whole.
+const LONG = 1.8;
+/** A picture's longer side, by which marks and margins are sized. A long page goes by its width: nobody sees all of it at once. */
+export const sideOf = (width: number, height: number): number => Math.max(width, Math.min(height, width * LONG));
 export const lineOf = (m: Pick<Mark, 'size'>, unit: number): number => [2.5, 4, 7][m.size - 1]! * unit;
 export const wordsOf = (m: Pick<Mark, 'size'>, unit: number): number => [16, 24, 38][m.size - 1]! * unit;
 export const stepOf = (m: Pick<Mark, 'size'>, unit: number): number => [12, 17, 26][m.size - 1]! * unit;
@@ -219,7 +226,7 @@ export function drawMarkedUp(picture: CanvasImageSource, width: number, height: 
   drawMarks(f, picture, width, height, markup.marks);
   const c = cropIn(markup.crop, width, height);
   const back = markup.background ? backgroundOf(markup.background) : undefined;
-  const edge = back ? Math.round(Math.max(c.w, c.h) * 0.06) : 0;
+  const edge = back ? Math.round(sideOf(c.w, c.h) * 0.06) : 0;
   const out = document.createElement('canvas');
   out.width = c.w + edge * 2;
   out.height = c.h + edge * 2;
@@ -230,7 +237,7 @@ export function drawMarkedUp(picture: CanvasImageSource, width: number, height: 
     back.stops.forEach((s, i) => fill.addColorStop(i / (back.stops.length - 1), s));
     g.fillStyle = fill;
     g.fillRect(0, 0, out.width, out.height);
-    const corner = Math.max(c.w, c.h) * 0.012;
+    const corner = sideOf(c.w, c.h) * 0.012;
     g.save();
     g.shadowColor = 'rgba(0, 0, 0, 0.4)';
     g.shadowBlur = edge * 0.6;

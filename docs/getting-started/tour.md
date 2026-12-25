@@ -62,7 +62,7 @@ When nothing is running, the panel shows what is waiting for you and a few numbe
 [The Mobius panel](../guide/working-with-mobius.md#the-mobius-panel).
 
 - **Ctrl+Shift+M** shows and hides the panel from the keyboard.
-- **Little Mobius** (find it with Ctrl+K) is the conversation in a small window that stays above your other apps.
+- **Ctrl+Space** in any other program opens the floating Mobius: ask, find or open, and the answer comes right there.
 - The message box says what Mobius would ask about where you are ("Ask about this note"), and what is open goes
   with your message.
 

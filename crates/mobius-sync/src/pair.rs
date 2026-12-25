@@ -54,6 +54,13 @@ impl PairCode {
         bytes.get(..10).and_then(|b| b.try_into().ok()).map(PairCode).ok_or_else(|| "That isn't a pairing code.".into())
     }
 
+    /// Something only a holder of this code can make, for one purpose (the line between a person's own computers).
+    pub fn derived(&self, what: &str) -> [u8; 32] {
+        let mut b = [0u8; 32];
+        self.derive(what, &mut b);
+        b
+    }
+
     fn derive(&self, what: &str, out: &mut [u8]) {
         let _ = Hkdf::<Sha256>::new(None, &self.0).expand(what.as_bytes(), out);
     }

@@ -30,6 +30,31 @@ export interface ServerSyncStatus {
   retryIn?: number | null;
   /** The workspace folders it keeps in step. */
   folders: string[];
+  /** Set when one switch keeps this person's computers in step, with no server set up by hand. */
+  home?: ServerSyncHome | null;
+}
+
+/** A computer kept in step through this one. */
+export interface HomeComputer {
+  id: string;
+  name: string;
+  /** It is connected now; else when it was last (ms). */
+  here: boolean;
+  seen: number;
+}
+
+export interface ServerSyncHome {
+  /** This is the computer the others are kept in step through. */
+  first: boolean;
+  /** What this computer, and the first one, are called. */
+  me: string;
+  name: string;
+  /** The others (on the first computer only). */
+  computers: HomeComputer[];
+  /** Files changed here that wait for the first computer to be back. */
+  waiting: number;
+  /** The first computer took this one off its list, or turned the switch off. */
+  over: 'removed' | 'ended' | null;
 }
 
 export interface ServerSyncFailure { ok: false; message: string }
@@ -140,6 +165,16 @@ export interface AccountsBridge {
     tabsElsewhere?(): Promise<TabsElsewhere[]>;
     status(): Promise<ServerSyncStatus>;
     setUp(address: string, invite: string | null, recovery: string | null): Promise<{ ok: true; recoveryKey: string | null; status: ServerSyncStatus } | ServerSyncFailure>;
+    /** Turns on the switch: this computer runs the server the person's others are kept in step through. */
+    keepInStep?(): Promise<ServerSyncStatus | ServerSyncFailure>;
+    /** The name of the computer on this network that shows this code; null when none does. */
+    findComputer?(code: string): Promise<{ name: string | null } | ServerSyncFailure>;
+    /** Joins the computer that shows this code. */
+    joinComputer?(code: string): Promise<ServerSyncStatus | ServerSyncFailure>;
+    /** A one-time code for one more computer; `until` is when it stops working (ms). */
+    computerCode?(): Promise<{ code: string; until: number } | ServerSyncFailure>;
+    cancelComputerCode?(): Promise<{ ok: true } | ServerSyncFailure>;
+    removeComputer?(id: string): Promise<ServerSyncStatus | ServerSyncFailure>;
     recoveryKey(): Promise<{ recoveryKey: string } | ServerSyncFailure>;
     /** A one-time code for adding another computer; `until` is when it stops working (ms). */
     pairCode(): Promise<{ code: string; until: number } | ServerSyncFailure>;

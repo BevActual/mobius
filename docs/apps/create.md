@@ -322,6 +322,9 @@ Your pictures, with edits you can always take back.
   costs; under **Always the same person or thing**, add a picture or a few to have new ones keep to them. **Make
   pictures like this…**, in a photo's menu, starts from that photo. Your words and the pictures you add go to the service you
   chose, on your own account.
+- **Make them on this computer**, under **Made with**, is free and sends nothing anywhere. It needs a graphics card with 8 GB or
+  more and one download of about 7 GB (Windows). **Set up** starts it; after that **FLUX.2 klein** is one of the models. Settings, AI
+  model, Pictures sets it up too, and takes it off again.
 - Every picture Mobius makes is kept in the album **Made by Mobius**, with its words, its model and what it cost. **Info**,
   under the open picture, shows them.
 
@@ -412,12 +415,15 @@ library and for adjusting photos.
   and follow it as it is painted or moved. The shadow's distance, softness and darkness, and the outline's width, can be
   changed; the outline takes the brush's color (**Use brush color** sets it again). They are kept in the `.ora` file
   beside the layer; other apps show the layer without them.
-- **Masks**: **Add mask** in Layers (or right-click a layer) gives the layer a mask, made from the selection when there
+- **Layers**: **+ Layer** and **+ Adjustment**, above the list, add one. Drag a layer, or a whole group, to another place
+  in the list; dropped between a group's layers, it joins the group. Everything else that can be done to a layer (duplicate, move up or down, group,
+  mask, clip, lock, delete) is in the **⋯** menu beside them, the same as a right-click on its row.
+- **Masks**: **Add mask** in a layer's menu gives the layer a mask, made from the selection when there
   is one. The mask's picture sits beside the layer's: click it to paint on the mask, where the brush hides the layer and
   the eraser shows it again (fill, clear and the gradient work on it too), and click the layer's own picture to paint on
   it again. Right-click to turn the mask off, apply it to the pixels, or delete it. Masks are kept in the `.ora` file
   beside their layer; other apps open the layer without it.
-- **Adjustment layers**: **New adjustment layer** in Layers (or in **Adjust**) adds a layer that changes the layers
+- **Adjustment layers**: **+ Adjustment** in Layers (or **Adjustment layer** in **Adjust**) adds a layer that changes the layers
   below it with Photo's sliders (Exposure, Contrast, Highlights, Shadows, Warmth, Tint, Saturation); they show in Layers
   when it is marked. It has no pixels of its own, only a mask (from the selection, when there is one): painting on it
   paints the mask, so the brush takes the change away there and the eraser brings it back. Its opacity sets how strong
@@ -449,10 +455,30 @@ library and for adjusting photos.
   - **Enter** plays and pauses, at 6 to 60 frames a second, over and over unless **Loop** is off. **,** and **.** step
     a frame, and with Shift a drawing. The animation ends with its last drawing; click **Frame 1 of 48** to end it on
     another frame.
+  - **Sound**, at the foot of the timeline (or **Add › Sound…**, or drop a file there), puts music or a voice under the
+    drawings, to draw to. Mobius listens to it on this computer and marks its beats down the frames, the first of each
+    bar more strongly. Drag it to start elsewhere, and past the first frame to start further into it. Its speaker mutes
+    it; right-click it to start it on this frame, end the animation with it, set its volume or hide its beats. It is
+    kept in the picture's file: up to 8 sounds, 50 MB each. An animated PNG has no sound.
+  - **In-between drawings** (**Shift+N**, or right-click a drawing): Mobius draws the ones between this drawing and the
+    next in its row, from the lines of both. They stand dashed in the timeline: choose how many, and whether they slow
+    at the start or the end, drag a dot on the path to bend it, then **Keep** or **Discard** them. Painting on one keeps
+    them all. It follows lines made with the brush and the eraser and areas filled with the paint bucket, and works best
+    when the two poses are near each other and drawn with the same lines. Nothing is sent anywhere.
+  - **Mouths…** (under **Add**, or right-click a voice under the timeline): mouths that follow a voice. In the Mouths panel
+    draw each mouth once, over the face; two are enough to start, and blinks and raised brows can be drawn too. Under
+    **What is said**, type the words or press **Listen**, then **Place the mouths**: Mobius puts each on the frames it is
+    said on, dashed, to **Keep** or **Discard**. A mouth is one drawing wherever it shows, so a change to it shows
+    everywhere; right-click one in the timeline and choose **Make it its own drawing** to change it alone. Listening uses
+    the listener chosen in Settings, and the panel says so when that sends the sound away from this computer. Words are
+    read as English, and where each falls is worked out from how loud the voice is, so move a mouth where it is off.
   - Right-click a drawing to duplicate it, hold every drawing in its row alike, or show it on every frame.
     Right-click a still layer's name to make it a drawing.
   - **Export animation to Photo**, under the picture's name, saves an animated PNG, which plays wherever pictures show.
     The other exports, and **Save back to Photo**, take the frame you are on.
+  - **Send to Video…**, under the picture's name, puts the drawings over a project's shots, see-through where nothing
+    is painted, or records the whole picture as a film at the end of its cut. Over the shots they stay the ones in Paint:
+    change a drawing, or the picture's name, and the film has it. Its sounds go along either way.
   - Each drawing is a layer, so a picture holds up to 100 of them. Pictures animated before the timeline, with a layer
     for each frame, open as a row of drawings.
 - **Add › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
@@ -475,7 +501,8 @@ A studio for writing, recording and mixing songs.
 
 - **The first page**, where no song is open, has six grooves drawn as rings of their own notes: French house, Late night
   beat, Live band, Club, Slow and wide, and a film score for strings, brass, piano and drums. Rest on one to hear it
-  (or press Space on it); press it and it is a song of your own. Your own templates are there too. Below them, **Hum a
+  (or press Space on it); press it and it is a song of your own. Your own templates are there too. Below them, **A song
+  from words** makes a whole one with singing (below), **Hum a
   tune** records you and writes what it hears as notes for a piano, **Play it in** opens a piano on your keys, **Drop in
   a sound** starts from a WAV, MP3, M4A, FLAC or MIDI file, and **Empty song** starts with nothing. **Start from a groove** in
   the Music menu brings the page back.
@@ -487,6 +514,21 @@ A studio for writing, recording and mixing songs.
 - **The top bar** holds **Add** (a track, or a MIDI file), Play (Space), Stop (twice, or Enter, to go back to the start)
   and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end. Where the song is, its tempo,
   meter and key stand over the tracks, to read and to change, with the metronome (K).
+- **A song from words**, on the first page or under **Make**, **Song** in the Browser, makes a whole song with singing. Say
+  what it is, write the words or leave them empty to have them written, and choose the voice and the length. It opens as
+  tracks of its own (voice, drums, bass, and guitar and keys) with its verses and choruses as sections, so you can mute
+  the drums or play your own bass. A card lets you listen, make another take and switch between takes, and Keep or
+  Discard it. **Words**, at the right, lights the part being sung; press a part's name to go there. **Change** gives one
+  part other words and sings only that part again, its music too; the rest stays the sound it was. In a song that has
+  music already, the new one is made in its tempo and key and starts on the next bar.
+
+  It is made on this computer for free once that is set up (a graphics card with 6 GB or more), or by Lyria 4 through
+  OpenRouter or Google Gemini, about $0.10 a song; the button says the price. What you wrote is sent to the service you
+  choose. Splitting into tracks and singing a part again always happen on this computer, each after its own one-time
+  set-up.
+
+![A song made from words in Music, with its tracks, its words and the card to keep it](../readme/apps/music-song.png)
+
 - **Two views**, switched in the top bar. **Arrange** is the song from start to end, as below. **Session** is for
   trying parts against each other and playing them: tracks are rows, the song's parts (scenes) run across, and a clip is
   a circle of its own notes with a hand that goes round as it plays. Press a clip's circle to start it on the next bar;
@@ -707,6 +749,10 @@ Cut footage into a short film.
   playhead, in a lane above them. Drag it along the lane to move it, or by an end to trim it. Show it over the whole
   picture (a cutaway, while the shot's sound goes on) or small in a corner (picture in picture), silent unless you give
   it a volume. The export draws it the same way, under the shot's title.
+- **Drawn in Paint**: an [animated picture](#paint) is listed under the footage. Put it over the shots at the playhead
+  with its **+**, or drag it to the timeline. In the viewer, drag it to place it (the arrows nudge it), or a corner to
+  size it. The panel has it play once or **loop**, with or without a shadow, and **Everything** brings its painted
+  background too. With a sound under it in Paint, it is heard, by the volume in the panel. **Open in Paint** changes the drawings, here as well. The export draws them at full quality.
 - **Captions**, in **Titles**. **Write captions** listens to the shots and sounds and puts what is
   said at the moment it is said; one Undo takes them all back. The listener chosen in Settings, Voice does it: on this
   computer (free, and nothing is sent), or a service, which the panel names first as it gets the film's sound and may
@@ -714,12 +760,35 @@ Cut footage into a short film.
   words and times in the list, and save them out as an `.srt`.
 - **Keys** as in other editors: Space plays, S splits, I and O set the shot's start and end at the playhead,
   Ctrl+D (⌘D on a Mac) duplicates, the arrows step a frame and Up and Down jump between edits.
+- **Make a shot**, in **Cut** and in a shot's own menu, makes footage you don't have. Start from **Words**, from **A
+  picture** (the one at the playhead, one from Photo, or a file), or **Join two shots**, which starts on the last picture
+  of the chosen shot and ends on the first of the next. Choose how long, whether it has sound of its own, how many to
+  make and what makes it; the button says about what they cost before you press it. It takes a minute or more, and goes
+  on if Mobius is closed. The first to arrive is tried in the film, dashed; choose another take to see that in its
+  place, then **Keep in the film** or **Discard**. A shot Mobius made says so in the Shot panel, with its words and cost.
+  It uses a service you have connected in Settings, AI services (OpenRouter, Google Gemini or xAI), and the words and
+  pictures you give it are sent there. **Make them on this computer** is free and sends nothing: shots of 3 or 5 seconds
+  without sound, with a graphics card with 12 GB or more and one download of about 10 GB (Windows). Those need Mobius
+  open while they are made. A shot finished in 3D is made there instead: its Shot panel has **Open the
+  scene**, and **Use the newest** once the scene has a newer take.
+
+![Make a shot in Video](../readme/apps/video-make.png)
+
+- **A whole film from one ask.** Tell Mobius what the film is ("a 28 second film of the Cape trip, with music") and it sets
+  out a plan: shots cut from your footage, title cards, animations from Motion, scenes from 3D, new shots only where nothing
+  else will do, a song, words read aloud and sounds. Each part shows what it costs with what you have connected. Press a part to
+  leave it out, open it or make it another way, or choose **Only the free ones**. Nothing is made or spent until you press
+  **Make it**; the parts then take their places as they come, and the song opens in Music as one of its own. **Put the old film
+  back** returns to what you had. A part that fails says why and can be tried again by itself.
+
+![A film Mobius planned, with what each part costs](../readme/apps/film-plan.png)
+
 - **Export** saves the film, titles and sound included, as a video file in the project's `Exports` folder (MP4
   where the window can make it, otherwise WebM). It plays the cut through once while it is made, so a two-minute film
   takes two minutes; Stop ends it early.
 
-**Kept in:** `workspace/video/<project>/`, the cut as `cut.json`, what is said as `words.json` and exported films in `Exports/`. Your clips are never
-changed.
+**Kept in:** `workspace/video/<project>/`, the cut as `cut.json`, what is said as `words.json` and exported films in `Exports/`. What shots Mobius made were
+made from is in `made.json`, and discarded ones go to `Discarded/`. Your clips are never changed.
 
 ## Recorder
 
@@ -736,16 +805,25 @@ Record your screen, your camera or your voice, take screenshots, and have them r
   recording itself stays as it was made.
 - **Screenshots** of a screen, a window or a part, with "The same part again" for a series. Mark one up with arrows, boxes,
   freehand lines, a highlighter, text and numbered steps, put a spotlight on what matters, hide what nobody should see,
-  crop it, and put a background behind it. Ctrl+C copies the marked-up picture.
+  crop it, and put a background behind it. Ctrl+C copies the marked-up picture. While you choose a part or crop, a
+  magnifier shows the exact point, and the arrow keys move the part by one.
+- **A long page** becomes one picture: choose the window, scroll it down yourself, and press Done. What stays put, such as
+  a bar at the top, is kept once. If you scroll too fast for the pieces to be matched, Mobius says so and waits for you to
+  scroll back. It ends by itself when the window closes, when the picture is as tall as it can be, or after a minute
+  without scrolling, and keeps what it has.
+- **Pin on top** keeps a screenshot over your other programs, to copy from or look at while you work. Drag it anywhere,
+  make it bigger or smaller, and press Esc in it to close it. Up to five at once; they stay out of your recordings.
+- **Compare with** (under the name, or by right-click in the library) lays one screenshot over another with an edge to
+  drag, or shows them side by side, and outlines what changed. Keep the two as one picture if you want to send it.
 - **Use it in** sends it on: a film opens in Video as a project you can cut further, or goes into a new slide, note or
-  email draft; a screenshot can also open in Paint. A slide, a note and an email take up to 20 MB. Nothing is sent
-  for you.
+  email draft; a screenshot can also go into a new document, or open in Paint or Photo. A document, a slide, a note and an
+  email take up to 20 MB. Nothing is sent for you.
 - **The library** keeps everything by day, by kind and in collections of your own. Search finds a recording by its name and
   by what was said in it.
 - **Words** of a voice recording are written down when you ask, by the listener chosen in Settings, Voice.
 
-Only you can start a recording. Mobius's agent has no tool for it, and Mobius may look at a screen only for the moment after
-you press Record or Screenshot. While a screen is recorded, Mobius notes where the mouse is pressed, for the zooms, in that
+Only you can start a recording. Mobius's agent has no tool for it, and Mobius may look at a screen only when
+you press Record or Screenshot, and for a long page only until you press Done. While a screen is recorded, Mobius notes where the mouse is pressed, for the zooms, in that
 recording's own files and nowhere else. It never notes keys.
 
 What you hide in a screenshot is gone from the picture you copy, save or send on. The picture as it was taken stays in the
@@ -1014,8 +1092,8 @@ A board for thinking out loud. (It was called Board before.)
 list, among the documents.
 
 - **Pages** down the side, the pages themselves on the desk (side by side in pairs when **Facing pages** is on), and
-  the [inspector](../getting-started/tour.md#the-inspector) for the chosen frame. Add, move and delete pages from the
-  page strip or the Page layout menu.
+  the [inspector](../getting-started/tour.md#the-inspector) for the chosen frame. Drag a page in the strip to move it
+  (or Alt+Up and Alt+Down), and right-click it to move or delete it.
 - **Frames:** draw a text frame (T), picture frame (F), rectangle (R), ellipse (E) or line (L) on a page; V picks,
   arrows nudge a millimetre (Shift: 5), Delete removes, Esc goes back to picking. Frames snap to the margins, the
   edges and the middle of the page. Sizes are in millimetres.
@@ -1269,9 +1347,17 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - **Join and cut** (in **Build**, once two or more shapes are chosen): **Join shapes** makes them one, **Cut out** cuts
   the others out of the one chosen last (choose the hole first, then Shift+click the wall), **Keep the overlap** keeps
   only where they share the same place. The parts stay in the shape: the Inspector lists them, **Take out** puts one back
-  in the scene where it was, to move or change and cut again. To round the shape's own edges, have **Bevel** above the
-  cut in the list: below a round hole it does nothing yet. The shape keeps the color of the one chosen last. Flat or open shapes have no inside to cut: give them a
+  in the scene where it was, to move or change and cut again. **Bevel** below the cut in the list
+  rounds the hole's edge too; above it, only the shape's own edges. The shape keeps the color of the one chosen last. Flat or open shapes have no inside to cut: give them a
   thickness first (Solidify).
+- **Letters** (in **Add**) are words that stand in the scene: type what they say, a line under a line, and choose the font
+  (plain, serif, heavy, handwritten or typewriter, from the fonts this computer has), how tall and deep they are and how
+  rounded their edges. They can be cut out of a wall, joined to a sign, moved, lit and exported as any shape.
+- **Lining up**: what you move lines up with what is near it, side to side, edge to edge and middle to middle, with a
+  dashed line to show it, and stands on the floor or on top of another as it comes down. Hold Alt to move freely, Ctrl for
+  steps of 10 cm.
+- **Copies in a ring**: the **Array** modifier makes copies **in a row** or **in a ring** round a middle straight ahead of
+  the first, all facing it, as chairs round a table. Change the one and all of them change.
 - **Groups** (Ctrl+G, or **Group** in **Build**): the chosen things, lights too, are chosen, moved, turned, sized, hidden
   and copied as one. A click takes the whole group, a double click (or its own row at the left) one thing in it. The list
   at the left shows a group's things under its name, which can be changed in the Inspector. **Ctrl+Shift+G** lets them go.
@@ -1310,9 +1396,29 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - A fall is worked out again after each change and is the same every time, on every computer. The grid is the ground when
   nothing else is under it. **Keep as keys** turns everything that fell into keys, to slow down, trim or change by hand.
   Pictures, films, Video and glTF export have the fall in them either way.
+- **Grow** (in **Build**) puts many of one thing over the ground: pines, grass, flowers, rocks, or **What is chosen**. It
+  grows on the shape you chose, or the widest one there is. At the right: what it grows on, what it **keeps off** and by how
+  much (a path), how many, how far **apart**, how much their size varies, how far they lean, and fewer on steep ground.
+  **Paint more** and **Rub out** are brushes on the ground in the view (Esc puts them away). **Scatter again** stands them
+  elsewhere; **Stop growing** leaves the one group they came from. Open that group and change a shape in it, and every copy
+  changes. **Forest on a hill** (also in **Add**) is a whole place to start from.
+- **The ground** (meadow, rock, sand, snow), **the light** (morning, noon, evening, night: the sun and the sky together) and
+  **mist** are there too, and with nothing chosen. They show in Lit and Rendered. A character walks up and down the ground
+  things grow on. Things that fall land on that ground, but go through what grows on it.
 - **Film** (Ctrl+F12, or **Film** in **Render**) records the animation through the scene's camera, lit, at
   1920 × 1080, as it plays (it takes as long as the animation runs; Esc stops). It is kept with the
   scene's files; **Send to Video** adds it to the end of a Video project's cut.
+- **Finish this shot**, in **Animate** and **Render**, opens at the right. **As it is** films the scene as it stands.
+  **Make it real** sends that film to a video model, which keeps your camera, your shapes and their timing and makes up
+  the surfaces, the light and the weather from what you say, and from pictures you give it where the model takes them. The button says
+  about what it costs before you press it. What comes back plays over the view beside your scene, with a line between
+  the two to drag. **Send to Video** adds it to a film there; **Discard** puts it away. Change the scene and make it
+  again as often as you like. It uses a service you have connected in Settings, AI services: Google Gemini (up to 15
+  seconds) or xAI (up to 8.7 seconds), and the film, words and pictures are sent there. Google does not offer this in the
+  European Economic Area, Switzerland or the United Kingdom. The takes stay with the scene's files.
+
+![Finish this shot in 3D](../readme/apps/scene-finish.png)
+
 - **Lit** (Z, in **Look**): off, the view shows the shapes in a plain studio light; on, it shows the scene's own lights on its
   materials, with the world's light all round.
 - **Rendered** (Shift+Z, in **Look**) follows the light itself, as a photograph has it: soft shadows, reflections,
@@ -1402,7 +1508,13 @@ with a door and a window.
   puts it just where you click. Drag it to move it, **R** turns it a quarter (Shift+R back 15°), and the Inspector
   sets its size, turn and colour. Furniture shows from above on the plan and in 3D, and goes with the home into the
   plan, the picture, glTF and 3D.
-- **Select** (V): click a wall, door, window or room. Drag a wall to move it (walls that meet it follow), or the round
+- **Stairs** (S): click where they go; near a wall they lie against it, and **R** turns them. The Inspector makes them
+  straight, L, U or spiral, and says how many steps they need to reach the level above. Their hole in the floor above and
+  their rails are made for you, and the level above shows where they arrive.
+- **Roof**: with nothing chosen, **Add a roof** in the Inspector puts one over the whole home, whatever the shape of its
+  walls: gable, hip, one slope (shed) or flat, with its pitch, overhang and color. A lower part beside a taller one gets
+  a roof that leans on it. The plan shows its edge as a dashed line.
+- **Select** (V): click a wall, door, window, stairs or room. Drag a wall to move it (walls that meet it follow), or the round
   ends of a chosen wall to move its corners. The Inspector sets a wall's length, thickness and height, and a door or
   window's width, height, sill and place along its wall. Delete removes what is chosen.
 - **Levels**: the toolbar's level menu shows another floor (the one below is drawn faintly to trace over) or adds one.
@@ -1413,16 +1525,17 @@ with a door and a window.
 - **Time of day** (under the 3D view): drag from 6 AM to 9 PM. The sun rises in the east and sets in the west (north is
   up the plan), and the home's lamps come on in the evening.
 - **See inside** cuts down the walls between you and the rooms, and follows as you turn. Switch it off for the whole
-  house. **Rendered** follows the light ray by ray, so the sun falls in through the windows and lamps glow on the walls;
+  house, with its roof. In a home with several levels, the level menu says which is the highest you see. **Rendered** follows the light ray by ray, so the sun falls in through the windows and lamps glow on the walls;
   it starts grainy and grows cleaner while you look.
 - **Share** (at the end of the bar): **Save the plan (SVG)** at 1:50 for printing or other apps, **Save a picture** of the 3D view as
   it looks now, a
   **glTF** file for Blender, SketchUp and others, all kept with the home's files; **Open in 3D** makes a 3D scene of
-  the home to furnish, light and render.
+  the home to furnish, light and render. **Doors and windows in Sheets** lists them all, marked D1, W1 and so on, with
+  the rooms they are between, their sizes and areas, and a column for prices.
 - **Rooms with Mobius…** (under the home's name): say what to draw or change ("a two-bedroom apartment with an
   open kitchen", "split the living room to make a study") and Mobius changes the home, to keep or discard.
 - Homes are `rooms/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
-  [docs/agent/rooms.md](../agent/rooms.md)). The plan for the rest (roofs and stairs, IFC) is in
+  [docs/agent/rooms.md](../agent/rooms.md)). The plan for the rest (IFC) is in
   [new-apps.md](../design/new-apps.md).
 
 ## Type

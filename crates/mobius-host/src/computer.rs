@@ -44,6 +44,10 @@ pub const MAX_CONTROLS: usize = 400;
 /// The longest name or value of a control given to the model.
 const MAX_TEXT: usize = 200;
 
+/// What a check box holds.
+pub const TICKED: &str = "ticked";
+pub const NOT_TICKED: &str = "not ticked";
+
 /// A window on the screen, as the window system lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Window {
@@ -64,7 +68,7 @@ pub struct Control {
     /// What kind of control it is, in plain words: "button", "edit", "list item".
     pub role: String,
     pub name: String,
-    /// What it holds, for a field, a box or a slider. Never filled for a password field.
+    /// What it holds, for a field, a box or a slider; `TICKED` or `NOT_TICKED` for a check box. Never filled for a password field.
     pub value: Option<String>,
     /// Where it is on the screen: left, top, width, height in pixels.
     pub bounds: (i32, i32, i32, i32),
@@ -96,7 +100,8 @@ pub enum Action {
     /// Type text, into the control named (filling it) or where the keyboard is.
     Type { target: Option<Target>, text: String },
     /// Press keys together, modifiers first: ["ctrl", "s"].
-    Keys { keys: Vec<String> },
+    /// `asked` once the person said yes to these very keys.
+    Keys { keys: Vec<String>, asked: bool },
     /// Scroll the wheel over a control or point, by lines: positive is down or right.
     Scroll { target: Target, lines: i32, sideways: bool },
 }
@@ -135,13 +140,16 @@ pub struct Mark {
 
 /// A picture of a window as the screen shows it: where its top left corner is on the screen, its size in pixels, and
 /// its pixels as red, green, blue, alpha, row by row from the top.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Shot {
     pub left: i32,
     pub top: i32,
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+    /// How large the program draws itself, as a share of its size on the screen. Not 1 for a program that doesn't know
+    /// this screen's scale: Windows enlarges it on the screen, but its picture can come out at its own size.
+    pub own_scale: f32,
 }
 
 /// Where a picture of a window was taken on the screen, its size there, and how much smaller it was sent.
@@ -172,6 +180,12 @@ pub trait Computer: Send + Sync {
     /// The control a target is, in the window (the control under a point, for a point).
     fn find(&self, _window: u64, _target: &Target) -> Result<Control, String> {
         Err(NO_ACTING.into())
+    }
+    /// The control text for a target goes into: the target itself, or the field it is the label of. The label's words are
+    /// often what is asked for ("Shed notes"), and typing at them went to whatever box had the keyboard.
+    fn find_field(&self, window: u64, target: &Target) -> Result<Control, String> {
+        let control = self.find(window, target)?;
+        if only_words(&control) { Err(not_a_field(&control)) } else { Ok(control) }
     }
     /// Do one thing in the window, bringing it to the front first.
     fn act(&self, _window: u64, _action: &Action) -> Result<(), String> {
@@ -222,6 +236,15 @@ pub trait Computer: Send + Sync {
     fn windows(&self) -> Result<Vec<Window>, String>;
     /// The controls of one window, in tree order, at most `limit` of them.
     fn read(&self, window: u64, limit: usize) -> Result<Vec<Control>, String>;
+    /// Every field of the window that could hold a password, wherever it is in the outline and however long that is:
+    /// `look` covers those in its picture. An error when that can't be known for sure; then no picture is given.
+    fn fields(&self, window: u64) -> Result<Vec<Control>, String> {
+        let controls = self.read(window, MAX_CONTROLS)?;
+        if controls.len() >= MAX_CONTROLS {
+            return Err("It has more controls than can be read at once.".into());
+        }
+        Ok(fields_of(&controls))
+    }
     /// Start an app by its name ("excel", "notepad", "Microsoft Word"), or bring it forward if it is running.
     fn open(&self, app: &str) -> Result<(), String>;
     /// Bring a window to the front.
@@ -230,6 +253,11 @@ pub trait Computer: Send + Sync {
     /// field (Edge, on the PC), so a shell that can ask Windows for the focused element says so here.
     fn focused(&self, window: u64) -> Option<Control> {
         self.read(window, MAX_CONTROLS).ok()?.into_iter().find(|c| c.focused)
+    }
+    /// The control keys go to now, while the window is in front. A combo box that only offers its choices, and can't be
+    /// typed in, is a `CHOICES` here.
+    fn keyboard(&self, window: u64) -> Option<Control> {
+        self.focused(window)
     }
     /// The control with this exact name, found even where it is scrolled out of view, scrolled into view and read
     /// again (UI Automation's ScrollItem pattern). `None` when the shell can't, or there isn't exactly one: a reflex
@@ -330,6 +358,63 @@ fn risky_keys(keys: &[String]) -> bool {
     (has("ctrl") && has("enter")) || (has("alt") && has("s")) || has("delete") || (has("alt") && has("f4")) || (has("ctrl") && has("d") && has("shift"))
 }
 
+/// The kind of a combo box that can't be typed in (`Computer::keyboard`).
+pub const CHOICES: &str = "drop-down list";
+
+/// The kind of a web page when none of its fields has the keyboard (`Computer::keyboard`).
+pub const PAGE: &str = "page";
+
+/// Whether a control only shows something, so that nothing can be typed in it.
+pub fn only_words(control: &Control) -> bool {
+    matches!(control.role.as_str(), "text" | "image" | "tooltip" | "separator" | "title bar" | "status bar" | "progress bar")
+}
+
+/// Why nothing is typed in a control that only shows something.
+pub fn not_a_field(control: &Control) -> String {
+    format!("Nothing was typed: {} is not a field, and no field says it is its label. Read the window for the field's own name, or click in the field and type with no \"control\".", described(control))
+}
+
+/// What a field held before typing, when it no longer does, so it can be said and put back.
+fn replaced(before: Option<&str>, now: Option<&str>) -> String {
+    const MOST: usize = 1000;
+    let (Some(before), Some(now)) = (before.map(str::trim), now) else { return String::new() };
+    if before.is_empty() || now.contains(before) {
+        return String::new();
+    }
+    let kept: String = before.chars().take(MOST).collect();
+    let more = if kept.len() < before.len() { "… (its start)" } else { "" };
+    format!(" This replaced what was there: \"{kept}\"{more}. Tell the person if they didn't ask for that.")
+}
+
+/// Whether text may be typed at the control that has the keyboard, asked before a key is sent. Anywhere but in a field
+/// the keys do something: a space presses a button or ticks a box, a letter picks from a list or is a button's
+/// shortcut. Figures and signs alone may go to a button, as on a calculator. What draws itself (a canvas, a game, a
+/// sheet's cells) takes keys as it always did.
+pub fn takes_text(control: &Control, text: &str) -> Result<(), String> {
+    if control.password {
+        return Err("That is a password field. Mobius never types passwords: ask the person to type it themselves.".into());
+    }
+    let presses = match control.role.as_str() {
+        "button" => text.chars().any(|c| c.is_alphabetic() || c.is_whitespace()),
+        CHOICES | "split button" | "check box" | "radio button" | "link" | "menu" | "menu bar" | "menu item" | "tabs" | "tab" | "list" | "list item" | "tree" | "tree item" | "slider" => true,
+        _ => false,
+    };
+    if !presses {
+        return Ok(());
+    }
+    Err(format!("Nothing was typed: the keyboard is on {}, where typing would press or change it. Name the field to fill in \"control\", or click it first.", described(control)))
+}
+
+/// Whether keys may be pressed at the control that has the keyboard without asking: Enter and Space press it, so on one
+/// that sends, pays or deletes they go through the person, as a click there does.
+pub fn takes_keys(control: &Control, keys: &[String]) -> Result<(), String> {
+    let field = matches!(control.role.as_str(), "edit" | "combo box");
+    if field || !is_pressable(&control.role) || !is_risky(&control.name) || !keys.iter().any(|k| k == "enter" || k == "space") {
+        return Ok(());
+    }
+    Err(format!("Nothing was pressed: the keyboard is on {}, which {} would press. Use computer.commit with these keys, so the person is asked first.", described(control), keys.join("+")))
+}
+
 /// The properties of a tool aimed at a control or a point, with its own beside them.
 fn target_props(app: &Value, window: &Value, own: Value) -> Value {
     let mut props = json!({ "app": app, "window": window,
@@ -358,7 +443,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": "Read one window of another program: its controls (buttons, fields, lists, text) with their names, values and positions, as an indented outline. Password fields are listed without their value. Use this to see what is on screen in that program.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
         json!({ "name": LOOK, "capability": "computer.read", "resource_arg": "app",
-            "description": "See one window of another program as a picture, with its controls marked by numbered boxes and listed by number with their centres on the picture. Use it when computer.read shows little (a game, a drawing, a web page drawn by the program itself) or to check how something looks. Click a marked control by its name with computer.click, and a spot without one with computer.click_at and x and y on this picture.",
+            "description": "See one window of another program as a picture, with its controls marked by numbered boxes and listed by number with their centres on the picture. Use it when computer.read shows little (a game, a drawing, a web page drawn by the program itself) or to check how something looks. Password fields are covered. Click a marked control by its name with computer.click, and a spot without one with computer.click_at and x and y on this picture.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
         json!({ "name": POINT, "capability": "computer.read", "resource_arg": "app",
             "description": format!("Point something out to the person on their screen, in another program's window: a ring round the control and a short label beside it, for {POINT_HOLD_SECS} seconds. Use it to show where something is (\"This is the Export button\") rather than to act. {aim}"),
@@ -475,7 +560,7 @@ pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, Stri
     // Typing goes only into a field, and not a password field (those the person types). After a menu closes the
     // keyboard can sit on the menu bar, where typing opens menus: that is for the model (seen on the PC).
     let in_a_field = || -> Option<()> {
-        let Some(focused) = computer.focused(window.id) else {
+        let Some(focused) = computer.keyboard(window.id) else {
             missed("no control has the keyboard");
             return None;
         };
@@ -494,9 +579,12 @@ pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, Stri
                 Ok(k) => k,
                 Err(e) => return Some(Err(e)),
             };
+            if let Some(Err(e)) = computer.keyboard(window.id).map(|c| takes_keys(&c, &parsed)) {
+                return Some(Err(e));
+            }
             for _ in 1..n {
                 let acting = std::time::Instant::now();
-                let pressed = computer.act(window.id, &Action::Keys { keys: parsed.clone() });
+                let pressed = computer.act(window.id, &Action::Keys { keys: parsed.clone(), asked: false });
                 spend(|s| s.act_ms += ms_since(acting));
                 if let Err(e) = pressed {
                     return Some(Err(e));
@@ -1198,15 +1286,22 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
         if tool == KEYS && risky_keys(&keys) {
             return Err(format!("{} can send or delete in many programs. Use computer.commit with these keys, so the person is asked first.", keys.join("+")));
         }
+        let asked = tool == COMMIT;
+        if !asked && let Some(on) = computer.keyboard(window.id) {
+            takes_keys(&on, &keys)?;
+        }
         computer.show(Some(&Mark { point: None, label: format!("Pressing {}", keys.join("+")) , ..Mark::default() }));
-        let before = act_watching(computer, &window, &Action::Keys { keys: keys.clone() })?;
+        let before = act_watching(computer, &window, &Action::Keys { keys: keys.clone(), asked })?;
         return Ok(format!("Pressed {} {in_app}.{}", keys.join("+"), settle(computer, &window, &before)));
     }
     let control = match &target {
+        Some(t) if tool == TYPE => Some(computer.find_field(window.id, t)?),
         Some(t) => Some(computer.find(window.id, t)?),
         None => None,
     };
-    let what = control.as_ref().map_or_else(|| "where the keyboard is".to_owned(), described);
+    // Typing with no field named goes to whatever has the keyboard, which is said.
+    let keyboard = if tool == TYPE && target.is_none() { computer.keyboard(window.id) } else { None };
+    let what = control.as_ref().or(keyboard.as_ref()).map_or_else(|| "where the keyboard is".to_owned(), described);
     let point = control.as_ref().map(center);
     match tool {
         TYPE => {
@@ -1217,9 +1312,26 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             if text.chars().count() > MAX_TYPED {
                 return Err(format!("That is more than {MAX_TYPED} characters. Type it in parts."));
             }
+            if let Some(on) = &keyboard {
+                takes_text(on, text)?;
+            }
             computer.show(Some(&Mark { point, label: format!("Typing in {what}") , ..Mark::default() }));
-            let before = act_watching(computer, &window, &Action::Type { target, text: text.to_owned() })?;
-            Ok(format!("Typed {} characters in {what} {in_app}.{}", text.chars().count(), settle(computer, &window, &before)))
+            let before = act_watching(computer, &window, &Action::Type { target: target.clone(), text: text.to_owned() })?;
+            let settled = settle(computer, &window, &before);
+            let field = control.as_ref().or(keyboard.as_ref());
+            let was = field.and_then(|c| c.value.as_deref()).filter(|v| !v.trim().is_empty());
+            // Looked at again only where there was something to lose.
+            let now = was.and_then(|_| match &target {
+                Some(t) => computer.find_field(window.id, t).ok(),
+                None => computer.keyboard(window.id),
+            });
+            let gone = replaced(was, now.filter(|c| field.is_some_and(|f| f.role == c.role && f.name == c.name)).and_then(|c| c.value).as_deref());
+            let nowhere = if keyboard.as_ref().is_some_and(|c| c.role == PAGE) {
+                " No field on the page had the keyboard, so the text may have gone nowhere: check, and to fill a field name it in \"control\"."
+            } else {
+                ""
+            };
+            Ok(format!("Typed {} characters in {what} {in_app}.{nowhere}{gone}{settled}", text.chars().count()))
         }
         SCROLL => {
             let target = target.ok_or(r#"Nothing in that window scrolls by itself: say what to scroll over, {"control": "its name"}."#)?;
@@ -1452,11 +1564,31 @@ fn changes(before: &Snapshot, after: &Snapshot) -> String {
 /// agent hands to the model as a picture.
 fn look(computer: &dyn Computer, args: &Value) -> Result<String, String> {
     let window = find_window(computer, args)?;
-    let shot = computer.capture(window.id)?;
+    let controls = computer.read(window.id, MAX_CONTROLS).unwrap_or_default();
+    // Asked for before and after the picture, so a field that moves or appears while it is taken is covered too.
+    let mut fields = fields_of(&controls);
+    fields.extend(computer.fields(window.id).map_err(no_picture)?);
+    let mut shot = computer.capture(window.id)?;
+    fields.extend(computer.fields(window.id).map_err(no_picture)?);
     if shot.width == 0 || shot.height == 0 || shot.rgba.len() != shot.width as usize * shot.height as usize * 4 {
         return Err("The picture of that window came back empty. Is it minimised? Use computer.focus first.".into());
     }
-    let controls = computer.read(window.id, MAX_CONTROLS).unwrap_or_default();
+    // A password can be on the screen in plain letters ("Show password"), so its field is painted over before anything
+    // else is made from the picture.
+    let small = picture::drawn_small(&shot);
+    let mut covered = false;
+    for field in fields.iter().filter(|c| secret(c)) {
+        // Where it is on the screen, and where it is at the program's own size, whenever that differs: a bit too much
+        // covered is better than a password missed.
+        covered |= picture::cover(&mut shot, field.bounds);
+        if (shot.own_scale - 1.0).abs() > f32::EPSILON {
+            let own = picture::at_own_size(&shot, field.bounds);
+            covered |= picture::cover(&mut shot, own);
+        }
+    }
+    if small {
+        picture::enlarge(&mut shot);
+    }
     let inside = |c: &Control| {
         let (x, y, w, h) = c.bounds;
         w > 0 && h > 0 && x + w > shot.left && y + h > shot.top && x < shot.left + shot.width as i32 && y < shot.top + shot.height as i32
@@ -1481,6 +1613,9 @@ fn look(computer: &dyn Computer, args: &Value) -> Result<String, String> {
     use base64::Engine as _;
     let url = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&png));
     let mut text = format!("{} \"{}\" window {}: a picture {w}x{h} of it is attached.", window.app, cut(&window.title), window.id);
+    if covered {
+        text.push_str(" Password fields are covered on it: Mobius never reads them.");
+    }
     if marks.is_empty() {
         text.push_str(" No controls are marked on it: click a spot with computer.click_at and x and y measured on this picture.");
     } else {
@@ -1493,6 +1628,11 @@ fn look(computer: &dyn Computer, args: &Value) -> Result<String, String> {
         }
     }
     Ok(json!({ "text": text, "pictures": [url] }).to_string())
+}
+
+/// Why no picture of a window is given: a password showing in it could not be ruled out.
+fn no_picture(why: String) -> String {
+    format!("No picture of that window: Mobius could not tell where its password fields are, so one could show. {why} Read it with computer.read, or ask the person.")
 }
 
 /// When acting changed a drawn window's picture, the new picture comes back with the result, as computer.look gives
@@ -1582,6 +1722,13 @@ pub fn secret(control: &Control) -> bool {
     control.password || (matches!(control.role.as_str(), "edit" | "document" | "combo box") && (dots || name.split(|c: char| !c.is_alphanumeric()).any(|word| NAMES.contains(&word))))
 }
 
+/// The controls of an outline, in tree order, that a password could be typed in. A document with controls in it is a
+/// page, not a field: one titled "Reset your password" is not covered whole.
+fn fields_of(controls: &[Control]) -> Vec<Control> {
+    let page = |i: usize, c: &Control| c.role == "document" && controls.get(i + 1).is_some_and(|next| next.depth > c.depth);
+    controls.iter().enumerate().filter(|(i, c)| c.password || (matches!(c.role.as_str(), "edit" | "document" | "combo box") && !page(*i, c))).map(|(_, c)| c.clone()).collect()
+}
+
 /// One control as a line of the outline: indent, role, "name", = value, [where] when asked for, and its state.
 fn control_line(c: &Control, place: bool) -> String {
     let mut line = "  ".repeat(usize::from(c.depth.min(30)));
@@ -1650,6 +1797,68 @@ mod picture {
     ];
     /// How many screen pixels one pixel of a digit is.
     const DOT: i32 = 2;
+
+    /// What a password field is painted over with, and how far past its edges.
+    const COVER: [u8; 4] = [70, 70, 78, 255];
+    const PAST: i32 = 3;
+
+    /// Paints over a control, given where it is on the screen. Whether any of it was on the picture.
+    pub fn cover(shot: &mut Shot, (x, y, w, h): (i32, i32, i32, i32)) -> bool {
+        if w <= 0 || h <= 0 {
+            return false;
+        }
+        let part = |from: i32, long: i32, origin: i32, most: u32| {
+            let at = |v: i64| v.clamp(0, i64::from(most)) as usize;
+            let start = i64::from(from) - i64::from(origin);
+            (at(start - i64::from(PAST)), at(start + i64::from(long) + i64::from(PAST)))
+        };
+        let ((left, right), (top, bottom)) = (part(x, w, shot.left, shot.width), part(y, h, shot.top, shot.height));
+        for row in top..bottom {
+            for column in left..right {
+                let i = (row * shot.width as usize + column) * 4;
+                shot.rgba[i..i + 4].copy_from_slice(&COVER);
+            }
+        }
+        left < right && top < bottom
+    }
+
+    /// A place on the screen, where the program's own size puts it in the picture.
+    pub fn at_own_size(shot: &Shot, (x, y, w, h): (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
+        let own = |v: i32| (v as f32 * shot.own_scale).floor() as i32;
+        (shot.left + own(x - shot.left), shot.top + own(y - shot.top), own(w) + 2, own(h) + 2)
+    }
+
+    /// How much of the shot, from its top left corner, a program drawing at its own size fills.
+    fn own_size(shot: &Shot) -> (usize, usize) {
+        let own = |v: u32| ((v as f32 * shot.own_scale).ceil() as usize + 1).min(v as usize);
+        (own(shot.width), own(shot.height))
+    }
+
+    /// Whether the window was surely drawn at its own, smaller size: nothing at all is drawn past that.
+    pub fn drawn_small(shot: &Shot) -> bool {
+        let (width, (w, h)) = (shot.width as usize, own_size(shot));
+        shot.own_scale > 0.0
+            && shot.own_scale < 1.0
+            && shot.rgba.chunks_exact(width * 4).enumerate().all(|(y, row)| row[if y < h { w * 4 } else { 0 }..].chunks_exact(4).all(|p| p[..3] == [0, 0, 0]))
+            && shot.rgba.chunks_exact(4).any(|p| p[..3] != [0, 0, 0])
+    }
+
+    /// A window drawn small, enlarged to its size on the screen as Windows does, so every place in it is where the
+    /// screen has it: the marks, and a spot clicked on the picture.
+    pub fn enlarge(shot: &mut Shot) {
+        let (width, height) = (shot.width as usize, shot.height as usize);
+        let mut out = vec![0u8; shot.rgba.len()];
+        for y in 0..height {
+            let from = (((y as f32 + 0.5) * shot.own_scale) as usize).min(height - 1) * width;
+            for x in 0..width {
+                let i = (from + (((x as f32 + 0.5) * shot.own_scale) as usize).min(width - 1)) * 4;
+                let o = (y * width + x) * 4;
+                out[o..o + 4].copy_from_slice(&shot.rgba[i..i + 4]);
+            }
+        }
+        shot.rgba = out;
+        shot.own_scale = 1.0;
+    }
 
     /// The shot scaled so its longest side is at most `edge` (averaging the pixels each new one covers).
     pub fn scaled(shot: &Shot, edge: u32) -> (u32, u32, Vec<u8>) {
@@ -1804,7 +2013,7 @@ mod tests {
         }
         fn capture(&self, _window: u64) -> Result<Shot, String> {
             let shade = if self.paints && *self.acted.lock().unwrap() { 10 } else { 240 };
-            Ok(Shot { left: 0, top: 0, width: 200, height: 120, rgba: vec![shade; 200 * 120 * 4] })
+            Ok(Shot { left: 0, top: 0, width: 200, height: 120, rgba: vec![shade; 200 * 120 * 4], own_scale: 1.0 })
         }
         fn saw(&self, window: u64, seen: Seen) {
             self.looks.lock().unwrap().insert(window, seen);
@@ -2278,6 +2487,63 @@ mod tests {
     }
 
     #[test]
+    fn typing_goes_to_a_field_and_says_what_it_replaced() {
+        let typed = |f: &Fake, args: Value| {
+            let mut all = json!({ "app": "excel", "window": 11, "text": "Moss" });
+            all.as_object_mut().unwrap().extend(args.as_object().unwrap().clone());
+            run(f, TYPE, &all)
+        };
+        // A label is no field.
+        let mut f = fake();
+        f.controls[2] = Control { role: "text".into(), name: "Shed notes:".into(), ..f.controls[2].clone() };
+        let refused = typed(&f, json!({ "control": "Shed notes:" })).unwrap_err();
+        assert!(refused.contains("Nothing was typed: text \"Shed notes:\" is not a field"), "{refused}");
+        assert!(done(&f).is_empty());
+        // A page with no field in use takes keys (a word game does), and it is said.
+        f.controls[0] = Control { role: PAGE.into(), name: "Garden".into(), value: None, ..f.controls[0].clone() };
+        assert!(typed(&f, json!({})).unwrap().contains("may have gone nowhere"));
+        assert_eq!(replaced(Some("Old words"), Some("Moss")), " This replaced what was there: \"Old words\". Tell the person if they didn't ask for that.");
+        for (before, now) in [(Some("Old words"), Some("Old words, Moss")), (Some(" "), Some("Moss")), (None, Some("Moss")), (Some("Old words"), None)] {
+            assert_eq!(replaced(before, now), "");
+        }
+        assert!(replaced(Some(&"a".repeat(1200)), Some("")).contains("(its start)"));
+    }
+
+    #[test]
+    fn nothing_is_typed_or_pressed_where_it_would_send() {
+        let on = |role: &str, name: &str| {
+            let mut f = fake();
+            f.controls[0] = Control { role: role.into(), name: name.into(), ..f.controls[0].clone() };
+            f
+        };
+        let typed = |f: &Fake, text: &str| run(f, TYPE, &json!({ "app": "excel", "window": 11, "text": text }));
+        for role in ["button", CHOICES, "check box", "radio button", "link", "menu item", "tab", "list item"] {
+            let f = on(role, "Garden part");
+            let refused = typed(&f, "Moss Grower").unwrap_err();
+            assert!(refused.contains("Nothing was typed") && refused.contains(&format!("{role} \"Garden part\"")), "{refused}");
+            assert!(done(&f).is_empty(), "{role}");
+        }
+        // Fields, documents, sheets and what draws itself take text; a calculator's button takes figures.
+        for role in ["edit", "document", "combo box", "row", "pane", "control", "window"] {
+            let said = typed(&on(role, "Garden part"), "Moss Grower").unwrap();
+            assert!(said.starts_with(&format!("Typed 11 characters in {role} \"Garden part\" in excel.")), "{said}");
+        }
+        assert!(typed(&on("button", "Seven"), "12+3=").is_ok());
+        assert!(typed(&on("button", "Send"), "12 3").is_err());
+        // Enter and Space on a button that sends are asked about, as a click on it is; elsewhere they go.
+        let press = |f: &Fake, tool: &str, keys: &str| run(f, tool, &json!({ "app": "excel", "window": 11, "keys": keys }));
+        for keys in ["enter", "space"] {
+            let f = on("button", "Send");
+            assert!(press(&f, KEYS, keys).unwrap_err().contains("computer.commit"));
+            assert!(done(&f).is_empty());
+            assert!(press(&f, COMMIT, keys).is_ok());
+            assert!(press(&on("button", "Next"), KEYS, keys).is_ok());
+            assert!(press(&on("edit", "Send to"), KEYS, keys).is_ok());
+        }
+        assert!(press(&on("button", "Send"), KEYS, "tab").is_ok());
+    }
+
+    #[test]
     fn keys_are_checked_and_those_that_send_or_delete_are_asked_about() {
         assert_eq!(parse_keys("Ctrl+Shift+S").unwrap(), ["ctrl", "shift", "s"]);
         assert!(parse_keys("ctrl+banana").is_err());
@@ -2478,9 +2744,95 @@ mod tests {
         assert!(url.starts_with("data:image/png;base64,iVBORw0KGgo"));
     }
 
+    /// A result's picture, unpacked: its width and its pixels.
+    fn seen_in(result: &str) -> (usize, Vec<u8>) {
+        use base64::Engine as _;
+        let result: Value = serde_json::from_str(result).unwrap();
+        let url = result["pictures"][0].as_str().unwrap();
+        let bytes = base64::engine::general_purpose::STANDARD.decode(url.trim_start_matches("data:image/png;base64,")).unwrap();
+        let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let size = reader.next_frame(&mut pixels).unwrap();
+        (size.width as usize, pixels)
+    }
+
+    #[test]
+    fn a_password_showing_in_plain_letters_is_never_in_a_picture() {
+        // The fake draws every pixel in one shade: what is left of it inside a field is what a model would have read.
+        let left = |(width, pixels): &(usize, Vec<u8>), (x, y, w, h): (usize, usize, usize, usize), shade: u8| {
+            (y..y + h).flat_map(|row| (x..x + w).map(move |column| (row * width + column) * 4)).filter(|i| pixels[*i..*i + 3] == [shade; 3]).count()
+        };
+        let args = json!({ "app": "excel", "window": 11 });
+        // Marked as a password, and one that shows its letters and is only named like one.
+        let mut f = fake();
+        f.controls.push(Control { depth: 1, role: "edit".into(), name: "Bank password".into(), value: Some("hunter2".into()), bounds: (120, 50, 70, 24), enabled: true, ..Control::default() });
+        let said = run(&f, LOOK, &args).unwrap();
+        assert!(said.contains("Password fields are covered on it") && !said.contains("hunter2"), "{said}");
+        let seen = seen_in(&said);
+        assert_eq!(left(&seen, (10, 50, 100, 24), 240), 0, "the marked one");
+        assert_eq!(left(&seen, (120, 50, 70, 24), 240), 0, "the one that shows its letters");
+        assert!(left(&seen, (30, 22, 78, 20), 240) > 1000, "another field stays readable");
+
+        // In the picture that comes with a step, too, and on a big window made smaller.
+        f.controls.truncate(2);
+        f.controls[0].role = "text".into();
+        f.paints = true;
+        let said = run(&f, CLICK_AT, &json!({ "app": "excel", "window": 11, "x": 150, "y": 100, "on": "screen" })).unwrap();
+        assert!(said.contains(PICTURE_CHANGED), "{said}");
+        assert_eq!(left(&seen_in(&said), (10, 50, 100, 24), 10), 0, "after a step");
+        let mut shot = Shot { left: -500, top: 30, width: 4000, height: 1000, rgba: vec![240; 4000 * 1000 * 4], own_scale: 1.0 };
+        assert!(picture::cover(&mut shot, (-400, 130, 801, 31)));
+        assert!(!picture::cover(&mut shot, (5000, 130, 80, 30)) && !picture::cover(&mut shot, (0, 0, 0, 0)));
+        let (w, _, pixels) = picture::scaled(&shot, 1000);
+        assert_eq!(left(&(w as usize, pixels), (25, 25, 201, 8), 240), 0, "scaled");
+    }
+
+    #[test]
+    fn a_program_that_does_not_know_the_screens_scale_is_shown_at_its_size_with_its_passwords_covered() {
+        const FIELD: [u8; 4] = [255, 0, 255, 255];
+        // A window 200 by 120 on the screen, with a password field at 80,40 that is 60 by 20.
+        let field = Control { role: "edit".into(), password: true, bounds: (80, 40, 60, 20), enabled: true, ..Control::default() };
+        for own_scale in [1.0, 0.8, 2.0 / 3.0, 96.0 / 168.0, 0.5] {
+            // The picture as such a program draws it: at its own size in the top left corner, and black past that.
+            let mut shot = Shot { left: 300, top: 200, width: 200, height: 120, rgba: vec![0; 200 * 120 * 4], own_scale };
+            for (i, pixel) in shot.rgba.chunks_exact_mut(4).enumerate() {
+                let (x, y) = ((i % 200) as f32 / own_scale, (i / 200) as f32 / own_scale);
+                if x < 200.0 && y < 120.0 {
+                    pixel.copy_from_slice(if (80.0..140.0).contains(&x) && (40.0..60.0).contains(&y) { &FIELD } else { &[240; 4] });
+                }
+            }
+            let (x, y, w, h) = field.bounds;
+            let on_screen = (300 + x, 200 + y, w, h);
+            assert_eq!(picture::drawn_small(&shot), own_scale < 1.0, "{own_scale}");
+            // Before it is enlarged, both places are enough on their own.
+            let place = if own_scale < 1.0 { picture::at_own_size(&shot, on_screen) } else { on_screen };
+            assert!(picture::cover(&mut shot, place));
+            assert!(!shot.rgba.chunks_exact(4).any(|p| p == FIELD), "covered at {own_scale}");
+            if own_scale < 1.0 {
+                picture::enlarge(&mut shot);
+            }
+            let at = |x: usize, y: usize| shot.rgba[(y * 200 + x) * 4];
+            assert_eq!((at(110, 50), at(20, 50), at(110, 100), at(197, 117)), (70, 240, 240, 240), "where the screen has it, at {own_scale}");
+        }
+    }
+
+    #[test]
+    fn no_picture_is_given_when_a_password_field_could_be_missed() {
+        let args = json!({ "app": "excel", "window": 11 });
+        // An outline cut short at its limit.
+        let mut f = fake();
+        f.controls = vec![f.controls[2].clone(); MAX_CONTROLS + 1];
+        let said = run(&f, LOOK, &args).unwrap_err();
+        assert!(said.starts_with("No picture of that window") && said.contains("computer.read"), "{said}");
+        // A page titled like a password field isn't one: only the field in it is covered.
+        let c = |depth, role: &str, name: &str, bounds| Control { depth, role: role.into(), name: name.into(), bounds, enabled: true, ..Control::default() };
+        let page = [c(0, "document", "Reset your password", (0, 0, 200, 120)), c(1, "edit", "New password", (10, 10, 50, 20)), c(0, "document", "Token", (0, 0, 9, 9))];
+        assert_eq!(fields_of(&page).iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["New password", "Token"]);
+    }
+
     #[test]
     fn a_big_window_is_scaled_down_and_marks_draw_inside_the_picture() {
-        let shot = Shot { left: 0, top: 0, width: 4000, height: 1000, rgba: vec![0; 4000 * 1000 * 4] };
+        let shot = Shot { left: 0, top: 0, width: 4000, height: 1000, rgba: vec![0; 4000 * 1000 * 4], own_scale: 1.0 };
         let (w, h, mut pixels) = picture::scaled(&shot, 1000);
         assert_eq!((w, h), (1000, 250));
         picture::mark(&mut pixels, w, h, (-20, -20, 2000, 2000), 123);

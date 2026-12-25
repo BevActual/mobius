@@ -47,9 +47,9 @@ async function tabsLeft(): Promise<void> {
   await expect(button).toHaveAttribute('aria-pressed', 'true');
   await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'Home', exact: true }).click();
 }
-/** Home in the space the window is in: a new tab. */
+/** Home in the space the window is in: a new tab, unless a new Home shows already (the + opens the launcher there). */
 async function home(): Promise<void> {
-  await work().getByRole('button', { name: 'New tab' }).click();
+  if (!(await shell().getByRole('region', { name: 'Desk' }).isVisible())) await work().getByRole('button', { name: 'New tab' }).click();
   await expect(shell().getByRole('region', { name: 'Desk' })).toBeVisible();
 }
 /** A new space from the switcher (there is no Projects app): the window goes to it, and Home shows it. */

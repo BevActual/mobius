@@ -3,7 +3,7 @@
  * film, then added to a Video project as a clip at the end of its cut. Recording runs as long as the animation.
  */
 import { freshShotId, parseCut, writeCut } from './cut-format';
-import { newRecorder, recordFilm, recorderSupports, SYSTEM_MP4, untilRecording, watchRecorder, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
+import { newRecorder, recordFilm, recorderReady, recorderSupports, SYSTEM_MP4, untilRecording, watchRecorder, wholeFilm, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
 import { encodeFrames, encoderSize, framesHere, systemMp4 } from './system-mp4';
 import { frameAt, type Composition, type Drawn } from './motion-format';
 
@@ -78,7 +78,7 @@ export async function loadPictures(urls: Readonly<Record<string, string>>): Prom
 }
 
 /** What is recorded: its size, its length and the picture at any moment of it. */
-export interface Drawing { width: number; height: number; fps: number; seconds: number; draw: (g: CanvasRenderingContext2D, t: number) => void }
+export interface Drawing { width: number; height: number; fps: number; seconds: number; /** How many frames, when it doesn't end on one more (its last moment). */ frames?: number; draw: (g: CanvasRenderingContext2D, t: number) => void }
 
 /**
  * Records the animation as a film (MP4 where the window can make one, else WebM), drawn frame by frame in real time.
@@ -110,6 +110,7 @@ export async function recordDrawn(what: Drawing, progress: (u: number) => void, 
     recorder.ondataavailable = (e) => { if (e.data.size > 0) parts.push(e.data); };
     const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
     const watch = watchRecorder(recorder);
+    await recorderReady(recorder);
     watch.run(() => recorder.start(again ? 100 : 500));
     // The system's writer hands everything over at the end, so there is nothing to wait for.
     if (again && format.mime !== SYSTEM_MP4) await untilRecording(() => what.draw(g, 0), () => parts.length > 0 || watch.failed(), signal);
@@ -136,20 +137,18 @@ export async function recordDrawn(what: Drawing, progress: (u: number) => void, 
     if (!watch.failed()) await stopped;
     if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
     watch.check();
-    return new Blob(parts, { type: format.mime.split(';')[0] });
+    return wholeFilm(new Blob(parts, { type: format.mime.split(';')[0] }), what.seconds);
   }
 }
 
 /** The animation frame by frame through the system's MP4 encoders; null where there are none. */
-async function encodeDrawn({ width, height, fps, seconds, draw }: Drawing, progress: (u: number) => void, signal: AbortSignal): Promise<Blob | null> {
+async function encodeDrawn({ width, height, fps, seconds, frames = Math.max(1, Math.round(seconds * fps) + 1), draw }: Drawing, progress: (u: number) => void, signal: AbortSignal): Promise<Blob | null> {
   if (!systemMp4()) return null;
   const canvas = document.createElement('canvas');
   canvas.width = encoderSize(width);
   canvas.height = encoderSize(height);
   const g = canvas.getContext('2d', { willReadFrequently: true });
   if (!g) return null;
-  // Every frame of its length, the last one on its end.
-  const frames = Math.max(1, Math.round(seconds * fps) + 1);
   return encodeFrames(canvas, fps, frames, (i) => draw(g, Math.min(i / fps, seconds)), progress, signal);
 }
 

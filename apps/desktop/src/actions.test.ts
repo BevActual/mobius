@@ -33,6 +33,10 @@ describe('actions in plain words', () => {
     expect(describeAction('files.write', { path: 'boards/Offsite/Ideas.json' })).toBe('write the board “Offsite › Ideas”');
     expect(describeAction('files.edit', { path: 'code/site/src/app.ts' })).toBe('change “src/app.ts” in the project “site”');
     expect(describeAction('db.execute', { database: 'Trips', sql: 'DELETE FROM x' })).toBe('change the database “Trips”');
+    expect(describeAction('db.column', { database: 'Shop', table: 'parts', name: 'Cost', kind: 'work' })).toBe('put the worked-out column “Cost” in parts in “Shop”');
+    expect(describeAction('db.column', { database: 'Shop', table: 'parts', name: 'Maker', kind: 'link', to: 'suppliers' })).toBe('link “Maker” in parts to suppliers, in “Shop”');
+    expect(previewArguments('db.column', { database: 'Shop', table: 'suppliers', name: 'Spent', kind: 'add', from: 'parts', link: 'Maker', how: 'sum', column: 'Cost' })?.text).toBe('Add up Cost of the parts that link here');
+    expect(previewArguments('db.column', { kind: 'link', to: 'suppliers', add_missing: true })?.text).toBe('Names that suppliers does not have are added to it as new rows.');
     expect(describeAction('drives.write', { drive: 'Cloud', path: 'Plans/road map.md', version: '"v2"' })).toBe('replace “Plans/road map.md” on the drive “Cloud”');
     expect(describeAction('drives.delete', { path: 'Old' })).toBe('delete “Old” on your drive');
     expect(describeAction('web.search', { query: 'lisbon venues' })).toBe('search the web for “lisbon venues”');

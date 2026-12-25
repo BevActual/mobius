@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { isNotesFailure, type DbCell, type DbLinkRow } from '@mobius/shared';
-import { Button, Dialog } from './ui';
+import { isNotesFailure, type DbCell, type DbLinked, type DbLinkRow } from '@mobius/shared';
+import { Button, Checkbox, Dialog } from './ui';
 
 /** The rowid a link cell holds, or null for an empty one or anything that is not a row's number. */
 export function linkId(v: DbCell): number | null {
@@ -9,9 +9,9 @@ export function linkId(v: DbCell): number | null {
   return null;
 }
 
-/** A linked row as a chip with its name, as Airtable and Notion show a linked record; a row that has gone says so. */
-export function LinkChip({ label, gone }: { label: string; gone?: boolean }) {
-  return <span className="db-link" data-gone={gone || undefined}>{label}</span>;
+/** A linked row as a chip with its name, as Airtable and Notion show a linked record; a row that has gone says so, and so does a name no row was found for. */
+export function LinkChip({ label, gone, unfound }: { label: string; gone?: boolean; unfound?: boolean }) {
+  return <span className="db-link" data-gone={gone || undefined} data-unfound={unfound || undefined} title={unfound ? 'Not linked yet: press Enter to pick its row' : undefined}>{label}</span>;
 }
 
 /**
@@ -67,19 +67,57 @@ export function LinkInput({ database, to, start, onDone }: { database: string; t
   );
 }
 
-/** Making a column link to the rows of a table: which table, picked from the database's tables. */
-export function LinkDialog({ column, tables, onDone, onClose }: { column: string; tables: string[]; onDone: (to: string) => void; onClose: () => void }) {
-  const [to, setTo] = useState(tables[0] ?? '');
+const listed = (names: readonly string[], count = names.length): string => {
+  const shown = names.slice(0, 3).map((n) => (n.length > 40 ? `${n.slice(0, 40)}…` : n));
+  const more = count - shown.length;
+  return more > 0 ? `${shown.join(', ')} and ${more} more` : shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}` : shown[0] ?? '';
+};
+/** What linking would find, in a sentence or two; nothing for a column that holds no names. */
+export function saysFound(f: DbLinked, to: string): string {
+  if (f.names === 0) return '';
+  const by = f.by ? `, by ${f.by}` : '';
+  const found = f.found === f.names ? (f.names === 1 ? `The one name here is in ${to}${by}.` : `All ${f.names} names are in ${to}${by}.`) : f.found === 0 ? `None of the ${f.names === 1 ? 'names' : `${f.names} names`} here is in ${to}.` : `${f.found} of ${f.names} names are in ${to}${by}.`;
+  const missing = f.missingCount > 0 && f.found > 0 ? ` Not there: ${listed(f.missing, f.missingCount)}.` : '';
+  const twice = f.twice.length > 0 ? ` More than one row is called ${listed(f.twice)}, so ${f.twice.length === 1 ? 'that one waits' : 'those wait'} for you to pick.` : '';
+  return found + missing + twice;
+}
+
+/**
+ * Making a column link to the rows of a table. It starts on the table where most of the column's names are found, and
+ * says what is found there before anything changes.
+ */
+export function LinkDialog({ database, table, column, tables, onDone, onClose }: { database: string; table: string; column: string; tables: string[]; onDone: (to: string, add: boolean) => void; onClose: () => void }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const [add, setAdd] = useState(false);
+  const [found, setFound] = useState<Record<string, DbLinked | string>>({});
+  useEffect(() => {
+    let live = true;
+    void Promise.all(tables.map(async (t) => {
+      const got = await window.mobius.databases?.linkNames?.(database, table, column, t, false, false);
+      return [t, !got ? '' : isNotesFailure(got) ? got.message : got] as const;
+    })).then((all) => { if (live) setFound(Object.fromEntries(all)); });
+    return () => { live = false; };
+  }, [database, table, column]); // eslint-disable-line react-hooks/exhaustive-deps
+  const score = (t: string) => { const f = found[t]; return typeof f === 'object' ? f.found : 0; };
+  // Another table before this one, as a column seldom points at its own table's rows.
+  const others = [...tables.filter((t) => t !== table), ...tables.filter((t) => t === table)];
+  const to = picked ?? [...others].sort((a, b) => score(b) - score(a))[0] ?? '';
+  const here = found[to];
+  const says = typeof here === 'object' ? saysFound(here, to) : '';
+  const missing = typeof here === 'object' ? here.missingCount : 0;
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`Link ${column} to a table`}
-      description="Each cell then points at one row of that table, shown by its name. Rows keep their number, so renaming a row never breaks a link."
-      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!to} onClick={() => onDone(to)}>Link</Button></>}>
+      description="Each cell then points at one row of that table, shown by its name. Renaming a row never breaks a link."
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!to || typeof here === 'string'} onClick={() => onDone(to, add && missing > 0)}>Link</Button></>}>
       <label className="db-link-pick">
         <span>Table</span>
-        <select aria-label="Table to link to" value={to} onChange={(e) => setTo(e.target.value)}>
+        <select aria-label="Table to link to" value={to} onChange={(e) => { setPicked(e.target.value); setAdd(false); }}>
           {tables.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
       </label>
+      {says && <p className="db-link-found" role="status">{says}</p>}
+      {typeof here === 'string' && here && <p className="db-work-problem" role="alert">{here}</p>}
+      {missing > 0 && <Checkbox label={missing === 1 ? `Add it to ${to}` : `Add the ${missing} missing names to ${to}`} checked={add} onChange={setAdd} />}
     </Dialog>
   );
 }

@@ -147,6 +147,8 @@ test('a bank export comes in with a preview, is filed, and filing one payee teac
   const groceries = view().getByLabel('Budget for Groceries');
   await groceries.fill('300');
   await groceries.press('Enter');
+  // It reads as money until it is typed in again.
+  await expect(groceries).toHaveValue('$300.00');
   await expect.poll(() => book().categories.find((c) => c.id === 'groceries')?.budget).toBe(30000);
   await expect(view().getByRole('meter', { name: 'Groceries spent of budget' })).toHaveAttribute('aria-valuenow', '9335');
   await expect(view().getByRole('group', { name: 'This month' })).toContainText('$3,000.00');
@@ -338,7 +340,7 @@ test('budgets carry what is left into the next month, and repeating charges comi
   await expect(groceries.locator('.money-budget-left')).toHaveText('$70.00 left');
 
   // Carried over: January's $40 and February's $20 left, March's $20 over, so April has $40 more.
-  await view().getByRole('checkbox', { name: 'Carry over what is left' }).check();
+  await runTool(shell(), 'Carry over what is left each month');
   await expect(groceries.locator('.money-budget-left')).toHaveText('$110.00 left$40.00 carried in');
   await expect.poll(() => (book() as Book & { rollover?: boolean }).rollover).toBe(true);
   await shot('20-budget-rollover.png');
@@ -361,11 +363,65 @@ test('budgets carry what is left into the next month, and repeating charges comi
 
   // Reports: what the accounts held at the end of each month.
   await shell().getByRole('radio', { name: 'Reports', exact: true }).click();
-  const have = view().getByRole('region', { name: 'What you have' });
+  const have = view().getByRole('region', { name: 'Net worth' });
   // The month looked at is still March, so the months end there.
   await expect(have).toContainText('$195, $230 less than at the end of January 2026');
   await have.scrollIntoViewIfNeeded();
   await shot('23-what-you-have.png');
+});
+
+test('net worth counts a house and what is owed on it, over every year, and one step of Undo takes a change back', async () => {
+  fs.mkdirSync(path.dirname(year('2025')), { recursive: true });
+  const head = 'id,date,account,payee,amount,category,memo,ref,splits,receipt';
+  fs.writeFileSync(year('2025'), [head, 't1,2025-10-01,a1,ACME PAYROLL,3000.00,salary,,,,', 't2,2025-11-03,a1,HARBOUR HOMES,-1000.00,rent,,,,'].join('\n') + '\n');
+  fs.writeFileSync(year('2026'), [head, 't3,2026-01-02,a1,ACME PAYROLL,3000.00,salary,,,,', 't4,2026-02-03,a1,HARBOUR HOMES,-1000.00,rent,,,,'].join('\n') + '\n');
+  await start();
+  await shell().getByRole('radio', { name: 'Reports', exact: true }).click();
+  const worth = view().getByRole('region', { name: 'Net worth' });
+  await expect(worth).toContainText('$4,500, $1,000 more than at the end of October 2025.');
+
+  const add = async (name: string, owe: boolean, on: string, amount: string) => {
+    await worth.getByRole('button', { name: '+ Something you own or owe' }).click();
+    const dialog = shell().getByRole('dialog', { name: 'Something you own or owe' });
+    await dialog.getByLabel('Name').fill(name);
+    if (owe) await dialog.getByRole('radio', { name: 'I owe it' }).click();
+    await dialog.getByLabel('Date 1').fill(on);
+    await dialog.getByLabel('Amount 1').fill(amount);
+    await dialog.getByLabel('Amount 1').press('Tab');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await add('House', false, '2025-10-10', '300000');
+  await add('Mortgage', true, '2025-12-10', '200000');
+  await expect(worth).toContainText('$104,500, $199,000 less than at the end of October 2025. Mortgage counts from December 2025.');
+  await expect(worth.locator('.money-worth-row')).toHaveText(['Accounts$4,500', /^HouseWorth on Oct 10, 2025\$300,000$/, /^MortgageOwed on Dec 10, 2025−\$200,000$/]);
+  type Things = { things?: { name: string; owe?: boolean; worth: { on: string; amount: number }[] }[] };
+  const things = () => (book() as Book & Things).things;
+  await expect.poll(() => things()?.map((t) => [t.name, !!t.owe, t.worth])).toEqual([['House', false, [{ on: '2025-10-10', amount: 30000000 }]], ['Mortgage', true, [{ on: '2025-12-10', amount: 20000000 }]]]);
+
+  // A new worth for the house joins the one before it; Undo takes it back.
+  await worth.getByRole('button', { name: /^House/ }).click();
+  const change = shell().getByRole('dialog', { name: 'Change House' });
+  await change.getByRole('button', { name: '+ Another date' }).click();
+  await change.getByLabel('Date 1', { exact: true }).fill('2026-02-20');
+  await change.getByLabel('Amount 1').fill('310000');
+  await change.getByLabel('Amount 1').press('Tab');
+  await shot('24-net-worth-dialog.png');
+  await change.getByRole('button', { name: 'Save' }).click();
+  await expect(worth).toContainText('$114,500');
+  await expect.poll(() => things()?.[0]?.worth.length).toBe(2);
+  await shot('25-net-worth.png');
+  await shell().keyboard.press('Control+z');
+  await expect(worth).toContainText('$104,500');
+
+  // Every year at once: money by year, net worth still by month. One account alone shows only what it holds.
+  await view().getByRole('combobox', { name: 'Period' }).selectOption({ label: 'All years' });
+  await expect(view().getByRole('table', { name: 'Money in and spent by year' })).toContainText('2025');
+  await expect(worth).toContainText('$104,500, $199,000 less than at the end of October 2025');
+  await shot('26-net-worth-all-years.png');
+  await view().getByRole('button', { name: /^Everyday account/ }).click();
+  await expect(view().getByRole('region', { name: 'What you have' })).toContainText('In this account, at the end of each month: $4,500');
+  await expect(worth).toHaveCount(0);
 });
 
 test('a QIF file from Quicken comes in, its dates read month first and a split payment as one', async () => {

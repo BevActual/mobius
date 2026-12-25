@@ -28,6 +28,8 @@ pub struct Workbook {
     users: HashMap<At, HashSet<At>>,
     /// Formulas with TODAY or NOW.
     clocks: HashSet<At>,
+    /// Formulas with SUBTOTAL.
+    subtotals: HashSet<At>,
 }
 
 /// What a change came to on its own sheet.
@@ -43,9 +45,9 @@ pub struct Reached {
 impl Workbook {
     pub fn new(sheets: Vec<(String, Vec<Vec<String>>)>, names: Names) -> Workbook {
         let sheets: Vec<Sheet> = sheets.into_iter().map(|(name, rows)| Sheet { name, rows, ranges: HashMap::new(), drawers: Vec::new() }).collect();
-        let mut book = Workbook { sheets, names, done: Vec::new(), read: HashMap::new(), users: HashMap::new(), clocks: HashSet::new() };
+        let mut book = Workbook { sheets, names, done: Vec::new(), read: HashMap::new(), users: HashMap::new(), clocks: HashSet::new(), subtotals: HashSet::new() };
         let all: Vec<At> = book.sheets.iter().enumerate().flat_map(|(s, sheet)| sheet.rows.iter().enumerate().flat_map(move |(r, row)| (0..row.len()).map(move |c| (s, r, c)))).collect();
-        book.work_out(&all);
+        book.work_out(&all, None);
         for at in all {
             book.file(at);
         }
@@ -164,17 +166,48 @@ impl Workbook {
     }
 
     fn again(&mut self, cells: &[At]) {
-        for (s, r, c) in cells {
-            if let Some(slot) = self.done[*s].get_mut(*r).and_then(|row| row.get_mut(*c)) {
+        for at in cells {
+            if let Some(slot) = self.slot(*at) {
                 *slot = Slot::Not;
             }
         }
-        self.work_out(cells);
+        self.work_out(cells, None);
     }
 
-    fn work_out(&mut self, cells: &[At]) {
+    /// What a sheet's cells come to while a filter hides some of its rows, given as `(first, last)`: the cells with a
+    /// SUBTOTAL over those rows and the ones that look at them. The workbook stays as it was, since the filter is only
+    /// the window's.
+    pub fn filtered(&mut self, sheet: &str, hidden: &[(usize, usize)]) -> Vec<(usize, usize, String)> {
+        let Some(s) = self.index(sheet) else { return Vec::new() };
+        let mut rows = vec![false; self.sheets[s].rows.len()];
+        for (from, to) in hidden {
+            rows.iter_mut().take(to.saturating_add(1)).skip(*from).for_each(|r| *r = true);
+        }
+        let over = |f: &Formula| f.refs.iter().any(|(on, from, to)| *on == s && rows.iter().take(to.0.saturating_add(1)).skip(from.0).any(|r| *r));
+        let seeds: Vec<At> = self.subtotals.iter().filter(|at| self.read.get(at).is_some_and(|f| over(f))).copied().collect();
+        if seeds.is_empty() {
+            return Vec::new();
+        }
+        let reached = self.reached(seeds, &[]);
+        let before: Vec<Option<Slot>> = reached.iter().map(|at| self.slot(*at).map(|slot| std::mem::replace(slot, Slot::Not))).collect();
+        self.work_out(&reached, Some((s, &rows)));
+        let values = reached.iter().filter(|(on, _, _)| *on == s).map(|at| (at.1, at.2, self.shown_at(*at))).collect();
+        for (at, slot) in reached.iter().zip(before) {
+            if let (Some(now), Some(was)) = (self.slot(*at), slot) {
+                *now = was;
+            }
+        }
+        values
+    }
+
+    fn slot(&mut self, (s, r, c): At) -> Option<&mut Slot> {
+        self.done[s].get_mut(r).and_then(|row| row.get_mut(c))
+    }
+
+    fn work_out(&mut self, cells: &[At], hidden: Option<(usize, &[bool])>) {
         let sheets = self.sheets.iter().map(|s| (s.name.as_str(), s.rows.as_slice())).collect();
         let mut calc = Calc::kept(sheets, Some(&self.names), std::mem::take(&mut self.done), std::mem::take(&mut self.read));
+        calc.hidden = hidden;
         for at in cells {
             calc.work_out(*at);
         }
@@ -187,6 +220,9 @@ impl Workbook {
         let Some(f) = self.read.get(&at) else { return };
         if f.clock {
             self.clocks.insert(at);
+        }
+        if f.subtotal {
+            self.subtotals.insert(at);
         }
         for (s, from, to) in &f.refs {
             if from == to {
@@ -209,6 +245,7 @@ impl Workbook {
     fn forget(&mut self, at: At) {
         let Some(f) = self.read.remove(&at) else { return };
         self.clocks.remove(&at);
+        self.subtotals.remove(&at);
         for (s, from, to) in &f.refs {
             if from == to {
                 if let Some(users) = self.users.get_mut(&(*s, from.0, from.1)) {
@@ -322,6 +359,16 @@ mod tests {
                     assert_eq!(kept.typed(name).unwrap(), rows.as_slice());
                     assert_eq!(kept.shown(name), compute_named(&book, &names, name), "seed {seed} step {step} {name}: {typed:#?}");
                 }
+                // With rows hidden it comes to the same as working everything out with them hidden, and the workbook is
+                // as it was.
+                let hidden: Vec<(usize, usize)> = (0..d.roll(3)).map(|_| { let r = d.roll(14); (r, r + d.roll(3)) }).collect();
+                let was = (kept.shown("Main"), kept.shown("Other"));
+                let laid = kept.filtered("Main", &hidden);
+                assert_eq!((kept.shown("Main"), kept.shown("Other")), was, "seed {seed} step {step}");
+                let gone: Vec<bool> = (0..20).map(|r| hidden.iter().any(|(a, b)| (*a..=*b).contains(&r))).collect();
+                let mut over = was.0.clone();
+                laid.into_iter().for_each(|(r, c, v)| over[r][c] = v);
+                assert_eq!(over, crate::formula::compute_hidden(&book, &names, "Main", &gone), "seed {seed} step {step} {hidden:?}: {typed:#?}");
                 // The window puts what is told onto what it had, and has the sheet.
                 if on == 0 {
                     window.resize(reached.rows, Vec::new());
@@ -336,6 +383,35 @@ mod tests {
             }
         }
         assert!(compared > 1000, "{compared} changes compared");
+    }
+
+    #[test]
+    fn a_filter_changes_subtotals_and_what_looks_at_them_and_nothing_else() {
+        let text = |rows: &[&[&str]]| rows.iter().map(|r| r.iter().map(|t| (*t).to_owned()).collect()).collect::<Vec<Vec<String>>>();
+        let main = text(&[&["Item", "Cost"], &["Pen", "2"], &["Ink", "5"], &["Pen", "3"], &["=SUM(B2:B4)", "=SUBTOTAL(9,B2:B4)", "=SUBTOTAL(101,B2:B4)", "=B5*2", "=Other!A1", "=SUBTOTAL(9,B2:B2)"]]);
+        let other = text(&[&["=SUBTOTAL(109,Main!B2:B4)+1"]]);
+        let mut book = Workbook::new(vec![("Main".into(), main), ("Other".into(), other)], Names::new());
+        let was = book.shown("Main");
+        assert_eq!(was[4], ["10", "10", "3.3333333333", "20", "11", "2"]);
+        let some = |v: &[(usize, usize, &str)]| v.iter().map(|(r, c, t)| (*r, *c, (*t).to_owned())).collect::<Vec<_>>();
+        assert_eq!(book.filtered("Main", &[(2, 2)]), some(&[(4, 1, "5"), (4, 2, "2.5"), (4, 3, "10"), (4, 4, "6")]));
+        assert_eq!(book.shown("Main"), was);
+        assert!(book.filtered("Main", &[]).is_empty() && book.filtered("Main", &[(9, 400)]).is_empty() && book.filtered("Gone", &[(1, 2)]).is_empty());
+        // A formula taken away is no longer looked at.
+        book.set("Main", &[(4, 1, "7".into()), (4, 2, String::new())]);
+        assert_eq!(book.filtered("Main", &[(2, 2)]), some(&[(4, 4, "6")]));
+    }
+
+    #[test]
+    #[ignore = "a measurement: cargo test --release -p mobius-workspace filter_on_a_large_sheet -- --ignored --nocapture"]
+    fn a_filter_on_a_large_sheet_is_quick() {
+        let mut rows: Vec<Vec<String>> = (1..=5000).map(|r| (0..11).map(|c| (r * c % 97).to_string()).chain([format!("=SUM(A{r}:K{r})")]).collect()).collect();
+        rows.push((0..12).map(|c| format!("=SUBTOTAL(9,{0}1:{0}5000)", char::from(b'A' + c))).collect());
+        let mut book = Workbook::new(vec![("S".into(), rows)], Names::new());
+        let every_other: Vec<(usize, usize)> = (0..5000).step_by(2).map(|r| (r, r)).collect();
+        let began = std::time::Instant::now();
+        assert_eq!(book.filtered("S", &every_other).len(), 12);
+        println!("a filter on 5,000 rows by 12 columns: {:?}", began.elapsed());
     }
 
     #[test]

@@ -8,8 +8,9 @@
  * a figure built with its arms out, down or half way, tall or short.
  */
 import { MAX_FRAME, type Animation } from './scene-anim';
-import { freshName, matrixOf, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { comesLater, freshName, matrixOf, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { modifiedMesh } from './scene-modifiers';
+import { heightAt } from './scene-places';
 import { densify } from './scene-sculpt';
 import { solidsVersion } from './scene-solids';
 import { turnMatrix, turnOf } from './scene-turn';
@@ -331,6 +332,14 @@ export function wayOf(c: Character, frame: number, fps: number): { at: Vec3; tur
   return { at, turn };
 }
 
+/** The same in its scene: on ground where things grow (scene-places.ts) its feet follow that, uphill and down. */
+export function wayIn(doc: SceneDoc, c: Character, frame: number, anim: Pick<Animation, 'fps'>): { at: Vec3; turn: number } {
+  const way = wayOf(c, frame, anim.fps), j = c.joints, high = heightAt(doc, j.hips[0] + way.at[0], j.hips[1] + way.at[1]);
+  return high === null ? way : { ...way, at: [way.at[0], way.at[1], way.at[2] + high - floorOf(j)] };
+}
+/** How high the floor was where it was built: a little under its ankles. */
+const floorOf = (j: Joints) => { const ankle = Math.min(j.ankleL[2], j.ankleR[2]); return ankle - 0.06 * (j.head[2] - ankle); };
+
 /** Its path as a line of short steps, smooth through its places, from under its hips. */
 export function pathOf(c: Pick<Character, 'joints' | 'path'>): Vec3[] {
   const j = c.joints.hips, P: Vec3[] = [[j[0], j[1], 0], ...(c.path ?? []).map((p): Vec3 => [p[0], p[1], 0])], out: Vec3[] = [P[0]!];
@@ -382,8 +391,8 @@ export function skeleton(c: Pick<Character, 'joints' | 'float'>, pose: Pose, way
     bones.push({ from: j[bone.from], p, turn });
     joints[bone.to] = add(p, onto(turn, rest));
   });
-  // Down or up until its lower foot is on the floor it was built on, or as far over it as the move has it.
-  const low = Math.min(...(['ankleL', 'ankleR', 'toeL', 'toeR'] as const).map((k) => joints[k][2] - j[k][2])), up: Vec3 = [0, 0, pose.lift * b.leg - (c.float ? 0 : low)];
+  // Down or up until its lower foot is on the floor it was built on (or the ground its way has under it), or as far over it as the move has it.
+  const low = Math.min(...(['ankleL', 'ankleR', 'toeL', 'toeR'] as const).map((k) => joints[k][2] - j[k][2])) - way.at[2], up: Vec3 = [0, 0, pose.lift * b.leg - (c.float ? 0 : low)];
   for (const k of JOINTS) joints[k] = add(joints[k], up);
   for (const bone of bones) bone.p = add(bone.p, up);
   return { bones, joints };
@@ -396,13 +405,13 @@ const far = (p: Vec3, a: Vec3, b: Vec3) => { const d = sub(b, a), t = Math.min(1
 const THICK = BONES.map((b) => (/^(elbow|wrist|hand|ankle|toe)/.test(b.to) ? 0.4 : /^knee/.test(b.to) ? 0.6 : 1));
 const nextTo = (a: number, b: number) => a === b || BONES[a]!.from === BONES[b]!.to || BONES[a]!.to === BONES[b]!.from || BONES[a]!.from === BONES[b]!.from;
 const skins = new WeakMap<Joints, Map<string, { of: SceneObject; made: number; skin: Skin }>>();
-const sameShape = (a: SceneObject, b: SceneObject) => a.kind === b.kind && a.mesh === b.mesh && JSON.stringify([a.at, a.turn, a.scale, a.modifiers]) === JSON.stringify([b.at, b.turn, b.scale, b.modifiers]);
+const sameShape = (a: SceneObject, b: SceneObject) => a.kind === b.kind && a.mesh === b.mesh && JSON.stringify([a.at, a.turn, a.scale, a.modifiers, a.letters]) === JSON.stringify([b.at, b.turn, b.scale, b.modifiers, b.letters]);
 
 function skinOf(joints: Joints, o: SceneObject): Skin {
   let of = skins.get(joints);
   if (!of) skins.set(joints, of = new Map());
   // A join or a cut is worked out in its own time: its shape is asked for again once it is in.
-  const had = of.get(o.id), made = o.modifiers?.some((m) => m.type === 'combine') ? solidsVersion() : 0;
+  const had = of.get(o.id), made = comesLater(o) ? solidsVersion() : 0;
   if (had && had.made === made && (had.of === o || sameShape(had.of, o))) return had.skin;
   const skin = fit(joints, o);
   of.set(o.id, { of: o, made, skin });
@@ -485,7 +494,7 @@ function put(o: SceneObject, skin: Skin, bones: readonly Placed[]): SceneObject 
 /** The character's bones at a frame of the scene. */
 export function characterAt(doc: SceneDoc, c: Character, frame: number, anim: Pick<Animation, 'fps'>, pose = poseOf(c, frame, anim.fps)) {
   const camera = c.watch ? doc.objects.find((o) => o.id === doc.camera) : undefined;
-  return skeleton(c, pose, wayOf(c, frame, anim.fps), camera?.at ?? null);
+  return skeleton(c, pose, wayIn(doc, c, frame, anim), camera?.at ?? null);
 }
 
 /** The scene with every character as it is at a frame. `held` shows one in a pose that is being tried. */

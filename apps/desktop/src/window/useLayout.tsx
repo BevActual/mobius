@@ -131,7 +131,8 @@ export function useLayout(w: WithWorkTabs) {
   // Talk from anywhere: each press starts or stops Talk mode in the Mobius panel.
   const [talkToken, setTalkToken] = useState(0);
   const [launcherOpen, setLauncherOpen] = useState(false);
-  const [draft, setDraft] = useState<string | null>(null);
+  // What is being typed in the Browser's address bar. Words for Mobius go through startWithMobius (useAsking.tsx).
+  const [addressDraft, setAddressDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const address = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -183,7 +184,7 @@ export function useLayout(w: WithWorkTabs) {
     const here = `${app}:${surface.note?.path ?? ''}`;
     return first && notNow !== `${here}:${first.label}` ? { label: first.label, here } : null;
   }, [rightOpen, hasRight, settings?.configured, conversation.state.busy, surface, app, notNow]);
-  useEffect(() => { if (rightOpen && miniOpen) void window.mobius.mini.close(); }, [rightOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (rightOpen && miniOpen) void window.mobius.float.close(); }, [rightOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // Learn (shell/learn-view): Mobius opening beside the page takes the slot back from Learn.
   useEffect(() => { if (learnOpen && chatOpen && hasRight) setLearnOpen(false); }, [chatOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [drag, setDrag] = useState<{ side: Side; width: number } | null>(null);
@@ -212,7 +213,7 @@ export function useLayout(w: WithWorkTabs) {
   return {
     tasksDone, hubStatus, chatBeforeBrowser, learnOpen, setLearnOpen, sheetOpen, setSheetOpen, look, busyIn,
     mobiusHere, workingElsewhere, sheetOwn, learnFrom, focusToken, setFocusToken, talkToken, setTalkToken,
-    launcherOpen, setLauncherOpen, draft, setDraft, notice, setNotice, address, opener, ownListRef, workBeside, tucked,
+    launcherOpen, setLauncherOpen, addressDraft, setAddressDraft, notice, setNotice, address, opener, ownListRef, workBeside, tucked,
     setListAsked, ownListPanels, hasRight, rightFloating, rightOpen, taking, setTaking, setNotNow, barOffer, drag,
     setDrag, hovering, setHovering, windowWidth, rightWidth, rightDock, hides, hideRight,
   };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FIRST_ROWS, firstFrameRows } from './NotesSidebar';
+import { FIRST_ROWS } from './MoreRows';
+import { firstFrameRows } from './NotesSidebar';
 
 describe('firstFrameRows', () => {
   it('draws a screenful of rows on a visit, two-line rows in a laptop window and one-line rows in it', () => {
