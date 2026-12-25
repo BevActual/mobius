@@ -1,14 +1,14 @@
 import { freshItemId, type Board, type BoardColor, type BoardItem } from './board-format';
 
 /** Ready-made boards, as FigJam's and Miro's templates: each is laid out from (0, 0) and placed where it is asked for. */
-export const CANVAS_TEMPLATES = [
+export const BOARD_TEMPLATES = [
   { id: 'kanban', name: 'Kanban', line: 'To do, Doing and Done, with a few cards' },
   { id: 'retro', name: 'Retrospective', line: 'What went well, what to change, what to try' },
   { id: 'mindmap', name: 'Mind map', line: 'A central idea with branches' },
   { id: 'flowchart', name: 'Flowchart', line: 'Start, steps, a decision and the end' },
   { id: 'week', name: 'Weekly plan', line: 'A section for each weekday' },
 ] as const;
-export type CanvasTemplate = (typeof CANVAS_TEMPLATES)[number]['id'];
+export type BoardTemplate = (typeof BOARD_TEMPLATES)[number]['id'];
 
 type Draft =
   | { key: string; type: 'section'; x: number; y: number; w: number; h: number; color: BoardColor; text: string }
@@ -27,7 +27,7 @@ function columns(titles: readonly [string, BoardColor][], cards: readonly (reado
   return out;
 }
 
-function drafts(id: CanvasTemplate): Draft[] {
+function drafts(id: BoardTemplate): Draft[] {
   if (id === 'kanban') return columns([['To do', 'grey'], ['Doing', 'blue'], ['Done', 'green']], [['First task', 'Second task', 'Third task'], ['In progress'], []], 'yellow');
   if (id === 'retro') return columns([['Went well', 'green'], ['To change', 'orange'], ['To try', 'purple']], [['Add a note'], ['Add a note'], ['Add a note']], 'yellow');
   if (id === 'week') return ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map((day, i): Draft => ({ key: `d${i}`, type: 'section', x: i * 320, y: 0, w: 290, h: 560, color: 'grey', text: day }));
@@ -56,7 +56,7 @@ function drafts(id: CanvasTemplate): Draft[] {
 }
 
 /** A template's items added to `board` with its top-left at `at` (or centred on it with `centred`), each with a fresh id. Gives their ids. */
-export function addTemplate(board: Board, id: CanvasTemplate, at: { x: number; y: number }, centred = true): string[] {
+export function addTemplate(board: Board, id: BoardTemplate, at: { x: number; y: number }, centred = true): string[] {
   const list = drafts(id);
   const boxes = list.filter((d): d is Exclude<Draft, { type: 'arrow' }> => d.type !== 'arrow');
   const minX = Math.min(...boxes.map((d) => d.x)), minY = Math.min(...boxes.map((d) => d.y));

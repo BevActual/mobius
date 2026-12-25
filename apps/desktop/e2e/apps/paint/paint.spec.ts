@@ -63,7 +63,7 @@ async function still(screen: Locator): Promise<{ x: number; y: number; width: nu
   return (await screen.boundingBox())!;
 }
 
-/** Takes up one of Canvas' tools, going to Draw or Select first when it is there. */
+/** Takes up one of Paint's tools, going to Draw or Select first when it is there. */
 const holdTool = async (name: string) => {
   await shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name: ['Select', 'Magic wand', 'Move'].includes(name) ? 'Select' : 'Draw', exact: true }).click();
   await runTool(shell(), name);

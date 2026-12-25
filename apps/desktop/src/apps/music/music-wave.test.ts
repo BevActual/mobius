@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { wavePath } from './studio-wave';
+import { wavePath } from './music-wave';
 
 describe('wavePath', () => {
   const p = { rate: 4, per: 1, peaks: [[-0.5, 0.5], [-1, 1], [0, 0], [-0.25, 0.75]] as [number, number][] };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSong, writeSong, type Song } from './song-format';
-import { addLocator, locatorName, loopToNext, moveLocator, nextLocator, previousLocator, removeLocator, renameLocator } from './studio-locators';
+import { addLocator, locatorName, loopToNext, moveLocator, nextLocator, previousLocator, removeLocator, renameLocator } from './music-locators';
 
 const song = (bars = 8): Song => ({ version: 2, tempo: 120, key: 'C major', bars, tracks: [] });
 

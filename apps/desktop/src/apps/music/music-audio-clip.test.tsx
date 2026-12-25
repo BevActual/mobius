@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AudioClipDetail, changeAudio, keepsPitch, pitchParts, withPitch } from './studio-audio-clip';
-import { envelopeChoices } from './studio-auto';
+import { AudioClipDetail, changeAudio, keepsPitch, pitchParts, withPitch } from './music-audio-clip';
+import { envelopeChoices } from './music-auto';
 import type { ArrangeClip, ClipAudio, Track } from './song-format';
 
 const track: Track = { id: 'v', name: 'Vox', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal', clips: [] };

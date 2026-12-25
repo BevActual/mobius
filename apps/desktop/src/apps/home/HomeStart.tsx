@@ -4,13 +4,13 @@ import { appName, type AppId } from '../../apps';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { MobiusMark } from '../../common/basics/MobiusMark';
 import { FirstRunModels } from '../../settings/ProviderKeys';
-import './desk-start.css';
+import './home-start.css';
 
 /**
  * Home for someone starting out: their apps, to open one now, and, with no AI chosen, the offer to choose one. The
  * apps work without it, so it is one row among the rest and never takes Home over.
  */
-export function DeskStart({ apps, onOpenApp, onAllApps, ai }: {
+export function HomeStart({ apps, onOpenApp, onAllApps, ai }: {
   apps: readonly AppId[];
   onOpenApp: (app: AppId) => void;
   onAllApps: () => void;

@@ -3,7 +3,7 @@ import type { DeviceSoundStatus } from '@mobius/shared';
 import { Button } from '../../ui';
 import { Dialog } from '../../ui/Dialog';
 import { Checkbox } from '../../ui/Switch';
-import { STEM_NAMES, type MadeStem, type Stem } from './studio-stems';
+import { STEM_NAMES, type MadeStem, type Stem } from './music-stems';
 
 const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
 
@@ -13,7 +13,7 @@ const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000
  * processor; a song of a few minutes takes a few minutes. Stems not chosen are still kept in the Stems folder, as
  * Live keeps them.
  */
-export function StudioStems({ open, clipName, songPath, ask, onClose, onDone }: {
+export function MusicStems({ open, clipName, songPath, ask, onClose, onDone }: {
   open: boolean;
   clipName: string;
   songPath: string;

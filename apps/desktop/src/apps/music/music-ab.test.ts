@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyAb, switchAb } from './studio-ab';
+import { copyAb, switchAb } from './music-ab';
 import { newEffect, parseSong, writeSong, type Effect, type Song } from './song-format';
 
 describe('device A/B', () => {

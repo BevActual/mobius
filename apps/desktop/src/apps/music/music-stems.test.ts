@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addStemTracks, stretchOf, type MadeStem } from './studio-stems';
+import { addStemTracks, stretchOf, type MadeStem } from './music-stems';
 import type { Song, Track } from './song-format';
 
 const take: Track = { id: 't2', name: 'Band', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'teal',

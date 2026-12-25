@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSong, writeSong, type Groove, type Song, type SongNote } from './song-format';
-import { GROOVE_LIBRARY, addGroove, commitGroove, extractGroove, grooveFrom, grooveNotes, grooveUses, removeGroove, roll } from './studio-groove';
+import { GROOVE_LIBRARY, addGroove, commitGroove, extractGroove, grooveFrom, grooveNotes, grooveUses, removeGroove, roll } from './music-groove';
 
 const note = (start: number, velocity = 0.8): SongNote => ({ pitch: 60, start, length: 0.25, velocity });
 const swing: Groove = { id: 's', name: 'Swing', base: 0.5, quantize: 0, timing: 1, random: 0, velocity: 0, length: 1, hits: [{ at: 0, velocity: 1 }, { at: 2 / 3, velocity: 0.6 }] };

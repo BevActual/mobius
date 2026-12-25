@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addVoiceTrack, voiceSources } from './studio-voice';
+import { addVoiceTrack, voiceSources } from './music-voice';
 import type { Song } from './song-format';
 
 const song = (): Song => ({

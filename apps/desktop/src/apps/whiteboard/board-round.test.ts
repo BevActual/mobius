@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { alignItems, arrange, distributeItems, insideSection, movingWith, parseBoard, writeBoard, type Board } from './board-format';
-import { CANVAS_TEMPLATES, addTemplate } from './canvas-templates';
-import { boardSvg } from './canvas-export';
+import { BOARD_TEMPLATES, addTemplate } from './board-templates';
+import { boardSvg } from './board-export';
 
 const board = (items: unknown[]): Board => { const p = parseBoard(JSON.stringify({ version: 1, items })); if ('error' in p) throw new Error(p.error); return p.board; };
 
@@ -71,7 +71,7 @@ describe('arrange, align and distribute', () => {
 
 describe('templates and export', () => {
   it('every template adds items around the point asked for, sections first', () => {
-    for (const t of CANVAS_TEMPLATES) {
+    for (const t of BOARD_TEMPLATES) {
       const b = board([]);
       const ids = addTemplate(b, t.id, { x: 1000, y: 1000 });
       expect(ids.length).toBeGreaterThan(3);

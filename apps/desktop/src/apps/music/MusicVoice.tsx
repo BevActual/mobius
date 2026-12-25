@@ -3,7 +3,7 @@ import type { DeviceSoundStatus } from '@mobius/shared';
 import { Button, NumberField, Select } from '../../ui';
 import { Dialog } from '../../ui/Dialog';
 import { Checkbox } from '../../ui/Switch';
-import type { VoiceSource } from './studio-voice';
+import type { VoiceSource } from './music-voice';
 
 const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
 const gigabytes = (bytes: number) => (bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(1)} GB` : megabytes(bytes));
@@ -14,7 +14,7 @@ const gigabytes = (bytes: number) => (bytes >= 1_000_000_000 ? `${(bytes / 1_000
  * isn't here yet, and that it is working. The design's warning shows each time, with no gate: what is made is the
  * person's responsibility (Andrew, 2026-11-29).
  */
-export function StudioVoice({ open, clipName, songPath, take, sources, onClose, onDone }: {
+export function MusicVoice({ open, clipName, songPath, take, sources, onClose, onDone }: {
   open: boolean;
   clipName: string;
   songPath: string;

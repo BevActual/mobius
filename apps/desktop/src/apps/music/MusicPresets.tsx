@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button, IconButton, Popover, PopoverTitle, TextField } from '../../ui';
-import { defaultsOf, deleteOwnPreset, matches, OWN_PRESETS_KEY, readOwnPresets, saveOwnPreset, type OwnPresets, type Preset, type Settings } from './studio-presets';
+import { defaultsOf, deleteOwnPreset, matches, OWN_PRESETS_KEY, readOwnPresets, saveOwnPreset, type OwnPresets, type Preset, type Settings } from './music-presets';
 
 /* Your presets, kept on this computer and shared by every picker on screen. */
 let own: OwnPresets | null = null;

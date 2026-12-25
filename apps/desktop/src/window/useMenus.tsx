@@ -186,7 +186,7 @@ export function useMenus(w: WithAsking) {
         record: () => recorder.setChoosing('record'),
         screenshot: () => recorder.setChoosing('screenshot'),
       },
-      studio: {
+      music: {
         newSong: () => createActions.find((a) => a.id === 'song')!.run(),
         // Music's first page: the open song is saved and put away, and opens again next time.
         firstPage: () => { if (songs.page) void songs.putAway(songs.page.path); },
@@ -208,7 +208,7 @@ export function useMenus(w: WithAsking) {
         newResearch: () => createActions.find((a) => a.id === 'research')!.run(),
         newFolder: () => sendCommand('new-folder'),
       },
-      canvas: {
+      whiteboard: {
         newBoard: () => createActions.find((a) => a.id === 'board')!.run(),
         newFolder: () => sendCommand('new-folder'),
         newSticky: () => sendCommand('new-sticky'),

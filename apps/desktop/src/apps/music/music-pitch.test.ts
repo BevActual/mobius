@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blobBox, centsOff, correctAll, correctShift, curvePath, notesIn, pitchRange, pitchWords, shiftOf, withShift, withMove, driftOf, movedCurve, heard, quantizeAll, roomFor, sourceAt, timeMap, timeOf, formantOf, nearestIn, stepIn, layerTune, layerTrack, scaleStep, LAYERS, melodyNotes, type PitchAnalysis } from './studio-pitch';
+import { blobBox, centsOff, correctAll, correctShift, curvePath, notesIn, pitchRange, pitchWords, shiftOf, withShift, withMove, driftOf, movedCurve, heard, quantizeAll, roomFor, sourceAt, timeMap, timeOf, formantOf, nearestIn, stepIn, layerTune, layerTrack, scaleStep, LAYERS, melodyNotes, type PitchAnalysis } from './music-pitch';
 import { keyPitches } from './song-format';
 
 const a: PitchAnalysis = {

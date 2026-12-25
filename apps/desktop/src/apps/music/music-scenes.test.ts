@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSong, writeSong, type Follow, type Song } from './song-format';
-import { applyScene, insertSceneSettings, sceneFollowAsk, sceneFollowTarget, sceneSettingsWords, setSceneSetting } from './studio-scenes';
+import { applyScene, insertSceneSettings, sceneFollowAsk, sceneFollowTarget, sceneSettingsWords, setSceneSetting } from './music-scenes';
 
 const song = (): Song => ({ version: 2, tempo: 120, key: 'C major', bars: 2, tracks: [] });
 

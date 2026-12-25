@@ -54,7 +54,7 @@ export interface SceneDo { run: () => void; off?: boolean; on?: boolean }
 const row = (t: BarTool): MenuEntry[] => (t.menu ? [...t.menu] : [{ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }]);
 
 export type SceneAct = 'edit' | 'sculpt' | 'group' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'soft' | 'lit' | 'rendered' | 'smooth' | 'picture' | 'bones' | 'fall' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video' | 'finish';
-export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, solids, grow, choose, cuts, brushes, lights, add, name, share, more }: {
+export function ThreeDBar({ part, onPart, hand, onHand, mode, act, modifiers, solids, grow, choose, cuts, brushes, lights, add, name, share, more }: {
   part: ScenePart;
   onPart: (part: ScenePart) => void;
   /** Null while sculpting: the brush is in the hand. */

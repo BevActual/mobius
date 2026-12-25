@@ -1,5 +1,5 @@
 import { barBeats, sceneCount, type Song } from './song-format';
-import { placeInArrange } from './studio-moves';
+import { placeInArrange } from './music-moves';
 
 /** The Session's scenes as a song of their own, one after another, to hear how loud each is; null when none has a clip.
  *  `scenes` says where each is in it (null for one with nothing in it). */

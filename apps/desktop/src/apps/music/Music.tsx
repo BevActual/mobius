@@ -2,43 +2,43 @@ import { createPortal } from 'react-dom';
 import { meterOf, METRONOME_VOLUME, MAIN_VOLUME, heard as isHeard, instrumentName as playedName, type ArrangeClip, type ClipAudio, INSTRUMENT_NAMES, parseSong } from './song-format';
 import { useState, useEffect, type CSSProperties, type ReactNode, useMemo } from 'react';
 import { type SidebarWords, newItemIn } from '../../common/library/NotesSidebar';
-import { StudioStart } from './StudioStart';
-import { lineTint, LineShapes } from './StudioLines';
-import { Sections } from './StudioSections';
-import { moveSection } from './studio-sections';
-import { stretchOf, type MadeStem, addStemTracks } from './studio-stems';
-import { StudioStems } from './StudioStems';
-import { StudioVoice } from './StudioVoice';
-import { StudioSing } from './StudioSing';
-import { SungArrivals } from './StudioSinger';
-import { singNotes, addSungTrack } from './studio-sing';
-import { renameTake, removeTake, compFrom } from './studio-takes';
-import { voiceSources, type VoiceSource, addVoiceTrack } from './studio-voice';
-import { sampleName, SAMPLE_DRAG } from './StudioSample';
-import { stoppedMeter } from './studio-engine';
-import { SessionGrid } from './StudioSession';
-import { PerformStrip } from './StudioPerform';
-import { moveName, dropMove } from './studio-perform';
-import { recordsNotes, recordsAudio } from './studio-session-record';
-import { previousLocator, nextLocator, moveLocator } from './studio-locators';
-import { CLIP_DRAG, moveSlot, consolidateToScene, placeInArrange } from './studio-moves';
-import { setSceneSetting } from './studio-scenes';
-import { groupRows } from './studio-groups';
-import { TEMPLATES, applyTemplate, applyOwnTemplate, deleteOwnTemplate } from './studio-templates';
-import { position, cycleOf, notesDiffer, panText, effectText } from './studio-view';
-import { tempoChanges, setTempoLine, tempoLine, TEMPO_MIN, TEMPO_MAX } from './studio-tempo';
-import { toLane, fromLane, autoChoices, reEnable, laneEmpty } from './studio-auto';
-import { playedBy, Mark, markOf } from './StudioMarks';
+import { MusicStart } from './MusicStart';
+import { lineTint, LineShapes } from './MusicLines';
+import { Sections } from './MusicSections';
+import { moveSection } from './music-sections';
+import { stretchOf, type MadeStem, addStemTracks } from './music-stems';
+import { MusicStems } from './MusicStems';
+import { MusicVoice } from './MusicVoice';
+import { MusicSing } from './MusicSing';
+import { SungArrivals } from './MusicSinger';
+import { singNotes, addSungTrack } from './music-sing';
+import { renameTake, removeTake, compFrom } from './music-takes';
+import { voiceSources, type VoiceSource, addVoiceTrack } from './music-voice';
+import { sampleName, SAMPLE_DRAG } from './MusicSample';
+import { stoppedMeter } from './music-engine';
+import { SessionGrid } from './MusicSession';
+import { PerformStrip } from './MusicPerform';
+import { moveName, dropMove } from './music-perform';
+import { recordsNotes, recordsAudio } from './music-session-record';
+import { previousLocator, nextLocator, moveLocator } from './music-locators';
+import { CLIP_DRAG, moveSlot, consolidateToScene, placeInArrange } from './music-moves';
+import { setSceneSetting } from './music-scenes';
+import { groupRows } from './music-groups';
+import { TEMPLATES, applyTemplate, applyOwnTemplate, deleteOwnTemplate } from './music-templates';
+import { position, cycleOf, notesDiffer, panText, effectText } from './music-view';
+import { tempoChanges, setTempoLine, tempoLine, TEMPO_MIN, TEMPO_MAX } from './music-tempo';
+import { toLane, fromLane, autoChoices, reEnable, laneEmpty } from './music-auto';
+import { playedBy, Mark, markOf } from './MusicMarks';
 import { PanelLayout, ToolbarUndoFrom, ToolbarControls, ViewSwitch, ToolbarItem, Transport, IconButton, TOOL_ICONS, Menu, AutomationLane, Button, UndoToast, type PanelSpec, useToolbarTabs, AppSidebar, SidebarSearch, SidebarSection, SidebarRow, Confirm } from '../../ui';
 import { SideNew } from '../../common/library/SideNew';
-import { StudioBar, SONG_ICONS } from './StudioBar';
+import { MusicBar, SONG_ICONS } from './MusicBar';
 import { statusText } from '../../common/library/notes-state';
 import { timeLabel, weekdayLabel, dayLabel } from '../../common/time/dates';
 import type { NotesState } from '../../common/library/useNotes';
 import { ContextMenu } from '../../common/basics/ContextMenu';
 import { Icon, ICONS, HEAD_W, COUNT_IN_KEY, KNOBS_KEY, SOUNDS, askToAddTrack } from './editor/parts';
 import { Clips, TakeLane } from './editor/Clips';
-import './studio.css';
+import './music.css';
 import { useEditorState } from './editor/useEditorState';
 import { useSongChanges } from './editor/useSongChanges';
 import { usePlayback } from './editor/usePlayback';
@@ -57,7 +57,7 @@ import { soundDrops } from './editor/soundDrops';
 import { editorPanels } from './editor/editorPanels';
 import type { Later } from './editor/later';
 
-export const STUDIO_WORDS: SidebarWords = { app: 'Music', group: 'folder', groups: 'Folders', item: 'song', items: 'songs', about: 'Songs are kept as JSON files in your workspace: tracks of notes, which Mobius can read and write like a score, with recordings beside them.', defaultGroup: 'Songs' };
+export const MUSIC_WORDS: SidebarWords = { app: 'Music', group: 'folder', groups: 'Folders', item: 'song', items: 'songs', about: 'Songs are kept as JSON files in your workspace: tracks of notes, which Mobius can read and write like a score, with recordings beside them.', defaultGroup: 'Songs' };
 
 /** When a song was last changed, short: the time today, the weekday this week, else the date ("3 Nov"). */
 function whenShort(at: number, now: number): string {
@@ -76,7 +76,7 @@ function MusicTabs() {
   return null;
 }
 
-export function StudioSidebar({ songs, pin, changed }: { songs: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function MusicSidebar({ songs, pin, changed }: { songs: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; path: string; title: string } | null>(null);
   const [confirming, setConfirming] = useState<{ path: string; title: string } | null>(null);
@@ -88,7 +88,7 @@ export function StudioSidebar({ songs, pin, changed }: { songs: NotesState; pin:
   const made = all.filter((pg) => changed?.has(pg.path));
   return (
     <AppSidebar label="Songs" className="studio-side">
-      <SideNew item="song" onNew={() => newItemIn(songs, folder, STUDIO_WORDS.defaultGroup)} />
+      <SideNew item="song" onNew={() => newItemIn(songs, folder, MUSIC_WORDS.defaultGroup)} />
       <SidebarSearch label="Search music" value={query} onChange={setQuery} />
       <SidebarSection title="Songs" action={pin}>
         {shown.length === 0 && <li className="side-empty">{query.trim() ? 'No songs match.' : 'No songs yet.'}</li>}
@@ -118,7 +118,7 @@ export function StudioSidebar({ songs, pin, changed }: { songs: NotesState; pin:
 }
 
 /** The toolbar's grey line for a song: its key (which can be changed there) and whether it is saved. */
-export function StudioSub({ songs }: { songs: NotesState }) {
+export function MusicSub({ songs }: { songs: NotesState }) {
   const parsed = useMemo(() => (songs.page ? parseSong(songs.text) : null), [songs.page, songs.text]);
   if (!parsed || !('song' in parsed)) return null;
   const song = parsed.song;
@@ -137,10 +137,10 @@ const VIEWS = [{ id: 'session', name: 'Session', keys: 'Alt+1' }, { id: 'arrange
 /** The Song tempo lane's range, as the window's tempo field. */
 const TEMPO_LANE = { lo: TEMPO_MIN, hi: TEMPO_MAX };
 
-export { StudioDevice } from './editor/StudioDevice';
+export { MusicDevice } from './editor/MusicDevice';
 
 /** One song: transport, tracks laid out by bar, and the chosen track's notes on a piano roll to draw, move and stretch. */
-export function StudioEditor({ songs, review, working = false, listPanels = [], onServices }: { /** Settings, AI services. */ onServices?: () => void; songs: NotesState; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean }) {
+export function MusicEditor({ songs, review, working = false, listPanels = [], onServices }: { /** Settings, AI services. */ onServices?: () => void; songs: NotesState; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean }) {
   const later = {} as Later;
   const before1 = { songs, review, working, listPanels, onServices };
   const w1 = { ...before1, ...useEditorState(before1) };
@@ -169,7 +169,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [], 
     return (
       <PanelLayout app="studio" panels={listPanels}>
         <section className="studio-page studio-first-page" aria-label="Music">
-          <StudioStart songs={songs} folder={STUDIO_WORDS.defaultGroup ?? 'Songs'} own={ownTemplates} />
+          <MusicStart songs={songs} folder={MUSIC_WORDS.defaultGroup ?? 'Songs'} own={ownTemplates} />
         </section>
       </PanelLayout>
     );
@@ -211,7 +211,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [], 
     <section className="studio-page" aria-label="Music" ref={page} tabIndex={-1} data-editing={editing || undefined}>
       {keyboard && <span className="studio-sr" role="status">{`Computer keyboard from C${keyOctave}, velocity ${keyVelocity}`}</span>}
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={steps.undo.length > 0} canRedo={steps.redo.length > 0} />
-      {one ? <StudioBar view={view} onView={setView} overView={(e) => Array.from(e.dataTransfer?.types ?? []).includes(CLIP_DRAG)} add={trackAdds}
+      {one ? <MusicBar view={view} onView={setView} overView={(e) => Array.from(e.dataTransfer?.types ?? []).includes(CLIP_DRAG)} add={trackAdds}
         transport={{ playing, onPlay: playOrStop, onStop: stopOrRewind, recording: view === 'session' ? jamming : recording, onRecord: view === 'session' ? recordJam : track ? record : null, loop, onLoop: () => setLoop((l) => !l), metronome: click, onMetronome: () => setClick((c) => !c) }}
         automation={{ on: showAuto, toggle: () => setShowAuto((a) => !a) }} capture={{ ready: !!track && heardNotes.current.has(track.id), run: capture }}
         sessionRecord={{ on: !!sessionTake, title: sessionRecordTitle, run: sessionRecord }} keyboard={{ on: keyboard, title: keyboardTitle, toggle: toggleKeyboard }}
@@ -525,7 +525,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [], 
         if (!source || !clip?.audio) return null;
         const name = clip.name ?? source.name;
         const span = stretchOf(clip as ArrangeClip & { audio: ClipAudio }, song.tempo);
-        return <StudioStems open clipName={name} songPath={songs.page?.path ?? ''} ask={{ file: clip.audio.file, ...span, name }}
+        return <MusicStems open clipName={name} songPath={songs.page?.path ?? ''} ask={{ file: clip.audio.file, ...span, name }}
           onClose={() => setStemsFor(null)}
           onDone={(stems: MadeStem[]) => { const at = stemsFor; setStemsFor(null); change((s) => { const ids = addStemTracks(s, at.track, at.clip, stems); if (ids[0]) setSelected(ids[0]); }, 'stems'); }} />;
       })()}
@@ -534,7 +534,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [], 
         const clip = source?.clips.find((c) => c.id === voiceFor.clip);
         if (!source || !clip?.audio) return null;
         const span = stretchOf(clip as ArrangeClip & { audio: ClipAudio }, song.tempo);
-        return <StudioVoice open clipName={clip.name ?? source.name} songPath={songs.page?.path ?? ''} take={{ file: clip.audio.file, ...span }}
+        return <MusicVoice open clipName={clip.name ?? source.name} songPath={songs.page?.path ?? ''} take={{ file: clip.audio.file, ...span }}
           sources={voiceSources(song, voiceFor.track, voiceFor.clip)} onClose={() => setVoiceFor(null)}
           onDone={(file: string, voice: VoiceSource) => { const at = voiceFor; setVoiceFor(null); change((s) => { const id = addVoiceTrack(s, at.track, at.clip, file, voice.short); if (id) setSelected(id); }, 'voice'); }} />;
       })()}
@@ -542,7 +542,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [], 
         const source = song.tracks.find((t) => t.id === singFor.track);
         const clip = source?.clips.find((c) => c.id === singFor.clip);
         if (!source || !clip || clip.audio) return null;
-        return <StudioSing open clipKey={`${songs.page?.path ?? ''}#${singFor.track}/${singFor.clip}`} clipName={clip.name ?? source.name} songPath={songs.page?.path ?? ''}
+        return <MusicSing open clipKey={`${songs.page?.path ?? ''}#${singFor.track}/${singFor.clip}`} clipName={clip.name ?? source.name} songPath={songs.page?.path ?? ''}
           notes={singNotes(clip, song.tempo)} sources={voiceSources(song, singFor.track, singFor.clip)} onClose={() => setSingFor(null)}
           onDone={(file, name, sung) => { const at = singFor; setSingFor(null); change((s) => { const id = addSungTrack(s, at.track, at.clip, file, name, sung); if (id) setSelected(id); }, 'sing'); }} />;
       })()}

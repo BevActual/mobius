@@ -1,9 +1,9 @@
 import { INSTRUMENT_NAMES, KIT_DEFAULTS, EFFECT_NAMES, allEffects, type EffectKind, barBeats, freshEffectId, freshTrackId, newEffect, nextColour, type Effect, type Song, type Track } from './song-format';
-import { LIBRARY, savedDevices, type LibraryItem } from './studio-library';
+import { LIBRARY, savedDevices, type LibraryItem } from './music-library';
 import { newInstrumentDevice, type Device } from './device-format';
 import { MAX_MIDI_EFFECTS, MIDI_EFFECT_NAMES, newMidiEffect } from './midi-effects';
-import { starterNotes } from './studio-clips';
-import { placeInArrange } from './studio-moves';
+import { starterNotes } from './music-clips';
+import { placeInArrange } from './music-moves';
 
 /**
  * Dragging devices about, as Live does (Live 12 manual, 23.2 "Using Devices", and 18.2 "Audio and MIDI Tracks"):

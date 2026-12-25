@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expressionOf, hearMove, playedLines } from './studio-played-expression';
+import { expressionOf, hearMove, playedLines } from './music-played-expression';
 import { MAX_EXPRESSION_POINTS } from './song-format';
 
 describe('a keyboard’s expression kept with the note it records', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addSungTrack, lyricWords, movedBy, noteLyrics, singers, singNotes } from './studio-sing';
+import { addSungTrack, lyricWords, movedBy, noteLyrics, singers, singNotes } from './music-sing';
 import type { ArrangeClip, Song } from './song-format';
 
 const song = (): Song => ({

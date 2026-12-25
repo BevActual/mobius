@@ -1,7 +1,7 @@
 import type { CalendarEvent, ConversationInfo, DbCell, DbResult, MailMessage, Notebook, ScheduleInfo, TaskItem } from '@mobius/shared';
 import type { AppId } from '../../../apps';
 import { calendarColor, eventsOn, localDate } from '../../../common/time/calendar-view';
-import { upcoming, whenLabel } from '../../../common/time/desk-view';
+import { upcoming, whenLabel } from '../../../common/time/home-view';
 import { dateWords } from '../db-look';
 import { columnDecimals, showCellIn } from '../db-view';
 import { timeLabel, weekdayLabel } from '../../../common/time/dates';

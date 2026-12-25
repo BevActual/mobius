@@ -1,6 +1,6 @@
 /**
  * The creative apps' screens, loaded the first time they are opened rather than with the rest of Mobius: Music,
- * Design, Photo, Canvas, Board, Video, Publish, Motion, CAD, Scene, Rooms, Notebook, Money, Forms, Cards, Type, PDF, Media and Passwords are a few megabytes of script that most starts
+ * Design, Photo, Paint, Whiteboard, Video, Page layout, Motion, CAD, 3D, Rooms, Notebook, Money, Forms, Cards, Type, PDF, Media and Passwords are a few megabytes of script that most starts
  * never need. Each stands in for the app's own component with the same props; while its script arrives (a moment, on
  * the first open only) the panel stays plainly empty, with no spinner to flash.
  */
@@ -15,16 +15,16 @@ function later<C extends ComponentType<any>>(load: () => Promise<C>): (props: Co
   return Later;
 }
 
-type Studio = typeof import('./apps/music/Studio');
+type Music = typeof import('./apps/music/Music');
 type Design = typeof import('./apps/design/Design');
 type Photo = typeof import('./apps/photo/Photo');
 type Paint = typeof import('./apps/paint/Paint');
-type Board = typeof import('./apps/whiteboard/Canvas');
+type Whiteboard = typeof import('./apps/whiteboard/Whiteboard');
 type Video = typeof import('./apps/video/Video');
 type Publish = typeof import('./apps/docs/publish/Publish');
 type Motion = typeof import('./apps/video/motion/MotionApp');
-type Cad = typeof import('./apps/cad/ModelApp');
-type Scene = typeof import('./apps/3d/SceneApp');
+type Cad = typeof import('./apps/cad/CadApp');
+type ThreeD = typeof import('./apps/3d/ThreeDApp');
 type Rooms = typeof import('./apps/rooms/RoomsApp');
 type Circuits = typeof import('./apps/circuits/CircuitsApp');
 type Notebooks = typeof import('./apps/code/notebook/NotebookApp');
@@ -38,26 +38,26 @@ type Media = typeof import('./apps/media/MediaApp');
 type Passwords = typeof import('./apps/passwords/PasswordsApp');
 type Making = typeof import('./window/making-of/MakingOf');
 
-export const StudioEditor = later<Studio['StudioEditor']>(() => import('./apps/music/Studio').then((m) => m.StudioEditor));
-export const StudioSidebar = later<Studio['StudioSidebar']>(() => import('./apps/music/Studio').then((m) => m.StudioSidebar));
-export const StudioSub = later<Studio['StudioSub']>(() => import('./apps/music/Studio').then((m) => m.StudioSub));
+export const MusicEditor = later<Music['MusicEditor']>(() => import('./apps/music/Music').then((m) => m.MusicEditor));
+export const MusicSidebar = later<Music['MusicSidebar']>(() => import('./apps/music/Music').then((m) => m.MusicSidebar));
+export const MusicSub = later<Music['MusicSub']>(() => import('./apps/music/Music').then((m) => m.MusicSub));
 export const DesignEditor = later<Design['DesignEditor']>(() => import('./apps/design/Design').then((m) => m.DesignEditor));
 export const DesignSidebar = later<Design['DesignSidebar']>(() => import('./apps/design/Design').then((m) => m.DesignSidebar));
 export const PhotoEditor = later<Photo['PhotoEditor']>(() => import('./apps/photo/Photo').then((m) => m.PhotoEditor));
 export const PhotoSidebar = later<Photo['PhotoSidebar']>(() => import('./apps/photo/Photo').then((m) => m.PhotoSidebar));
 export const PaintEditor = later<Paint['PaintEditor']>(() => import('./apps/paint/Paint').then((m) => m.PaintEditor));
 export const PaintSidebar = later<Paint['PaintSidebar']>(() => import('./apps/paint/Paint').then((m) => m.PaintSidebar));
-export const CanvasBoard = later<Board['CanvasBoard']>(() => import('./apps/whiteboard/Canvas').then((m) => m.CanvasBoard));
-export const CanvasSidebar = later<Board['CanvasSidebar']>(() => import('./apps/whiteboard/Canvas').then((m) => m.CanvasSidebar));
+export const WhiteboardEditor = later<Whiteboard['WhiteboardEditor']>(() => import('./apps/whiteboard/Whiteboard').then((m) => m.WhiteboardEditor));
+export const WhiteboardSidebar = later<Whiteboard['WhiteboardSidebar']>(() => import('./apps/whiteboard/Whiteboard').then((m) => m.WhiteboardSidebar));
 export const VideoEditor = later<Video['VideoEditor']>(() => import('./apps/video/Video').then((m) => m.VideoEditor));
 export const VideoSidebar = later<Video['VideoSidebar']>(() => import('./apps/video/Video').then((m) => m.VideoSidebar));
 export const PublishView = later<Publish['PublishView']>(() => import('./apps/docs/publish/Publish').then((m) => m.PublishView));
 export const PublishSidebar = later<Publish['PublishSidebar']>(() => import('./apps/docs/publish/Publish').then((m) => m.PublishSidebar));
 export const MotionView = later<Motion['MotionView']>(() => import('./apps/video/motion/MotionApp').then((m) => m.MotionView));
-export const ModelView = later<Cad['ModelView']>(() => import('./apps/cad/ModelApp').then((m) => m.ModelView));
-export const ModelSidebar = later<Cad['ModelSidebar']>(() => import('./apps/cad/ModelApp').then((m) => m.ModelSidebar));
-export const SceneView = later<Scene['SceneView']>(() => import('./apps/3d/SceneApp').then((m) => m.SceneView));
-export const SceneSidebar = later<Scene['SceneSidebar']>(() => import('./apps/3d/SceneApp').then((m) => m.SceneSidebar));
+export const CadView = later<Cad['CadView']>(() => import('./apps/cad/CadApp').then((m) => m.CadView));
+export const CadSidebar = later<Cad['CadSidebar']>(() => import('./apps/cad/CadApp').then((m) => m.CadSidebar));
+export const ThreeDView = later<ThreeD['ThreeDView']>(() => import('./apps/3d/ThreeDApp').then((m) => m.ThreeDView));
+export const ThreeDSidebar = later<ThreeD['ThreeDSidebar']>(() => import('./apps/3d/ThreeDApp').then((m) => m.ThreeDSidebar));
 export const CircuitsView = later<Circuits['CircuitsView']>(() => import('./apps/circuits/CircuitsApp').then((m) => m.CircuitsView));
 export const CircuitsSidebar = later<Circuits['CircuitsSidebar']>(() => import('./apps/circuits/CircuitsApp').then((m) => m.CircuitsSidebar));
 export const RoomsView = later<Rooms['RoomsView']>(() => import('./apps/rooms/RoomsApp').then((m) => m.RoomsView));

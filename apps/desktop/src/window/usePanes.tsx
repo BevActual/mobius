@@ -152,11 +152,11 @@ export function usePanes(w: WithAppData) {
   const inMessages = app === 'messages';
   const inCode = app === 'code';
   const inDesign = app === 'design';
-  const inCanvas = app === 'board';
+  const inWhiteboard = app === 'board';
   const inPublish = app === 'publish';
   const inMotion = app === 'motion';
-  const inModel = app === 'cad';
-  const inScene = app === 'scene';
+  const inCad = app === 'cad';
+  const inThreeD = app === 'scene';
   const inRooms = app === 'rooms';
   const inCircuits = app === 'circuits';
   const inNotebook = app === 'notebook';
@@ -173,7 +173,7 @@ export function usePanes(w: WithAppData) {
   const inFiles = app === 'files';
   const inPhoto = app === 'photo';
   const inPaint = app === 'canvas';
-  const inStudio = app === 'studio';
+  const inMusic = app === 'studio';
   const inVideo = app === 'video';
   const inSkills = app === 'skills';
   const [extPlace, setExtPlace] = useState<ExtensionPlace>('apps');
@@ -212,9 +212,9 @@ export function usePanes(w: WithAppData) {
     split, other, panesNow, splitByMobius, following, setApp, share, setShare, miniOpen, liveOn, setLiveOn, splitDrag,
     setSplitDrag, openSplit, closePane, choosePane, swapPanes, finding, findOpen, setFindOpen, openFind, inBrowser,
     inAgent, inActivity, inAgents, inChanges, shownAgent, agentSchedulesList, activityFeed, inNotes, inDocs, inSlides,
-    inSheets, inMail, inMessages, inCode, inDesign, inCanvas, inPublish, inMotion, inModel, inScene, inRooms, inCircuits,
+    inSheets, inMail, inMessages, inCode, inDesign, inWhiteboard, inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits,
     inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch, inReader, inWiki, inDatabase, inTerminal,
-    inFiles, inPhoto, inPaint, inStudio, inVideo, inSkills, extPlace, setExtPlace, storeItemOpen, inTasks, inCalendar,
+    inFiles, inPhoto, inPaint, inMusic, inVideo, inSkills, extPlace, setExtPlace, storeItemOpen, inTasks, inCalendar,
     shows, changed, setChanged, here, showBeside,
   };
 }

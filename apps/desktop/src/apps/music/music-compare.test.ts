@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSong, type Song } from './song-format';
-import { asHeardNow, howLong, listenFrom, songChanges, stretchesOf, trackChange } from './studio-compare';
+import { asHeardNow, howLong, listenFrom, songChanges, stretchesOf, trackChange } from './music-compare';
 
 const note = (pitch: number, start: number, length = 1, velocity = 0.8) => ({ pitch, start, length, velocity });
 function song(over: object = {}, track: object = {}): Song {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { GROOVES, ringsOf, roundOf, setWay, takeWay } from './studio-start';
+import { GROOVES, ringsOf, roundOf, setWay, takeWay } from './music-start';
 import { barBeats, parseSong, type Song } from './song-format';
-import { wavOf } from './studio-engine';
+import { wavOf } from './music-engine';
 
 const song = (over: Partial<Song>): Song => { const s = parseSong(''); if (!('song' in s)) throw new Error('no song'); return { ...s.song, ...over }; };
 

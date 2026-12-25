@@ -1,17 +1,17 @@
 /** Keeps the engine at the song as it is, listens for keys, and measures how loud it is. */
 import { trackNotes, keyPitches, type Instrument, freshTrackId, nextColour, instrumentName as playedName, meterOf, barBeats } from '../song-format';
 import { useEffect, useRef, useState, useMemo } from 'react';
-import { useLoudness } from '../StudioSections';
-import { trackChange, mainStretches } from '../studio-compare';
-import { loudest, heights } from '../studio-sections';
-import { type Way, takeWay } from '../studio-start';
+import { useLoudness } from '../MusicSections';
+import { trackChange, mainStretches } from '../music-compare';
+import { loudest, heights } from '../music-sections';
+import { type Way, takeWay } from '../music-start';
 import { newInstrumentDevice } from '../device-format';
 import type { MadeSong } from '@mobius/shared';
-import { type SongAsk, useSongMaker } from '../StudioSung';
+import { type SongAsk, useSongMaker } from '../MusicSung';
 import { isEmpty } from '../song-made';
-import { forEngine } from '../studio-takes';
-import { engineReady, loadSong, play, pressKey } from '../studio-engine';
-import { foldedRows } from '../studio-fold';
+import { forEngine } from '../music-takes';
+import { engineReady, loadSong, play, pressKey } from '../music-engine';
+import { foldedRows } from '../music-fold';
 import { useKeyboardClaim } from '../../../ui';
 import { afterPaint } from '../../../ui/frame';
 import { isClip } from './Clips';

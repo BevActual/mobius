@@ -3,26 +3,26 @@ import { createPortal } from 'react-dom';
 import { PADS, type DsType, DS_TYPES, DS_NAMES, MAX_CHOKE, type DsUnit, type PadSetting, INSTRUMENTS, INSTRUMENT_NAMES, type GrainSettings, type Track, type SongNote, type SamplerSound, GRAIN_DEFAULTS, noteName, GRAIN_RANGE, type ReturnTrack, soundOf, isSynth, SOUND_DEFAULTS, kitOf, type Sound, type KitSound, KIT_DEFAULTS, instrumentName as playedName, padOf, drumName, TRACK_COLOURS, COLOUR_NAMES, type TrackColour, KIT_RANGE, type DrumPad, PAD_RANGE, PAD_DEFAULTS, newDrumSynth, DS_SWITCHES, DS_KNOBS, type Effect, EFFECT_KINDS, EFFECT_NAMES, newEffect, freshEffectId, builtinDevice, newStack, type DeviceModulator } from '../song-format';
 import { type ReactNode, useState, useRef, useSyncExternalStore, useMemo, type CSSProperties } from 'react';
 import { newInstrumentDevice, newControlDevice } from '../device-format';
-import { SampleSlot } from '../StudioSample';
-import { previewOn } from '../studio-engine';
-import { MidiEffectsChain, DeviceKnobs } from '../StudioMidiEffects';
-import { SliceControls } from '../StudioSlices';
-import { deviceClipboard, DEVICE_DRAG, pasteEffect } from '../studio-device-drops';
-import { groupIntoStack, ungroupStack } from '../studio-macros';
-import { kitText, panText, effectName } from '../studio-view';
-import { override, movedSettings, overrideEffect, autoChoices } from '../studio-auto';
-import { TRACK_HELP, PAD_HELP } from '../studio-help';
+import { SampleSlot } from '../MusicSample';
+import { previewOn } from '../music-engine';
+import { MidiEffectsChain, DeviceKnobs } from '../MusicMidiEffects';
+import { SliceControls } from '../MusicSlices';
+import { deviceClipboard, DEVICE_DRAG, pasteEffect } from '../music-device-drops';
+import { groupIntoStack, ungroupStack } from '../music-macros';
+import { kitText, panText, effectName } from '../music-view';
+import { override, movedSettings, overrideEffect, autoChoices } from '../music-auto';
+import { TRACK_HELP, PAD_HELP } from '../music-help';
 import { midiEffectName } from '../midi-effects';
-import { type OverviewDevice, DeviceOverview } from '../StudioDeviceOverview';
-import { useChainMeters } from '../StudioChainMeters';
-import { instrumentSettings, instrumentPresets, instrumentDevice, applyInstrumentPreset } from '../studio-presets';
-import { PresetPicker } from '../StudioPresets';
-import { pct, InstrumentCard } from '../StudioInstrument';
-import { drumBars } from '../studio-faces';
-import { CardPlace, SoundCard } from '../StudioCard';
-import { type SideSource, EFFECT_DETAILS } from '../StudioEffect';
+import { type OverviewDevice, DeviceOverview } from '../MusicDeviceOverview';
+import { useChainMeters } from '../MusicChainMeters';
+import { instrumentSettings, instrumentPresets, instrumentDevice, applyInstrumentPreset } from '../music-presets';
+import { PresetPicker } from '../MusicPresets';
+import { pct, InstrumentCard } from '../MusicInstrument';
+import { drumBars } from '../music-faces';
+import { CardPlace, SoundCard } from '../MusicCard';
+import { type SideSource, EFFECT_DETAILS } from '../MusicEffect';
 import { Segmented, ParamGrid, Knob, Switch, Swatches, ParamCell, DeviceFrame, Menu, type MenuEntry, IconButton, EnvelopeGraph, PadGrid, Select, DeviceChain, Button, InfoCorner } from '../../../ui';
-import { type FoundPlugin, dropPluginInstrument, PluginBody, instrumentKey } from '../StudioPlugin';
+import { type FoundPlugin, dropPluginInstrument, PluginBody, instrumentKey } from '../MusicPlugin';
 import { MOD_NAMES, BenchButton, KIT_CELLS, EffectBlock, InstrumentStackBlock, ModBlock, MOD_DETAILS } from './blocks';
 import { Icon } from './parts';
 
@@ -109,7 +109,7 @@ export function SamplerSection({ track, songPath, tempo, onTrack, onNotesInOrder
  * The chosen track's devices, in the bottom area beside its notes (Shift+Tab switches): the track's own colour and
  * level first, then its instrument, then its effects, left to right in the order the sound goes.
  */
-export function StudioDevice({ singer, track, tempo = 120, onNotesInOrder, onTrack, onOpen, proposed, songPath = '', songKey = 'C major', sources = [], returns = [], levelOf, playing = false, plugins = [], onAddPlugin, instruments = [], onPluginInstrument, chips }: {
+export function MusicDevice({ singer, track, tempo = 120, onNotesInOrder, onTrack, onOpen, proposed, songPath = '', songKey = 'C major', sources = [], returns = [], levelOf, playing = false, plugins = [], onAddPlugin, instruments = [], onPluginInstrument, chips }: {
   /** Who sings the track's sung clip, in the place of an instrument. */
   singer?: ReactNode;
   track: Track | null;

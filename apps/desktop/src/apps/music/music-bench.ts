@@ -1,6 +1,6 @@
 import { cableEnd, CONTROL_KIND_NAMES, PART_KINDS, type Device, type PartKindName, type PartSetting } from './device-format';
 import type { PatchCable, PortSpec } from '../../ui';
-import { deviceSettingText } from './studio-view';
+import { deviceSettingText } from './music-view';
 
 /**
  * The Workbench's picture of a device: one box per part, one cable per cable, laid out as the patch canvas draws them.

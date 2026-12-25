@@ -4,12 +4,12 @@ import { fromPosition, logNudge, snap, toPosition } from '../../ui/Slider';
 import {
   airShape, barShape, bowedShape, bussHit, driven, echoes, filterGain, heightOfDb, heightOfGain, hertzAt, hits, overtones, placeOfHertz, pumpLevel, squeezed, stringShape, swellAt, vowelCurve,
   HEARD, type FilterKind, type Wave, type XY,
-} from './studio-faces';
-import './studio-cards.css';
+} from './music-faces';
+import './music-cards.css';
 
 /**
  * What each instrument and effect looks like (docs/design/looks 96-music, 3-faces): a picture of what it does, drawn from
- * its settings in the track's color, with white handles that are its settings. The curves are studio-faces.ts's.
+ * its settings in the track's color, with white handles that are its settings. The curves are music-faces.ts's.
  */
 
 /** A setting a handle moves across or up the picture; `from` and `to` are where its lowest and highest stand, 0 to 1. */

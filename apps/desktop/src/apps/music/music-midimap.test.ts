@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMapping, applyControl, controlName, mappedChoice, pruneMidiMap, readMidiMap, removeMapping } from './studio-midimap';
+import { addMapping, applyControl, controlName, mappedChoice, pruneMidiMap, readMidiMap, removeMapping } from './music-midimap';
 import { newEffect, parseSong, writeSong, type Song } from './song-format';
 
 const parse = (text: string): Song => { const r = parseSong(text); if ('error' in r) throw new Error(r.error); return r.song; };
@@ -56,7 +56,7 @@ describe('MIDI map', () => {
 
 describe('setSetting on the instrument filter', () => {
   it('sets a synth’s and a wavetable’s cutoff and resonance by name', async () => {
-    const { setSetting } = await import('./studio-midimap');
+    const { setSetting } = await import('./music-midimap');
     const lead = { id: 'a', name: 'A', instrument: 'lead', volume: 1, pan: 0, muted: false, solo: false, color: 'blue', clips: [] } as unknown as Parameters<typeof setSetting>[0];
     setSetting(lead, 'synth:cutoff', 900);
     expect(lead.sound?.cutoff).toBe(900);

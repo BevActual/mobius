@@ -507,7 +507,7 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
 
 /**
  * The space the window is in, on Home: its links, its threads and what it remembers, once there is
- * any. What it holds, what waits and what is coming up are above it (Desk.tsx, SpaceCards.tsx).
+ * any. What it holds, what waits and what is coming up are above it (Home.tsx, SpaceCards.tsx).
  */
 export function SpaceOverview(props: SpacePageProps) {
   return <OpenProject key={props.project.id} {...props} />;

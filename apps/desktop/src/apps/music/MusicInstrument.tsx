@@ -7,17 +7,17 @@ import {
   RECORDED_RELEASE, recordedOf, type RecordedName, instrumentName, noteName, isSynth, SOUND_DEFAULTS, SOUND_RANGE, soundOf, type Sound, STRING_DEFAULTS, STRING_RANGE, stringOf, type Wood, TABLES, TABLE_NAMES, type Table, type Track,
   WAVETABLE_DEFAULTS, WAVETABLE_RANGE, wavetableOf,
 } from './song-format';
-import { override, type movedSettings } from './studio-auto';
-import { soundText } from './studio-view';
-import { SampleSlot } from './StudioSample';
-import { CardGroup, SoundCard, type RingProps } from './StudioCard';
-import { breathFace, filterFace, hertz, malletFace, stringFace, swellFace, tineFace, type Axis, type Face } from './StudioFaces';
-import type { Wave } from './studio-faces';
+import { override, type movedSettings } from './music-auto';
+import { soundText } from './music-view';
+import { SampleSlot } from './MusicSample';
+import { CardGroup, SoundCard, type RingProps } from './MusicCard';
+import { breathFace, filterFace, hertz, malletFace, stringFace, swellFace, tineFace, type Axis, type Face } from './MusicFaces';
+import type { Wave } from './music-faces';
 
 /**
  * Each instrument's card in the Device view: its picture and four main settings, then everything else in groups named for
  * what they do (docs/design/looks 96-music, 3-faces and 4-open). A drum kit's pads and a sampler have parts of their own in
- * Studio.tsx.
+ * Music.tsx.
  */
 
 export const pct = (v: number) => `${Math.round(v * 100)}%`;

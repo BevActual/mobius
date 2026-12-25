@@ -11,7 +11,7 @@
  * Every function changes the track it is given (inside the song's `change`), so each is one Undo step.
  */
 import { MAX_TAKES, newClipId, type ArrangeClip, type SongNote, type Take, type Track } from './song-format';
-import { recordOver } from './studio-view';
+import { recordOver } from './music-view';
 import { apartId } from '../../common/basics/apart-id';
 
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4;

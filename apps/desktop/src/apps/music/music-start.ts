@@ -1,6 +1,6 @@
 import { barBeats, parseSong, type Song, type TrackColour } from './song-format';
 import { EXAMPLES } from '../../common/library/examples';
-import { applyTemplate, TEMPLATES } from './studio-templates';
+import { applyTemplate, TEMPLATES } from './music-templates';
 
 /**
  * Music's first page (docs/design/looks 96-music, 1-start): grooves to start from, each drawn as rings that go round

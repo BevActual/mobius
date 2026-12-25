@@ -3,7 +3,7 @@
  * (Ctrl+Shift+J) keeps only what a MIDI clip plays, Duplicate loop doubles a MIDI clip's loop with its notes copied
  * into the new half, and Flatten turns a frozen track into an audio track playing its freeze file.
  */
-import { recordOver } from './studio-view';
+import { recordOver } from './music-view';
 import { barBeats, type ArrangeClip, type Automation, type Song, type SongNote, type Track } from './song-format';
 
 const beat4 = (v: number) => Math.round(v * 1e4) / 1e4;

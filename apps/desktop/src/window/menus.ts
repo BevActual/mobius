@@ -72,11 +72,11 @@ export interface MenuContext {
     docs: { newDocument: () => void; newFolder: () => void; fromTemplate: (path: string, title: string) => void; saveAsTemplate: () => void; openWord?: () => void };
     video: { newProject: () => void; showFolder: () => void };
     recorder: { record: () => void; screenshot: () => void };
-    studio: { newSong: () => void; firstPage: () => void; play: () => void };
+    music: { newSong: () => void; firstPage: () => void; play: () => void };
     photo: { newAlbum: () => void; export: () => void };
     paint: { newPicture: () => void; exportPng: () => void };
     design: { newDesign: () => void; newFolder: () => void };
-    canvas: { newBoard: () => void; newFolder: () => void; newSticky: () => void };
+    whiteboard: { newBoard: () => void; newFolder: () => void; newSticky: () => void };
     research: { newResearch: () => void; newFolder: () => void };
     reader: { newList: () => void };
     database: { newDatabase: () => void; importCsv: () => void; newTable: () => void; exportCsv: () => void; exportXlsx: () => void };
@@ -296,9 +296,9 @@ function appMenu(c: MenuContext): Menu | null {
       ] };
     case 'studio':
       return { id: 'app', label: 'Music', items: [
-        item('new-song', 'New song', d.studio.newSong),
-        item('song-first-page', 'Start from a groove', d.studio.firstPage),
-        item('play-song', 'Play or stop', d.studio.play),
+        item('new-song', 'New song', d.music.newSong),
+        item('song-first-page', 'Start from a groove', d.music.firstPage),
+        item('play-song', 'Play or stop', d.music.play),
       ] };
     case 'canvas':
       return { id: 'app', label: 'Paint', items: [
@@ -335,10 +335,10 @@ function appMenu(c: MenuContext): Menu | null {
       ] };
     case 'board':
       return { id: 'app', label: 'Whiteboard', items: [
-        item('new-board', 'New board', d.canvas.newBoard),
-        item('new-folder', 'New folder', d.canvas.newFolder),
+        item('new-board', 'New board', d.whiteboard.newBoard),
+        item('new-folder', 'New folder', d.whiteboard.newFolder),
         separator,
-        item('new-sticky', 'New sticky note', d.canvas.newSticky),
+        item('new-sticky', 'New sticky note', d.whiteboard.newSticky),
       ] };
     case 'code':
       return { id: 'app', label: 'Code', items: [

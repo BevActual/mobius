@@ -1,16 +1,16 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, type CSSProperties, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
-import './studio-session.css';
+import './music-session.css';
 import { Button, IconButton, NumberField, Select, Slider } from '../../ui';
 import { FOLLOW_NAMES, type Follow, SIGNATURE_UNITS, barBeats, meterOf, sceneCount, sceneName, type Clip, type Signature, type Song, type SongNote, type Track } from './song-format';
-import { SCENE_FOLLOW_NAMES, sceneSettingsOf, sceneSettingsWords } from './studio-scenes';
-import type { SessionPlaying, SessionQueued } from './studio-engine';
-import { CLIP_DRAG } from './studio-moves';
-import { recordsNotes } from './studio-session-record';
-import { dbToGain, gainToDb } from './StudioMixer';
-import { override } from './studio-auto';
-import { Loudness, useSongShape } from './StudioSections';
-import { songOfScenes } from './studio-scene-shape';
-import { Mark, markOf, playedBy } from './StudioMarks';
+import { SCENE_FOLLOW_NAMES, sceneSettingsOf, sceneSettingsWords } from './music-scenes';
+import type { SessionPlaying, SessionQueued } from './music-engine';
+import { CLIP_DRAG } from './music-moves';
+import { recordsNotes } from './music-session-record';
+import { dbToGain, gainToDb } from './MusicMixer';
+import { override } from './music-auto';
+import { Loudness, useSongShape } from './MusicSections';
+import { songOfScenes } from './music-scene-shape';
+import { Mark, markOf, playedBy } from './MusicMarks';
 
 /**
  * Music's Session view (docs/design/looks 96-music, 6-session): tracks as rows, as in Arrange, and the song's parts

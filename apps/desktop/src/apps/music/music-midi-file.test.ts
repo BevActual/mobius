@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSong } from './song-format';
-import { addMidiTracks, instrumentFor, readMidiFile, songToMidi, writeMidiFile } from './studio-midi-file';
+import { addMidiTracks, instrumentFor, readMidiFile, songToMidi, writeMidiFile } from './music-midi-file';
 
 /** A format 0 file written by hand: 96 ticks a beat, running status, a note-on at velocity 0 as its end. */
 function handMade(): Uint8Array {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSong, songSeconds, writeSong, type Song } from './song-format';
-import { beatAt, secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine } from './studio-tempo';
+import { beatAt, secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine } from './music-tempo';
 
 const song = (): Song => ({ version: 2, tempo: 100, key: 'C major', bars: 4, tracks: [] });
 

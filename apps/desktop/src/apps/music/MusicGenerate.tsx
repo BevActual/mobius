@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Button, Knob, NumberField, Select, Switch } from '../../ui';
 import { drumName, noteName, type SongNote } from './song-format';
-import { stepPitch } from './studio-clips';
+import { stepPitch } from './music-clips';
 import {
   CHORD_KINDS, GENERATORS, GENERATOR_DEFAULTS, SHAPES, generate, mergeGenerated, patternCount,
   type ChordKind, type GeneratorId, type GeneratorSettings, type ShapeKind,
-} from './studio-generate';
+} from './music-generate';
 
 const store = (drums: boolean) => `mobius.music.generate.${drums ? 'drums' : 'notes'}`;
 const DEGREES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
@@ -31,12 +31,12 @@ function load(drums: boolean, key: string): { id: GeneratorId; all: GeneratorSet
 }
 
 /**
- * The Generate panel (Live 12 manual, 11.3 "Generative Tools"; studio-generate.ts): a generator and its settings, writing
+ * The Generate panel (Live 12 manual, 11.3 "Generative Tools"; music-generate.ts): a generator and its settings, writing
  * notes over the clip (or the open Arrange clip) as each setting moves, as Live's Auto Apply does (11.1). New notes
  * replace those of the same pitch they overlap and leave the rest. Apply keeps them; Cancel puts the notes back as they
  * were when it opened. It works on its own, with no model.
  */
-export function StudioGenerate({ notes, from, span, songKey, drums, onSet, onClose }: {
+export function MusicGenerate({ notes, from, span, songKey, drums, onSet, onClose }: {
   /** The notes as they are when it opens, in song (or clip) time. */
   notes: readonly SongNote[];
   /** Where the stretch it fills starts, and how long it is, in beats. */

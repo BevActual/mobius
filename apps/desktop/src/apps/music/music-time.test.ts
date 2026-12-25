@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyTime, cutTime, deleteTime, duplicateTime, insertSilence, pasteTime } from './studio-time';
+import { copyTime, cutTime, deleteTime, duplicateTime, insertSilence, pasteTime } from './music-time';
 import type { Song } from './song-format';
 
 const note = (start: number, length = 1) => ({ pitch: 60, start, length, velocity: 0.8 });

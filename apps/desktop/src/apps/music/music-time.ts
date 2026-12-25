@@ -5,9 +5,9 @@
  * automation, locators and the song's length move with the time after it.
  */
 import { barBeats, type ArrangeClip, type Automation, type Song } from './song-format';
-import { recordOver } from './studio-view';
-import { mapLanes } from './studio-takes';
-import { layMoves, movesIn, shiftMoves, type Move } from './studio-perform';
+import { recordOver } from './music-view';
+import { mapLanes } from './music-takes';
+import { layMoves, movesIn, shiftMoves, type Move } from './music-perform';
 import { apartId } from '../../common/basics/apart-id';
 
 /** The longest a song may be, in bars (the ruler's own limit). */

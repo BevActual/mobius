@@ -2,7 +2,7 @@ import type { CalendarEvent, MailMessage, UsageRow } from '@mobius/shared';
 import type { AppId } from '../apps';
 import { localDate } from '../common/time/calendar-view';
 import { timeLabel } from '../common/time/dates';
-import { restOfToday } from '../apps/home/desk-apps';
+import { restOfToday } from '../apps/home/home-apps';
 import type { HubTarget } from '../common/work/search-hub';
 import type { Located } from '../common/time/tasks-view';
 import { costText, shortCount, total } from '../settings/usage-data';

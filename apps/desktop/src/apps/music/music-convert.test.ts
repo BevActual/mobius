@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipNotes, converted, melodyLine, withoutOvertones, type HeardNote } from './studio-convert';
+import { clipNotes, converted, melodyLine, withoutOvertones, type HeardNote } from './music-convert';
 
 const n = (pitch: number, start: number, end: number, velocity = 0.7): HeardNote => ({ pitch, start, end, velocity });
 

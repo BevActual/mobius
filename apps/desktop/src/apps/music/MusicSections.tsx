@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import './studio-song.css';
+import './music-song.css';
 import type { Song } from './song-format';
-import { heights, sectionLength, sectionName, sectionsOf } from './studio-sections';
+import { heights, sectionLength, sectionName, sectionsOf } from './music-sections';
 
 /**
  * The song's sections as blocks over its tracks (docs/design/looks 96-music, 2-song): each with its name, its length and
@@ -14,7 +14,7 @@ const heard = new Map<string, Heard>();
 /** How long the song is left alone before it is listened to again. */
 const QUIET = 2500;
 
-/** How loud the song is at each beat, 0 to 1 (studio-sections.ts `heights`): listened to in the background once it has
+/** How loud the song is at each beat, 0 to 1 (music-sections.ts `heights`): listened to in the background once it has
  *  not changed for a moment and is not playing. The last that was heard stays until then. */
 export function useSongShape(path: string | undefined, song: Song | null, busy: boolean, file = path): readonly number[] | null {
   const [loudness] = useLoudness(path, song, busy, file);

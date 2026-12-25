@@ -4,7 +4,7 @@
  * goes on a new audio track under the source, the source clip muted, as Separate Stems does. Works best on a voice on
  * its own, such as a Vocals stem.
  */
-import { stretchOf } from './studio-stems';
+import { stretchOf } from './music-stems';
 import { freshTrackId, type ArrangeClip, type ClipAudio, type Song, type Track } from './song-format';
 
 /** A stretch of sound to take a voice from: another audio clip of the song's, by what it plays. */

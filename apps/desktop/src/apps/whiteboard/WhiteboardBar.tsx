@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef, type MouseEvent as ReactMouseEvent, type Point
 import { BAR_ICONS as I, barIcon, Menu, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from '../../ui';
 import { ARROW_ROUTES, BOARD_COLORS, COLOR_NAMES, type Arrow, type ArrowHeads, type BoardColor, type Rect, type ShapeKind } from './board-format';
 import { BoardTimer } from './board-timer';
-import type { Tool } from './Canvas';
-import './board-bar.css';
+import type { Tool } from './Whiteboard';
+import './whiteboard-bar.css';
 
 /**
  * Board on the one-row bar (docs/design/guide.md, The top bar): picking, writing and drawing as three groups of tools,
@@ -29,7 +29,7 @@ const SHAPE_ICONS: Record<ShapeKind, ReactNode> = {
 };
 export const shapeIcon = (id: ShapeKind) => <svg viewBox="0 0 20 20" aria-hidden="true">{SHAPE_ICONS[id]}</svg>;
 
-export function BoardBar({ tools, tool, onTool, onPicture, voting, onVote, onPresent, sections, onTimeUp, name, share, more }: {
+export function WhiteboardBar({ tools, tool, onTool, onPicture, voting, onVote, onPresent, sections, onTimeUp, name, share, more }: {
   tools: readonly { id: Tool; label: string; key: string }[];
   tool: Tool;
   onTool: (tool: Tool) => void;

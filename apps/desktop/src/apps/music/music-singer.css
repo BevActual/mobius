@@ -1,5 +1,5 @@
 /*
- * The Singer card and the New singer window (StudioSinger.tsx, StudioNewSinger.tsx; docs/design/looks 100-singers): the
+ * The Singer card and the New singer window (MusicSinger.tsx, MusicNewSinger.tsx; docs/design/looks 100-singers): the
  * row of singers, the words on their notes with the line really sung, and the tries of a few words.
  */
 .singer-card {

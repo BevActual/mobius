@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { foldedRows } from './studio-fold';
+import { foldedRows } from './music-fold';
 import { keyPitches } from './song-format';
 
 describe('folding the piano roll', () => {

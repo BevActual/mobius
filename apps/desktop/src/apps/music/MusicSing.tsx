@@ -2,9 +2,9 @@ import { useEffect, useId, useState } from 'react';
 import type { DeviceSoundStatus, MyVoice } from '@mobius/shared';
 import { Button, Select } from '../../ui';
 import { Dialog } from '../../ui/Dialog';
-import { lyricWords, movedBy, noteLyrics, singers, wordsOnNotes, type SungNote } from './studio-sing';
+import { lyricWords, movedBy, noteLyrics, singers, wordsOnNotes, type SungNote } from './music-sing';
 import type { Sung } from './song-format';
-import type { VoiceSource } from './studio-voice';
+import type { VoiceSource } from './music-voice';
 
 const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
 const gigabytes = (bytes: number) => (bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(1)} GB` : megabytes(bytes));
@@ -57,7 +57,7 @@ export function useStatus(open: boolean, read: (() => Promise<DeviceSoundStatus 
  * another of the song's audio clips.
  * Each add-on's one-time set-up shows when it isn't here yet. Try another sings it again a different way.
  */
-export function StudioSing({ open, clipKey, clipName, songPath, notes, sources, onClose, onDone }: {
+export function MusicSing({ open, clipKey, clipName, songPath, notes, sources, onClose, onDone }: {
   open: boolean;
   clipKey: string;
   clipName: string;

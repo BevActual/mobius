@@ -1,5 +1,5 @@
 import { FIRST_SLICE, MAX_SLICES, type SamplerSound, type SongNote } from './song-format';
-import type { Peaks } from './studio-wave';
+import type { Peaks } from './music-wave';
 
 /**
  * Slicing a sample, as Simpler's Slicing mode (Live 12 manual, 36.8.3): the region cut into slices that each play from

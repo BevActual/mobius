@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Button, IconButton, NumberField, Select } from '../../ui';
 import type { Song, Track } from './song-format';
-import { autoChoices } from './studio-auto';
-import { controlName, mappedChoice, removeMapping } from './studio-midimap';
+import { autoChoices } from './music-auto';
+import { controlName, mappedChoice, removeMapping } from './music-midimap';
 
 /**
  * The MIDI Map panel (Live 12's MIDI Map Mode and its Mappings browser): pick one of the chosen track's settings,
@@ -10,7 +10,7 @@ import { controlName, mappedChoice, removeMapping } from './studio-midimap';
  * Each mapping's Min and Max set where the control's ends put it (swapped, it turns the other way). Mappings are kept
  * in the song. Controls come from the MIDI keyboard Music listens to (the first one the computer has).
  */
-export function StudioMidiMap({ song, setSong, track, learning, onLearn, last }: {
+export function MusicMidiMap({ song, setSong, track, learning, onLearn, last }: {
   song: Song;
   setSong: (fn: (s: Song) => void, tag?: string) => void;
   /** The chosen track, whose settings can be mapped. */

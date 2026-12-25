@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cropClip, duplicateLoop, flattenTrack, splitClip } from './studio-clip-edit';
+import { cropClip, duplicateLoop, flattenTrack, splitClip } from './music-clip-edit';
 import { parseSong, writeSong, type ArrangeClip, type Song } from './song-format';
 
 const n = (pitch: number, start: number, length = 0.5) => ({ pitch, start, length, velocity: 0.8 });

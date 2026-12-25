@@ -1,4 +1,4 @@
-/* A whole song made from words (StudioSung.tsx): the form in Make, the card's additions, and the words at the right. */
+/* A whole song made from words (MusicSung.tsx): the form in Make, the card's additions, and the words at the right. */
 .studio-song-form { display: flex; flex-direction: column; gap: var(--sp-3); }
 .studio-song-form label { display: grid; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
 .studio-song-form textarea, .studio-words textarea { box-sizing: border-box; width: 100%; padding: var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-md); line-height: 1.45; resize: none; field-sizing: content; max-height: 16lh; }

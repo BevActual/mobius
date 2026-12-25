@@ -1,5 +1,5 @@
 // Made from the voices' own samples (src/assets/voices): how loud each of 48 bands from 90 Hz to 9 kHz is, quietest `0` to
-// loudest `z`, and the MIDI note the voice talks around. `printOf` in studio-singer.ts reads a new voice the same way.
+// loudest `z`, and the MIDI note the voice talks around. `printOf` in music-singer.ts reads a new voice the same way.
 export const VOICE_PRINTS: Readonly<Record<string, { bands: string; at: number }>> = {
   af_bella: { bands: 'gghjnrvyzyxyxwwutssttsqrpoqnlmkifeedeebfgeffd730', at: 56.6 },
   af_heart: { bands: '89cefkqvxzzzwlnssqorqpopmkkgfffgc99a88377bcb6310', at: 56.9 },

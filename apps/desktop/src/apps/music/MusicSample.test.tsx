@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { SampleSlot, sampleName, withFile } from './StudioSample';
-import { importSample, toBase64 } from './studio-engine';
+import { SampleSlot, sampleName, withFile } from './MusicSample';
+import { importSample, toBase64 } from './music-engine';
 
 const noop = () => {};
 

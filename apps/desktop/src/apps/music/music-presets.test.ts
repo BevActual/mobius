@@ -3,9 +3,9 @@ import { EFFECT_KINDS, INSTRUMENTS, newEffect, type Effect, type Track } from '.
 import {
   applyEffectPreset, applyInstrumentPreset, defaultsOf, deleteOwnPreset, effectDevice, FX_PRESETS, instrumentDevice, instrumentPresets,
   instrumentSettings, matches, readOwnPresets, readSettings, saveOwnPreset, applyMidiPreset, midiDevice, midiSettings, MIDI_PRESETS,
-} from './studio-presets';
+} from './music-presets';
 import { MIDI_EFFECT_KINDS, newMidiEffect } from './midi-effects';
-import { settingsOf } from './studio-ab';
+import { settingsOf } from './music-ab';
 
 const track = (over: Partial<Track> = {}): Track => ({ id: 't', name: 'T', instrument: 'lead', volume: 0.8, pan: 0, muted: false, solo: false, color: 'blue', clips: [], ...over });
 

@@ -1,5 +1,5 @@
 import { barBeats, freshEffectId, freshTrackId, newDrumSynth, newEffect, trackNotes, type ArrangeClip, type AutoPoint, type Effect, type Song, type SongNote, type Track } from './song-format';
-import { barsUsed, partOf, type Part } from './studio-mix';
+import { barsUsed, partOf, type Part } from './music-mix';
 
 /**
  * Build a song from a loop: the loop laid out as dance records are, so it rises, drops, rests and drops harder. The

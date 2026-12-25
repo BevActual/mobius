@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bowedShape, drumBars, driven, echoes, filterGain, HEARD, heightOfDb, dbOfHeight, hertzAt, overtones, placeOfHertz, pumpLevel, squeezed, stringShape, swellAt, vowelCurve } from './studio-faces';
+import { bowedShape, drumBars, driven, echoes, filterGain, HEARD, heightOfDb, dbOfHeight, hertzAt, overtones, placeOfHertz, pumpLevel, squeezed, stringShape, swellAt, vowelCurve } from './music-faces';
 
 const peakAt = (v: readonly number[]) => v.indexOf(Math.max(...v)) / (v.length - 1);
 

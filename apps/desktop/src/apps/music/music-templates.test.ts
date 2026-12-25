@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseSong, writeSong, type Song } from './song-format';
-import { STARTER_CLIPS } from './studio-clips';
-import { instrumentPresets } from './studio-presets';
-import { TEMPLATES, TEMPLATE_BARS, applyTemplate, applyOwnTemplate, deleteOwnTemplate, readOwnTemplates, saveOwnTemplate, MAX_TEMPLATE_SIZE } from './studio-templates';
+import { STARTER_CLIPS } from './music-clips';
+import { instrumentPresets } from './music-presets';
+import { TEMPLATES, TEMPLATE_BARS, applyTemplate, applyOwnTemplate, deleteOwnTemplate, readOwnTemplates, saveOwnTemplate, MAX_TEMPLATE_SIZE } from './music-templates';
 
 const empty = (key = 'C major', over: Partial<Song> = {}): Song => ({ version: 2, tempo: 120, key, bars: 4, tracks: [], ...over });
 

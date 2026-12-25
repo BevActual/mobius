@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SHOWN, focusOn, loopedNotes, toggleShown } from './studio-multiclip';
+import { MAX_SHOWN, focusOn, loopedNotes, toggleShown } from './music-multiclip';
 
 describe('multi-clip editing', () => {
   it('adds and takes away shown tracks, never the edited one, eight in all', () => {

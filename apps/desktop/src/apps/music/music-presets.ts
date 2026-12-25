@@ -1,11 +1,11 @@
-import { LIBRARY } from './studio-library';
-import { READY_CURVES } from './studio-shaper';
+import { LIBRARY } from './music-library';
+import { READY_CURVES } from './music-shaper';
 import {
   ANALOG_DEFAULTS, ANALOG_RANGE, ANALOG_WAVES, EFFECT_CURVES, EFFECT_FLAGS, EFFECT_PARAMS, EFFECT_WORDS, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, FORKS, MALLET_DEFAULTS, MALLET_RANGE, RESONATORS,
   SOUND_DEFAULTS, SOUND_RANGE, STRING_DEFAULTS, STRING_RANGE, EXCITERS, WOODS, SECOND_BODIES, BREATH_DEFAULTS, BREATH_RANGE, PIPES, TABLES, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, FM_DEFAULTS, RECORDED, RECORDED_DEFAULTS, RECORDED_RANGE, RECORDED_RELEASE, recordedOf, readCurves, readFm, fmOf, isSynth, newEffect,
   type Effect, type EffectKind, type ShaperCurves, type Instrument, type Track,
 } from './song-format';
-import { hasAb, settingsOf } from './studio-ab';
+import { hasAb, settingsOf } from './music-ab';
 import { MIDI_EFFECT_KINDS, SCALES, newMidiEffect, readMidiEffects, type BuiltinMidiEffect, type MidiEffectKind } from './midi-effects';
 
 /**

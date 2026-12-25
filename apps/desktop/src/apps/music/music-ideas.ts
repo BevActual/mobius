@@ -1,6 +1,6 @@
 import { keyScale } from './midi-effects';
 import { barBeats, type Clip, type Song, type SongNote, type Track } from './song-format';
-import { rng } from './studio-generate';
+import { rng } from './music-generate';
 
 /**
  * An idea for an empty place in Session: a loop that fits. Drums get a groove, a bass a line on the chords' roots,

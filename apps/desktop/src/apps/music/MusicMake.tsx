@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { DeviceSoundStatus } from '@mobius/shared';
 import { Button, NumberField, Segmented, TextField } from '../../ui';
-import { SAMPLE_DRAG, sampleName } from './StudioSample';
-import { extendSpan, partSpan, repaintSpan, type MakeArrange } from './studio-make';
+import { SAMPLE_DRAG, sampleName } from './MusicSample';
+import { extendSpan, partSpan, repaintSpan, type MakeArrange } from './music-make';
 
 const STORE = 'mobius.music.make';
 /** What Make makes: a sound (MOSS-SoundEffect), a loop in the song's time, a part for the arrangement, or the open
@@ -95,7 +95,7 @@ export function openAtSong(): void {
  * the form, to drag onto a sampler, pad or audio track or put on the chosen track with Enter, like any of the song's
  * samples. Nothing is made until Make is pressed, and nothing is sent off the computer.
  */
-export function StudioMake({ songPath, songTime, made, targetName, onMade, onUseSample, arrange, song }: {
+export function MusicMake({ songPath, songTime, made, targetName, onMade, onUseSample, arrange, song }: {
   songPath: string;
   /** The song's tempo, key and time signature, which a loop is made in. */
   songTime: { tempo: number; key: string; signature: readonly [number, number] };
@@ -107,7 +107,7 @@ export function StudioMake({ songPath, songTime, made, targetName, onMade, onUse
   onUseSample?: (file: string) => void;
   /** The arrangement, for a part (its time selection) and Repaint and Extend (its open audio clip). */
   arrange?: MakeArrange;
-  /** A whole song with singing (StudioSung.tsx). */
+  /** A whole song with singing (MusicSung.tsx). */
   song?: ReactNode;
 }) {
   const [ask, setAsk] = useState<Ask>(load);

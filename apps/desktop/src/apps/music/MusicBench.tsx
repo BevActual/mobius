@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { addPart, connect, disconnect, removePart, renamePart, setControl, setSetting, type Edited } from './device-edit';
 import { kindsFor, PART_KINDS, type Device, type PartKindName, type PartSetting } from './device-format';
 import type { TrackColour } from './song-format';
-import { PART_NAMES, benchBoxHeight, benchPatch, unusedStep } from './studio-bench';
-import type { AutoChoice } from './studio-auto';
-import { deviceSettingText } from './studio-view';
+import { PART_NAMES, benchBoxHeight, benchPatch, unusedStep } from './music-bench';
+import type { AutoChoice } from './music-auto';
+import { deviceSettingText } from './music-view';
 import { Button, Knob, Menu, PatchCanvas, Port, Select, Switch, TextField, layoutFlow, type PatchBox, type PatchLevels, type PatchSelection } from '../../ui';
 
 /** The kinds of part a device can have added (its one input and output are already there). */
@@ -30,7 +30,7 @@ const LEVEL_EVERY_MS = 33;
  * part's settings below, choosing which show as knobs on the track. Each change is heard at once and is one Undo step;
  * a change the device format refuses is not made, and says why. A built-in effect is edited as a copy.
  */
-export function StudioWorkbench({ device, color, on, builtIn, levelOf, onClose, onChange, onCopy, onSave, targets }: {
+export function MusicWorkbench({ device, color, on, builtIn, levelOf, onClose, onChange, onCopy, onSave, targets }: {
   device: Device;
   color: TrackColour;
   /** The device is switched on; when off, nothing flows through it. */

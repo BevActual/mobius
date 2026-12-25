@@ -3,12 +3,12 @@
 // (27), Transposition among them (27.2.2).
 import { useEffect, useRef, useState } from 'react';
 import { AutomationLane, Knob, NumberField, Segmented, Select, Switch, warpBeatLabel } from '../../ui';
-import { PitchView } from './StudioPitch';
-import type { LayerKind } from './studio-pitch';
-import { envelopeChoices, fromLane, laneEmpty, setEnvelope, toLane } from './studio-auto';
-import { panText } from './studio-view';
-import { ClipWave, loadPeaks } from './studio-wave';
-import { addMarker, markersOf, moveMarker, removeMarker, type Marker } from './studio-warp';
+import { PitchView } from './MusicPitch';
+import type { LayerKind } from './music-pitch';
+import { envelopeChoices, fromLane, laneEmpty, setEnvelope, toLane } from './music-auto';
+import { panText } from './music-view';
+import { ClipWave, loadPeaks } from './music-wave';
+import { addMarker, markersOf, moveMarker, removeMarker, type Marker } from './music-warp';
 import { ownLength, type ArrangeClip, type ClipAudio, type Instrument, type ReturnTrack, type SongNote, type Track, type Tune } from './song-format';
 
 /** The warp modes, in the manual's order (9.3.1 to 9.3.5); a clip with none plays as Re-Pitch. */

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseSong, trackNotes, writeSong, type Song, type Track } from './song-format';
-import { MOST_LOOP, SECTIONS, buildSong, cannotBuild, songBars } from './studio-build';
-import { applyBalance, applyFinish, balanceParts, partOf, readyToFinish } from './studio-mix';
-import { applyTemplate } from './studio-templates';
+import { MOST_LOOP, SECTIONS, buildSong, cannotBuild, songBars } from './music-build';
+import { applyBalance, applyFinish, balanceParts, partOf, readyToFinish } from './music-mix';
+import { applyTemplate } from './music-templates';
 
 const house = (): Song => { const s: Song = { version: 2, tempo: 120, key: 'A minor', bars: 4, tracks: [] }; applyTemplate(s, 'french-house'); return s; };
 /** The notes `t` plays from bar `from` to bar `to`, as heard. */

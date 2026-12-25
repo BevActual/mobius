@@ -4,10 +4,10 @@ import type { AgentWaiting, CalendarEvent, ConversationInfo, MailFollowUp, Sched
 import type { Activity } from '../../mobius/activity';
 import { describeAction } from '../../common/work/actions';
 import { appName, type AppId, type RecentItem } from '../../apps';
-import type { DeskRow } from './desk-apps';
+import type { HomeRow } from './home-apps';
 import type { HubTarget } from '../../common/work/search-hub';
 import type { ComingUp, SpaceOnHome } from '../../common/work/projects-view';
-import { agoLabel, aheadLabel, deskGreeting, deskQuiet, eventWhen, partOfDay, upcoming, whenLabel } from '../../common/time/desk-view';
+import { agoLabel, aheadLabel, homeGreeting, homeQuiet, eventWhen, partOfDay, upcoming, whenLabel } from '../../common/time/home-view';
 import { longDateLabel } from '../../common/time/dates';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { useFollowUps, waitingOn } from '../mail/mail-follow-ups';
@@ -21,14 +21,14 @@ import { useForesightState } from './foresight';
 import { LATER, laterUntil, sortInbox, trimKept, type InboxItem, type InboxKept } from './inbox';
 import { Menu } from '../../ui';
 import { foldAway, unfold } from '../../common/basics/app-motion';
-import './desk.css';
+import './home.css';
 
-export type { DeskRow } from './desk-apps';
+export type { HomeRow } from './home-apps';
 
 interface Props {
   /** What is open or due in each app right now. Apps with nothing to say are left out. */
-  rows: readonly DeskRow[];
-  /** What is left of today on the calendar, in order (desk-apps.ts restOfToday). */
+  rows: readonly HomeRow[];
+  /** What is left of today on the calendar, in order (home-apps.ts restOfToday). */
   today?: readonly CalendarEvent[];
   /** Apps Mobius changed while you were somewhere else. */
   changed: ReadonlySet<AppId>;
@@ -44,7 +44,7 @@ interface Props {
   onOpenSchedules?: () => void;
   /** Where the message box puts its suggestions, under the greeting. */
   starters?: ReactNode;
-  /** For someone starting out: their apps, and the choice of an AI (DeskStart.tsx). */
+  /** For someone starting out: their apps, and the choice of an AI (HomeStart.tsx). */
   start?: ReactNode;
   /**
    * First run: which of Mail and Calendar have no account yet, and where to connect each. While one is missing, the
@@ -182,7 +182,7 @@ function Group({ label, rows, short = SHORT, onKeyDown }: { label: string; rows:
  * then what is left of today, then what Mobius is doing; each row can be answered where it is. Notices come under
  * those, and then what was open. Each thing is said once.
  */
-export function Desk({ space, moved, rows, today = [], changed, activity, progress, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, start, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, foresight, now = new Date() }: Props) {
+export function Home({ space, moved, rows, today = [], changed, activity, progress, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, start, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, foresight, now = new Date() }: Props) {
   // On a space's front page only what is the space's: its threads, and what its Tasks list asks. The rest is counted,
   // so nothing that waits is hidden without a word.
   const ours = (id: string) => !space || space.info.threads.some((t) => t.id === id);
@@ -425,8 +425,8 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
         </div>
       ) : (
       <header className="desk-hello">
-        <h2 className="greeting">{deskGreeting(now)}</h2>
-        <p className="desk-title">{longDateLabel(now, { year: false })}{quiet && <span><span aria-hidden="true"> · </span>{deskQuiet(rows)}</span>}</p>
+        <h2 className="greeting">{homeGreeting(now)}</h2>
+        <p className="desk-title">{longDateLabel(now, { year: false })}{quiet && <span><span aria-hidden="true"> · </span>{homeQuiet(rows)}</span>}</p>
         {starters}
       </header>
       )}

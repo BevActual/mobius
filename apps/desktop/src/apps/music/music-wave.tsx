@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ClipAudio } from './song-format';
-import { frameAt } from './studio-warp';
+import { frameAt } from './music-warp';
 
 /** An audio file's waveform as the engine gives it: lowest and highest sample over each `per` frames at `rate`. */
 export interface Peaks { rate: number; per: number; peaks: [number, number][] }

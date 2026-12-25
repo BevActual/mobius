@@ -1,7 +1,7 @@
 /**
  * Many readers of one thing at once share calls: each app on screen, the turn's marks and Files all ask what the last
  * turn changed as it ends, and each answer costs the host several git runs. On a busy computer a dozen at once took
- * up to six seconds each and starved the turn's own edits (studio.spec's demo ask, docs/developers/testing.md).
+ * up to six seconds each and starved the turn's own edits (music.spec's demo ask, docs/developers/testing.md).
  *
  * A caller always gets an answer from a call that started after it asked, so nothing written before it asked is
  * missed: while one call is out, everyone who asks meanwhile waits for it to end and then shares the next one. So at

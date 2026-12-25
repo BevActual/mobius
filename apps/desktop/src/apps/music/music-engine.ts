@@ -1,7 +1,7 @@
-import { beatAt, secondsAt, tempoChanges } from './studio-tempo';
+import { beatAt, secondsAt, tempoChanges } from './music-tempo';
 import type { MusicPosition, MusicTake } from '@mobius/shared';
 import { BEATS_PER_BAR, barBeats, type ArrangeClip, type DrumPad, type Instrument, type KitSound, type RecordedSound, type Song, type Sound, type Track } from './song-format';
-import type { Cycle } from './studio-view';
+import type { Cycle } from './music-view';
 
 export interface Player {
   stop(): void;

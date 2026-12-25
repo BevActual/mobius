@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { MOBIUS_VOICE, NANO_BASE_VOICES, type MyVoice, type NanoBaseVoice } from '@mobius/shared';
 import { Button, Segmented, Select, Slider } from '../../ui';
 import { Dialog } from '../../ui/Dialog';
-import { SingerPicture } from './StudioSinger';
-import { keepPrint, mixPrints, printOf, type SingerCard, type VoicePrint } from './studio-singer';
-import { VOICE_PRINTS } from './studio-voice-prints';
+import { SingerPicture } from './MusicSinger';
+import { keepPrint, mixPrints, printOf, type SingerCard, type VoicePrint } from './music-singer';
+import { VOICE_PRINTS } from './music-voice-prints';
 import { DeviceModelSetup, useDeviceModel } from '../../settings/DeviceModelSetup';
 import { addVoice } from '../../settings/my-voices';
 import { SCRIPT, useRecorder } from '../../settings/RecordedVoice';
@@ -53,7 +53,7 @@ const printed = (samples: Float32Array | null | undefined): VoicePrint | null =>
 export const leaning = (a: string, b: string, amount: number): string => (amount < 0.02 ? `Only ${a}` : amount < 0.42 ? `Mostly ${a}` : amount <= 0.58 ? 'As much of each' : amount < 0.98 ? `Mostly ${b}` : `Only ${b}`);
 
 /** A new singer for the row: from a description, from someone talking, or two of the voices mixed. It joins the person's own voices, and Mobius goes on speaking in the one it had. */
-export function StudioNewSinger({ current, cards, canSing, onClose, onKept }: {
+export function MusicNewSinger({ current, cards, canSing, onClose, onKept }: {
   current: SingerCard | null;
   cards: readonly SingerCard[];
   canSing: boolean;

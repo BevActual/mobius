@@ -1,9 +1,9 @@
 import { barBeats, freshEffectId, newEffect, parseSong, writeSong, type EffectKind, type Instrument, type Song } from './song-format';
-import { dropLibraryItem, libraryItem, setEffect } from './studio-device-drops';
-import { applyInstrumentPreset, instrumentPresets } from './studio-presets';
+import { dropLibraryItem, libraryItem, setEffect } from './music-device-drops';
+import { applyInstrumentPreset, instrumentPresets } from './music-presets';
 
 /**
- * Song templates: starting points for a new song, built from the Browser's starter clips (studio-clips.ts) and its
+ * Song templates: starting points for a new song, built from the Browser's starter clips (music-clips.ts) and its
  * sounds, in the song's own key (Live 12 keeps a Templates label in the Browser for the same job). Each fills eight
  * bars with its parts going round, at its tempo, ready to change.
  */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSong, writeSong, type Song, type SongNote } from './song-format';
-import { setRowLength, setRowStep, setRowStepExtra } from './studio-view';
+import { setRowLength, setRowStep, setRowStepExtra } from './music-view';
 
 const hit = (pitch: number, start: number, extra: Partial<SongNote> = {}): SongNote => ({ pitch, start, length: 0.25, velocity: 0.7, ...extra });
 const starts = (notes: SongNote[], pitch: number) => notes.filter((n) => n.pitch === pitch).map((n) => n.start);

@@ -69,7 +69,7 @@ jobs:
       # Every program: the core, the shell, and the stand-ins the tests use (a fake model engine, Claude, an MCP server).
       - name: Build the core, the shell and the test stand-ins
         run: cargo build --workspace --bins
-      # Music's plug-in host and its test plug-ins, a workspace of their own (e2e/studio.spec.ts).
+      # Music's plug-in host and its test plug-ins, a workspace of their own (e2e/apps/music/music.spec.ts).
       - name: Build the plug-in host and the test plug-ins
         run: cargo build --manifest-path crates/mobius-plugins/Cargo.toml --workspace
       - if: github.ref == 'refs/heads/main' && steps.cef-cache.outputs.cache-hit != 'true'

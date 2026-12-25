@@ -1,7 +1,7 @@
 import { BEATS_PER_BAR, MAX_SCENES, barBeats, playedNotes, sceneCount, type ArrangeClip, type Clip, type Song, type SongNote } from './song-format';
-import { insertSceneSettings } from './studio-scenes';
-import { recordOver } from './studio-view';
-import { layMoves, Played } from './studio-perform';
+import { insertSceneSettings } from './music-scenes';
+import { recordOver } from './music-view';
+import { layMoves, Played } from './music-perform';
 import { apartId } from '../../common/basics/apart-id';
 
 /**
@@ -147,7 +147,7 @@ export function consolidateToScene(song: Song, from: number, to: number, after: 
 /** One launch heard while recording a Session jam: the clip as it was then, and when it started and stopped (Session beats). */
 export interface JamPart { slot: number; clip: Clip; from: number; to: number | null }
 /** A Session jam being recorded into Arrange (Live 12, 7.5 "Arrangement Record"): what each track played, in order. */
-export interface Jam { from: number; at: number; parts: Record<string, JamPart[]>; /** What was played with the whole song (studio-perform.ts), in Session beats. */ played: Played }
+export interface Jam { from: number; at: number; parts: Record<string, JamPart[]>; /** What was played with the whole song (music-perform.ts), in Session beats. */ played: Played }
 
 /**
  * Starts recording a jam at Session beat `beat` (moved back to its bar), to land in Arrange from beat `at`. What is

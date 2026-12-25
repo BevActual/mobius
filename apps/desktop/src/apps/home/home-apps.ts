@@ -1,12 +1,12 @@
 import type { CalendarEvent, MailMessage, Notebook, TaskItem } from '@mobius/shared';
 import { localDate } from '../../common/time/calendar-view';
 import { timeLabel } from '../../common/time/dates';
-import { agoLabel } from '../../common/time/desk-view';
+import { agoLabel } from '../../common/time/home-view';
 import type { HubTarget } from '../../common/work/search-hub';
 import type { AppId } from '../../apps';
 
 /** One row of In your apps: the app, the one thing in it worth a look, a short detail, and where a press goes. */
-export interface DeskRow {
+export interface HomeRow {
   app: AppId;
   /** The thing itself: an event, a task, a page, who wrote. Rows without one show only the detail. */
   item?: string;
@@ -20,7 +20,7 @@ export interface DeskRow {
   target?: HubTarget;
 }
 
-export interface DeskSources {
+export interface HomeSources {
   tabs: ReadonlyArray<{ title: string; active?: boolean }>;
   /** Inbox messages; only unread, not archived ones count. */
   mail: readonly MailMessage[];
@@ -67,8 +67,8 @@ export function restOfToday(events: readonly CalendarEvent[], now: Date): Calend
  * The rows of In your apps, each naming the one thing worth a look: the next event, the first task due, who wrote last,
  * the page edited last. Apps with nothing to say are left out.
  */
-export function deskAppRows(s: DeskSources, now: Date): DeskRow[] {
-  const rows: DeskRow[] = [];
+export function homeAppRows(s: HomeSources, now: Date): HomeRow[] {
+  const rows: HomeRow[] = [];
   const today = restOfToday(s.events, now);
   if (today.length > 0) {
     const next = today[0]!;

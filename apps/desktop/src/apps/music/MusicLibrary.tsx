@@ -1,17 +1,17 @@
-import type { MakeArrange } from './studio-make';
+import type { MakeArrange } from './music-make';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Confirm, CONTENT_COLORS, Dot, FilterBar, Menu, PreviewStrip, SidebarSearch, type TagPicks } from '../../ui';
 import { ContextMenu } from '../../common/basics/ContextMenu';
-import { CATEGORIES, collect, DEVICE_KIND, DEVICES_CHANGED, LIBRARY, loadSavedDevices, previewShape, savedDevices, search, TAG_GROUPS, type Collections, type LibraryCategory, type LibraryItem } from './studio-library';
-import { previewSound } from './studio-engine';
-import { SAMPLE_DRAG, sampleName } from './StudioSample';
-import { StudioMake } from './StudioMake';
-import { Mark, markOfItem, type MarkKind } from './StudioMarks';
-import { LIBRARY_DRAG } from './studio-device-drops';
-import { starterNotes } from './studio-clips';
+import { CATEGORIES, collect, DEVICE_KIND, DEVICES_CHANGED, LIBRARY, loadSavedDevices, previewShape, savedDevices, search, TAG_GROUPS, type Collections, type LibraryCategory, type LibraryItem } from './music-library';
+import { previewSound } from './music-engine';
+import { SAMPLE_DRAG, sampleName } from './MusicSample';
+import { MusicMake } from './MusicMake';
+import { Mark, markOfItem, type MarkKind } from './MusicMarks';
+import { LIBRARY_DRAG } from './music-device-drops';
+import { starterNotes } from './music-clips';
 import { KIT_DEFAULTS } from './song-format';
-import { isInstrument, isVst3, PLUGIN_DRAG, type FoundPlugin } from './StudioPlugin';
+import { isInstrument, isVst3, PLUGIN_DRAG, type FoundPlugin } from './MusicPlugin';
 
 /** Collections' seven colours, as in Live; keys 1 to 7 put the chosen item in one. */
 const COLLECTION_COLORS = CONTENT_COLORS.slice(0, 7);
@@ -68,7 +68,7 @@ export interface BrowserTemplate { id: string; name: string; line: string; own: 
  * Enter or a double-click puts the chosen item on the chosen track (a sound replaces its sound, an effect is added), or
  * on a new track when the kinds don't match.
  */
-export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPath = '', onUseSample, plugins, onUsePlugin, arrange, makeSong, openMake, templates }: {
+export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath = '', onUseSample, plugins, onUsePlugin, arrange, makeSong, openMake, templates }: {
   /** Song templates (Live 12's Templates label), Mobius's and yours: choosing one starts a new song from it. */
   templates?: { items: readonly BrowserTemplate[]; onUse: (id: string) => void };
   /** What Make can do in the arrangement: a part for the time selection, the open audio clip made again or longer. */
@@ -302,7 +302,7 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
             </ul>
           </div>
         ) : place === 'make' ? (
-          <StudioMake songPath={songPath} songTime={{ tempo: songTime?.tempo ?? 120, key: songKey, signature: songTime?.signature ?? [4, 4] }} made={(samples ?? []).filter((f) => f.startsWith('Samples/Made/'))} targetName={target?.name ?? null}
+          <MusicMake songPath={songPath} songTime={{ tempo: songTime?.tempo ?? 120, key: songKey, signature: songTime?.signature ?? [4, 4] }} made={(samples ?? []).filter((f) => f.startsWith('Samples/Made/'))} targetName={target?.name ?? null}
             onMade={() => setMadeCount((n) => n + 1)} onUseSample={onUseSample} arrange={arrange} song={makeSong} />
         ) : place === 'songs' && songs ? <div className="studio-browser-songs">{songs}</div> : (
           <div className="studio-browser-main">

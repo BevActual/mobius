@@ -4,7 +4,7 @@
  * track in a new group in the source track's colour, the source clip switched off (Live: "the source clip is
  * deactivated to avoid doubled output").
  */
-import { groupTracks } from './studio-groups';
+import { groupTracks } from './music-groups';
 import { freshTrackId, ownLength, type ArrangeClip, type ClipAudio, type Song, type Track } from './song-format';
 
 export type Stem = 'vocals' | 'drums' | 'bass' | 'other';

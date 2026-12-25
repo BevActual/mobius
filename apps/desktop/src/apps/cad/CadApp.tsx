@@ -13,7 +13,7 @@ import {
   MAX_COMPONENTS, MAX_SHAPES, MODEL_IDEAS, PART_COLOUR, copyBoxes, hitMesh, isFinish, kindName, mm, modelPrompt, newShape, parsePart, partColour, pickShape, readMesh, writePart,
   type Component, type EdgePick, type MillSetup, type StressSetup, type FinishKind, type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
 } from './cad-format';
-import { OutlineDialog } from './ModelOutline';
+import { OutlineDialog } from './CadOutline';
 import { faceAt, hitTriangle, sketchOn } from './cad-face';
 import { readDxf, shapesFromDxf, skippedWords } from './cad-dxf';
 import { DrawingDialog } from './CadDrawing';
@@ -34,14 +34,14 @@ import { STILL, apartOf, freshComponent, hitComponent, lookOfComponent, poseOf, 
 import { CadComponents, ComponentInspector, MachineStrip, assemblyWeight } from './CadMachine';
 import { applyExprs, evaluate, fieldOf, isPlainNumber, resolveParams, setField, type ExprKey } from './cad-params';
 import { PartView, TOOL, VIEWS, eyeOf, framing, hex, rayAt, snug, viewProj, type Camera, type ViewName } from './cad-view';
-import './model-app.css';
+import './cad-app.css';
 
 export const MODEL_WORDS: SidebarWords = {
   app: 'CAD', group: 'folder', groups: 'Folders', item: 'part', items: 'parts', defaultGroup: 'Parts',
   about: 'Parts are kept as JSON files in your workspace: the shapes that add, cut and keep, in millimeters, so Mobius can read and change them too.',
 };
 
-export function ModelSidebar(props: { cad: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function CadSidebar(props: { cad: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { cad, ...rest } = props;
   return <NotesSidebar notes={cad} words={MODEL_WORDS} picture={(p) => <RowCover kind="cad" app="cad" path={p.path} modified={p.modified} />} {...rest} />;
 }
@@ -81,7 +81,7 @@ type Gesture =
 
 type PartProps = { cad: NotesState; /** The list of parts, from the shell. */ listPanels: readonly PanelSpec[]; onAsk?: (prompt: string) => void; /** Makes a workbook in Sheets and opens it. */ onSheet?: (start: SheetStart) => void };
 
-export function ModelView(props: PartProps) {
+export function CadView(props: PartProps) {
   const { cad } = props;
   const wall = useWall(cad.page?.path);
   const example = [exampleStart('cad', cad, MODEL_WORDS.defaultGroup ?? 'Parts')];

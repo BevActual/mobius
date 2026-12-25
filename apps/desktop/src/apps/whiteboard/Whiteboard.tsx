@@ -12,9 +12,9 @@ import {
 import { pageKey, type NotesState } from '../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { PanelTab, PointMenu, SidebarRow, SidebarSection, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../ui';
-import { BoardBar, BoardChosen, BoardPaint, BoardZoom, type Chosen } from './BoardBar';
-import { CANVAS_TEMPLATES, addTemplate, type CanvasTemplate } from './canvas-templates';
-import { boardSvg } from './canvas-export';
+import { WhiteboardBar, BoardChosen, BoardPaint, BoardZoom, type Chosen } from './WhiteboardBar';
+import { BOARD_TEMPLATES, addTemplate, type BoardTemplate } from './board-templates';
+import { boardSvg } from './board-export';
 import { BoardTimer } from './board-timer';
 import { addSketch, readSketch, sketchSays, type Sketch } from './board-sketch';
 import { MOST_NOTES, addNotes, notesIn } from './board-lines';
@@ -26,11 +26,11 @@ import { wordsToDo } from './board-tasks';
 import { tasksSaid } from '../../common/time/said-tasks';
 import { makeTasks, offerUndo } from '../../common/time/make-tasks';
 
-export const CANVAS_WORDS: SidebarWords = { app: 'Whiteboard', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
+export const WHITEBOARD_WORDS: SidebarWords = { app: 'Whiteboard', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
 
-export function CanvasSidebar(props: { boards: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function WhiteboardSidebar(props: { boards: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { boards, ...rest } = props;
-  return <NotesSidebar notes={boards} words={CANVAS_WORDS} picture={(p) => <RowCover kind="boards" app="board" path={p.path} modified={p.modified} way={p.way} />} inside={<BoardSections boards={boards} />} {...rest} />;
+  return <NotesSidebar notes={boards} words={WHITEBOARD_WORDS} picture={(p) => <RowCover kind="boards" app="board" path={p.path} modified={p.modified} way={p.way} />} inside={<BoardSections boards={boards} />} {...rest} />;
 }
 
 const SHOW_SECTION = 'mobius:board-section';
@@ -119,7 +119,7 @@ export function reviewText(changed: number, removed: number): string {
 type BoardProps = { boards: NotesState; review?: { conversation: string } | null; /** Mail has an account to send from. */ canEmail?: boolean; /** Asks Mobius about the board: sent at once, or put in the box to finish. */ onAsk?: (prompt: string, send: boolean) => void };
 
 /** One board: stickies, shapes, text, arrows between them and pen lines, on a canvas to pan and zoom. Mobius's changes dashed. */
-export function CanvasBoard(props: BoardProps) {
+export function WhiteboardEditor(props: BoardProps) {
   const { boards } = props;
   const wall = useWall(boards.page?.path);
   const { hide } = wall;
@@ -128,8 +128,8 @@ export function CanvasBoard(props: BoardProps) {
   return (
     <section className="canvas-page empty" data-wall={hasWork(boards) || undefined} aria-label="Whiteboard">
       {hasWork(boards)
-        ? <WorkWall notes={boards} app="board" item="board" items="boards" onNew={() => newItemIn(boards, null, CANVAS_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void boards.open(f.path, f.title); }} cover="boards" />
-        : <EmptyState waiting={!boards.loaded} app="board" title="No boards yet" line="Notes, shapes, arrows and pictures on a page with no edges." action={{ label: 'New board', run: () => newItemIn(boards, null, CANVAS_WORDS.defaultGroup) }} />}
+        ? <WorkWall notes={boards} app="board" item="board" items="boards" onNew={() => newItemIn(boards, null, WHITEBOARD_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void boards.open(f.path, f.title); }} cover="boards" />
+        : <EmptyState waiting={!boards.loaded} app="board" title="No boards yet" line="Notes, shapes, arrows and pictures on a page with no edges." action={{ label: 'New board', run: () => newItemIn(boards, null, WHITEBOARD_WORDS.defaultGroup) }} />}
     </section>
   );
 }
@@ -556,7 +556,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     if (email && done?.ok) { emailFile({ file: done.path, title: boards.page.title }); return; }
     setNote(done && done.ok ? `Saved to Files, ${done.path.replace('/', ' › ')}` : `It could not be saved${done && !done.ok ? `: ${done.error}` : ''}.`);
   }, [board, boards.page]);
-  const insertTemplate = useCallback((id: CanvasTemplate) => {
+  const insertTemplate = useCallback((id: BoardTemplate) => {
     let ids: string[] = [];
     const empty = !board?.items.length;
     change((b) => { ids = addTemplate(b, id, centre()); });
@@ -666,13 +666,13 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     canEmail ? { label: 'Email as picture', disabled: bare, ...(bare ? { detail: 'The board is empty' } : {}), run: () => void exportAs('png', true) } : EMAIL_NEEDS_ACCOUNT,
     { label: 'PNG picture', separated: true, disabled: bare, run: () => void exportAs('png') }, { label: 'SVG drawing', disabled: bare, run: () => void exportAs('svg') },
   ];
-  const templates: MenuEntry[] = CANVAS_TEMPLATES.map((t) => ({ label: t.name, detail: t.line, run: () => insertTemplate(t.id) }));
+  const templates: MenuEntry[] = BOARD_TEMPLATES.map((t) => ({ label: t.name, detail: t.line, run: () => insertTemplate(t.id) }));
   const beside = chosen();
 
   return (
     <section className="canvas-page" aria-label="Whiteboard" data-tool={tool} data-one={onBar || undefined} data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
       <ToolbarUndoFrom canUndo={history.canUndo} canRedo={history.canRedo} />
-      {onBar ? <BoardBar tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} voting={voting} onVote={toggleVoting} sections={sections.length} onPresent={() => show(0)} onTimeUp={() => setNote("Time's up.")}
+      {onBar ? <WhiteboardBar tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} voting={voting} onVote={toggleVoting} sections={sections.length} onPresent={() => show(0)} onTimeUp={() => setNote("Time's up.")}
         name={[{ label: 'All boards', run: onAll }, { label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={templates} /> :
       <div className="canvas-bar" role="toolbar" aria-label="Whiteboard tools">
         <div className="canvas-tools" role="radiogroup" aria-label="Tool">
@@ -844,7 +844,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
             <p>Double-click anywhere to add a sticky note.</p>
             <p>Or ask Mobius to start the board for you, or start from a template:</p>
             <div className="canvas-templates" role="group" aria-label="Templates" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-              {CANVAS_TEMPLATES.map((t) => <button key={t.id} type="button" className="btn" title={t.line} onClick={() => insertTemplate(t.id)}>{t.name}</button>)}
+              {BOARD_TEMPLATES.map((t) => <button key={t.id} type="button" className="btn" title={t.line} onClick={() => insertTemplate(t.id)}>{t.name}</button>)}
             </div>
           </div>
         )}
@@ -885,7 +885,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
       {exportAt && <PointMenu x={exportAt.x} y={exportAt.y} label="Export" onClose={() => setExportAt(null)} entries={exports} />}
       {note && <div className="canvas-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown={false}>
-        <CanvasInspector board={board} selected={selected} onText={setText} onBox={(id, key, v) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && isBoxed(it)) it[key] = key === 'w' || key === 'h' ? Math.max(16, v) : v; })} />
+        <WhiteboardInspector board={board} selected={selected} onText={setText} onBox={(id, key, v) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && isBoxed(it)) it[key] = key === 'w' || key === 'h' ? Math.max(16, v) : v; })} />
       </PanelTab>
     </section>
   );
@@ -905,7 +905,7 @@ function SketchLine({ sketch: s, board, color }: { sketch: Sketch; board: Board;
 const label = (item: BoardItem) => (item.type === 'ink' || !item.text.trim() ? NAMES[item.type] : item.text.trim().split('\n')[0]!.slice(0, 40));
 
 /** The Inspector panel: what the one selected item is and where it sits, or what the board holds. */
-export function CanvasInspector({ board, selected, onText, onBox }: {
+export function WhiteboardInspector({ board, selected, onText, onBox }: {
   board: Board;
   selected: readonly string[];
   onText: (id: string, text: string) => void;

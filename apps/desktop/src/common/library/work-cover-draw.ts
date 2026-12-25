@@ -1,7 +1,7 @@
 import { isNotesFailure } from '@mobius/shared';
 import type { CoverKind } from './work-cover';
 import { parseBoard } from '../../apps/whiteboard/board-format';
-import { boardSvg } from '../../apps/whiteboard/canvas-export';
+import { boardSvg } from '../../apps/whiteboard/board-export';
 import { parsePart, readMesh } from '../../apps/cad/cad-format';
 import { lookOfComponent } from '../../apps/cad/cad-assembly';
 import { PartView, VIEWS, framing, hex } from '../../apps/cad/cad-view';

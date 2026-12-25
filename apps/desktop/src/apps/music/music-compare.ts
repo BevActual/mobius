@@ -1,8 +1,8 @@
 import { barBeats, trackNotes, type AutoPoint, type Song, type SongNote, type Track } from './song-format';
-import { autoChoices } from './studio-auto';
-import { sectionName, sectionsOf } from './studio-sections';
-import { soundChanges } from './studio-view';
-import { gainToDb } from './StudioMixer';
+import { autoChoices } from './music-auto';
+import { sectionName, sectionsOf } from './music-sections';
+import { soundChanges } from './music-view';
+import { gainToDb } from './MusicMixer';
 
 /**
  * What differs between two versions of a song, in words and in place (docs/design/looks 96-music, 5-ask): each changed

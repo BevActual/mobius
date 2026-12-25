@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { addTake, compFrom, forEngine, keepTake, nextTakeName, removeTake, renameTake, swapComp, takeStretch } from './studio-takes';
-import { loopPasses } from './studio-takes';
-import { duplicateTime, insertSilence } from './studio-time';
+import { addTake, compFrom, forEngine, keepTake, nextTakeName, removeTake, renameTake, swapComp, takeStretch } from './music-takes';
+import { loopPasses } from './music-takes';
+import { duplicateTime, insertSilence } from './music-time';
 import { parseSong, writeSong, MAX_TAKES, fitFades, type ArrangeClip, type Song, type Track } from './song-format';
-import { resizeClip, setClipFades } from './studio-view';
+import { resizeClip, setClipFades } from './music-view';
 
 const note = (start: number, pitch = 60) => ({ pitch, start, length: 1, velocity: 0.8 });
 const clip = (id: string, start: number, length: number, pitch: number): ArrangeClip => ({ id, start, length, notes: Array.from({ length }, (_, i) => note(i, pitch)) });

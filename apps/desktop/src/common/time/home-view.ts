@@ -6,7 +6,7 @@ import { dayLabel, daysFrom, nearDayLabel, timeLabel, weekdayLabel } from './dat
 export const partOfDay = (hour: number): string => (hour < 5 ? 'night' : hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening');
 
 /** The desk's large title: a greeting for the time of day. */
-export const deskGreeting = (now: Date): string => {
+export const homeGreeting = (now: Date): string => {
   const part = partOfDay(now.getHours());
   return part === 'morning' ? 'Good morning' : part === 'afternoon' ? 'Good afternoon' : 'Good evening';
 };
@@ -68,10 +68,10 @@ export function upcoming(schedules: readonly ScheduleInfo[], now: Date, limit = 
 }
 
 /**
- * What the Desk's title says when Mobius has nothing waiting: what the apps hold for the person (unread mail, tasks
+ * What Home's title says when Mobius has nothing waiting: what the apps hold for the person (unread mail, tasks
  * due today), or that nothing is waiting when they hold nothing. Never "nothing waiting" over a full inbox.
  */
-export function deskQuiet(rows: readonly { app: string; text: string }[]): string {
+export function homeQuiet(rows: readonly { app: string; text: string }[]): string {
   const needs = rows.filter((r) => r.app === 'mail' || r.app === 'tasks').map((r) => r.text);
   return needs.length > 0 ? needs.join(' · ') : 'Nothing waiting for you';
 }

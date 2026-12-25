@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { Button, Knob, MixerStrip, SendKnob, Sends, type LevelFeed } from '../../ui';
 import { MAIN_VOLUME, METRONOME_VOLUME, MAX_RETURNS, heard, returnName, type GroupTrack, type ReturnTrack, type Song, type Track } from './song-format';
-import { groupRows } from './studio-groups';
-import { override } from './studio-auto';
-import { stoppedMeter, type Player } from './studio-engine';
+import { groupRows } from './music-groups';
+import { override } from './music-auto';
+import { stoppedMeter, type Player } from './music-engine';
 import { apartId } from '../../common/basics/apart-id';
 
 /** A track's volume (0 to 1, as kept in the song) in dB for the fader, and back. The fader stops at 0 dB, the most a track's volume can be. */
@@ -24,7 +24,7 @@ export function freshReturnId(song: Song): string {
  * folded group's tracks left out; then the return tracks; then Main with its own fader. The
  * meters move while the engine plays, and for a key played while stopped.
  */
-export function StudioMixer({ song, selected, onSelect, setTrack, setSong, source, playing }: {
+export function MusicMixer({ song, selected, onSelect, setTrack, setSong, source, playing }: {
   song: Song;
   selected: string | null;
   onSelect: (id: string) => void;

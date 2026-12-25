@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { beatSlices, peaksSeconds, regionSlices, slicesFor, slicesInOrder, transientSlices } from './studio-slices';
+import { beatSlices, peaksSeconds, regionSlices, slicesFor, slicesInOrder, transientSlices } from './music-slices';
 import { readSampler } from './song-format';
-import type { Peaks } from './studio-wave';
+import type { Peaks } from './music-wave';
 
 /** Peaks of a sound with a hit every `every` seconds: loud at the hit, fading to quiet before the next. */
 function hits(seconds: number, every: number, quiet = 0.02): Peaks {

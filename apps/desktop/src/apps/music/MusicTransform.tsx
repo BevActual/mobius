@@ -27,7 +27,7 @@ const beats = (v: number) => `${Math.round(v * 1000) / 1000} beat${v === 1 ? '' 
  * none are) as each setting moves, the way the Generate panel does. Apply keeps the change; Cancel puts the notes back.
  * Settings are kept for the next time, and the Transform menu uses them.
  */
-export function StudioTransform({ notes, picked, place, onSet, onClose }: {
+export function MusicTransform({ notes, picked, place, onSet, onClose }: {
   notes: readonly SongNote[];
   picked: ReadonlySet<number>;
   place: TransformPlace;

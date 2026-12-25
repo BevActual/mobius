@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { parseSong, writeSong, type PluginEffect, type Song } from './song-format';
-import { autoChoices, stackTargets } from './studio-auto';
-import { applyControl, addMapping } from './studio-midimap';
-import { applyWindowParam, draggedPlugin, dropPluginInstrument, pluginHome, freshPluginId, infoOf, instrumentKey, pluginEffects, putPluginInstrument } from './StudioPlugin';
-import { pluginMatches } from './StudioLibrary';
-import { instrumentSettings } from './studio-presets';
+import { autoChoices, stackTargets } from './music-auto';
+import { applyControl, addMapping } from './music-midimap';
+import { applyWindowParam, draggedPlugin, dropPluginInstrument, pluginHome, freshPluginId, infoOf, instrumentKey, pluginEffects, putPluginInstrument } from './MusicPlugin';
+import { pluginMatches } from './MusicLibrary';
+import { instrumentSettings } from './music-presets';
 
 const parse = (text: string): Song => { const r = parseSong(text); if ('error' in r) throw new Error(r.error); return r.song; };
 const gain = (id: string): PluginEffect => ({

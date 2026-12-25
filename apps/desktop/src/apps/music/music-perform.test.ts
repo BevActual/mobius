@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { cutMove, layMoves, movesIn, Played, readMoves, type Move } from './studio-perform';
-import { ideaFor, partOf } from './studio-ideas';
-import { songOfScenes } from './studio-scene-shape';
-import { hearJam, startJam, writeJam } from './studio-moves';
-import { deleteTime, duplicateTime, insertSilence } from './studio-time';
+import { cutMove, layMoves, movesIn, Played, readMoves, type Move } from './music-perform';
+import { ideaFor, partOf } from './music-ideas';
+import { songOfScenes } from './music-scene-shape';
+import { hearJam, startJam, writeJam } from './music-moves';
+import { deleteTime, duplicateTime, insertSilence } from './music-time';
 import { barBeats, parseSong, writeSong, KEYS, type Song } from './song-format';
 import { keyScale } from './midi-effects';
 

@@ -1,5 +1,5 @@
 /**
- * The numbers behind Music's pictures (StudioFaces.tsx): the curves a device is drawn as, from its own settings.
+ * The numbers behind Music's pictures (MusicFaces.tsx): the curves a device is drawn as, from its own settings.
  * Everything runs 0 to 1 across and up the picture; the drawing scales it to its size.
  */
 

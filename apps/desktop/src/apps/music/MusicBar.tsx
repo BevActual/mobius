@@ -6,7 +6,7 @@ import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool,
  * the two places to work in, Session and Arrange, are words to switch between. What each has of its own follows. Where the
  * song is, its tempo, the metronome, meter and key stand over the tracks (`studio-over`); exporting is at the end.
  */
-export type StudioView = 'session' | 'arrange';
+export type MusicView = 'session' | 'arrange';
 export const SONG_ICONS = {
   play: <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M6.500 4.200v11.600L15.800 10z" /></svg>,
   pause: <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M6 4.500h2.800v11H6zM11.200 4.500H14v11h-2.800z" /></svg>,
@@ -23,9 +23,9 @@ export const SONG_ICONS = {
 };
 const row = (t: BarTool): MenuEntry => ({ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) });
 
-export function StudioBar({ view, onView, overView, add, transport, automation, capture, sessionRecord, keyboard, onMixer, finish, finishing, share, exporting, more }: {
-  view: StudioView;
-  onView: (view: StudioView) => void;
+export function MusicBar({ view, onView, overView, add, transport, automation, capture, sessionRecord, keyboard, onMixer, finish, finishing, share, exporting, more }: {
+  view: MusicView;
+  onView: (view: MusicView) => void;
   /** A clip is dragged over a view's name: whether that is one this app drags. That view opens, to drop it there. */
   overView: (e: DragEvent) => boolean;
   add: readonly MenuEntry[];
@@ -66,7 +66,7 @@ export function StudioBar({ view, onView, overView, add, transport, automation, 
     const over = (e: DragEvent) => {
       const word = e.target instanceof Element ? e.target.closest('.one-modes [role="radio"]')?.textContent : null;
       if (!word || !now.current.overView(e)) return;
-      const to: StudioView | null = word === 'Session' ? 'session' : word === 'Arrange' ? 'arrange' : null;
+      const to: MusicView | null = word === 'Session' ? 'session' : word === 'Arrange' ? 'arrange' : null;
       if (to && to !== now.current.view) now.current.onView(to);
     };
     document.addEventListener('dragover', over);
@@ -74,7 +74,7 @@ export function StudioBar({ view, onView, overView, add, transport, automation, 
   }, []);
   return <>
     <OneBarTools app="studio" add={add} fixed={fixed}
-      modes={{ label: 'View', now: view, items: [{ id: 'session', label: 'Session', title: 'Session: clips to launch and try against each other (Alt+1)' }, { id: 'arrange', label: 'Arrange', title: 'Arrange: the song from start to end (Alt+2)' }], choose: (id) => onView(id as StudioView) }}
+      modes={{ label: 'View', now: view, items: [{ id: 'session', label: 'Session', title: 'Session: clips to launch and try against each other (Alt+1)' }, { id: 'arrange', label: 'Arrange', title: 'Arrange: the song from start to end (Alt+2)' }], choose: (id) => onView(id as MusicView) }}
       groups={[own, loop, playing, mixer]}
       tools={[{ label: 'Music', entries: [...fixed, ...loop, metronome, ...own, ...playing, mixer[0]!].map(row) }, { label: 'Finish the song', entries: finish }, { label: 'View', entries: [{ label: 'Session', checked: view === 'session', run: () => onView('session') }, { label: 'Arrange', checked: view === 'arrange', run: () => onView('arrange') }] }, { label: 'Song', entries: more }, { label: 'Export', entries: share }]} />
     <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', title: exporting ? 'Exporting…' : 'Export: the song, every track on its own, or MIDI', icon: I.share, disabled: exporting, menu: share }} /></OneBarEnd>

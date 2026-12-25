@@ -27,7 +27,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); vi.useRealTimers(); 
 describe('Music on the native engine', () => {
   it('holds a computer key on the armed track until it lifts, with velocity 0 to 1', async () => {
     const e = fakeEngine();
-    const m = await import('./studio-engine');
+    const m = await import('./music-engine');
     await m.engineReady();
     expect(m.pressKey(60, 0.75)).toBe(true);
     expect(m.pressKey(60, 0)).toBe(true);
@@ -37,7 +37,7 @@ describe('Music on the native engine', () => {
 
   it('arms the chosen track for a keyboard and listens to the first one the computer has, once', async () => {
     const e = fakeEngine();
-    const m = await import('./studio-engine');
+    const m = await import('./music-engine');
     await m.engineReady();
     m.armKeys('t1');
     await m.engineIdle();
@@ -49,7 +49,7 @@ describe('Music on the native engine', () => {
 
   it('arms several audio tracks at once, says what input they hear, and records only the ones asked for', async () => {
     const e = fakeEngine();
-    const m = await import('./studio-engine');
+    const m = await import('./music-engine');
     await m.engineReady();
     const heard: unknown[] = [];
     m.armInputs(['v1', 'v2'], (h) => heard.push(h));
@@ -62,7 +62,7 @@ describe('Music on the native engine', () => {
 
   it('plays through the engine once it opens: the song loaded, then played round the loop, and stopped', async () => {
     const e = fakeEngine();
-    const m = await import('./studio-engine');
+    const m = await import('./music-engine');
     expect(await m.engineReady()).toBe(true);
     const p = m.play(SONG, 4, { from: 0, to: 8 }, true);
     await m.engineIdle();
@@ -76,7 +76,7 @@ describe('Music on the native engine', () => {
 
   it('carries the beat on between position events by the tempo, wrapping round the loop, and reads meters', async () => {
     const e = fakeEngine();
-    const m = await import('./studio-engine');
+    const m = await import('./music-engine');
     await m.engineReady();
     const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
     const p = m.play(SONG, 0, { from: 0, to: 8 });
@@ -93,7 +93,7 @@ describe('Music on the native engine', () => {
 
   it('while stopped, a key played moves its track\'s meter and Main\'s, and they fall quiet once it stops sounding', async () => {
     const e = fakeEngine();
-    const m = await import('./studio-engine');
+    const m = await import('./music-engine');
     await m.engineReady();
     const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
     expect(m.stoppedMeter('k')).toBeNull();
@@ -107,7 +107,7 @@ describe('Music on the native engine', () => {
 
   it('shows a launch as waiting until the engine answers, then what is playing', async () => {
     const e = fakeEngine();
-    const m = await import('./studio-engine');
+    const m = await import('./music-engine');
     await m.engineReady();
     const s = m.playSession(SONG, false, {});
     s.launch('t1', 2);
@@ -124,7 +124,7 @@ describe('Music on the native engine', () => {
 
   it('previews a note on its track and counts in through the engine', async () => {
     const e = fakeEngine();
-    const m = await import('./studio-engine');
+    const m = await import('./music-engine');
     await m.engineReady();
     m.previewOn({ id: 't1', instrument: 'piano' }, 60, 0.5, 0.3);
     // A Library sound goes as itself, on no track.
@@ -137,7 +137,7 @@ describe('Music on the native engine', () => {
 
   it('sends calls one after another, so a stop, a load and a play arrive in that order however long each takes', async () => {
     const e = fakeEngine();
-    const m = await import('./studio-engine');
+    const m = await import('./music-engine');
     await m.engineReady();
     const music = (window as unknown as { mobius: { music: Record<string, (...a: unknown[]) => Promise<unknown>> } }).mobius.music;
     const slow = music.stop!;
@@ -151,7 +151,7 @@ describe('Music on the native engine', () => {
 
   it('without the engine (a page in a browser) nothing sounds, and the playhead and launches still move by the clock', async () => {
     const e = fakeEngine(false);
-    const m = await import('./studio-engine');
+    const m = await import('./music-engine');
     expect(await m.engineReady()).toBe(false);
     expect(m.engineOn()).toBe(false);
     m.loadSong(SONG);

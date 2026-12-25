@@ -3,13 +3,13 @@ import { EqGraph, Knob, ParamGrid, Segmented, Select, Switch, type Moved } from 
 import {
   type ChorusMode, type EchoFlag, EFFECT_NAMES, EFFECT_PARAMS, EFFECT_WORDS, type Effect, type EffectKind, newEffect, type Sidechain, SIDECHAIN_GAIN, type SideEq, SIDE_EQ_RANGE, VIBRATO_START,
 } from './song-format';
-import { effectHelp } from './studio-help';
-import { effectText, type EqEffect, eqBands, eqFromBand } from './studio-view';
-import { CardGroup, SoundCard, type RingProps } from './StudioCard';
+import { effectHelp } from './music-help';
+import { effectText, type EqEffect, eqBands, eqFromBand } from './music-view';
+import { CardGroup, SoundCard, type RingProps } from './MusicCard';
 import {
   bussFace, compressorOut, copiesFace, driveFace, echoFace, filterFace, levelFace, notchFace, pumpFace, repeatFace, roomFace, vowelFace, type Axis, type Face,
-} from './StudioFaces';
-import { ShaperBand, ShaperPanel, shaperIdle } from './StudioShaper';
+} from './MusicFaces';
+import { ShaperBand, ShaperPanel, shaperIdle } from './MusicShaper';
 
 /**
  * Each effect's card in the Device view: a picture of what it does to the sound, its three or four main settings, and the
@@ -47,7 +47,7 @@ const EFFECT_CELLS: { [K in EffectKind]: readonly { k: string; name: string; ste
   // Interval and Grid are chosen from note values above the knobs, as Live 12's Beat Repeat (29.5) has them.
   // How often it ducks, and what it follows, are chosen above the knobs.
   pump: [{ k: 'amount', name: 'Depth', step: 0.01 }, { k: 'length', name: 'Length', step: 0.01 }],
-  // What the curves move, how often they go round and which part of the sound are chosen in its own panel (StudioShaper.tsx).
+  // What the curves move, how often they go round and which part of the sound are chosen in its own panel (MusicShaper.tsx).
   beatshaper: [{ k: 'amount', name: 'Amount', step: 0.01 }, { k: 'smooth', name: 'Smooth', step: 0.01 }, { k: 'resonance', name: 'Resonance', step: 0.01 }, { k: 'lowFreq', name: 'Lows to', step: 1, log: true }, { k: 'highFreq', name: 'Highs from', step: 1, log: true }],
   talkbox: [{ k: 'mouth', name: 'Mouth', step: 0.01 }, { k: 'tone', name: 'Tone', step: 0.1, origin: 0 }, { k: 'sharp', name: 'Sharp', step: 0.01 }, { k: 'drive', name: 'Drive', step: 0.01 }, { k: 'mix', name: 'Mix', step: 0.01 }],
   beatrepeat: [{ k: 'offset', name: 'Offset', step: 1 }, { k: 'chance', name: 'Chance', step: 0.01 }, { k: 'gate', name: 'Gate', step: 1 }, { k: 'volume', name: 'Volume', step: 0.5, origin: 0 }, { k: 'decay', name: 'Decay', step: 0.01 }],

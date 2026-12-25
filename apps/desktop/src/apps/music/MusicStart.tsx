@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { engineReady, play, type Player } from './studio-engine';
-import { GROOVES, ringsOf, roundOf, setWay, type Groove, type Ring } from './studio-start';
+import { engineReady, play, type Player } from './music-engine';
+import { GROOVES, ringsOf, roundOf, setWay, type Groove, type Ring } from './music-start';
 import { exampleStart } from '../../common/library/examples';
 import type { NotesState } from '../../common/library/useNotes';
 import { barBeats, parseSong, writeSong, type Song } from './song-format';
-import { applyOwnTemplate, type OwnTemplate } from './studio-templates';
+import { applyOwnTemplate, type OwnTemplate } from './music-templates';
 import { startPage } from '../../common/library/NotesSidebar';
 
 /**
@@ -97,7 +97,7 @@ function WayIn({ icon, name, line, onClick }: { icon: keyof typeof ICONS; name: 
 
 const blank = () => { const s = parseSong(''); return 'song' in s ? s.song : null; };
 
-export function StudioStart({ songs, folder, own }: { songs: NotesState; folder: string; own: readonly OwnTemplate[] }) {
+export function MusicStart({ songs, folder, own }: { songs: NotesState; folder: string; own: readonly OwnTemplate[] }) {
   const [made, setMade] = useState<ReadonlyMap<string, Song>>(new Map());
   const [heard, setHeard] = useState<string | null>(null);
   const [over, setOver] = useState(false);

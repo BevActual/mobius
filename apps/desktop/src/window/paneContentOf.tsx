@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { MAX_CONTEXT_ITEM_CHARS, botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
 import { type AppId, recentItems, askAbout } from '../apps';
-import { DeskStart } from '../apps/home/DeskStart';
+import { HomeStart } from '../apps/home/HomeStart';
 import { pinnedApps } from '../launcher/Launcher';
 import { noteContext, sheetItem } from '../mobius/surface';
 import { ChatPanel } from '../mobius/ChatPanel';
@@ -16,7 +16,7 @@ import { MailPage } from '../apps/mail/Mail';
 import { MessagesPage } from '../apps/messages/Messages';
 import { SlidesEditor } from '../apps/slides/Slides';
 import { CodeEditor, CodeGlance } from '../apps/code/Code';
-import { VideoEditor, StudioEditor, PhotoEditor, PaintEditor, DesignEditor, ModelView, SceneView, CircuitsView, RoomsView, NotebookView, PasswordsView, MediaView, RecorderView, CardsView, PdfView, TypeView, FormsView, MoneyView, MotionView, PublishView, CanvasBoard } from '../lazy-apps';
+import { VideoEditor, MusicEditor, PhotoEditor, PaintEditor, DesignEditor, CadView, ThreeDView, CircuitsView, RoomsView, NotebookView, PasswordsView, MediaView, RecorderView, CardsView, PdfView, TypeView, FormsView, MoneyView, MotionView, PublishView, WhiteboardEditor } from '../lazy-apps';
 import { ViewPage, PinnedView } from '../apps/database/views/Views';
 import { ResearchPage } from '../apps/docs/research/Research';
 import { researchSteps } from '../apps/docs/research/research-format';
@@ -34,13 +34,13 @@ import { FromMobius } from '../apps/notes/knowledge/KnowledgeDrafts';
 import { SharedQueue, WantedPages, KindPages, RecentChanges, PageGraph, WikiPage } from '../apps/notes/knowledge/Wiki';
 import { expandSlash } from '../apps/store/skill-format';
 import { changeTarget } from '../common/work/actions';
-import { Desk } from '../apps/home/Desk';
+import { Home } from '../apps/home/Home';
 import { readRuns } from '../mobius/background';
 import { progressText } from '../apps/tasks/task-progress';
 import { codeTaskOf } from '../apps/code/code-task';
 import { ABILITY_ITEM, markSaved, jobSteps, abilityAsk } from '../apps/store/ability-offer';
 import { inboxItems } from '../apps/home/inbox';
-import { restOfToday, deskAppRows } from '../apps/home/desk-apps';
+import { restOfToday, homeAppRows } from '../apps/home/home-apps';
 import { ContactsView } from '../apps/contacts/ContactsApp';
 import { smartView } from '../common/time/tasks-view';
 import { TasksGoal, TasksGoalOffer } from '../apps/tasks/tasks-goal';
@@ -98,7 +98,7 @@ export function paneContentOf(w: WithRequests) {
       case 'video':
         return <VideoEditor video={video} onOpenScene={(path) => { const title = path.split('/').pop()!.replace(/\.json$/, ''); openTarget({ app: 'scene', path, title }, title); }} onServices={() => openSettingsAt('providers')} listPanels={listFor('video')} onOpenVoice={openListening} onOpenPaint={(name) => { openApp('canvas'); void paint.openPicture(name); }} review={video.project && liveMarks.video.has(video.project) ? { conversation: conversation.state.conversation } : null} />;
       case 'studio':
-        return <StudioEditor onServices={() => openSettingsAt('providers')} songs={songs} listPanels={listFor('studio')} review={songs.page && liveMarks.songs.has(songs.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
+        return <MusicEditor onServices={() => openSettingsAt('providers')} songs={songs} listPanels={listFor('studio')} review={songs.page && liveMarks.songs.has(songs.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'photo':
         return <PhotoEditor photos={photos} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} onServices={() => openSettingsAt('providers')} listPanels={listFor('photo')} onEditInPaint={async (pixels, source, name) => { if (await paint.createFrom(name, pixels, source)) openApp('canvas'); }} review={photos.open && liveMarks.photos.has(photos.open.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} changed={liveMarks.photos} />;
       case 'canvas':
@@ -137,7 +137,7 @@ export function paneContentOf(w: WithRequests) {
           />
         );
       case 'cad':
-        return <ModelView cad={cad} listPanels={listFor('cad')} onSheet={(start) => { openApp('sheets'); void sheets.startWorkbook(start); }} onAsk={(prompt) => {
+        return <CadView cad={cad} listPanels={listFor('cad')} onSheet={(start) => { openApp('sheets'); void sheets.startWorkbook(start); }} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           // Mobius comes in front of the Inspector, which shares its dock.
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
@@ -145,7 +145,7 @@ export function paneContentOf(w: WithRequests) {
           void conversation.send(prompt, [noteContext({ path: cad.page.path, title: cad.page.title, text: cad.text, folder: 'cad' })]);
         }} />;
       case 'scene':
-        return <SceneView scene={scenes} onServices={() => openSettingsAt('providers')} listPanels={listFor('scene')} onAsk={(prompt) => {
+        return <ThreeDView scene={scenes} onServices={() => openSettingsAt('providers')} listPanels={listFor('scene')} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           // Mobius comes in front of the Inspector, which shares its dock.
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
@@ -275,7 +275,7 @@ export function paneContentOf(w: WithRequests) {
           void conversation.send(prompt, [noteContext({ path: publish.page.path, title: publish.page.title, text: publish.text, folder: 'publish' })]);
         }} />;
       case 'board':
-        return <CanvasBoard boards={boards} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} review={boards.page && liveMarks.boards.has(boards.page.path) ? { conversation: conversation.state.conversation } : null} onAsk={(prompt, send) => {
+        return <WhiteboardEditor boards={boards} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} review={boards.page && liveMarks.boards.has(boards.page.path) ? { conversation: conversation.state.conversation } : null} onAsk={(prompt, send) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
           if (!send || !ready || !boards.page) { startWithMobius(prompt); return; }
@@ -319,11 +319,11 @@ export function paneContentOf(w: WithRequests) {
             variant="full"
             {...(chatAgent ? { hint: `Message ${chatAgent}` } : spaceChat && spaceInfo ? { hint: ways.open ? 'Ask about the two, or change one' : `Message Mobius in ${spaceInfo.name}` } : {})}
             spaceRules={spaceChat && spaceInfo ? { name: spaceInfo.name, rules: spaceInfo.rules } : null}
-            desk={(starters) => (
-              <Desk
+            home={(starters) => (
+              <Home
                 starters={starters}
                 // Tasks due are under Today, each with Done and Later, so In your apps does not say them again.
-                rows={deskAppRows({ tabs: browser.tabs, mail: mail.messages, unread: mail.counts.all, dueToday: [], events: calendar.events, notes: notes.notebooks, docs: docs.notebooks, ...(cardsDue ? { cards: cardsDue } : {}) }, new Date())}
+                rows={homeAppRows({ tabs: browser.tabs, mail: mail.messages, unread: mail.counts.all, dueToday: [], events: calendar.events, notes: notes.notebooks, docs: docs.notebooks, ...(cardsDue ? { cards: cardsDue } : {}) }, new Date())}
                 today={restOfToday(calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), new Date())}
                 onOpenTarget={openTarget}
                 changed={changed}
@@ -412,7 +412,7 @@ export function paneContentOf(w: WithRequests) {
                 }}
                 // First run: their apps, and the choice of an AI, until one answers. Mail and calendar are worth connecting
                 // either way: they make Home the person's own day.
-                {...(needsAi ? { start: <DeskStart apps={pinnedApps(appearance.value.sidebarApps)} onOpenApp={openApp} onAllApps={openHub}
+                {...(needsAi ? { start: <HomeStart apps={pinnedApps(appearance.value.sidebarApps)} onOpenApp={openApp} onAllApps={openHub}
                   ai={{ settings, failed: settings.setupFailed === true && settings.baseUrl !== '', onSave: saveSettings, onSetup: () => setSetup('open') }} /> } : {})}
                 {...((settings?.configured || needsAi) && (mail.accounts.length === 0 || calendar.accounts.length === 0) ? { connect: { mail: mail.accounts.length === 0, calendar: calendar.accounts.length === 0, onMail: () => openSettingsAt('mail'), onCalendar: () => openSettingsAt('calendar') } } : {})}
               />

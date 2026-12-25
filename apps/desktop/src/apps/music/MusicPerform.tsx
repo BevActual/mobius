@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { Button } from '../../ui';
-import { AT_REST, PADS, type Move, type MoveAt, type PadKind } from './studio-perform';
+import { AT_REST, PADS, type Move, type MoveAt, type PadKind } from './music-perform';
 import { barBeats, sceneName, type Song } from './song-format';
-import type { Jam, JamPart } from './studio-moves';
+import type { Jam, JamPart } from './music-moves';
 
 /**
  * Under the Session's clips (docs/design/looks 96-music, 6-session): six pads that play the whole song for as long as

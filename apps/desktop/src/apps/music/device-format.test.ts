@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_PARTS, newInstrumentDevice, parseDevice, type Device } from './device-format';
 import { builtinDevice, EFFECT_KINDS, newEffect, parseSong, writeSong, type BuiltinEffect } from './song-format';
-import { soundChanges } from './studio-view';
+import { soundChanges } from './music-view';
 
 /** The plan's example: echoes that wobble and get darker each time round. */
 const TAPE = {

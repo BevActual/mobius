@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react';
-import { importSample } from './studio-engine';
+import { importSample } from './music-engine';
 import type { SamplerSound } from './song-format';
 
 /** A sample's own name, from its path in the song's folder: "Samples/kick 01.wav" is "kick 01". */

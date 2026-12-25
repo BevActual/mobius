@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { keyPitches } from './song-format';
-import { EUCLIDEAN_DEFAULTS, RHYTHM_DEFAULTS, SEED_DEFAULTS, SHAPE_DEFAULTS, STACKS_DEFAULTS, euclid, euclidean, evenPattern, generate, GENERATOR_DEFAULTS, mergeGenerated, patternCount, rhythm, seed, shape, stacks } from './studio-generate';
+import { EUCLIDEAN_DEFAULTS, RHYTHM_DEFAULTS, SEED_DEFAULTS, SHAPE_DEFAULTS, STACKS_DEFAULTS, euclid, euclidean, evenPattern, generate, GENERATOR_DEFAULTS, mergeGenerated, patternCount, rhythm, seed, shape, stacks } from './music-generate';
 
 const starts = (notes: { start: number }[]) => notes.map((n) => n.start);
 

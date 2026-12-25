@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AutomationLane, Button, Menu, Segmented, Select, type AutomationPoint } from '../../ui';
 import { SHAPER_LANES, type AutoPoint, type Effect, type ShaperLane } from './song-format';
-import { READY_CURVES, SHAPER_NAMES, SHAPER_REST, TIME_REST, timeAtRest } from './studio-shaper';
+import { READY_CURVES, SHAPER_NAMES, SHAPER_REST, TIME_REST, timeAtRest } from './music-shaper';
 
 /**
  * Beat Shaper's panel: one round of the beat to draw on, for one thing at a time (its volume, filter, place, width, drive

@@ -8,7 +8,7 @@ import { RowCover, WorkWall, hasWork, useWall } from '../../common/library/WorkW
 import { useUndo } from '../../common/basics/useUndo';
 import type { NotesState } from '../../common/library/useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmented, Select, Slider, Switch, ToolbarControls, ToolbarUndoFrom, useContextualTab, useListAside, useOneBar, useShowPanelTab, useToolbarTabs, type MenuEntry, type PanelSpec } from '../../ui';
-import { SCENE_ICONS, SceneBar, type SceneHand, type ScenePart } from './SceneBar';
+import { SCENE_ICONS, ThreeDBar, type SceneHand, type ScenePart } from './ThreeDBar';
 import { SceneObjects } from './SceneObjects';
 import { SceneRendered } from './SceneRendered';
 import { warmTracer } from './scene-trace-gl';
@@ -61,7 +61,7 @@ import { hangers, keptHanging, startsHanging } from './scene-cloth';
 import { fallen, fallers, fallsReady, fallsVersion, keptAsKeys, loose, onFalls, withFalls } from './scene-falls';
 import { FinishCompare, FinishShot } from './SceneFinish';
 import { SENT, useFinish } from './scene-finish';
-import './scene-app.css';
+import './three-d-app.css';
 
 /** A picture's file name, from its place among the scene's files (spaces come as %20 there). */
 const nameOfRef = (ref: string) => { const last = ref.split('/').pop() ?? ref; try { return decodeURIComponent(last); } catch { return last; } };
@@ -71,7 +71,7 @@ export const SCENE_WORDS: SidebarWords = {
   about: 'Scenes are kept as JSON files in your workspace: the objects, their materials, lights and cameras, in meters, so Mobius can read and change them too.',
 };
 
-export function SceneSidebar(props: { scene: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function ThreeDSidebar(props: { scene: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { scene, ...rest } = props;
   return <NotesSidebar notes={scene} words={SCENE_WORDS} picture={(p) => <RowCover kind="scene" app="scene" path={p.path} modified={p.modified} />} {...rest} />;
 }
@@ -274,7 +274,7 @@ const NO_LISTS: readonly PanelSpec[] = [];
 
 type SceneProps = { scene: NotesState; listPanels?: readonly PanelSpec[]; onAsk?: (prompt: string) => void; /** Settings, AI services. */ onServices?: () => void };
 
-export function SceneView(props: SceneProps) {
+export function ThreeDView(props: SceneProps) {
   const { scene } = props;
   const wall = useWall(scene.page?.path);
   const example = [exampleStart('scene', scene, SCENE_WORDS.defaultGroup ?? 'Scenes')];
@@ -1922,7 +1922,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     <PanelLayout app="scene" {...(one ? { mode: 'edit' } : {})} panels={one ? [...aside.panels, objectsPanel] : listPanels}>
     <section className="scene-view" aria-label={`3D: ${scene.page.title}`} data-stage={stage ? (stage.light ? 'light' : 'dark') : undefined} data-under={stage && !stage.light ? 'dark' : undefined}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
-      {one ? <SceneBar part={part} onPart={toPart} hand={sculpting ? null : hand} onHand={setHand} mode={editing ? 'edit' : sculpting ? 'sculpt' : null}
+      {one ? <ThreeDBar part={part} onPart={toPart} hand={sculpting ? null : hand} onHand={setHand} mode={editing ? 'edit' : sculpting ? 'sculpt' : null}
         act={{
           edit: { run: toggleEdit, off: !editing && !canEdit, on: !!editing }, sculpt: { run: toggleSculpt, off: !sculpting && !canEdit, on: !!sculpting }, finer: { run: finerNow, off: !sculptObj },
           extrude: { run: extrudeNow }, inset: { run: insetNow }, loop: { run: () => loopCutNow() }, bevel: { run: bevelNow }, merge: { run: mergeNow }, soft: { run: softNow, on: soft },

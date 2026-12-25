@@ -1,4 +1,4 @@
-import './studio-compare.css';
+import './music-compare.css';
 import { MobiusMark } from '../../common/basics/MobiusMark';
 import { ReviewActions, useTurnAsk, useTurnSaid } from '../../review/ReviewBar';
 import { Segmented } from '../../ui';

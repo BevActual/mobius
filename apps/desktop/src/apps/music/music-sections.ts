@@ -1,5 +1,5 @@
 import { autoValueAt, barBeats, MAX_LOCATORS, type AutoPoint, type Song } from './song-format';
-import { copyTime, deleteTime, insertSilence, pasteTime } from './studio-time';
+import { copyTime, deleteTime, insertSilence, pasteTime } from './music-time';
 
 /**
  * A song's sections (Intro, Break, Drop): each runs from one of its named places (its locators, in the file) to the

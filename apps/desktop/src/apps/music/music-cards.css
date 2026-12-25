@@ -1,5 +1,5 @@
 /*
- * Music's instruments and effects as cards (StudioCard.tsx, StudioFaces.tsx; docs/design/looks 96-music): a picture in the
+ * Music's instruments and effects as cards (MusicCard.tsx, MusicFaces.tsx; docs/design/looks 96-music): a picture in the
  * track's color, a few big rings, and the rest one press deeper.
  */
 
@@ -128,7 +128,7 @@
   .studio-fx .studio-card:not([data-open]) > .studio-card-front > .studio-card-more { grid-area: 3 / 1 / auto / 3; }
 }
 
-/* Music's first page (StudioStart.tsx; docs/design/looks 96-music, 1-start): grooves as discs of their own notes. */
+/* Music's first page (MusicStart.tsx; docs/design/looks 96-music, 1-start): grooves as discs of their own notes. */
 .stage .studio-page.studio-first-page { display: block; overflow: auto; }
 .studio-first { position: relative; width: min(100%, 1120px); margin: 0 auto; padding: calc(var(--row-h) + var(--sp-8) + var(--sp-2)) var(--sp-6) var(--sp-6); }
 .studio-first > header { margin-bottom: var(--sp-5); }

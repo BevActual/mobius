@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newEffect, newStack, parseSong, writeSong, type Song, type StackEffect, type Track } from './song-format';
-import { canRandomize, deleteVariation, duplicateVariation, groupIntoStack, invertMap, launchVariation, overwriteVariation, randomizeMacros, renameMacro, renameVariation, showMacros, shownMacros, storeVariation, ungroupStack } from './studio-macros';
+import { canRandomize, deleteVariation, duplicateVariation, groupIntoStack, invertMap, launchVariation, overwriteVariation, randomizeMacros, renameMacro, renameVariation, showMacros, shownMacros, storeVariation, ungroupStack } from './music-macros';
 
 /** A stack with an EQ in its chain and macro 1 moving its low from -20 to 0. */
 function stack(): StackEffect {

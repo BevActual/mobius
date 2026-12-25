@@ -1,6 +1,6 @@
 import type { Track, Instrument } from './song-format';
 import { instrumentName, recordedOf, type RecordedName } from './song-format';
-import type { LibraryItem } from './studio-library';
+import type { LibraryItem } from './music-library';
 
 /* What makes a sound, drawn: Music's tracks and its Browser show the same small picture for the same kind of thing. */
 

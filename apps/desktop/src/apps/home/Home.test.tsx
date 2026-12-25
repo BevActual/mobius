@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ConversationInfo } from '@mobius/shared';
-import { Desk } from './Desk';
+import { Home } from './Home';
 
 const noop = () => {};
 const chat = (over: Partial<ConversationInfo>): ConversationInfo => ({ id: 'c1', title: 'Ideas page', messages: 2, updated_ms: 0, waiting: 0, activity: 'idle', ...over } as ConversationInfo);
@@ -12,8 +12,8 @@ beforeAll(() => {
 });
 
 describe('what needs you, on Home', () => {
-  const render = (props: Partial<Parameters<typeof Desk>[0]>) => renderToStaticMarkup(
-    <Desk rows={[]} changed={new Set()} activity={null} conversations={[]} onOpenApp={noop} onOpenConversation={noop} now={new Date(2026, 10, 25, 9)} {...props} />,
+  const render = (props: Partial<Parameters<typeof Home>[0]>) => renderToStaticMarkup(
+    <Home rows={[]} changed={new Set()} activity={null} conversations={[]} onOpenApp={noop} onOpenConversation={noop} now={new Date(2026, 10, 25, 9)} {...props} />,
   );
   it('lists what waits across apps in one place: a chat, a change not kept, suggested replies', () => {
     const html = render({ conversations: [chat({ waiting: 1 })], changed: new Set(['notes'] as const), suggested: { count: 2, onOpen: noop } });

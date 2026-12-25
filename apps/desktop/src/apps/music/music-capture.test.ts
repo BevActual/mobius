@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Heard, HEARD_MAX, capturedClip, lastPhrase, type HeardNote } from './studio-capture';
+import { Heard, HEARD_MAX, capturedClip, lastPhrase, type HeardNote } from './music-capture';
 
 const note = (pitch: number, at: number, end: number | undefined, beat: number | null = null, endBeat: number | null = null): HeardNote =>
   ({ track: 't1', pitch, velocity: 0.8, at, ...(end === undefined ? {} : { end }), beat, ...(endBeat === null ? {} : { endBeat }) });

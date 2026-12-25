@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMarker, frameAt, markersOf, moveMarker, removeMarker } from './studio-warp';
+import { addMarker, frameAt, markersOf, moveMarker, removeMarker } from './music-warp';
 import type { ClipAudio } from './song-format';
 
 const rate = 48000;

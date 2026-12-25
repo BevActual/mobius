@@ -1,13 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import type { MyVoice } from '@mobius/shared';
 import { Button } from '../../ui';
-import { SetUp, useStatus } from './StudioSing';
-import { StudioNewSinger } from './StudioNewSinger';
-import { curvePath, loadPitch, type PitchAnalysis } from './studio-pitch';
-import { lyricWords, noteLyrics, wordsOnNotes, type SungNote } from './studio-sing';
-import { clipKey, drawOver, keptPrints, rays, reachOf, reachWords, singerCards, singerOf, singing, stretchTo, sungView, timeOfWords, tryName, wholeWord, type SingerCard, type VoicePrint, type Words } from './studio-singer';
+import { SetUp, useStatus } from './MusicSing';
+import { MusicNewSinger } from './MusicNewSinger';
+import { curvePath, loadPitch, type PitchAnalysis } from './music-pitch';
+import { lyricWords, noteLyrics, wordsOnNotes, type SungNote } from './music-sing';
+import { clipKey, drawOver, keptPrints, rays, reachOf, reachWords, singerCards, singerOf, singing, stretchTo, sungView, timeOfWords, tryName, wholeWord, type SingerCard, type VoicePrint, type Words } from './music-singer';
 import type { ArrangeClip, Sung } from './song-format';
-import './studio-singer.css';
+import './music-singer.css';
 
 /** A singer's picture: how loud each part of the voice is, low to high, round a circle. */
 export function SingerPicture({ print, color, size = 62, play }: { print?: VoicePrint | undefined; color: string; size?: number; play?: 'play' | 'stop' }) {
@@ -52,7 +52,7 @@ function TryLine({ songPath, file, span, range }: { songPath: string; file: stri
  * Who sings a sung clip, in the place an instrument has on other tracks: the row of singers, the words on their notes
  * with the line really sung, and, once words are chosen, tries of only those words to pick from.
  */
-export function StudioSinger({ clip, trackId, songPath, notesNow, onHear }: {
+export function MusicSinger({ clip, trackId, songPath, notesNow, onHear }: {
   clip: ArrangeClip & { sung: Sung };
   trackId: string;
   songPath: string;
@@ -192,7 +192,7 @@ export function StudioSinger({ clip, trackId, songPath, notesNow, onHear }: {
           <span className="singer-note">{writing !== null ? wordsCount(lyricWords(writing), part.length) : take ? `The line is what ${sung.name || 'the voice'} sang` : ''}</span>
         </>}
       </footer>
-      {making && <StudioNewSinger current={card} cards={cards} canSing={!needs} onClose={() => setMaking(false)}
+      {making && <MusicNewSinger current={card} cards={cards} canSing={!needs} onClose={() => setMaking(false)}
         onKept={(voice, singNow) => {
           setPrints(keptPrints());
           setMine((m) => [...m.filter((x) => x.name !== voice.name), voice]);

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { newEffect, newStack, type Song, type Track } from './song-format';
 import { newControlDevice, newInstrumentDevice, newNotesDevice, parseDevice } from './device-format';
-import { deviceItems } from './studio-library';
-import { deviceClipboard, dropLibraryItem, libraryItem, moveDevice, pasteEffect, readDeviceDrag } from './studio-device-drops';
+import { deviceItems } from './music-library';
+import { deviceClipboard, dropLibraryItem, libraryItem, moveDevice, pasteEffect, readDeviceDrag } from './music-device-drops';
 
 const track = (id: string, over: Partial<Track> = {}): Track => ({ id, name: id.toUpperCase(), instrument: 'bass', volume: 0.8, pan: 0, muted: false, solo: false, color: 'blue', clips: [], ...over });
 const song = (tracks: Track[]): Song => ({ version: 2, tempo: 120, key: 'C major', bars: 8, tracks });

@@ -1,26 +1,26 @@
 /** What Music's editor keeps while a song is open: what is chosen, shown, playing and being recorded. */
-import type { ExportFormat } from '../studio-export';
+import type { ExportFormat } from '../music-export';
 import { parseSong, type SongNote, type ExpressionName, changedTracks } from '../song-format';
 import { useMemo, useState, useRef, useCallback, useEffect } from 'react';
-import { asHeardNow } from '../studio-compare';
+import { asHeardNow } from '../music-compare';
 import type { MadeSong } from '@mobius/shared';
-import type { SongAsk } from '../StudioSung';
-import type { TimePiece } from '../studio-time';
-import type { ArmHeard, SessionPlayer, SessionPlaying, SessionQueued, Player } from '../studio-engine';
-import { Heard } from '../studio-capture';
-import type { PlayedLines, PlayedMove } from '../studio-played-expression';
-import { type OwnTemplate, readOwnTemplates, OWN_TEMPLATES_KEY } from '../studio-templates';
-import { type Picked, type Cycle, notesDiffer, soundChanges } from '../studio-view';
-import { KnobRecorder } from '../studio-auto';
-import type { RollFold } from '../studio-fold';
+import type { SongAsk } from '../MusicSung';
+import type { TimePiece } from '../music-time';
+import type { ArmHeard, SessionPlayer, SessionPlaying, SessionQueued, Player } from '../music-engine';
+import { Heard } from '../music-capture';
+import type { PlayedLines, PlayedMove } from '../music-played-expression';
+import { type OwnTemplate, readOwnTemplates, OWN_TEMPLATES_KEY } from '../music-templates';
+import { type Picked, type Cycle, notesDiffer, soundChanges } from '../music-view';
+import { KnobRecorder } from '../music-auto';
+import type { RollFold } from '../music-fold';
 import { useOneBar, type AutomationPoint } from '../../../ui';
 import { useFileReview } from '../../../review/useFileReview';
 import { useTurnFileChanged } from '../../../common/work/liveMarks';
 import type { ContextMenuItem } from '../../../common/basics/ContextMenu';
 import { COUNT_IN_KEY, savedExportFormat, KNOBS_KEY, type Gesture, HEAD_W } from './parts';
-import type { StudioEditorGiven } from './later';
+import type { MusicEditorGiven } from './later';
 
-export function useEditorState(w: StudioEditorGiven) {
+export function useEditorState(w: MusicEditorGiven) {
   const {
     songs, review, working,
   } = w;
@@ -127,7 +127,7 @@ export function useEditorState(w: StudioEditorGiven) {
   /** Your own templates (Live 12's Save Live Set As Template), kept on this computer. */
   const [ownTemplates, setOwnTemplates] = useState<OwnTemplate[]>(() => { try { return readOwnTemplates(JSON.parse(window.localStorage.getItem(OWN_TEMPLATES_KEY) ?? '[]')); } catch { return []; } });
   const [draw, setDraw] = useState(false);
-  // The Generate panel (Live 12's generative tools, studio-generate.ts), open over the notes editor.
+  // The Generate panel (Live 12's generative tools, music-generate.ts), open over the notes editor.
   const [generating, setGenerating] = useState(false);
   const [transforming, setTransforming] = useState(false);
   const [made, setMade] = useState<{ before: string; who: string; tracks: string[]; /** A whole song, with every take made of it. */ song?: { takes: MadeSong[]; at: number; ask: SongAsk; bar: number } } | null>(null);
@@ -318,4 +318,4 @@ export function useEditorState(w: StudioEditorGiven) {
   };
 }
 
-export type WithEditorState = StudioEditorGiven & ReturnType<typeof useEditorState>;
+export type WithEditorState = MusicEditorGiven & ReturnType<typeof useEditorState>;

@@ -1,11 +1,11 @@
 import { Button, DeviceChain, DeviceFrame, IconButton, Knob, Menu, ParamGrid, Select, Switch } from '../../ui';
 import type { ReactNode } from 'react';
 import { controlRange, controlValue, newNotesDevice, type Device } from './device-format';
-import { deviceSettingText } from './studio-view';
+import { deviceSettingText } from './music-view';
 import { ARP_STYLE_NAMES, ARP_STYLES, MAX_MIDI_EFFECTS, MIDI_EFFECT_DETAILS, MIDI_EFFECT_KINDS, MIDI_EFFECT_NAMES, SCALES, midiEffectName, newMidiEffect, pitchClassName, scaleNameOf, type BuiltinMidiEffect, type MidiEffect } from './midi-effects';
 import { noteName, type Track } from './song-format';
-import { PresetPicker } from './StudioPresets';
-import { applyMidiPreset, midiDevice, midiSettings, MIDI_PRESETS } from './studio-presets';
+import { PresetPicker } from './MusicPresets';
+import { applyMidiPreset, midiDevice, midiSettings, MIDI_PRESETS } from './music-presets';
 
 /**
  * A track's MIDI effects in its Device View (Live 12 manual, 30), before its instrument as the notes go: each a device

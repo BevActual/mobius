@@ -1,18 +1,18 @@
 /** What can be done with tracks, groups, clips and scenes. */
-import { splitClip, cropClip, duplicateLoop } from '../studio-clip-edit';
+import { splitClip, cropClip, duplicateLoop } from '../music-clip-edit';
 import { INSTRUMENT_NAMES, type Track, freshTrackId, nextColour, type Sung, type ArrangeClip, type Tune, type Instrument, type SongNote, ownLength, type GroupTrack, type Clip, barBeats, sceneName, MAX_SCENES, newClipId, type Take, sceneCount } from '../song-format';
-import { type LayerKind, layerTrack } from '../studio-pitch';
-import { type Conversion, CONVERSIONS, converted } from '../studio-convert';
-import { type SungNote, singNotes } from '../studio-sing';
-import { putSung } from '../studio-singer';
-import { swapComp } from '../studio-takes';
-import { engineReady } from '../studio-engine';
-import { ideaFor } from '../studio-ideas';
-import { copyToSession, placeInArrange } from '../studio-moves';
-import { addGroove, extractGroove } from '../studio-groove';
-import { sceneSettingsOf, applyScene, sceneFollowAsk, sceneFollowTarget } from '../studio-scenes';
-import { groupTracks, ungroup, deleteGroup, tracksIn } from '../studio-groups';
-import { scaleClipLoop, duplicateClip as duplicateArrange, moveClip, resizeClip, setClipFades, toggleClipLoop } from '../studio-view';
+import { type LayerKind, layerTrack } from '../music-pitch';
+import { type Conversion, CONVERSIONS, converted } from '../music-convert';
+import { type SungNote, singNotes } from '../music-sing';
+import { putSung } from '../music-singer';
+import { swapComp } from '../music-takes';
+import { engineReady } from '../music-engine';
+import { ideaFor } from '../music-ideas';
+import { copyToSession, placeInArrange } from '../music-moves';
+import { addGroove, extractGroove } from '../music-groove';
+import { sceneSettingsOf, applyScene, sceneFollowAsk, sceneFollowTarget } from '../music-scenes';
+import { groupTracks, ungroup, deleteGroup, tracksIn } from '../music-groups';
+import { scaleClipLoop, duplicateClip as duplicateArrange, moveClip, resizeClip, setClipFades, toggleClipLoop } from '../music-view';
 import type { MenuEntry } from '../../../ui';
 import { SOUNDS, askToAddTrack } from './parts';
 import type { ClipActions } from './Clips';
@@ -51,7 +51,7 @@ export function trackActions(w: WithNotesInView, later: Later) {
     hearEnd.current = clip.start + beats(to);
     startAt(clip.start + beats(from));
   };
-  /** A voice layer (studio-pitch.ts): a copy of the track with only this clip, its notes moved for the layer, after it. */
+  /** A voice layer (music-pitch.ts): a copy of the track with only this clip, its notes moved for the layer, after it. */
   const addVoiceLayer = (id: string, clipId: string, kind: LayerKind, tune: Tune[] | undefined) => change((s) => {
     const i = s.tracks.findIndex((x) => x.id === id);
     const take = s.tracks[i];
@@ -65,7 +65,7 @@ export function trackActions(w: WithNotesInView, later: Later) {
     s.tracks.splice(i + 1, 0, layer);
     setSelected(layer.id);
   });
-  /** Notes to an instrument (studio-pitch.ts `melodyNotes`): a new track of `instrument` after the take, with a MIDI clip
+  /** Notes to an instrument (music-pitch.ts `melodyNotes`): a new track of `instrument` after the take, with a MIDI clip
    *  where the take's clip is, holding its notes. */
   const addMelodyTrack = (id: string, clipId: string, instrument: Instrument, notes: SongNote[], alone = false) => change((s) => {
     const i = s.tracks.findIndex((x) => x.id === id);

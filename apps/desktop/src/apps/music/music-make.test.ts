@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ArrangeClip, Song, Track } from './song-format';
-import { extendSpan, makeClipOf, partSpan, putPart, putRework, repaintSpan } from './studio-make';
+import { extendSpan, makeClipOf, partSpan, putPart, putRework, repaintSpan } from './music-make';
 
 const track = (id: string, over: Partial<Track> = {}): Track => ({ id, name: id.toUpperCase(), instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'blue', clips: [], ...over });
 const song = (tracks: Track[]): Song => ({ version: 2, tempo: 120, key: 'C minor', bars: 8, tracks });

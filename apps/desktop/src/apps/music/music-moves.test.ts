@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sceneCount, type ArrangeClip, type Song, type Track } from './song-format';
-import { asSessionClip, consolidateToScene, copyToSession, hearJam, moveSlot, placeInArrange, startJam, writeJam } from './studio-moves';
+import { asSessionClip, consolidateToScene, copyToSession, hearJam, moveSlot, placeInArrange, startJam, writeJam } from './music-moves';
 
 const track = (id: string, over: Partial<Track> = {}): Track => ({ id, name: id.toUpperCase(), instrument: 'bass', volume: 0.8, pan: 0, muted: false, solo: false, color: 'blue', clips: [], ...over });
 const song = (tracks: Track[], bars = 8): Song => ({ version: 2, tempo: 120, key: 'C major', bars, tracks });

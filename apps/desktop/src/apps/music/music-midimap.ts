@@ -1,8 +1,8 @@
 // MIDI mapping (Live 12's MIDI Map Mode and its Mappings browser): a controller's knob, fader or button (a control
 // change: channel and controller number) moves one of a track's settings: Volume, Pan, a send, a built-in effect's
-// setting or a stack's macro (the same settings an automation lane can show, studio-auto.ts). Each mapping has a Min
+// setting or a stack's macro (the same settings an automation lane can show, music-auto.ts). Each mapping has a Min
 // and Max within the setting's range, swapped to turn the knob the other way. The mappings are kept in the song.
-import { autoChoices, type AutoChoice } from './studio-auto';
+import { autoChoices, type AutoChoice } from './music-auto';
 import type { Effect, MidiMapping, Song, Track } from './song-format';
 import { MAX_MAPPINGS, SOUND_DEFAULTS, WAVETABLE_DEFAULTS, analogOf, fmOf, isSynth } from './song-format';
 export { readMidiMap, MAX_MAPPINGS, type MidiMapping } from './song-format';

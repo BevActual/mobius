@@ -22,7 +22,7 @@ import { TasksGlance } from './apps/tasks/Tasks';
 import { CalendarGlance } from './apps/calendar/Calendar';
 import { SheetsGlance } from './apps/sheets/Sheets';
 import { CodeGlance } from './apps/code/Code';
-import { MakingOf, StudioSub } from './lazy-apps';
+import { MakingOf, MusicSub } from './lazy-apps';
 import { saveToReader, readerSub } from './apps/browser/reader/Reader';
 import { parseArticle } from './apps/browser/reader/reader-format';
 import { databaseSub } from './apps/database/Database';
@@ -37,7 +37,7 @@ import { AskHere } from './mobius/AskHere';
 import { NO_UNDO_APPS } from './new-look';
 import { AskBox } from './mobius/AskBox';
 import { changedWords, putBack } from './window/settings-by-mobius';
-import { agoLabel } from './common/time/desk-view';
+import { agoLabel } from './common/time/home-view';
 import { APP_ICONS } from './common/basics/Rail';
 import { PREVIEW_APPS as workPreviewApps, projectOf as workProjectOf, pageOf as workPageOf, moved as workMoved, pinned as workPinned } from './window/work-tabs';
 import { Confirm } from './ui/Dialog';
@@ -122,9 +122,9 @@ export function App() {
     workInWindow, workToMain, tucked, setListAsked, bindings, inAgents, waitingTotal, launcherOpen, openLauncher, launcherWhole,
     inFiles, files, inNotes, inCode, settingsTitle, shownAgent, agentSchedulesList, inActivity, activityFeed, inAgent,
     inWiki, wikiPlace, filed, inCards, cardsDue, decks, inMessages, chatSpaceSetup, chat, inSheets, sheets, inCalendar,
-    inTasks, inSkills, extPlace, skills, inStudio, songs, inDatabase, databases, inBrowser, barOffer, setTaking,
+    inTasks, inSkills, extPlace, skills, inMusic, songs, inDatabase, databases, inBrowser, barOffer, setTaking,
     setNotNow, menuContext, sheetOwn, commenting, openComments, openSuggestions, setCommenting, agentView,
-    setAgentView, setSideMode, setAgentRun, bringing, toggleMobius, layout, inSlides, inCanvas, boards, inChanges,
+    setAgentView, setSideMode, setAgentRun, bringing, toggleMobius, layout, inSlides, inWhiteboard, boards, inChanges,
     threadIn, split, mobiusHere, splitDrag, share, settingsPanels, settingHit, settingsSection, setSettingsSection,
     setSettingHit, settingsSlot, setSettingsTitle, focused, panes, setFocused, choosePane, swapPanes, closePane,
     shownPieces, withOwnList, paneContent, setSplitDrag, setShare, toast, composeTo, setMeetWith, settingsChanged,
@@ -370,7 +370,7 @@ export function App() {
           : inTasks ? (tasks.view.kind === 'list' ? tasks.view.name : smartName(tasks.view.id)) // Tasks: the open list
           : inFiles ? filesSub(files) // Files: how many items
           : inSkills ? <AbilitiesSub place={extPlace} skills={skills} /> // Abilities (marked)
-          : inStudio && songs.page ? <StudioSub songs={songs} /> // Music (marked, Music's own): the song's key and whether it is saved
+          : inMusic && songs.page ? <MusicSub songs={songs} /> // Music (marked, Music's own): the song's key and whether it is saved
           : inDatabase ? databaseSub(databases) // Database: the table's database and columns
           : inBrowser && active && /^https?:/.test(active.url) ? hostOf(active.url) // Browser (marked): the page's site, grey after its title
           : undefined,
@@ -412,7 +412,7 @@ export function App() {
         {/* An app's own controls go in the toolbar's middle from wherever the app is drawn (ui/AppFrame). */}
         {onOneBar && (settingsOpen || !inAgent) && <OneBarTools app={settingsOpen ? 'settings' : app} bare />}
         {/* Comments pinned on cells, slides and boards start from the bar's end, as a document's do. */}
-        {onOneBar && !settingsOpen && ((inSheets && sheets.data) || (inSlides && slides.page) || (inCanvas && boards.page)) && <OneBarEnd><OneTool tool={{ label: 'Comments', title: 'Comments: click where one goes (C)', icon: BAR_ICONS.comment, pressed: commenting, count: openComments.length, run: () => setCommenting((on) => !on) }} /></OneBarEnd>}
+        {onOneBar && !settingsOpen && ((inSheets && sheets.data) || (inSlides && slides.page) || (inWhiteboard && boards.page)) && <OneBarEnd><OneTool tool={{ label: 'Comments', title: 'Comments: click where one goes (C)', icon: BAR_ICONS.comment, pressed: commenting, count: openComments.length, run: () => setCommenting((on) => !on) }} /></OneBarEnd>}
         {onOneBar && inAgent && !settingsOpen && <HomeBar onNew={() => homeTab.current()} {...(spaceInfo && !inAgents && !inActivity && !inChanges ? { space: { name: spaceInfo.name, onThread: () => threadIn(spaceInfo.id) } } : {})} {...(inActivity && activityFeed.place !== 'needs' ? { who: activityFeed.who, onWho: activityFeed.setWho } : {})} />}
         {(inBrowser || inReader) && !settingsOpen && <Boundary name="The Browser's tools" resetKey={`${app}:${active?.id ?? ''}`}>{browserChrome}</Boundary>}
         <main className="stage" tabIndex={-1} data-split={split || undefined} data-mobius-here={mobiusHere} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>

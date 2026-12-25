@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { keyScale } from './midi-effects';
 import { KEYS, type Song, type Track } from './song-format';
-import { STARTER_CLIPS, starterNotes, stepPitch } from './studio-clips';
-import { dropLibraryItem, libraryItem } from './studio-device-drops';
-import { LIBRARY, search } from './studio-library';
+import { STARTER_CLIPS, starterNotes, stepPitch } from './music-clips';
+import { dropLibraryItem, libraryItem } from './music-device-drops';
+import { LIBRARY, search } from './music-library';
 
 const track = (id: string, over: Partial<Track> = {}): Track => ({ id, name: id.toUpperCase(), instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'blue', clips: [], ...over });
 const song = (tracks: Track[], key = 'C major'): Song => ({ version: 2, tempo: 120, key, bars: 4, tracks });

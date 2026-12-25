@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Knob, NumberField, ParamGrid, Segmented, Select, Switch } from '../../ui';
 import { MAX_SLICES, SLICE_DIVISIONS, noteName, type SamplerSound, type SliceBy, type SlicePlayback, type SongNote } from './song-format';
-import { loadPeaks, wavePath, type Peaks } from './studio-wave';
-import { peaksSeconds, sliceNote, slicesFor, slicesInOrder } from './studio-slices';
+import { loadPeaks, wavePath, type Peaks } from './music-wave';
+import { peaksSeconds, sliceNote, slicesFor, slicesInOrder } from './music-slices';
 
 const SLICE_BY = [{ value: 'transient', label: 'Hits' }, { value: 'beat', label: 'Beat' }, { value: 'region', label: 'Parts' }] as const;
 const PLAYBACKS = [{ value: 'mono', label: 'Mono' }, { value: 'poly', label: 'Poly' }, { value: 'thru', label: 'Thru' }] as const;

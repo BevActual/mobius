@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { FilePeek, FoundEntry } from '@mobius/shared';
 import { appName } from '../../apps';
-import { agoLabel } from '../time/desk-view';
+import { agoLabel } from '../time/home-view';
 import { appOf, ownerOf } from '../../review/review-view';
 import { FileIcon } from './file-icons';
 import { RichText } from '../../mobius/RichText';

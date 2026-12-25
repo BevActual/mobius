@@ -1,12 +1,12 @@
 /** Playing into the song: the computer keyboard, a MIDI keyboard, and humming. */
 import { barBeats, freshTrackId, type Track, nextColour } from '../song-format';
-import { loadPeaks } from '../studio-wave';
-import { openAtSong } from '../StudioMake';
-import { keepNotesTake } from '../studio-takes';
-import { pressKey, previewOn, recordInput, countIn, importSample, takeClip } from '../studio-engine';
-import { takeNote } from '../studio-session-record';
-import { withPlayed, playedLines, hearMove } from '../studio-played-expression';
-import { nudgeKeyVelocity, keyboardDrum, keyboardPitch, recordedNote, addNote } from '../studio-view';
+import { loadPeaks } from '../music-wave';
+import { openAtSong } from '../MusicMake';
+import { keepNotesTake } from '../music-takes';
+import { pressKey, previewOn, recordInput, countIn, importSample, takeClip } from '../music-engine';
+import { takeNote } from '../music-session-record';
+import { withPlayed, playedLines, hearMove } from '../music-played-expression';
+import { nudgeKeyVelocity, keyboardDrum, keyboardPitch, recordedNote, addNote } from '../music-view';
 import { DRUMS_UP, askToAddTrack } from './parts';
 import type { WithWaitingChanges } from './waitingChanges';
 import type { Later } from './later';

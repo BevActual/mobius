@@ -1,5 +1,5 @@
 import { barBeats, type ArrangeClip, type Song } from './song-format';
-import { takeClip } from './studio-engine';
+import { takeClip } from './music-engine';
 
 /**
  * Make in the arrangement (docs/design/sample-generation.md, step 5): a part made for a stretch of the song, and an

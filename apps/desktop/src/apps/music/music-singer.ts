@@ -1,12 +1,12 @@
 /**
  * The Singer card of a sung clip (docs/design/voice-designer.md, "Singers"): who can sing and how each is drawn, where
  * each sings best, singing the part again or only a few of its words, and the tries to choose between. The screen is
- * StudioSinger.tsx; the singing is crates/mobius-host/src/apps/music/sing.rs.
+ * MusicSinger.tsx; the singing is crates/mobius-host/src/apps/music/sing.rs.
  */
 import { MOBIUS_VOICE, type MyVoice, type SpeakTune } from '@mobius/shared';
 import { noteName, type ArrangeClip, type Song, type Sung, type TrackColour } from './song-format';
-import { movedBy, noteLyrics, singers } from './studio-sing';
-import { VOICE_PRINTS } from './studio-voice-prints';
+import { movedBy, noteLyrics, singers } from './music-sing';
+import { VOICE_PRINTS } from './music-voice-prints';
 
 /** How loud each of 48 bands of a voice is, 90 Hz to 9 kHz (`0` to `z`), and the MIDI note it talks around. */
 export interface VoicePrint { bands: string; at: number }

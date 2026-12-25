@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { audible, parseSong, writeSong, type Song, type Track } from './song-format';
-import { deleteGroup, groupRows, groupTracks, leaveGroup, soloInside, tracksIn, ungroup } from './studio-groups';
+import { deleteGroup, groupRows, groupTracks, leaveGroup, soloInside, tracksIn, ungroup } from './music-groups';
 
 const track = (id: string, extra: Partial<Track> = {}): Track => ({ id, name: id.toUpperCase(), instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: 'blue', clips: [], ...extra });
 const song = (...tracks: Track[]): Song => ({ version: 2, tempo: 120, key: 'C major', bars: 4, tracks });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collect, LIBRARY, search } from './studio-library';
+import { collect, LIBRARY, search } from './music-library';
 
 const names = (xs: { name: string }[]) => xs.map((x) => x.name);
 
@@ -35,7 +35,7 @@ describe('the Library', () => {
 
 describe('the preview shape', () => {
   it('draws what the audition plays, and nothing for an effect', async () => {
-    const { LIBRARY: all, previewShape } = await import('./studio-library');
+    const { LIBRARY: all, previewShape } = await import('./music-library');
     const pad = previewShape(all.find((i) => i.id === 'sound:string-pad')!)!;
     expect(pad.peaks).toHaveLength(64);
     expect(pad.seconds).toBeGreaterThan(1);

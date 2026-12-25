@@ -1,6 +1,6 @@
 import { Button, Menu, NumberField, Select } from '../../ui';
 import { MAX_GROOVES, MAX_GROOVE_AMOUNT, type Groove, type Song } from './song-format';
-import { BASE_CHOICES, GROOVE_LIBRARY, addGroove, grooveFrom, grooveUses, removeGroove } from './studio-groove';
+import { BASE_CHOICES, GROOVE_LIBRARY, addGroove, grooveFrom, grooveUses, removeGroove } from './music-groove';
 
 /** The groove parameters the pool shows as percentages (Live 12, 14.1.1), with Velocity going below 0. */
 const PARAMS: readonly { key: 'quantize' | 'timing' | 'random' | 'velocity'; name: string; title: string }[] = [
@@ -15,7 +15,7 @@ const PARAMS: readonly { key: 'quantize' | 'timing' | 'random' | 'velocity'; nam
  * their parameters, added from the library or extracted from a clip (its menu's Extract groove), and Global Amount
  * over all of them. A groove no clip plays with is dimmed, as Live's Inactive grooves are.
  */
-export function StudioGrooves({ song, setSong }: {
+export function MusicGrooves({ song, setSong }: {
   song: Song;
   /** A change to the song, as one Undo step per `tag`. */
   setSong: (fn: (s: Song) => void, tag?: string) => void;

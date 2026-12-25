@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dbToGain, gainToDb } from './StudioMixer';
+import { dbToGain, gainToDb } from './MusicMixer';
 
 describe('the Mixer fader', () => {
   it('reads a track volume in dB and writes it back, silent at the floor and never above full', () => {

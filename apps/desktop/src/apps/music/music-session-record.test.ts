@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Song, Track } from './song-format';
-import { audioTakeClip, finishSessionTake, recordsIntoSlots, sessionRecordTarget, startSessionTake, takeNote } from './studio-session-record';
+import { audioTakeClip, finishSessionTake, recordsIntoSlots, sessionRecordTarget, startSessionTake, takeNote } from './music-session-record';
 
 const track = (id: string, over: Partial<Track> = {}): Track => ({ id, name: id.toUpperCase(), instrument: 'bass', volume: 0.8, pan: 0, muted: false, solo: false, color: 'blue', clips: [], ...over });
 const song = (tracks: Track[]): Song => ({ version: 2, tempo: 120, key: 'C major', bars: 8, tracks });

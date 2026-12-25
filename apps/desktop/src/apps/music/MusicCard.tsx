@@ -1,6 +1,6 @@
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import { Knob, type KnobProps } from '../../ui';
-import { Picture, type Face } from './StudioFaces';
+import { Picture, type Face } from './MusicFaces';
 
 /**
  * A device as a card (docs/design/looks 96-music, 3-faces and 4-open): its picture, three or four big controls, and an

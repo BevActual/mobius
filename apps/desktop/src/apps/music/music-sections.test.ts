@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { autoValueAt, parseSong, type Song } from './song-format';
-import { addSection, copySection, deleteSection, heights, moveSection, sectionLength, sectionName, sectionsOf } from './studio-sections';
+import { addSection, copySection, deleteSection, heights, moveSection, sectionLength, sectionName, sectionsOf } from './music-sections';
 
 const note = (pitch: number) => ({ pitch, start: 0, length: 1, velocity: 0.8 });
 /** Four bars: A (1 bar), B (2 bars), C (1 bar), each bar with a clip of its own pitch, and a volume line that climbs. */
