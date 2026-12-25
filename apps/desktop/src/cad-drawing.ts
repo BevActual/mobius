@@ -114,7 +114,8 @@ export function layOut(drawing: CadDrawingData, { sheet = 'A4', projection = 'th
       const [x, y] = put(c.centre), half = Math.min(2, c.r * k * 0.4);
       out.lines.push({ points: [[x - half, y], [x + half, y]], hidden: false, layer: 'size' }, { points: [[x, y - half], [x, y + half]], hidden: false, layer: 'size' });
     }
-    if (places && round.length) placesOf(out, v, put, round);
+    // Away from the front view's own sizes: in first angle the top view lies under them and the right view beside them.
+    if (places && round.length) placesOf(out, v, put, round, { under: !third && v === top, left: !third && v === right });
   }
   const taken = [...out.texts.map(boxOf), ...out.lines.flatMap((l) => l.points.slice(1).map((b, i): Box => { const a = l.points[i]!; return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; }))];
   let called = 0;
@@ -145,7 +146,7 @@ const wideOf = (text: string, size: number) => text.length * size * 0.58;
 function boxOf(t: SheetText): Box {
   const wide = wideOf(t.text, t.size), [x, y] = t.at;
   // Turned words run up from their place.
-  if (t.turned) { const y1 = t.anchor === 'middle' ? y + wide / 2 : y; return [x - t.size * 0.8, y1 - wide, x + 0.5, y1]; }
+  if (t.turned) { const y1 = t.anchor === 'middle' ? y + wide / 2 : t.anchor === 'end' ? y + wide : y; return [x - t.size * 0.8, y1 - wide, x + 0.5, y1]; }
   const x0 = t.anchor === 'start' ? x : t.anchor === 'end' ? x - wide : x - wide / 2;
   return [x0, y - t.size * 0.8, x0 + wide, y + 0.5];
 }
@@ -178,23 +179,25 @@ export function holesOf(v: CadDrawingView): Hole[] {
 /** Each round size on the drawing once, smallest first: what a tolerance is given to. */
 export const roundSizes = (d: CadDrawingData): number[] => [...new Set([d.views.front, d.views.top, d.views.right].flatMap((v) => holesOf(v).map(sizeOf)))].sort((a, b) => a - b);
 
-/** How far the middles are from the view's left edge, over it, and from its bottom, at its right: a line and a number for each, 0 at the edge. */
-function placesOf(out: Sheet, v: CadDrawingView, put: (p: [number, number]) => [number, number], round: readonly Hole[]): void {
+/** How far the middles are from the view's left edge, over it (or `under`), and from its bottom, at its right (or `left`): a line and a number for each, 0 at the edge. */
+function placesOf(out: Sheet, v: CadDrawingView, put: (p: [number, number]) => [number, number], round: readonly Hole[], { under, left }: { under: boolean; left: boolean }): void {
   const once = (all: number[]) => [...new Set(all.map((x) => Math.round(x * 100) / 100))].sort((a, b) => a - b);
   const line = (points: [number, number][]) => out.lines.push({ points, hidden: false, layer: 'size' });
-  const [x0, y0] = v.min, [right, top] = put(v.max);
+  const [x0, y0] = v.min, [x1, y1] = put(v.max), [xa, ya] = put(v.min);
+  // The edge each row stands at, and which way it goes from there.
+  const row = under ? ya : y1, down = under ? 1 : -1, side = left ? xa : x1, away = left ? -1 : 1;
   // Numbers nearer than this on the sheet would lie over one another: the next is moved along, its line bent to it.
   const APART = 3.4;
   const spread = (at: number[], way: 1 | -1) => at.reduce<number[]>((all, p) => { const last = all.at(-1); all.push(last === undefined || (p - last) * way >= APART ? p : last + APART * way); return all; }, []);
   const xs = [0, ...once(round.map((c) => c.centre[0] - x0))].slice(0, 13), ys = [0, ...once(round.map((c) => c.centre[1] - y0))].slice(0, 13);
   const sx = xs.map((x) => put([x0 + x, y0])[0]), sy = ys.map((y) => put([x0, y0 + y])[1]);
   spread(sx, 1).forEach((to, i) => {
-    line([[sx[i]!, top - 1.5], [sx[i]!, top - 3], [to, top - 5], [to, top - 6]]);
-    out.texts.push({ at: [to + 1, top - 6.8], text: mm(xs[i]!), size: 2.8, anchor: 'start', turned: true, layer: 'size' });
+    line([[sx[i]!, row + down * 1.5], [sx[i]!, row + down * 3], [to, row + down * 5], [to, row + down * 6]]);
+    out.texts.push({ at: [to + 1, row + down * 6.8], text: mm(xs[i]!), size: 2.8, anchor: under ? 'end' : 'start', turned: true, layer: 'size' });
   });
   spread(sy, -1).forEach((to, i) => {
-    line([[right + 1.5, sy[i]!], [right + 3, sy[i]!], [right + 5, to], [right + 6, to]]);
-    out.texts.push({ at: [right + 6.8, to + 1], text: mm(ys[i]!), size: 2.8, anchor: 'start', layer: 'size' });
+    line([[side + away * 1.5, sy[i]!], [side + away * 3, sy[i]!], [side + away * 5, to], [side + away * 6, to]]);
+    out.texts.push({ at: [side + away * 6.8, to + 1], text: mm(ys[i]!), size: 2.8, anchor: left ? 'end' : 'start', layer: 'size' });
   });
 }
 

@@ -1252,13 +1252,13 @@ format is described in `apps/desktop/src/motion-format.ts`.
   made from it follows. Renaming a size renames it wherever it is used; typing a plain number into a field lets
   go of its sum, and so does dragging a shape that was placed by one. Sums take + − × ÷ ^, brackets, units (2in, 3cm),
   sqrt, min, max, round, and sin, cos and tan in degrees.
-- **Make a drawing** (in Drawing) makes a workshop drawing of the part: its front, top and right views and a view from above a corner on
-  a Letter, Tabloid, A4 or A3 sheet, at the biggest standard scale that fits (or one you choose), with hidden edges dashed, its overall
+- **Drawing** shows the part as a workshop drawing in place of the 3D view (its first tool goes between the two), and follows
+  the part as it changes: its front, top and right views and a view from above a corner on a Letter, Tabloid, A4 or A3 sheet, at the biggest standard scale that fits (or one you choose), with hidden edges dashed, its overall
   sizes, round holes' diameters and a title block (name, scale, units, projection, date). Third angle (the top view
-  above the front) or first angle. **Save as DXF** for AutoCAD and other CAD programs (lines on PART, HIDDEN, SIZES and
-  FRAME layers), **Save as SVG**, or **Print or save as PDF**. The views come from CAD's exact kernel.
+  above the front) or first angle. The sheet's settings are in the Inspector while nothing is chosen. **DXF** saves it for AutoCAD and other CAD programs (lines on PART, HIDDEN, SIZES and
+  FRAME layers), **SVG** as a picture that stays sharp, and **Print or save as PDF** prints it. The views come from CAD's exact kernel.
   Holes of one size are marked once, with how many there are, and **Hole places** gives the middle of each from the
-  part's corner. Under **Tolerances**, beside the sheet, say how exact a size must be: a fit such as H7 (Mobius works out
+  part's corner. Under **Tolerances** say how exact a size must be: a fit such as H7 (Mobius works out
   its limits), ±0.1, or +0.2/-0. Choose one for everything not marked, and how smooth the faces are.
 - **Toolpaths** (in Drawing) works out how to mill the part out of a block on a three-axis machine, from above. Say what
   the block is made of, which machine it is and which cutters you have; Mobius clears the pockets and steps, drills the

@@ -12,6 +12,9 @@ function boxDrawing(w: number, d: number, h: number): CadDrawingData {
   return { views: { front, top: rect(-w / 2, -d / 2, w / 2, d / 2), right: rect(-d / 2, 0, d / 2, h), iso: rect(-w, 0, w, h + d) }, size: [w, d, h], problems: [] };
 }
 
+/** A whole circle, as the kernel draws one. */
+const ring = (x: number, y: number, r: number) => Array.from({ length: 33 }, (_, i) => [x + r * Math.cos((i / 32) * 2 * Math.PI), y + r * Math.sin((i / 32) * 2 * Math.PI)]).flat();
+
 describe('CAD drawings', () => {
   it('picks the biggest standard scale that fits the sheet', () => {
     expect(pickScale([40, 30, 5], 'A4')).toBe(2);
@@ -52,14 +55,27 @@ describe('CAD drawings', () => {
 
   it('calls out round holes seen from the top with their diameter', () => {
     const d = boxDrawing(40, 30, 10);
-    const ring = Array.from({ length: 33 }, (_, i) => [5 * Math.cos((i / 32) * 2 * Math.PI), 5 * Math.sin((i / 32) * 2 * Math.PI)]).flat();
-    d.views.top.lines.push({ hidden: false, points: ring });
+    d.views.top.lines.push({ hidden: false, points: ring(0, 0, 5) });
     expect(layOut(d).texts.map((t) => t.text)).toContain('⌀10');
     expect(layOut(boxDrawing(40, 30, 10)).texts.some((t) => t.text.startsWith('⌀'))).toBe(false);
   });
 
+  it('keeps hole places clear of the front view\'s sizes in first angle', () => {
+    const d = boxDrawing(40, 30, 10);
+    d.views.top.lines.push({ hidden: false, points: ring(0, 0, 3) });
+    const top = (s: ReturnType<typeof layOut>) => s.texts.filter((t) => t.turned && t.size === 2.8).map((t) => t.at[1]);
+    const width = (s: ReturnType<typeof layOut>) => s.texts.find((t) => t.text === '40')!.at[1];
+    // Under the top view, away from the width, which stands between it and the front view.
+    const first = layOut(d, { projection: 'first' });
+    expect(top(first)).toHaveLength(2);
+    expect(Math.min(...top(first))).toBeGreaterThan(width(first) + 30 * first.scale);
+    // Over it in third angle, where nothing else is.
+    const third = layOut(d, { projection: 'third' });
+    expect(Math.max(...top(third))).toBeLessThan(width(third) - 30 * third.scale);
+  });
+
   it('names holes of one size once, says where they are from the corner, and marks their tolerance', () => {
-    const d = boxDrawing(40, 30, 10), ring = (x: number, y: number, r: number) => Array.from({ length: 33 }, (_, i) => [x + r * Math.cos((i / 32) * 2 * Math.PI), y + r * Math.sin((i / 32) * 2 * Math.PI)]).flat();
+    const d = boxDrawing(40, 30, 10);
     for (const [x, y] of [[-15, -10], [15, -10], [-15, 10], [15, 10], [15, 10]] as const) d.views.top.lines.push({ hidden: false, points: ring(x, y, 2) });
     d.views.front.lines.push({ hidden: false, points: ring(0, 5, 3) });
     expect(roundSizes(d)).toEqual([4, 6]);

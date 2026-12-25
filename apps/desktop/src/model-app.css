@@ -143,13 +143,12 @@
 .cad-outline-state[data-bad] { color: var(--danger, #d93025); }
 .cad-outline-edge { fill: none; }
 /* Drawings: the sheet as it will print, white whatever the theme. */
-.ui-dialog.cad-drawing-dialog[data-wide] { width: min(1100px, calc(100vw - 48px)); }
-.cad-drawing { display: grid; gap: 10px; }
-.cad-drawing-options { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; font-size: var(--fs-sm); }
-.cad-drawing-scale { width: 120px; }
-.cad-drawing-scale select { height: 28px; }
-.cad-drawing-page { width: 100%; max-height: 62vh; }
-.cad-drawing-sheet { display: block; width: 100%; height: 100%; border: 0.5px solid var(--hairline); border-radius: var(--radius-control); background: #fff; }
+/* The drawing, in place of the 3D view: the sheet on the table, as large as fits or larger and scrolled. */
+.cad-paper { position: absolute; inset: 0; z-index: 2; background: color-mix(in srgb, var(--app-cad) 14%, var(--page)); }
+.cad-paper-table { position: absolute; inset: 0; display: grid; overflow: auto; padding: 72px 20px 72px; container-type: size; }
+.cad-paper-table > p { place-self: center; }
+.cad-paper-sheet { place-self: safe center; width: calc(min(100cqw, 100cqh * var(--wide)) * var(--zoom)); background: #fff; border-radius: 2px; box-shadow: 0 0 0 0.5px var(--hairline), 0 6px 24px -8px rgba(20, 24, 40, 0.35); }
+.cad-paper-sheet svg { display: block; width: 100%; height: auto; }
 @media screen { .cad-print { display: none; } }
 @media print {
   body * { visibility: hidden !important; }
@@ -274,11 +273,8 @@
 /* What to click next is said whole, on two lines where the views stand beside it. */
 .cad-body[data-one] .cad-status > .cad-measure { white-space: normal; border-radius: 12px; }
 /* The drawing's tolerances, beside the sheet. */
-.cad-drawing-work { display: flex; align-items: flex-start; gap: 16px; }
-.cad-drawing-work > .cad-drawing-page { flex: 1; min-width: 0; }
-.cad-tolerances { display: grid; flex: none; gap: 10px; width: 200px; max-height: 62vh; overflow: auto; padding: 2px; font-size: var(--fs-sm); }
+.cad-tolerances { display: grid; gap: 10px; }
 .cad-tolerances p { margin: 0; }
-@media (max-width: 760px) { .cad-drawing-work { flex-direction: column; align-items: stretch; } .cad-tolerances { width: auto; } }
 .cad-mill-steps, .cad-mill-notes { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .cad-mill-steps li { display: flex; justify-content: space-between; gap: 10px; }
 .cad-mill-steps li > span:first-child { display: grid; }
@@ -292,4 +288,3 @@
 /* Two strips under the view are more than it is wide: one over the other. */
 .cad-foot:has(> .cad-mill-strip) { flex-direction: column-reverse; }
 .cad-body .cad-stage.cad-stage:has(.cad-mill-strip) .cad-status.cad-status { bottom: 108px; }
-.cad-drawing-said:empty { display: none; }

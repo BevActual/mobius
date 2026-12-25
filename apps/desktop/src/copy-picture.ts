@@ -20,3 +20,6 @@ export async function svgPicture(svg: string, { w, h }: { w: number; h: number }
   canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvasPicture(canvas);
 }
+
+/** A picture as a `data:` address. */
+export const dataUrl = (b: Blob): Promise<string> => new Promise((done, failed) => { const r = new FileReader(); r.onload = () => done(r.result as string); r.onerror = () => failed(new Error('The picture could not be read.')); r.readAsDataURL(b); });

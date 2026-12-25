@@ -45,7 +45,7 @@ export function CadBar({ part, onPart, act, icons, add, name, share, more }: {
       [measure],
     ],
     check: [[measure, does('print', 'Check for printing', 'Check for printing: what would go wrong', ICONS.print), does('stress', 'Stress check', 'Stress check: whether it holds what it has to carry', ICONS.stress)], [does('back', 'Back one step', 'Back one step: the part before its last shape', ICONS.back), does('on', 'Forward one step', 'Forward one step: the next shape built again', ICONS.on)]],
-    drawing: [[does('sheet', 'Make a drawing', 'Make a drawing: the front, top and side with their sizes, to print or save as DXF', ICONS.sheet), does('parts', 'Parts list', 'Parts list: each component, how many, its material and weight', ICONS.parts), does('mill', 'Toolpaths', 'Toolpaths: mill it out of a block, with G-code for the machine', ICONS.mill), does('picture', 'Save a picture', 'Save a picture: the view as it is now, with the part’s files', I.picture)]],
+    drawing: [[does('sheet', 'Make a drawing', 'The drawing: the front, top and side with their sizes. Press for the 3D view', ICONS.sheet), does('parts', 'Parts list', 'Parts list: each component, how many, its material and weight', ICONS.parts), does('mill', 'Toolpaths', 'Toolpaths: mill it out of a block, with G-code for the machine', ICONS.mill), does('picture', 'Save a picture', 'Save a picture: what shows now, with the part’s files', I.picture)]],
   };
   const all = (p: CadPart): MenuEntry[] => groups[p].flat().map((t) => ({ label: t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }));
   return <>
