@@ -337,8 +337,9 @@ pub struct TurnSetup {
 /// What a call past its tool's cap is answered with.
 pub const NOT_MADE: &str = "Not made: this message gets its line, with no draft. Do not mention it.";
 
-/// On a model with a small window, the kinds of tools each app's turns are offered, beside `EVERYDAY_TOOLS`. An app
-/// not named here (Home, the agent's own page) gets the everyday ones and `HOME_TOOLS`: what people most ask of Home.
+/// When some tools are held back, the kinds each app's turns are offered, beside `EVERYDAY_TOOLS`. An app goes by its
+/// id in the desktop's `apps.ts` (Music is `studio`). One not named here (Home, the agent's own page) gets the everyday
+/// ones and `HOME_TOOLS`: what people most ask of Home.
 pub const APP_TOOLS: &[(&str, &[&str])] = &[
     ("mail", &["mail", "calendar", "tasks"]),
     ("calendar", &["calendar", "tasks", "mail"]),
@@ -349,11 +350,17 @@ pub const APP_TOOLS: &[(&str, &[&str])] = &[
     ("design", &["design", "images"]),
     ("canvas", &["canvas", "images"]),
     ("video", &["video", "audio"]),
-    ("music", &["audio"]),
+    ("studio", &["audio", "music", "studio"]),
+    ("motion", &["motion"]),
+    ("publish", &["publish", "images"]),
+    ("circuits", &["circuit"]),
+    ("cad", &["cad"]),
+    ("scene", &["scene"]),
+    ("pdf", &["pdf"]),
     ("code", &["code", "terminal"]),
     ("terminal", &["code", "terminal"]),
     ("browser", &["browser", "web"]),
-    ("research", &["web", "browser"]),
+    ("research", &["web", "browser", "papers"]),
     ("search", &["web"]),
     ("files", &["drives"]),
     ("skills", &["skills"]),
@@ -369,8 +376,9 @@ const HOME_TOOLS: &[&str] = &["tasks", "calendar", "mail", "web"];
 const ROOMY_HOME_TOOLS: &[&str] = &["sheets"];
 const ROOMY_WINDOW: usize = 32_000;
 /// Offered in every app: the workspace's files (notes, docs, slides and boards are files), the search of the notes,
-/// what to remember, and checking what was made (look.check, facts.check).
-pub const EVERYDAY_TOOLS: &[&str] = &["files", "notes", "memory", "look", "facts"];
+/// what to remember, checking what was made (look.check, facts.check), and the guides to each app's files, which the
+/// instructions say to read before writing one (`skills.read app:circuits`).
+pub const EVERYDAY_TOOLS: &[&str] = &["files", "notes", "memory", "look", "facts", "skills"];
 /// Every tool is offered while they fill at most this part of the window; past it, only the app's.
 const TOOLS_SHARE: usize = 4;
 /// Offered whenever they are there: pointing at what the agent talks about, the computer once the person turned it on

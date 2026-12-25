@@ -1243,11 +1243,35 @@ fn homes_tools_do_for_questions_in_the_everyday_apps_but_not_in_the_ones_with_to
     for app in ["mail", "calendar", "tasks", "sheets", "search", "notes", "docs", "slides"] {
         assert!(w.engine.home_covers(app), "{app}");
     }
-    for app in ["music", "photo", "code", "database", "browser"] {
+    for app in ["studio", "photo", "code", "database", "browser", "circuits", "cad", "scene", "motion", "publish"] {
         assert!(!w.engine.home_covers(app), "{app}");
     }
     w.engine.set_context_window(Some(8_192));
     assert!(!w.engine.home_covers("sheets"), "a small window leaves Sheets' tools out on Home");
+}
+
+#[test]
+fn each_apps_tools_go_by_real_names_and_every_check_is_at_hand_where_its_guide_asks_for_it() {
+    use mobius_agent::engine::{APP_TOOLS, EVERYDAY_TOOLS, kinds_for_app};
+    let apps = include_str!("../../../apps/desktop/src/apps.ts");
+    let tools: Vec<&str> = include_str!("../../mobius-host/tests/agent-tools.txt").lines().map(str::trim).filter(|l| l.contains('.') && !l.starts_with('#')).collect();
+    let kinds: Vec<&str> = tools.iter().map(|t| t.split('.').next().unwrap()).collect();
+    for (app, own) in APP_TOOLS {
+        // Search is the search page, which is not in the list of apps.
+        assert!(*app == "search" || apps.contains(&format!("id: '{app}'")), "no app has the id {app}");
+        for kind in *own {
+            assert!(kinds.contains(kind), "{app}: there is no tool of the kind {kind}");
+        }
+    }
+    // A tool that checks an app's file is offered in that app from the first step, and so are the guides that name it.
+    for tool in tools.iter().filter(|t| t.ends_with(".check")) {
+        let kind = tool.split('.').next().unwrap();
+        assert!(EVERYDAY_TOOLS.contains(&kind) || APP_TOOLS.iter().any(|(_, own)| own.contains(&kind)), "{tool} is offered in no app");
+    }
+    for (app, kind) in [("circuits", "circuit"), ("cad", "cad"), ("scene", "scene"), ("motion", "motion"), ("publish", "publish"), ("studio", "audio")] {
+        assert!(kinds_for_app(Some(app)).contains(&kind), "{app}");
+    }
+    assert!(EVERYDAY_TOOLS.contains(&"skills"));
 }
 
 #[test]
