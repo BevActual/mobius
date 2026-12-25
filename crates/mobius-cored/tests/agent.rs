@@ -371,7 +371,12 @@ fn a_server_error_becomes_a_failed_turn_not_a_hang() {
     d.call(1, "agent.configure", json!({ "base_url": format!("http://{dead}/v1"), "model": "m" }));
     d.call(2, "agent.send", json!({ "conversation": "c1", "text": "hi" }));
     let (_, failed) = d.until_event("failed");
-    assert!(failed["params"]["event"]["message"].as_str().unwrap().contains("cannot reach"));
+    let why = failed["params"]["event"]["message"].as_str().unwrap().to_owned();
+    assert!(why.starts_with(&format!("m isn't answering: nothing is running at {dead}")), "{why}");
+    // The question is still there to send again, with the reason.
+    let listed = d.call(3, "agent.conversations", json!({}))["result"][0].clone();
+    assert_eq!((listed["title"].as_str(), listed["retry"].as_str(), listed["why"].as_str()), (Some("hi"), Some("hi"), Some(why.as_str())));
+    assert_eq!(d.call(4, "agent.rewind", json!({ "conversation": "c1" }))["result"]["text"], "hi");
 }
 
 #[test]

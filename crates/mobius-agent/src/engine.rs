@@ -478,7 +478,7 @@ impl Wrap {
 /// A rate limit is not one: asked again at once, it would only be refused again.
 fn passing(error: &ProviderError) -> bool {
     match error {
-        ProviderError::Network(_) => true,
+        ProviderError::Network(_) | ProviderError::NotThere { .. } => true,
         ProviderError::Http { status, .. } => matches!(status, 408 | 500 | 502 | 503 | 504 | 529),
         ProviderError::Protocol(_) | ProviderError::Cancelled => false,
     }
