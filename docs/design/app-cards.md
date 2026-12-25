@@ -97,8 +97,8 @@ What the agent's measurements ask of the card (Qwen3.5 9B on Andrew's PC; other 
 - **A check runs by itself.** The model ignored a check it was asked to make, and did better when the tool did the
   checking. A check names what is wrong and the right value, and says nothing when it is not sure.
 
-Writing down what is there is part of the plan. Making a check run by itself where the model has to ask today, and writing checks
-for apps that have none, is new work and waits for Andrew's yes.
+In Circuits, CAD, 3D, Motion and Page layout the check starts to run by itself when the app gets its card (Andrew, 25 December
+2026: "Yes, as each app gets its card"). Writing checks for apps that have none is new work and waits for Andrew's yes.
 
 ## What reads it
 
