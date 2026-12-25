@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type ImageModelChoice } from '@mobius/shared';
 
-/** The gateway name of what runs on this computer, as the core gives it (crates/mobius-host/src/on_card.rs): free, and nothing is sent. */
+/** The gateway name of what runs on this computer, as the core gives it (crates/mobius-host/src/making/on_card.rs): free, and nothing is sent. */
 export const HERE = 'device';
 
 /** The album pictures made here are kept in as soon as they are made. */

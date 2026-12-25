@@ -12,7 +12,7 @@ impl Bridge {
             return;
         }
         let emit = self.emit.clone();
-        *watching = crate::code_watch::watch(&root, Arc::new(move |project: &str, path: Option<&str>| {
+        *watching = crate::apps::code::code_watch::watch(&root, Arc::new(move |project: &str, path: Option<&str>| {
             emit("mobius:code-changed", json!({ "project": project, "path": path, "by": "another app" }));
         }));
     }
@@ -27,7 +27,7 @@ impl Bridge {
                 continue;
             }
             let emit = self.emit.clone();
-            let watch = crate::code_watch::watch_project(&folder, &name, Arc::new(move |project: &str, path: Option<&str>| {
+            let watch = crate::apps::code::code_watch::watch_project(&folder, &name, Arc::new(move |project: &str, path: Option<&str>| {
                 emit("mobius:code-changed", json!({ "project": project, "path": path, "by": "another app" }));
             }));
             watching.insert(name, (folder, watch));
@@ -46,7 +46,7 @@ impl Bridge {
             && let Ok(dir) = code.project_dir(p)
             && mobius_workspace::checkpoints::is_inner_path(f)
         {
-            crate::code_history::before_save(&history, p, f, &dir.join(f));
+            crate::apps::code::code_history::before_save(&history, p, f, &dir.join(f));
         }
         let result = match method {
             "projects" => code.projects(),
@@ -67,11 +67,11 @@ impl Bridge {
             "forgetFolder" => text(0).ok_or_else(need).and_then(|p| code.unlink(p)),
             // A repository copied from its address into a new project (the system's git, with the person's own
             // sign-in for it).
-            "clone" => text(0).ok_or_else(|| "the repository's address is needed".to_owned()).and_then(|url| crate::code_git::clone(url, code.root(), text(1))),
+            "clone" => text(0).ok_or_else(|| "the repository's address is needed".to_owned()).and_then(|url| crate::apps::code::code_git::clone(url, code.root(), text(1))),
             // A remote project's note of where it lives (code_remote.rs) is Mobius's, not one of its files.
             "tree" => text(0).ok_or_else(need).and_then(|p| code.tree(p)).map(|mut t| {
                 if let Some(list) = t["entries"].as_array_mut() {
-                    list.retain(|e| e["path"].as_str() != Some(crate::code_remote::MARKER));
+                    list.retain(|e| e["path"].as_str() != Some(crate::apps::code::code_remote::MARKER));
                 }
                 t
             }),
@@ -85,7 +85,7 @@ impl Bridge {
             },
             // Remote folders (see code_remote.rs): one copied here as a project, copied again on Pull, and where it is.
             "remoteOpen" => match (text(0), text(1), text(2), text(3)) {
-                (Some(name), Some(kind), Some(target), Some(path)) => crate::code_remote::remote_of(kind, target, path).and_then(|r| {
+                (Some(name), Some(kind), Some(target), Some(path)) => crate::apps::code::code_remote::remote_of(kind, target, path).and_then(|r| {
                     let name = name.trim();
                     if !mobius_workspace::code::project_ok(name) {
                         return Err("a project name is one folder name".to_owned());
@@ -94,16 +94,16 @@ impl Bridge {
                     if dir.exists() {
                         return Err(format!("there is a project called {name} already"));
                     }
-                    crate::code_remote::pull(&r, &dir).inspect_err(|_| { let _ = std::fs::remove_dir_all(&dir); })?;
+                    crate::apps::code::code_remote::pull(&r, &dir).inspect_err(|_| { let _ = std::fs::remove_dir_all(&dir); })?;
                     Ok(json!({ "ok": true, "name": name, "remote": r.label() }))
                 }),
                 _ => Err("a name, a kind, a host and a folder are needed".to_owned()),
             },
-            "remotePull" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| match crate::code_remote::find(&dir) {
-                Some((r, root, _)) => crate::code_remote::pull(&r, &root).map(|()| json!({ "ok": true, "project": text(0) })),
+            "remotePull" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| match crate::apps::code::code_remote::find(&dir) {
+                Some((r, root, _)) => crate::apps::code::code_remote::pull(&r, &root).map(|()| json!({ "ok": true, "project": text(0) })),
                 None => Err("this project is not a remote folder".to_owned()),
             }),
-            "remoteInfo" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| match crate::code_remote::find(&dir) {
+            "remoteInfo" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| match crate::apps::code::code_remote::find(&dir) {
                 Some((r, _, _)) => json!({ "remote": r.to_json(), "label": r.label() }),
                 None => json!({ "remote": null }),
             }),
@@ -115,7 +115,7 @@ impl Bridge {
                 (Some(p), Some(f)) => code.remove_file(p, f),
                 _ => Err(need()),
             },
-            "testCommand" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p).map(|dir| json!({ "command": self.code_tests.get(p), "suggested": crate::code_tests::suggested_command(&dir) }))),
+            "testCommand" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p).map(|dir| json!({ "command": self.code_tests.get(p), "suggested": crate::apps::code::code_tests::suggested_command(&dir) }))),
             "setTestCommand" => match (text(0), text(1)) {
                 (Some(p), Some(c)) => code.project_dir(p).and_then(|_| self.code_tests.set(p, c)).map(|()| json!({ "ok": true })),
                 _ => Err("a project and a command are needed".to_owned()),
@@ -125,95 +125,95 @@ impl Bridge {
             "preview" => text(0).ok_or_else(need).and_then(|p| self.serve_preview(p)).map(|url| json!({ "url": url })),
             "stopPreview" => text(0).ok_or_else(need).map(|p| { self.code_previews.stop(p); json!({ "ok": true }) }),
             // Tells the preview's open pages to reload, or to let the person pick an element (or stop).
-            "previewSay" => match (text(0), text(1).and_then(crate::code_preview::Say::parse)) {
+            "previewSay" => match (text(0), text(1).and_then(crate::apps::code::code_preview::Say::parse)) {
                 (Some(p), Some(what)) => self.code_previews.say(p, what).map(|pages| json!({ "ok": true, "pages": pages })).ok_or_else(|| "the preview is not running".to_owned()),
                 _ => Err("a project and reload, pick or stopPick are needed".to_owned()),
             },
-            "git" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::code_git::status(&dir)),
+            "git" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::apps::code::code_git::status(&dir)),
             "gitBase" => match (text(0), text(1)) {
-                (Some(p), Some(f)) => code.project_dir(p).map(|dir| crate::code_git::head_text(&dir, f)),
+                (Some(p), Some(f)) => code.project_dir(p).map(|dir| crate::apps::code::code_git::head_text(&dir, f)),
                 _ => Err(need()),
             },
-            "gitDiff" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::code_git::diff(&dir, 20_000)),
+            "gitDiff" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::apps::code::code_git::diff(&dir, 20_000)),
             "commit" => match (text(0), text(1)) {
                 // Amending adds to the last commit instead, keeping its message when none is given.
-                (Some(p), Some(m)) => code.project_dir(p).and_then(|dir| if args.get(2).and_then(Value::as_bool).unwrap_or(false) { crate::code_git::amend(&dir, m) } else { crate::code_git::commit(&dir, m) }),
+                (Some(p), Some(m)) => code.project_dir(p).and_then(|dir| if args.get(2).and_then(Value::as_bool).unwrap_or(false) { crate::apps::code::code_git::amend(&dir, m) } else { crate::apps::code::code_git::commit(&dir, m) }),
                 _ => Err("a project and a message are needed".to_owned()),
             },
             // A file's changes one by one, and staging or unstaging some of them.
             "parts" => match (text(0), text(1)) {
-                (Some(p), Some(f)) => code.project_dir(p).and_then(|dir| crate::code_git::parts(&dir, f)),
+                (Some(p), Some(f)) => code.project_dir(p).and_then(|dir| crate::apps::code::code_git::parts(&dir, f)),
                 _ => Err(need()),
             },
             "stageParts" => match (text(0), text(1), args.get(2).and_then(Value::as_array)) {
                 (Some(p), Some(f), Some(ids)) => {
                     let ids: Vec<&str> = ids.iter().filter_map(Value::as_str).collect();
-                    code.project_dir(p).and_then(|dir| crate::code_git::stage_parts(&dir, f, &ids, args.get(3).and_then(Value::as_bool).unwrap_or(true)))
+                    code.project_dir(p).and_then(|dir| crate::apps::code::code_git::stage_parts(&dir, f, &ids, args.get(3).and_then(Value::as_bool).unwrap_or(true)))
                 }
                 _ => Err(need()),
             },
             // A rebase, cherry-pick or revert started; it changes files as a merge does.
             "gitBegin" => match (text(0), text(1), text(2)) {
-                (Some(p), Some(kind), Some(target)) => code.project_dir(p).and_then(|dir| crate::code_git::begin(&dir, kind, target)).inspect(|_| {
+                (Some(p), Some(kind), Some(target)) => code.project_dir(p).and_then(|dir| crate::apps::code::code_git::begin(&dir, kind, target)).inspect(|_| {
                     (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
                 }),
                 _ => Err(need()),
             },
-            "push" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::push(&dir)),
-            "fetch" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::fetch(&dir)),
+            "push" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::apps::code::code_git::push(&dir)),
+            "fetch" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::apps::code::code_git::fetch(&dir)),
             // Search by what the code does (code_index.rs): the best passages for words.
             "find" => match (text(0), text(1)) {
-                (Some(p), Some(q)) => code.project_dir(p).and_then(|dir| crate::code_index::CodeIndex::shared().find(&dir, q, args.get(2).and_then(Value::as_u64).unwrap_or(20).clamp(1, 40) as usize)),
+                (Some(p), Some(q)) => code.project_dir(p).and_then(|dir| crate::apps::code::code_index::CodeIndex::shared().find(&dir, q, args.get(2).and_then(Value::as_u64).unwrap_or(20).clamp(1, 40) as usize)),
                 _ => Err("a project and words to find are needed".to_owned()),
             },
-            "stashes" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::stashes(&dir)),
+            "stashes" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::apps::code::code_git::stashes(&dir)),
             // Pull, stash and its way back change files on disk: every app reads them again.
             "pull" | "stash" | "unstash" | "dropStash" => text(0).ok_or_else(need).and_then(|p| {
                 let dir = code.project_dir(p)?;
                 let index = args.get(1).and_then(Value::as_u64).unwrap_or(0);
                 let done = match method {
-                    "pull" => crate::code_git::pull(&dir),
-                    "stash" => crate::code_git::stash(&dir, text(1).unwrap_or("")),
-                    "unstash" => crate::code_git::unstash(&dir, index, args.get(2).and_then(Value::as_bool).unwrap_or(false)),
-                    _ => crate::code_git::drop_stash(&dir, index),
+                    "pull" => crate::apps::code::code_git::pull(&dir),
+                    "stash" => crate::apps::code::code_git::stash(&dir, text(1).unwrap_or("")),
+                    "unstash" => crate::apps::code::code_git::unstash(&dir, index, args.get(2).and_then(Value::as_bool).unwrap_or(false)),
+                    _ => crate::apps::code::code_git::drop_stash(&dir, index),
                 };
                 if done.is_ok() && method != "dropStash" {
                     (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
                 }
                 done
             }),
-            "branches" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::branches(&dir)),
+            "branches" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::apps::code::code_git::branches(&dir)),
             // The person's own choices, from Code's Changes: switch or start a branch, put a file back. The files that
             // change are read again by every app, as for any change on disk.
             "switchBranch" => match (text(0), text(1)) {
                 (Some(p), Some(name)) => code.project_dir(p).and_then(|dir| match text(3) {
                     // A new branch at a commit picked in History.
-                    Some(id) => crate::code_git::switch_new_at(&dir, name, id),
-                    None => crate::code_git::switch(&dir, name, args.get(2).and_then(Value::as_bool).unwrap_or(false)),
+                    Some(id) => crate::apps::code::code_git::switch_new_at(&dir, name, id),
+                    None => crate::apps::code::code_git::switch(&dir, name, args.get(2).and_then(Value::as_bool).unwrap_or(false)),
                 }).inspect(|_| {
                     (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
                 }),
                 _ => Err("a project and a branch are needed".to_owned()),
             },
-            "history" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::code_git::history(&dir, 300, text(1), text(2))),
+            "history" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::apps::code::code_git::history(&dir, 300, text(1), text(2))),
             // Who last changed each line of a file, as it is typed now.
             "blame" => match (text(0), text(1), text(2)) {
-                (Some(p), Some(f), Some(t)) => code.project_dir(p).and_then(|dir| crate::code_git::blame(&dir, f, t)),
+                (Some(p), Some(f), Some(t)) => code.project_dir(p).and_then(|dir| crate::apps::code::code_git::blame(&dir, f, t)),
                 _ => Err(need()),
             },
             "showCommit" => match (text(0), text(1)) {
-                (Some(p), Some(id)) => code.project_dir(p).and_then(|dir| crate::code_git::show(&dir, id)),
+                (Some(p), Some(id)) => code.project_dir(p).and_then(|dir| crate::apps::code::code_git::show(&dir, id)),
                 _ => Err(need()),
             },
             // Search across the project's files (Code's Search panel), and Replace all in the files the person chose.
             "search" => match (text(0), args.get(1)) {
-                (Some(p), Some(q)) => code.project_dir(p).and_then(|dir| crate::code_search::search(&dir, &crate::code_search::Query::from_args(q), 2000)),
+                (Some(p), Some(q)) => code.project_dir(p).and_then(|dir| crate::apps::code::code_search::search(&dir, &crate::apps::code::code_search::Query::from_args(q), 2000)),
                 _ => Err(need()),
             },
             "replace" => match (text(0), args.get(1), text(2)) {
                 (Some(p), Some(q), Some(with)) => {
                     let only: Option<Vec<String>> = args.get(3).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect());
-                    code.project_dir(p).and_then(|dir| crate::code_search::replace(&dir, &crate::code_search::Query::from_args(q), with, only.as_deref())).inspect(|_| {
+                    code.project_dir(p).and_then(|dir| crate::apps::code::code_search::replace(&dir, &crate::apps::code::code_search::Query::from_args(q), with, only.as_deref())).inspect(|_| {
                         (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
                     })
                 }
@@ -221,14 +221,14 @@ impl Bridge {
             },
             // A notebook's cell, run in its own kernel (see code_notebook.rs); Stop ends the kernel and a cell running.
             // Pull requests, through the person's own gh (code_github.rs). Answers are given as they are, failures too.
-            "prList" => return text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map_or_else(|e| json!({ "ok": false, "message": e }), |dir| crate::code_github::list(&dir)),
+            "prList" => return text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map_or_else(|e| json!({ "ok": false, "message": e }), |dir| crate::apps::code::code_github::list(&dir)),
             "prView" => return match (text(0).map(|p| code.project_dir(p)), text(1)) {
-                (Some(Ok(dir)), Some(n)) => crate::code_github::view(&dir, n),
+                (Some(Ok(dir)), Some(n)) => crate::apps::code::code_github::view(&dir, n),
                 _ => json!({ "ok": false, "message": "Which pull request?" }),
             },
             "prCheckout" => {
                 let out = match (text(0).map(|p| code.project_dir(p)), text(1)) {
-                    (Some(Ok(dir)), Some(n)) => crate::code_github::checkout(&dir, n),
+                    (Some(Ok(dir)), Some(n)) => crate::apps::code::code_github::checkout(&dir, n),
                     _ => json!({ "ok": false, "message": "Which pull request?" }),
                 };
                 if out["ok"] == json!(true) {
@@ -240,7 +240,7 @@ impl Bridge {
             // as a project of its own, so the agent's changes there are checkpointed and kept like any other.
             "taskWorktree" => match (text(0), text(1)) {
                 (Some(p), Some(words)) => code.project_dir(p).and_then(|dir| {
-                    let slug = crate::code_git::slug_of(words);
+                    let slug = crate::apps::code::code_git::slug_of(words);
                     let mut name = format!("{p} task {slug}");
                     let mut n = 2;
                     while code.root().join(&name).exists() {
@@ -250,30 +250,30 @@ impl Bridge {
                     if !mobius_workspace::code::project_ok(&name) {
                         return Err("That task cannot be named as a folder.".to_owned());
                     }
-                    let made = crate::code_git::worktree_add(&dir, &code.root().join(&name), &slug)?;
+                    let made = crate::apps::code::code_git::worktree_add(&dir, &code.root().join(&name), &slug)?;
                     Ok(json!({ "ok": true, "project": name, "branch": made["branch"] }))
                 }),
                 _ => Err("a project and the task are needed".to_owned()),
             },
-            "removeWorktree" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::worktree_remove(&dir)),
+            "removeWorktree" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::apps::code::code_git::worktree_remove(&dir)),
             "prCreate" => return match (text(0).map(|p| code.project_dir(p)), text(1)) {
-                (Some(Ok(dir)), Some(title)) => crate::code_github::create(&dir, title, text(2).unwrap_or("")),
+                (Some(Ok(dir)), Some(title)) => crate::apps::code::code_github::create(&dir, title, text(2).unwrap_or("")),
                 _ => json!({ "ok": false, "message": "Which project?" }),
             },
             "prChecks" => return match text(0).map(|p| code.project_dir(p)) {
-                Some(Ok(dir)) => crate::code_github::checks(&dir),
+                Some(Ok(dir)) => crate::apps::code::code_github::checks(&dir),
                 _ => json!({ "ok": false, "message": "Which project?" }),
             },
             "prComment" => return match (text(0).map(|p| code.project_dir(p)), text(1), text(2)) {
-                (Some(Ok(dir)), Some(n), Some(body)) => crate::code_github::comment(&dir, n, body, args.get(3).and_then(Value::as_u64)),
+                (Some(Ok(dir)), Some(n), Some(body)) => crate::apps::code::code_github::comment(&dir, n, body, args.get(3).and_then(Value::as_u64)),
                 _ => json!({ "ok": false, "message": "Which pull request?" }),
             },
             // The project's own tool servers (.vscode/mcp.json, .cursor/mcp.json, .mcp.json): what they would run, and
             // whether the person said yes to this file. They start only after that yes (code_mcp.rs).
-            "projectServers" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| match crate::code_mcp::read(&dir) {
+            "projectServers" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| match crate::apps::code::code_mcp::read(&dir) {
                 None => json!({ "ok": true, "servers": [] }),
                 Some(found) => {
-                    let trusted = crate::code_mcp::trusted(&self.data_dir.join("code-mcp-trusted.json")).get(&*dir.to_string_lossy()) == Some(&found.fingerprint);
+                    let trusted = crate::apps::code::code_mcp::trusted(&self.data_dir.join("code-mcp-trusted.json")).get(&*dir.to_string_lossy()) == Some(&found.fingerprint);
                     let status = self.mcp.status();
                     let running: Vec<String> = status["running"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect();
                     let failed = |n: &str| status["failed"].as_array().into_iter().flatten().find(|f| f["server"] == n).and_then(|f| f["error"].as_str().map(str::to_owned));
@@ -281,15 +281,15 @@ impl Bridge {
                         "ok": true,
                         "file": found.file,
                         "trusted": trusted,
-                        "servers": found.servers.iter().map(|(name, c)| json!({ "name": name, "what": crate::code_mcp::what(c), "running": running.contains(name), "error": failed(name) })).collect::<Vec<_>>(),
+                        "servers": found.servers.iter().map(|(name, c)| json!({ "name": name, "what": crate::apps::code::code_mcp::what(c), "running": running.contains(name), "error": failed(name) })).collect::<Vec<_>>(),
                         "skipped": found.skipped.iter().map(|(n, why)| json!({ "name": n, "why": why })).collect::<Vec<_>>(),
                     })
                 }
             }),
             // Yes (start them, now and whenever the project opens while the file is the same) or no (stop them).
             "startProjectServers" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| {
-                let found = crate::code_mcp::read(&dir).ok_or_else(|| "This project lists no tool servers.".to_owned())?;
-                crate::code_mcp::trust(&self.data_dir.join("code-mcp-trusted.json"), &dir, Some(&found.fingerprint))?;
+                let found = crate::apps::code::code_mcp::read(&dir).ok_or_else(|| "This project lists no tool servers.".to_owned())?;
+                crate::apps::code::code_mcp::trust(&self.data_dir.join("code-mcp-trusted.json"), &dir, Some(&found.fingerprint))?;
                 let started: Vec<Value> = found.servers.iter().map(|(name, c)| match self.mcp.start_config(name, c, &self.core) {
                     Ok(()) => json!({ "name": name, "ok": true }),
                     Err(e) => json!({ "name": name, "ok": false, "error": e }),
@@ -297,8 +297,8 @@ impl Bridge {
                 Ok(json!({ "ok": true, "started": started }))
             }),
             "stopProjectServers" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| {
-                let _ = crate::code_mcp::trust(&self.data_dir.join("code-mcp-trusted.json"), &dir, None);
-                if let Some(found) = crate::code_mcp::read(&dir) {
+                let _ = crate::apps::code::code_mcp::trust(&self.data_dir.join("code-mcp-trusted.json"), &dir, None);
+                if let Some(found) = crate::apps::code::code_mcp::read(&dir) {
                     for name in found.servers.keys() {
                         self.mcp.stop_one(name, &self.core);
                     }
@@ -310,11 +310,11 @@ impl Bridge {
                 _ => Err(need()),
             },
             "localHistory" => match (text(0), text(1)) {
-                (Some(p), Some(f)) => code.project_dir(p).map(|_| crate::code_history::list(&history, p, f)),
+                (Some(p), Some(f)) => code.project_dir(p).map(|_| crate::apps::code::code_history::list(&history, p, f)),
                 _ => Err(need()),
             },
             "localVersion" => match (text(0), text(1), args.get(2).and_then(Value::as_u64)) {
-                (Some(p), Some(f), Some(when)) => code.project_dir(p).and_then(|_| crate::code_history::read(&history, p, f, when)),
+                (Some(p), Some(f), Some(when)) => code.project_dir(p).and_then(|_| crate::apps::code::code_history::read(&history, p, f, when)),
                 _ => Err(need()),
             },
             "notebookRun" => match (text(0), text(1), text(2)) {
@@ -359,7 +359,7 @@ impl Bridge {
             // The person's own language servers and debuggers (code_tools.rs), and the built-in ones as found here.
             "tools" => {
                 let dir = text(0).and_then(|p| code.project_dir(p).ok()).map_or_else(|| self.data_dir.join("workspace"), |d| d);
-                let mut overview = crate::code_tools::overview(&dir, &self.code_tools);
+                let mut overview = crate::apps::code::code_tools::overview(&dir, &self.code_tools);
                 overview["extensions"] = self.code_extensions.overview();
                 Ok(overview)
             }
@@ -383,13 +383,13 @@ impl Bridge {
             "debugStop" => text(0).ok_or_else(need).map(|p| self.debugger.stop(p)),
             // Merging a branch into the current one, and settling a merge (or rebase, cherry-pick) git is in the middle of.
             "merge" => match (text(0), text(1)) {
-                (Some(p), Some(name)) => code.project_dir(p).and_then(|dir| crate::code_git::merge(&dir, name)).inspect(|_| {
+                (Some(p), Some(name)) => code.project_dir(p).and_then(|dir| crate::apps::code::code_git::merge(&dir, name)).inspect(|_| {
                     (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
                 }),
                 _ => Err("a project and a branch are needed".to_owned()),
             },
             "mergeFinish" | "mergeAbort" => text(0).ok_or_else(need).and_then(|p| {
-                code.project_dir(p).and_then(|dir| if method == "mergeFinish" { crate::code_git::finish(&dir) } else { crate::code_git::abort(&dir) }).inspect(|_| {
+                code.project_dir(p).and_then(|dir| if method == "mergeFinish" { crate::apps::code::code_git::finish(&dir) } else { crate::apps::code::code_git::abort(&dir) }).inspect(|_| {
                     (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
                 })
             }),
@@ -397,14 +397,14 @@ impl Bridge {
             "stage" | "unstage" => match (text(0), args.get(1).and_then(Value::as_array)) {
                 (Some(p), Some(files)) => {
                     let files: Vec<&str> = files.iter().filter_map(Value::as_str).collect();
-                    code.project_dir(p).and_then(|dir| crate::code_git::stage(&dir, &files, method == "stage")).inspect(|_| {
+                    code.project_dir(p).and_then(|dir| crate::apps::code::code_git::stage(&dir, &files, method == "stage")).inspect(|_| {
                         (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
                     })
                 }
                 _ => Err(need()),
             },
             "discard" => match (text(0), text(1)) {
-                (Some(p), Some(f)) => code.project_dir(p).and_then(|dir| crate::code_git::discard(&dir, f)).inspect(|_| {
+                (Some(p), Some(f)) => code.project_dir(p).and_then(|dir| crate::apps::code::code_git::discard(&dir, f)).inspect(|_| {
                     (self.emit)("mobius:code-changed", json!({ "project": p, "path": f, "by": "person" }));
                 }),
                 _ => Err(need()),
@@ -412,7 +412,7 @@ impl Bridge {
             // The person's own command, typed in Code's console: theirs to run, so nothing asks.
             "runCommand" => match (text(0), text(1).map(str::trim).filter(|c| !c.is_empty() && c.len() <= 2000 && !c.contains(['\n', '\r', '\0']))) {
                 (Some(p), Some(command)) => code.project_dir(p).map(|dir| {
-                    let result = crate::code_tests::run(&dir, command, crate::code_tests::COMMAND_TIMEOUT);
+                    let result = crate::apps::code::code_tests::run(&dir, command, crate::apps::code::code_tests::COMMAND_TIMEOUT);
                     (self.emit)("mobius:code-console", json!({ "project": p, "command": command, "result": result, "by": "person" }));
                     result
                 }),
@@ -432,11 +432,11 @@ impl Bridge {
                 let mut ran = command.clone();
                 // A Run button in the editor's margin narrows the person's command to one test with what it adds.
                 if let Some(extra) = text(1).filter(|e| !e.trim().is_empty()) {
-                    ran.push_str(&crate::code_tests::narrowing(extra)?);
+                    ran.push_str(&crate::apps::code::code_tests::narrowing(extra)?);
                 }
                 self.code_tests.fresh(None, Some(p));
                 let stop = self.code_tests.started(p);
-                let result = crate::code_tests::run_until(&dir, &ran, crate::code_tests::TIMEOUT, &stop);
+                let result = crate::apps::code::code_tests::run_until(&dir, &ran, crate::apps::code::code_tests::TIMEOUT, &stop);
                 self.code_tests.ended(p, &stop);
                 (self.emit)("mobius:code-tests", json!({ "project": p, "running": false, "result": result, "command": command, "ran": ran, "by": "person" }));
                 Ok(result)
@@ -464,7 +464,7 @@ impl Bridge {
                         (status.pointer("/runtime/state").and_then(Value::as_str) == Some("ready")).then(|| status.pointer("/runtime/baseUrl").and_then(Value::as_str).map(str::to_owned)).flatten()
                     });
                     Ok(match base {
-                        Some(url) => crate::code_suggest::suggest(&url, f, before, after),
+                        Some(url) => crate::apps::code::code_suggest::suggest(&url, f, before, after),
                         None => json!({ "ok": false, "reason": "no-model", "message": "No model is running on this computer. Start a coder model, such as Qwen2.5-Coder, in Settings, AI model." }),
                     })
                 }
@@ -481,7 +481,7 @@ impl Bridge {
                     for file in files {
                         let (Some(f), Some(edits)) = (file.get("path").and_then(Value::as_str), file.get("edits").and_then(Value::as_array)) else { continue };
                         let Some(before) = code.read(p, f).ok().and_then(|r| r.get("text").and_then(Value::as_str).map(str::to_owned)) else { continue };
-                        let after = crate::code_lsp::apply_edits(&before, edits);
+                        let after = crate::apps::code::code_lsp::apply_edits(&before, edits);
                         if after != before && code.save(p, f, &after, None).is_ok() {
                             (self.emit)("mobius:code-changed", json!({ "project": p, "path": f, "by": "person" }));
                             changed.push(f.to_owned());
@@ -496,13 +496,13 @@ impl Bridge {
         if let ("save", Ok(_), Some(p), Some(f)) = (method, &result, text(0), text(1))
             && let Ok(dir) = code.project_dir(p)
         {
-            crate::code_history::after_save(&history, p, f, &dir.join(f));
+            crate::apps::code::code_history::after_save(&history, p, f, &dir.join(f));
         }
         // A remote project's files go to its remote as they are saved, made or removed here.
         let result = match (method, &result, text(0), text(1)) {
-            ("save" | "createFile" | "removeFile", Ok(_), Some(p), Some(f)) => match code.project_dir(p).ok().and_then(|dir| crate::code_remote::find(&dir).map(|(r, root, _)| (r, root))) {
+            ("save" | "createFile" | "removeFile", Ok(_), Some(p), Some(f)) => match code.project_dir(p).ok().and_then(|dir| crate::apps::code::code_remote::find(&dir).map(|(r, root, _)| (r, root))) {
                 Some((r, root)) => {
-                    let sent = if method == "removeFile" { crate::code_remote::remove(&r, f) } else { crate::code_remote::push(&r, &root, f) };
+                    let sent = if method == "removeFile" { crate::apps::code::code_remote::remove(&r, f) } else { crate::apps::code::code_remote::push(&r, &root, f) };
                     sent.map_err(|e| format!("Saved on this computer, but not on {}: {e}", r.label())).and(result)
                 }
                 None => result,
@@ -529,27 +529,27 @@ impl Bridge {
         let root = self.data_dir.join("workspace");
         let one_line = |c: &str| { let c = c.trim(); (!c.is_empty() && c.len() <= 2000 && !c.contains(['\n', '\r', '\0'])).then(|| c.to_owned()) };
         match method {
-            "places" => json!(crate::terminal::places(&root)),
-            "complete" => crate::terminal::complete(&root, text(0), text(1)).map(|names| json!({ "ok": true, "names": names })).unwrap_or_else(failed),
-            "resolve" => crate::terminal::resolve(&root, text(0), text(1)).map(|cwd| json!({ "ok": true, "cwd": cwd })).unwrap_or_else(failed),
-            "run" => match (crate::terminal::resolve(&root, text(0), ""), one_line(text(1))) {
+            "places" => json!(crate::apps::code::terminal::places(&root)),
+            "complete" => crate::apps::code::terminal::complete(&root, text(0), text(1)).map(|names| json!({ "ok": true, "names": names })).unwrap_or_else(failed),
+            "resolve" => crate::apps::code::terminal::resolve(&root, text(0), text(1)).map(|cwd| json!({ "ok": true, "cwd": cwd })).unwrap_or_else(failed),
+            "run" => match (crate::apps::code::terminal::resolve(&root, text(0), ""), one_line(text(1))) {
                 (Ok(cwd), Some(command)) => {
-                    let mut result = crate::code_tests::run(&crate::terminal::dir(&root, &cwd), &command, crate::code_tests::COMMAND_TIMEOUT);
+                    let mut result = crate::apps::code::code_tests::run(&crate::apps::code::terminal::dir(&root, &cwd), &command, crate::apps::code::code_tests::COMMAND_TIMEOUT);
                     result["cwd"] = json!(cwd);
                     result
                 }
                 (Err(e), _) => failed(e),
                 (_, None) => failed("a command is one line".into()),
             },
-            "start" => match (crate::terminal::resolve(&root, text(0), ""), one_line(text(1))) {
-                (Ok(cwd), Some(command)) => self.processes.start(&crate::terminal::dir(&root, &cwd), KEY, &command, "person").unwrap_or_else(failed),
+            "start" => match (crate::apps::code::terminal::resolve(&root, text(0), ""), one_line(text(1))) {
+                (Ok(cwd), Some(command)) => self.processes.start(&crate::apps::code::terminal::dir(&root, &cwd), KEY, &command, "person").unwrap_or_else(failed),
                 (Err(e), _) => failed(e),
                 (_, None) => failed("a command is one line".into()),
             },
             // A command typed at the prompt: run as a process of its own, so what it prints shows as it comes and it
             // can be stopped; it is not one of the commands that keep running.
-            "begin" => match (crate::terminal::resolve(&root, text(0), ""), one_line(text(1))) {
-                (Ok(cwd), Some(command)) => self.processes.start(&crate::terminal::dir(&root, &cwd), ":terminal-line", &command, "person").unwrap_or_else(failed),
+            "begin" => match (crate::apps::code::terminal::resolve(&root, text(0), ""), one_line(text(1))) {
+                (Ok(cwd), Some(command)) => self.processes.start(&crate::apps::code::terminal::dir(&root, &cwd), ":terminal-line", &command, "person").unwrap_or_else(failed),
                 (Err(e), _) => failed(e),
                 (_, None) => failed("a command is one line".into()),
             },
@@ -557,11 +557,11 @@ impl Bridge {
             "processes" => self.processes.list(KEY),
             // Real terminals (terminal_pty.rs): a shell on a pty that the person types into. What they print comes as
             // `mobius:terminal-output` events and their ending as `mobius:terminal-exit`. The agent has no way in.
-            "shells" => json!(crate::terminal_pty::shells()),
-            "open" => match crate::terminal::resolve(&root, text(0), "") {
+            "shells" => json!(crate::apps::code::terminal_pty::shells()),
+            "open" => match crate::apps::code::terminal::resolve(&root, text(0), "") {
                 Ok(cwd) => {
                     let size = |i: usize, or: u64| args.get(i).and_then(Value::as_u64).unwrap_or(or);
-                    self.terminals.open(&crate::terminal::dir(&root, &cwd), &cwd, text(1), size(2, 80), size(3, 24)).unwrap_or_else(failed)
+                    self.terminals.open(&crate::apps::code::terminal::dir(&root, &cwd), &cwd, text(1), size(2, 80), size(3, 24)).unwrap_or_else(failed)
                 }
                 Err(e) => failed(e),
             },

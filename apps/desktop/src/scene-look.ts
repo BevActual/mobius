@@ -1,6 +1,6 @@
 /**
  * A scene drawn off screen from its file, once: for its cover in the lists, and for Mobius to see what it built
- * (`scene.look`, crates/mobius-host/src/scene_tools.rs).
+ * (`scene.look`, crates/mobius-host/src/apps/three_d/scene_tools.rs).
  */
 import { isNotesFailure } from '@mobius/shared';
 import { FOV, VIEWS, framing, type ViewName } from './cad-view';

@@ -30,7 +30,7 @@ fn bridge_in(dir: tempfile::TempDir) -> (Bridge, Arc<CoreProcess>, Events, tempf
         std::thread::sleep(Duration::from_millis(20));
     }
     let emit: mobius_host::bridge::Emit = Arc::new(move |name, v| sink.lock().unwrap().push((name.to_owned(), v)));
-    (Bridge::new(core.clone(), dir.path().to_path_buf(), emit, Arc::new(mobius_host::secrets::MemorySecrets::new(true))), core, events, dir)
+    (Bridge::new(core.clone(), dir.path().to_path_buf(), emit, Arc::new(mobius_host::sign_in::secrets::MemorySecrets::new(true))), core, events, dir)
 }
 
 #[test]
@@ -1116,14 +1116,14 @@ mod browser {
         let outside = outer.path().join("keep.txt");
         std::fs::write(&outside, "mine").unwrap();
         let (_other, core, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
-        let secrets = Arc::new(mobius_host::secrets::MemorySecrets::new(true));
+        let secrets = Arc::new(mobius_host::sign_in::secrets::MemorySecrets::new(true));
         let bridge = Bridge::new(core.clone(), data.clone(), Arc::new(|_, _| {}), secrets.clone());
         let quits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counter = quits.clone();
         bridge.set_quit(Arc::new(move || {
             counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }));
-        use mobius_host::secrets::Secrets;
+        use mobius_host::sign_in::secrets::Secrets;
         secrets.put("model-key", "sk-secret");
         call(&bridge, "agent", "configure", json!([{ "baseUrl": "http://a.example/v1", "model": "m", "apiKey": "sk-secret" }]));
         call(&bridge, "agent", "saveServer", json!(["Kept"]));
@@ -2428,7 +2428,7 @@ fn a_picture_is_made_with_the_chosen_image_model_and_kept_in_photo() {
 /// maker, and xAI's.
 #[test]
 fn openrouter_and_xai_are_asked_for_pictures_in_their_own_words() {
-    use mobius_host::images::{Service, fill, generate};
+    use mobius_host::making::images::{Service, fill, generate};
     use std::io::{BufRead, BufReader, Read, Write};
     const JPG: &str = "/9j/4AAQSkZJRg==";
     let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -2659,7 +2659,7 @@ fn video_makes_a_shot_and_fetches_it_even_after_mobius_was_closed() {
     }
     let video = mobius_workspace::video::Video::new(dir.path().join("workspace"));
     let take = loop {
-        let take = mobius_host::shots::takes(&video, "Trip").unwrap().remove(0);
+        let take = mobius_host::making::shots::takes(&video, "Trip").unwrap().remove(0);
         if take["state"] != "making" {
             break take;
         }
@@ -2670,11 +2670,11 @@ fn video_makes_a_shot_and_fetches_it_even_after_mobius_was_closed() {
     assert!(!project.join("Waves roll in 2.mp4").exists(), "kept once");
     assert_eq!(video.projects().unwrap()[0]["clips"].as_array().unwrap().len(), 1);
     // Not wanted: out of the footage and off the list, but not gone.
-    mobius_host::shots::keep(&video, "Trip", "t9").unwrap();
-    assert_eq!(mobius_host::shots::takes(&video, "Trip").unwrap()[0]["kept"], true);
-    mobius_host::shots::forget(&video, "Trip", "t9").unwrap();
+    mobius_host::making::shots::keep(&video, "Trip", "t9").unwrap();
+    assert_eq!(mobius_host::making::shots::takes(&video, "Trip").unwrap()[0]["kept"], true);
+    mobius_host::making::shots::forget(&video, "Trip", "t9").unwrap();
     assert!(project.join("Discarded/Waves roll in.mp4").is_file() && !project.join("Waves roll in.mp4").exists());
-    assert!(mobius_host::shots::takes(&video, "Trip").unwrap().is_empty());
+    assert!(mobius_host::making::shots::takes(&video, "Trip").unwrap().is_empty());
 }
 
 /// Generative fill in Photo: the picture and the part to change go to GPT Image's edits as a form, the answer comes
@@ -2775,7 +2775,7 @@ fn dropbox_says_it_is_not_set_up_until_mobius_is_registered() {
     let status = call(&b, "drives", "dropboxStatus", json!([]));
     assert_eq!((status["setUp"].clone(), status["pending"].clone()), (json!(false), serde_json::Value::Null));
     let add = call(&b, "drives", "addDropbox", json!([{ "folder": "Notes" }]));
-    assert_eq!((add["ok"].clone(), add["message"].clone()), (json!(false), json!(mobius_host::dropbox::NOT_SET_UP)));
+    assert_eq!((add["ok"].clone(), add["message"].clone()), (json!(false), json!(mobius_host::apps::files::dropbox::NOT_SET_UP)));
     assert_eq!(call(&b, "drives", "dropboxCancel", json!([]))["ok"], true);
     assert_eq!(call(&b, "drives", "list", json!([])), json!([]));
 }
@@ -2786,7 +2786,7 @@ fn google_drive_says_it_is_not_set_up_until_mobius_is_registered() {
     let status = call(&b, "googleDrive", "status", json!([]));
     assert_eq!((status["setUp"].clone(), status["signedIn"].clone()), (json!(false), json!(false)));
     let open = call(&b, "googleDrive", "open", json!([]));
-    assert_eq!((open["ok"].clone(), open["message"].clone()), (json!(false), json!(mobius_host::google_drive::NOT_SET_UP)));
+    assert_eq!((open["ok"].clone(), open["message"].clone()), (json!(false), json!(mobius_host::apps::files::google_drive::NOT_SET_UP)));
     assert_eq!(call(&b, "googleDrive", "links", json!([])), json!([]));
     assert_eq!(call(&b, "googleDrive", "saveBack", json!(["a.md"]))["ok"], false);
     assert_eq!(call(&b, "googleDrive", "linkOf", json!(["a.md"])), serde_json::Value::Null);
@@ -2803,7 +2803,7 @@ fn accounts_are_remembered_and_forgotten_and_say_when_a_provider_is_not_set_up()
     assert_eq!(call(&b, "accounts", "forget", ana)["ok"], true);
     assert_eq!(call(&b, "accounts", "list", json!([])), json!([]));
     let sign_in = call(&b, "accounts", "signIn", json!([{ "provider": "google", "apps": ["calendar", "files"] }]));
-    assert_eq!((sign_in["ok"].clone(), sign_in["message"].clone()), (json!(false), json!(mobius_host::calendar_sign_in::NOT_SET_UP)));
+    assert_eq!((sign_in["ok"].clone(), sign_in["message"].clone()), (json!(false), json!(mobius_host::apps::calendar::calendar_sign_in::NOT_SET_UP)));
     assert_eq!(call(&b, "accounts", "signIn", json!([{ "provider": "yahoo", "apps": ["calendar"] }]))["ok"], false);
 }
 
@@ -2812,7 +2812,7 @@ fn onedrive_says_it_is_not_set_up_until_mobius_is_registered() {
     let (b, _c) = bridge();
     assert_eq!(call(&b, "drives", "onedriveStatus", json!([]))["setUp"], false);
     let add = call(&b, "drives", "addOnedrive", json!([{ "link": "https://contoso.sharepoint.com/sites/Team" }]));
-    assert_eq!((add["ok"].clone(), add["message"].clone()), (json!(false), json!(mobius_host::onedrive::NOT_SET_UP)));
+    assert_eq!((add["ok"].clone(), add["message"].clone()), (json!(false), json!(mobius_host::apps::files::onedrive::NOT_SET_UP)));
     assert_eq!(call(&b, "drives", "onedriveCancel", json!([]))["ok"], true);
 }
 
@@ -3152,7 +3152,7 @@ fn mobius_reads_documents_and_refuses_what_it_cannot_read() {
 
 #[test]
 fn a_page_menu_shows_through_the_bridge_and_runs_only_what_was_picked() {
-    use mobius_host::page_menus::{Item, Menu};
+    use mobius_host::apps::browser::page_menus::{Item, Menu};
     use std::sync::Mutex;
     let (b, _c, events, _dir) = bridge_in(tempfile::tempdir().unwrap());
     let picked = Arc::new(Mutex::new(Vec::new()));

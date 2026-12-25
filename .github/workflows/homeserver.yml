@@ -2,7 +2,7 @@
 # Conduit family (docs/reference/licences.md). It is too big and slow to build with every release (about 30 minutes)
 # and pins its own ruma and RocksDB, so it is built here once per pinned commit and published as a prerelease that is
 # never "Latest" (the in-app updater reads Latest). Mobius downloads the file for this computer the first time the space
-# opens and checks it against the SHA-256 pinned in crates/mobius-host/src/homeserver.rs, never against this release.
+# opens and checks it against the SHA-256 pinned in crates/mobius-host/src/apps/messages/homeserver.rs, never against this release.
 #
 # Run it by hand (Actions > Homeserver > Run workflow) after changing TUWUNEL_REV, then copy the printed SHA-256s
 # into homeserver.rs.

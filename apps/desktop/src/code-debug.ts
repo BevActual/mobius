@@ -4,7 +4,7 @@ import type { CodeState } from './useCode';
 
 /**
  * Code's debugger: breakpoints set in the editor's gutter, a session of the project's own debugger on this computer
- * (crates/mobius-host/src/code_debug.rs), and where the program stopped with what it holds there. Lines here are from
+ * (crates/mobius-host/src/apps/code/code_debug.rs), and where the program stopped with what it holds there. Lines here are from
  * 0, as the editor counts them; the host's are from 1.
  */
 

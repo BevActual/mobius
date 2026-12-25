@@ -119,7 +119,7 @@ export interface DeviceVoiceStatus {
   message?: string;
   offline?: boolean;
 }
-/** The sound add-on for Music's Make place (crates/mobius-host/src/sound_local.rs). */
+/** The sound add-on for Music's Make place (crates/mobius-host/src/sound/sound_local.rs). */
 export interface DeviceSoundStatus {
   state: 'absent' | 'downloading' | 'ready' | 'failed';
   /** Whether a build of the sound program is published for this computer. */

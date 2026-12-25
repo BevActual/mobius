@@ -12,7 +12,7 @@ that shows it. Docs and Notes come first, then Sheets, Slides, Board and Design.
 
 ## How it works
 
-The host is the authority (`crates/mobius-host/src/live_docs.rs`). It uses ProseMirror's collab model
+The host is the authority (`crates/mobius-host/src/sync/live_docs.rs`). It uses ProseMirror's collab model
 (prosemirror-collab, MIT).
 
 - **The copy.** A document is a base (the editor's document as JSON, at a version) plus the steps made since, in order.

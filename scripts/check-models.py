@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Asks trellis-server for a 3D model in the way Mobius does (crates/mobius-host/src/model_make.rs), without its models.
+"""Asks trellis-server for a 3D model in the way Mobius does (crates/mobius-host/src/apps/three_d/model_make.rs), without its models.
 
     python3 -I scripts/check-models.py path/to/trellis-server
 
@@ -19,7 +19,7 @@ import urllib.request
 import zlib
 
 PORT = 18433
-SOURCE = pathlib.Path(__file__).resolve().parent.parent / 'crates/mobius-host/src/model_make.rs'
+SOURCE = pathlib.Path(__file__).resolve().parent.parent / 'crates/mobius-host/src/apps/three_d/model_make.rs'
 
 
 def png(side=64):
