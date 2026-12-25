@@ -275,6 +275,9 @@ pub const NO_VERSIONS: &str = "This Mobius server keeps no version history: upda
 
 // ---- HTTP -----------------------------------------------------------------------------------------------------------
 
+/// How long to wait each time the server says a device asks too much. It takes 50 more a second.
+const SLOWER: [Duration; 6] = [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8), Duration::from_secs(16), Duration::from_secs(30)];
+
 /// The Mobius server over HTTPS (or HTTP to this computer or the local network).
 pub struct HttpRemote {
     base: String,
@@ -497,6 +500,19 @@ impl HttpRemote {
         answer(r)
     }
 
+    /// Asks, and asks again after a while when the server says this device asks too much: a round with many files goes
+    /// on where it was, slower, instead of failing. Waits longer each time, about a minute in all.
+    fn patient(&self, ask: impl Fn() -> Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+        for wait in SLOWER {
+            let r = ask()?;
+            if r.status().as_u16() != 429 {
+                return Ok(r);
+            }
+            std::thread::sleep(wait);
+        }
+        ask()
+    }
+
     fn bearer(&self) -> String {
         format!("Bearer {}", self.token)
     }
@@ -508,13 +524,13 @@ fn json<T: Serialize>(body: &T) -> Res<String> {
 
 impl Remote for HttpRemote {
     fn join(&self, invite: Option<&str>) -> Res<()> {
-        let body = CreateVault { vault: self.vault.clone(), token: self.token.clone(), invite: invite.map(str::to_string) };
-        let r = self.http.post(format!("{}/v1/vaults", self.base)).header("Content-Type", "application/json").send(json(&body)?);
+        let body = json(&CreateVault { vault: self.vault.clone(), token: self.token.clone(), invite: invite.map(str::to_string) })?;
+        let r = self.patient(|| self.http.post(format!("{}/v1/vaults", self.base)).header("Content-Type", "application/json").send(&body));
         self.answer::<serde_json::Value>(r).map(|_| ())
     }
 
     fn changes(&self, after: u64) -> Res<Page> {
-        let r = self.http.get(self.url(&format!("/changes?after={after}"))).header("Authorization", self.bearer()).call();
+        let r = self.patient(|| self.http.get(self.url(&format!("/changes?after={after}"))).header("Authorization", self.bearer()).call());
         let a: ChangesAnswer = self.answer(r)?;
         let changes = a
             .changes
@@ -525,24 +541,24 @@ impl Remote for HttpRemote {
     }
 
     fn push(&self, doc: &str, blobs: &[Vec<u8>]) -> Res<Vec<u64>> {
-        let body = PushBody { blobs: blobs.iter().map(|b| B64.encode(b)).collect() };
-        let r = self.http.post(self.url(&format!("/docs/{doc}"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        let body = json(&PushBody { blobs: blobs.iter().map(|b| B64.encode(b)).collect() })?;
+        let r = self.patient(|| self.http.post(self.url(&format!("/docs/{doc}"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(&body));
         Ok(self.answer::<PushAnswer>(r)?.seqs)
     }
 
     fn snapshot(&self, doc: &str, through: u64, blob: &[u8]) -> Res<u64> {
-        let body = SnapshotBody { through, blob: B64.encode(blob) };
-        let r = self.http.put(self.url(&format!("/docs/{doc}/snapshot"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        let body = json(&SnapshotBody { through, blob: B64.encode(blob) })?;
+        let r = self.patient(|| self.http.put(self.url(&format!("/docs/{doc}/snapshot"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(&body));
         Ok(self.answer::<SnapshotAnswer>(r)?.seq)
     }
 
     fn put_chunk(&self, id: &str, blob: &[u8]) -> Res<()> {
-        let r = self.http.put(self.url(&format!("/chunks/{id}"))).header("Authorization", self.bearer()).header("Content-Type", "application/octet-stream").send(blob);
+        let r = self.patient(|| self.http.put(self.url(&format!("/chunks/{id}"))).header("Authorization", self.bearer()).header("Content-Type", "application/octet-stream").send(blob));
         self.answer::<serde_json::Value>(r).map(|_| ())
     }
 
     fn get_chunk(&self, id: &str) -> Res<Vec<u8>> {
-        let mut r = self.http.get(self.url(&format!("/chunks/{id}"))).header("Authorization", self.bearer()).call().map_err(|e| format!("Could not reach the Mobius server: {e}"))?;
+        let mut r = self.patient(|| self.http.get(self.url(&format!("/chunks/{id}"))).header("Authorization", self.bearer()).call()).map_err(|e| format!("Could not reach the Mobius server: {e}"))?;
         let status = r.status().as_u16();
         if status != 200 {
             let body = r.body_mut().read_to_string().unwrap_or_default();
@@ -553,41 +569,41 @@ impl Remote for HttpRemote {
     }
 
     fn held_chunks(&self, ids: &[String]) -> Res<Vec<String>> {
-        let body = PiecesBody { ids: ids.to_vec() };
-        let r = self.http.post(self.url("/held")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        let body = json(&PiecesBody { ids: ids.to_vec() })?;
+        let r = self.patient(|| self.http.post(self.url("/held")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(&body));
         Ok(self.answer::<PiecesBody>(r)?.ids)
     }
 
     fn sweep_chunks(&self, keep: &[String]) -> Res<u64> {
-        let body = PiecesBody { ids: keep.to_vec() };
-        let r = self.http.post(self.url("/sweep")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        let body = json(&PiecesBody { ids: keep.to_vec() })?;
+        let r = self.patient(|| self.http.post(self.url("/sweep")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(&body));
         Ok(self.answer::<SweepAnswer>(r)?.removed)
     }
 
     fn claim(&self, name: &str, by: &str) -> Res<String> {
-        let body = ClaimBody { name: name.to_string(), by: by.to_string() };
-        let r = self.http.post(self.url("/claims")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        let body = json(&ClaimBody { name: name.to_string(), by: by.to_string() })?;
+        let r = self.patient(|| self.http.post(self.url("/claims")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(&body));
         Ok(self.answer::<ClaimBody>(r)?.by)
     }
 
     fn put_version(&self, doc: &str, blob: &[u8]) -> Res<u64> {
-        let body = VersionBody { blob: B64.encode(blob) };
-        let r = self.http.post(self.url(&format!("/docs/{doc}/versions"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        let body = json(&VersionBody { blob: B64.encode(blob) })?;
+        let r = self.patient(|| self.http.post(self.url(&format!("/docs/{doc}/versions"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(&body));
         Ok(self.answer::<Version>(r)?.n)
     }
 
     fn versions(&self, doc: &str) -> Res<Vec<Version>> {
-        let r = self.http.get(self.url(&format!("/docs/{doc}/versions"))).header("Authorization", self.bearer()).call();
+        let r = self.patient(|| self.http.get(self.url(&format!("/docs/{doc}/versions"))).header("Authorization", self.bearer()).call());
         Ok(self.answer::<VersionsAnswer>(r)?.versions)
     }
 
     fn version(&self, doc: &str, n: u64) -> Res<Vec<u8>> {
-        let r = self.http.get(self.url(&format!("/docs/{doc}/versions/{n}"))).header("Authorization", self.bearer()).call();
+        let r = self.patient(|| self.http.get(self.url(&format!("/docs/{doc}/versions/{n}"))).header("Authorization", self.bearer()).call());
         B64.decode(self.answer::<VersionBody>(r)?.blob).map_err(|e| format!("bad blob: {e}"))
     }
 
     fn activity(&self, since: u64) -> Res<Vec<Version>> {
-        let r = self.http.get(self.url(&format!("/versions?since={since}"))).header("Authorization", self.bearer()).call();
+        let r = self.patient(|| self.http.get(self.url(&format!("/versions?since={since}"))).header("Authorization", self.bearer()).call());
         Ok(self.answer::<VersionsAnswer>(r)?.versions)
     }
 }

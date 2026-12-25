@@ -15,8 +15,9 @@ cargo build --release -p mobius-server
 - `--invite` (or `MOBIUS_SERVER_INVITE`) is the code a new vault needs; give it to the people you set up. `--open`
   lets anyone who can reach the server make one instead.
 - `--quota-gb` caps each vault (10 GB unless set).
-- Each device may make 600 requests at once and 50 a second after that; past it the server answers 429 and the device
-  tries again shortly.
+- Each device may make 600 requests at once and 50 a second after that; past it the server answers 429, and the
+  device waits (1, 2, 4 up to 30 seconds) and goes on where it was. A person's computers share one token, so they share
+  this. The server inside Mobius (the one switch) has no such limit.
 - `GET /v1/vaults/{vault}/events` is a server-sent events stream (`event: seq`, `data: <n>`) that tells listening
   computers of each new change. A stream lasts five minutes, with a keep-alive every 15 seconds; then the computer
   opens another.
@@ -77,6 +78,10 @@ Each file is kept by what it is (`Content` in `doc.rs`):
 | JSON | `.json` | Different fields both land. A list of objects that each have a string `id` merges item by item: both computers' new items are kept, an edit and a move both land, a deleted item stays deleted, two new items that got the same id both stay (one is given another), and what two people wrote in one note, comment or description is merged as text (`PROSE` in `json.rs`). Any other value or list: the last change wins. The file is always valid JSON |
 | Sheet | `.csv` | Cell by cell (`table.rs`): a cell stays in its row and column while others fill in the ones beside it or insert rows and columns. The same cell changed by both: one of the two stays, the same on every computer. Above 200,000 cells it is kept as text |
 | Whole | everything else (pictures, recordings, video, models) | Both copies are kept: the other computer's at the name, this one's beside it as "Sky (2).png" |
+
+The CRDT sends whole numbers past 31 bits as floats; Mobius writes them back as whole numbers (`came_as_float` in
+`json.rs`), since apps that read dates in milliseconds can't read `1798184257897.0`. A computer that runs more than 600
+rounds in a minute slows to one a second and says so in the log: something there writes the same files again and again.
 
 A JSON file or sheet the app wrote its own way (key order, spacing, quotes) is left as it is when it says the same values; a JSON file
 that doesn't parse (half written) is left alone and read again next round.

@@ -108,6 +108,9 @@ pub const BUSY_DAYS: i64 = 56;
 const CHAT_EVERY: Duration = Duration::from_secs(5 * 60);
 /// Waits after a round that could not reach the server: 1, 2, 5, then every 10 minutes.
 const BACK_OFF_MIN: [u64; 4] = [1, 2, 5, 10];
+/// A person's edits never make this many rounds in a minute. Past it something here writes a file again each time it
+/// comes back, so rounds then run at most once a second: the computer stays calm, and what is really new still goes.
+const MOST_IN_A_MINUTE: u32 = 600;
 
 fn testing() -> bool {
     std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")
@@ -1439,6 +1442,9 @@ impl ServerSync {
         let _ = std::thread::Builder::new().name("mobius-server-sync".into()).spawn(move || {
             let _watch = me.upgrade().and_then(|s| s.watch_saves());
             let mut last = std::time::Instant::now();
+            // The rounds in this minute, and what the log was last told.
+            let (mut minute, mut rounds) = (std::time::Instant::now(), 0u32);
+            let mut told: Option<Option<String>> = None;
             loop {
                 let Some(s) = me.upgrade() else { return };
                 let every = if testing() { Duration::from_secs(2) } else { EVERY };
@@ -1467,6 +1473,16 @@ impl ServerSync {
                     }
                 };
                 let Some(config) = due else { continue };
+                if minute.elapsed() >= Duration::from_secs(60) {
+                    (minute, rounds) = (std::time::Instant::now(), 0);
+                }
+                rounds += 1;
+                if rounds > MOST_IN_A_MINUTE {
+                    if rounds == MOST_IN_A_MINUTE + 1 {
+                        eprintln!("[sync] {MOST_IN_A_MINUTE} rounds in {} seconds: something writes the same files again and again. Slowing down.", minute.elapsed().as_secs());
+                    }
+                    std::thread::sleep(Duration::from_secs(1));
+                }
                 {
                     let mut i = s.lock();
                     i.now = false;
@@ -1477,6 +1493,16 @@ impl ServerSync {
                 last = std::time::Instant::now();
                 let result = s.key().and_then(|k| s.run_round(&k, &config, None));
                 s.listen_spaces();
+                // The log hears of the first round, and of each change from right to wrong and back: not of every round.
+                let trouble = result.as_ref().err().cloned();
+                if told.as_ref() != Some(&trouble) {
+                    match (&result, &trouble) {
+                        (Ok(r), _) => eprintln!("[sync] in step: sent {}, took {}, wrote {} files", r.sent, r.pulled, r.written),
+                        (_, Some(e)) => eprintln!("[sync] a round failed: {e}"),
+                        _ => {}
+                    }
+                    told = Some(trouble);
+                }
                 let unsent = if result.is_err() { s.count_unsent() } else { 0 };
                 s.note_home();
                 {
@@ -1500,7 +1526,7 @@ impl ServerSync {
                             i.message = Some(e.clone());
                             let wait = BACK_OFF_MIN[i.failures.min(BACK_OFF_MIN.len() - 1)];
                             i.failures += 1;
-                            i.next = now_ms() + if testing() { 2_000 } else { wait * 60_000 };
+                            i.next = now_ms() + if testing() { (2_000 << i.failures.min(5)) / 2 } else { wait * 60_000 };
                         }
                     }
                 }
@@ -1839,6 +1865,106 @@ mod tests {
         wait_for("the laptop to be here", || a.status()["home"]["computers"][0]["here"] == true);
         b.turn_off().unwrap();
         wait_for("it to go from the list", || a.status()["home"]["computers"] == json!([]));
+    }
+
+    /// A workspace of many files goes over in one go: more files than a shared server lets one device send at once.
+    #[test]
+    fn two_computers_with_many_files_keep_in_step_from_the_first_minute() {
+        const FILES: usize = 1500;
+        let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        for w in [&wa, &wb] {
+            std::fs::create_dir_all(w.path().join("notes")).unwrap();
+        }
+        for n in 0..FILES {
+            std::fs::write(wa.path().join(format!("notes/First {n}.md")), format!("from the first, {n}\n")).unwrap();
+            std::fs::write(wb.path().join(format!("notes/Second {n}.md")), format!("from the second, {n}\n")).unwrap();
+        }
+        let refused = Arc::new(Mutex::new(Vec::new()));
+        let a = ServerSync::open(da.path(), Arc::new(Mem::default()), Arc::new(Told(wa.path().into(), refused.clone())));
+        a.keep_in_step("Desk").unwrap();
+        let code = a.computer_code().unwrap()["code"].as_str().unwrap().to_string();
+        let b = ServerSync::open(db.path(), Arc::new(Mem::default()), Arc::new(Told(wb.path().into(), refused.clone())));
+        b.join_computer(&code, "Desk").unwrap();
+        let count = |w: &tempfile::TempDir| std::fs::read_dir(w.path().join("notes")).unwrap().count();
+        wait_within(120, "every file to be on both", || count(&wa) == 2 * FILES && count(&wb) == 2 * FILES);
+        assert_eq!(*refused.lock().unwrap(), Vec::<String>::new(), "nothing was refused on the way");
+        // Two computers of the same name are still two.
+        let home = a.status()["home"].clone();
+        assert_eq!(home["computers"].as_array().unwrap().len(), 1);
+        assert_eq!((&home["me"], &home["computers"][0]["name"], &home["computers"][0]["here"]), (&json!("Desk"), &json!("Desk"), &json!(true)));
+    }
+
+    /// Apps keep dates as whole numbers and write a file again when they can't read one. With nothing changed, two
+    /// computers must come to rest.
+    #[test]
+    fn two_computers_with_nothing_to_say_come_to_rest() {
+        let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        for (w, at) in [(&wa, 1_798_184_255_505u64), (&wb, 1_798_184_261_187)] {
+            std::fs::create_dir_all(w.path().join("docs")).unwrap();
+            std::fs::write(w.path().join("docs/.created.json"), format!("{{\"Plan.md\":{at}}}")).unwrap();
+        }
+        let hosts = [&wa, &wb].map(|w| Arc::new(Dates { root: w.path().into(), rounds: Mutex::new(0) }));
+        let a = ServerSync::open(da.path(), Arc::new(Mem::default()), hosts[0].clone());
+        a.keep_in_step("Desk").unwrap();
+        let code = a.computer_code().unwrap()["code"].as_str().unwrap().to_string();
+        let b = ServerSync::open(db.path(), Arc::new(Mem::default()), hosts[1].clone());
+        b.join_computer(&code, "Laptop").unwrap();
+        wait_for("both to have met", || a.status()["home"]["computers"][0]["here"] == true && b.status()["state"] == "upToDate");
+        std::thread::sleep(Duration::from_secs(2));
+        let rounds = || hosts.iter().map(|h| *h.rounds.lock().unwrap()).sum::<u32>();
+        let before = rounds();
+        std::thread::sleep(Duration::from_secs(3));
+        let more = rounds() - before;
+        assert!(more <= 6, "{more} rounds in three seconds with nothing changed");
+        let dates = |w: &tempfile::TempDir| serde_json::from_slice::<Value>(&std::fs::read(w.path().join("docs/.created.json")).unwrap()).unwrap();
+        assert_eq!(dates(&wa), dates(&wb));
+    }
+
+    /// A host that, like Mobius itself, writes its dates again before a round when it can't read one as a whole number.
+    struct Dates {
+        root: PathBuf,
+        rounds: Mutex<u32>,
+    }
+    impl Host for Dates {
+        fn root(&self) -> Res<PathBuf> {
+            Ok(self.root.clone())
+        }
+        fn held(&self, _: &str, _: u64) -> Res<HashSet<String>> {
+            Ok(HashSet::new())
+        }
+        fn checkpoint(&self, _: &str) -> Res<()> {
+            Ok(())
+        }
+        fn changed(&self, _: &Value) {}
+        fn brought_in(&self, _: &[String]) {}
+        fn before_round(&self, root: &std::path::Path) {
+            *self.rounds.lock().unwrap() += 1;
+            let file = root.join("docs/.created.json");
+            let kept = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+            if kept.is_none_or(|v| v["Plan.md"].as_u64().is_none()) {
+                std::fs::write(file, format!("{{\"Plan.md\":{}}}", now_ms())).unwrap();
+            }
+        }
+    }
+
+    /// A host that keeps the troubles it is told of.
+    struct Told(PathBuf, Arc<Mutex<Vec<String>>>);
+    impl Host for Told {
+        fn root(&self) -> Res<PathBuf> {
+            Ok(self.0.clone())
+        }
+        fn held(&self, _: &str, _: u64) -> Res<HashSet<String>> {
+            Ok(HashSet::new())
+        }
+        fn checkpoint(&self, _: &str) -> Res<()> {
+            Ok(())
+        }
+        fn changed(&self, s: &Value) {
+            if let Some(m) = s["message"].as_str() {
+                self.1.lock().unwrap().push(m.to_string());
+            }
+        }
+        fn brought_in(&self, _: &[String]) {}
     }
 
     /// Nobody asks for a round here and the timed ones are a minute apart: only the save itself can send it.

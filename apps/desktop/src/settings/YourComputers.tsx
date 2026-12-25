@@ -127,6 +127,9 @@ function Sure({ label, sure, name, onYes }: { label: string; sure: string; name?
 
 const FIRST = 'This computer passes your changes to the others while Mobius is open on it. Your files are sealed first and stay on your own computers.';
 
+/** Windows asks the moment the switch goes on, in words of its own, so it is said here first. */
+const ASKS = ' Windows may then ask whether Mobius may use your network: allow private networks, so your other computers can reach this one.';
+
 /** Settings › Sync and backup › Your computers: one switch, a code for each other computer, and the list of them (docs/design/one-switch.md). */
 export function YourComputers({ highlight }: { highlight: string | null }) {
   const api = window.mobius.serverSync;
@@ -190,7 +193,7 @@ export function YourComputers({ highlight }: { highlight: string | null }) {
   }
   return (
     <>
-      <Row {...row('in-step')} title="Keep my computers in step" description={FIRST}>
+      <Row {...row('in-step')} title="Keep my computers in step" description={!on && window.mobius.platform === 'win32' ? FIRST + ASKS : FIRST}>
         {asking ? (
           <div className="inline-form">
             <span className="srow-text">Every computer keeps its files. Changes still waiting on another computer stay only there.</span>
@@ -199,7 +202,7 @@ export function YourComputers({ highlight }: { highlight: string | null }) {
           </div>
         ) : (
           <div className="inline-form">
-            {home && line}
+            {home ? line : turning && <span className="srow-text" role="status">Turning on…</span>}
             <Toggle label="Keep my computers in step" checked={on} disabled={turning} onChange={(next) => void flip(next)} />
           </div>
         )}
