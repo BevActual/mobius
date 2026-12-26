@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 pub const NAME: &str = "studio.bass_and_pad";
 
 pub fn tool_descriptions() -> Vec<Value> {
-    vec![json!({ "name": NAME, "capability": "files.write", "resource_arg": "path",
+    vec![json!({ "name": NAME, "capability": "files.write", "resource_arg": "path", "resource_folder": "studio/",
         "description": "In a Music song, add a bass line that follows the song's chords (the chord's own root on each bar line, a fifth, and a passing note into the next bar, all in the song's key) and make the pad warmer, in one change the person can keep or undo. Gives back `line`, what was done, to say.",
         "input_schema": { "type": "object", "properties": { "path": { "type": "string", "description": "The song file, such as studio/Songs/Demo.json." } }, "required": ["path"] } })]
 }

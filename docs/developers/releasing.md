@@ -24,12 +24,13 @@ leaves the one on the computer alone. The build needs CMake and Ninja
 
 Finished work keeps merging while a release is checked:
 
-1. The candidate is one commit on `main`, named by its full hash. **Checks** and **Windows end-to-end** must pass on that
-   commit. **macOS build** runs only when something macOS compiles changed, so its newest run up to that commit must have
+1. The candidate is one commit on `main`, named by its full hash. **Checks** must pass on that commit, and **Windows
+   end-to-end** with every test: its check **every app test**. That runs each night on `main`; for another commit, run it
+   by hand (**Actions › Windows end-to-end › Run workflow**, with no test files named). A pull request from a branch named `join/v…` runs
+   them all too, and counts for its merge when nothing else went in before it. The Release workflow refuses a tag without it. **macOS build** runs only when something macOS compiles changed, so its newest run up to that commit must have
    passed.
-2. Hold merges only until the candidate's Windows run has begun its jobs, not just been created. `main` runs one Windows
-   run at a time: one that has begun always finishes, but one waiting behind an older run is replaced by the next
-   merge's. After that, merge as usual: the tag goes on the candidate, not on the newest commit.
+2. Hold merges only until the candidate's Windows run has been created: it tests the commit it was started on. After
+   that, merge as usual: the tag goes on the candidate, not on the newest commit.
 3. If the candidate needs a fix, merge the fix to `main` first. Then make `release/v0.2.0` from the candidate and
    cherry-pick only that fix onto it. The same three workflows run on a `release/` branch, and its new commit is the
    candidate. A new push there cancels the run in progress, so put every needed fix in one push. Once the tag is pushed the branch has no more use.

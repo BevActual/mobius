@@ -70,6 +70,7 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `crates/mobius-plugin-link`, `crates/mobius-plugins` | Music's CLAP and VST3 plug-ins, each in a process of its own (`mobius-plugins` is a separate workspace) |
 | `crates/mobius-play` | Play's game engine, on Bevy, and its first game: a program and workspace of its own (see `docs/design/play.md`) |
 | `crates/mobius-stress` | CAD's stress check: finite elements on a grid laid over a part, on its own so that it is built optimised in a dev build too |
+| `crates/mobius-apps` | Every app's card: what it is, what it keeps, and what Mobius may read and change in it (see `docs/design/app-cards.md`) |
 | `crates/mobius-circuit` | Circuits: the table of parts, what is wired to what, the checks, the voltages and currents over time, and the board: places, copper and a maker's files |
 | `crates/mobius-occt` | CAD's exact solids, through Open CASCADE, in a program of their own (`mobius-cad`) that starts when first needed |
 | `crates/mobius-voice` | Listening and speaking on this computer: a separate program (and workspace) that Mobius downloads when it is first needed |

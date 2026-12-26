@@ -4,7 +4,7 @@
 //! and `circuit.case` makes a case for that board: a part in CAD.
 use base64::Engine as _;
 use mobius_circuit::board::{self, Again};
-use mobius_circuit::{Circuit, Nets, PATIENT, State};
+use mobius_circuit::{Circuit, Nets, PATIENT, Problem, Sort, State};
 use serde_json::{Map, Value, json};
 use std::io::Write as _;
 
@@ -24,20 +24,20 @@ pub fn is_circuit_tool(name: &str) -> bool {
 pub fn tool_descriptions() -> Vec<Value> {
     let path = json!({ "type": "string", "description": "The circuit's path in the workspace: circuits/<folder>/<name>.json." });
     vec![
-        json!({ "name": CHECK, "capability": "files.read",
+        json!({ "name": CHECK, "capability": "files.read", "resource_arg": "path", "resource_folder": "circuits/",
             "description": "Say what a circuit's wires join (each net and its pins) and what is wrong with it: legs on nothing, loose wire ends, shorts, no power, anything in the file that could not be read. Use it after writing or changing a circuit, and put right what it finds before saying it is done.",
             "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
-        json!({ "name": RUN, "capability": "files.read",
+        json!({ "name": RUN, "capability": "files.read", "resource_arg": "path", "resource_folder": "circuits/",
             "description": "Switch a circuit on and work out what it does over time: for each net its lowest, highest and mean voltage and, if it goes up and down, how often and how long it is high; for each part its current and power; and what would burn out. Use it to answer questions about a circuit and to choose values, rather than working them out by hand. `set` tries other values without changing the file.",
             "input_schema": { "type": "object", "properties": {
                 "path": path,
                 "seconds": { "type": "number", "description": "How long to run it from the moment it is switched on. Left out: a few turns of whatever goes round in it, or 0.1 s." },
                 "set": { "type": "object", "description": "Settings to try, by part: {\"R2\": {\"value\": 47000}, \"S1\": {\"on\": true}}." },
                 "nets": { "type": "array", "items": { "type": "string" }, "description": "Nets or pins (U1.OUT) to give 40 voltages of, evenly spaced over the run." } }, "required": ["path"] } }),
-        json!({ "name": BOARD, "capability": "files.read",
+        json!({ "name": BOARD, "capability": "files.read", "resource_arg": "path", "resource_folder": "circuits/",
             "description": "Lay a circuit out on a board and say how it came out: its size, where each part stands and in which package, what could not be laid, and what is wrong. Parts are placed and copper is laid by itself, here and in the window alike, from the circuit and from what the file's `board` says (its size, parts' places and packages, by_hand, words). Use it after changing any of those, and before saying a board is ready to make. It changes nothing.",
             "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
-        json!({ "name": CASE, "capability": "files.write", "resource_arg": "to",
+        json!({ "name": CASE, "capability": "files.write", "resource_arg": "to", "resource_folder": "cad/",
             "description": "Make a case for a circuit's board, to print: a new part in CAD with a base, a lid, posts for the board's screws, and holes where wires, lights, buttons and knobs have to be reached. The board has to be ready first (circuit.board). It is an ordinary part: change its parameters (the wall, the room round the board) in its file, then use cad.check. It never replaces a file.",
             "input_schema": { "type": "object", "properties": { "path": path, "to": { "type": "string", "description": "The part to make: cad/Cases/<name> case.json." } }, "required": ["path", "to"] } }),
     ]
@@ -156,6 +156,39 @@ pub fn answer(tool: &str, text: &str, args: &Value) -> Result<Value, String> {
     Ok(said)
 }
 
+/// How many things a check that runs by itself says at once.
+const MOST_SAID: usize = 5;
+
+/// What a change to a circuit's file left wrong that was not so before, to come back with the answer of the tool that
+/// made it. Nothing when it left nothing wrong: what was there before is the person's, and not for Mobius to repair.
+pub fn after_change(before: Option<&str>, now: &str) -> Option<String> {
+    let found = |text: &str| mobius_circuit::read(text).map(|c| mobius_circuit::check(&c, &mobius_circuit::nets(&c)));
+    let now = match found(now) {
+        Ok(now) => now,
+        Err(why) => return Some(format!("\n\nCircuit check (Mobius looked at the result): this can't be opened as a circuit. {why} Write it again.")),
+    };
+    let old = before.and_then(|t| found(t).ok()).unwrap_or_default();
+    let new = |sort: Sort| now.iter().filter(move |p| p.sort == sort).filter(|p| !p.was_in(&old)).collect::<Vec<&Problem>>();
+    let (wrong, open) = (new(Sort::Mistake), new(Sort::Unfinished));
+    if wrong.is_empty() && open.is_empty() {
+        return None;
+    }
+    let lines = |of: &[&Problem], most: usize| {
+        let mut said: Vec<String> = of.iter().take(most).map(|p| p.wire.as_ref().filter(|w| !p.says.contains(w.as_str())).map_or_else(|| format!("\n- {}", p.says), |w| format!("\n- {} [{w}]", p.says))).collect();
+        if of.len() > most { said.push(format!("\n- and {} more (circuit.check says them all)", of.len() - most)); }
+        said.concat()
+    };
+    let mut out = "\n\nCircuit check (Mobius looked at the result):".to_owned();
+    if !wrong.is_empty() {
+        out.push_str(&format!(" this change left {} wrong. Put {} right now:{}", if wrong.len() == 1 { "1 thing".to_owned() } else { format!("{} things", wrong.len()) }, if wrong.len() == 1 { "it" } else { "them" }, lines(&wrong, MOST_SAID)));
+    }
+    let room = MOST_SAID.saturating_sub(wrong.len()).max(1);
+    if !open.is_empty() {
+        out.push_str(&format!("{} not finished yet, which is fine while you are still drawing it:{}", if wrong.is_empty() { "" } else { "\n\nAlso" }, lines(&open, room)));
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,5 +261,36 @@ mod tests {
         assert_eq!(first["amps"]["D1"].as_array().unwrap().len(), 10);
         let next = stretch(&lamp(330.0), &first["state"], 0.05, 10).unwrap();
         assert!((next["from"].as_f64().unwrap() - 0.055).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_change_is_told_what_it_alone_left_wrong() {
+        // The lamp without the resistor that is on nothing.
+        let mut good: Value = serde_json::from_str(&lamp(330.0)).unwrap();
+        good["parts"].as_array_mut().unwrap().pop();
+        let good = good.to_string();
+        assert_eq!(after_change(None, &good), None);
+        assert_eq!(after_change(Some(&good), &good), None);
+        // A wire to a part that is not there is a mistake, whoever drew the rest.
+        let mut c: Value = serde_json::from_str(&good).unwrap();
+        c["wires"].as_array_mut().unwrap().push(json!({ "id": "w99", "from": "R1.1", "to": "Q7.1" }));
+        let said = after_change(Some(&good), &c.to_string()).unwrap();
+        assert!(said.contains("1 thing wrong") && said.contains("there is no Q7") && !said.contains("not finished"), "{said}");
+        assert_eq!(after_change(Some(&c.to_string()), &c.to_string()), None, "it was there before");
+        // Legs left open are unfinished work, and fewer of them than before is no news.
+        let half = json!({ "parts": [{ "id": "J1", "kind": "supply" }, { "id": "U1", "kind": "timer" }, { "id": "G1", "kind": "ground" }], "wires": [{ "id": "a", "from": "J1.+", "to": "U1.VCC" }, { "id": "b", "from": "J1.-", "to": "G1.1" }] });
+        let said = after_change(None, &half.to_string()).unwrap();
+        assert!(said.contains("not finished yet") && said.contains("U1: GND, TRG, OUT, RST, THR") && !said.contains("wrong"), "{said}");
+        let mut more = half.clone();
+        more["wires"].as_array_mut().unwrap().push(json!({ "id": "c", "from": "U1.GND", "to": "G1.1" }));
+        assert_eq!(after_change(Some(&half.to_string()), &more.to_string()), None);
+        let mut less: Value = serde_json::from_str(&good).unwrap();
+        less["wires"].as_array_mut().unwrap().remove(1);
+        assert!(after_change(Some(&good), &less.to_string()).is_some_and(|s| s.contains("One leg of R1 is not wired") && !s.contains("wrong")));
+        // Many at once are cut to the first few.
+        let many = json!({ "parts": [], "wires": (0..9).map(|i| json!({ "id": format!("w{i}"), "from": "A.1", "to": "B.1" })).collect::<Vec<_>>() });
+        let said = after_change(None, &many.to_string()).unwrap();
+        assert!(said.contains("9 things wrong") && said.contains("and 4 more") && said.matches("\n- ").count() == 6, "{said}");
+        assert!(after_change(Some(&good), "{ nope").unwrap().contains("can't be opened"));
     }
 }

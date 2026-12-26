@@ -2,7 +2,8 @@
 
 A circuit is `circuits/<folder>/<name>.json`: its parts, and the wires between their pins. Places are in squares of the
 grid, x to the right and y **down**. Write the whole file back with `files.write`; keep the `id` of everything you leave
-alone. Then use `circuit.check`, put right what it finds, and `circuit.run` to see that it does what was asked.
+alone. The answer says what your change left wrong: put that right, then use `circuit.run` to see that it does what was
+asked. `circuit.check` says all there is about a circuit, whoever drew it.
 
 ```json
 {

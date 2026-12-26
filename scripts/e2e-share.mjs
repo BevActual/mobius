@@ -3,6 +3,7 @@
 // the same time. Playwright's own --shard counts tests, and one of Music's takes twice as long as most.
 //   node scripts/e2e-share.mjs <share> <of>            runs that share, from apps/desktop's config
 //   node scripts/e2e-share.mjs <share> <of> --list     only says what is in it
+// With E2E_ONLY set (paths under e2e with spaces between, from scripts/e2e-pick.mjs) only those files are shared out.
 //   node scripts/e2e-share.mjs --times <log>...        writes the times anew, from the logs of a whole run's shards
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -33,6 +34,13 @@ export function shares(files, times, of) {
   return out;
 }
 
+/** The files asked for, or all of them. One that isn't there is a mistake, not a test less. */
+export function chosen(files, wanted) {
+  const missing = wanted.filter((w) => !files.some((f) => f.file === w));
+  if (missing.length) throw new Error(`no such test files: ${missing.join(', ')}`);
+  return wanted.length ? files.filter((f) => wanted.includes(f.file)) : files;
+}
+
 /** The pattern Playwright finds exactly this file by, on every system. */
 export const only = (file) => `[\\\\/]${file.split('/').map((p) => p.replace(/[.*+?^${}()|[\]]/g, '\\$&')).join('[\\\\/]')}$`;
 
@@ -59,8 +67,10 @@ function main(args) {
   if (listed.status !== 0) throw new Error(`the tests could not be listed: ${listed.stderr || listed.stdout.slice(0, 2000)}`);
   const count = (suite) => (suite.specs?.length ?? 0) + (suite.suites ?? []).reduce((n, s) => n + count(s), 0);
   const files = JSON.parse(listed.stdout.slice(listed.stdout.indexOf('{'))).suites.map((s) => ({ file: s.file.replaceAll('\\', '/'), tests: count(s) }));
-  const mine = shares(files, JSON.parse(fs.readFileSync(TIMES, 'utf8')), of)[share - 1];
-  console.log(`Share ${share} of ${of}: ${mine.files.length} of ${files.length} files, about ${Math.round(mine.seconds / 60)} minutes.\n  ${mine.files.join('\n  ')}`);
+  const wanted = (process.env.E2E_ONLY ?? '').split(' ').filter(Boolean);
+  const asked = chosen(files, wanted);
+  const mine = shares(asked, JSON.parse(fs.readFileSync(TIMES, 'utf8')), of)[share - 1];
+  console.log(`Share ${share} of ${of}: ${mine.files.length} of ${asked.length} files, about ${Math.round(mine.seconds / 60)} minutes.\n  ${mine.files.join('\n  ')}`);
   // With no file named Playwright would run them all.
   if (args.includes('--list') || !mine.files.length) return 0;
   return playwright(mine.files.map(only), { stdio: 'inherit' }).status ?? 1;

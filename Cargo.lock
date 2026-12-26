@@ -5206,6 +5206,7 @@ dependencies = [
 name = "mobius-agent"
 version = "0.0.0"
 dependencies = [
+ "mobius-apps",
  "mobius-core",
  "rusqlite",
  "serde",
@@ -5213,6 +5214,14 @@ dependencies = [
  "thiserror 2.0.21",
  "ts-rs",
  "ureq",
+]
+
+[[package]]
+name = "mobius-apps"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -5325,6 +5334,7 @@ dependencies = [
  "matrix-sdk-crypto",
  "matrix-sdk-sqlite",
  "mobius-agent",
+ "mobius-apps",
  "mobius-audio",
  "mobius-browser",
  "mobius-circuit",
@@ -5491,6 +5501,7 @@ name = "mobius-store"
 version = "0.0.0"
 dependencies = [
  "getrandom 0.3.4",
+ "mobius-apps",
  "serde",
  "serde_json",
  "tempfile",
@@ -5510,6 +5521,7 @@ dependencies = [
  "chacha20poly1305",
  "getrandom 0.3.4",
  "hkdf",
+ "mobius-apps",
  "serde",
  "serde_json",
  "sha2 0.11.1",

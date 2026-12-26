@@ -187,9 +187,10 @@ fn wait_for_marks_at_most(marking: &(Mutex<u32>, std::sync::Condvar), most: std:
 /// Whether a call from the window changes a file the person keeps, as a save or a rename in an app does. Looking,
 /// exporting and what is kept outside the workspace do not.
 fn edits_files(namespace: &str, method: &str) -> bool {
-    const APPS: [&str; 36] = [
-        "boards", "cad", "calendar", "cards", "circuits", "code", "contacts", "databases", "designs", "docs", "files", "forms", "media", "money", "motion", "notebooks", "notes", "paint", "papers", "pdf", "photos", "projects",
-        "publish", "reading", "recordings", "research", "rooms", "scene", "sheets", "slides", "songs", "tasks", "type", "video", "views", "wiki",
+    // The apps without a card yet; the others are on theirs.
+    const APPS: [&str; 34] = [
+        "boards", "cad", "calendar", "cards", "code", "contacts", "databases", "designs", "docs", "files", "forms", "media", "money", "motion", "notebooks", "notes", "paint", "papers", "pdf", "photos", "projects",
+        "publish", "reading", "recordings", "research", "rooms", "scene", "sheets", "slides", "songs", "type", "video", "views", "wiki",
     ];
     const EDITS: [&str; 25] = [
         "add", "attach", "clear", "compress", "copy", "create", "delete", "duplicate", "edit", "empty", "extract", "fill", "import", "keep", "move", "new", "putBack", "recover", "remove", "rename", "replace",
@@ -201,7 +202,7 @@ fn edits_files(namespace: &str, method: &str) -> bool {
         // The Trash's list only looks and a file handed on stays as it is; a query may change rows, and says so only in its words.
         ("files", "trashList" | "copyOut") => false,
         ("databases", "query" | "linkNames" | "unlinkNames" | "linkBack") | ("ways", "keep") | ("sheets", "shift" | "charts" | "rules" | "styles" | "view" | "names") | ("tasks", "update") => true,
-        _ => APPS.contains(&namespace) && EDITS.iter().any(|v| starts(v)),
+        _ => (APPS.contains(&namespace) || mobius_apps::things().any(|t| t.calls == namespace)) && EDITS.iter().any(|v| starts(v)),
     }
 }
 
@@ -990,8 +991,12 @@ impl Bridge {
                 if let Some(scene) = path.replace('\\', "/").strip_prefix("scene/") {
                     notes_emit("mobius:scene-changed", json!({ "path": scene, "by": "another app" }));
                 }
-                if let Some(circuit) = path.replace('\\', "/").strip_prefix("circuits/") {
-                    notes_emit("mobius:circuits-changed", json!({ "path": circuit, "by": "another app" }));
+                if let Some(book) = path.replace('\\', "/").strip_prefix("contacts/").and_then(|p| p.split('/').next()) {
+                    notes_emit("mobius:contacts-changed", json!({ "book": book, "by": "another app" }));
+                }
+                for thing in mobius_apps::things().filter(|t| t.holds(&path.replace('\\', "/"))) {
+                    let (event, tells, which) = thing.changed(Some(&path.replace('\\', "/")));
+                    notes_emit(&event, json!({ tells: which, "by": "another app" }));
                 }
                 if let Some(home) = path.replace('\\', "/").strip_prefix("rooms/") {
                     notes_emit("mobius:rooms-changed", json!({ "path": home, "by": "another app" }));
@@ -1041,11 +1046,12 @@ impl Bridge {
                 if let Some(photo) = path.replace('\\', "/").strip_prefix("photos/") {
                     notes_emit("mobius:photos-changed", json!({ "path": photo.strip_suffix(mobius_workspace::photos::EDITS_SUFFIX).unwrap_or(photo), "by": "another app" }));
                 }
+                // Which picture is left out: an open one is not read again, so it is not saved over it.
+                if path.replace('\\', "/").starts_with("canvas/") {
+                    notes_emit("mobius:paint-changed", json!({ "name": null, "by": "another app" }));
+                }
                 if let Some(book) = path.replace('\\', "/").strip_prefix("sheets/") {
                     notes_emit("mobius:sheets-changed", json!({ "workbook": book.split('/').next(), "by": "another app" }));
-                }
-                if let Some(list) = path.replace('\\', "/").strip_prefix("tasks/").and_then(|f| f.strip_suffix(".md")) {
-                    notes_emit("mobius:tasks-changed", json!({ "list": list, "by": "another app" }));
                 }
                 if let Some((project, file)) = path.replace('\\', "/").strip_prefix("code/").and_then(|p| p.split_once('/').map(|(a, b)| (a.to_owned(), b.to_owned()))) {
                     notes_emit("mobius:code-changed", json!({ "project": project, "path": file, "by": "another app" }));
@@ -1376,7 +1382,7 @@ impl Bridge {
                 _ => cad_failed("a scene or home, a file name and its data are needed"),
             }),
             ("scene" | "rooms", _) => self.three_d_calls(namespace, method, args),
-            ("circuits", _) => self.circuits_calls(namespace, method, args),
+            ("circuits", _) => self.circuits_calls(method, args),
             ("notebooks", _) => self.notebooks_calls(namespace, method, args),
             ("money", _) => self.money_calls(namespace, method, args),
             ("forms", _) => self.forms_calls(namespace, method, args),
@@ -1733,15 +1739,13 @@ fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) 
     Err("Exports has too many files with that name.".into())
 }
 
-/// An answer about a circuit, or why there is none.
-fn circuit_said(said: Result<Value, String>) -> Value {
-    said.map_or_else(|message| json!({ "ok": false, "message": message }), |mut v| { v["ok"] = json!(true); v })
-}
-
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
-    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(crate::spaces::ways_tools::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::apps::mail::store::tool_descriptions()).chain(crate::assistant::memory::tool_descriptions()).chain(crate::assistant::schedules::tool_descriptions()).chain(crate::assistant::settings_tools::tool_descriptions()).chain(crate::apps::code::code_tests::tool_descriptions()).chain(crate::apps::code::code_preview::tool_descriptions()).chain(crate::apps::code::code_search::tool_descriptions()).chain(crate::apps::code::code_index::tool_descriptions()).chain(crate::apps::code::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::assistant::web::tool_descriptions()).chain(crate::apps::code::code_processes::tool_descriptions()).chain(crate::assistant::show::tool_descriptions()).chain(crate::apps::database::database::tool_descriptions()).chain(crate::data::data_tools::tool_descriptions()).chain(crate::assistant::comments::tool_descriptions()).chain(crate::making::images::tool_descriptions()).chain(crate::making::shots::tool_descriptions()).chain(crate::apps::music::song_make::tool_descriptions()).chain(crate::apps::video::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::apps::files::drives::tool_descriptions()).chain(crate::apps::calendar::day::tool_descriptions()).chain(crate::apps::music::bass::tool_descriptions()).chain(crate::apps::messages::messages_tools::tool_descriptions()).chain(crate::spaces::projects_tools::tool_descriptions()).chain(crate::apps::cad::cad_tools::tool_descriptions()).chain(crate::apps::circuits::circuit_tools::tool_descriptions()).chain(crate::apps::three_d::scene_tools::tool_descriptions()).chain(crate::apps::docs::pdf_tools::tool_descriptions()).chain(crate::apps::docs::papers_web::tool_descriptions()).chain(crate::sound::hearing::tool_descriptions()).chain(crate::apps::docs::publish_tools::tool_descriptions()).chain(crate::apps::video::motion_tools::tool_descriptions()).chain(crate::apps::code::terminal_pty::tool_descriptions())
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(crate::spaces::ways_tools::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::apps::mail::store::tool_descriptions()).chain(crate::assistant::memory::tool_descriptions()).chain(crate::assistant::schedules::tool_descriptions()).chain(crate::assistant::settings_tools::tool_descriptions()).chain(crate::apps::code::code_tests::tool_descriptions()).chain(crate::apps::code::code_preview::tool_descriptions()).chain(crate::apps::code::code_search::tool_descriptions()).chain(crate::apps::code::code_index::tool_descriptions()).chain(crate::apps::code::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::assistant::web::tool_descriptions()).chain(crate::apps::code::code_processes::tool_descriptions()).chain(crate::assistant::show::tool_descriptions()).chain(crate::apps::database::database::tool_descriptions()).chain(crate::data::data_tools::tool_descriptions()).chain(crate::assistant::comments::tool_descriptions()).chain(crate::making::images::tool_descriptions()).chain(crate::making::shots::tool_descriptions()).chain(crate::apps::music::song_make::tool_descriptions()).chain(crate::apps::video::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::apps::files::drives::tool_descriptions()).chain(crate::apps::tasks::day::tool_descriptions()).chain(crate::apps::music::bass::tool_descriptions()).chain(crate::apps::messages::messages_tools::tool_descriptions()).chain(crate::spaces::projects_tools::tool_descriptions()).chain(crate::apps::cad::cad_tools::tool_descriptions()).chain(crate::apps::circuits::circuit_tools::tool_descriptions()).chain(crate::apps::three_d::scene_tools::tool_descriptions()).chain(crate::apps::docs::pdf_tools::tool_descriptions()).chain(crate::apps::docs::papers_web::tool_descriptions()).chain(crate::sound::hearing::tool_descriptions()).chain(crate::apps::docs::publish_tools::tool_descriptions()).chain(crate::apps::video::motion_tools::tool_descriptions()).chain(crate::apps::code::terminal_pty::tool_descriptions())
 }
+
+#[cfg(test)]
+mod tool_owners;
 
 #[cfg(test)]
 mod tool_schema_tests {

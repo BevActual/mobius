@@ -1,0 +1,15 @@
+{
+  "id": "circuits",
+  "name": "Circuits",
+  "group": "Engineering and architecture",
+  "also": "Electronics Schematic Circuit diagram Simulator Resistor LED Arduino KiCad Fritzing Tinkercad SPICE LTspice Falstad EveryCircuit Multisim Eagle",
+  "things": [
+    { "kind": "circuit", "label": "Circuit", "one": "circuit", "many": "circuits", "folder": "circuits", "ends": [".json"], "page": true, "calls": "circuits", "tells": "path", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "circuits/*" }],
+    "change": [{ "can": "files.write", "in": "circuits/*" }],
+    "tools": { "own": ["circuit"], "with": [] },
+    "checks": [{ "tool": "circuit.check", "after": ["files.write", "files.edit"], "in": "circuits/", "runs": "itself" }]
+  }
+}

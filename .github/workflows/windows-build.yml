@@ -25,6 +25,9 @@ jobs:
     name: build for Windows
     runs-on: windows-latest
     timeout-minutes: 75
+    env:
+      # Nobody opens these programs in a debugger, and the debug symbols are not packed below: making them only takes time.
+      CARGO_PROFILE_DEV_DEBUG: '0'
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

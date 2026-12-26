@@ -386,6 +386,31 @@ fn an_application_tool_s_result_names_what_it_was_on_so_the_log_can_say_what_cha
 }
 
 #[test]
+fn a_workspace_path_is_judged_by_its_folder_however_it_is_written() {
+    let mut f = fixture();
+    f.core.register_external_tool(ToolSpec::new("files.look", "Look", "files.read").unwrap().with_resource_arg("path")).unwrap();
+    f.core.set_rules(vec![serde_json::from_value(json!({ "capability": "files.read", "resource": "notes/*", "effect": "deny" })).unwrap()]).unwrap();
+    for path in ["notes/Work/Plan.md", " notes/Work/Plan.md", "./notes/Work/Plan.md", "/notes/Work/Plan.md", ".//notes/Work/Plan.md", "notes\\Work\\Plan.md", "notes", "notes/", ".\\notes"] {
+        assert!(matches!(f.core.invoke(&agent(), "files.look", &json!({ "path": path })), Ok(InvokeOutcome::Denied { .. })), "{path}");
+    }
+}
+
+#[test]
+fn an_app_s_own_tools_keep_to_the_level_set_for_its_folder() {
+    let mut f = fixture();
+    f.core.register_external_tool(ToolSpec::new("circuit.check", "Check", "files.read").unwrap().with_resource_arg("path").with_resource_folder("circuits/")).unwrap();
+    f.core.set_rules(vec![serde_json::from_value(json!({ "capability": "files.read", "resource": "circuits/*", "effect": "deny" })).unwrap()]).unwrap();
+    // With the folder, without it, written another way, or no path at all: it is that app's either way.
+    for args in [json!({ "path": "circuits/Bench/Lamp.json" }), json!({ "path": "Bench/Lamp.json" }), json!({ "path": " /circuits\\Bench\\Lamp.json" }), json!({ "path": "Circuits/Bench/Lamp.json" }), json!({ "path": "circuits./Bench/Lamp.json" }), json!({})] {
+        assert!(matches!(f.core.invoke(&agent(), "circuit.check", &args), Ok(InvokeOutcome::Denied { .. })), "{args}");
+        assert!(!f.core.would_run_in(&agent(), "circuit.check", &args, None));
+    }
+    f.core.record_external_result(&agent(), "circuit.check", &json!({ "path": "Bench/Lamp.json" }), true).unwrap();
+    assert_eq!(f.core.events(0, 100).unwrap().last().unwrap().resource.as_deref(), Some("circuits/Bench/Lamp.json"));
+    assert!(f.core.register_external_tool(ToolSpec::new("circuit.run", "Run", "files.read").unwrap().with_resource_folder("circuits")).is_err());
+}
+
+#[test]
 fn a_person_can_use_an_application_tool_without_being_asked() {
     let mut f = fixture();
     f.core.register_external_tool(ToolSpec::new("browser.tabs", "List tabs", "browser.list").unwrap()).unwrap();

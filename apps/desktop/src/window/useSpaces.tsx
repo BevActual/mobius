@@ -2,6 +2,7 @@
 import { useMemo, useRef, useEffect, useState } from 'react';
 import { botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
 import { appName, type AppId } from '../apps';
+import { thingOf } from '../things';
 import { type PagesMoved, PAGES_MOVED } from '../common/library/useNotes';
 import { type PageMoved, followed as spaceFollowed } from './spaces/space-follow';
 import { keepSpaces, followSpace, watchSpace } from '../apps/browser/Browser';
@@ -102,10 +103,9 @@ export function useSpaces(w: WithHandedWork) {
   const pagesMoved = useRef<Partial<Record<string, PageMoved[]>>>({});
   const [movedCount, setMovedCount] = useState(0);
   useEffect(() => {
-    const app: Record<string, string> = { notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', circuits: 'circuits', notebooks: 'notebook', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf' };
     const heard = (e: Event) => {
       const { kind, from, to } = (e as CustomEvent<PagesMoved>).detail;
-      const id = app[kind];
+      const t = thingOf(kind), id = t?.page ? t.app : undefined;
       if (!id) return;
       pagesMoved.current[id] = [...(pagesMoved.current[id] ?? []), { from, to }];
       setMovedCount((n) => n + 1);

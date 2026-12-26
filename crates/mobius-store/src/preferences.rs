@@ -1,5 +1,6 @@
 //! Choices about how the app behaves around the person, as opposed to how it looks.
 use std::path::PathBuf;
+use std::sync::LazyLock;
 
 use serde_json::{Value, json};
 
@@ -14,10 +15,12 @@ pub fn is_model_name(v: &Value) -> bool {
     v.as_str().is_some_and(|s| !s.is_empty() && s.chars().count() <= 200 && !s.chars().any(|c| c.is_control()))
 }
 
-/// The apps whose access the person can set, and the levels: off, ask (the usual), read without asking, act without asking.
-pub const APP_ACCESS_APPS: [&str; 33] = ["browser", "notes", "docs", "sheets", "slides", "tasks", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "circuits", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media", "recorder"];
-/// Apps added later: a setting saved before them may leave them out, and they follow the mode.
-const LATER_APPS: [&str; 30] = ["docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "circuits", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media", "recorder"];
+/// The apps without a card yet (docs/design/app-cards.md) whose access the person can set.
+const APPS_BY_HAND: [&str; 33] = ["browser", "notes", "docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media", "recorder", "messages", "canvas"];
+/// The apps whose access the person can set: those above, and every app whose card says what Mobius may do there.
+pub static APP_ACCESS_APPS: LazyLock<Vec<&'static str>> = LazyLock::new(|| APPS_BY_HAND.into_iter().chain(mobius_apps::cards().iter().filter(|c| c.mobius.is_some()).map(|c| c.id.as_str())).collect());
+/// The apps every saved setting has. Any other came later: one saved before it leaves it out, and it follows the mode.
+const FIRST_APPS: [&str; 3] = ["browser", "notes", "tasks"];
 /// Per app: `follow` the approval mode, `always` ask, or `off`. The four levels from before the three modes are still
 /// read (`ask`, `read` and `act` as follow, `off` as off) and written back in the new words.
 pub const APP_ACCESS_LEVELS: [&str; 3] = ["follow", "always", "off"];
@@ -30,10 +33,9 @@ pub fn app_access_default() -> Value {
 /// Exactly those apps, each at one of the levels.
 pub fn is_app_access(v: &Value) -> bool {
     v.as_object().is_some_and(|o| {
-        // "canvas" is the whiteboard's id from before it was called Board (2026-12-07); renew_app_access moves it.
-        o.keys().all(|k| APP_ACCESS_APPS.contains(&k.as_str()) || k == "canvas")
+        o.keys().all(|k| APP_ACCESS_APPS.contains(&k.as_str()))
             && APP_ACCESS_APPS.iter().all(|app| match o.get(*app) {
-                None => LATER_APPS.contains(app),
+                None => !FIRST_APPS.contains(app),
                 Some(level) => level.as_str().is_some_and(|l| APP_ACCESS_LEVELS.contains(&l) || OLD_ACCESS_LEVELS.contains(&l)),
             })
     })
@@ -249,7 +251,9 @@ pub fn open(file: PathBuf) -> Settings {
     if renewed != bindings {
         settings.set(&json!({ "keybindings": renewed }));
     }
-    if settings.get()["appIdsRenamed"] != true {
+    // From before the rename: "canvas" is the whiteboard there, and Paint since.
+    let from_before = settings.get()["appIdsRenamed"] != true;
+    if from_before {
         let installed = settings.get()["installedApps"].clone();
         if let Some(list) = installed.as_array() {
             let moved: Vec<Value> = list.iter().map(|id| match id.as_str() { Some("canvas") => json!("board"), Some("paint") => json!("canvas"), _ => id.clone() }).collect();
@@ -266,7 +270,7 @@ pub fn open(file: PathBuf) -> Settings {
         settings.set(&json!({ "speakReplies": "always", "readAloud": false }));
     }
     let access = settings.get()["appAccess"].clone();
-    let renewed = renew_app_access(&access);
+    let renewed = renew_app_access(&access, from_before);
     if renewed != access {
         settings.set(&json!({ "appAccess": renewed }));
     }
@@ -274,13 +278,18 @@ pub fn open(file: PathBuf) -> Settings {
 }
 
 /// Every app at one of the three levels: the old ones put in the new words, and apps a setting left out following the mode.
-pub fn renew_app_access(access: &Value) -> Value {
+pub fn renew_app_access(access: &Value, from_before: bool) -> Value {
+    // "canvas" was the whiteboard before it was Board (2026-12-07) and is Paint since, so that level is the board's.
     Value::Object(
         APP_ACCESS_APPS
             .iter()
             .map(|app| {
-                // A setting saved for "canvas" (the whiteboard, before it was Board) wins over the default filled in for "board".
-                let saved = if *app == "board" { access.get("canvas").or_else(|| access.get(*app)) } else { access.get(*app) };
+                let saved = match *app {
+                    // It wins over the default filled in for "board".
+                    "board" if from_before => access.get("canvas").or_else(|| access.get("board")),
+                    "canvas" if from_before => None,
+                    app => access.get(app),
+                };
                 let level = saved.and_then(Value::as_str).filter(|l| matches!(*l, "follow" | "always" | "off")).unwrap_or("follow");
                 ((*app).to_owned(), json!(level))
             })
@@ -354,9 +363,15 @@ mod access_tests {
         let p = open(file.clone()).get();
         assert_eq!(p["installedApps"], json!(["notes", "board", "canvas"]));
         assert_eq!(p["appAccess"]["board"], "off");
-        assert!(p["appAccess"].get("canvas").is_none());
+        assert_eq!(p["appAccess"]["canvas"], "follow", "Paint did not have a level then");
         // Opened again, nothing moves twice.
-        assert_eq!(open(file).get()["installedApps"], json!(["notes", "board", "canvas"]));
+        assert_eq!(open(file.clone()).get()["installedApps"], json!(["notes", "board", "canvas"]));
+        // Since Paint has a level of its own, what is set for it stays Paint's.
+        let mut access = open(file.clone()).get()["appAccess"].clone();
+        access["canvas"] = json!("always");
+        assert!(open(file.clone()).set(&json!({ "appAccess": access })));
+        let again = open(file).get()["appAccess"].clone();
+        assert_eq!((&again["canvas"], &again["board"]), (&json!("always"), &json!("off")));
     }
 
     #[test]

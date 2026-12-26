@@ -89,6 +89,10 @@ pub fn is_file_tool(name: &str) -> bool {
     tool_descriptions().iter().any(|d| d["name"] == name)
 }
 
+mod closed;
+mod spelling;
+pub use closed::Closed;
+
 pub struct Workspace {
     root: PathBuf,
     checkpoints: Checkpoints,
@@ -253,7 +257,19 @@ impl Workspace {
         if !real.starts_with(&root) {
             return Err("that path is not inside the workspace".into());
         }
+        let first = real.strip_prefix(&root).ok().and_then(|p| p.components().next()).map(|c| c.as_os_str().to_string_lossy().into_owned());
+        if let Some(right) = spelling::written_wrong(relative, first.as_deref()) {
+            return Err(format!("that folder is written {right}: use {right}{}", relative.split_once('/').map(|(_, rest)| format!("/{rest}")).unwrap_or_default()));
+        }
         Ok(target)
+    }
+
+    /// Whether a path is one this workspace opens, for a tool that reads the file itself.
+    ///
+    /// # Errors
+    /// When it leads outside, or its first folder is written another way than on the disk.
+    pub fn opens(&self, relative: &str) -> Res<()> {
+        self.inside(relative).map(|_| ())
     }
 
     fn relative(&self, absolute: &Path) -> String {
@@ -1095,6 +1111,11 @@ impl Workspace {
     }
 
     pub fn run(&self, name: &str, args: &Value) -> Res<String> {
+        self.run_closed(name, args, &Closed::default())
+    }
+
+    /// As `run`, with the apps' folders that searches and lists leave out.
+    pub fn run_closed(&self, name: &str, args: &Value, closed: &Closed) -> Res<String> {
         let args = if args.is_object() { args } else { &Value::Null };
         match name {
             "notes.search" => {
@@ -1102,15 +1123,19 @@ impl Workspace {
                 let notes = crate::notes::Notes::new(&self.root, self.checkpoints.store());
                 notes.find(text_arg(args, "query")?, most).map(|v| v.to_string())
             }
-            "search.similar" => crate::similar::run(&self.index(), &self.root, args),
+            "search.similar" => crate::similar::run(&self.index(), &self.root, args, closed),
             "search.everything" => {
                 let most = args.get("most").and_then(Value::as_u64).map_or(8, |n| n as usize);
                 let apps: Vec<String> = args.get("apps").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
-                self.index().search(text_arg(args, "query")?, most, &apps, args.get("within").and_then(Value::as_str)).map(|v| v.to_string())
+                self.index().search(text_arg(args, "query")?, most, &apps, args.get("within").and_then(Value::as_str), closed).map(|v| closed.told(v).to_string())
             }
             "files.list" => {
                 let relative = args.get("path").and_then(Value::as_str).unwrap_or("");
+                if closed.from_lists(&relative.replace('\\', "/")) {
+                    return Err(format!("{relative} is an app's folder, and the person set that app to Off for Mobius in Settings."));
+                }
                 let folder = self.inside(relative)?;
+                let whole = relative.trim_matches(['/', '.', '\\']).is_empty();
                 let code_with_links = relative.trim_matches('/') == crate::code::FOLDER && !self.linked().is_empty();
                 let read = match fs::read_dir(&folder) {
                     Err(_) if code_with_links => Ok(Vec::new()),
@@ -1121,6 +1146,7 @@ impl Workspace {
                     .into_iter()
                     // Hidden entries (.git, an app's .versions) are not the person's files.
                     .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+                    .filter(|e| !(whole && closed.from_lists(&e.file_name().to_string_lossy())))
                     .filter_map(|e| e.metadata().ok().map(|m| (e.file_name().to_string_lossy().into_owned(), m.is_dir(), m.len())))
                     .collect();
                 if relative.trim_matches('/') == crate::code::FOLDER {
@@ -1164,6 +1190,9 @@ impl Workspace {
                 let mut found = Vec::new();
                 let mut stack = vec![start];
                 while let Some(dir) = stack.pop() {
+                    if closed.from_search(&self.relative(&dir)) {
+                        continue;
+                    }
                     let Ok(read) = fs::read_dir(&dir) else { continue };
                     let mut items: Vec<_> = read.filter_map(Result::ok).collect();
                     items.sort_by_key(|e| e.file_name());
@@ -1185,7 +1214,7 @@ impl Workspace {
                     }
                 }
                 found.sort_by(|a, b| (a["path"].as_str(), a["line"].as_u64()).cmp(&(b["path"].as_str(), b["line"].as_u64())));
-                Ok(json!({ "matches": found, "limited": found.len() >= MAX_MATCHES, "note": UNTRUSTED }).to_string())
+                Ok(closed.told(json!({ "matches": found, "limited": found.len() >= MAX_MATCHES, "note": UNTRUSTED })).to_string())
             }
             "files.write" => {
                 let relative = text_arg(args, "path")?;
@@ -1255,7 +1284,7 @@ impl Workspace {
                 Ok(result.to_string())
             }
             // The same steps as files.move, with the moves worked out from the pattern.
-            "files.rename" => self.run("files.move", &json!({ "folder": text_arg(args, "folder")?, "rename": args })),
+            "files.rename" => self.run_closed("files.move", &json!({ "folder": text_arg(args, "folder")?, "rename": args }), closed),
             "files.move" => {
                 let folder = text_arg(args, "folder")?.trim_matches('/');
                 // plan: "kind" — the moves are worked out here, so a tidy of sixty files is one short model round.
@@ -1286,6 +1315,11 @@ impl Workspace {
                     let (from_rel, to_rel) = (join(from), join(to));
                     if from.trim_matches('/').is_empty() || to.trim_matches('/').is_empty() || [from, to].iter().any(|p| p.split('/').any(|part| part.starts_with('.'))) {
                         return Err(format!("{from} to {to}: name a file or folder inside {folder}, not a hidden one"));
+                    }
+                    // Moves in the whole workspace name no app's folder, so none was asked about.
+                    if let Some(shut) = [&from_rel, &to_rel].into_iter().find(|p| folder.is_empty() && closed.from_search(p)) {
+                        let app = shut.split('/').next().unwrap_or_default();
+                        return Err(format!("the person set {app}/ to Off or Always ask, so nothing is moved into or out of it from here; for moves inside it, give {app} as the folder"));
                     }
                     let (source, target) = (self.inside(&from_rel)?, self.inside(&to_rel)?);
                     if !source.exists() {

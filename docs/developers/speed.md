@@ -1,7 +1,7 @@
 # Speed
 
-Mobius has speed budgets for four things a person feels: how long it takes to start, to switch apps, to open a long
-list, and how much memory it holds after long use. Every pull request measures them in the end-to-end suite
+Mobius has speed budgets for what a person feels: how long it takes to start, to switch apps, to open a long
+list, to show a key that is typed, and how much memory it holds after long use. Every pull request measures them in the end-to-end suite
 (`apps/desktop/e2e/window/speed.spec.ts`) on the Windows CI machine. A figure over its budget fails the test.
 
 ## The measures
@@ -19,6 +19,10 @@ list, and how much memory it holds after long use. Every pull request measures t
 | interface memory growth over long use | That heap minus the heap before the 120 switches: memory a long session piles up |
 | DOM nodes after long use, and their growth | The same for the page's DOM nodes, which show views that are never let go |
 | core memory after long use, and its growth | The core process's working set, as the system counts it |
+| main program memory after long use, and its growth | The same for the program that holds every app's engine |
+| typing in a long document, and its slowest tenth | From a key to the frame that shows it, in a document of 1,000 paragraphs in Docs: the median and the 90th percentile of 66 keys, scaled by start time |
+| typing in a message to Mobius, and its slowest tenth | The same in Mobius's message box |
+| script read at start | The size of the interface's script that is read at every start, before any app that loads later |
 
 Switch times use the page's own clock: from the key event's time stamp to the first animation frame with the app's
 panel visible, so Playwright's polling is not part of the figure. An hour of use is compressed into 120 switches; what
@@ -158,6 +162,13 @@ On 29 November 2026 the long list failed its 550 ms budget twice in a day on slo
 on main; 589 ms with start 3,838 ms), while fast runners (start about 1.5 s) open it in 190 to 220 ms. It is now scaled
 by start time like the slowest switch. Scaled, ten runs came to 142 to 245 ms, and the budget is 350 ms (about one and a
 half times the highest).
+
+## How long a file of code may be
+
+A file of code has 1,500 lines at most (`apps/desktop/src/file-size.test.ts`, part of `npm test`). A longer one is harder to change safely, for a
+person and for Mobius. The 47 files that were longer when the limit came are in `file-sizes.json` with a limit of
+their own, a little over what they had on 25 December 2026. Split a file that reaches its limit by what its parts do; when it has become shorter,
+bring its limit down with it. Raise a limit only with a reason in the pull request.
 
 ## What loads at start
 

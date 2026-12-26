@@ -314,7 +314,7 @@ impl Projects {
 
     /// How much Mobius may do in one app of the project: `ask`, `propose`, `act`, or `follow` (the person's settings).
     pub fn set_rule(&self, id: &str, app: &str, level: &str) -> Result<Project, String> {
-        if !crate::assistant::access::APP_NAMES.contains(&app) {
+        if !crate::assistant::access::APPS.contains(&app) {
             return Err("That is not an app.".into());
         }
         if !matches!(level, "ask" | "propose" | "act" | "follow") {

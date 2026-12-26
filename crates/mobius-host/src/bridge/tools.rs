@@ -56,8 +56,9 @@ impl Bridge {
             slow("tool", "waiting for the checkpoint before the turn", waited);
         }
         stage.store(1, std::sync::atomic::Ordering::Relaxed);
-        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || crate::spaces::ways_tools::is_way_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::look::is_look_tool(t) || mobius_workspace::facts::is_facts_tool(t) || mobius_workspace::reading::is_reading_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::apps::mail::store::is_mail_tool(t) || crate::assistant::memory::is_memory_tool(t) || crate::assistant::schedules::is_schedule_tool(t) || crate::assistant::settings_tools::is_settings_tool(t) || crate::apps::code::code_tests::is_code_tool(t) || crate::apps::code::code_preview::is_preview_tool(t) || crate::apps::code::code_search::is_search_tool(t) || crate::apps::code::code_index::is_find_tool(t) || crate::apps::code::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::assistant::web::is_web_tool(t) || crate::apps::code::code_processes::is_process_tool(t) || crate::assistant::show::is_show_tool(t) || crate::apps::database::database::is_db_tool(t) || crate::data::data_tools::is_data_tool(t) || crate::assistant::comments::is_comment_tool(t) || crate::making::images::is_image_tool(t) || crate::making::shots::is_shot_tool(t) || crate::apps::music::song_make::is_song_tool(t) || crate::apps::video::film_plan::is_plan_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::apps::files::drives::is_drive_tool(t) || crate::apps::calendar::day::is_day_tool(t) || crate::apps::music::bass::is_bass_tool(t) || crate::apps::messages::messages_tools::is_messages_tool(t) || crate::spaces::projects_tools::is_project_tool(t) || crate::apps::cad::cad_tools::is_cad_tool(t) || crate::apps::circuits::circuit_tools::is_circuit_tool(t) || crate::apps::three_d::scene_tools::is_scene_tool(t) || crate::apps::docs::pdf_tools::is_pdf_tool(t) || crate::apps::docs::papers_web::is_paper_tool(t) || crate::sound::hearing::is_audio_tool(t) || crate::apps::docs::publish_tools::is_publish_tool(t) || crate::apps::video::motion_tools::is_motion_tool(t) || crate::computer_use::computer::is_computer_tool(t) || crate::apps::code::terminal_pty::is_terminal_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
+        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || crate::spaces::ways_tools::is_way_tool(t) || crate::apps::tasks::is_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::look::is_look_tool(t) || mobius_workspace::facts::is_facts_tool(t) || mobius_workspace::reading::is_reading_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::apps::mail::store::is_mail_tool(t) || crate::assistant::memory::is_memory_tool(t) || crate::assistant::schedules::is_schedule_tool(t) || crate::assistant::settings_tools::is_settings_tool(t) || crate::apps::code::code_tests::is_code_tool(t) || crate::apps::code::code_preview::is_preview_tool(t) || crate::apps::code::code_search::is_search_tool(t) || crate::apps::code::code_index::is_find_tool(t) || crate::apps::code::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::assistant::web::is_web_tool(t) || crate::apps::code::code_processes::is_process_tool(t) || crate::assistant::show::is_show_tool(t) || crate::apps::database::database::is_db_tool(t) || crate::data::data_tools::is_data_tool(t) || crate::assistant::comments::is_comment_tool(t) || crate::making::images::is_image_tool(t) || crate::making::shots::is_shot_tool(t) || crate::apps::music::song_make::is_song_tool(t) || crate::apps::video::film_plan::is_plan_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::apps::files::drives::is_drive_tool(t) || crate::apps::music::bass::is_bass_tool(t) || crate::apps::messages::messages_tools::is_messages_tool(t) || crate::spaces::projects_tools::is_project_tool(t) || crate::apps::cad::cad_tools::is_cad_tool(t) || crate::apps::circuits::circuit_tools::is_circuit_tool(t) || crate::apps::three_d::scene_tools::is_scene_tool(t) || crate::apps::docs::pdf_tools::is_pdf_tool(t) || crate::apps::docs::papers_web::is_paper_tool(t) || crate::sound::hearing::is_audio_tool(t) || crate::apps::docs::publish_tools::is_publish_tool(t) || crate::apps::video::motion_tools::is_motion_tool(t) || crate::computer_use::computer::is_computer_tool(t) || crate::apps::code::terminal_pty::is_terminal_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
+        self.path_opens(tool, &args)?;
         // A chat trying something another way changes that way's copy, and nothing real.
         if let Some(done) = self.tool_in_way(tool, &args, params.get("conversation").and_then(Value::as_str).unwrap_or(""), mobius_workspace::said_days::Heard::from_params(params).as_ref()) {
             return done;
@@ -373,25 +374,11 @@ impl Bridge {
             }
             return Ok(Value::String(json!({ "path": path, "line": line }).to_string()));
         }
-        if crate::apps::calendar::day::is_day_tool(tool) {
-            return self.plan_day(tool, &args).map(|v| Value::String(v.to_string()));
+        if let Some(answer) = self.app_tool(tool, &args, params) {
+            return answer;
         }
         if crate::apps::cad::cad_tools::is_cad_tool(tool) {
             return self.cad_tool(tool, &args);
-        }
-        if crate::apps::circuits::circuit_tools::is_circuit_tool(tool) {
-            let path = crate::apps::circuits::circuit_tools::circuit_path(&args)?;
-            let text = self.circuits.read(&path)?.get("content").and_then(Value::as_str).unwrap_or_default().to_owned();
-            if tool == crate::apps::circuits::circuit_tools::CASE {
-                let to = args.get("to").and_then(Value::as_str).ok_or("Say which part to make: cad/Cases/<name> case.json.")?;
-                let part = crate::apps::cad::cad_tools::part_path(&json!({ "path": to }))?;
-                if self.cad.read(&part).is_ok() { return Err(format!("cad/{part} is there already: give the case another name.")); }
-                let name = path.rsplit('/').next().unwrap_or(&path).trim_end_matches(".json");
-                self.workspace.run("files.write", &json!({ "path": format!("cad/{part}"), "content": crate::apps::circuits::circuit_tools::case(&text, name)? }))?;
-                (self.emit)("mobius:cad-changed", json!({ "path": part, "by": "assistant" }));
-                return Ok(Value::String(json!({ "made": format!("cad/{part}") }).to_string()));
-            }
-            return crate::apps::circuits::circuit_tools::answer(tool, &text, &args).map(|v| Value::String(v.to_string()));
         }
         if crate::apps::docs::publish_tools::is_publish_tool(tool) || crate::apps::video::motion_tools::is_motion_tool(tool) {
             let (notes, app, what) = if crate::apps::docs::publish_tools::is_publish_tool(tool) { (&self.publish, "publish", "publication") } else { (&self.motion, "motion", "animation") };
@@ -440,13 +427,6 @@ impl Bridge {
             let result = crate::spaces::projects_tools::run(&self.projects, tool, &args).map(|v| Value::String(v.to_string()));
             if result.is_ok() && tool == crate::spaces::projects_tools::UPDATE {
                 (self.emit)("mobius:projects-changed", Value::Null);
-            }
-            return result;
-        }
-        if mobius_workspace::tasks::is_task_tool(tool) {
-            let result = self.tasks.run_heard(tool, &args, mobius_workspace::said_days::Heard::from_params(params).as_ref()).map(Value::String);
-            if result.is_ok() && tool != "tasks.list" {
-                (self.emit)("mobius:tasks-changed", json!({ "list": args.get("list").and_then(Value::as_str).unwrap_or(mobius_workspace::tasks::DEFAULT_LIST), "by": "assistant" }));
             }
             return result;
         }
@@ -581,8 +561,9 @@ impl Bridge {
             let path = if tool == "files.write" { self.workspace.in_a_folder(&path).unwrap_or(path) } else { path };
             let looked_at = matches!(tool, "files.write" | "files.edit") && ((path.starts_with("slides/") && path.ends_with(".md")) || (path.starts_with("designs/") && path.ends_with(".json")));
             let checked = matches!(tool, "files.write" | "files.edit") && path.ends_with(".md");
-            let before = if looked_at || checked { std::fs::read_to_string(self.workspace.root().join(&path)).ok() } else { None };
-            let mut result = self.workspace.run(tool, &args);
+            let checks = if matches!(tool, "files.write" | "files.edit") { crate::apps::checks_after(tool, &path) } else { Vec::new() };
+            let before = if looked_at || checked || !checks.is_empty() { std::fs::read_to_string(self.workspace.root().join(&path)).ok() } else { None };
+            let mut result = self.workspace.run_closed(tool, &args, &self.closed_in(params.get("conversation").and_then(Value::as_str).unwrap_or("")));
             // Mobius looks at what it made, and checks its dates and sums: what the change got wrong comes back with
             // the result, to fix in the same turn.
             if looked_at && let Ok(said) = result.as_mut() && let Some(seen) = mobius_workspace::look::after_change(self.workspace.root(), &path, before.as_deref(), mobius_workspace::look::text::shared()) {
@@ -590,6 +571,11 @@ impl Bridge {
             }
             if checked && let Ok(said) = result.as_mut() && let Ok(now) = std::fs::read_to_string(self.workspace.root().join(&path)) && let Some(wrong) = mobius_workspace::facts::after_change(&path, before.as_deref(), &now) {
                 said.push_str(&wrong);
+            }
+            if !checks.is_empty() && let Ok(said) = result.as_mut() && let Ok(now) = std::fs::read_to_string(self.workspace.root().join(&path)) {
+                for check in checks {
+                    said.push_str(&check(before.as_deref(), &now).unwrap_or_default());
+                }
             }
             let result = result.map(Value::String);
             if result.is_ok() && matches!(tool, "files.write" | "files.edit") {
@@ -625,9 +611,6 @@ impl Bridge {
                 }
                 if let Some(scene) = path.strip_prefix("scene/") {
                     (self.emit)("mobius:scene-changed", json!({ "path": scene, "by": "assistant" }));
-                }
-                if let Some(circuit) = path.strip_prefix("circuits/") {
-                    (self.emit)("mobius:circuits-changed", json!({ "path": circuit, "by": "assistant" }));
                 }
                 if let Some(home) = path.strip_prefix("rooms/") {
                     (self.emit)("mobius:rooms-changed", json!({ "path": home, "by": "assistant" }));
@@ -678,8 +661,19 @@ impl Bridge {
                 if let Some((project, file)) = path.strip_prefix("code/").and_then(|p| p.split_once('/')) {
                     (self.emit)("mobius:code-changed", json!({ "project": project, "path": file, "by": "assistant" }));
                 }
-                if let Some(list) = path.strip_prefix("tasks/").and_then(|f| f.strip_suffix(".md")) {
-                    (self.emit)("mobius:tasks-changed", json!({ "list": list, "by": "assistant" }));
+                if let Some(book) = path.strip_prefix("contacts/").and_then(|p| p.split('/').next()) {
+                    (self.emit)("mobius:contacts-changed", json!({ "book": book, "by": "assistant" }));
+                }
+                if let Some(name) = path.strip_prefix("recordings/").and_then(|p| p.split('/').next()) {
+                    (self.emit)("mobius:recordings-changed", json!({ "name": name, "by": "assistant" }));
+                }
+                if let Some(calendar) = calendar_of_path(&path) {
+                    (self.emit)("mobius:calendar-changed", json!({ "calendar": calendar, "by": "assistant" }));
+                }
+                // The apps with a card say on it what they keep and how a change of it is told.
+                for thing in mobius_apps::things().filter(|t| t.holds(&path)) {
+                    let (event, tells, which) = thing.changed(Some(&path));
+                    (self.emit)(&event, json!({ tells: which, "by": "assistant" }));
                 }
             }
             return result;
@@ -707,40 +701,51 @@ impl Bridge {
         }))
     }
 
-    /// Plan my day, worked out in code (`crate::apps::calendar::day`): tasks.plan_day only works it out; tasks.schedule_day, given
-    /// the start it gave, works out the same plan and makes it.
-    pub(super) fn plan_day(&self, tool: &str, args: &Value) -> Result<Value, String> {
-        let local = chrono::Local::now().naive_local();
-        let today = local.date();
-        let now = match args.get("start").and_then(Value::as_str).and_then(|t| chrono::NaiveTime::parse_from_str(t.trim(), "%H:%M").ok()) {
-            Some(start) if tool == crate::apps::calendar::day::MAKE => today.and_time(start),
-            _ => local,
+    /// The apps' folders nothing is looked for in, for a conversation: by the person's levels and its space's.
+    pub(super) fn closed_in(&self, conversation: &str) -> mobius_workspace::files::Closed {
+        let space = self.projects.project_of(conversation).and_then(|id| self.projects.list().into_iter().find(|p| p.id == id)).map(|p| p.rules).unwrap_or_default();
+        crate::assistant::access::closed(&self.preference("appAccess"), &space)
+    }
+
+    /// Refuses a workspace path that would open another folder than the one the core judged it by (another spelling of
+    /// its name, on Windows). Some tools read the file themselves, so it is held here for all of them.
+    fn path_opens(&self, tool: &str, args: &Value) -> Result<(), String> {
+        static PATHS: std::sync::LazyLock<std::collections::HashMap<String, String>> = std::sync::LazyLock::new(|| {
+            host_tools()
+                .filter(|t| t["capability"].as_str().is_some_and(|c| c.starts_with("files.")) && t["resource_folder"].is_null())
+                .filter_map(|t| Some((t["name"].as_str()?.to_owned(), t["resource_arg"].as_str()?.to_owned())))
+                .collect()
+        });
+        // These work on a file under a permission of their own, which an app's level says nothing of.
+        let apart = match tool {
+            crate::sound::hearing::LISTEN => Some("path"),
+            crate::sound::hearing::COMPARE => Some("folder"),
+            "drives.write" => Some("from"),
+            _ => None,
         };
-        let day = today.format("%Y-%m-%d").to_string();
-        let parse = |s: String| serde_json::from_str::<Value>(&s).unwrap_or(Value::Null);
-        let lists = parse(self.tasks.run("tasks.list", &json!({}))?);
-        let events = parse(self.calendar.run("calendar.list", &json!({ "from": day, "to": day }))?);
-        let plan = crate::apps::calendar::day::plan(now, &lists, &events, &self.calendar.suggestions());
-        let start = plan.start.map(|s| s.format("%H:%M").to_string()).unwrap_or_default();
-        if tool == crate::apps::calendar::day::PLAN {
-            return Ok(json!({ "lines": plan.lines(), "start": start, "tasks": plan.placed.len() }));
+        let Some(path) = apart.or_else(|| PATHS.get(tool).map(String::as_str)).and_then(|arg| args.get(arg)).and_then(Value::as_str) else { return Ok(()) };
+        let path = mobius_core::core::tidy_path(path);
+        self.workspace.opens(&path)?;
+        if apart.is_some() && crate::assistant::access::closed(&self.preference("appAccess"), &std::collections::BTreeMap::new()).from_lists(&path) {
+            return Err(format!("The person set {}/ to Off, so nothing there is opened.", path.split('/').next().unwrap_or_default()));
         }
-        let mut lists_changed: Vec<String> = Vec::new();
-        for update in plan.updates() {
-            self.tasks.run("tasks.update", &update)?;
-            let list = update["list"].as_str().unwrap_or_default().to_owned();
-            if !lists_changed.contains(&list) {
-                lists_changed.push(list);
-            }
+        Ok(())
+    }
+
+    /// A tool of an app that has its own part of the engine (crate::apps), run there with only what the app is given.
+    fn app_tool(&self, tool: &str, args: &Value, params: &Value) -> Option<Result<Value, String>> {
+        if crate::apps::circuits::circuit_tools::is_circuit_tool(tool) {
+            return Some(self.circuits_app().tool(tool, args));
         }
-        for list in lists_changed {
-            (self.emit)("mobius:tasks-changed", json!({ "list": list, "by": "assistant" }));
+        if crate::apps::tasks::is_tool(tool) {
+            let tasks = crate::apps::tasks::Tasks { tasks: &self.tasks, calendar: &self.calendar, emit: &self.emit };
+            return Some(tasks.tool(tool, args, mobius_workspace::said_days::Heard::from_params(params).as_ref()));
         }
-        if let Some(suggestion) = plan.suggestion() {
-            self.calendar.run("calendar.suggest", &suggestion)?;
-            (self.emit)("mobius:calendar-changed", json!({ "calendar": mobius_workspace::calendar::DEFAULT_CALENDAR, "by": "assistant" }));
-        }
-        Ok(json!({ "made": plan.placed.len(), "focus": plan.focus.is_some(), "lines": plan.lines() }))
+        None
+    }
+
+    pub(super) fn circuits_app(&self) -> crate::apps::circuits::Circuits<'_> {
+        crate::apps::circuits::Circuits { circuits: &self.circuits, cad: &self.cad, workspace: &self.workspace, emit: &self.emit }
     }
 
     /// Mobius reading, answering or resolving the comments on a note or document.
