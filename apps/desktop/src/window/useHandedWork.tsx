@@ -14,6 +14,7 @@ import type { OwnApp } from '../common/basics/Rail';
 import { smartView } from '../common/time/tasks-view';
 import type { WithLayout } from './useLayout';
 import type { Later } from './later';
+import { useDeskOn } from './desk/desk-on';
 
 export function useHandedWork(w: WithLayout, later: Later) {
   const {
@@ -71,7 +72,9 @@ export function useHandedWork(w: WithLayout, later: Later) {
   // launcher's Tasks and the Inbox's Working rows. Briefs and the person's own agents are listed elsewhere.
   const taskRuns = handoffs.runs.filter((r) => !r.kind && botOfConversation(r.conversation, botIds) === MAIN_BOT_ID);
   const runningTasks = taskRuns.filter((r) => conversation.list.some((c) => c.id === r.conversation && (c.activity === 'working' || c.waiting > 0)));
-  const taskProgress = useTaskProgress(runningTasks.map((r) => r.conversation));
+  // The Desk lists everything Mobius is working on, wherever it was asked.
+  const desk = useDeskOn();
+  const taskProgress = useTaskProgress(desk ? conversation.list.filter((c) => c.activity === 'working' || c.waiting > 0).map((c) => c.id) : runningTasks.map((r) => r.conversation));
   const openTask = useRef<(id: string | null) => void>(() => undefined);
   openTask.current = (id) => { if (id === null) { later.current.launch.places.home(); return; } conversation.select(id); later.current.launch.openMobius(); };
   const launcherTasks = useSame(launcherOpen ? [

@@ -18,13 +18,15 @@ function useWide(): number {
 }
 
 /** At the foot of the Desk in every space: the field that finds, opens and asks, then the person's own apps and all the others. */
-export function DeskBar({ w, name, field, onAsk }: { w: DeskWindow; name: string; field: RefObject<HTMLDivElement | null>; onAsk: (text: string) => void }) {
+export function DeskBar({ w, name, field, onAsk, onBack }: { w: DeskWindow; name: string; field: RefObject<HTMLDivElement | null>; onAsk: (text: string) => void; /** Back to where the person was before the Desk. */ onBack: () => boolean }) {
   const { appearance, launch, waiting } = w;
   const [typing, setTyping] = useState(false);
   const [all, setAll] = useState(false);
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; app: AppId } | null>(null);
   const finder = useRef<HTMLInputElement>(null), grid = useRef<HTMLDivElement>(null), allButton = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
+  // Esc pressed with nothing typed.
+  const leave = useRef(false);
   const pins = pinnedApps(appearance.value.sidebarApps);
   const keep = (apps: AppId[]) => { if (apps.length > 0) void appearance.set({ sidebarApps: apps }); };
   const { row, carried, hold, wasCarry } = useCarryApp((app, at) => keep(placed(pins, app, at)));
@@ -80,6 +82,7 @@ export function DeskBar({ w, name, field, onAsk }: { w: DeskWindow; name: string
       <div className="dk-bar">
         <div className="dk-field" ref={field} data-open={typing || undefined}
           onFocus={() => setTyping(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTyping(false); }}
+          onKeyDownCapture={(e) => { leave.current = e.key === 'Escape' && (e.target as HTMLInputElement).value === ''; }}
           onMouseDown={(e) => { if (!(e.target as HTMLElement).closest('input')) e.preventDefault(); }}>
           {all ? (
             <label className="dk-find"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.3 3.3" /></svg>
@@ -89,7 +92,7 @@ export function DeskBar({ w, name, field, onAsk }: { w: DeskWindow; name: string
           ) : (
             <Launcher inline fieldAlone open={typing} tabs={w.browser.tabs} onNewTab={w.newTab}
               floating={{ mark: <LivingTrefoil className="dk-field-mark" mode="rest" />, actions: (typed) => typed.trim() ? <button type="button" className="dk-send" aria-label="Ask Mobius" title="Ask Mobius" onClick={() => onAsk(typed)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4.500M5 9.500l5-5 5 5" /></svg></button> : null }}
-              onClose={() => { setTyping(false); (document.activeElement as HTMLElement | null)?.blur(); }}
+              onClose={() => { if (leave.current) { leave.current = false; if (onBack()) return; } setTyping(false); (document.activeElement as HTMLElement | null)?.blur(); }}
               onActivateTab={launch.activateTab} onOpenApp={launch.openApp} pinned={appearance.value.sidebarApps} waiting={waiting}
               onStartTask={w.onStartTask} onOpenUrl={w.showPage} clipboard={w.clipboardHistory} system={w.systemSearch} recent={typing ? recentItems() : []} onOpenRecent={launch.openRecent}
               find={launch.find} onOpenSetting={w.openSettingHit} onOpenMobius={() => undefined} onAsk={onAsk} onAskAbout={launch.askAbout} onAllApps={allApps} commands={w.allCommands}

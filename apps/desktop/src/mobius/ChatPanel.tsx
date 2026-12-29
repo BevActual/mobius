@@ -1,5 +1,5 @@
-import { ITEM_CHATS_EVENT, itemOfChat, readItemChats } from './itemChats';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { ConversationMenu, type ThreadsLook } from './ConversationMenu';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { MobiusMark } from '../common/basics/MobiusMark';
 import { pageIn } from '../common/basics/motion';
 import { TRY_ANOTHER_ASK } from '../review/ReviewBar';
@@ -23,7 +23,6 @@ import { inQuietHours, speakNow, useMeetingRecording } from './speak-when';
 import { isSpeaking, readAloudNow, speakableUpTo } from './speech';
 import { EMPTY_QUEUE, afterTurn, clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type MessageQueue, type Queued } from './message-queue';
 import { endedWithReply, isReadTool, lastModelOf, proposedPlan, ranSince, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type TurnSeen, type findToolResult } from './conversation';
-import { relativeTime } from '../common/time/relative-time';
 import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
 import { activityOf, sayOfTurn, sayWhileWaiting } from './activity';
@@ -538,6 +537,9 @@ export interface ChatPanelProps {
   onOpenVoice?: (at?: 'listening') => void;
   /** What the message box suggests asking in the app beside it ("Ask about your mail"). */
   hint?: string;
+  /** The Desk is on: the title lists the threads by space, and the panel is a thread that opens as a page. */
+  threads?: ThreadsLook | undefined;
+  onExpand?: (() => void) | undefined;
   /** The space this chat will join at its first message (Home in a space): the Permission control shows its rules. */
   spaceRules?: { name: string; rules: Partial<Record<string, 'ask' | 'propose' | 'act'>> } | null;
   /** Before the title: the app switcher, when the panel takes the sidebar. */
@@ -557,133 +559,6 @@ export interface ChatPanelProps {
   onRetry: () => Promise<string | null>;
   /** Take back the last exchange and hand back the message so it can be changed. */
   onEdit: () => Promise<{ text: string } | { error: string }>;
-}
-
-/** The title of the conversation, which opens the list of the others. */
-/** The chat list's groups: what waits for you first, then by day (Today, Yesterday, Earlier), newest first. */
-export function chatGroups(list: readonly ConversationInfo[], now: number, query = ''): { label: string; chats: ConversationInfo[] }[] {
-  const q = query.trim().toLowerCase();
-  const shown = list.filter((c) => !q || c.title.toLowerCase().includes(q)).slice().sort((a, b) => b.updated_ms - a.updated_ms);
-  const day = new Date(now); day.setHours(0, 0, 0, 0);
-  const today = day.getTime();
-  const yesterday = today - 86_400_000;
-  const waits = (c: ConversationInfo) => c.activity === 'needs_you' || c.waiting > 0;
-  const groups = [
-    { label: 'Waiting for you', chats: shown.filter(waits) },
-    { label: 'Today', chats: shown.filter((c) => !waits(c) && c.updated_ms >= today) },
-    { label: 'Yesterday', chats: shown.filter((c) => !waits(c) && c.updated_ms < today && c.updated_ms >= yesterday) },
-    { label: 'Earlier', chats: shown.filter((c) => !waits(c) && c.updated_ms < yesterday) },
-  ];
-  return groups.filter((g) => g.chats.length > 0);
-}
-
-/**
- * The chat switcher: the panel's title is the open chat's name, and it opens every chat, with a search, New chat first,
- * then what waits for you and the rest by day. The one way to go back to a chat in the panel.
- */
-function ConversationMenu({ conversations, active, onSelect, onNew, extra = [], asTitle = false, newKeys }: { conversations: ConversationInfo[]; active: string; onSelect: (id: string) => void; onNew: () => void; /** The panel's title is the button: the open chat's name with a chevron. */ asTitle?: boolean; extra?: Array<{ label: string; onSelect: () => void }>; /** New chat's keys, as written for this computer. */ newKeys?: string }) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  useEffect(() => { if (!open) setQuery(''); }, [open]);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const [, redraw] = useState(0);
-  useEffect(() => {
-    const again = () => redraw((n) => n + 1);
-    window.addEventListener(ITEM_CHATS_EVENT, again);
-    return () => window.removeEventListener(ITEM_CHATS_EVENT, again);
-  }, []);
-  const chats = readItemChats();
-  // A chat on an item is named by it until it has words of its own.
-  const title = conversations.find((c) => c.id === active)?.title || itemOfChat(chats, active) || 'New chat';
-  // The list opens under its button, moved left as far as it takes to stay inside the window (the panel is on the right).
-  const [shift, setShift] = useState(0);
-  useLayoutEffect(() => {
-    if (!open || !menu.current || !trigger.current) { setShift(0); return; }
-    // Where the list starts with no shift: the left edge of what it is placed in.
-    const start = menu.current.offsetParent?.getBoundingClientRect().left ?? trigger.current.getBoundingClientRect().left;
-    setShift(Math.max(8 - start, Math.min(0, window.innerWidth - 8 - menu.current.offsetWidth - start)));
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    (menu.current?.querySelector<HTMLElement>('.convo-search') ?? menu.current?.querySelector<HTMLElement>('[role="menuitem"]'))?.focus();
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        setOpen(false);
-        trigger.current?.focus();
-      }
-    };
-    const onPointer = (event: MouseEvent) => {
-      if (!menu.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) setOpen(false);
-    };
-    window.addEventListener('keydown', onKey, true);
-    window.addEventListener('mousedown', onPointer);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('mousedown', onPointer);
-    };
-  }, [open]);
-
-  const choose = (action: () => void) => {
-    setOpen(false);
-    action();
-  };
-  const move = (event: KeyboardEvent<HTMLDivElement>) => {
-    const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
-    if (event.key === 'Enter' && document.activeElement?.classList.contains('convo-search')) {
-      // Enter in the search opens the first chat it found.
-      event.preventDefault();
-      items.find((el) => el.dataset.chat)?.click();
-      return;
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    event.preventDefault();
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1 + (at < 0 ? 1 : 0))) % items.length]?.focus();
-  };
-  const groups = chatGroups(conversations, Date.now(), query);
-
-  return (
-    <div className="convo">
-      <button ref={trigger} type="button" className={asTitle ? 'chat-title chat-title-btn chat-switch' : 'head-icon'} aria-label={asTitle ? `${title}: all chats` : 'All chats'} aria-haspopup="menu" aria-expanded={open} title={asTitle ? `${title}: all chats` : 'History'} onClick={() => setOpen((value) => !value)}>
-        {asTitle
-          ? <><span className="chat-switch-name">{title}</span><svg className="chat-switch-chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" /></svg></>
-          : <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.5V10l2.5 1.8" /></svg>}
-      </button>
-      {open && (
-        <div ref={menu} className="convo-menu" role="menu" aria-label="Conversations" onKeyDown={move} style={shift ? { left: shift } : undefined}>
-          {conversations.length > 6 && (
-            <input className="convo-search" type="search" placeholder="Search chats" aria-label="Search chats" value={query} onChange={(e) => setQuery(e.target.value)} />
-          )}
-          <button type="button" role="menuitem" className="convo-item convo-new" onClick={() => choose(onNew)}>
-            <span className="convo-item-title">New chat</span>
-            {newKeys && <span className="convo-item-time">{newKeys}</span>}
-          </button>
-          {conversations.length === 0 && <p className="convo-empty">Nothing saved yet</p>}
-          {query && groups.length === 0 && <p className="convo-empty">No chat matches</p>}
-          {groups.map((group) => (
-            <div key={group.label} role="group" aria-label={group.label}>
-              <p className="convo-group" aria-hidden="true">{group.label}</p>
-              {group.chats.map((conversation) => {
-                const waits = conversation.activity === 'needs_you' || conversation.waiting > 0;
-                return (
-                  <button key={conversation.id} type="button" role="menuitem" className="convo-item" data-chat={conversation.id} aria-current={conversation.id === active ? 'true' : undefined} onClick={() => choose(() => onSelect(conversation.id))}>
-                    <span className="convo-item-title">{conversation.title}</span>
-                    {itemOfChat(chats, conversation.id) && <span className="convo-item-about">{itemOfChat(chats, conversation.id)}</span>}
-                    <span className="convo-item-time" data-waits={waits || undefined}>{waits ? (conversation.waiting > 1 ? `${conversation.waiting} questions` : 'Needs you') : relativeTime(conversation.updated_ms, Date.now())}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-          {extra.length > 0 && <div className="convo-sep" role="separator" />}
-          {extra.map((item) => <button key={item.label} type="button" role="menuitem" className="convo-item" onClick={() => choose(item.onSelect)}>{item.label}</button>)}
-        </div>
-      )}
-    </div>
-  );
 }
 
 /** Whether Alt is held now: the ideas' number keys show only then. */
@@ -751,7 +626,7 @@ function InsertRow({ onInsert }: { onInsert: () => Promise<string | null> }) {
   );
 }
 
-export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, mark, onInsert, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, home, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, mark, onInsert, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, home, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint, threads, onExpand }: ChatPanelProps) {
   useListeningSlow();
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
@@ -1033,7 +908,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
         ) : variant === 'panel' && (!needsSetup || menuItems.length > 0) ? (
           // The title is the chat switcher: the open chat's name, and every chat under it.
           <span className="chat-titles">
-            <ConversationMenu asTitle conversations={conversations} active={activeConversation} onSelect={onSelectConversation} onNew={onNewConversation} extra={menuItems} />
+            <ConversationMenu asTitle conversations={conversations} active={activeConversation} onSelect={onSelectConversation} onNew={onNewConversation} look={threads} extra={threads && onPopOut ? [...menuItems, { label: 'Pop out', onSelect: onPopOut }] : menuItems} />
           </span>
         ) : (
           <span className="chat-titles">
@@ -1042,18 +917,23 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
         )}
         <div className="chat-head-actions">
           {/* New chat and Pop out; the title lists every chat, and the Mobius button shows and hides the panel. */}
-          {variant === 'panel' && !needsSetup && !mark && (
+          {variant === 'panel' && !needsSetup && !mark && !threads && (
             <button type="button" className="head-icon" aria-label="New chat" title="New chat" onClick={onNewConversation}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
             </button>
           )}
-          {variant === 'panel' && onPopOut && !lead && (
+          {variant === 'panel' && threads && onExpand && state.items.length > 0 && (
+            <button type="button" className="head-icon" aria-label="Open as a page" title="Open as a page" onClick={onExpand}>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4.500h3.500V8M15.500 4.500l-4.500 4.500M8 15.500H4.500V12M4.500 15.500 9 11" /></svg>
+            </button>
+          )}
+          {variant === 'panel' && onPopOut && !lead && !threads && (
             <button type="button" className="head-icon" aria-label="Pop out" title="Pop out Mobius into its own window" onClick={onPopOut}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 4.5h4.5V9M15.5 4.5 9.5 10.5M8 5.5H5.5v9h9V12" /></svg>
             </button>
           )}
           {pin}
-          {variant === 'panel' && onHide && lead && (
+          {variant === 'panel' && onHide && (lead || threads) && (
             <button type="button" className="head-icon" aria-label="Hide" title="Hide Mobius" onClick={onHide}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" /></svg>
             </button>

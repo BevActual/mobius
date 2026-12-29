@@ -7,6 +7,7 @@ see every shortcut it has.
 | Keys | What it does |
 | --- | --- |
 | Ctrl+K | Find apps, pages and commands (the launcher) |
+| Alt+Home | Go Home; press it again to go back to where you were |
 | Ctrl+Space | The launcher from any app, even when Mobius is in the background |
 | Ctrl+, | Open Settings |
 | Ctrl+Shift+\ | Show two apps side by side, or one |

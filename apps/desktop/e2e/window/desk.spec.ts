@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
-import { says, startModel, type ModelFixture } from '../model-fixture';
+import { callsTool, says, startModel, type ModelFixture } from '../model-fixture';
 
 /** The Desk in Home's place (docs/design/desk.md): off until chosen, then Overview, Open, spaces, the field and the person's apps. */
 let fixture: Fixture;
@@ -41,7 +41,7 @@ async function start(): Promise<void> {
   await expect(desk()).toBeVisible();
 }
 
-test('the first morning is a greeting, the field and the apps; what is asked begins a chat, and the old Home comes back', async () => {
+test('the first morning is a greeting, the field and the apps; what is asked is answered there, and the old Home comes back', async () => {
   await start();
   // The page every test starts with is closed, so nothing is left to show.
   await desk().getByRole('radio', { name: 'Open' }).click();
@@ -54,10 +54,10 @@ test('the first morning is a greeting, the field and the apps; what is asked beg
   await shot('first');
   await field().fill('What is due first?');
   await shell().keyboard.press('Enter');
-  await expect(desk()).toHaveCount(0);
-  await expect(shell().getByText('The deposit, by Friday.').first()).toBeVisible();
-  await shell().keyboard.press('Control+t');
-  await expect(desk()).toBeVisible();
+  // Answered over the Desk, and Esc puts the answer away.
+  await expect(desk().getByRole('region', { name: 'Your answer' }).getByText('The deposit, by Friday.')).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await expect(field()).toBeFocused();
   await field().fill('Go back to the old Home');
   await shell().getByRole('option', { name: /^Go back to the old Home/ }).click();
   await expect(desk()).toHaveCount(0);
@@ -123,4 +123,146 @@ test('a space made from the name’s list has its own Desk, and what opens there
   await shell().keyboard.press('Control+t');
   await expect(desk().getByRole('heading', { level: 1 })).toHaveText('Kestrel');
   await expect(desk().getByRole('list', { name: 'Open in Kestrel' }).getByRole('button', { name: /^Notes|in Notes$/ }).first()).toBeVisible();
+});
+
+test('stepping back to the Desk and forward again, by key, by Esc and by the button, and Open as a compact list', async () => {
+  put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
+  await start();
+  await row().getByRole('button', { name: 'Docs' }).click();
+  const brief = shell().getByRole('textbox', { name: 'Document text' });
+  // Docs opens on the one document there is; the cursor goes in it.
+  await expect(brief).toContainText('Deposit due');
+  await brief.click();
+  await expect(desk()).toHaveCount(0);
+  await shot('back-button');
+  // The key goes to the Desk, and back to the same document.
+  await shell().keyboard.press('Alt+Home');
+  await expect(desk()).toBeVisible();
+  await shell().keyboard.press('Alt+Home');
+  await expect(desk()).toHaveCount(0);
+  await expect(brief).toBeVisible();
+  // So does the button, and Esc with nothing typed.
+  const back = shell().getByRole('button', { name: /^Back to Desk/ });
+  await back.click();
+  await expect(field()).toBeFocused();
+  await field().fill('zz');
+  await shell().keyboard.press('Escape');
+  await expect(desk()).toBeVisible();
+  await field().fill('');
+  await shell().keyboard.press('Escape');
+  await expect(desk()).toHaveCount(0);
+  await expect(brief).toBeVisible();
+  // What is open is one press away, without the Desk between.
+  await shell().getByRole('button', { name: 'Open in Desk' }).click();
+  await expect(shell().getByRole('menuitemcheckbox', { name: 'Build brief' })).toBeChecked();
+  await shell().keyboard.press('Escape');
+  // While it is there a menu has the keyboard, and Home is its first row.
+  await expect(shell().getByRole('menu')).toHaveCount(0);
+  // How long the Desk takes, from the press to its first picture (the last of a few, so all of it has been read once).
+  const took: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    took.push(await shell().evaluate(() => new Promise<number>((done) => {
+      const from = performance.now();
+      const look = () => (document.querySelector('[aria-label="The Desk"]') ? requestAnimationFrame(() => done(Math.round(performance.now() - from))) : requestAnimationFrame(look));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', code: 'Home', altKey: true, bubbles: true, cancelable: true }));
+      requestAnimationFrame(look);
+    })));
+    await shell().keyboard.press('Alt+Home');
+    await expect(desk()).toHaveCount(0);
+  }
+  console.log(`The Desk appears in ${took.join(', ')} ms`);
+  // The compact list is kept for the space.
+  await back.click();
+  await desk().getByRole('radio', { name: 'Open' }).click();
+  await desk().getByRole('button', { name: 'Compact list' }).click();
+  const lines = desk().getByRole('list', { name: 'Open in Desk' });
+  await expect(lines.getByRole('button', { name: 'Build brief, in Docs', exact: true })).toHaveCSS('height', '48px');
+  await shot('list');
+  await lines.getByRole('button', { name: 'Build brief, in Docs', exact: true }).click();
+  await expect(brief).toBeVisible();
+  await shell().keyboard.press('Alt+Home');
+  await expect(desk().getByRole('button', { name: 'Compact list' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a thread asked on the Desk opens as a page, comes along beside the work until it is put away, and is found under its name', async () => {
+  put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
+  await start();
+  await field().fill('What is due first?');
+  await shell().keyboard.press('Enter');
+  const answer = desk().getByRole('region', { name: 'Your answer' });
+  await expect(answer.getByText('The deposit, by Friday.')).toBeVisible();
+  await expect(answer.getByRole('textbox', { name: 'Message Mobius' })).toBeFocused();
+  await shot('answer');
+  await answer.getByRole('button', { name: 'Open as a page' }).click();
+  await expect(desk().getByRole('region', { name: 'Thread' }).getByText('The deposit, by Friday.')).toBeVisible();
+  await shot('thread');
+  // Something opened from it: the thread is beside it, in the next app too.
+  const open = async (what: string) => { await shell().keyboard.press('Control+k'); await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(what); await shell().getByRole('option', { name: new RegExp(`^${what}`) }).first().click(); };
+  const beside = shell().getByRole('complementary', { name: 'Agent' });
+  await open('Docs');
+  await expect(desk()).toHaveCount(0);
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Deposit due');
+  await expect(beside.getByText('The deposit, by Friday.')).toBeVisible();
+  await open('Sheets');
+  await expect(beside.getByText('The deposit, by Friday.')).toBeVisible();
+  await shot('beside');
+  // To the Desk and back: it is still there.
+  await shell().keyboard.press('Alt+Home');
+  await expect(field()).toBeFocused();
+  await shell().keyboard.press('Alt+Home');
+  await expect(beside.getByText('The deposit, by Friday.')).toBeVisible();
+  // A page again, then a new one; the first is under the name.
+  await beside.getByRole('button', { name: 'Open as a page' }).click();
+  await expect(desk().getByRole('region', { name: 'Thread' })).toBeVisible();
+  await desk().getByRole('button', { name: 'New thread' }).click();
+  await field().fill('And after that?');
+  await shell().keyboard.press('Enter');
+  await answer.getByRole('button', { name: 'Open as a page' }).click();
+  await desk().getByRole('button', { name: /: all threads$/ }).click();
+  await shell().getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: /^What is due first/ }).click();
+  await expect(desk().getByRole('region', { name: 'Thread' }).getByRole('log').getByText('What is due first?')).toBeVisible();
+  // Put away beside an app, it stays away in the next one.
+  await open('Docs');
+  await beside.getByRole('button', { name: 'Hide' }).click();
+  await expect(beside).toHaveCount(0);
+  await open('Sheets');
+  await expect(beside).toHaveCount(0);
+});
+
+test('a job Mobius is working on opens on the Desk: its steps, a line to tell it something, pause and resume, and stop', async () => {
+  await model.close();
+  const steps = (...status: string[]) => callsTool('todo-write', { items: ['Read the quotes', 'Compare them', 'Write it up'].map((text, i) => ({ text, status: status[i] })) });
+  // The second answer takes a while, so there is time to look and to say something.
+  model = await startModel([steps('in_progress', 'pending', 'pending'), { chunks: [{ data: { choices: [{ index: 0, delta: { content: 'Reading. ' } }] }, pauseMs: 6000 }, ...steps('done', 'in_progress', 'pending').chunks] }, says(['Halden is the cheapest.'], 20_000)]);
+  await start();
+  await field().fill('Compare the cell quotes');
+  await shell().keyboard.press('Enter');
+  const answer = desk().getByRole('region', { name: 'Your answer' });
+  await expect(answer).toBeVisible();
+  await answer.getByRole('button', { name: 'Close', exact: true }).click();
+  const jobs = desk().getByRole('region', { name: 'Mobius is working on' });
+  await jobs.getByRole('button', { name: /^Compare the cell quotes/ }).click();
+  const step = jobs.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+  await expect(step).toHaveText([/^Now: Read the quotes$/, /^Next: Compare them$/, /^Next: Write it up$/]);
+  await jobs.getByRole('textbox', { name: /^Tell it something/ }).fill('Leave out Axion');
+  await shell().keyboard.press('Enter');
+  await expect(jobs.getByText('It hears this before its next step.')).toBeVisible();
+  await shot('job');
+  // Paused, it takes no next step until it goes on; what it was told is heard then.
+  await jobs.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(jobs.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
+  await expect(step.first()).toHaveText(/^Done: /, { timeout: 15_000 });
+  await shell().waitForTimeout(800);
+  expect(model.requests).toHaveLength(2);
+  await shot('job-paused');
+  await jobs.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect.poll(() => model.requests.length).toBe(3);
+  expect(JSON.stringify(model.requests[2]!.messages)).toContain('Leave out Axion');
+  // Esc folds it and leaves the Desk; Stop ends it, and it no longer shows as work in hand.
+  await shell().keyboard.press('Escape');
+  await expect(step).toHaveCount(0);
+  await expect(desk()).toBeVisible();
+  await jobs.getByRole('button', { name: /^Compare the cell quotes/ }).click();
+  await jobs.getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect(jobs).toHaveCount(0);
 });

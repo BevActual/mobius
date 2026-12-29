@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { appName } from '../../apps';
 import { Menu, PointMenu, type MenuEntry } from '../../ui';
-import { ThingCard } from './DeskOverview';
+import { ThingCard, ThingRow } from './DeskOverview';
 import { Dots, thingName } from './DeskParts';
 import { countsOf, type DeskThing } from './desk-view';
 import type { DeskWindow } from './DeskLayer';
@@ -9,8 +9,8 @@ import type { DeskWindow } from './DeskLayer';
 /** Most things one count's list names; finding (the field) reaches the rest. */
 const LISTED = 15;
 
-/** Open: what is open in the space as cards, pinned first, then one line for the rest of what it holds. */
-export function DeskOpen({ w, space, name, things, also, open }: { w: DeskWindow; space: string; name: string; things: readonly DeskThing[]; also: readonly DeskThing[]; open: (t: DeskThing) => void }) {
+/** Open: what is open in the space as cards or, for many, as lines; pinned first, then one line for the rest of what it holds. */
+export function DeskOpen({ w, space, name, things, also, open, rows }: { rows: boolean; w: DeskWindow; space: string; name: string; things: readonly DeskThing[]; also: readonly DeskThing[]; open: (t: DeskThing) => void }) {
   const { workProjects, setWorkGroup, closeWork, conversation, workMarks } = w;
   const [menu, setMenu] = useState<{ x: number; y: number; thing: DeskThing } | null>(null);
   const entries = (t: DeskThing): MenuEntry[] => t.tab === undefined ? [] : [
@@ -21,16 +21,17 @@ export function DeskOpen({ w, space, name, things, also, open }: { w: DeskWindow
   ];
   const needsYou = (t: DeskThing) => (t.conversation ? (conversation.list.find((c) => c.id === t.conversation)?.waiting ?? 0) > 0 : t.tab !== undefined && workMarks.get(t.tab)?.mark === 'waiting');
   const counts = countsOf(also);
+  const Thing = rows ? ThingRow : ThingCard;
   return (
     <>
       {things.length > 0 ? (
-        <ul className="dk-grid" aria-label={`Open in ${name}`}>
+        <ul className={rows ? 'dk-lines' : 'dk-grid'} aria-label={`Open in ${name}`}>
           {things.map((t) => (
             <li key={t.key} onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, thing: t }); }}
               onKeyDown={(e) => { if (e.key === 'Delete' && t.tab && !t.pinned) { e.preventDefault(); closeWork(t.tab); } }}>
-              <ThingCard thing={t} w={w} open={() => open(t)} mark={needsYou(t) ? <span className="dk-waits">Needs you</span> : undefined}>
+              <Thing thing={t} w={w} open={() => open(t)} mark={needsYou(t) ? <span className="dk-waits">Needs you</span> : undefined}>
                 <Menu label={`More for ${thingName(t)}`} align="end" entries={entries(t)} trigger={<button type="button" className="dk-dots" aria-label={`More for ${thingName(t)}`}><Dots /></button>} />
-              </ThingCard>
+              </Thing>
             </li>
           ))}
         </ul>

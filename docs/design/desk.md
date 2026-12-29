@@ -18,6 +18,7 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   a space is on that space's Open, not on the Desk's.
 - **A card is the thing itself**: the page, the picture, the last answer. Its app's icon and its name are under it.
   A web page shows its site's icon.
+- **A conversation with Mobius is a thread** in every word on the Desk. "Chat" is for talking with people, in Messages.
 - **Nothing flashes.** Everything that moves uses one spring that doesn't bounce, for about half a second. With Reduce
   Motion, things only fade.
 - **What can be done with the mouse can be done with the keys.** What shows on pointing at a row is there for the
@@ -36,6 +37,7 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   to be read and changed, then kept or discarded.
 - **Open**: what is open in the space, pinned things first, then one line that counts the rest of what it holds. A
   card's menu, or a right click, pins it, puts it in a space or closes it. Delete closes the card the keys are on.
+  The button beside the switch makes Open a compact list, a line a thing; each space remembers which it was.
 - **The field**, at the foot: the launcher's own list, opening upward. It finds, opens, does and asks. Typing anywhere
   on the Desk goes to it, and so does Ctrl+K.
 - **Your apps**, beside the field: the same row the launcher has. Drag one along it, or down into it from All apps; a
@@ -47,19 +49,69 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
 
 In a window under about 1,100 px the Overview has two columns, and under about 760 px the field has a line of its own.
 
+## Stepping back and forward
+
+- **Alt+Home** goes to the Desk from anywhere, a web page too, and from the Desk back to where you were: the same tab,
+  the same thread beside it, the same space. It can be changed in Settings › Keyboard and shortcuts, and works as going
+  Home while the Desk is off. Ctrl+K stays find, everywhere.
+- **Esc** on the Desk with nothing typed or open goes back too.
+- **The button** at the top left of every app has the space's name, with a dot when something needs you. The arrow on it
+  always shows, and lists what is open in the space, so nothing depends on pointing. While the list at the left is there
+  the button leaves the name out, since the list has it.
+- **The real thing moves.** An app shrinks into its card and the rest of the Desk fades in; a card opened grows into its
+  app and fades as the app shows. When the thing has no card in view, the Desk only fades in.
+- **It appears at once.** `desk.spec.ts` prints how long the Desk takes from the press to its first picture.
+
+## Threads
+
+A conversation with Mobius is a thread, and there is one in hand at a time.
+
+- **Asked on the Desk, answered on the Desk.** The field becomes the thread, over a Desk that steps back; what the
+  answer is about stays clear. The arrows open it as a page. Esc, the cross or a press on the Desk puts it away. One
+  still working goes on, and is under Needs you when it is done.
+- **As a page** it has the space's button, its name, and a new one at the right. Beside the messages stand up to six
+  things it looked at or changed, what it changed first; under about 1,100 px they are left out.
+- **Its name lists every thread** by space, this space's first, with a field to find one. Beside a document that has a
+  thread of its own, that one is at the top.
+- **It comes along.** Opening anything from a thread puts the thread beside it, and it stays there from app to app,
+  the Browser too, until it is closed or you go back to the Desk. Without one in hand each document shows its own
+  thread, as before. The arrows make it a page again; Pop out and Float are under its name.
+- **There is one list of messages and one message box**, wherever it shows (`ChatPanel`), so a draft, a question and
+  Live are the same in each.
+
+## What Mobius is doing
+
+- **A job opens where it is.** Pressing one under Mobius is working on opens the panel over what lies beside it, and
+  nothing else moves: its steps by name, "Tell it something", Pause, Stop, and Open for the whole thread. What is next,
+  with its time, stands under it. Esc or a press elsewhere folds it, unless something is typed there.
+- **Told, it goes on.** It hears what it was told before its next step, without starting over; while it is paused, when
+  it goes on.
+- **Pause** stops it at its next safe step, and is the same pause as Take over in the thread: Resume hands it back, and
+  it reads again what may have changed. Pause all shows once there are two jobs, and is then Resume all.
+- **One that needs an answer** is under Needs you and not here, so it is in one place.
+- **Trouble is said only when it needs the person**: a mail or calendar account that no longer lets Mobius in, and work
+  that didn't finish, are rows of Needs you. An account that could not be reached is tried again and not said.
+- **A job shared between helpers**, when there is one, shows its parts as the steps, by the names they have on the
+  job's page, and what is told goes to the whole job; one part is told or stopped only on that page. Pause all pauses
+  whole jobs.
+
+## Agreed for later
+
+- **Kept cards become widgets** (after step 4), in one row for each space. The plan has both, with drawings.
+
 ## Build order
 
-1. **The Desk itself** (this page). Opening something goes to today's Mobius, with its list at the left.
-2. Stepping back to the Desk from an app, with a key of its own (Alt+Home; Ctrl+K stays find), and into it again. Open
-   as a compact list as well as cards.
-3. One chat: the Desk's, that follows you into the apps.
+1. **The Desk itself.** Opening something goes to today's Mobius, with its list at the left.
+2. **Stepping back and forward** (this page), and Open as a compact list.
+3. **One thread, and the open job** (this page).
 4. The shared groundwork, settled with the architecture work: what identifies a thing and draws its live card, what each
-   app remembers, the chat that moves, how changes wait for Keep, and what Mobius may read in each space. Then Docs,
+   app remembers, the thread that moves, how changes wait for Keep, and what Mobius may read in each space. Then Docs,
    Sheets and Slides without a side bar, and Andrew tries it.
 5. The Desk tried full: many spaces, hundreds of things, several agents. Then the other apps.
 6. Panels from the same parts, floating or docked, one remembered choice for each app: Photo, Paint, Video and Design
    start floating; 3D, CAD, Code and Music start docked.
 7. The Desk for everyone, and the old Home, launcher window and list taken out.
 
-Not here yet: dragging a card onto a space, putting away what has not been touched for two weeks (with a
+Not here yet: what happened while you were away, in one card, and when an AI plan is about to run out (nothing tells
+Mobius that yet); dragging a card onto a space, putting away what has not been touched for two weeks (with a
 place to browse it), and pictures of web pages on their cards.
