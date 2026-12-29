@@ -269,14 +269,17 @@ impl OpenAiProvider {
         let api_key = api_key.filter(|k| !k.is_empty());
         let base_url = base_url.trim().trim_end_matches('/').to_owned();
         let local = check_base_url(&base_url, api_key.is_some())?;
-        let agent: ureq::Agent = ureq::Agent::config_builder()
+        let mut config = ureq::Agent::config_builder()
             .max_redirects(0)
             .max_redirects_will_error(false)
             .http_status_as_error(false)
             .timeout_connect(Some(Duration::from_secs(10)))
-            .timeout_global(Some(Duration::from_secs(20 * 60)))
-            .build()
-            .into();
+            .timeout_global(Some(Duration::from_secs(20 * 60)));
+        if local {
+            // A proxy set for the internet would be sent what is meant for this computer.
+            config = config.proxy(None);
+        }
+        let agent: ureq::Agent = config.build().into();
         Ok(OpenAiProvider { base_url, api_key, agent, max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES, local })
     }
 
