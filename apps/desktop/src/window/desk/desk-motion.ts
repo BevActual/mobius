@@ -42,6 +42,13 @@ export function growFrom(el: HTMLElement | null, was: DOMRect | null): void {
   beside?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], { duration: STEP_MS, easing: 'linear' });
 }
 
+/** A panel that opened where it is, or folded again: its edge goes from where it was, and what is new comes in under it. */
+export function grewFrom(el: HTMLElement | null, was: DOMRect | null): void {
+  if (!el || !was || typeof el.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const now = el.getBoundingClientRect(), left = Math.max(0, was.left - now.left), foot = Math.max(0, now.bottom - was.bottom);
+  if (left || foot) el.animate([{ clipPath: `inset(-40px -40px ${foot}px ${left}px round 14px)` }, { clipPath: 'inset(-40px -40px -40px -40px round 14px)' }], { duration: STEP_MS, easing: SPRING });
+}
+
 // ---- Stepping from an app to the Desk and into one: the real thing goes between its card and the whole window.
 const STEP_MS = 420;
 /** Where an app is drawn: under the bar, beside the list while there is one. */

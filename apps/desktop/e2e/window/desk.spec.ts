@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
-import { says, startModel, type ModelFixture } from '../model-fixture';
+import { callsTool, says, startModel, type ModelFixture } from '../model-fixture';
 
 /** The Desk in Home's place (docs/design/desk.md): off until chosen, then Overview, Open, spaces, the field and the person's apps. */
 let fixture: Fixture;
@@ -225,4 +225,42 @@ test('a thread asked on the Desk opens as a page, comes along beside the work un
   await expect(beside).toHaveCount(0);
   await open('Sheets');
   await expect(beside).toHaveCount(0);
+});
+
+test('a job Mobius is working on opens on the Desk: its steps, a line to tell it something, pause and resume, and stop', async () => {
+  await model.close();
+  const steps = (...status: string[]) => callsTool('todo-write', { items: ['Read the quotes', 'Compare them', 'Write it up'].map((text, i) => ({ text, status: status[i] })) });
+  // The second answer takes a while, so there is time to look and to say something.
+  model = await startModel([steps('in_progress', 'pending', 'pending'), { chunks: [{ data: { choices: [{ index: 0, delta: { content: 'Reading. ' } }] }, pauseMs: 6000 }, ...steps('done', 'in_progress', 'pending').chunks] }, says(['Halden is the cheapest.'], 20_000)]);
+  await start();
+  await field().fill('Compare the cell quotes');
+  await shell().keyboard.press('Enter');
+  const answer = desk().getByRole('region', { name: 'Your answer' });
+  await expect(answer).toBeVisible();
+  await answer.getByRole('button', { name: 'Close', exact: true }).click();
+  const jobs = desk().getByRole('region', { name: 'Mobius is working on' });
+  await jobs.getByRole('button', { name: /^Compare the cell quotes/ }).click();
+  const step = jobs.getByRole('list', { name: 'Steps' }).getByRole('listitem');
+  await expect(step).toHaveText([/^Now: Read the quotes$/, /^Next: Compare them$/, /^Next: Write it up$/]);
+  await jobs.getByRole('textbox', { name: /^Tell it something/ }).fill('Leave out Axion');
+  await shell().keyboard.press('Enter');
+  await expect(jobs.getByText('It hears this before its next step.')).toBeVisible();
+  await shot('job');
+  // Paused, it takes no next step until it goes on; what it was told is heard then.
+  await jobs.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(jobs.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
+  await expect(step.first()).toHaveText(/^Done: /, { timeout: 15_000 });
+  await shell().waitForTimeout(800);
+  expect(model.requests).toHaveLength(2);
+  await shot('job-paused');
+  await jobs.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect.poll(() => model.requests.length).toBe(3);
+  expect(JSON.stringify(model.requests[2]!.messages)).toContain('Leave out Axion');
+  // Esc folds it and leaves the Desk; Stop ends it, and it no longer shows as work in hand.
+  await shell().keyboard.press('Escape');
+  await expect(step).toHaveCount(0);
+  await expect(desk()).toBeVisible();
+  await jobs.getByRole('button', { name: /^Compare the cell quotes/ }).click();
+  await jobs.getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect(jobs).toHaveCount(0);
 });

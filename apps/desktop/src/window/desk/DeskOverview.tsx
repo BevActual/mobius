@@ -9,28 +9,12 @@ import { BRIEF_TITLE, briefLines } from '../../apps/home/brief';
 import { PinnedView } from '../../apps/database/views/Views';
 import { BriefPlay } from '../../apps/home/Home';
 import { comingUp } from '../../common/work/projects-view';
-import { progressText, type TaskProgress } from '../../apps/tasks/task-progress';
+import { DeskJobs, type DeskJob } from './DeskJobs';
+import { Few } from './DeskFew';
 import { DeskIcon, DeskLook, Dots, hostOf, thingName } from './DeskParts';
 import type { DeskThing } from './desk-view';
 import type { DeskNeeds, Need } from './useDeskNeeds';
 import type { DeskWindow } from './DeskLayer';
-
-/** One piece of work Mobius has in hand. Today each is a chat; a job shared between helpers is one too. */
-interface DeskJob { id: string; title: string; line: string; step?: { done: number; total: number } | null | undefined; open: () => void; stop: () => void }
-
-const FIRST = 3;
-
-/** Rows that fold after the first few. One row over is shown: a button that hides a single row saves nothing. */
-function Few({ label, rows, first = FIRST }: { label: string; rows: readonly ReactNode[]; first?: number }) {
-  const [all, setAll] = useState(false);
-  const folds = rows.length > first + 1;
-  return (
-    <>
-      <ul className="dk-rows">{folds && !all ? rows.slice(0, first) : rows}</ul>
-      {folds && <button type="button" className="dk-quiet" aria-expanded={all} aria-label={all ? `Show fewer in ${label}` : `Show ${rows.length - first} more in ${label}`} onClick={() => setAll((v) => !v)}>{all ? 'Show fewer' : `Show ${rows.length - first} more`}</button>}
-    </>
-  );
-}
 
 function NeedRow({ need, needs, done }: { need: Need; needs: DeskNeeds; done: () => void }) {
   const row = useRef<HTMLLIElement>(null);
@@ -120,22 +104,11 @@ export function DeskOverview({ w, space, needs, carry, open, now }: { w: DeskWin
   const mine = (id: string) => !space || !!spaceInfo?.threads.includes(id);
   const working = conversation.list.filter((c) => c.activity === 'working' && c.waiting === 0 && mine(c.id));
   const planned = upcoming(useSchedules(), now);
-  const jobs = working.map((c): DeskJob => {
-    const p = taskProgress[c.id] ?? (c.id === conversation.state.conversation && activity && !activity.needsYou ? activity : undefined);
-    const title = c.title.trim() || 'New thread';
-    return { id: c.id, title, line: p ? ('calls' in p ? progressText(p as TaskProgress) : p.label) : 'Working', step: p?.step, open: () => conversation.select(c.id), stop: () => void window.mobius.agent.cancel(c.id) };
-  });
-  const doing = jobs.map((j) => (
-    <li key={j.id} className="dk-work">
-      <button type="button" className="dk-work-open" onClick={j.open}><b>{j.title}</b><span role="status">{j.line}</span></button>
-      <button type="button" className="dk-dots dk-stop" aria-label={`Stop ${j.title}`} title="Stop" onClick={j.stop}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1.5" /></svg></button>
-      {j.step && <span className="dk-done" aria-hidden="true"><span style={{ width: `${Math.round((j.step.done / Math.max(1, j.step.total)) * 100)}%` }} /></span>}
-    </li>
-  ));
-  const later = space ? [] : planned.map(({ schedule, at }) => (
+  const jobs = working.map((c): DeskJob => ({ id: c.id, title: c.title.trim() || 'New thread', progress: taskProgress[c.id] ?? (c.id === conversation.state.conversation && activity && !activity.needsYou ? { ...activity, calls: 0 } : undefined) }));
+  const later = (space ? [] : planned).map(({ schedule, at }) => (
     <li key={schedule.id}><button type="button" className="dk-time" onClick={() => openSettingsAt('schedules')}><span className="dk-two"><b>{schedule.title}</b><span>{whenLabel(at, now)}</span></span></button></li>
   ));
-  const mobius = doing.length > 0 ? { head: 'Mobius is working on', rows: doing } : later.length > 0 ? { head: 'Mobius does next', rows: later } : null;
+  const mobius = jobs.length > 0 || later.length > 0;
   const { brief } = needs;
   return (
     <div className="dk-overview" ref={page}>
@@ -149,7 +122,7 @@ export function DeskOverview({ w, space, needs, carry, open, now }: { w: DeskWin
         <h2>{space ? 'Coming up' : 'Today'}</h2>
         {day.length > 0 ? <Few label={space ? 'Coming up' : 'Today'} rows={day} /> : <p className="dk-none">{space ? 'Nothing is planned.' : 'Nothing more today.'}</p>}
       </section>
-      {mobius && <section className="dk-panel dk-doing" data-fades aria-label={mobius.head}><h2>{mobius.head}</h2><Few label={mobius.head} rows={mobius.rows} /></section>}
+      {jobs.length > 0 ? <DeskJobs w={w} jobs={jobs} later={later} /> : later.length > 0 && <section className="dk-panel dk-doing" data-fades aria-label="Mobius does next"><h2>Mobius does next</h2><Few label="Mobius does next" rows={later} /></section>}
       {carry.length > 0 && (
         <section className="dk-carry" data-wide={!brief || undefined} aria-label="Carry on">
           <h2>Carry on</h2>

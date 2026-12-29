@@ -79,18 +79,31 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
 - **There is one list of messages and one message box**, wherever it shows (`ChatPanel`), so a draft, a question and
   Live are the same in each.
 
+## What Mobius is doing
+
+- **A job opens where it is.** Pressing one under Mobius is working on opens the panel over what lies beside it, and
+  nothing else moves: its steps by name, "Tell it something", Pause, Stop, and Open for the whole thread. What is next,
+  with its time, stands under it. Esc or a press elsewhere folds it, unless something is typed there.
+- **Told, it goes on.** It hears what it was told before its next step, without starting over; while it is paused, when
+  it goes on.
+- **Pause** stops it at its next safe step, and is the same pause as Take over in the thread: Resume hands it back, and
+  it reads again what may have changed. Pause all shows once there are two jobs, and is then Resume all.
+- **One that needs an answer** is under Needs you and not here, so it is in one place.
+- **Trouble is said only when it needs the person**: a mail or calendar account that no longer lets Mobius in, and work
+  that didn't finish, are rows of Needs you. An account that could not be reached is tried again and not said.
+- **A job shared between helpers**, when there is one, shows its parts as the steps, by the names they have on the
+  job's page, and what is told goes to the whole job; one part is told or stopped only on that page. Pause all pauses
+  whole jobs.
+
 ## Agreed for later
 
-- **A job opened on the Desk** (step 3) shows its steps, "Tell it something", Pause, Stop and Open. A job shared between
-  helpers shows its parts as the steps, by the names they have on the job's page, and what is told goes to the whole
-  job; one part is told or stopped only on that page. Pause all pauses whole jobs, each at its next safe step.
 - **Kept cards become widgets** (after step 4), in one row for each space. The plan has both, with drawings.
 
 ## Build order
 
 1. **The Desk itself.** Opening something goes to today's Mobius, with its list at the left.
 2. **Stepping back and forward** (this page), and Open as a compact list.
-3. **One thread** (this page), then the open job and what else the command center needs.
+3. **One thread, and the open job** (this page).
 4. The shared groundwork, settled with the architecture work: what identifies a thing and draws its live card, what each
    app remembers, the thread that moves, how changes wait for Keep, and what Mobius may read in each space. Then Docs,
    Sheets and Slides without a side bar, and Andrew tries it.
@@ -99,5 +112,6 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
    start floating; 3D, CAD, Code and Music start docked.
 7. The Desk for everyone, and the old Home, launcher window and list taken out.
 
-Not here yet: dragging a card onto a space, putting away what has not been touched for two weeks (with a
+Not here yet: what happened while you were away, in one card, and when an AI plan is about to run out (nothing tells
+Mobius that yet); dragging a card onto a space, putting away what has not been touched for two weeks (with a
 place to browse it), and pictures of web pages on their cards.

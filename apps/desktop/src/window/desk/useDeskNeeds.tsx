@@ -37,6 +37,9 @@ export interface Need {
   setup?: boolean;
 }
 
+/** Whether an account's problem is one only the person can put right: its password or its sign-in, not the connection. */
+export const signInProblem = (problem: string): boolean => !/^could not reach/i.test(problem) && /password|sign(ed)?[ -]in|expired|ended/i.test(problem);
+
 /** Taken back for a while after it is discarded or kept. */
 export interface DeskUndo { text: string; undo: () => void | Promise<void>; open?: () => void }
 
@@ -121,14 +124,20 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   /** One of the person's own agents did it, when it was not Mobius itself. */
   const agentOf = (run: BackgroundDone) => { const on = botOfConversation(run.conversation, botIds); return on === MAIN_BOT_ID ? undefined : bots.bots.find((b) => b.id === on)?.name; };
   const runNeed = (run: BackgroundDone): Need => {
-    const review = codeReview(run), keeps = !review && run.files.length > 0;
+    const review = codeReview(run), keeps = !review && run.files.length > 0, look = !!review || (!!run.failed && !keeps);
     return {
       key: `run:${run.conversation}`, app: review ? 'code' : 'agent', title: run.ask, line: review?.text ?? doneText(run.files, run, agentOf(run)), space: nameOf(threadIn(run.conversation)),
-      verb: review ? 'Open' : keeps ? 'Keep all' : 'Done', here: !review, open: () => openRun(run),
-      act: () => { if (review) openRun(run); else if (keeps) handoffs.keep(run); else handoffs.drop(run.conversation); },
-      more: [{ label: 'Open', run: () => openRun(run) }, ...(keeps ? [{ label: 'Done, keep nothing yet', run: () => handoffs.drop(run.conversation) }] : [])],
+      verb: look ? 'Open' : keeps ? 'Keep all' : 'Done', here: !look, open: () => openRun(run),
+      act: () => { if (look) openRun(run); else if (keeps) handoffs.keep(run); else handoffs.drop(run.conversation); },
+      more: [{ label: 'Open', run: () => openRun(run) }, ...(keeps || look ? [{ label: keeps ? 'Done, keep nothing yet' : 'Done', run: () => handoffs.drop(run.conversation) }] : [])],
     };
   };
+
+  // An account that no longer lets Mobius in. One that could not be reached is tried again by itself, so it isn't said here.
+  const lockedOut: Need[] = space ? [] : ([['mail', mail.accounts.map((a) => ({ ...a, name: a.email }))], ['calendar', calendar.accounts]] as const).flatMap(([app, accounts]) => accounts.filter((a) => a.problem && signInProblem(a.problem)).map((a): Need => {
+    const open = () => openSettingsAt(app);
+    return { key: `account:${app}:${a.id}`, app, title: `Connect ${a.name} again`, line: 'It can’t be signed in to, so nothing new comes in', verb: 'Connect', open, act: open, more: [] };
+  }));
 
   const needsAi = settings !== null && !settings.configured && (!settings.baseUrl || settings.setupFailed === true);
   const noMail = mail.accounts.length === 0, noCalendar = calendar.accounts.length === 0;
@@ -147,6 +156,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
         verb: ask ? 'Allow' : 'Answer', here: !!ask, open, act: ask ? () => window.mobius.agent.resolve(ask.requestId, true, 'once') : open,
         more: ask ? [{ label: 'Open the thread', run: open }, { label: 'Don’t allow', run: () => void hold(`chat:${c.id}`, () => window.mobius.agent.resolve(ask.requestId, false, 'once')) }] : [] };
     }),
+    ...lockedOut,
     ...(foresight ? ready.map(readyNeed) : []),
     ...runs.filter((r) => r !== brief).map(runNeed),
     ...(space ? [] : jobs.jobs.filter(jobWaits)).map((job): Need => ({
@@ -169,7 +179,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const all = sortInbox(items, kept.kept, kept.now).shown.filter((i) => i.kind !== 'task' && !drafted.has(i.key));
   const done = handoffs.done.filter((r) => r.kind !== 'brief');
   const count = (id: string) => (id ? conversation.list.filter((c) => c.waiting > 0 && threadIn(c.id) === id).length + all.filter((i) => spaceOf(i) === id).length + done.filter((r) => threadIn(r.conversation) === id).length
-    : conversation.list.filter((c) => c.waiting > 0).length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...changed].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + all.length);
+    : conversation.list.filter((c) => c.waiting > 0).length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...changed].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + lockedOut.length + all.length);
 
   return { needs, due, aways, brief, count, busy, hold, undo, setUndo, doKeep, doDiscard, reading: ready.find((r) => r.id === reading) ?? null, setReading, openRun, invited: new Set(shown.filter((i) => i.kind === 'invite').map((i) => i.key)) };
 }
