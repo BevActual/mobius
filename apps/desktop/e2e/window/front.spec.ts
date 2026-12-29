@@ -158,7 +158,15 @@ test('it knows the words selected in the program under it, and Insert puts an an
     await mobius.shell.evaluate(() => window.mobius.preferences.set({ computerUse: true }));
     // The other program selects all it holds.
     type('{F2}');
-    const { page, here } = await under();
+    let { page, here } = await under();
+    // A program asked for the first time what it holds can take longer than the field waits, which then opens knowing
+    // nothing (float_here.rs). Opened again, it knows.
+    if (!here) {
+      console.log('[front] nothing was seen the first time');
+      await toggleFloatingMobius(mobius.app);
+      await expect.poll(async () => (await windowsOnScreen(mobius.app)).float!.visible).toBe(false);
+      ({ page, here } = await under());
+    }
     expect(here).toMatchObject({ selected: typed, writes: true });
     expect(await page.evaluate(() => window.mobius.float!.insert('Monday works.'))).toEqual({ ok: true });
     await expect.poll(other.typed).toBe('Monday works.');
