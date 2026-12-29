@@ -9,6 +9,7 @@ rust-version.workspace = true
 description = "Device sync with a Mobius server: the vault key, sealing, Yrs documents and the sync round (docs/design/mobius-server.md)."
 
 [dependencies]
+mobius-apps = { path = "../mobius-apps" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 ureq = { workspace = true }

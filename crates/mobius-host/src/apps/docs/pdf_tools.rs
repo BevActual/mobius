@@ -13,7 +13,7 @@ pub fn is_pdf_tool(name: &str) -> bool {
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
-    vec![json!({ "name": FILL, "capability": "files.read",
+    vec![json!({ "name": FILL, "capability": "files.read", "resource_arg": "path", "resource_folder": "pdf/",
         "description": "Fill in a PDF form: give each field's answer by the field's name, as the PDF's field list shows it (text for text fields, true or false for a checkbox, one of the listed choices for a choice or radio field). The answers show in the PDF app, dashed, for the person to keep or discard; leave out fields you do not know rather than guess, and never sign for the person.",
         "input_schema": { "type": "object", "properties": {
             "path": { "type": "string", "description": "The PDF: pdf/<folder>/<name>.pdf." },

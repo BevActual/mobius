@@ -23,7 +23,7 @@ pub fn tool_descriptions() -> Vec<Value> {
     vec![json!({
         "name": TOOL,
         "description": "Set out a whole film for the person to look over: its shots in order, its music, what is said and the sounds. They see each part with what it costs, can leave parts out or have them made another way, and press Make it; nothing is made or spent before that, so call this instead of making the parts yourself. Look at video.clips first and use their footage where it fits; for each other shot choose what suits it and costs least: a title card, a picture of theirs with a slow move, an animation (motion/) or 3D scene (scene/) you have built first with the file tools, and a new shot from a video model only for what those cannot do. A new plan for the same project takes the place of the last.",
-        "capability": "files.read",
+        "capability": "files.read", "resource_arg": "project", "resource_folder": "video/",
         "input_schema": { "type": "object", "properties": {
             "project": text("The Video project; made when it is not there."),
             "says": text("One or two sentences to the person: what their footage covers and what the rest is."),

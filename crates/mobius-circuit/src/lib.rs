@@ -7,7 +7,7 @@ pub mod board;
 mod nets;
 mod solve;
 
-pub use nets::{Net, Nets, Problem, check, nets};
+pub use nets::{Net, Nets, Problem, Sort, check, nets};
 pub use solve::{PATIENT, Run, State, pace, run};
 
 use serde_json::{Value, json};

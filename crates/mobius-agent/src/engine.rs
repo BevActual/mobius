@@ -342,7 +342,6 @@ pub const NOT_MADE: &str = "Not made: this message gets its line, with no draft.
 pub const APP_TOOLS: &[(&str, &[&str])] = &[
     ("mail", &["mail", "calendar", "tasks"]),
     ("calendar", &["calendar", "tasks", "mail"]),
-    ("tasks", &["tasks", "calendar"]),
     ("sheets", &["sheets"]),
     ("database", &["db"]),
     ("photo", &["photos", "images"]),
@@ -416,10 +415,19 @@ pub fn kinds_named(text: &str) -> Vec<&'static str> {
     kinds
 }
 
+/// An app's own kinds of tools and those its work needs with them: from its card (docs/design/app-cards.md), or from
+/// `APP_TOOLS` until it has one. None for Home and the agent's own page.
+fn own_kinds(app: Option<&str>) -> Option<Vec<&'static str>> {
+    if let Some(m) = app.and_then(mobius_apps::card).and_then(|c| c.mobius.as_ref()) {
+        return Some(m.tools.own.iter().chain(&m.tools.with).map(String::as_str).collect());
+    }
+    app.and_then(|a| APP_TOOLS.iter().find(|(id, _)| *id == a)).map(|(_, kinds)| kinds.to_vec())
+}
+
 /// The kinds of tools a turn from `app` is offered on a small window.
 pub fn kinds_for_app(app: Option<&str>) -> Vec<&'static str> {
-    let own = app.and_then(|a| APP_TOOLS.iter().find(|(id, _)| *id == a)).map_or(HOME_TOOLS, |(_, kinds)| kinds);
-    EVERYDAY_TOOLS.iter().chain(own).copied().collect()
+    let own = own_kinds(app).unwrap_or_else(|| HOME_TOOLS.to_vec());
+    EVERYDAY_TOOLS.iter().copied().chain(own).collect()
 }
 
 /// Told to the model when the turn ends once its changes are made (`TurnSetup::finish_on_changes`).
@@ -1359,7 +1367,7 @@ impl Engine {
         // this keeps the conversation its room; on any model it makes each request shorter, so it starts sooner.
         let (outside, extra, held): (Vec<_>, Vec<_>, Vec<_>) = if turn.setup.tools.is_empty() && (self.tools_crowd(&outside) || tokens_of_tools(&outside) > MANY_TOOLS_TOKENS) {
             let app = turn.setup.app.as_deref();
-            let at_home = !APP_TOOLS.iter().any(|(id, _)| Some(*id) == app);
+            let at_home = own_kinds(app).is_none();
             let roomy = if at_home && self.budget.context_tokens >= ROOMY_WINDOW { ROOMY_HOME_TOOLS } else { &[] };
             let base: Vec<&str> = kinds_for_app(app).into_iter().chain(ALWAYS_TOOLS.iter().copied()).chain(roomy.iter().copied()).collect();
             let (outside, rest): (Vec<_>, Vec<_>) = outside.into_iter().partition(|t| base.contains(&kind_of(&t.name).as_str()));

@@ -158,7 +158,7 @@ impl Policy {
             return Verdict::Allow { consume: None };
         }
         let floor = self.is_floor(capability);
-        let rule = |effect: RuleEffect| self.rules.iter().chain(project).any(|r| r.effect == effect && r.capability == *capability && resource_matches(r.resource.as_deref(), resource));
+        let rule = |effect: RuleEffect| self.rules.iter().chain(project).any(|r| r.effect == effect && r.capability == *capability && (resource_matches(r.resource.as_deref(), resource) || (effect != RuleEffect::Allow && is_the_folder(r.resource.as_deref(), resource))));
         let denied_by_rule = rule(RuleEffect::Deny);
         let always_ask = principal.kind == PrincipalKind::Agent && rule(RuleEffect::Ask);
         let mut standing = false;
@@ -233,6 +233,12 @@ pub fn is_workspace_reading(capability: &Capability) -> bool {
 #[must_use]
 pub fn is_reversible(capability: &Capability) -> bool {
     REVERSIBLE.contains(&capability.as_str())
+}
+
+/// Whether a call is on the very folder a rule is about (`notes` for `notes/*`): renaming all that is in it, say. Only a
+/// rule that refuses or asks reaches that far; what is allowed is what is in the folder.
+fn is_the_folder(pattern: Option<&str>, resource: Option<&str>) -> bool {
+    pattern.and_then(|p| p.strip_suffix("/*")).is_some_and(|folder| resource == Some(folder))
 }
 
 /// `None` matches every resource. A pattern ending in `*` matches by prefix (write patterns as `https://host/*`,
@@ -359,6 +365,17 @@ mod tests {
         ];
         assert_eq!(policy().evaluate(&g, NOW, &a, &cap("browser.read"), Some("https://bank.example/login")), Verdict::Deny);
         assert_eq!(policy().evaluate(&g, NOW, &a, &cap("browser.read"), Some("https://news.example/")), Verdict::Allow { consume: None });
+    }
+
+    #[test]
+    fn a_rule_that_refuses_or_asks_covers_the_folder_itself() {
+        let agent = agent("assistant");
+        for (effect, on_folder) in [(RuleEffect::Deny, Verdict::Deny), (RuleEffect::Ask, Verdict::AskPerson), (RuleEffect::Allow, Verdict::Ask)] {
+            let mut p = policy();
+            p.set_rules(vec![Rule { capability: cap("files.write"), resource: Some("notes/*".into()), effect }]);
+            assert_eq!(p.evaluate(&[], NOW, &agent, &cap("files.write"), Some("notes")), on_folder, "{effect:?}");
+            assert_eq!(p.evaluate(&[], NOW, &agent, &cap("files.write"), Some("notes 2")), Verdict::Ask, "{effect:?}");
+        }
     }
 
     #[test]

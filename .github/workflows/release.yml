@@ -24,7 +24,26 @@ permissions:
   id-token: write
 
 jobs:
+  # A pull request runs only the tests of the apps it touches, so a release asks for a run of all of them on its commit.
+  tested:
+    name: every app test passed on this commit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(bash scripts/e2e-passed.sh "$GITHUB_SHA")" = yes ]; then exit 0; fi
+          echo "::error::Not every app test has passed on this commit. Run Windows end-to-end by hand on it (or on a release/ branch at it), then run this job again."
+          exit 1
+
   windows:
+    needs: tested
     runs-on: windows-latest
     # A cold run (no OCCT or Rust cache, as after a change to how the programs are built) takes over two hours:
     # v0.1.41 spent 36 min on CAD's kernel before the programs.

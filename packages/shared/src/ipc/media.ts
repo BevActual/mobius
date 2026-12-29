@@ -267,7 +267,7 @@ export interface MediaBridge {
     /** Edit in Paint: the picture flattened (base64 PNG), kept beside photo `source` as `<name>-edit.png`, over `previous` (the one saved before) when that is still there. */
     saveBack(source: string, previous: string | null, data: string): Promise<{ path: string } | NotesFailure>;
     /** A picture changed outside Paint: Mobius added layers to it (canvas.add_layers). */
-    onChanged?(listener: (change: { name: string; /** The token its new layers are marked with. */ token?: string | null; by: 'assistant' }) => void): () => void;
+    onChanged?(listener: (change: { /** None when it is not said which: an open picture stays as it is, and the list is read again. */ name: string | null; /** The token its new layers are marked with. */ token?: string | null; by: string }) => void): () => void;
   };
   /** The Photo app: albums in `photos/`, each photo's edits beside it as `<photo>.edits.json`. Only the Tauri shell has it. */
   photos?: {

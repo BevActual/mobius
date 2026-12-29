@@ -1,3 +1,5 @@
+import { APP_CARDS } from '@mobius/shared';
+
 export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'recorder' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'views' | 'messages';
 
 /** The seven groups apps are listed in, in this order, and Mobius itself: what everyone uses first, then by the kind of work. Which apps suit a line of work, from any group, is in fields.ts. */
@@ -5,6 +7,12 @@ export type AppGroup = 'Assistant' | 'Communication' | 'Essentials' | 'Business'
 export const APP_GROUPS: readonly AppGroup[] = ['Assistant', 'Communication', 'Essentials', 'Business', 'Engineering and architecture', 'Software and data', 'Design and art', 'Film and music'];
 
 export interface AppInfo { id: AppId; name: string; available: boolean; group: AppGroup; /** One of Mobius's own apps: opened from Mobius's apps in the switcher, not the app list. */ own?: boolean; /** Other words it is found by. */ also?: string; /** Folded into another app as one of its modes (Reader is the Browser's reader mode): not listed as an app of its own, and there whenever that app is. */ modeOf?: AppId }
+
+/** An app's line in the list, from its card (docs/design/app-cards.md). */
+const onCard = (id: AppId): AppInfo => {
+  const card = APP_CARDS.find((c) => c.id === id)!;
+  return { id, name: card.name, available: true, group: card.group as AppGroup, ...(card.also ? { also: card.also } : {}) };
+};
 
 /** Every application Mobius will have. Only the ones marked available can be opened. */
 export const APPS: readonly AppInfo[] = [
@@ -14,7 +22,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'calendar', name: 'Calendar', available: true, group: 'Communication' },
   { id: 'messages', name: 'Messages', available: true, group: 'Communication', also: 'Chat Slack Matrix Teams Telegram Channels' },
   { id: 'contacts', name: 'Contacts', available: true, group: 'Communication', also: 'People Address book Phone book vCard VCF CardDAV Birthdays Friends Family Groups Duplicates Merge Rolodex' },
-  { id: 'tasks', name: 'Tasks', available: true, group: 'Essentials' },
+  onCard('tasks'),
   { id: 'notes', name: 'Notes', available: true, group: 'Essentials' },
   { id: 'cards', name: 'Cards', available: true, group: 'Essentials', modeOf: 'notes', also: 'Flashcards Flash cards Spaced repetition Anki Quizlet RemNote Study Learn Memorise Memorize Cloze Revision FSRS' },
   { id: 'wiki', name: 'Knowledge', available: true, group: 'Essentials', modeOf: 'notes', also: 'Wiki Pages Graph Links Encyclopedia' },
@@ -32,7 +40,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'board', name: 'Whiteboard', available: true, group: 'Business', also: 'Board Boards Stickies Sticky notes Diagram Mind map' },
   { id: 'money', name: 'Money', available: true, group: 'Business', also: 'Budget Budgeting Finance Spending Bank Transactions Subscriptions YNAB Mint Quicken Actual Firefly Accounts' },
   { id: 'cad', name: 'CAD', available: true, group: 'Engineering and architecture', also: 'Model 3D CAD Part Parts Solid Print 3D print STL 3MF OBJ Fusion SolidWorks OpenSCAD Tinkercad Mesh' },
-  { id: 'circuits', name: 'Circuits', available: true, group: 'Engineering and architecture', also: 'Electronics Schematic Circuit diagram Simulator Resistor LED Arduino KiCad Fritzing Tinkercad SPICE LTspice Falstad EveryCircuit Multisim Eagle' },
+  onCard('circuits'),
   { id: 'rooms', name: 'Rooms', available: true, group: 'Engineering and architecture', also: 'Home House Flat Apartment Floor plan Plan Interior Rooms Walls Doors Windows Architecture SketchUp Planner 5D Sweet Home 3D' },
   { id: 'code', name: 'Code', available: true, group: 'Software and data' },
   { id: 'notebook', name: 'Notebook', available: true, group: 'Software and data', modeOf: 'code', also: 'Jupyter Notebooks ipynb Python JavaScript SQL Data Analysis Charts Pandas Hex Observable Deepnote Colab' },

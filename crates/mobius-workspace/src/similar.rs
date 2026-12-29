@@ -48,7 +48,7 @@ fn word_counts(text: &str) -> BTreeMap<String, usize> {
 }
 
 /// Items whose words are like the text of `rel`, from the index.
-fn like_text(index: &crate::index::Index, root: &Path, rel: &str, most: usize) -> Res<Value> {
+fn like_text(index: &crate::index::Index, root: &Path, rel: &str, most: usize, closed: &crate::files::Closed) -> Res<Value> {
     let text = fs::read_to_string(root.join(rel)).map_err(|_| format!("there is no text file {rel}"))?;
     let text = crate::notes::searchable(&text);
     index.refresh()?;
@@ -85,7 +85,7 @@ fn like_text(index: &crate::index::Index, root: &Path, rel: &str, most: usize) -
         for (w, s) in &telling {
             let rows = q.query_map(params![format!("\"{}\"", w.replace('"', ""))], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))).map_err(|e| e.to_string())?;
             for (path, app, title) in rows.filter_map(Result::ok) {
-                if path == rel {
+                if path == rel || closed.from_search(&path) {
                     continue;
                 }
                 let e = found.entry(path).or_insert((app, title, 0.0, Vec::new()));
@@ -292,16 +292,19 @@ fn like_photo(index: &crate::index::Index, root: &Path, rel: &str, most: usize) 
 }
 
 /// The tool. `index` is the workspace's search index; `root` the workspace.
-pub fn run(index: &crate::index::Index, root: &Path, args: &Value) -> Res<String> {
+pub fn run(index: &crate::index::Index, root: &Path, args: &Value, closed: &crate::files::Closed) -> Res<String> {
     let rel = args.get("path").and_then(Value::as_str).ok_or("say which item to start from")?.trim().replace('\\', "/");
     if rel.split('/').any(|p| p == ".." || p.is_empty()) {
         return Err("that is not a file in the workspace".into());
+    }
+    if closed.from_search(&rel) {
+        return Err(format!("{rel} is in an app the person set to Off or Always ask for Mobius. files.read asks them, or is refused."));
     }
     let most = args.get("most").and_then(Value::as_u64).map_or(8, |n| n as usize).clamp(1, MOST);
     let out = if is_photo(&rel) {
         like_photo(index, root, &rel, most)?
     } else if rel.ends_with(".md") {
-        like_text(index, root, &rel, most)?
+        like_text(index, root, &rel, most, closed)?
     } else {
         return Err("search.similar starts from a note, document, page, deck or task list (.md) or a photo (JPEG or PNG)".into());
     };
@@ -333,7 +336,7 @@ mod tests {
         write(&root, "notes/Budget.md", b"# Budget\n\nOffsite budget: venue deposit and catering, the rest for flights.\n");
         write(&root, "docs/Home/Garden.md", b"# Garden\n\nPlant tomatoes, basil and beans after the frost. Water the seedlings.\n");
         write(&root, "tasks/Groceries.md", b"# Groceries\n\n- [ ] eggs\n- [ ] bread\n");
-        let out: Value = serde_json::from_str(&run(&index, &root, &json!({ "path": "docs/Work/Offsite.md" })).unwrap()).unwrap();
+        let out: Value = serde_json::from_str(&run(&index, &root, &json!({ "path": "docs/Work/Offsite.md" }), &crate::files::Closed::default()).unwrap()).unwrap();
         let paths: Vec<&str> = out["results"].as_array().unwrap().iter().map(|r| r["path"].as_str().unwrap()).collect();
         assert_eq!(paths.first().copied(), Some("notes/Venue call.md"), "{out}");
         assert!(paths.contains(&"notes/Budget.md"), "{out}");
@@ -350,7 +353,7 @@ mod tests {
         let mut pix = tiny_skia::Pixmap::new(48, 32).unwrap();
         pix.fill(tiny_skia::Color::from_rgba8(30, 90, 40, 255));
         write(&root, "photos/Walk/green.png", &pix.encode_png().unwrap());
-        let out: Value = serde_json::from_str(&run(&index, &root, &json!({ "path": "photos/Trip/beach.jpg" })).unwrap()).unwrap();
+        let out: Value = serde_json::from_str(&run(&index, &root, &json!({ "path": "photos/Trip/beach.jpg" }), &crate::files::Closed::default()).unwrap()).unwrap();
         assert_eq!(out["looked"], 4);
         let results = out["results"].as_array().unwrap();
         assert_eq!(results[0]["path"], "photos/Trip/beach-again.jpg", "{out}");
@@ -360,15 +363,15 @@ mod tests {
         let db = index.connection().unwrap();
         let kept: i64 = db.query_row("SELECT count(*) FROM photo_looks_v1", [], |r| r.get(0)).unwrap();
         assert_eq!(kept, 4);
-        let forest: Value = serde_json::from_str(&run(&index, &root, &json!({ "path": "photos/Walk/forest.jpg" })).unwrap()).unwrap();
+        let forest: Value = serde_json::from_str(&run(&index, &root, &json!({ "path": "photos/Walk/forest.jpg" }), &crate::files::Closed::default()).unwrap()).unwrap();
         assert!(!forest["results"].as_array().unwrap().iter().any(|r| r["path"] == "photos/Trip/beach.jpg"), "{forest}");
     }
 
     #[test]
     fn it_refuses_what_it_cannot_start_from() {
         let (_d, index, root) = workspace();
-        assert!(run(&index, &root, &json!({ "path": "../x.md" })).is_err());
-        assert!(run(&index, &root, &json!({ "path": "music/song.wav" })).unwrap_err().contains("starts from"));
-        assert!(run(&index, &root, &json!({ "path": "docs/none.md" })).unwrap_err().contains("no text file"));
+        assert!(run(&index, &root, &json!({ "path": "../x.md" }), &crate::files::Closed::default()).is_err());
+        assert!(run(&index, &root, &json!({ "path": "music/song.wav" }), &crate::files::Closed::default()).unwrap_err().contains("starts from"));
+        assert!(run(&index, &root, &json!({ "path": "docs/none.md" }), &crate::files::Closed::default()).unwrap_err().contains("no text file"));
     }
 }

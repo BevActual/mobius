@@ -1,4 +1,4 @@
-import { appOf } from '../../review/review-view';
+import { appOf } from '../../things';
 import { deckTitle } from '../library/notes-state';
 import type { FoundEntry } from '@mobius/shared';
 

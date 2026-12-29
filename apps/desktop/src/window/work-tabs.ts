@@ -6,6 +6,8 @@
  * An app shows one thing at a time, so a tab is a way back to a thing, not a second live copy of the app.
  */
 
+import { pageFolderOf } from '../things';
+
 export interface WorkItem { id: string; app: string; /** What to open again; empty when the tab is the app as it stands. */ ref: string; label: string; /** The app put this thing in the tab on its own (Docs opening on its last document), and the person has not chosen it, written in it or kept it: the next thing chosen in that app takes this tab, rather than one of its own. Not kept between openings. */ passing?: boolean; /** Kept at the start of the row, small, and not closed with the others. */ pinned?: boolean; /** A page's tab: whether the Browser had the page pinned when it was last read (`withPages`). Not kept between openings. */ pagePinned?: boolean; /** The project it is listed under: an id the person chose, '' for none by their choice; left out, the project is worked out (`projectOf`). */ group?: string; /** The work window its document is in now (`work-<n>`): its icon stays here, and a click brings that window forward. */ away?: string }
 /** A project, as far as grouping tabs goes: its threads, its Tasks list, the links it keeps at hand and the things it holds. */
 export interface WorkProject { id: string; name: string; threads?: readonly string[]; list?: string; links?: readonly { url: string }[]; items?: readonly WorkKept[] }
@@ -231,14 +233,13 @@ export function restored(text: string | null, apps: (id: string) => boolean): Wo
   } catch { return NO_WORK; }
 }
 
-const FOLDERS: Record<string, string> = { docs: 'docs', notes: 'notes', slides: 'slides', design: 'designs', board: 'boards', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', circuits: 'circuits', notebook: 'notebooks', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf' };
 
 /** Whether a workspace file (`docs/Work/Plan.md`) is the thing a tab shows; false when the tab cannot say. */
 export function tabHolds(tab: Pick<WorkItem, 'app' | 'ref'>, file: string): boolean {
   if (!tab.ref) return false;
   try {
     const t = JSON.parse(tab.ref) as { path?: unknown; workbook?: unknown; list?: unknown };
-    const folder = FOLDERS[tab.app];
+    const folder = pageFolderOf(tab.app);
     if (folder && typeof t.path === 'string') return file === `${folder}/${t.path}`;
     if (tab.app === 'sheets' && typeof t.workbook === 'string') return file.startsWith(`sheets/${t.workbook}/`);
     if (tab.app === 'tasks' && typeof t.list === 'string') return file.startsWith(`tasks/${t.list}.`);

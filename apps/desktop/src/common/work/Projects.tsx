@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { conversationIdFor, type Bot, type ConversationInfo, type Message, type ProjectDetails, type ProjectInfo, type ProjectUpdateText, type ProjectLevel, type TaskListInfo, type WikiChange } from '@mobius/shared';
-import { appName, isInstalled, type AppId } from '../../apps';
+import { conversationIdFor, DEFAULT_APP_ACCESS, type Bot, type ConversationInfo, type Message, type ProjectDetails, type ProjectInfo, type ProjectUpdateText, type ProjectLevel, type TaskListInfo, type WikiChange } from '@mobius/shared';
+import { APPS, appName, isInstalled, type AppId } from '../../apps';
 import { APP_ICONS } from '../basics/Rail';
 import { ContextMenu } from '../basics/ContextMenu';
 import { PointMenu, ToolbarControls, useOneBar } from '../../ui';
@@ -12,8 +12,8 @@ import { changeTarget } from './actions';
 import { bringPiecesOf, forgetPiecesOf, keepPiecesWith, projectPieces, usePieces } from '../between/pieces';
 
 
-/** The apps a project can set a level for, as Settings lists them. Levels use the composer's Permission names. */
-const RULE_APPS: readonly AppId[] = ['notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar', 'mail', 'browser', 'research', 'reader', 'code', 'database', 'design', 'board', 'photo', 'studio', 'video', 'skills'];
+/** The apps a project can set a level for: every one Settings has a level for. Levels use the composer's Permission names. */
+const RULE_APPS = APPS.map((a) => a.id).filter((id) => id in DEFAULT_APP_ACCESS);
 const LEVELS: readonly { id: ProjectLevel | 'follow'; name: string }[] = [
   { id: 'follow', name: 'As in Settings' },
   { id: 'ask', name: 'Ask me first' },

@@ -1,6 +1,7 @@
 import type { FileEntry, FoundEntry } from '@mobius/shared';
 import { describeChange } from '../../review/ReviewStrip';
-import { appOf, ownerOf } from '../../review/review-view';
+import { ownerOf } from '../../review/review-view';
+import { appOf } from '../../things';
 import { appName } from '../../apps';
 
 /** How the open folder is sorted: by a column, and which way. Folders stay first, as in Finder and Explorer. */

@@ -17,6 +17,7 @@ import { type EmailFile, EMAIL_FILE_EVENT } from '../common/between/email-file';
 import { appForFile, bringIn, openFile, type OpenFile, OPEN_FILE_EVENT } from '../common/between/open-file';
 import { MOST_BYTES } from '../common/between/file-out';
 import { ownerOf } from '../review/review-view';
+import { appOf, thingOf } from '../things';
 import { takeFilePastes } from '../common/between/file-paste';
 import { OPEN_SOURCE_EVENT } from '../mobius/second-look';
 import { type OpenPdf, OPEN_PDF_EVENT } from '../common/pages/save-pdf';
@@ -133,9 +134,8 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     const inner = rest.join('/');
     const title = (rest.at(-1) ?? '').replace(/\.(md|json|csv|sqlite|pdf)$/i, '');
     if (top === 'views') { openApp('views'); void views.open(inner, title); }
-    else if (top === 'notes' || top === 'docs' || top === 'slides' || top === 'designs' || top === 'boards' || top === 'publish' || top === 'motion' || top === 'cad' || top === 'scene' || top === 'rooms' || top === 'circuits' || top === 'notebooks' || top === 'money' || top === 'forms' || top === 'cards' || top === 'type' || top === 'pdf' || top === 'research' || top === 'reading' || top === 'studio') {
-      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', circuits: 'circuits', notebooks: 'notebook', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
-      openTarget({ app, path: inner, title });
+    else if (thingOf(path)?.page) {
+      openTarget({ app: appOf(path), path: inner, title } as HubTarget);
     } else if (top === 'sheets') openTarget({ app: 'sheets', workbook: rest[0] ?? '', sheet: title });
     else if (top === 'tasks') openTarget({ app: 'tasks', list: title });
     else if (top === 'photos') openTarget({ app: 'photo', path: inner.replace(/\.edits\.json$/i, '') });

@@ -254,7 +254,6 @@ impl Bridge {
     /// Open pages and lists reload with what was put back; `undo` adds no new marks.
     pub(super) fn reload_after_undo(&self, path: Option<&str>) {
         let note = path.and_then(|p| p.strip_prefix("notes/"));
-        let list = path.and_then(|p| p.strip_prefix("tasks/")).and_then(|p| p.strip_suffix(".md"));
         (self.emit)("mobius:notes-changed", json!({ "path": note, "by": "undo" }));
         (self.emit)("mobius:docs-changed", json!({ "path": path.and_then(|p| p.strip_prefix("docs/")), "by": "undo" }));
         (self.emit)("mobius:slides-changed", json!({ "path": path.and_then(|p| p.strip_prefix("slides/")), "by": "undo" }));
@@ -264,7 +263,6 @@ impl Bridge {
         (self.emit)("mobius:motion-changed", json!({ "path": path.and_then(|p| p.strip_prefix("motion/")), "by": "undo" }));
         (self.emit)("mobius:cad-changed", json!({ "path": path.and_then(|p| p.strip_prefix("cad/")), "by": "undo" }));
         (self.emit)("mobius:scene-changed", json!({ "path": path.and_then(|p| p.strip_prefix("scene/")), "by": "undo" }));
-        (self.emit)("mobius:circuits-changed", json!({ "path": path.and_then(|p| p.strip_prefix("circuits/")), "by": "undo" }));
         (self.emit)("mobius:rooms-changed", json!({ "path": path.and_then(|p| p.strip_prefix("rooms/")), "by": "undo" }));
         (self.emit)("mobius:notebooks-changed", json!({ "path": path.and_then(|p| p.strip_prefix("notebooks/")), "by": "undo" }));
         (self.emit)("mobius:money-changed", json!({ "path": path.and_then(|p| p.strip_prefix("money/")), "by": "undo" }));
@@ -283,7 +281,14 @@ impl Bridge {
         (self.emit)("mobius:video-changed", json!({ "project": path.and_then(|p| p.strip_prefix("video/")).and_then(|p| p.split('/').next()), "by": "undo" }));
         (self.emit)("mobius:photos-changed", json!({ "path": path.and_then(|p| p.strip_prefix("photos/")).map(|p| p.strip_suffix(mobius_workspace::photos::EDITS_SUFFIX).unwrap_or(p)), "by": "undo" }));
         (self.emit)("mobius:sheets-changed", json!({ "workbook": path.and_then(|p| p.strip_prefix("sheets/")).and_then(|p| p.split('/').next()), "by": "undo" }));
-        (self.emit)("mobius:tasks-changed", json!({ "list": list, "by": "undo" }));
+        (self.emit)("mobius:contacts-changed", json!({ "book": path.and_then(|p| p.strip_prefix("contacts/")).and_then(|p| p.split('/').next()), "by": "undo" }));
+        (self.emit)("mobius:recordings-changed", json!({ "name": path.and_then(|p| p.strip_prefix("recordings/")).and_then(|p| p.split('/').next()), "by": "undo" }));
+        // Paint is told that some picture changed, not which: an open one is not read again, so it is not saved over it.
+        (self.emit)("mobius:paint-changed", json!({ "name": null, "by": "undo" }));
+        for thing in mobius_apps::things() {
+            let (event, tells, which) = thing.changed(path);
+            (self.emit)(&event, json!({ tells: which, "by": "undo" }));
+        }
         if path.is_none_or(|p| p.starts_with("code/")) {
             let inner = path.and_then(|p| p.strip_prefix("code/")).and_then(|p| p.split_once('/'));
             (self.emit)("mobius:code-changed", json!({ "project": inner.map(|i| i.0), "path": inner.map(|i| i.1), "by": "undo" }));

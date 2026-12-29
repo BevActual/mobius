@@ -1,6 +1,6 @@
 # ADR 0011: Apps describe themselves once
 
-Status: accepted (2026-12-25), not built yet. Completes the shared contract recommended in
+Status: accepted (2026-12-25), being built: Circuits and Tasks have a card. Completes the shared contract recommended in
 [Shaping Mobius](../design/shaping-mobius.md#the-three-layers-right-in-shape-but-two-layers-are-missing).
 
 ## Context
