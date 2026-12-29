@@ -16,7 +16,7 @@ function type(keys: string): void {
   execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`]);
 }
 
-/** The window that took the last press: said when a test fails, since a window left over by another program can lie there. */
+/** The window that took the last press, and all the windows then, from the front one back: said when a test fails, since a window left over by another program can lie there. */
 let pressed = '';
 test.afterEach(() => { if (test.info().errors.length) console.log(`[front] the last press went to ${pressed}`); });
 
@@ -26,6 +26,23 @@ function press(at: { x: number; y: number }, right = 0): void {
 Add-Type -TypeDefinition @'
 using System;using System.Text;using System.Threading;using System.Runtime.InteropServices;
 public static class Mouse{
+ [StructLayout(LayoutKind.Sequential)]struct Rect{public int L,T,R,B;}
+ delegate bool Each(IntPtr w,IntPtr l);
+ [DllImport("user32.dll")]static extern bool EnumWindows(Each f,IntPtr l);
+ [DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr w);
+ [DllImport("user32.dll")]static extern bool IsIconic(IntPtr w);
+ [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr w,out Rect r);
+ [DllImport("user32.dll")]static extern int GetWindowLong(IntPtr w,int i);
+ [DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr w,StringBuilder s,int n);
+ [DllImport("dwmapi.dll")]static extern int DwmGetWindowAttribute(IntPtr w,int a,out int v,int n);
+ static string Name(uint id){try{return System.Diagnostics.Process.GetProcessById((int)id).ProcessName;}catch{return "ended";}}
+ static string All(){StringBuilder o=new StringBuilder();IntPtr front=GetForegroundWindow();
+  EnumWindows(delegate(IntPtr w,IntPtr l){uint id;GetWindowThreadProcessId(w,out id);string name=Name(id);bool seen=IsWindowVisible(w);if(!seen&&name!="powershell"&&name!="msedge")return true;
+   Rect r;GetWindowRect(w,out r);if(r.R-r.L<=1||r.B-r.T<=1)return true;StringBuilder s=new StringBuilder(80),c=new StringBuilder(80);GetWindowText(w,s,80);GetClassName(w,c,80);int hid;DwmGetWindowAttribute(w,14,out hid,4);
+   o.Append("\\n  ").Append(name).Append(' ').Append(id).Append(" [").Append(s).Append("] ").Append(c).Append(' ').Append(r.L).Append(',').Append(r.T).Append(' ').Append(r.R-r.L).Append('x').Append(r.B-r.T);
+   if((GetWindowLong(w,-20)&8)!=0)o.Append(" topmost");if(!seen)o.Append(" hidden");if(IsIconic(w))o.Append(" minimised");if(hid!=0)o.Append(" cloaked");if(w==front)o.Append(" front");return true;},IntPtr.Zero);
+  return o.ToString();}
  [StructLayout(LayoutKind.Sequential)]struct Point{public int X,Y;}
  [DllImport("user32.dll")]static extern IntPtr WindowFromPoint(Point p);
  [DllImport("user32.dll")]static extern IntPtr GetAncestor(IntPtr w,uint f);
@@ -35,10 +52,10 @@ public static class Mouse{
  [DllImport("user32.dll")]static extern bool SetCursorPos(int x,int y);
  [DllImport("user32.dll")]static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e);
  public static string Press(int x,int y,int right){SetProcessDpiAwarenessContext(new IntPtr(-4));SetCursorPos(x,y);Thread.Sleep(80);
-  Point p;p.X=x;p.Y=y;IntPtr w=GetAncestor(WindowFromPoint(p),2);uint id;GetWindowThreadProcessId(w,out id);StringBuilder s=new StringBuilder(200);GetWindowText(w,s,200);
+  string all=All();Point p;p.X=x;p.Y=y;IntPtr w=GetAncestor(WindowFromPoint(p),2);uint id;GetWindowThreadProcessId(w,out id);StringBuilder s=new StringBuilder(200);GetWindowText(w,s,200);
   mouse_event(2,0,0,0,UIntPtr.Zero);Thread.Sleep(60);
   if(right!=0){Thread.Sleep(140);for(int i=1;i<=20;i++){SetCursorPos(x+right*i/20,y);mouse_event(1,0,0,0,UIntPtr.Zero);Thread.Sleep(20);}Thread.Sleep(100);}
-  mouse_event(4,0,0,0,UIntPtr.Zero);Thread.Sleep(80);return "["+s+"] of "+(id==0?"nothing":System.Diagnostics.Process.GetProcessById((int)id).ProcessName);}
+  mouse_event(4,0,0,0,UIntPtr.Zero);Thread.Sleep(80);return "["+s+"] of "+(id==0?"nothing":Name(id))+all;}
 }
 '@
 [Mouse]::Press(${Math.round(at.x)}, ${Math.round(at.y)}, ${Math.round(right)})`]).toString().trim();
