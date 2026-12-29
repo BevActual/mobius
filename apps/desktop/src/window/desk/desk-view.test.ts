@@ -25,6 +25,11 @@ describe('what the Desk shows', () => {
     expect(openIn(tabs, [kestrel], 'k').map((t) => t.tab)).toEqual(['c']);
   });
 
+  it('leaves out the empty page the Browser keeps once its last one is closed', () => {
+    const page = (id: string, url: string) => tab(id, { app: 'browser', ref: JSON.stringify({ app: 'browser', tab: id, url }) });
+    expect(openIn([page('a', ''), page('b', 'about:blank'), page('c', 'https://axion.example/'), tab('d', { app: 'browser', ref: '' })], [], '').map((t) => t.tab)).toEqual(['c', 'd']);
+  });
+
   it('gives one thing the same key open and kept, so its card is followed between the views', () => {
     const open = openIn([tab('a')], [], '')[0]!;
     expect(thingOf({ app: 'docs', ref: doc('a.md'), label: 'a' }).key).toBe(open.key);

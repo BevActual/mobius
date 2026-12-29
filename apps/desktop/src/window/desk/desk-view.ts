@@ -39,9 +39,12 @@ export function thingOf(item: { app: string; ref: string; label: string }): Desk
   };
 }
 
-/** What is open in a space, pinned first; on the Desk, what is open and in no space. A Home with nothing begun is no thing. */
+/** The empty page the Browser puts in place of the last one closed: it holds nothing to go back to. */
+const blankPage = (t: WorkItem): boolean => { const url = pageOf(t) === null ? null : refOf(t.ref).url; return url !== null && (!url || url === 'about:blank'); };
+
+/** What is open in a space, pinned first; on the Desk, what is open and in no space. A Home with nothing begun is no thing, nor is an empty page. */
 export function openIn(tabs: readonly WorkItem[], projects: readonly WorkProject[], space: string): DeskThing[] {
-  const real = tabs.filter((t) => !t.away && !(t.app === 'agent' && !t.ref));
+  const real = tabs.filter((t) => !t.away && !(t.app === 'agent' && !t.ref) && !blankPage(t));
   const mine = real.filter((t) => (projectOf(t, projects) ?? '') === space);
   return [...mine.filter((t) => t.pinned), ...mine.filter((t) => !t.pinned)].map((t) => ({ ...thingOf(t), tab: t.id, ...(t.pinned ? { pinned: true } : {}) }));
 }
