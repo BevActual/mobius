@@ -49,6 +49,7 @@ Mobius. If Hugging Face later stops accepting the sign-in, remove the key and si
 | Row | What it is for |
 | --- | --- |
 | **Model Mobius uses** | The model Mobius talks to. Also switchable from the message box. |
+| **Only this computer** | No AI model online is asked anything. See [Only this computer](#only-this-computer). |
 | **If it is unavailable** | Asked when the first is busy, down or cannot be reached. |
 | **For quick jobs** | Quick jobs, such as checking a step under the Auto permission before it runs, and short questions under **Best fit**. |
 | **Pictures** | Makes pictures for Photo, Design and Slides when you ask, with a service or, for free, on this computer. Pictures are saved to Photo. |
@@ -56,6 +57,23 @@ Mobius. If Hugging Face later stops accepting the sign-in, remove the key and si
 | **Effort** | How hard a reasoning model is asked to think. Also in the message box. |
 | **Listen with** | Turns your speech into text when you dictate. See [Voice](voice.md). |
 | **Speak with** | Reads replies aloud. See [Voice](voice.md). |
+
+### Only this computer
+
+Turn on **Only this computer** and Mobius asks no AI model online until you turn it off again: not for answers, not to
+check a step or shorten a long chat, not for suggestions, agents or schedules, and not for pictures, shots, songs, hearing,
+listening or speaking. It is kept by Mobius's engine, so it holds after a restart, and Mobius cannot turn it off for you.
+
+- If your main model is online, the model you run on this computer answers in its place, and the chat says so. If that one
+  is loading or resting, the question waits for it. If it no longer fits, a smaller one of yours answers.
+- If nothing here can answer, Mobius says so and sends nothing.
+- Pictures, shots, songs and voice are made here when you have set that up; otherwise Mobius says what to set up. A shot you
+  had already paid for is still fetched.
+- Your choices stay as they were, and are used again when you turn it off.
+
+A model on another computer in your home counts as not on this computer, and so does an Ollama cloud model. The switch is
+about AI models: web search, web pages, mail, syncing, connected tools and downloads work as before. A program on this computer that
+passes questions on to a service is one Mobius can't see through.
 
 ### Best fit
 

@@ -111,6 +111,10 @@ export interface AgentSettings {
   fallbackBaseUrl: string;
   fallbackModel: string;
   hasFallbackKey: boolean;
+  /** Only models on this computer are asked anything. Kept and enforced by the engine. */
+  onlyHere?: boolean;
+  /** The main model is on this computer. */
+  chatHere?: boolean;
 }
 
 export type AgentNotification =
@@ -368,6 +372,8 @@ export interface AgentBridge {
     models(): Promise<AgentResult<{ models: string[] }>>;
     /** Use another model on the same server, with everything else as it was. */
     setModel(model: string): Promise<AgentResult>;
+    /** "Only this computer": no model elsewhere is asked anything until it is turned off again. */
+    setOnlyHere?(on: boolean): Promise<AgentResult>;
     /** Turn a recording into text, using the speech model on the server. */
     transcribe(audio: ArrayBuffer, mime: string): Promise<AgentResult<{ text: string }>>;
     cancel(conversation: string): Promise<void>;

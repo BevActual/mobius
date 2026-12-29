@@ -389,8 +389,8 @@ impl Bridge {
             return report.map(|v| Value::String(v.to_string()));
         }
         if crate::sound::hearing::is_audio_tool(tool) {
-            let here = (crate::sound::hearing::listens(tool) && self.hears_here()).then(|| Arc::clone(&self.device_listener));
-            let listener = if crate::sound::hearing::listens(tool) && here.is_none() { self.hearing_model().ok() } else { None };
+            let here = (crate::sound::hearing::listens(tool) && self.hears_here_now()).then(|| Arc::clone(&self.device_listener));
+            let listener = if crate::sound::hearing::listens(tool) && here.is_none() { self.hearing_model() } else { Err(crate::sound::hearing::NO_LISTENER.to_owned()) };
             return crate::sound::hearing::run(tool, &args, &HearingSource { workspace: &self.workspace, songs: &self.songs, music: &self.music, listener, here, speaker_print: self.device_voice.speaker_print() }).map(Value::String);
         }
         if crate::apps::docs::papers_web::is_paper_tool(tool) {

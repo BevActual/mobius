@@ -7,19 +7,54 @@ impl Bridge {
         lock(&self.preferences).get()["hearingModel"].as_str().is_some_and(|c| c.split_once('|').is_some_and(|(id, _)| id == crate::sound::hearing::HERE.0))
     }
 
+    /// As `hears_here`, and when the one chosen may not be asked but the one on this computer is set up.
+    pub(super) fn hears_here_now(&self) -> bool {
+        self.hears_here() || (self.device_listener.ready() && self.hearing_model().is_err() && self.only_here.is_on())
+    }
+
+    /// Who listens or speaks, in the order to try them, and why the first of the others was left out. With "Only this
+    /// computer" on, that is only what runs here, and Mobius's own steps in when it is set up (`own`).
+    pub(super) fn voices_for<'a>(&self, first: &'a str, fallback: &'a str, url: &str, own: impl Fn() -> bool) -> (Vec<&'a str>, Option<String>) {
+        let mut order = crate::sound::voice::order(first, fallback);
+        if !self.only_here.is_on() {
+            return (order, None);
+        }
+        let mut left_out = None;
+        order.retain(|with| {
+            let (address, who) = match *with {
+                "chat" => (self.agent.base_url(), "the chat model's server"),
+                "local" => (url.to_owned(), "the speech server at another address"),
+                "elevenlabs" => (self.providers.address("elevenlabs").unwrap_or_default(), "ElevenLabs"),
+                _ => return true,
+            };
+            let may = self.only_here.may_ask(&address, who);
+            let keep = may.is_ok();
+            left_out = left_out.take().or(may.err());
+            keep
+        });
+        if left_out.is_some() && !order.contains(&"device") && own() {
+            order.push("device");
+        }
+        (order, left_out)
+    }
+
     /// The listening model chosen in Settings, AI model, Hearing: its gateway's address, key and the model.
     pub(super) fn hearing_model(&self) -> Result<(String, Option<String>, String), String> {
         let kept = lock(&self.preferences).get();
         let (id, model) = kept["hearingModel"].as_str().and_then(|c| c.split_once('|')).ok_or(crate::sound::hearing::NO_LISTENER)?;
         if id == crate::sound::hearing::OWN {
-            return Ok((kept["hearingUrl"].as_str().unwrap_or("").to_owned(), None, model.to_owned()));
+            let address = kept["hearingUrl"].as_str().unwrap_or("").to_owned();
+            self.only_here.may_ask(&address, "the listening model at another address")?;
+            return Ok((address, None, model.to_owned()));
         }
         let provider = crate::model::providers::find(id).ok_or("The listening model's gateway is not known.")?;
         let key = self.providers.key(id);
         if provider.needs_key && key.is_none() {
             return Err(format!("The key for {} is gone, so nothing was sent. The person can add it again in Settings, AI services.", provider.name));
         }
-        Ok((self.providers.address(id).ok_or("The listening model's gateway has no address.")?, key, model.to_owned()))
+        let address = self.providers.address(id).ok_or("The listening model's gateway has no address.")?;
+        self.only_here.may_ask(&address, provider.name)?;
+        Ok((address, key, model.to_owned()))
     }
 
     /// Settings > Providers. A key goes in and is never given back; it is only ever sent to its provider's address.
@@ -33,7 +68,11 @@ impl Bridge {
         let model = if model.is_empty() { "whisper-1".to_owned() } else { model };
         let mut last = json!({ "ok": false, "error": "Listening is off. Choose who listens in Settings, Voice.", "setup": true });
         let mut device_unset = None;
-        for with in crate::sound::voice::order(&first, &fallback) {
+        let (order, left_out) = self.voices_for(&first, &fallback, &url, || self.device_voice.ready(&self.listener_used()));
+        if let Some(why) = left_out {
+            last = json!({ "ok": false, "error": format!("{why} Set up listening on this computer in Settings, Voice."), "setup": true });
+        }
+        for with in order {
             let got = match with {
                 "chat" => self.agent.transcribe(bytes, mime, &model),
                 // The window sends a 16 kHz WAV when this is the choice; anything else comes back with `wav` so it
@@ -81,8 +120,8 @@ impl Bridge {
     pub(super) fn warm_voice(&self) -> Value {
         let prefs = lock(&self.preferences).get();
         let s = |k: &str| prefs[k].as_str().unwrap_or("").to_owned();
-        let listen = crate::sound::voice::order(&s("listenWith"), &s("listenFallback")).contains(&"device").then(|| self.listener_used());
-        let speak = crate::sound::voice::order(&s("speakWith"), &s("speakFallback")).contains(&"device").then(|| s("speakVoice"));
+        let listen = self.voices_for(&s("listenWith"), &s("listenFallback"), &s("listenUrl"), || self.device_voice.ready(&self.listener_used())).0.contains(&"device").then(|| self.listener_used());
+        let speak = self.voices_for(&s("speakWith"), &s("speakFallback"), &s("speakUrl"), || self.speaks_here(&s("speakVoice"))).0.contains(&"device").then(|| s("speakVoice"));
         #[allow(clippy::cast_possible_truncation)]
         let speed = prefs["speakSpeed"].as_f64().unwrap_or(1.0).clamp(0.5, 2.0) as f32;
         self.device_voice.set_tune(&prefs["speakTune"]);
@@ -124,6 +163,11 @@ impl Bridge {
         }
     }
 
+    /// Whether Mobius's own voice is set up here for this voice.
+    fn speaks_here(&self, voice: &str) -> bool {
+        self.device_voice.ready(self.device_voice.pick_voice(voice).0)
+    }
+
     pub(super) fn speak(&self, text: &str) -> Value {
         let text: String = text.trim().chars().take(crate::sound::voice::MAX_SPEAK_CHARS).collect();
         if text.is_empty() {
@@ -140,7 +184,10 @@ impl Bridge {
         self.device_voice.set_tune(&prefs["speakTune"]);
         self.device_voice.set_check(prefs["speakCheck"].as_bool().unwrap_or(true), &self.listener_used());
         let mut last = json!({ "ok": false, "error": "Speaking is off. Choose who speaks in Settings, Voice.", "setup": true });
-        let order = crate::sound::voice::order(&first, &fallback);
+        let (order, left_out) = self.voices_for(&first, &fallback, &url, || self.speaks_here(&voice));
+        if let Some(why) = left_out {
+            last = json!({ "ok": false, "error": format!("{why} Set up speaking on this computer in Settings, Voice."), "setup": true });
+        }
         let alone = order.len() == 1;
         let studio_wav = |studio: &crate::sound::sound_local::DeviceSound| match studio.speak(&plain) {
             Ok(wav) => {
@@ -193,7 +240,7 @@ impl Bridge {
             _ => return failed("That is not a voice job."),
         };
         let http: ureq::Agent = ureq::Agent::config_builder().max_redirects(0).http_status_as_error(false).timeout_global(Some(Duration::from_secs(3))).build().into();
-        let ready = !url.is_empty() && http.get(&format!("{}/models", url.trim_end_matches('/'))).call().is_ok_and(|r| r.status().is_success());
+        let ready = !url.is_empty() && self.only_here.may_ask(&url, "it").is_ok() && http.get(&format!("{}/models", url.trim_end_matches('/'))).call().is_ok_and(|r| r.status().is_success());
         json!({ "ok": true, "ready": ready, "url": url })
     }
 
@@ -212,6 +259,11 @@ impl Bridge {
             }
             req.call().map(|r| r.status().as_u16()).map_err(|_| "Mobius could not reach it.".to_owned())
         };
+        if let (order, Some(why)) = self.voices_for(&with, "off", &url, || false)
+            && order.is_empty()
+        {
+            return failed(why);
+        }
         match with.as_str() {
             "off" => failed("Off: nothing to try."),
             "chat" => {

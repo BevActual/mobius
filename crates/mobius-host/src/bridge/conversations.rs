@@ -345,6 +345,10 @@ impl Bridge {
                     None => failed("That message cannot be sent."),
                 }
             }
+            "setOnlyHere" => match arg(0).as_bool() {
+                Some(on) => self.set_only_here(on),
+                None => failed("Turn it on or off."),
+            },
             "models" => self.agent.models(),
             "setModel" => match arg(0).as_str().filter(|m| is_model_name(m)) {
                 Some(model) => {
@@ -501,6 +505,7 @@ impl Bridge {
             }
             let _ = self.core.call("agent.set_effort", json!({ "effort": prefs["reasoningEffort"] }), Duration::from_secs(5));
             self.register_tools();
+            let _ = self.agent.say_only_here();
             self.agent.apply();
             self.start_local_model_again();
         } else {

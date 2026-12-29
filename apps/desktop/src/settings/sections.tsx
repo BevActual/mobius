@@ -273,6 +273,27 @@ function BestFit({ path, highlight, ready }: { path: string; highlight: boolean;
   );
 }
 
+/** "Only this computer": the engine keeps it and enforces it; this row only shows it and asks for it. */
+function OnlyHere({ path, highlight, settings }: { path: string; highlight: boolean; settings: AgentSettings }) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const on = settings.onlyHere === true;
+  const turn = async (next: boolean) => {
+    setProblem(null);
+    const result = await window.mobius.agent.setOnlyHere?.(next);
+    if (!result?.ok) setProblem(result?.error ?? 'That cannot be set here.');
+  };
+  // Said under the switch once it is on, where there is room to read it.
+  const said = ['No AI model online is asked anything: not for answers, checks, suggestions, pictures or voice. Models on this computer answer, or Mobius says that none can. The web, mail and syncing still work.'];
+  if (on && settings.model !== '' && settings.chatHere === false) said.push(`${settings.model} is online, so it isn’t asked. The model you run on this computer answers in its place; choose one in Models on this computer.`);
+  if (on) said.push('A program on this computer that passes questions on to a service is one Mobius can’t see through.');
+  return (
+    <Row path={path} title="Only this computer" description={said.join(' ')} highlight={highlight}>
+      <Toggle label="Only this computer" checked={on} onChange={(next) => void turn(next)} />
+      {problem && <span className="field-error" role="alert">{problem}</span>}
+    </Row>
+  );
+}
+
 export function ModelSection({ subpage, highlight, settings, preferences, onPreferences }: SectionProps) {
   if (!settings) return <Placeholder />;
   if (subpage === 'tasks') return (
@@ -287,6 +308,7 @@ export function ModelSection({ subpage, highlight, settings, preferences, onPref
       <Row path={rowPath('model', subpage, 'chat-model')} title="Model Mobius uses" description="The one that answers you and does the work." highlight={highlight === 'chat-model'}>
         <ChatModelPopUp localContext={preferences.localContext} />
       </Row>
+      <OnlyHere path={rowPath('model', subpage, 'only-here')} highlight={highlight === 'only-here'} settings={settings} />
       <Row path={rowPath('model', subpage, 'second-model')} title="If it is unavailable" description="Another model answers when the first is busy, down or cannot be reached. Mobius says when it does." highlight={highlight === 'second-model'}>
         <FallbackPopUp baseUrl={settings.fallbackBaseUrl ?? ''} model={settings.fallbackModel ?? ''} />
       </Row>
@@ -361,14 +383,14 @@ function ActivityList() {
 }
 
 /** Settings › Privacy: the last seven days, read from the activity log. Nothing here leaves this computer. */
-function PrivacyReport({ baseUrl }: { baseUrl: string }) {
+function PrivacyReport({ baseUrl, onlyHere }: { baseUrl: string; onlyHere: boolean }) {
   const load = useCallback(() => window.mobius.agent.activity(200), []);
   const { value, loaded } = useLoaded<ActivityEntry[]>(load, []);
   const rows = privacyReport(value, Date.now() - 7 * 24 * 60 * 60 * 1000);
   const times = (n: number) => (n === 0 ? '—' : n === 1 ? 'once' : `${n} times`);
   return (
     <>
-      <p className="srow-text">Requests are answered by: <strong>{whereItRuns(baseUrl)}</strong>.</p>
+      <p className="srow-text">Requests are answered by: <strong>{onlyHere ? 'On this computer' : whereItRuns(baseUrl)}</strong>.</p>
       {loaded && rows.length === 0 ? (
         <p className="srow-text">Mobius has not read or changed anything in the last seven days.</p>
       ) : (
@@ -487,7 +509,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
     return (
       <>
         <Row path={path('privacy-report')} title="Privacy report" description="What Mobius read and changed in the last seven days, by app, and where your requests are answered." highlight={highlight === 'privacy-report'}>
-          <PrivacyReport baseUrl={settings?.baseUrl ?? ''} />
+          <PrivacyReport baseUrl={settings?.baseUrl ?? ''} onlyHere={settings?.onlyHere === true} />
         </Row>
         <Row path={path('key-storage')} title="Key storage" description="Whether your API key is stored encrypted by the system or only kept until you quit." highlight={highlight === 'key-storage'}>
           <p className="srow-text">{storage}</p>

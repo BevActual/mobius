@@ -121,8 +121,7 @@ impl Bridge {
     fn film_sound(&self, project: &str, ask: &Value) -> Result<Value, String> {
         let folder = self.video.project(project)?;
         let ask = crate::apps::music::sound_make::Ask::of(ask)?;
-        let preference = lock(&self.preferences).get()["soundUrl"].as_str().unwrap_or("").to_owned();
-        let url = crate::sound::sound_local::address(&self.device_sound, &preference)?;
+        let url = self.sound_at()?;
         let done = crate::apps::music::sound_make::make(&url, &folder, &ask);
         self.device_sound.touch();
         let file = done["files"][0].as_str().ok_or_else(|| done["message"].as_str().unwrap_or("The sound could not be made.").to_owned())?;
