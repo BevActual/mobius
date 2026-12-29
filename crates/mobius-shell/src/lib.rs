@@ -278,7 +278,7 @@ pub(crate) fn web_data() -> Option<PathBuf> {
 /// Where a window was last put, in logical pixels, if that spot is still on one of the screens. Its size is kept
 /// within `min` and a sensible largest size.
 fn kept_place(app: &tauri::AppHandle, file: &std::path::Path, min: (f64, f64)) -> Option<(f64, f64, f64, f64)> {
-    let kept = mobius_save::read_json(file)?;
+    let kept = mobius_save::read_json::<Value>(file)?;
     let get = |k: &str| kept.get(k).and_then(Value::as_f64).filter(|v| v.is_finite());
     let (x, y, w, h) = (get("x")?, get("y")?, get("width")?.clamp(min.0, 8000.0), get("height")?.clamp(min.1, 5000.0));
     // Its top-left corner must be well inside a screen, so a screen since unplugged never hides it.
@@ -832,7 +832,7 @@ pub fn run() {
             let window_file = data_dir.join("window.json");
             let keep_window = !test_mode || std::env::var("MOBIUS_KEEP_WINDOW").is_ok_and(|v| v == "1");
             let kept = if keep_window { kept_place(app.handle(), &window_file, (720.0, 480.0)) } else { None };
-            let maximised = keep_window && mobius_save::read_json(&window_file).is_some_and(|v| v["maximized"] == true);
+            let maximised = keep_window && mobius_save::read_json::<Value>(&window_file).is_some_and(|v| v["maximized"] == true);
             let (width, height) = kept.map_or((width, height), |(_, _, w, h)| (w, h));
             let mut builder = WindowBuilder::new(app, "main").title("Mobius").inner_size(width, height).min_inner_size(720.0, 480.0).visible(!hidden);
             // The interface's title row is the window's title bar: no system one on Windows and Linux (the edges still
