@@ -3205,6 +3205,8 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* A panel over the page (`over`, PanelLayout): the app's list where it has no side bar, under the file's name. */
 .ui-over { position: absolute; z-index: 40; top: calc(var(--bar-h, 0px) + 2px); left: 12px; box-sizing: border-box; display: flex; flex-direction: column; width: min(320px, calc(100% - 24px)); max-height: min(640px, calc(100% - var(--bar-h, 0px) - 24px)); padding: var(--sp-2); border-radius: 16px; background: var(--raised); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 18px 50px -12px rgb(0 0 0 / 0.28); overflow: hidden auto; }
 .ui-over:focus { outline: none; }
+/* A search that comes first keeps its ring whole. */
+.ui-over .side > :first-child { margin-top: 3px; }
 .ui-over-head { flex: none; display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 0 4px 8px; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 .ui-over-head button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: default; }
 .ui-over-head button:hover { background: var(--fill); color: var(--ink); }

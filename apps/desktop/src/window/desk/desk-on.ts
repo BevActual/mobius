@@ -17,7 +17,7 @@ export function setDesk(on: boolean): void {
 }
 
 /** The apps with no side bar while the Desk is on. The others follow (docs/design/desk.md, Build order). */
-export const NO_SIDE_APPS: ReadonlySet<string> = new Set(['docs', 'sheets', 'slides']);
+export const NO_SIDE_APPS: ReadonlySet<string> = new Set(['docs', 'sheets', 'slides', 'mail']);
 
 const watch = (heard: () => void) => {
   window.addEventListener(CHANGED, heard);
