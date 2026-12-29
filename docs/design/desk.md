@@ -1,0 +1,65 @@
+# The Desk
+
+One place to start from, and to come back to. It takes over from Home, from the list of open work at the left and from
+the launcher's window, which each did a part of the same job. The Desk is also the name of what is in no space yet,
+which was called Everything.
+
+**State: being built, and off.** Ctrl+K, "Try the Desk" turns it on for this device; "Go back to the old Home" turns it
+off. Until step 7 below, [Home](home.md), [the launcher](launcher.md), [spaces](spaces.md) and
+[work tabs](work-tabs.md) stay the rules for everyone else. The code is in `apps/desktop/src/window/desk`.
+
+## Rules
+
+The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-it-calm).
+
+- **The person's own things never move or change size by themselves.** They are in the order they were pinned and
+  opened, or last used. Mobius fills one place only, Made for you.
+- **Each thing is said once.** What needs you is a row in Needs you and a mark on its card, and nowhere else. A thing in
+  a space is on that space's Open, not on the Desk's.
+- **A card is the thing itself**: the page, the picture, the last answer. Its app's icon and its name are under it.
+  A web page shows its site's icon.
+- **Nothing flashes.** Everything that moves uses one spring that doesn't bounce, for about half a second. With Reduce
+  Motion, things only fade.
+- **What can be done with the mouse can be done with the keys.** What shows on pointing at a row is there for the
+  keyboard too.
+
+## What is on it
+
+- **The name**, top left: the space you are in. Pressing it lists the Desk and your spaces, how many things need you in
+  each, New space, and the space's own settings. The Desk's number is all of them, as its Overview shows all of them.
+  A swipe sideways goes to the space beside it.
+- **Overview and Open**, top right: two views of the same space. The Desk starts on Overview and a space on Open, and
+  each remembers the one it was left in. Going between them, a card that is in both goes from one place to the other.
+- **Overview**: Needs you (with the one button that answers each row, and the rest behind its menu), Today, or Coming
+  up in a space, what Mobius is working on, or does next, Carry on, and Made for you. Three rows show, and the rest on
+  asking. A pinned view is under Carry on. What Mobius has got ready before being asked is a row of Needs you: it opens
+  to be read and changed, then kept or discarded.
+- **Open**: what is open in the space, pinned things first, then one line that counts the rest of what it holds. A
+  card's menu, or a right click, pins it, puts it in a space or closes it. Delete closes the card the keys are on.
+- **The field**, at the foot: the launcher's own list, opening upward. It finds, opens, does and asks. Typing anywhere
+  on the Desk goes to it, and so does Ctrl+K.
+- **Your apps**, beside the field: the same row the launcher has. Drag one along it, or down into it from All apps; a
+  right click has the same for the keyboard. What doesn't fit in the window is in All apps.
+- **All apps**, the button at the row's end: every app by name, with the field finding among them, and Activity,
+  Changes, the Store and Settings at its foot. An app opened from a space opens in that space.
+- **The first morning** has nothing to show, so there is a greeting, the field in the middle, your apps, and what is
+  left to set up.
+
+In a window under about 1,100 px the Overview has two columns, and under about 760 px the field has a line of its own.
+
+## Build order
+
+1. **The Desk itself** (this page). Opening something goes to today's Mobius, with its list at the left.
+2. Stepping back to the Desk from an app, with a key of its own (Alt+Home; Ctrl+K stays find), and into it again. Open
+   as a compact list as well as cards.
+3. One chat: the Desk's, that follows you into the apps.
+4. The shared groundwork, settled with the architecture work: what identifies a thing and draws its live card, what each
+   app remembers, the chat that moves, how changes wait for Keep, and what Mobius may read in each space. Then Docs,
+   Sheets and Slides without a side bar, and Andrew tries it.
+5. The Desk tried full: many spaces, hundreds of things, several agents. Then the other apps.
+6. Panels from the same parts, floating or docked, one remembered choice for each app: Photo, Paint, Video and Design
+   start floating; 3D, CAD, Code and Music start docked.
+7. The Desk for everyone, and the old Home, launcher window and list taken out.
+
+Not here yet: dragging a card onto a space, putting away what has not been touched for two weeks (with a
+place to browse it), and pictures of web pages on their cards.

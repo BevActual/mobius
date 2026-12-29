@@ -2,6 +2,8 @@
 
 The Go button and Ctrl+K open the launcher. It is how you get anywhere in Mobius now that the rail is gone (panel-layouts.md), so it has to be fast, find everything, and never come up empty. This page covers what it should do, what it does today, and the order to build the rest in.
 
+The [Desk](desk.md) is being built to take this over. It is off, and until it is on for everyone this page stands.
+
 ## Its four jobs
 
 | Job | What you do | What it shows |

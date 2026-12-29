@@ -49,7 +49,8 @@ import { SpaceWays } from './spaces/SpaceWays';
 import { SpaceCards } from './spaces/SpaceCards';
 import { NoteEditor } from '../apps/notes/NoteEditor';
 import { toDeck, toDoc, toDraft, toNote } from '../apps/recorder/recorder-send';
-import { notebookText, WORK_WINDOW } from './parts';
+import { notebookText, WORK_WINDOW, ALONE } from './parts';
+import { deskOn } from './desk/desk-on';
 import type { WithRequests } from './useRequests';
 
 export function paneContentOf(w: WithRequests) {
@@ -319,7 +320,7 @@ export function paneContentOf(w: WithRequests) {
             variant="full"
             {...(chatAgent ? { hint: `Message ${chatAgent}` } : spaceChat && spaceInfo ? { hint: ways.open ? 'Ask about the two, or change one' : `Message Mobius in ${spaceInfo.name}` } : {})}
             spaceRules={spaceChat && spaceInfo ? { name: spaceInfo.name, rules: spaceInfo.rules } : null}
-            home={(starters) => (
+            home={(starters) => (deskOn() && !ALONE && !WORK_WINDOW ? null : (
               <Home
                 starters={starters}
                 // Tasks due are under Today, each with Done and Later, so In your apps does not say them again.
@@ -416,7 +417,7 @@ export function paneContentOf(w: WithRequests) {
                   ai={{ settings, failed: settings.setupFailed === true && settings.baseUrl !== '', onSave: saveSettings, onSetup: () => setSetup('open') }} /> } : {})}
                 {...((settings?.configured || needsAi) && (mail.accounts.length === 0 || calendar.accounts.length === 0) ? { connect: { mail: mail.accounts.length === 0, calendar: calendar.accounts.length === 0, onMail: () => openSettingsAt('mail'), onCalendar: () => openSettingsAt('calendar') } } : {})}
               />
-            )}
+            ))}
             state={conversation.state}
             settings={settings}
             coreReady={coreStatus === 'ready'}

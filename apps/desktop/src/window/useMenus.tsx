@@ -5,6 +5,7 @@ import { type MenuContext, buildMenus, buildFileMenu, buildHomeMenu, menusAsData
 import { sendCommand } from '../common/basics/commands';
 import { describeCombo, MAX_CONTEXT_ITEM_CHARS, parseLaunchChoice } from '@mobius/shared';
 import { APPS, isListed, isAvailable, appName, type AppId, findApp } from '../apps';
+import { deskOn, setDesk } from './desk/desk-on';
 import type { FoundItem } from '../launcher/Launcher';
 import { putAway, showPiece, showTarget } from '../common/between/pieces';
 import { DEFAULT_FOLDER } from '../apps/docs/Docs';
@@ -300,6 +301,8 @@ export function useMenus(w: WithAsking) {
   // Activity: Mobius's own app, found by name.
   // Agents app (marked): it is a side of the Agent app, so it is found here by name.
   launcherCommands.push({ id: 'open-agents', label: 'Agents', detail: 'Your named agents', run: () => { closeSettings(); setSideMode('bots'); openApp('agent'); } });
+  // The Desk is being built beside Home: only here, and off until chosen.
+  launcherCommands.push(deskOn() ? { id: 'desk', label: 'Go back to the old Home', also: 'desk', detail: 'Turns the Desk off', run: () => setDesk(false) } : { id: 'desk', label: 'Try the Desk', detail: 'The new Home, still being built', run: () => { setDesk(true); homeTab.current(); } });
   launcherCommands.push({ id: 'all-apps', label: 'All apps', detail: 'Every app, with what is happening in it', run: openHub });
   launcherCommands.push({ id: 'open-activity', label: 'Activity', detail: 'What Mobius did, and what needs you', run: () => { closeSettings(); setSideMode('activity'); openApp('agent'); } });
   // Apps lead: Mail, Calendar, Tasks, Notes, Docs and Files take part in the launcher (app-launcher.ts).

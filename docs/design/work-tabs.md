@@ -4,6 +4,8 @@ Status: on unless turned off (**View › Show Work Tabs**). Decided 2026-12-14: 
 the title row. The other arrangement tried (tabs in the title row, with File and the app's tabs sent down beside the
 tools) was dropped: it cost the tool row about 330 px in Docs and lost the grey status line.
 
+The [Desk](desk.md) is being built to take this over. It is off, and until it is on for everyone this page stands.
+
 ## The idea
 
 People move between pieces of work (a budget, an inbox, a draft), not between apps. Work tabs give each thing open a

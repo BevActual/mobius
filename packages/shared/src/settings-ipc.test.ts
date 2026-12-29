@@ -86,7 +86,8 @@ describe('where the sidebars sit', () => {
     // The old navigation choice (sidebar or rail) is gone: the rail is always there. A saved one is ignored.
     expect(parseAppearance({ ...DEFAULT_APPEARANCE, navigation: 'rail' })).toEqual(DEFAULT_APPEARANCE);
     expect(parseAppearancePatch({ sidebarApps: ['notes', 'agent'] })).toEqual({ sidebarApps: ['notes', 'agent'] });
-    for (const bad of [[], ['agent', 'agent'], ['code'], 'agent']) expect(parseAppearancePatch({ sidebarApps: bad }), String(bad)).toBeNull();
+    expect(parseAppearancePatch({ sidebarApps: ['circuits', 'notes'] })).toEqual({ sidebarApps: ['circuits', 'notes'] });
+    for (const bad of [[], ['agent', 'agent'], ['Not an app'], [1], 'agent']) expect(parseAppearancePatch({ sidebarApps: bad }), String(bad)).toBeNull();
     const plan = { kind: 'note', id: 'Work/Plan.md', title: 'Plan' };
     expect(parseAppearancePatch({ favourites: [plan] })).toEqual({ favourites: [plan] });
     const site = { kind: 'page', id: 'https://example.com/a', title: 'A site' };

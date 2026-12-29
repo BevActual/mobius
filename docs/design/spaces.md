@@ -4,6 +4,8 @@ Decided 14 December 2026: Projects stops being an app and becomes part of the sh
 it and in what order. The name "Spaces", and "a project is a space", are the Apps lead's proposal; the direction
 (a scope, not an app) is the decision.
 
+The [Desk](desk.md) is being built to take this over. It is off, and until it is on for everyone this page stands.
+
 ## Why
 
 An app in Mobius is a home for one kind of work with its own kind of document. A project has no document of its

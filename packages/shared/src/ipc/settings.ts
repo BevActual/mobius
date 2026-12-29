@@ -52,9 +52,11 @@ const isFavourite = (v: unknown): v is Favourite => {
   const text = (s: unknown, max: number) => typeof s === 'string' && s.length > 0 && [...s].length <= max && !/[\u0000-\u001f\u007f]/.test(s);
   return Object.keys(v).length === 3 && (kind === 'note' || kind === 'list' || kind === 'page') && text(id, 2000) && text(title, 120);
 };
-/** The apps that can be kept in the sidebar. */
+/** The apps Settings lists for the row; any other is kept there from the Desk or the launcher. */
 export const SIDEBAR_APPS = ['agent', 'search', 'browser', 'mail', 'notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar'] as const;
-export type SidebarApp = (typeof SIDEBAR_APPS)[number];
+/** Any app may be in the row; one this version doesn't have is left out where the row is drawn. */
+export type SidebarApp = string;
+const MAX_ROW_APPS = 60;
 /** The sidebar's apps on a new install. Search folded into Ctrl+K: a saved list may still name it, and it is left out
  *  where the list is used. */
 export const DEFAULT_SIDEBAR_APPS: SidebarApp[] = SIDEBAR_APPS.filter((id) => id !== 'search');
@@ -81,7 +83,7 @@ export const APPEARANCE_CHECKS: { [K in keyof AppearanceSettings]: (v: unknown) 
   rightWidth: (v): v is number => inRange(v, SIDEBAR_WIDTH.right),
   clippingsPage: (v): v is string => typeof v === 'string' && (v === '' || (v.endsWith('.md') && [...v].length <= 500 && !/[\u0000-\u001f\u007f]/.test(v))),
   favourites: (v): v is Favourite[] => Array.isArray(v) && v.length <= MAX_FAVOURITES && v.every(isFavourite),
-  sidebarApps: (v): v is SidebarApp[] => Array.isArray(v) && v.length > 0 && v.length <= SIDEBAR_APPS.length && new Set(v).size === v.length && v.every((id) => (SIDEBAR_APPS as readonly unknown[]).includes(id)),
+  sidebarApps: (v): v is SidebarApp[] => Array.isArray(v) && v.length > 0 && v.length <= MAX_ROW_APPS && new Set(v).size === v.length && v.every((id) => typeof id === 'string' && /^[a-z0-9-]{1,40}$/.test(id)),
 };
 
 export function parseAppearancePatch(value: unknown): Partial<AppearanceSettings> | null {

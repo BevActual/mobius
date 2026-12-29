@@ -1,0 +1,97 @@
+import type { ConversationInfo } from '@mobius/shared';
+import { pathOfRef } from '../../common/work/projects-view';
+import { projectOf, keptClosed, pageOf, type WorkItem, type WorkProject } from '../work-tabs';
+
+/** What the Desk shows, worked out from what is open and what is kept (docs/design/desk.md). The Desk itself is the space `''`. */
+
+export type DeskView = 'overview' | 'open';
+const VIEWS_KEY = 'mobius.desk.views';
+
+/** The Desk starts on its Overview, any other space on what is open in it; each remembers the view it was left in. */
+export const firstView = (space: string): DeskView => (space ? 'open' : 'overview');
+export function readView(space: string): DeskView {
+  try {
+    const kept = (JSON.parse(localStorage.getItem(VIEWS_KEY) ?? '{}') as Record<string, unknown>)[space || 'desk'];
+    return kept === 'overview' || kept === 'open' ? kept : firstView(space);
+  } catch { return firstView(space); }
+}
+export function keepView(space: string, view: DeskView): void {
+  try {
+    const kept = JSON.parse(localStorage.getItem(VIEWS_KEY) ?? '{}') as Record<string, unknown>;
+    localStorage.setItem(VIEWS_KEY, JSON.stringify({ ...kept, [space || 'desk']: view }));
+  } catch { /* not remembered */ }
+}
+
+/** One thing on a card: something open (`tab`), or something kept that is not open now. */
+export interface DeskThing { key: string; app: string; ref: string; label: string; tab?: string; pinned?: boolean; path: string | null; conversation?: string; url?: string }
+
+const refOf = (ref: string): Record<string, unknown> => { try { return ref ? JSON.parse(ref) as Record<string, unknown> : {}; } catch { return {}; } };
+
+/** The same thing has the same key wherever it is listed, so its card can be followed from one view to the other. */
+export function thingOf(item: { app: string; ref: string; label: string }): DeskThing {
+  const r = refOf(item.ref);
+  const path = pathOfRef(item.ref) ?? (item.app === 'photo' && typeof r.path === 'string' ? `photos/${r.path}` : item.app === 'canvas' && typeof r.path === 'string' ? `canvas/${r.path}` : null);
+  const conversation = item.app === 'agent' && typeof r.conversation === 'string' ? r.conversation : undefined;
+  const url = item.app === 'browser' && typeof r.url === 'string' ? r.url : undefined;
+  return {
+    key: path ?? (conversation ? `chat:${conversation}` : url !== undefined ? `page:${pageOf(item) ?? url}` : `${item.app}:${item.ref}`),
+    app: item.app, ref: item.ref, label: item.label, path, ...(conversation ? { conversation } : {}), ...(url !== undefined ? { url } : {}),
+  };
+}
+
+/** The empty page the Browser puts in place of the last one closed: it holds nothing to go back to. */
+const blankPage = (t: WorkItem): boolean => { const url = pageOf(t) === null ? null : refOf(t.ref).url; return url !== null && (!url || url === 'about:blank'); };
+
+/** What is open in a space, pinned first; on the Desk, what is open and in no space. A Home with nothing begun is no thing, nor is an empty page. */
+export function openIn(tabs: readonly WorkItem[], projects: readonly WorkProject[], space: string): DeskThing[] {
+  const real = tabs.filter((t) => !t.away && !(t.app === 'agent' && !t.ref) && !blankPage(t));
+  const mine = real.filter((t) => (projectOf(t, projects) ?? '') === space);
+  return [...mine.filter((t) => t.pinned), ...mine.filter((t) => !t.pinned)].map((t) => ({ ...thingOf(t), tab: t.id, ...(t.pinned ? { pinned: true } : {}) }));
+}
+
+/** What a space holds that is not open: its things, then its chats, newest first. On the Desk, what was opened lately and its chats, where no space has them. */
+export function alsoIn(open: readonly DeskThing[], projects: readonly WorkProject[], space: string, chats: readonly Pick<ConversationInfo, 'id' | 'title' | 'messages' | 'updated_ms'>[], recent: readonly { app: string; ref: string; label: string }[], tabs: readonly WorkItem[]): DeskThing[] {
+  const here = projects.find((p) => p.id === space);
+  const kept = here ? keptClosed(here, tabs) : recent.filter((r) => r.app !== 'agent' && projectOf(r, projects) === null);
+  const threads = chats.filter((c) => c.messages > 0 && (here ? here.threads?.includes(c.id) : !projects.some((p) => p.threads?.includes(c.id)))).sort((a, b) => b.updated_ms - a.updated_ms);
+  const have = new Set(open.map((o) => o.key));
+  return [...threads.map((c) => thingOf({ app: 'agent', ref: JSON.stringify({ app: 'agent', conversation: c.id }), label: c.title.trim() || 'New chat' })), ...kept.map(thingOf)]
+    .filter((t) => !have.has(t.key) && !!have.add(t.key));
+}
+
+const KINDS: Record<string, [string, string]> = {
+  agent: ['chat', 'chats'], browser: ['page', 'pages'], docs: ['document', 'documents'], notes: ['note', 'notes'], sheets: ['workbook', 'workbooks'], slides: ['deck', 'decks'],
+  mail: ['email', 'emails'], files: ['file', 'files'], photo: ['photo', 'photos'], canvas: ['painting', 'paintings'], tasks: ['list', 'lists'], design: ['design', 'designs'],
+  board: ['whiteboard', 'whiteboards'], studio: ['song', 'songs'], video: ['video', 'videos'], code: ['project', 'projects'], cards: ['deck of cards', 'decks of cards'],
+};
+/** "5 chats, 6 pages, 3 documents": the rest, counted by what it is, the most first. */
+export function countsOf(things: readonly DeskThing[]): { app: string; words: string; things: DeskThing[] }[] {
+  const by = new Map<string, DeskThing[]>();
+  for (const t of things) by.set(t.app, [...(by.get(t.app) ?? []), t]);
+  const other: DeskThing[] = [];
+  const out: { app: string; words: string; things: DeskThing[] }[] = [];
+  for (const [app, list] of by) {
+    const kind = KINDS[app];
+    if (kind) out.push({ app, words: `${list.length} ${list.length === 1 ? kind[0] : kind[1]}`, things: list }); else other.push(...list);
+  }
+  out.sort((a, b) => b.things.length - a.things.length);
+  return other.length ? [...out, { app: 'other', words: `${other.length} other ${other.length === 1 ? 'thing' : 'things'}`, things: other }] : out;
+}
+
+/** "1 needs you", "3 need you", or nothing. */
+export const needWords = (n: number): string => (n === 0 ? '' : n === 1 ? '1 needs you' : `${n} need you`);
+
+/** How many of the person's apps the row has room for beside the field; the rest are in All apps. */
+export function dockRoom(width: number): number {
+  const across = Math.min(width, 1440) - 2 * (width < 760 ? 16 : 48);
+  // In a narrow window the field has a line of its own, and the apps the whole of the next.
+  const left = width < 760 ? across : across - 14 - 380;
+  return Math.max(3, Math.min(12, Math.floor((left - 76) / 52)));
+}
+
+/** The row after an app is put at `at`: moved there when it is in the row already. */
+export function placed<T>(row: readonly T[], app: T, at: number): T[] {
+  const from = row.indexOf(app), rest = row.filter((a) => a !== app);
+  const to = Math.max(0, Math.min(rest.length, from >= 0 && from < at ? at - 1 : at));
+  return [...rest.slice(0, to), app, ...rest.slice(to)];
+}
