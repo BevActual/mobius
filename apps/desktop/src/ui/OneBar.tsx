@@ -69,8 +69,8 @@ const folded = (t: BarTool): MenuEntry[] => t.menu
 
 /** "mod+\\" as it is shown: Ctrl+\\, or ⌘\\ on a Mac. */
 const describeKeys = (keys: string) => keys.replace('mod+', typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+');
-/** The least room a field in the bar has (`.one-field`: Sheets' cell and what is in it), before tools fold for it. */
-const FIELD_LEAST = 260;
+/** The least room a field in the bar has (`.one-bar-field`: Sheets' cell and what is in it), before tools fold for it; `data-least` says another. */
+const leastOf = (field: HTMLElement | null) => (field ? Number(field.dataset.least) || 260 : 0);
 /** About how wide the ways of working are as one button. */
 const MODE_NOW = 110;
 
@@ -88,7 +88,7 @@ function useFit(count: number, tools: string) {
     const place = el?.closest<HTMLElement>('.one-place');
     if (!el || !place) return undefined;
     const fit = () => {
-      const room = place.getBoundingClientRect().right - el.getBoundingClientRect().left - (place.querySelector('.one-field') ? FIELD_LEAST : 0);
+      const room = place.getBoundingClientRect().right - el.getBoundingClientRect().left - leastOf(place.querySelector<HTMLElement>('.one-bar-field'));
       // Measured with everything showing: taken out of the row's flow for a moment, before anything is painted.
       el.setAttribute('data-measuring', '');
       const all = [...el.querySelectorAll<HTMLElement>('[data-folds] > *')];

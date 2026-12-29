@@ -322,7 +322,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   // there is room, and the sheets and the sums float over the grid's foot.
   const noSide = useNoSide() && one;
   const fieldInBar = useWideWindow(1160) && noSide;
-  const inTheBar = (field: ReactNode) => (fieldInBar ? <ToolbarControls label="Cell" tab={ONE_BAR}><div className="one-field">{field}</div></ToolbarControls> : field);
+  const inTheBar = (field: ReactNode) => (fieldInBar ? <ToolbarControls label="Cell" tab={ONE_BAR}><div className="one-bar-field">{field}</div></ToolbarControls> : field);
   const data = sheets.data;
   const [anchor, setAnchor] = useState<Pos>({ r: 0, c: 0 });
   const [focus, setFocus] = useState<Pos>({ r: 0, c: 0 });
