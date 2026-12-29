@@ -156,6 +156,8 @@ test('stepping back to the Desk and forward again, by key, by Esc and by the but
   await shell().getByRole('button', { name: 'Open in Desk' }).click();
   await expect(shell().getByRole('menuitemcheckbox', { name: 'Build brief' })).toBeChecked();
   await shell().keyboard.press('Escape');
+  // While it is there a menu has the keyboard, and Home is its first row.
+  await expect(shell().getByRole('menu')).toHaveCount(0);
   // How long the Desk takes, from the press to its first picture (the last of a few, so all of it has been read once).
   const took: number[] = [];
   for (let i = 0; i < 5; i++) {

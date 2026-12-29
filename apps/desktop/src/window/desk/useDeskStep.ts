@@ -19,8 +19,9 @@ export function useDeskStep(w: WithOpening) {
   const place = useRef<Place | null>(null);
   useEffect(() => {
     const tab = work.tabs.find((t) => t.id === work.active);
-    if (!home && !settingsOpen && tab) place.current = { tab, chat: begun ? conversation.state.conversation : null, space, open: chatOpen };
-  }, [home, settingsOpen, work, begun, conversation.state.conversation, space, chatOpen]);
+    // Going into an app, Home's tab is still the chosen one for a moment: that is not where the person is.
+    if (!home && !settingsOpen && tab && (tab.app === 'agent') === inAgent) place.current = { tab, chat: begun ? conversation.state.conversation : null, space, open: chatOpen };
+  }, [home, inAgent, settingsOpen, work, begun, conversation.state.conversation, space, chatOpen]);
 
   const stepBack = () => {
     const tab = work.tabs.find((t) => t.id === work.active);
