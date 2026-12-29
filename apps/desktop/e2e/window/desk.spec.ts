@@ -41,7 +41,7 @@ async function start(): Promise<void> {
   await expect(desk()).toBeVisible();
 }
 
-test('the first morning is a greeting, the field and the apps; what is asked begins a chat, and the old Home comes back', async () => {
+test('the first morning is a greeting, the field and the apps; what is asked is answered there, and the old Home comes back', async () => {
   await start();
   // The page every test starts with is closed, so nothing is left to show.
   await desk().getByRole('radio', { name: 'Open' }).click();
@@ -54,10 +54,10 @@ test('the first morning is a greeting, the field and the apps; what is asked beg
   await shot('first');
   await field().fill('What is due first?');
   await shell().keyboard.press('Enter');
-  await expect(desk()).toHaveCount(0);
-  await expect(shell().getByText('The deposit, by Friday.').first()).toBeVisible();
-  await shell().keyboard.press('Control+t');
-  await expect(desk()).toBeVisible();
+  // Answered over the Desk, and Esc puts the answer away.
+  await expect(desk().getByRole('region', { name: 'Your answer' }).getByText('The deposit, by Friday.')).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await expect(field()).toBeFocused();
   await field().fill('Go back to the old Home');
   await shell().getByRole('option', { name: /^Go back to the old Home/ }).click();
   await expect(desk()).toHaveCount(0);
@@ -180,4 +180,49 @@ test('stepping back to the Desk and forward again, by key, by Esc and by the but
   await expect(brief).toBeVisible();
   await shell().keyboard.press('Alt+Home');
   await expect(desk().getByRole('button', { name: 'Compact list' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a thread asked on the Desk opens as a page, comes along beside the work until it is put away, and is found under its name', async () => {
+  put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
+  await start();
+  await field().fill('What is due first?');
+  await shell().keyboard.press('Enter');
+  const answer = desk().getByRole('region', { name: 'Your answer' });
+  await expect(answer.getByText('The deposit, by Friday.')).toBeVisible();
+  await expect(answer.getByRole('textbox', { name: 'Message Mobius' })).toBeFocused();
+  await shot('answer');
+  await answer.getByRole('button', { name: 'Open as a page' }).click();
+  await expect(desk().getByRole('region', { name: 'Thread' }).getByText('The deposit, by Friday.')).toBeVisible();
+  await shot('thread');
+  // Something opened from it: the thread is beside it, in the next app too.
+  const open = async (what: string) => { await shell().keyboard.press('Control+k'); await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(what); await shell().getByRole('option', { name: new RegExp(`^${what}`) }).first().click(); };
+  const beside = shell().getByRole('complementary', { name: 'Agent' });
+  await open('Docs');
+  await expect(desk()).toHaveCount(0);
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Deposit due');
+  await expect(beside.getByText('The deposit, by Friday.')).toBeVisible();
+  await open('Sheets');
+  await expect(beside.getByText('The deposit, by Friday.')).toBeVisible();
+  await shot('beside');
+  // To the Desk and back: it is still there.
+  await shell().keyboard.press('Alt+Home');
+  await expect(field()).toBeFocused();
+  await shell().keyboard.press('Alt+Home');
+  await expect(beside.getByText('The deposit, by Friday.')).toBeVisible();
+  // A page again, then a new one; the first is under the name.
+  await beside.getByRole('button', { name: 'Open as a page' }).click();
+  await expect(desk().getByRole('region', { name: 'Thread' })).toBeVisible();
+  await desk().getByRole('button', { name: 'New thread' }).click();
+  await field().fill('And after that?');
+  await shell().keyboard.press('Enter');
+  await answer.getByRole('button', { name: 'Open as a page' }).click();
+  await desk().getByRole('button', { name: /: all threads$/ }).click();
+  await shell().getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: /^What is due first/ }).click();
+  await expect(desk().getByRole('region', { name: 'Thread' }).getByRole('log').getByText('What is due first?')).toBeVisible();
+  // Put away beside an app, it stays away in the next one.
+  await open('Docs');
+  await beside.getByRole('button', { name: 'Hide' }).click();
+  await expect(beside).toHaveCount(0);
+  await open('Sheets');
+  await expect(beside).toHaveCount(0);
 });

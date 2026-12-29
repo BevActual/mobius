@@ -62,6 +62,23 @@ In a window under about 1,100 px the Overview has two columns, and under about 7
   app and fades as the app shows. When the thing has no card in view, the Desk only fades in.
 - **It appears at once.** `desk.spec.ts` prints how long the Desk takes from the press to its first picture.
 
+## Threads
+
+A conversation with Mobius is a thread, and there is one in hand at a time.
+
+- **Asked on the Desk, answered on the Desk.** The field becomes the thread, over a Desk that steps back; what the
+  answer is about stays clear. The arrows open it as a page. Esc, the cross or a press on the Desk puts it away. One
+  still working goes on, and is under Needs you when it is done.
+- **As a page** it has the space's button, its name, and a new one at the right. Beside the messages stand up to six
+  things it looked at or changed, what it changed first; under about 1,100 px they are left out.
+- **Its name lists every thread** by space, this space's first, with a field to find one. Beside a document that has a
+  thread of its own, that one is at the top.
+- **It comes along.** Opening anything from a thread puts the thread beside it, and it stays there from app to app,
+  the Browser too, until it is closed or you go back to the Desk. Without one in hand each document shows its own
+  thread, as before. The arrows make it a page again; Pop out and Float are under its name.
+- **There is one list of messages and one message box**, wherever it shows (`ChatPanel`), so a draft, a question and
+  Live are the same in each.
+
 ## Agreed for later
 
 - **A job opened on the Desk** (step 3) shows its steps, "Tell it something", Pause, Stop and Open. A job shared between
@@ -73,7 +90,7 @@ In a window under about 1,100 px the Overview has two columns, and under about 7
 
 1. **The Desk itself.** Opening something goes to today's Mobius, with its list at the left.
 2. **Stepping back and forward** (this page), and Open as a compact list.
-3. One thread: the Desk's, that follows you into the apps.
+3. **One thread** (this page), then the open job and what else the command center needs.
 4. The shared groundwork, settled with the architecture work: what identifies a thing and draws its live card, what each
    app remembers, the thread that moves, how changes wait for Keep, and what Mobius may read in each space. Then Docs,
    Sheets and Slides without a side bar, and Andrew tries it.

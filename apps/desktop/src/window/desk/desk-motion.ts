@@ -33,6 +33,15 @@ export function moveOn(root: HTMLElement | null, from: Places): void {
   for (const el of root.querySelectorAll<HTMLElement>('[data-thing], [data-fades]')) if (!moved.has(el)) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS * 2, easing: 'linear' });
 }
 
+/** The answer on the Desk becomes a page: the messages go from where they were to where they are, and the page comes in around them. */
+export function growFrom(el: HTMLElement | null, was: DOMRect | null): void {
+  if (!el || !was || typeof el.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const now = el.getBoundingClientRect();
+  el.animate([{ transform: `translate(${was.left + was.width / 2 - now.left - now.width / 2}px, ${was.bottom - now.bottom}px)` }, { transform: 'none' }], { duration: STEP_MS, easing: SPRING });
+  const beside = el.parentElement?.querySelector<HTMLElement>('.dk-beside');
+  beside?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], { duration: STEP_MS, easing: 'linear' });
+}
+
 // ---- Stepping from an app to the Desk and into one: the real thing goes between its card and the whole window.
 const STEP_MS = 420;
 /** Where an app is drawn: under the bar, beside the list while there is one. */

@@ -43,7 +43,7 @@ export interface DeskUndo { text: string; undo: () => void | Promise<void>; open
 /** Everything Home lists under Needs you, Today and Foresight, as rows of the Desk: from every space on the Desk itself, or one space's own. */
 export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const { projects, conversation, tasks, calendar, mail, ahead, wikiIncoming, learnedMemory, myAddresses, handoffs, changed, preferences, settings,
-    openTarget, openApp, setWikiPlace, openRemembered, chooseSpace, codeReview, bots, botIds, launch, setSetup, openSettingsAt, openRight, setFocusToken, setToast, docs } = w;
+    openTarget, openApp, setWikiPlace, openRemembered, chooseSpace, codeReview, bots, botIds, launch, setSetup, openSettingsAt, setFocusToken, setToast, docs } = w;
   const kept = useInboxKept();
   const { ready } = useForesightState();
   const follow = useFollowUps();
@@ -114,7 +114,8 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   });
 
   // ---- Work handed to Mobius that has finished.
-  const openRun = (run: BackgroundDone) => { conversation.select(run.conversation); openRight(); setFocusToken((n) => n + 1); };
+  // Read is done with: only one with changes to keep still waits once it has been opened.
+  const openRun = (run: BackgroundDone) => { if (run.kind !== 'brief' && run.files.length === 0) handoffs.drop(run.conversation); conversation.select(run.conversation); setFocusToken((n) => n + 1); };
   const runs = handoffs.done.filter((run) => ours(threadIn(run.conversation)));
   const brief = space ? undefined : runs.find((run) => run.kind === 'brief' && run.text && !run.stopped && !run.failed);
   /** One of the person's own agents did it, when it was not Mobius itself. */

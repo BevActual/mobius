@@ -89,6 +89,7 @@ import { useLater } from './window/later';
 import { DeskLayer } from './window/desk/DeskLayer';
 import { DeskBack } from './window/desk/DeskBack';
 import { useDeskOn } from './window/desk/desk-on';
+import { useDeskThread } from './window/desk/useDeskThread';
 
 export function App() {
   // The window's parts, in the order they have to run: each is given everything the ones before it made (see window/).
@@ -191,6 +192,7 @@ export function App() {
             onPlace={openHub}
             menuItems={rightOpen ? [{ label: rightFloating ? 'Dock Mobius' : 'Float Mobius', onSelect: () => void appearance.set({ rightSidebar: rightFloating ? 'attached' : 'floating' }) }] : undefined}
             onHide={hideRight}
+            {...(deskHere ? { threads: deskThread.look, onExpand: () => { openApp('agent'); setFocusToken((n) => n + 1); } } : {})}
             {...(window.mobius.float ? { onPopOut: toggleMini } : {})}
             onOpenVoice={(at) => (at === 'listening' ? openListening() : openSettingsAt('voice'))}
             // In a space, a chat not begun yet says where it will be kept, after what it suggests asking about.
@@ -266,7 +268,10 @@ export function App() {
   const freshHome = inAgent && !settingsOpen && !inActivity && !inChanges && !inAgents && conversation.state.items.length === 0;
   // The Desk in Home's place (docs/design/desk.md): off until it is turned on.
   const deskHere = useDeskOn() && !ALONE && !WORK_WINDOW;
-  const desk = deskHere && freshHome;
+  const deskThread = useDeskThread(w, deskHere, keysReady && bindings.newTab ? describeCombo(bindings.newTab, window.mobius.platform) : undefined);
+  // It covers Home with a thread begun too, which is then a page of it; only a split keeps the thread in its pane.
+  const desk = deskHere && (freshHome || deskThread.shape !== 'none');
+  const deskBack = { waiting: waitingTotal, ...(keysReady ? { keys: describeCombo(bindings.desk, window.mobius.platform), findKeys: describeCombo(bindings.launcher, window.mobius.platform) } : {}) };
   // What is for all of Mobius (Settings, Store, the window), on the right button at the top left.
   const allMenu: MenuEntry[] = onOneBar ? [...moreEntries(fileMenu.items), ...menus.filter((m) => m.id === 'view' || m.id === 'window').flatMap((m) => moreEntries(m.items).map((e, i) => ({ ...e, ...(i === 0 ? { separated: true } : {}) })))] : [];
 
@@ -347,7 +352,7 @@ export function App() {
         },
         lead: <>
           {/* The Go button (docs/design/panel-layouts.md): where you are, and the way to anywhere else (the launcher). */}
-          {deskHere ? <DeskBack w={w} waiting={waitingTotal} menu={allMenu} {...(keysReady ? { keys: describeCombo(bindings.desk, window.mobius.platform), findKeys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} />
+          {deskHere ? <DeskBack w={w} menu={allMenu} {...deskBack} />
           : <GoButton app={settingsOpen ? 'settings' : homeApp(app)} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={() => openLauncher(true)} {...(onOneBar ? { menu: allMenu } : {})} />}
         </>,
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
@@ -466,7 +471,7 @@ export function App() {
                 <PanelsListed on={!split || focused === index}>
                   {/* Pieces sit at the window's right: in split view, in the right pane only, so each shows once. */}
                   <ShellPanelsContext.Provider value={!split || index === 1 ? shownPieces : NO_PANELS}>
-                    <TurnRunningContext.Provider value={conversation.state.busy}><AppBoundary name={id === 'agent' ? 'Home' : appName(id)} app={id} resetKey={`${id}:${work.active ?? ''}`} {...(id === 'agent' ? {} : { onHome: () => openApp('agent') })}>{withOwnList(id, paneContent(id))}</AppBoundary></TurnRunningContext.Provider>
+                    <TurnRunningContext.Provider value={conversation.state.busy}><AppBoundary name={id === 'agent' ? 'Home' : appName(id)} app={id} resetKey={`${id}:${work.active ?? ''}`} {...(id === 'agent' ? {} : { onHome: () => openApp('agent') })}>{withOwnList(id, desk && id === 'agent' ? null : paneContent(id))}</AppBoundary></TurnRunningContext.Provider>
                   </ShellPanelsContext.Provider>
                 </PanelsListed>
               </Pane>
@@ -475,7 +480,7 @@ export function App() {
               ? [<SplitDivider key="divider" share={splitDrag ?? share} onDrag={setSplitDrag} onCommit={(next) => { setShare(next); saveShare(next); }} />, pane]
               : [pane];
           })}
-          {desk && <Boundary name="The Desk"><DeskLayer w={w} /></Boundary>}
+          {desk && <Boundary name="The Desk"><DeskLayer w={w} thread={deskThread} panel={paneContent('agent')} back={{ ...deskBack, menu: allMenu }} /></Boundary>}
           {toast && <div className="toast" role="status">{toast}</div>}
           <MadeTasksToast {...(app === 'tasks' ? {} : { onOpen: (list: string) => { closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: list }); } })} />
           <Peek onNote={setNotice} onEmail={composeTo} onMeet={(who) => { closeSettings(); openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} />
@@ -552,7 +557,7 @@ export function App() {
       <MeantRings />
       <Boundary name="The launcher" resetKey={launcherOpen} onFailed={() => { closeLauncher(); setToast('The launcher ran into a problem. Try it again.'); }}>
       {/* On the Desk its field is the launcher. */}
-      {!desk && <Launcher open={launcherOpen} fieldAlone={!launcherWhole} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}
+      {!(desk && deskThread.shape === 'none') && <Launcher open={launcherOpen} fieldAlone={!launcherWhole} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}
         pinned={appearance.value.sidebarApps}
         onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps })}
         waiting={waiting}

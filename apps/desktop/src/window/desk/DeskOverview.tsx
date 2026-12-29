@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import { Menu } from '../../ui';
 import { foldWhile } from '../../common/basics/app-motion';
 import { aheadLabel, eventWhen, upcoming, whenLabel } from '../../common/time/home-view';
@@ -56,11 +56,15 @@ const PinMark = () => <svg className="dk-pin" viewBox="0 0 20 20" role="img" ari
 /** The Browser's own number for the page a thing is, for its icon. */
 const pageId = (thing: DeskThing): string => (thing.app === 'browser' && thing.ref ? (() => { try { return String((JSON.parse(thing.ref) as { tab?: unknown }).tab ?? ''); } catch { return ''; } })() : '');
 
+/** What the answer over the Desk is about: those cards stay clear while the rest steps back. */
+export const AboutContext = createContext<ReadonlySet<string>>(new Set());
+
 /** A card that shows a thing and its name: the same one in both views. */
 export function ThingCard({ thing, w, open, mark, children }: { thing: DeskThing; w: DeskWindow; open: () => void; mark?: ReactNode; children?: ReactNode }) {
+  const about = useContext(AboutContext);
   const chat = thing.conversation ? w.conversation.list.find((c) => c.id === thing.conversation) : undefined;
   return (
-    <div className="dk-thing" data-thing={thing.key}>
+    <div className="dk-thing" data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
       <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}><DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} /></button>
       <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{mark}{children}</div>
     </div>

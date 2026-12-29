@@ -18,6 +18,7 @@ import { usePhone } from '../mobius/usePhone';
 import { type Assignment, setAssignAgents, ASSIGN_EVENT } from '../common/people/assign';
 import { START_BRANCH_EVENT } from '../apps/code/code-branch';
 import { type Picked, pickedNow, plainAnswer, inlineAnswer } from '../mobius/AskHere';
+import { deskOn } from './desk/desk-on';
 import { freeChat, useItemChats, itemChatFor } from '../mobius/itemChats';
 import { pressIs } from '../ui/PanelLayout';
 import { stopReading } from '../mobius/useSpeech';
@@ -53,7 +54,7 @@ export function useAsking(w: WithSidePanels) {
   // Chats live on items: opening a note, document, sheet or list shows its own chat; elsewhere, the general one. Not
   // while the Agent page is on screen (alone or in split view), where the person picks the chat. Not
   // while the open chat's changes wait for Keep: going to look at them must not take them away.
-  useItemChats(hereOf(surface), app !== 'agent' && other !== 'agent' && !settingsOpen, { id: conversation.state.conversation, empty: conversation.state.items.length === 0, count: conversation.state.items.length, busy: conversation.state.busy, waiting: turnMarks.files.length > 0, sending: conversation.isSending }, marksReading, conversation.select);
+  useItemChats(hereOf(surface), app !== 'agent' && other !== 'agent' && !settingsOpen, { id: conversation.state.conversation, empty: conversation.state.items.length === 0, count: conversation.state.items.length, busy: conversation.state.busy, waiting: turnMarks.files.length > 0, sending: conversation.isSending }, marksReading, conversation.select, deskOn() && chatOpen && conversation.state.items.length > 0);
   // A chat begun from Home with nothing open beside it is about no item, though it may have been made for the last one:
   // it was empty here, and its first message has just gone. One begun in a page and only looked at from Home keeps it.
   const said = conversation.state;

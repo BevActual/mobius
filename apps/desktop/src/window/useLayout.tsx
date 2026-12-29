@@ -1,4 +1,5 @@
 // The main window, part 6: the panels at the sides, how wide they are, and which of them show.
+import { deskOn } from './desk/desk-on';
 import { useRef, useEffect, useState, type ReactNode, useMemo, useLayoutEffect, useCallback } from 'react';
 import type { AppId } from '../apps';
 import { suggestionsFor, isStarter } from '../mobius/surface';
@@ -89,7 +90,9 @@ export function useLayout(w: WithWorkTabs) {
     // Browser and Store (a place, marked) open with Mobius closed; it comes back as it was on leaving. Coming from the
     // Agent app, where the conversation filled the window and the panel had no place, the panel is left as it was in
     // the Browser before, so going back there restores it.
-    if (app === 'browser' || app === 'reader' || app === 'skills') { if (chatBeforeBrowser.current === null && from !== 'agent') { chatBeforeBrowser.current = chatOpenNow.current; setChatOpen(false); } }
+    // With the Desk on, the thread in hand comes along to a page too (docs/design/desk.md).
+    const threadComes = deskOn() && conversation.state.items.length > 0;
+    if (app === 'browser' || app === 'reader' || app === 'skills') { if (chatBeforeBrowser.current === null && from !== 'agent' && !threadComes) { chatBeforeBrowser.current = chatOpenNow.current; setChatOpen(false); } }
     else if (chatBeforeBrowser.current !== null) { if (chatBeforeBrowser.current) setChatOpen(true); chatBeforeBrowser.current = null; }
   }, [app]);
   // Learn (shell/learn-view): lessons beside the page, in the slot Mobius uses when pinned beside. One at a time.
