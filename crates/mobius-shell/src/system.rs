@@ -161,7 +161,13 @@ static LAST_FILES: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 /// The person's own folders a file search looks in.
 fn file_folders() -> Vec<PathBuf> {
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+    home_folders(|name| std::env::var_os(name))
+}
+
+/// A test copy (MOBIUS_TEST) looks only under the home the test names (MOBIUS_TEST_HOME), never in the person's own.
+fn home_folders(setting: impl Fn(&str) -> Option<std::ffi::OsString>) -> Vec<PathBuf> {
+    let test = setting("MOBIUS_TEST").is_some_and(|v| v == "1");
+    let home = setting(if test { "MOBIUS_TEST_HOME" } else if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
     home.map(|home| ["Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos"].iter().map(|f| home.join(f)).collect()).unwrap_or_default()
 }
 
@@ -315,6 +321,14 @@ pub fn call(method: &str, args: &[Value]) -> Result<Value, Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_test_copy_never_looks_in_the_person_s_own_folders() {
+        let with = |set: &'static [(&'static str, &'static str)]| home_folders(|name| set.iter().find(|(n, _)| *n == name).map(|(_, v)| (*v).into()));
+        assert_eq!(with(&[("HOME", "/mine"), ("USERPROFILE", "/mine")])[0], Path::new("/mine").join("Desktop"));
+        assert!(with(&[("HOME", "/mine"), ("USERPROFILE", "/mine"), ("MOBIUS_TEST", "1")]).is_empty());
+        assert_eq!(with(&[("HOME", "/mine"), ("USERPROFILE", "/mine"), ("MOBIUS_TEST", "1"), ("MOBIUS_TEST_HOME", "/made")])[1], Path::new("/made").join("Documents"));
+    }
 
     #[test]
     fn a_desktop_entry_is_named_by_its_name_unless_it_hides() {

@@ -3,10 +3,21 @@ use crate::{Circuit, End};
 
 /// Something to put right (`stops` says the circuit cannot work as drawn), and the part or wire it is about.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Problem { pub part: Option<String>, pub wire: Option<String>, pub joint: Option<String>, pub says: String, pub stops: bool }
+pub struct Problem { pub part: Option<String>, pub wire: Option<String>, pub joint: Option<String>, pub says: String, pub stops: bool, pub sort: Sort, /** The legs it is about, where it is about legs with nothing on them. */ pub legs: Vec<String> }
+
+/// What a problem says of the work: that something in it is wrong, that it is not finished, or only how it is counted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sort { #[default] Mistake, Unfinished, Fact }
+
 impl Problem {
-    pub fn wrong(part: Option<&str>, says: String) -> Problem { Problem { part: part.map(str::to_owned), wire: None, joint: None, says, stops: true } }
+    pub fn wrong(part: Option<&str>, says: String) -> Problem { Problem { part: part.map(str::to_owned), wire: None, joint: None, says, stops: true, sort: Sort::Mistake, legs: Vec::new() } }
     pub fn note(part: Option<&str>, says: String) -> Problem { Problem { stops: false, ..Problem::wrong(part, says) } }
+    fn unfinished(self, legs: &[&str]) -> Problem { Problem { sort: Sort::Unfinished, legs: legs.iter().map(|l| (*l).to_owned()).collect(), ..self } }
+    fn fact(self) -> Problem { Problem { sort: Sort::Fact, ..self } }
+    /// Whether this was there already in what `old` says: the same, or more legs of the same part left open.
+    pub fn was_in(&self, old: &[Problem]) -> bool {
+        old.iter().any(|o| o.part == self.part && if self.legs.is_empty() { o.wire == self.wire && o.joint == self.joint && o.says == self.says } else { self.legs.iter().all(|l| o.legs.contains(l)) })
+    }
 }
 
 /// Everything that is joined together, and so at one voltage.
@@ -68,24 +79,24 @@ pub fn check(c: &Circuit, nets: &Nets) -> Vec<Problem> {
     for (j, n) in joined.iter().enumerate() {
         if *n == 1 {
             let wire = c.wires.iter().find(|w| w.from == End::Joint(j) || w.to == End::Joint(j)).map(|w| w.id.clone());
-            found.push(Problem { wire, joint: Some(c.joints[j].clone()), ..Problem::wrong(None, "A wire ends in the open.".to_owned()) });
+            found.push(Problem { wire, joint: Some(c.joints[j].clone()), ..Problem::wrong(None, "A wire ends in the open.".to_owned()).unfinished(&[]) });
         }
     }
     let drives = |k: &str| k == "supply" || k == "signal";
-    if !c.parts.iter().any(|p| drives(&p.kind.kind)) { found.push(Problem::wrong(None, "Nothing gives it power: add a power supply.".to_owned())); }
-    else if !nets.list.iter().any(|n| n.ground) { found.push(Problem::note(None, "There is no ground, so voltages are counted from the first supply's −.".to_owned())); }
+    if !c.parts.iter().any(|p| drives(&p.kind.kind)) { found.push(Problem::wrong(None, "Nothing gives it power: add a power supply.".to_owned()).unfinished(&[])); }
+    else if !nets.list.iter().any(|n| n.ground) { found.push(Problem::note(None, "There is no ground, so voltages are counted from the first supply's −.".to_owned()).fact()); }
     for (i, p) in c.parts.iter().enumerate() {
         // On with nothing else: a net this pin has to itself. Names and grounds alone on a wire say nothing about it.
         let alone: Vec<&str> = p.pins.iter().enumerate().filter(|(q, pin)| !pin.loose && !nets.list[nets.of[i][*q]].pins.iter().any(|(o, r)| (*o, *r) != (i, *q) && !(c.parts[*o].kind.kind == "label" && c.parts[*o].word("net") != p.word("net")))).map(|(_, pin)| pin.id.as_str()).collect();
         let called = p.called();
-        if p.kind.kind == "label" { if !alone.is_empty() { found.push(Problem::note(Some(&p.id), format!("The name {} is on nothing.", p.word("net")))); } continue; }
-        if p.kind.kind == "ground" { if nets.list[nets.of[i][0]].pins.len() == 1 { found.push(Problem::note(Some(&p.id), "A ground is on nothing.".to_owned())); } continue; }
-        if !p.pins.is_empty() && alone.len() == p.pins.len() { found.push(Problem::note(Some(&p.id), format!("{called} is not wired to anything."))); continue; }
-        if !alone.is_empty() { found.push(Problem::wrong(Some(&p.id), if p.pins.len() == 2 && alone[0].len() == 1 { format!("One leg of {called} is not wired.") } else { format!("{called}: {} {} not wired.", alone.join(", "), if alone.len() == 1 { "is" } else { "are" }) })); }
+        if p.kind.kind == "label" { if !alone.is_empty() { found.push(Problem::note(Some(&p.id), format!("The name {} is on nothing.", p.word("net"))).unfinished(&[])); } continue; }
+        if p.kind.kind == "ground" { if nets.list[nets.of[i][0]].pins.len() == 1 { found.push(Problem::note(Some(&p.id), "A ground is on nothing.".to_owned()).unfinished(&[])); } continue; }
+        if !p.pins.is_empty() && alone.len() == p.pins.len() { found.push(Problem::note(Some(&p.id), format!("{called} is not wired to anything.")).unfinished(&alone)); continue; }
+        if !alone.is_empty() { found.push(Problem::wrong(Some(&p.id), if p.pins.len() == 2 && alone[0].len() == 1 { format!("One leg of {called} is not wired.") } else { format!("{called}: {} {} not wired.", alone.join(", "), if alone.len() == 1 { "is" } else { "are" }) }).unfinished(&alone)); }
         if p.pins.len() == 2 && nets.of[i][0] == nets.of[i][1] {
             found.push(if drives(&p.kind.kind) { Problem::wrong(Some(&p.id), format!("{called} is shorted: a wire joins its + to its −.")) } else { Problem::note(Some(&p.id), format!("{called} does nothing: both its legs are on the same wire.")) });
         }
-        if p.kind.named { found.push(Problem::note(Some(&p.id), format!("What {called} does is not worked out."))); }
+        if p.kind.named { found.push(Problem::note(Some(&p.id), format!("What {called} does is not worked out.")).fact()); }
     }
     found
 }

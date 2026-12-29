@@ -1,18 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TurnRecord } from '@mobius/shared';
-import { describeChange } from './ReviewStrip';
+import { appsOf } from './ReviewStrip';
 import { timeLabel } from '../common/time/dates';
 import { UndoToast } from '../ui';
-
-const APP_OF_KIND: Record<string, string> = {
-  Note: 'Notes', Doc: 'Docs', Deck: 'Slides', Sheet: 'Sheets', Tasks: 'Tasks', Calendar: 'Calendar', Code: 'Code', Design: 'Design',
-  Board: 'Whiteboard', Report: 'Research', Article: 'Reader', Database: 'Database', Photo: 'Photo', Song: 'Music', Cut: 'Video', Skill: 'Skills', File: 'Files',
-};
-
-/** The apps a set of workspace files belong to, each once, in the order first seen. */
-export function appsOf(files: readonly string[]): string[] {
-  return [...new Set(files.map((f) => APP_OF_KIND[describeChange(f).kind] ?? 'Files'))];
-}
 
 /** "Rewind 3 later turns? Mail, Sheets will change." */
 export function rewindQuestion(later: number, apps: readonly string[], synced = 0): string {

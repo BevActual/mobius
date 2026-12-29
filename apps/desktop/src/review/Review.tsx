@@ -3,7 +3,8 @@ import type { ConversationInfo } from '@mobius/shared';
 import { appName, type AppId } from '../apps';
 import { APP_ICONS, OWN_ICONS } from '../common/basics/Rail';
 import { EmptyState } from '../common/basics/EmptyState';
-import { appOf, countByApp, dayOf, describeChange, filterTurns, gatherTurns, type ReviewTurn } from './review-view';
+import { countByApp, dayOf, describeChange, filterTurns, gatherTurns, type ReviewTurn } from './review-view';
+import { appOf } from '../things';
 import { timeLabel } from '../common/time/dates';
 import { AppSidebar, SidebarRow, SidebarSection } from '../ui';
 

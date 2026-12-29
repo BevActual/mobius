@@ -14,10 +14,10 @@ pub fn is_cad_tool(name: &str) -> bool {
 pub fn tool_descriptions() -> Vec<Value> {
     let path = json!({ "type": "string", "description": "The part's path in the workspace: cad/<folder>/<name>.json." });
     vec![
-        json!({ "name": CHECK, "capability": "files.read",
+        json!({ "name": CHECK, "capability": "files.read", "resource_arg": "path", "resource_folder": "cad/",
             "description": "Build a CAD part as the CAD app does and say what came out: its size in mm (width x, depth y, height z), volume, how many separate pieces it is in, each shape that could not be made and why, and for 3D printing how much hangs over steeper than 45° and how much sits on the bed. Use it after writing or changing a part, and fix what it finds before saying the part is done.",
             "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
-        json!({ "name": EXPORT, "capability": "files.write",
+        json!({ "name": EXPORT, "capability": "files.write", "resource_arg": "path", "resource_folder": "cad/",
             "description": "Save a CAD part as a file for a printer or another CAD app, kept beside the part as `<name> files/<name>.<kind>` (a new export takes the old one's place): stl or 3mf for 3D printing, obj for 3D apps, step for CAD apps (exact curves; needs CAD's kernel), gcode for a milling machine (from the toolpaths set up in the part's `mill`; one file for each tool on a hobby machine). An assembly's components come out each by itself for printing, turned the way they need least support: an stl file for each, or side by side in one 3mf; those marked `fit` are left out. Check the part first.",
             "input_schema": { "type": "object", "properties": {
                 "path": path,

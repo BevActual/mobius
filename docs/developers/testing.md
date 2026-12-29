@@ -93,19 +93,37 @@ continuous integration. The results are printed and kept as JSON.
 | Workflow | When | What |
 | --- | --- | --- |
 | **Checks** ([`ci.yml`](../../.github/workflows/ci.yml)) | Each pull request (on its merge with `main`) and each commit on `main` | Type checking, TypeScript tests, every Rust test, and a check that the generated types match the Rust ones, on Linux |
-| **Windows end-to-end** ([`windows-e2e.yml`](../../.github/workflows/windows-e2e.yml)) | Pull requests, pushes to `main`, and by hand | The Playwright suite against the real app on Windows, in six shards, with one summary check named `e2e`. Mobius is built once, by [`windows-build.yml`](../../.github/workflows/windows-build.yml), for all six |
+| **Windows end-to-end** ([`windows-e2e.yml`](../../.github/workflows/windows-e2e.yml)) | Pull requests, each night on `main`, `release/` branches, and by hand | The Playwright suite against the real app on Windows, with one summary check named `e2e`. A pull request runs [the tests of the apps it touches](#which-app-tests-a-pull-request-runs) on one to six machines; the other runs are of every test. Mobius is built once, by [`windows-build.yml`](../../.github/workflows/windows-build.yml), for all of them |
 | **macOS build** ([`macos-build.yml`](../../.github/workflows/macos-build.yml)) | Pull requests and pushes to `main` that change something macOS compiles | Compiles the shell on macOS so macOS-only code is checked. Nothing runs the app there yet |
 | **Release** ([`release.yml`](../../.github/workflows/release.yml)) | A `v*` tag | Builds, signs and drafts a release; see [Releases and updates](releasing.md) |
 | **Branch cleanup** ([`branch-cleanup.yml`](../../.github/workflows/branch-cleanup.yml)) | A pull request closes; Mondays, and by hand | On close, deletes the branch (merged or not) and its screenshot branches. The weekly sweep deletes screenshot branches whose pull request is not open, and any branch with no open pull request whose last commit is over a week old, listing each in the run's summary. Keeps `main`, `shell/demo-recording` and `claude/` branches |
 
-A newer push to a pull request cancels that pull request's older runs. On `main` a running Windows run is never
-cancelled, but GitHub keeps only one waiting run per branch, so when several merges land while one runs, the waiting
-ones are replaced by the newest (2026-12-18: 25 of them). The newest commit tests everything before it; if it fails,
-run the suite by hand on the commits it covered to find which merge broke it. Checks and macOS run on every commit. A branch with no pull request isn't checked, so
+A newer push to a pull request cancels that pull request's older runs. The Windows suite runs on `main` each night, for
+all that was merged that day; if it fails, run the failed files by hand on the day's merges to find which one broke
+them. Checks and macOS run on every commit. A branch with no pull request isn't checked, so
 open one, even as a draft.
 
 To run the Windows suite by hand for one branch or a few files: **Actions › Windows end-to-end › Run workflow**, and
 give the spec paths (for example `e2e/window/mobius2.spec.ts`).
+
+### Which app tests a pull request runs
+
+[`scripts/e2e-pick.mjs`](../../scripts/e2e-pick.mjs) works it out from the changed files. A change inside one app runs:
+
+- the app's own tests, and those of apps that use the changed file;
+- every other test that names the app, its files or its tools;
+- a few that every change gets: starting, the screens of every app, accessibility, speed and Mobius answering.
+
+Anything all of Mobius uses runs every test: `App.tsx`, `bridge.rs`, the Mobius panel, the test harness, the workflows, a library that changed its
+version. So does a file the script does not know. When a folder is only ever one app's, add a line to `OWNERS` in the script. Docs and unit tests need no Windows
+machine.
+
+To see what a branch would run: `node scripts/e2e-pick.mjs origin/main HEAD`. To run every test for a pull request all the same,
+run the workflow by hand on its branch. A pull request from a branch named `join/v…` or `release/…` always runs them all.
+
+A run of every test ends with the check **every app test**, and a [release](releasing.md) is only built from a commit that has
+it. What a smaller run missed shows up the next night, so keep changes to one app in a pull request of their own: joined with others, they wait for everything
+again.
 
 ### Screenshots for design review
 
@@ -131,7 +149,7 @@ of `e2e`. A file's name is unique across the folders, because its time goes by i
 
 ### How the app tests are shared out
 
-[`scripts/e2e-share.mjs`](../../scripts/e2e-share.mjs) gives each of the six machines files that take about as long
+[`scripts/e2e-share.mjs`](../../scripts/e2e-share.mjs) gives each machine files that take about as long
 together, by the times in `scripts/e2e-times.json`. A new file counts as 7 seconds a test until it has a time. When one
 machine takes much longer than the others, or a run nears its 45 minutes, write the times anew from the logs of one whole
 run: `node scripts/e2e-share.mjs --times shard1.log … shard6.log`. `node scripts/e2e-share.mjs 1 6 --list` says what the

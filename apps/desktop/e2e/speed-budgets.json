@@ -11,5 +11,12 @@
   "DOM nodes after long use": 6000,
   "DOM node growth over long use": 400,
   "core memory after long use": 40,
-  "core memory growth over long use": 10
+  "core memory growth over long use": 10,
+  "main program memory after long use": 0,
+  "main program memory growth over long use": 0,
+  "typing in a long document": 100,
+  "typing in a long document, slowest tenth": 250,
+  "typing in a message to Mobius": 100,
+  "typing in a message to Mobius, slowest tenth": 250,
+  "script read at start": 7100
 }

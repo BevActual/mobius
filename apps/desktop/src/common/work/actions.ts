@@ -4,6 +4,7 @@ import type { DbWork } from '@mobius/shared';
 import { databaseOfFile } from '../../apps/database/db-view';
 import { saysOf } from '../../apps/database/db-works';
 import { hearsHere } from '../basics/hearing-here';
+import { nameIn, thingOf } from '../../things';
 
 /** Whether files.move names files by a pattern ("*receipt*"), so one move can be many files. */
 const byPattern = (from: unknown): boolean => typeof from === 'string' && /[*?]/.test(from);
@@ -68,13 +69,10 @@ export function describeAction(name: string, args: unknown): string | null {
   const onDrive = () => (s('drive') ? `on the drive ${quote(s('drive'))}` : 'on your drive');
   const place = (path: string) => {
     const clean = path.replace(/\\/g, '/');
-    if (clean.startsWith('notes/')) return `the note ${quote(clean.slice('notes/'.length).replace(/\.md$/i, '').replace('/', ' › '))}`;
-    if (clean.startsWith('docs/')) return `the document ${quote(clean.slice('docs/'.length).replace(/\.md$/i, '').replace('/', ' › '))}`;
-    if (clean.startsWith('slides/')) return `the deck ${quote(clean.slice('slides/'.length).replace(/\.md$/i, '').replace('/', ' › '))}`;
-    if (clean.startsWith('calendar/')) return `the calendar ${quote(clean.slice('calendar/'.length).replace(/\.ics$/i, ''))}`;
-    if (clean.startsWith('tasks/')) return `the task list ${quote(clean.slice('tasks/'.length).replace(/\.md$/i, ''))}`;
-    const kinds: [string, string, RegExp][] = [['designs/', 'the design', /\.json$/i], ['boards/', 'the board', /\.json$/i], ['publish/', 'the publication', /\.json$/i], ['motion/', 'the animation', /\.json$/i], ['cad/', 'the part', /\.json$/i], ['scene/', 'the scene', /\.json$/i], ['rooms/', 'the home', /\.json$/i], ['circuits/', 'the circuit', /\.json$/i], ['notebooks/', 'the notebook', /\.ipynb$/i], ['money/', 'the money book', /\.(json|csv)$/i], ['forms/', 'the form', /\.(json|csv)$/i], ['cards/', 'the deck', /\.(json|csv)$/i], ['type/', 'the typeface', /\.json$/i], ['pdf/', 'the PDF', /\.pdf$/i], ['media/', 'the media library', /\.json$/i], ['views/', 'the view', /\.json$/i], ['research/', 'the report', /\.md$/i], ['reading/', 'the article', /\.md$/i], ['studio/', 'the song', /\.json$/i], ['skills/', 'the skill', /\/SKILL\.md$/i]];
-    for (const [prefix, what, ext] of kinds) if (clean.startsWith(prefix)) return `${what} ${quote(clean.slice(prefix.length).replace(ext, '').replace('/', ' › '))}`;
+    if (/^skills\/.+\/SKILL\.md$/i.test(clean)) return `the skill ${quote(clean.slice('skills/'.length, -'/SKILL.md'.length))}`;
+    const t = clean.includes('/') ? thingOf(clean) : null;
+    // One of these is a folder of files, and what a file in it is depends on its name.
+    if (t && !['sheets', 'database', 'photo', 'video', 'recorder', 'code', 'skills', 'wiki'].includes(t.app)) return `the ${t.one} ${quote(nameIn(t, clean).replace('/', ' › '))}`;
     if (clean.startsWith('photos/') && /\.edits\.json$/i.test(clean)) return `the edits of the photo ${quote(clean.slice('photos/'.length).replace(/\.edits\.json$/i, '').replace('/', ' › '))}`;
     if (clean.startsWith('video/') && clean.endsWith('/cut.json')) return `the cut of the video ${quote(clean.slice('video/'.length, -'/cut.json'.length))}`;
     if (clean.startsWith('code/')) { const [project, ...rest] = clean.slice('code/'.length).split('/'); return rest.length ? `${quote(rest.join('/'))} in the project ${quote(project ?? '')}` : `the project ${quote(project ?? '')}`; }

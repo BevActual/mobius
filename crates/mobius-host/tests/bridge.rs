@@ -2884,6 +2884,40 @@ fn the_bass_and_pad_ask_finds_a_song_named_from_musics_folder() {
     assert!(song["tracks"].as_array().unwrap().iter().any(|t| t["instrument"] == "bass"), "{song}");
 }
 
+/// A circuit Mobius writes is looked at as it is written: what that change left wrong comes back with the answer, once.
+#[test]
+fn a_circuit_mobius_writes_is_checked_by_itself() {
+    let (b, _core, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
+    let write = |wires: serde_json::Value| {
+        let content = json!({ "version": 1, "parts": [{ "id": "J1", "kind": "supply", "value": 5 }, { "id": "R1", "kind": "resistor", "value": 330 }, { "id": "G1", "kind": "ground" }], "wires": wires }).to_string();
+        b.host_request("host.tool", &json!({ "tool": "files.write", "arguments": { "path": "circuits/Lights/Lamp.json", "content": content } })).unwrap().as_str().unwrap().to_owned()
+    };
+    let (up, back, ground) = (json!({ "id": "a", "from": "J1.+", "to": "R1.1" }), json!({ "id": "b", "from": "R1.2", "to": "J1.-" }), json!({ "id": "c", "from": "J1.-", "to": "G1.1" }));
+    assert!(!write(json!([up, back, ground])).contains("Circuit check"));
+    let short = json!([up, back, ground, { "id": "d", "from": "J1.+", "to": "J1.-" }]);
+    let said = write(short.clone());
+    assert!(said.contains("Circuit check") && said.contains("J1 is shorted"), "{said}");
+    assert!(!write(short).contains("Circuit check"), "it was so before this change");
+}
+
+/// A second name for an app's folder (another spelling of it, on Windows; a link here) opens nothing, in the tools that
+/// read a file themselves too.
+#[cfg(unix)]
+#[test]
+fn a_folder_s_second_name_opens_nothing_in_any_tool() {
+    let (b, _core, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let ws = dir.path().join("workspace");
+    std::fs::create_dir_all(ws.join("slides/Work")).unwrap();
+    std::fs::write(ws.join("slides/Work/Pitch.md"), "## One\n- a\n").unwrap();
+    std::os::unix::fs::symlink(ws.join("slides"), ws.join("other")).unwrap();
+    let look = |path: &str| b.host_request("host.tool", &json!({ "tool": "look.check", "arguments": { "path": path } }));
+    assert!(look("slides/Work/Pitch.md").is_ok());
+    for path in ["other/Work/Pitch.md", "./other/Work/Pitch.md", "Slides./Work/Pitch.md"] {
+        let said = look(path).unwrap_err();
+        assert!(said.contains("use slides/") || path.starts_with("Slides."), "{path}: {said}");
+    }
+}
+
 /// Plan my day is worked out in code and made in one call: the task gets its time today, and its block and the
 /// Focus time hour are suggested in the calendar. A second call changes nothing more.
 #[test]

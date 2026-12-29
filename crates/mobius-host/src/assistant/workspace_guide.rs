@@ -17,13 +17,13 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 When changing one, keep ids of what you leave alone; new things get new ids."#;
 
 /// Longer guides to one app's files (`docs/agent/<app>.md`), read only when needed: `skills.read` with `app:<app>`.
-pub const APP_GUIDES: [(&str, &str); 17] = [("video", include_str!("../../../../docs/agent/video.md")), ("music", include_str!("../../../../docs/agent/music.md")), ("photo", include_str!("../../../../docs/agent/photo.md")), ("design", include_str!("../../../../docs/agent/design.md")), ("slides", include_str!("../../../../docs/agent/slides.md")), ("publish", include_str!("../../../../docs/agent/publish.md")), ("motion", include_str!("../../../../docs/agent/motion.md")), ("cad", include_str!("../../../../docs/agent/cad.md")), ("scene", include_str!("../../../../docs/agent/scene.md")), ("circuits", include_str!("../../../../docs/agent/circuits.md")), ("rooms", include_str!("../../../../docs/agent/rooms.md")), ("notebook", include_str!("../../../../docs/agent/notebook.md")), ("money", include_str!("../../../../docs/agent/money.md")), ("forms", include_str!("../../../../docs/agent/forms.md")), ("cards", include_str!("../../../../docs/agent/cards.md")), ("media", include_str!("../../../../docs/agent/media.md")), ("type", include_str!("../../../../docs/agent/type.md"))];
+pub const APP_GUIDES: [(&str, &str); 16] = [("video", include_str!("../../../../docs/agent/video.md")), ("music", include_str!("../../../../docs/agent/music.md")), ("photo", include_str!("../../../../docs/agent/photo.md")), ("design", include_str!("../../../../docs/agent/design.md")), ("slides", include_str!("../../../../docs/agent/slides.md")), ("publish", include_str!("../../../../docs/agent/publish.md")), ("motion", include_str!("../../../../docs/agent/motion.md")), ("cad", include_str!("../../../../docs/agent/cad.md")), ("scene", include_str!("../../../../docs/agent/scene.md")), ("rooms", include_str!("../../../../docs/agent/rooms.md")), ("notebook", include_str!("../../../../docs/agent/notebook.md")), ("money", include_str!("../../../../docs/agent/money.md")), ("forms", include_str!("../../../../docs/agent/forms.md")), ("cards", include_str!("../../../../docs/agent/cards.md")), ("media", include_str!("../../../../docs/agent/media.md")), ("type", include_str!("../../../../docs/agent/type.md"))];
 
 /// The guide `skills.read` asked for by `app:<name>`, if that is what it asked for.
 #[must_use]
 pub fn app_guide(name: &str) -> Option<&'static str> {
     let app = name.strip_prefix("app:")?;
-    APP_GUIDES.iter().find(|(n, _)| *n == app).map(|(_, text)| *text)
+    APP_GUIDES.iter().find(|(n, _)| *n == app).map(|(_, text)| *text).or_else(|| mobius_apps::card(app)?.guide_text)
 }
 
 #[cfg(test)]

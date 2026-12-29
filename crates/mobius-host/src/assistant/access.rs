@@ -4,26 +4,37 @@
 //! asked each time, whatever the mode) and `off` (it may not read or change anything there). Risky actions, such as
 //! clicking or typing in a page, are asked about every time in every mode: the core never lets a rule cover those.
 use serde_json::{Value, json};
+use std::sync::LazyLock;
 
-
-use mobius_store::preferences::APP_ACCESS_APPS as APPS;
 
 /// The apps a level can be set for.
-pub const APP_NAMES: &[&str] = &APPS;
+pub use mobius_store::preferences::APP_ACCESS_APPS as APPS;
 
-/// What each app reads with and changes with: capability and resource pattern.
 /// A capability and, for file capabilities, the paths it covers.
 pub(crate) type Grants = &'static [(&'static str, Option<&'static str>)];
 
+/// What the cards say, in the form of the list below.
+static ON_CARDS: LazyLock<Vec<(&str, Vec<(&str, Option<&str>)>, Vec<(&str, Option<&str>)>)>> = LazyLock::new(|| {
+    let grants = |list: &'static [mobius_apps::Grant]| list.iter().map(|g| (g.can.as_str(), g.within.as_deref())).collect();
+    mobius_apps::cards().iter().filter_map(|c| c.mobius.as_ref().map(|m| (c.id.as_str(), grants(&m.read), grants(&m.change)))).collect()
+});
+
+/// What each app reads with and changes with: from its card, or from the list here until it has one.
+
 pub(crate) fn capabilities(app: &str) -> (Grants, Grants) {
+    if let Some((_, read, change)) = ON_CARDS.iter().find(|(id, ..)| *id == app) {
+        return (read, change);
+    }
     match app {
         "browser" => (&[("browser.list", None), ("browser.read", None), ("web.search", None), ("web.read", None)], &[("browser.navigate", None), ("browser.interact", None)]),
         "notes" => (&[("files.read", Some("notes/*")), ("notes.read", None)], &[("files.write", Some("notes/*"))]),
         "docs" => (&[("files.read", Some("docs/*"))], &[("files.write", Some("docs/*"))]),
         "slides" => (&[("files.read", Some("slides/*"))], &[("files.write", Some("slides/*"))]),
         "sheets" => (&[("sheets.read", None), ("files.read", Some("sheets/*"))], &[("sheets.write", None), ("files.write", Some("sheets/*"))]),
-        "tasks" => (&[("tasks.read", None)], &[("tasks.write", None)]),
         "mail" => (&[("mail.read", None)], &[]),
+        // Mobius reads the channels and suggests; only the person sends.
+        "messages" => (&[("messages.read", None)], &[]),
+        "canvas" => (&[("files.read", Some("canvas/*"))], &[("files.write", Some("canvas/*"))]),
         "design" => (&[("files.read", Some("designs/*"))], &[("files.write", Some("designs/*"))]),
         "research" => (&[("files.read", Some("research/*"))], &[("files.write", Some("research/*"))]),
         "reader" => (&[("files.read", Some("reading/*"))], &[("files.write", Some("reading/*"))]),
@@ -33,7 +44,6 @@ pub(crate) fn capabilities(app: &str) -> (Grants, Grants) {
         "motion" => (&[("files.read", Some("motion/*"))], &[("files.write", Some("motion/*"))]),
         "cad" => (&[("files.read", Some("cad/*"))], &[("files.write", Some("cad/*"))]),
         "scene" => (&[("files.read", Some("scene/*"))], &[("files.write", Some("scene/*"))]),
-        "circuits" => (&[("files.read", Some("circuits/*"))], &[("files.write", Some("circuits/*"))]),
         "rooms" => (&[("files.read", Some("rooms/*"))], &[("files.write", Some("rooms/*"))]),
         "notebook" => (&[("files.read", Some("notebooks/*")), ("db.read", None)], &[("files.write", Some("notebooks/*"))]),
         "money" => (&[("files.read", Some("money/*"))], &[("files.write", Some("money/*"))]),
@@ -41,7 +51,7 @@ pub(crate) fn capabilities(app: &str) -> (Grants, Grants) {
         "cards" => (&[("files.read", Some("cards/*"))], &[("files.write", Some("cards/*"))]),
         "type" => (&[("files.read", Some("type/*"))], &[("files.write", Some("type/*"))]),
         "pdf" => (&[("files.read", Some("pdf/*"))], &[]),
-        "contacts" => (&[("contacts.read", None)], &[("contacts.write", None)]),
+        "contacts" => (&[("contacts.read", None), ("files.read", Some("contacts/*"))], &[("contacts.write", None), ("files.write", Some("contacts/*"))]),
         "media" => (&[("files.read", Some("media/*"))], &[("files.write", Some("media/*"))]),
         "photo" => (&[("files.read", Some("photos/*"))], &[("files.write", Some("photos/*"))]),
         "studio" => (&[("files.read", Some("studio/*"))], &[("files.write", Some("studio/*"))]),
@@ -54,10 +64,23 @@ pub(crate) fn capabilities(app: &str) -> (Grants, Grants) {
     }
 }
 
+/// The workspace folders a search or a list leaves out, as those tools name no file the core's rules could match. `space`
+/// is the levels of the space the conversation is in: one that asks first there is not looked through either.
+pub fn closed(access: &Value, space: &std::collections::BTreeMap<String, String>) -> mobius_workspace::files::Closed {
+    let folders = |levels: &[&str]| {
+        APPS.iter()
+            .filter(|app| access.get(**app).and_then(Value::as_str).is_some_and(|l| levels.contains(&l)) || (levels.contains(&"always") && space.get(**app).is_some_and(|l| l == "ask")))
+            .flat_map(|app| capabilities(app).0)
+            .filter_map(|(_, folder)| folder.and_then(|f| f.strip_suffix("/*")).map(str::to_owned))
+            .collect()
+    };
+    mobius_workspace::files::Closed { unread: folders(&["always", "off"]), unseen: folders(&["off"]) }
+}
+
 /// The rules for the core. Anything not understood counts as `ask`, which adds no rule.
 pub fn rules(access: &Value) -> Value {
     let mut out = Vec::new();
-    for app in APPS {
+    for app in APPS.iter().copied() {
         let level = access.get(app).and_then(Value::as_str).unwrap_or("follow");
         let (read, write) = capabilities(app);
         let rule = |(capability, resource): &(&str, Option<&str>), effect: &str| match resource {
@@ -126,12 +149,11 @@ mod tests {
     fn each_level_becomes_the_rules_it_says() {
         assert_eq!(rules(&mobius_store::preferences::app_access_default()), json!({ "rules": [{ "capability": "calendar.suggest", "effect": "allow" }, { "capability": "mail.draft", "effect": "allow" }, { "capability": "code.test", "effect": "allow" }, { "capability": "code.output", "effect": "allow" }, { "capability": "code.preview", "effect": "allow" }, { "capability": "code.search", "effect": "allow" }, { "capability": "terminal.read", "effect": "allow" }] }));
         let r = rules(&json!({ "browser": "follow", "notes": "always", "tasks": "off" }));
+        // The core counts every rule that matches, so their order says nothing.
         assert_eq!(r["rules"], json!([
             { "capability": "files.read", "resource": "notes/*", "effect": "ask" },
             { "capability": "notes.read", "effect": "ask" },
             { "capability": "files.write", "resource": "notes/*", "effect": "ask" },
-            { "capability": "tasks.read", "effect": "deny" },
-            { "capability": "tasks.write", "effect": "deny" },
             { "capability": "calendar.suggest", "effect": "allow" },
             { "capability": "mail.draft", "effect": "allow" },
             { "capability": "code.test", "effect": "allow" },
@@ -139,7 +161,13 @@ mod tests {
             { "capability": "code.preview", "effect": "allow" },
             { "capability": "code.search", "effect": "allow" },
             { "capability": "terminal.read", "effect": "allow" },
+            { "capability": "tasks.read", "effect": "deny" },
+            { "capability": "files.read", "resource": "tasks/*", "effect": "deny" },
+            { "capability": "tasks.write", "effect": "deny" },
+            { "capability": "files.write", "resource": "tasks/*", "effect": "deny" },
         ]));
+        let closed = closed(&json!({ "browser": "off", "notes": "always", "tasks": "off", "docs": "follow" }), &std::collections::BTreeMap::from([("docs".to_owned(), "ask".to_owned()), ("sheets".to_owned(), "act".to_owned())]));
+        assert_eq!((closed.unread, closed.unseen), (vec!["notes".to_owned(), "docs".to_owned(), "tasks".to_owned()], vec!["tasks".to_owned()]));
         let off = rules(&json!({ "browser": "follow", "notes": "follow", "tasks": "follow", "calendar": "off" }));
         assert_eq!(off["rules"][0], json!({ "capability": "calendar.suggest", "effect": "deny" }));
     }
