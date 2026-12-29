@@ -18,6 +18,14 @@ fn copy_all(from: &Path, to: &Path) {
     }
 }
 
+/// The data as that version left it. Git keeps no empty folder, so those are on a list beside it.
+fn as_left(older: &Path, data: &Path) {
+    copy_all(&older.join("data"), data);
+    for folder in fs::read_to_string(older.join("empty-folders.txt")).unwrap().lines() {
+        fs::create_dir_all(data.join(folder)).unwrap();
+    }
+}
+
 fn open(data: &Path) -> (Bridge, Arc<CoreProcess>) {
     let core = Arc::new(CoreProcess::start(Options {
         binary: PathBuf::from(env!("CARGO_BIN_EXE_fake-core")),
@@ -80,7 +88,7 @@ fn what_a_released_version_kept_is_all_there() {
         let version = older.file_name().unwrap().to_string_lossy().into_owned();
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path();
-        copy_all(&older.join("data"), data);
+        as_left(&older, data);
         assert!(mobius_host::start::look_after_update(data, "99.0.0"), "{version}: another version's data gets a copy");
 
         // Opened twice: what the first start rewrites, the second must read as well.
@@ -121,7 +129,7 @@ fn the_copy_made_before_an_update_goes_back_as_it_says() {
     for older in versions() {
         let dir = tempfile::tempdir().unwrap();
         let data = dir.path();
-        copy_all(&older.join("data"), data);
+        as_left(&older, data);
         assert!(mobius_host::start::look_after_update(data, "99.0.0"));
         let (bridge, _core) = open(data);
         bridge.call("appearance", "set", &[json!({ "theme": "light" })]).unwrap();

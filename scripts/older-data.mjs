@@ -125,6 +125,10 @@ model.close();
 fs.rmSync(out, { recursive: true, force: true });
 const away = new Set(['checkpoints', 'got', 'models', 'engine', 'usage-prices.json', 'pages-address.json', 'mobius.log', 'index.sqlite', 'turn-timings.jsonl', 'test-secrets.json', 'homeserver', 'mail']);
 fs.cpSync(data, path.join(out, 'data'), { recursive: true, filter: (from) => !away.has(path.relative(data, from)) });
+// Git keeps no empty folder, and one may be a thing (a film with nothing in it yet): the test makes these again.
+const kept = path.join(out, 'data');
+const empty = fs.readdirSync(kept, { recursive: true, withFileTypes: true }).filter((e) => e.isDirectory() && fs.readdirSync(path.join(e.parentPath, e.name)).length === 0);
+fs.writeFileSync(path.join(out, 'empty-folders.txt'), empty.map((e) => `${path.relative(kept, path.join(e.parentPath, e.name)).replaceAll('\\', '/')}\n`).sort().join(''));
 fs.writeFileSync(path.join(out, 'answers.json'), `${JSON.stringify(answers, null, 1).replaceAll(JSON.stringify(data).slice(1, -1), '<data>')}\n`);
 fs.rmSync(data, { recursive: true, force: true });
 console.log(`${answers.length} answers kept in ${out}`);
