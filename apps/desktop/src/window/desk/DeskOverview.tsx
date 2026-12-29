@@ -14,6 +14,9 @@ import type { DeskThing } from './desk-view';
 import type { DeskNeeds, Need } from './useDeskNeeds';
 import type { DeskWindow } from './DeskLayer';
 
+/** One piece of work Mobius has in hand. Today each is a chat; a job shared between helpers is one too. */
+interface DeskJob { id: string; title: string; line: string; step?: { done: number; total: number } | null | undefined; open: () => void; stop: () => void }
+
 const FIRST = 3;
 
 /** Rows that fold after the first few. One row over is shown: a button that hides a single row saves nothing. */
@@ -94,17 +97,18 @@ export function DeskOverview({ w, space, needs, carry, open, now }: { w: DeskWin
   const mine = (id: string) => !space || !!spaceInfo?.threads.includes(id);
   const working = conversation.list.filter((c) => c.activity === 'working' && c.waiting === 0 && mine(c.id));
   const planned = upcoming(useSchedules(), now);
-  const doing = working.map((c) => {
+  const jobs = working.map((c): DeskJob => {
     const p = taskProgress[c.id] ?? (c.id === conversation.state.conversation && activity && !activity.needsYou ? activity : undefined);
     const title = c.title.trim() || 'New chat';
-    return (
-      <li key={c.id} className="dk-work">
-        <button type="button" className="dk-work-open" onClick={() => conversation.select(c.id)}><b>{title}</b><span role="status">{p ? ('calls' in p ? progressText(p as TaskProgress) : p.label) : 'Working'}</span></button>
-        <button type="button" className="dk-dots dk-stop" aria-label={`Stop ${title}`} title="Stop" onClick={() => void window.mobius.agent.cancel(c.id)}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1.5" /></svg></button>
-        {p?.step && <span className="dk-done" aria-hidden="true"><span style={{ width: `${Math.round((p.step.done / Math.max(1, p.step.total)) * 100)}%` }} /></span>}
-      </li>
-    );
+    return { id: c.id, title, line: p ? ('calls' in p ? progressText(p as TaskProgress) : p.label) : 'Working', step: p?.step, open: () => conversation.select(c.id), stop: () => void window.mobius.agent.cancel(c.id) };
   });
+  const doing = jobs.map((j) => (
+    <li key={j.id} className="dk-work">
+      <button type="button" className="dk-work-open" onClick={j.open}><b>{j.title}</b><span role="status">{j.line}</span></button>
+      <button type="button" className="dk-dots dk-stop" aria-label={`Stop ${j.title}`} title="Stop" onClick={j.stop}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1.5" /></svg></button>
+      {j.step && <span className="dk-done" aria-hidden="true"><span style={{ width: `${Math.round((j.step.done / Math.max(1, j.step.total)) * 100)}%` }} /></span>}
+    </li>
+  ));
   const later = space ? [] : planned.map(({ schedule, at }) => (
     <li key={schedule.id}><button type="button" className="dk-time" onClick={() => openSettingsAt('schedules')}><span className="dk-two"><b>{schedule.title}</b><span>{whenLabel(at, now)}</span></span></button></li>
   ));

@@ -26,7 +26,7 @@ export function DeskBar({ w, name, field, onAsk }: { w: DeskWindow; name: string
   const [menu, setMenu] = useState<{ x: number; y: number; app: AppId } | null>(null);
   const finder = useRef<HTMLInputElement>(null), grid = useRef<HTMLDivElement>(null), allButton = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
   const pins = pinnedApps(appearance.value.sidebarApps);
-  const keep = (apps: AppId[]) => { if (apps.length > 0) void appearance.set({ sidebarApps: apps as typeof appearance.value.sidebarApps }); };
+  const keep = (apps: AppId[]) => { if (apps.length > 0) void appearance.set({ sidebarApps: apps }); };
   const { row, carried, hold, wasCarry } = useCarryApp((app, at) => keep(placed(pins, app, at)));
   const shown = pins.slice(0, dockRoom(useWide()));
   // While one is carried over the row, the row already has it there.

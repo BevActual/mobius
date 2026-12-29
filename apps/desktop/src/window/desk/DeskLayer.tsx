@@ -74,6 +74,8 @@ export function DeskLayer({ w: window_ }: { w: WithRequests }) {
     // The open one with the same key stands for it, so its card is the same in both views.
     if (!carry.some((c) => c.key === t.key)) carry.push(things.find((o) => o.key === t.key) ?? t);
   }
+  // Then what is open and was not among them: a document chosen inside its app, say.
+  carry.push(...things.filter((t) => t.app !== 'agent' && !carry.some((c) => c.key === t.key)));
   const open = (t: DeskThing) => {
     if (t.tab !== undefined) { w.chooseWork(t.tab); return; }
     const target = targetOfRef(t.ref);

@@ -7,7 +7,7 @@ import { keptLine, siteName } from '../apps/browser/site-permissions';
 import { type SavedServer, type SitePermissionKept, CHAT_TEXT_RANGE, SIDEBAR_WIDTH, SIDEBAR_APPS, type SidebarApp, DEFAULT_KEYBINDINGS, SHORTCUT_ACTIONS, SHORTCUT_INFO, ZOOM_RANGE, comboOfPress, comboProblem, conflictFor, FIXED_KEYS, fixedKeyFor, settleBindings, describeCombo, formatCombo, type AboutInfo, type ActivityEntry, type AgentConfigureRequest, type AgentGrant, type AgentResult, type AgentSettings, type AppearanceSettings, type BookmarkEntry, type ImportResult, type ImportSource, type ChatFont, type ConversationInfo, type EffortChoice, type Density, type CoreStatus, type HistoryView, type KeyBindings, type PreferencesSettings, type ShareStatus, type ShortcutAction, type SidebarMode, type TextDirection, type ThemeChoice, type ToolSteps, type AccessLevel, type AppAccess, LANGUAGES, isLanguage } from '@mobius/shared';
 import { APP_ICONS } from '../common/basics/Rail';
 import { t } from '../common/basics/i18n';
-import { appName } from '../apps';
+import { appName, isAvailable, type AppId } from '../apps';
 import { FIRST_ROWS, MORE_ROWS, MoreRows } from '../common/library/MoreRows';
 import { relativeTime } from '../common/time/relative-time';
 import { openWebLink } from '../common/between/web-link';
@@ -1596,7 +1596,7 @@ function NameSheet({ onCancel, onSave }: { onCancel: () => void; onSave: (name: 
 /** Show, hide and reorder the sidebar's apps. At least one stays, so the sidebar is never empty. */
 function SidebarAppsEditor({ value: saved, onChange }: { value: SidebarApp[]; onChange: (apps: SidebarApp[]) => void }) {
   // Search folded into Ctrl+K: a list saved before that may still name it, so it is left out here and dropped on the next change.
-  const value: SidebarApp[] = saved.filter((id) => id !== 'search');
+  const value: SidebarApp[] = saved.filter((id) => id !== 'search' && isAvailable(id as AppId));
   const hidden = SIDEBAR_APPS.filter((id) => id !== 'search' && !value.includes(id));
   const move = (id: SidebarApp, by: -1 | 1) => {
     const at = value.indexOf(id);
@@ -1616,15 +1616,15 @@ function SidebarAppsEditor({ value: saved, onChange }: { value: SidebarApp[]; on
             <label className="sidebar-app-show">
               <input type="checkbox" checked={shown} disabled={shown && value.length === 1}
                 onChange={(e) => onChange(e.target.checked ? [...value, id] : value.filter((v) => v !== id))} />
-              <svg viewBox="0 0 20 20" aria-hidden="true" data-app={id}>{APP_ICONS[id]}</svg>
-              <span>{appName(id)}</span>
+              <svg viewBox="0 0 20 20" aria-hidden="true" data-app={id}>{APP_ICONS[id as AppId]}</svg>
+              <span>{appName(id as AppId)}</span>
             </label>
             {shown && (
               <span className="sidebar-app-order">
-                <button type="button" className="strip-btn" aria-label={`Move ${appName(id)} up`} disabled={at === 0} onClick={() => move(id, -1)}>
+                <button type="button" className="strip-btn" aria-label={`Move ${appName(id as AppId)} up`} disabled={at === 0} onClick={() => move(id, -1)}>
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 12 4-4 4 4" /></svg>
                 </button>
-                <button type="button" className="strip-btn" aria-label={`Move ${appName(id)} down`} disabled={at === value.length - 1} onClick={() => move(id, 1)}>
+                <button type="button" className="strip-btn" aria-label={`Move ${appName(id as AppId)} down`} disabled={at === value.length - 1} onClick={() => move(id, 1)}>
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" /></svg>
                 </button>
               </span>

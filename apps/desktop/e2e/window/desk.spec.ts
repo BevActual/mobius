@@ -43,7 +43,12 @@ async function start(): Promise<void> {
 
 test('the first morning is a greeting, the field and the apps; what is asked begins a chat, and the old Home comes back', async () => {
   await start();
+  // The page every test starts with is closed, so nothing is left to show.
+  await desk().getByRole('radio', { name: 'Open' }).click();
+  await desk().locator('.dk-grid .dk-card').first().focus();
+  await shell().keyboard.press('Delete');
   await expect(desk().getByRole('heading', { level: 1 })).toHaveText(/^Good /);
+  await shell().keyboard.press('Control+k');
   await expect(field()).toBeFocused();
   await expect(row().getByRole('button', { name: 'Docs' })).toBeVisible();
   await shot('first');

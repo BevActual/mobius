@@ -10,6 +10,8 @@ off. Until step 7 below, [Home](home.md), [the launcher](launcher.md), [spaces](
 
 ## Rules
 
+The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-it-calm).
+
 - **The person's own things never move or change size by themselves.** They are in the order they were pinned and
   opened, or last used. Mobius fills one place only, Made for you.
 - **Each thing is said once.** What needs you is a row in Needs you and a mark on its card, and nowhere else. A thing in
@@ -48,12 +50,16 @@ In a window under about 1,100 px the Overview has two columns, and under about 7
 ## Build order
 
 1. **The Desk itself** (this page). Opening something goes to today's Mobius, with its list at the left.
-2. Stepping back to the Desk from an app, and into it again.
+2. Stepping back to the Desk from an app, with a key of its own (Alt+Home; Ctrl+K stays find), and into it again. Open
+   as a compact list as well as cards.
 3. One chat: the Desk's, that follows you into the apps.
-4. Docs, Sheets and Slides without a side bar; then Andrew tries it.
-5. The other apps.
-6. Floating panels where you work on a picture, a film or a scene.
+4. The shared groundwork, settled with the architecture work: what identifies a thing and draws its live card, what each
+   app remembers, the chat that moves, how changes wait for Keep, and what Mobius may read in each space. Then Docs,
+   Sheets and Slides without a side bar, and Andrew tries it.
+5. The Desk tried full: many spaces, hundreds of things, several agents. Then the other apps.
+6. Panels from the same parts, floating or docked, one remembered choice for each app: Photo, Paint, Video and Design
+   start floating; 3D, CAD, Code and Music start docked.
 7. The Desk for everyone, and the old Home, launcher window and list taken out.
 
-Not here yet: dragging a card onto a space, putting away what has not been touched for two weeks, pictures of web pages
-on their cards.
+Not here yet: dragging a card onto a space, putting away what has not been touched for two weeks (with a
+place to browse it), and pictures of web pages on their cards.

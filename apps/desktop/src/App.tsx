@@ -549,7 +549,7 @@ export function App() {
       {/* On the Desk its field is the launcher. */}
       {!desk && <Launcher open={launcherOpen} fieldAlone={!launcherWhole} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}
         pinned={appearance.value.sidebarApps}
-        onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps as typeof appearance.value.sidebarApps })}
+        onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps })}
         waiting={waiting}
         home={launcherHome}
         widgets={launcherWidgetRows}
