@@ -282,6 +282,34 @@ test('AI model says which model answers, what steps in, and what does quick jobs
   for (const title of ['Model Mobius uses', 'If it is unavailable', 'For quick jobs', 'Effort']) await expect(page().getByRole('heading', { name: title, exact: true })).toBeVisible();
 });
 
+test('with Only this computer on, an online model is asked nothing until it is turned off', async () => {
+  // An Ollama cloud model: its server is on this computer and passes what it is asked on, so it counts as online.
+  model = await startModel([says(['From far away.'])]);
+  await start({ agent: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'big:cloud' } });
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await expect(composer).toBeEnabled({ timeout: 15_000 });
+  const turn = async (on: boolean) => {
+    await openSettings(shell());
+    await goToSection(shell(), 'AI model');
+    const only = page().getByRole('switch', { name: 'Only this computer' });
+    await expect(only).toBeChecked({ checked: !on });
+    await only.click();
+    await expect(only).toBeChecked({ checked: on });
+    await expect(page().getByText('big:cloud is online, so it isn’t asked.')).toHaveCount(on ? 1 : 0);
+    await closeSettings();
+  };
+  await turn(true);
+  await composer.fill('is anyone there');
+  await composer.press('Enter');
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await expect(log).toContainText('Only this computer is on, so big:cloud was not asked and nothing was sent.', { timeout: 15_000 });
+  expect(model.requests).toHaveLength(0);
+  await turn(false);
+  await composer.fill('and now');
+  await composer.press('Enter');
+  await expect(log).toContainText('From far away.', { timeout: 15_000 });
+});
+
 test('Pictures offers nothing until a gateway that makes pictures has a key', async () => {
   await start();
   await openSettings(shell());

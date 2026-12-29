@@ -32,9 +32,8 @@ impl Bridge {
             ("music", "makeSound") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
                 Some(Ok(folder)) => match crate::apps::music::sound_make::Ask::of(args.get(1).unwrap_or(&Value::Null)) {
                     Ok(ask) => {
-                        let preference = lock(&self.preferences).get()["soundUrl"].as_str().unwrap_or("").to_owned();
                         let _at_work = self.device_sound.at_work();
-                        match crate::sound::sound_local::address(&self.device_sound, &preference) {
+                        match self.sound_at() {
                             Ok(url) => {
                                 let done = crate::apps::music::sound_make::make(&url, &folder, &ask);
                                 self.device_sound.touch();
@@ -52,9 +51,8 @@ impl Bridge {
             ("music", "makeLoop") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
                 Some(Ok(folder)) => match crate::apps::music::sound_loop::LoopAsk::of(args.get(1).unwrap_or(&Value::Null)) {
                     Ok(ask) => {
-                        let preference = lock(&self.preferences).get()["loopUrl"].as_str().unwrap_or("").to_owned();
                         let _at_work = self.device_loop.at_work();
-                        match crate::sound::sound_local::loop_address(&self.device_loop, &preference) {
+                        match self.loop_at() {
                             Ok(url) => {
                                 let done = crate::apps::music::sound_loop::make(&url, &folder, &ask);
                                 self.device_loop.touch();
@@ -72,9 +70,8 @@ impl Bridge {
             ("music", "reworkClip") => Ok(match args.first().and_then(Value::as_str).map(|p| self.songs.folder_of(p)) {
                 Some(Ok(folder)) => match crate::apps::music::sound_loop::ReworkAsk::of(args.get(1).unwrap_or(&Value::Null)) {
                     Ok(ask) => {
-                        let preference = lock(&self.preferences).get()["loopUrl"].as_str().unwrap_or("").to_owned();
                         let _at_work = self.device_loop.at_work();
-                        match crate::sound::sound_local::loop_address(&self.device_loop, &preference) {
+                        match self.loop_at() {
                             Ok(url) => {
                                 let done = crate::apps::music::sound_loop::rework(&url, &folder, &ask);
                                 self.device_loop.touch();

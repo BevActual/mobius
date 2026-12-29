@@ -386,6 +386,8 @@ pub struct AgentService {
     setup_failed: AtomicBool,
     /// The model for quick jobs (address, name and key), from a gateway. Kept by the bridge in the preferences.
     quick: Mutex<Option<QuickModel>>,
+    /// The person's rule that only models on this computer are asked (model/only_here.rs).
+    only_here: std::sync::OnceLock<Arc<AtomicBool>>,
 }
 
 fn ok() -> Value {
@@ -397,9 +399,23 @@ fn failed(message: impl Into<String>) -> Value {
 
 impl AgentService {
     pub fn new(core: Arc<CoreProcess>, settings_path: PathBuf, secrets: Arc<dyn Secrets>) -> AgentService {
-        let service = AgentService { token_sources: Mutex::default(), token_expires: Mutex::default(), core, settings_path, secrets, saved: Mutex::default(), configured: AtomicBool::new(false), setup_failed: AtomicBool::new(false), quick: Mutex::default() };
+        let service = AgentService { token_sources: Mutex::default(), token_expires: Mutex::default(), core, settings_path, secrets, saved: Mutex::default(), configured: AtomicBool::new(false), setup_failed: AtomicBool::new(false), quick: Mutex::default(), only_here: std::sync::OnceLock::new() };
         service.load();
         service
+    }
+
+    /// Follow this rule: while it is on, only models on this computer are asked.
+    pub fn keep_to(&self, rule: Arc<AtomicBool>) {
+        let _ = self.only_here.set(rule);
+    }
+
+    pub fn is_only_here(&self) -> bool {
+        self.only_here.get().is_some_and(|on| on.load(Ordering::SeqCst))
+    }
+
+    /// Tells the core the rule. It counts at once, for what is being answered too.
+    pub fn say_only_here(&self) -> Result<(), CallError> {
+        self.call("agent.only_here", json!({ "on": self.is_only_here() })).map(|_| ())
     }
 
     /// The server in use now: address, model, and the key if there is one. For saving it under a name; never sent to the window.
@@ -436,7 +452,7 @@ impl AgentService {
         let s = lock(&self.saved);
         json!({
             "baseUrl": s.base_url, "model": s.model, "system": s.system,
-            "configured": self.configured.load(Ordering::SeqCst), "setupFailed": self.setup_failed.load(Ordering::SeqCst), "hasKey": s.key.is_some(), "maxSteps": s.max_steps,
+            "configured": self.configured.load(Ordering::SeqCst), "setupFailed": self.setup_failed.load(Ordering::SeqCst), "onlyHere": self.is_only_here(), "chatHere": mobius_agent::only_here::is_here(&s.base_url) && !mobius_agent::only_here::is_passed_on(&s.model), "hasKey": s.key.is_some(), "maxSteps": s.max_steps,
             "keyStorage": if s.key.is_none() { "none" } else if s.persisted { "keychain" } else { "session" },
             "fallbackBaseUrl": s.fallback.as_ref().map_or("", |f| f.base_url.as_str()),
             "fallbackModel": s.fallback.as_ref().map_or("", |f| f.model.as_str()),
@@ -590,7 +606,8 @@ impl AgentService {
             p["here"] = json!(true);
         }
         // A plan signed in to in the browser (ChatGPT, Copilot) gives its token the way it does for chat.
-        let signed_in = || lock(&self.token_sources).iter().find(|(a, _)| a.eq_ignore_ascii_case(base_url.trim())).map(|(_, f)| f.clone()).and_then(|f| f().ok().flatten());
+        // Nobody elsewhere is asked while the rule is on, so nobody is signed in to for it either.
+        let signed_in = || if self.is_only_here() { None } else { lock(&self.token_sources).iter().find(|(a, _)| a.eq_ignore_ascii_case(base_url.trim())).map(|(_, f)| f.clone()).and_then(|f| f().ok().flatten()) };
         if let Some(k) = key.or_else(signed_in) {
             p["api_key"] = json!(k);
         }
@@ -599,11 +616,12 @@ impl AgentService {
 
     fn params(&self, s: &Saved) -> Result<Value, String> {
         let mut p = core_params(s);
+        p["only_here"] = json!(self.is_only_here());
         if let Some(quick) = lock(&self.quick).clone() {
             p["quick"] = self.model_params(quick);
         }
         let source = lock(&self.token_sources).iter().find(|(a, _)| a.eq_ignore_ascii_case(s.base_url.trim())).map(|(_, f)| f.clone());
-        if let Some(source) = source {
+        if let Some(source) = source.filter(|_| !self.is_only_here()) {
             let token = source()?.ok_or("Sign in first, in Settings > Providers.")?;
             *lock(&self.token_expires) = mobius_agent::responses::jwt_claims(&token).and_then(|c| c.get("exp").and_then(Value::as_u64));
             p["api_key"] = json!(token);
@@ -907,6 +925,9 @@ impl AgentService {
             Ok(x) => x,
             Err(e) => return e,
         };
+        if self.is_only_here() && !mobius_agent::only_here::is_here(&base) {
+            return failed("Only this computer is on, so this one is not asked.");
+        }
         if base.eq_ignore_ascii_case(crate::model::providers::CLAUDE_CODE_ADDRESS) {
             return json!({ "ok": true, "models": mobius_claude::frames::MODELS.iter().map(|(id, _)| *id).collect::<Vec<_>>() });
         }
@@ -960,6 +981,9 @@ impl AgentService {
             Ok(x) => x,
             Err(e) => return e,
         };
+        if self.is_only_here() && !mobius_agent::only_here::is_here(&base) {
+            return failed(mobius_agent::only_here::refusal("the chat model's server"));
+        }
         let url = format!("{base}/audio/transcriptions");
         let boundary = format!("----mobius{:x}", bytes.len() ^ 0x5eed_1234);
         let ext = mime.split('/').nth(1).unwrap_or("webm");
