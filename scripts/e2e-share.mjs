@@ -51,6 +51,11 @@ export function timesIn(log) {
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, Math.max(1, Math.round(v))]));
 }
 
+/** What stopped the tests from being listed. Playwright's report says it after all of its settings. */
+export function whyNot(report) {
+  try { return [...new Set(JSON.parse(report.slice(report.indexOf('{'))).errors.map((e) => e.message))].join('\n'); } catch { return report.slice(-2000); }
+}
+
 function main(args) {
   if (args[0] === '--times') {
     const times = timesIn(args.slice(1).map((f) => fs.readFileSync(f, 'utf8')).join('\n'));
@@ -64,7 +69,7 @@ function main(args) {
   const cli = path.join(path.dirname(createRequire(path.join(APP, 'package.json')).resolve('@playwright/test/package.json')), 'cli.js');
   const playwright = (more, options) => spawnSync(process.execPath, [cli, 'test', ...more], { cwd: APP, ...options });
   const listed = playwright(['--list', '--reporter=json'], { encoding: 'utf8', maxBuffer: 1 << 28 });
-  if (listed.status !== 0) throw new Error(`the tests could not be listed: ${listed.stderr || listed.stdout.slice(0, 2000)}`);
+  if (listed.status !== 0) throw new Error(`the tests could not be listed: ${listed.stderr || whyNot(listed.stdout)}`);
   const count = (suite) => (suite.specs?.length ?? 0) + (suite.suites ?? []).reduce((n, s) => n + count(s), 0);
   const files = JSON.parse(listed.stdout.slice(listed.stdout.indexOf('{'))).suites.map((s) => ({ file: s.file.replaceAll('\\', '/'), tests: count(s) }));
   const wanted = (process.env.E2E_ONLY ?? '').split(' ').filter(Boolean);

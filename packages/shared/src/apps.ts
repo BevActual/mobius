@@ -1,5 +1,5 @@
-import circuits from '../apps/circuits.json';
-import tasks from '../apps/tasks.json';
+import circuits from '../apps/circuits.json' with { type: 'json' };
+import tasks from '../apps/tasks.json' with { type: 'json' };
 
 /**
  * An app's card (docs/design/app-cards.md): what it is, what it keeps in the workspace, and what Mobius may read and
