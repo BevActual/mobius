@@ -331,12 +331,15 @@ const BarContext = createContext<Bar | null>(null);
 /** The tab name of the one-row bar's tools: it has no tabs, so only these show. */
 const ONE = 'one';
 /** What the shell adds to the one-row bar's own: its tools, its panels (Mobius) and the open app's. */
-interface OneBarShell { app: string; more: readonly ToolList[]; name: readonly MenuEntry[]; window?: MenuEntry | undefined; own: readonly ShellPanel[]; panels: PanelsOfApp | null; /** The app has no side bar. */ noSide?: boolean }
+interface OneBarShell { app: string; more: readonly ToolList[]; name: readonly MenuEntry[]; window?: MenuEntry | undefined; own: readonly ShellPanel[]; panels: PanelsOfApp | null }
 const NO_SHELL: OneBarShell = { app: '', more: [], name: [], own: [], panels: null };
 const OneBarShellContext = createContext<OneBarShell>(NO_SHELL);
 export const useOneBarShell = (): OneBarShell => useContext(OneBarShellContext);
 /** Whether the open app has no side bar: what stood in it is at the page's edges and under the file's name. */
-export const useNoSide = (): boolean => useContext(OneBarShellContext).noSide === true;
+export const useNoSide = (): boolean => useContext(NoSideContext);
+// On its own, not in OneBarShell: that is new on every drawing of the frame, and an app that hears it would be drawn
+// again each time, tell the bar its tools again, and so draw the frame again without end.
+const NoSideContext = createContext(false);
 /** Whether the frame draws the one-row bar now, so an app gives it `OneBarTools` instead of tabs of tools. */
 export const useOneBar = (): boolean => useContext(BarContext)?.active === ONE;
 
@@ -545,7 +548,8 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
   );
   return (
     <AppMenuProvider value={setAppMenu}>
-    <OneBarShellContext.Provider value={one ? { app: appKey, more: appMenu ? [{ label: appMenu.label, entries: appMenu.entries }, ...one.more] : one.more, name: one.name, window: one.window, own: one.panels, panels, ...(toolbar.noSide ? { noSide: true } : {}) } : NO_SHELL}>
+    <OneBarShellContext.Provider value={one ? { app: appKey, more: appMenu ? [{ label: appMenu.label, entries: appMenu.entries }, ...one.more] : one.more, name: one.name, window: one.window, own: one.panels, panels } : NO_SHELL}>
+    <NoSideContext.Provider value={!!one && toolbar.noSide === true}>
     <PanelRegistryContext.Provider value={setPanels}>
     <ToolbarSlot.Provider value={slot}>
     <ModeSlot.Provider value={modeSlot}>
@@ -664,6 +668,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
     </ModeSlot.Provider>
     </ToolbarSlot.Provider>
     </PanelRegistryContext.Provider>
+    </NoSideContext.Provider>
     </OneBarShellContext.Provider>
     </AppMenuProvider>
   );
