@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::checkpoints::{Checkpoints, is_inner_path};
+use crate::checkpoints::{Checkpoints, Versions, is_inner_path};
 
 type Res<T> = Result<T, String>;
 
@@ -272,6 +272,16 @@ impl Workspace {
         self.inside(relative).map(|_| ())
     }
 
+    /// What a file holds now, wherever its project is kept; `None` when it is not there or not one this opens.
+    pub fn bytes(&self, relative: &str) -> Option<Vec<u8>> {
+        fs::read(self.inside(relative).ok()?).ok()
+    }
+
+    /// Whether a file was written after `then`.
+    pub fn written_after(&self, relative: &str, then: std::time::SystemTime) -> bool {
+        self.inside(relative).ok().and_then(|f| fs::metadata(f).ok()?.modified().ok()).is_some_and(|at| at > then)
+    }
+
     fn relative(&self, absolute: &Path) -> String {
         let root = plain(fs::canonicalize(&self.root).unwrap_or_else(|_| self.root.clone()));
         let abs = plain(fs::canonicalize(absolute).unwrap_or_else(|_| absolute.to_path_buf()));
@@ -354,6 +364,92 @@ impl Workspace {
             }
         }
         Ok(out)
+    }
+
+    /// Files that differ between two checkpoints, each with its version at the first and at the second.
+    pub fn versions_between(&self, from: &str, to: &str) -> Res<Vec<Versions>> {
+        let root = self.real_root()?;
+        let mut out = self.checkpoints.versions_between(&root, from, to).map_err(|e| e.to_string())?;
+        for (name, folder, a, b) in self.linked_pairs(from, to) {
+            if let Ok(files) = self.checkpoints.versions_between(&folder, &a, &b) {
+                out.extend(files.into_iter().map(|(path, was, left)| (prefixed(&name, &path), was, left)));
+            }
+        }
+        Ok(out)
+    }
+
+    /// The version each of these files has now; one that is not there has none.
+    pub fn versions_now(&self, paths: &[String]) -> Res<std::collections::HashMap<String, String>> {
+        if paths.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let root = self.real_root()?;
+        let links: Linked = self.linked().into_iter().map(|(name, folder)| (name, (folder, String::new()))).collect();
+        let (own, theirs) = self.split_paths(&links, paths);
+        let mut out = std::collections::HashMap::new();
+        if !own.is_empty() {
+            let now = self.checkpoints.versions_now(&root).map_err(|e| e.to_string())?;
+            out.extend(own.into_iter().filter_map(|p| now.get(&p).cloned().map(|v| (p, v))));
+        }
+        for (name, inner) in theirs {
+            let now = self.checkpoints.versions_now(&links[&name].0).map_err(|e| e.to_string())?;
+            out.extend(inner.iter().filter_map(|p| now.get(p).map(|v| (prefixed(&name, p), v.clone()))));
+        }
+        Ok(out)
+    }
+
+    /// Puts each file at the version given, or takes it away when none is.
+    pub fn put_versions(&self, files: &[(String, Option<String>)]) -> Res<()> {
+        let root = self.real_root()?;
+        let links: Linked = self.linked().into_iter().map(|(name, folder)| (name, (folder, String::new()))).collect();
+        let version: std::collections::HashMap<&str, &Option<String>> = files.iter().map(|(p, v)| (p.as_str(), v)).collect();
+        let (own, theirs) = self.split_paths(&links, files.iter().map(|(p, _)| p));
+        // A save under way ends first, and the next one sees what was put back.
+        let _turn = crate::saving::turn();
+        if !own.is_empty() {
+            let own: Vec<_> = own.into_iter().map(|p| (p.clone(), version[p.as_str()].clone())).collect();
+            self.checkpoints.put_versions(&root, &own).map_err(|e| e.to_string())?;
+        }
+        for (name, inner) in theirs {
+            let inner: Vec<_> = inner.into_iter().map(|p| (p.clone(), version[prefixed(&name, &p).as_str()].clone())).collect();
+            self.checkpoints.put_versions(&links[&name].0, &inner).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// The text of one version of a file; `None` when it is not text.
+    pub fn read_version(&self, version: &str) -> Res<Option<String>> {
+        self.checkpoints.read_version(&self.real_root()?, version).map_err(|e| e.to_string())
+    }
+
+    /// Whether two looks at the workspace saw the same files, from their names, sizes and times: a quick walk, to
+    /// skip a checkpoint when nothing changed. `None` when there is too much to walk.
+    pub fn glance(&self) -> Option<u64> {
+        const MOST: usize = 30_000;
+        let left_out = |name: &str| crate::checkpoints::DEFAULT_EXCLUDES.iter().any(|e| e.strip_suffix('/') == Some(name));
+        let mut stack = vec![self.real_root().ok()?];
+        stack.extend(self.linked().into_iter().map(|(_, folder)| folder));
+        let (mut seen, mut sum) = (0, 0u64);
+        while let Some(dir) = stack.pop() {
+            for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let Ok(kind) = entry.file_type() else { continue };
+                if kind.is_dir() {
+                    if !left_out(&entry.file_name().to_string_lossy()) {
+                        stack.push(entry.path());
+                    }
+                    continue;
+                }
+                seen += 1;
+                if seen > MOST {
+                    return None;
+                }
+                let about = entry.metadata().ok().map(|m| (m.len(), m.modified().ok()));
+                let mut hash = std::hash::DefaultHasher::new();
+                std::hash::Hash::hash(&(entry.path(), about), &mut hash);
+                sum = sum.wrapping_add(std::hash::Hasher::finish(&hash));
+            }
+        }
+        Some(sum)
     }
 
     /// What a turn changed, from its start to its end (or to now while it runs), with the files it moved paired up.
@@ -1857,6 +1953,44 @@ mod tests {
         let recent = ws.recent(10).unwrap();
         let card = recent["entries"].as_array().unwrap().iter().find(|e| e["name"] == "1a2-0.vcf").unwrap();
         assert_eq!(card["title"], "Jonas Weber, Jr");
+    }
+
+    #[test]
+    fn files_go_back_to_a_version_each_a_linked_folders_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = Workspace::new(dir.path().join("workspace"), dir.path().join("checkpoints"));
+        fs::create_dir_all(ws.root().join("notes")).unwrap();
+        let outside = dir.path().join("site");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("app.ts"), "1\n").unwrap();
+        fs::write(ws.root().join("notes/a.md"), "one\n").unwrap();
+        crate::code::Code::new(ws.root()).link_folder(&outside).unwrap();
+        let from = ws.mark("from").unwrap().unwrap();
+        assert_eq!(ws.glance(), ws.glance());
+        let before = ws.glance();
+        fs::write(outside.join("app.ts"), "22\n").unwrap();
+        assert_ne!(ws.glance(), before, "a linked folder is looked at too");
+        fs::write(ws.root().join("notes/a.md"), "two\n").unwrap();
+        fs::create_dir_all(ws.root().join("notes/New")).unwrap();
+        fs::write(ws.root().join("notes/New/b.md"), "b\n").unwrap();
+        let to = ws.mark("to").unwrap().unwrap();
+        let mut changed = ws.versions_between(&from, &to).unwrap();
+        changed.sort();
+        assert_eq!(changed.iter().map(|(p, _, _)| p.as_str()).collect::<Vec<_>>(), ["code/site/app.ts", "notes/New/b.md", "notes/a.md"]);
+        assert_eq!(changed[1].1, None, "it was not there");
+        let version = |text: &str| Some(format!("100644 {}", crate::checkpoints::blob_id(text.as_bytes())));
+        assert_eq!((changed[2].1.clone(), changed[2].2.clone()), (version("one\n"), version("two\n")), "worked out without git, the same");
+        assert_eq!(ws.read_version(changed[0].1.as_deref().unwrap()).unwrap().as_deref(), Some("1\n"));
+        // A file saved since is as it is now, and one not asked for is left alone.
+        fs::write(ws.root().join("notes/a.md"), "three\n").unwrap();
+        let paths: Vec<String> = changed.iter().map(|(p, _, _)| p.clone()).collect();
+        let now = ws.versions_now(&paths).unwrap();
+        assert_eq!((now.get("notes/a.md").cloned(), now.get("code/site/app.ts")), (version("three\n"), changed[0].2.as_ref()));
+        ws.put_versions(&changed[..2].iter().map(|(p, was, _)| (p.clone(), was.clone())).collect::<Vec<_>>()).unwrap();
+        assert_eq!(fs::read_to_string(outside.join("app.ts")).unwrap(), "1\n");
+        assert!(!ws.root().join("notes/New").exists(), "the folder it made goes too");
+        assert_eq!(fs::read_to_string(ws.root().join("notes/a.md")).unwrap(), "three\n");
+        assert!(ws.put_versions(&[("../x".into(), None)]).is_err() && ws.put_versions(&[("notes/a.md".into(), Some("junk".into()))]).is_err());
     }
 
     #[test]

@@ -7,6 +7,8 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
+use super::hands::Wrote;
+
 const PER_CONVERSATION: usize = 30;
 const MAX_CONVERSATIONS: usize = 200;
 const MAX_ASK: usize = 160;
@@ -25,6 +27,12 @@ pub struct Turn {
     /// for the whole turn. Sync holds back what is not kept yet.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<String>,
+    /// The files its own steps changed. `None` for a turn from before Mobius kept this: read from its checkpoints.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wrote: Option<Vec<Wrote>>,
+    /// The files its steps moved that checkpoints leave out, each its old path and its new one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moved: Vec<(String, String)>,
 }
 
 impl Turn {
@@ -93,6 +101,8 @@ impl TurnHistory {
                 .take(MAX_ASK)
                 .collect(),
             kept: Vec::new(),
+            wrote: Some(Vec::new()),
+            moved: Vec::new(),
         });
         let extra = turns.len().saturating_sub(PER_CONVERSATION);
         turns.drain(..extra);
@@ -123,6 +133,29 @@ impl TurnHistory {
             turn.end = Some(end.to_owned());
             self.save(&all);
         }
+    }
+
+    /// A step of the turn that started at `start` wrote these files, and moved those. `together`: another of its steps
+    /// ran beside it.
+    pub fn wrote(&self, conversation: &str, start: &str, wrote: &[Wrote], moved: Vec<(String, String)>, together: bool) {
+        self.change(conversation, start, |turn| {
+            super::hands::add(turn.wrote.get_or_insert_default(), wrote, together);
+            turn.moved.extend(moved);
+        });
+    }
+
+    /// Changes what is kept of one turn.
+    pub fn change(&self, conversation: &str, start: &str, change: impl FnOnce(&mut Turn)) {
+        let Ok(mut all) = self.all.lock() else { return };
+        if let Some(turn) = all.get_mut(conversation).and_then(|t| t.iter_mut().rev().find(|t| t.start == start)) {
+            change(turn);
+            self.save(&all);
+        }
+    }
+
+    /// The turn that started at `start`, in whichever conversation it was.
+    pub fn from(&self, start: &str) -> Option<Turn> {
+        self.all.lock().ok()?.values().flatten().find(|t| t.start == start).cloned()
     }
 
     /// Whether the conversation's newest turn is still waiting for its end.
@@ -258,6 +291,8 @@ mod tests {
                 when: turns[1].when,
                 ask: "Add a task for Friday".into(),
                 kept: Vec::new(),
+                wrote: Some(Vec::new()),
+                moved: Vec::new(),
             }
         );
         assert_eq!(

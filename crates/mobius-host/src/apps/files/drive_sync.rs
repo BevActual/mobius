@@ -695,7 +695,7 @@ pub(crate) mod tests {
     #[test]
     fn what_the_agent_changed_in_the_folder_is_held_until_kept() {
         use crate::assistant::turn_history::Turn;
-        let turn = |kept: &[&str]| Turn { start: "aaaa".into(), end: Some("bbbb".into()), when: 0, ask: String::new(), kept: kept.iter().map(|k| (*k).to_owned()).collect() };
+        let turn = |kept: &[&str]| Turn { start: "aaaa".into(), end: Some("bbbb".into()), when: 0, ask: String::new(), kept: kept.iter().map(|k| (*k).to_owned()).collect(), wrote: None, moved: Vec::new() };
         let files = |_: &Turn| Ok(vec!["notes/plan.md".to_owned(), "notes/trips/a.md".to_owned(), "tasks/x.json".to_owned(), "notesy.md".to_owned()]);
         let held = held_paths(&[turn(&[])], "notes", &files).unwrap();
         assert_eq!(held, ["plan.md".to_owned(), "trips/a.md".to_owned()].into());

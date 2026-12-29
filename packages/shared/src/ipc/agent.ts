@@ -324,10 +324,11 @@ export interface AgentBridge {
     turnBefore(conversation: string, start: string, path: string): Promise<{ ok: true; text: string | null } | AgentFailure>;
     /** Puts one file back as it was before one turn. Refused with `later` when it changed again after that turn, unless `force`. */
     undoTurnFile(conversation: string, start: string, path: string, force?: boolean): Promise<{ ok: true } | (AgentFailure & { later?: boolean })>;
-    /** What rewinding to right after one turn would do: how many later turns go, and the files that would change. */
-    rewindPreview?(conversation: string, start: string): Promise<{ ok: true; later: number; files: string[]; synced?: number } | AgentFailure>;
-    /** Everything back as it was right after that turn; the later turns go. `undo` names the rewind for undoRewind. */
-    rewind?(conversation: string, start: string): Promise<{ ok: true; undo: string; later: number } | AgentFailure>;
+    /** What rewinding to right after one turn would do: how many later turns go, the files of theirs that would change,
+     *  and the ones that stay (`kept`), as the person or another chat changed them too. */
+    rewindPreview?(conversation: string, start: string): Promise<{ ok: true; later: number; files: string[]; kept?: string[]; synced?: number } | AgentFailure>;
+    /** What this chat's later turns changed goes back, and those turns go. `undo` names the rewind for undoRewind. */
+    rewind?(conversation: string, start: string): Promise<{ ok: true; undo: string; later: number; kept?: string[] } | AgentFailure>;
     undoRewind?(conversation: string, undo: string): Promise<{ ok: true } | AgentFailure>;
     /** The person kept a turn (`start` names it): all of it, or one app's folder such as `tasks/`. Sync sends it then. */
     kept?(conversation: string, start: string, folder?: string): Promise<{ ok: true } | AgentFailure>;
