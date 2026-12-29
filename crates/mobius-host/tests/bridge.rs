@@ -6,6 +6,10 @@ use std::time::{Duration, Instant};
 use mobius_host::{Bridge, BridgeError, CoreProcess, Options, Status};
 use serde_json::json;
 
+// Beside this file, not a test program of its own.
+#[path = "bridge/together.rs"]
+mod together;
+
 type Events = Arc<std::sync::Mutex<Vec<(String, serde_json::Value)>>>;
 
 fn bridge() -> (Bridge, Arc<CoreProcess>) {
@@ -2029,7 +2033,7 @@ fn a_change_made_the_moment_a_turn_ends_is_not_the_turns() {
         std::thread::sleep(Duration::from_millis(50));
     }
     let price = |name: &str| call(&b, "databases", "read", json!(["Data", format!("SELECT Price FROM hotels WHERE Name = '{name}'")])).to_string();
-    b.host_request("host.tool", &json!({ "tool": "db.execute", "arguments": { "database": "Data", "sql": "UPDATE hotels SET Price = 999 WHERE Name = 'Memmo'" } })).unwrap();
+    b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "db.execute", "arguments": { "database": "Data", "sql": "UPDATE hotels SET Price = 999 WHERE Name = 'Memmo'" } })).unwrap();
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
     // At once, as someone already at the keyboard does.
     call(&b, "databases", "query", json!(["Data", "UPDATE hotels SET Price = 250 WHERE Name = 'Amora'"]));
@@ -2057,20 +2061,20 @@ fn changes_after_a_turn_ends_do_not_join_it() {
     };
     // The turn's start is marked, then the turn writes its note and ends.
     wait(&|| call(&b, "changes", "turns", json!(["c-1"]))["turns"].as_array().is_some_and(|t| !t.is_empty()));
-    std::fs::write(ws.join("notes/Turn.md"), "# Turn\n").unwrap();
+    b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "files.write", "arguments": { "path": "notes/Work/Turn.md", "content": "# Turn\n" } })).unwrap();
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
     wait(&|| call(&b, "changes", "turns", json!(["c-1"]))["turns"][0]["ended"] == true);
     // The person writes their own doc afterwards, and in the turn's note, which can still be read as the turn left it.
     std::fs::write(ws.join("docs/Mine.md"), "# Mine\n").unwrap();
-    std::fs::write(ws.join("notes/Turn.md"), "# Turn\n\nMore\n").unwrap();
-    assert_eq!(call(&b, "changes", "after", json!(["c-1", "notes/Turn.md"])), json!({ "ok": true, "text": "# Turn\n" }));
-    assert_eq!(call(&b, "changes", "before", json!(["c-1", "notes/Turn.md"])), json!({ "ok": true, "text": null }));
-    std::fs::write(ws.join("notes/Turn.md"), "# Turn\n").unwrap();
-    assert_eq!(call(&b, "changes", "lastTurn", json!(["c-1"]))["files"], json!(["notes/Turn.md"]));
+    std::fs::write(ws.join("notes/Work/Turn.md"), "# Turn\n\nMore\n").unwrap();
+    assert_eq!(call(&b, "changes", "after", json!(["c-1", "notes/Work/Turn.md"])), json!({ "ok": true, "text": "# Turn\n" }));
+    assert_eq!(call(&b, "changes", "before", json!(["c-1", "notes/Work/Turn.md"])), json!({ "ok": true, "text": null }));
+    std::fs::write(ws.join("notes/Work/Turn.md"), "# Turn\n").unwrap();
+    assert_eq!(call(&b, "changes", "lastTurn", json!(["c-1"]))["files"], json!(["notes/Work/Turn.md"]));
     assert_eq!(call(&b, "changes", "undoFile", json!(["c-1", "docs/Mine.md"]))["ok"], false, "not the turn's to put back");
     let undone = call(&b, "changes", "undo", json!(["c-1"]));
     assert_eq!(undone["ok"], true, "{undone}");
-    assert!(!ws.join("notes/Turn.md").exists(), "the turn's note is put back");
+    assert!(!ws.join("notes/Work/Turn.md").exists(), "the turn's note is put back");
     assert_eq!(std::fs::read_to_string(ws.join("docs/Mine.md")).unwrap(), "# Mine\n", "the person's doc stays");
 }
 
@@ -2194,7 +2198,7 @@ fn a_turn_after_one_that_changed_no_files_starts_from_a_checkpoint_of_its_own() 
     assert_eq!(first["files"], json!([]), "{first}");
     assert_eq!(call(&b, "agent", "send", json!(["c-1", "triage"]))["ok"], true);
     wait(&|| turns(&b).len() == 2);
-    std::fs::write(ws.join("tasks/Inbox.md"), "# Inbox\n\n- [ ] Reply to Sam\n").unwrap();
+    b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "files.write", "arguments": { "path": "tasks/Inbox.md", "content": "# Inbox\n\n- [ ] Reply to Sam\n" } })).unwrap();
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 2, "event": { "kind": "done" } }));
     wait(&|| turns(&b).iter().all(|t| t["ended"] == true));
     let second = call(&b, "changes", "lastTurn", json!(["c-1"]));
@@ -2253,7 +2257,7 @@ fn discarding_a_tidy_puts_the_folder_back_exactly() {
         }
     };
     wait(&|| call(&b, "changes", "turns", json!(["c-1"]))["turns"].as_array().is_some_and(|t| !t.is_empty()));
-    let moved = b.host_request("host.tool", &json!({ "tool": "files.move", "arguments": { "folder": "Downloads", "moves": [
+    let moved = b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "files.move", "arguments": { "folder": "Downloads", "moves": [
         { "from": "quote.md", "to": "Finance/Quotes/quote.md" },
         { "from": "setup.zip", "to": "Installers/setup.zip" },
         { "from": "plan.md", "to": "Documents/plan.md" },
@@ -2292,8 +2296,7 @@ fn a_skill_is_discarded_by_the_turn_that_wrote_it() {
     };
     assert_eq!(call(&b, "agent", "send", json!(["c-1", "write what I showed you"]))["ok"], true);
     wait(&|t| t.as_array().is_some_and(|t| t.len() == 1));
-    std::fs::create_dir_all(skill.parent().unwrap()).unwrap();
-    std::fs::write(&skill, "# Friday report\n").unwrap();
+    b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "files.write", "arguments": { "path": "skills/friday-report/SKILL.md", "content": "# Friday report\n" } })).unwrap();
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
     wait(&|t| t[0]["ended"] == true);
     let wrote = call(&b, "changes", "lastTurn", json!(["c-1"]));

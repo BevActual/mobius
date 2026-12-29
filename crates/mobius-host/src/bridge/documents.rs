@@ -139,8 +139,10 @@ impl Bridge {
                 turns.sort_by(|a, b| b.when.cmp(&a.when));
                 let mut made: Vec<String> = Vec::new();
                 for turn in turns.iter().take(60) {
-                    let Some(end) = &turn.end else { continue };
-                    for path in self.workspace.changed_between(&turn.start, end).unwrap_or_default() {
+                    if turn.end.is_none() {
+                        continue;
+                    }
+                    for path in hands::changes_of(&self.workspace, turn).map(|c| c.files()).unwrap_or_default() {
                         if made.len() < 40 && !made.contains(&path) {
                             made.push(path);
                         }

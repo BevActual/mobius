@@ -6,6 +6,7 @@ pub mod ask_each;
 pub mod comments;
 pub mod context;
 pub mod context_file;
+pub mod hands;
 pub(crate) mod mcp;
 pub mod mcp_server;
 pub mod mcp_sign_in;

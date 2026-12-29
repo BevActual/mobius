@@ -41,6 +41,7 @@ use mobius_store::settings::Settings;
 use mobius_store::{appearance, preferences};
 use serde_json::{Value, json};
 
+use crate::assistant::hands::{self, Hands, Wrote};
 use crate::assistant::agent::{self, AgentService, QuickModel, is_conversation_id, is_model_name};
 use crate::process::{CoreProcess, Status};
 use crate::sign_in::secrets::Secrets;
@@ -314,9 +315,10 @@ impl crate::apps::files::sync_pairs::SyncHost for SyncHost {
     fn held(&self, folder: &str, since: u64) -> Result<std::collections::HashSet<String>, String> {
         let workspace = self.workspace();
         let waiting: Vec<crate::assistant::turn_history::Turn> = self.turn_history.waiting(since).into_iter().map(|(_, t)| t).collect();
-        crate::apps::files::drive_sync::held_paths(&waiting, folder, &|t| match &t.end {
-            Some(end) => workspace.changed_between(&t.start, end),
-            None => workspace.changed_since(&t.start),
+        crate::apps::files::drive_sync::held_paths(&waiting, folder, &|t| match (&t.wrote, &t.end) {
+            (Some(_), _) => hands::changes_of(&workspace, t).map(|c| c.files()),
+            (None, Some(end)) => workspace.changed_between(&t.start, end),
+            (None, None) => workspace.changed_since(&t.start),
         })
     }
     fn checkpoint(&self, reason: &str) -> Result<(), String> {
@@ -369,16 +371,17 @@ impl crate::sync::server_sync::Host for SyncHost {
         ended.retain(|(start, end), _| waiting.iter().any(|t| t.start == *start && t.end.as_ref() == Some(end)));
         let mut held = std::collections::HashSet::new();
         for turn in &waiting {
-            let files = match &turn.end {
+            let files = match (&turn.wrote, &turn.end) {
+                (Some(_), _) => hands::changes_of(&workspace, turn)?.files(),
                 // What a finished turn changed stays the same.
-                Some(end) => {
+                (None, Some(end)) => {
                     let key = (turn.start.clone(), end.clone());
                     if !ended.contains_key(&key) {
                         ended.insert(key.clone(), workspace.changed_between(&turn.start, end)?);
                     }
                     ended[&key].clone()
                 }
-                None => workspace.changed_since(&turn.start)?,
+                (None, None) => workspace.changed_since(&turn.start)?,
             };
             held.extend(files.into_iter().map(|p| p.replace('\\', "/")).filter(|p| !turn.kept(p)));
         }
@@ -448,7 +451,17 @@ impl crate::sync::server_sync::Host for SyncHost {
         if job.changed.is_empty() {
             return Ok(());
         }
-        self.workspace().restore_paths(checkpoint, &job.changed)
+        let workspace = self.workspace();
+        // Only what the job left, as it left it: what came after it stays.
+        let Some(turn) = self.turn_history.from(checkpoint).filter(|t| t.wrote.is_some()) else {
+            return workspace.restore_paths(checkpoint, &job.changed);
+        };
+        let changes = hands::changes_of(&workspace, &turn)?;
+        let (back, kept) = hands::put_back(&workspace, changes.wrote.iter().filter(|w| w.stands()))?;
+        if back.is_empty() && !kept.is_empty() {
+            return Err("what it changed was changed again since".into());
+        }
+        workspace.move_back(&changes.moved)
     }
 }
 
@@ -461,18 +474,26 @@ struct JobTurn {
     asked: Option<String>,
 }
 
-/// A stretch of a turn when the person had control: from the checkpoint as they took over to the one as they handed
-/// back (none while they still have it, or when the turn ended before they did).
-struct Yours {
-    turn: String,
-    from: String,
-    to: Option<String>,
-    /// How many of the turn's changing steps came before the hand back: the next one starts from `to`, not from the
-    /// step before the person's stretch, so what they changed is never counted as that step's.
-    steps_before_back: usize,
+/// A rewind that can still be undone.
+struct Rewound {
+    conversation: String,
+    /// The checkpoint before it, which names it.
+    before: String,
+    /// The turns it took out.
+    later: Vec<crate::assistant::turn_history::Turn>,
+    /// The files it put back, the other way round.
+    wrote: Vec<Wrote>,
+    moved: Vec<(String, String)>,
 }
 
-/// A checkpoint taken after one step of a turn: the turn it is part of (its start), the call, and the step's end.
+/// A step of a turn that has begun: its place among those at work, the turn (its start) and the checkpoint before it.
+struct StepBegun {
+    id: u64,
+    turn: String,
+    before: String,
+}
+
+/// One step of a turn: the turn it is part of (its start), the call, and what it changed.
 #[derive(Clone)]
 struct StepMark {
     turn: String,
@@ -480,12 +501,10 @@ struct StepMark {
     tool: String,
     /// How many calls of the turn with the same id and tool came before it.
     nth: usize,
-    /// None for a call that changes nothing in the workspace.
-    after: Option<String>,
     /// Put back already: listed as such, and not put back twice.
     undone: bool,
-    /// The files its Undo put back: no longer the turn's change, even once the person edits them after.
-    put_back: Vec<String>,
+    /// The files it changed, and nobody else at the same time.
+    wrote: Vec<Wrote>,
 }
 
 /// Whether a tool may change the workspace, so its step gets a checkpoint of its own after it. Reading calls (named
@@ -509,20 +528,6 @@ fn is_app_folder(v: &str) -> bool {
 /// A turn's moves for the window: each moved file's old path and new one.
 fn moves_json(moves: &[(String, String)]) -> Value {
     moves.iter().map(|(from, to)| json!({ "from": from, "to": to })).collect()
-}
-
-/// What a turn changed, for the window: its diff, plus the moves of files checkpoints leave out (archives, videos),
-/// both paths in `files` and paired in `moves` like any other move, so a tidy is counted file by file.
-fn turn_changes(diff: mobius_workspace::checkpoints::Diff, left_out: Vec<(String, String)>) -> (Vec<String>, Value) {
-    let mut files = diff.files;
-    let mut moves = diff.moves;
-    for (from, to) in left_out {
-        files.push(from.clone());
-        files.push(to.clone());
-        moves.push((from, to));
-    }
-    let moves = moves_json(&moves);
-    (files, moves)
 }
 
 /// Says in the log when something the turn or the window waits on took long (a second or more), so a slow step on a
@@ -710,9 +715,8 @@ pub struct Bridge {
     /// For each conversation, the checkpoint after each step of its last turn that may have changed the workspace, so
     /// each step's changes can be listed and put back on their own.
     step_marks: Arc<Mutex<std::collections::HashMap<String, Vec<StepMark>>>>,
-    /// While the person had control of a turn (took over, or typed in the app Mobius worked in): what they change then
-    /// is theirs, never the turn's to list or put back.
-    yours: Mutex<std::collections::HashMap<String, Vec<Yours>>>,
+    /// Who is at work in the workspace, so each turn counts only its own changes, and what each chat last read there.
+    hands: Arc<Hands>,
     /// Checkpoints being taken before a turn: the turn's tools wait for them, so the model is asked at once.
     marking: Arc<(Mutex<u32>, std::sync::Condvar)>,
     /// The turns' checkpoints (a turn's start, each step, its end), taken one after another in the order they were
@@ -726,8 +730,8 @@ pub struct Bridge {
     end_marks: Arc<(Mutex<u32>, std::sync::Condvar)>,
     /// Every turn's checkpoints, not only the last, so older turns can be looked at and put back too.
     turn_history: Arc<crate::assistant::turn_history::TurnHistory>,
-    /// The last rewind, so it can be undone: its conversation, the checkpoint before it, and the turns it took out.
-    rewound: Mutex<Option<(String, String, Vec<crate::assistant::turn_history::Turn>)>>,
+    /// The last rewind, so it can be undone.
+    rewound: Mutex<Option<Rewound>>,
     /// The tabs a running task uses, and the conversation each belongs to.
     tab_drivers: Mutex<std::collections::HashMap<String, String>>,
     /// Tools from other programs the person set up (MCP servers).
@@ -1145,7 +1149,7 @@ impl Bridge {
             runner,
             turn_marks: Arc::new(Mutex::new(mobius_store::file::read_json(&data_dir.join("turn-marks.json")).and_then(|v: Value| serde_json::from_value(v).ok()).unwrap_or_default())),
             step_marks: Arc::new(Mutex::new(std::collections::HashMap::new())),
-            yours: Mutex::new(std::collections::HashMap::new()),
+            hands: Arc::default(),
             marking: Arc::new((Mutex::new(0), std::sync::Condvar::new())),
             mark_queue: {
                 let (queue, jobs) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
@@ -1346,14 +1350,27 @@ impl Bridge {
     }
 
     pub fn call(&self, namespace: &str, method: &str, args: &[Value]) -> Out {
-        let arg = |i: usize| args.get(i).unwrap_or(&Value::Null);
         // A turn that just ended is saved first, so this change is the person's and not the turn's. A second or so at
         // most, on Windows; past five the change goes on, as a save must never hang.
         if edits_files(namespace, method) {
             let waited = std::time::Instant::now();
             wait_for_marks_at_most(&self.end_marks, std::time::Duration::from_secs(5));
             slow("changes", "a change waiting for the turn's end to be saved", waited);
+            // A query asked again to show what changed, as the window does once a chat changes the database, changes nothing.
+            if (namespace, method) == ("databases", "query") && args.get(1).and_then(Value::as_str).is_some_and(|q| q.trim_start().get(..6).is_some_and(|w| w.eq_ignore_ascii_case("select"))) {
+                return self.window_call(namespace, method, args);
+            }
+            // The person's own, for a chat at work at the same moment: it is not counted as the chat's.
+            let id = self.hands.begin(None, &json!(args), hands::area_of(namespace));
+            let out = self.window_call(namespace, method, args);
+            self.hands.end(id);
+            return out;
         }
+        self.window_call(namespace, method, args)
+    }
+
+    fn window_call(&self, namespace: &str, method: &str, args: &[Value]) -> Out {
+        let arg = |i: usize| args.get(i).unwrap_or(&Value::Null);
         match (namespace, method) {
             ("core" | "window" | "app" | "appearance" | "preferences" | "notices" | "usage" | "share" | "context" | "surface", _) => self.window_calls(namespace, method, args),
             ("computer", _) => self.computer_calls(namespace, method, args),

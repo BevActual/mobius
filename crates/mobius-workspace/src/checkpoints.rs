@@ -754,6 +754,119 @@ impl Checkpoints {
         memo_put(&SINCE, memo, (started, diff.clone()));
         Ok(diff)
     }
+
+    /// Files that differ between two checkpoints, each with its version at the first and at the second.
+    pub fn versions_between(&self, folder: &Path, from: &str, to: &str) -> Result<Vec<Versions>, Error> {
+        let _one = one_at_a_time();
+        let (folder, id) = self.prepare(folder)?;
+        let a = self.known(&folder, &id, from)?;
+        let b = self.known(&folder, &id, to)?;
+        if a == b {
+            return Ok(Vec::new());
+        }
+        let memo = format!("{}|{a}|{b}", self.store.display());
+        if let Some(found) = memo_get(&VERSIONS_BETWEEN, &memo) {
+            return Ok(found);
+        }
+        // Each file: ":<mode before> <mode after> <blob before> <blob after> <status>", then its path.
+        let out = self.git(&folder, &id, &["diff-tree", "-r", "--raw", "--no-abbrev", "--no-renames", "-z", &a, &b])?;
+        let mut parts = out.split('\0').filter(|p| !p.is_empty());
+        let mut found = Vec::new();
+        while let (Some(change), Some(path)) = (parts.next(), parts.next()) {
+            let mut fields = change.trim_start_matches(':').split(' ');
+            let (Some(mode_was), Some(mode_left), Some(was), Some(left)) = (fields.next(), fields.next(), fields.next(), fields.next()) else { continue };
+            let version = |mode: &str, blob: &str| blob.bytes().any(|b| b != b'0').then(|| format!("{mode} {blob}"));
+            found.push((path.to_owned(), version(mode_was, was), version(mode_left, left)));
+        }
+        memo_put(&VERSIONS_BETWEEN, memo, found.clone());
+        Ok(found)
+    }
+
+    /// Every file in the folder with its version, as it is now.
+    pub fn versions_now(&self, folder: &Path) -> Result<std::sync::Arc<std::collections::HashMap<String, String>>, Error> {
+        // Shared by those who asked while it was worked out, as `diff_since` is.
+        let asked = std::time::Instant::now();
+        let _one = one_at_a_time();
+        let (folder, id) = self.prepare(folder)?;
+        let memo = format!("{}|{id}", self.store.display());
+        if let Some((worked_out, now)) = memo_get(&VERSIONS_NOW, &memo)
+            && worked_out >= asked
+        {
+            return Ok(now);
+        }
+        let started = std::time::Instant::now();
+        self.add_all(&folder, &id)?;
+        let staged = self.git(&folder, &id, &["ls-files", "-s", "-z"])?;
+        // Each file: "<mode> <blob> <stage>", a tab, its path.
+        let now = staged
+            .split('\0')
+            .filter_map(|e| e.split_once('\t'))
+            .filter_map(|(entry, path)| entry.rsplit_once(' ').map(|(version, _)| (path.to_owned(), version.to_owned())))
+            .collect();
+        let now = std::sync::Arc::new(now);
+        memo_put(&VERSIONS_NOW, memo, (started, std::sync::Arc::clone(&now)));
+        Ok(now)
+    }
+
+    /// Puts each file at the version given, or takes it away when none is, all at once and with one checkpoint of what
+    /// is there now first. Folders left empty are taken away.
+    pub fn put_versions(&self, folder: &Path, files: &[(String, Option<String>)]) -> Result<(), Error> {
+        let _one = one_at_a_time();
+        if let Some((bad, _)) = files.iter().find(|(p, v)| !is_inner_path(p) || v.as_deref().is_some_and(|v| !is_version(v))) {
+            return Err(Error::BadInput(format!("{bad} cannot be put back.")));
+        }
+        let (folder, id) = self.prepare(folder)?;
+        self.snapshot_locked(&folder, &id, &format!("before putting back {} files", files.len()))?;
+        let mut emptied = Vec::new();
+        for (path, _) in files.iter().filter(|(_, version)| version.is_none()) {
+            let file = folder.join(path);
+            if file.is_file() {
+                std::fs::remove_file(&file).map_err(|e| Error::Git(e.to_string()))?;
+                emptied.extend(file.parent().map(Path::to_path_buf));
+            }
+        }
+        // Folders first: a file may go back where a folder of that name was made since.
+        prune_empty(&folder, emptied);
+        let back: Vec<(&str, &str)> = files.iter().filter_map(|(path, version)| Some((path.as_str(), version.as_deref()?))).collect();
+        if !back.is_empty() {
+            let list: String = back.iter().map(|(path, version)| format!("{version}\t{path}\0")).collect();
+            self.git_at(&folder, &self.store.join("indexes").join(&id), &["update-index", "--add", "--replace", "-z", "--index-info"], Some(list.as_bytes()))?;
+            self.write_from_index(&folder, &id, &back.iter().map(|(path, _)| *path).collect::<Vec<_>>())?;
+        }
+        Ok(())
+    }
+
+    /// The text of one version of a file; `None` when it is not text the store has.
+    pub fn read_version(&self, folder: &Path, version: &str) -> Result<Option<String>, Error> {
+        let _one = one_at_a_time();
+        if !is_version(version) {
+            return Err(Error::BadInput("That is not a version of a file.".into()));
+        }
+        let (folder, id) = self.prepare(folder)?;
+        Ok(self.git(&folder, &id, &["cat-file", "blob", blob_of(version)]).ok())
+    }
+}
+
+/// A file with its version before and after: a version is the file's mode and its blob in the store, `None` where the
+/// file was not there. The same content has the same version, whenever and by whomever it was written.
+pub type Versions = (String, Option<String>, Option<String>);
+
+/// The blob a version names: the part of it that is the file's content.
+pub fn blob_of(version: &str) -> &str {
+    version.split_once(' ').map_or(version, |(_, blob)| blob)
+}
+
+/// The blob these bytes are in the store, without asking git.
+pub fn blob_id(bytes: &[u8]) -> String {
+    use sha1::Digest;
+    let mut hash = sha1::Sha1::new();
+    hash.update(format!("blob {}\0", bytes.len()).as_bytes());
+    hash.update(bytes);
+    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn is_version(v: &str) -> bool {
+    v.split_once(' ').is_some_and(|(mode, blob)| mode.len() == 6 && mode.bytes().all(|b| b.is_ascii_digit()) && blob.len() == 40 && blob.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 /// What differs between two states: every path added, changed or removed, and of those, the files moved (or renamed),
@@ -796,6 +909,9 @@ type Memo<T> = std::sync::Mutex<Option<std::collections::HashMap<String, T>>>;
 static KNOWN: Memo<String> = std::sync::Mutex::new(None);
 static BETWEEN: Memo<Diff> = std::sync::Mutex::new(None);
 static SINCE: Memo<(std::time::Instant, Diff)> = std::sync::Mutex::new(None);
+static VERSIONS_BETWEEN: Memo<Vec<Versions>> = std::sync::Mutex::new(None);
+type Now = (std::time::Instant, std::sync::Arc<std::collections::HashMap<String, String>>);
+static VERSIONS_NOW: Memo<Now> = std::sync::Mutex::new(None);
 /// The tree of each checkpoint made here, so the next one can tell whether anything changed without asking git.
 static TREE_OF: Memo<String> = std::sync::Mutex::new(None);
 /// The checkpoints from one to another, both included, for matching noted moves.
