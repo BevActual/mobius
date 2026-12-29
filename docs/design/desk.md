@@ -97,7 +97,7 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
 
 ## Apps without a side bar
 
-Docs, Sheets and Slides so far (`NO_SIDE_APPS`); the others follow. Nothing that was in the side bar is gone.
+Docs, Sheets, Slides, Mail, Calendar and Photo so far (`NO_SIDE_APPS`); the others follow. Nothing that was in the side bar is gone.
 
 - **What is open** is the arrow beside the space's name.
 - **The app's list** (All documents, All workbooks, All decks) is the first row under the file's name, and Ctrl+\\. It
@@ -110,6 +110,15 @@ Docs, Sheets and Slides so far (`NO_SIDE_APPS`); the others follow. Nothing that
   and the sums float over the grid's foot, and the last rows scroll clear of them.
 - **Slides** has its slides in a strip at the foot, what to say in one line under the slide, and Format closed until
   asked for. The wall of decks is Decks as pictures, under the name.
+- **Mail** keeps its list of mail, since going from one to the next is the work. Folders, labels and accounts open from
+  the name, and Search in the bar opens them with the search ready.
+- **Calendar** has Today, back and forward, and the views in the bar, or over the calendar in a window under 1,000 px.
+  The small month and the calendars open from the name, and stay open while calendars are turned on and off.
+- **Photo** has the album's photos in a strip at the foot, on the same surround as the photo. Albums open from the name;
+  the histogram, layers and settings stay beside the photo.
+- What a drawing shows that Mobius can't do yet is left out: Mail's groups by what needs an answer and a reply written
+  ahead; Calendar's wider today, free time in words and adding by a sentence at the foot; Photo's parts found in the
+  picture, as thumbnails.
 - In a split each app keeps the tabs of tools it has there, and its list still opens over the page.
 
 ## Agreed for later

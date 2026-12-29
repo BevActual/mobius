@@ -343,3 +343,50 @@ test('Docs, Sheets and Slides have no side bar: their list opens from the name a
   await shell().locator('.one-bar').getByRole('button', { name: 'Play', exact: true }).click();
   await expect(shell().locator('.slide-play')).toBeVisible();
 });
+
+test('Mail, Calendar and Photo have no side bar either: folders, calendars and albums open from the name', async () => {
+  const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  for (const f of ['photos/Alps/One.png', 'photos/Lisbon/Two.png']) { const at = path.join(userData, 'workspace', ...f.split('/')); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, dot); }
+  await start();
+  const go = async (app: string) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+    await shell().getByRole('option', { name: new RegExp(`^${app}`) }).first().click();
+  };
+  const side = shell().locator('.ui-dock[data-dock="left"]');
+
+  await go('Mail');
+  await expect(side).toHaveCount(0);
+  await shell().keyboard.press('Control+\\');
+  await expect(shell().getByRole('dialog', { name: 'Mailboxes' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('dialog', { name: 'Mailboxes' })).toHaveCount(0);
+  await shot('mail');
+
+  await go('Calendar');
+  await expect(side).toHaveCount(0);
+  // Where you are in time and the views are in the bar; a small window has them over the calendar.
+  const views = shell().getByRole('radiogroup', { name: 'View' });
+  await expect(shell().locator('.one-bar').getByRole('radiogroup', { name: 'View' })).toBeVisible();
+  await views.getByRole('radio', { name: 'Month' }).click();
+  await expect(views.getByRole('radio', { name: 'Month' })).toHaveAttribute('aria-checked', 'true');
+  await views.getByRole('radio', { name: 'Week' }).click();
+  await shell().keyboard.press('Control+\\');
+  const calendars = shell().getByRole('dialog', { name: 'Calendars' });
+  await calendars.getByRole('button', { name: 'Next month' }).click();
+  await expect(calendars).toBeVisible();
+  await shot('calendar-list');
+  await shell().keyboard.press('Escape');
+  await resizeWindow(mobius!.app, 940, 700);
+  await expect(shell().locator('.cal-over').getByRole('radiogroup', { name: 'View' })).toBeVisible();
+  await resizeWindow(mobius!.app, 1440, 900);
+
+  await go('Photo');
+  await expect(side).toHaveCount(0);
+  await shell().keyboard.press('Control+\\');
+  const albums = shell().getByRole('dialog', { name: 'All albums' });
+  await albums.getByRole('button', { name: /^Lisbon/ }).click();
+  await expect(albums).toHaveCount(0);
+  await expect(shell().getByRole('button', { name: /^File: Lisbon/ })).toBeVisible();
+  await shot('photo');
+});
