@@ -1,5 +1,5 @@
 // The main window, part 6: the panels at the sides, how wide they are, and which of them show.
-import { deskOn } from './desk/desk-on';
+import { deskOn, NO_SIDE_APPS, useDeskOn } from './desk/desk-on';
 import { useRef, useEffect, useState, type ReactNode, useMemo, useLayoutEffect, useCallback } from 'react';
 import type { AppId } from '../apps';
 import { suggestionsFor, isStarter } from '../mobius/surface';
@@ -15,7 +15,8 @@ import { toRead } from '../apps/browser/reader/reader-format';
 import { appOfTurn, appOfTool } from '../mobius/activity';
 import { asksForSheet } from './shortcut-sheet';
 import { useWorkingLook } from '../mobius/working-look';
-import { useWideWindow, OWN_LIST, useWindowWidth } from './parts';
+import { useWideWindow } from '../common/basics/wide-window';
+import { OWN_LIST, useWindowWidth, ALONE, WORK_WINDOW } from './parts';
 import type { WithWorkTabs } from './useWorkTabs';
 
 export function useLayout(w: WithWorkTabs) {
@@ -168,9 +169,13 @@ export function useLayout(w: WithWorkTabs) {
   const [listAsked, setListAsked] = useState(0);
   const listShown = (id: string): boolean => (id === 'agent' ? true : id === 'browser' && (split || (workBeside && !newLook)) ? false : tucked(id) ? false : id === 'mail' || id === 'calendar' ? roomy : roomy || !mobiusDocked);
   const tuckedNow = { docs: tucked('docs'), notes: tucked('notes'), sheets: tucked('sheets') };
+  // With the Desk on, these apps have no side bar: their list opens over the page, from the file's name (docs/design/desk.md).
+  const deskNow = useDeskOn() && !ALONE && !WORK_WINDOW;
+  const noSide = (id: string): boolean => deskNow && newLook && NO_SIDE_APPS.has(id);
+  const openIn: Partial<Record<string, string>> = { docs: docs.page?.path ?? '', sheets: sheets.data?.workbook ?? '', slides: slides.page?.path ?? '' };
   const ownListPanels = useMemo(() => Object.fromEntries(Object.entries(OWN_LIST).map(([id, name]) => [id, [
     { id: 'list', name: id === 'agent' ? homeListName : id === 'browser' && workBeside && !newLook ? 'Saved' : name, dock: 'left', shown: listShown(id), ...(id in tuckedNow ? { reveal: listAsked } : {}), render: () => ownListRef.current(id as AppId) },
-  ] satisfies PanelSpec[]])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, workBeside, newLook, tuckedNow.docs, tuckedNow.notes, tuckedNow.sheets, listAsked]); // eslint-disable-line react-hooks/exhaustive-deps
+  ].map((p): PanelSpec => (noSide(id) ? { ...p, dock: 'left', name: `All ${name.toLowerCase()}`, over: openIn[id] ?? '' } : p as PanelSpec))])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, workBeside, newLook, tuckedNow.docs, tuckedNow.notes, tuckedNow.sheets, listAsked, deskNow, openIn.docs, openIn.sheets, openIn.slides]); // eslint-disable-line react-hooks/exhaustive-deps
   // The agent panel sits beside the Browser and Notes; the Agent app is the conversation itself.
   // With the Agent app open in a pane, the conversation is already on screen.
   const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inForms || inCards || inType || app === 'pdf' || app === 'contacts' || app === 'media' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inMusic || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
@@ -217,7 +222,7 @@ export function useLayout(w: WithWorkTabs) {
   return {
     tasksDone, hubStatus, chatBeforeBrowser, learnOpen, setLearnOpen, sheetOpen, setSheetOpen, look, busyIn,
     mobiusHere, workingElsewhere, sheetOwn, learnFrom, focusToken, setFocusToken, talkToken, setTalkToken,
-    launcherOpen, setLauncherOpen, addressDraft, setAddressDraft, notice, setNotice, address, opener, ownListRef, workBeside, tucked,
+    launcherOpen, setLauncherOpen, addressDraft, setAddressDraft, notice, setNotice, address, opener, ownListRef, workBeside, tucked, noSide,
     setListAsked, ownListPanels, hasRight, rightFloating, rightOpen, taking, setTaking, setNotNow, barOffer, drag,
     setDrag, hovering, setHovering, windowWidth, rightWidth, rightDock, hides, hideRight,
   };

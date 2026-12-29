@@ -59,11 +59,12 @@ import { linkTo, pageOfLink, pagesMatching } from '../../common/pages/note-links
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from '../notes/knowledge/wiki-links';
 import { isTemplate, acceptGroup, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from '../../common/pages/docs-view';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
-import { AppMenu, BAR_ICONS, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from '../../ui';
+import { AppMenu, BAR_ICONS, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useNoSide, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from '../../ui';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { timeLabel } from '../../common/time/dates';
 import { relativeTime } from '../../common/time/relative-time';
 import { publishOutline, toHeading } from '../../common/pages/docs-outline';
+import { DocTicks } from './DocTicks';
 import { DocOutlinePanel } from '../../common/pages/DocOutlinePanel';
 import { docPictures } from './publish/publish-layout';
 import { picturesForOffice } from '../../common/media/drawn-picture';
@@ -1179,6 +1180,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   };
   // The one-row bar (Docs in the window): comments stand beside their words, not in a panel (DocMargin.tsx).
   const oneBar = useOneBar() && !!inFrame;
+  const noSide = useNoSide() && oneBar;
   const [activeComment, setActiveComment] = useState<string | null>(null);
   const openThreads = commentState.comments.filter((c) => !c.resolved && !c.replyTo);
   /** The words a comment is about, brought into view without taking the keyboard from where it is. */
@@ -1612,6 +1614,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
               ))}
             </nav>
           )}
+          {noSide && !history && <DocTicks />}
           <div className="doc-scroll" ref={setScroller}>
             {review && !kept && !showing && !busy && !history && (
               <div ref={reviewBar} className="note-review doc-review" role="status">

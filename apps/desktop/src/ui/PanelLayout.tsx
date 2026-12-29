@@ -4,7 +4,7 @@ import { PointMenu, type MenuEntry } from './Menu';
 import { useInspector } from './PanelTabs';
 import { afterPaint } from './frame';
 import { answersFind, asksToFind, findBox } from './find-box';
-import { dockIn, dockLeaves, dockOut } from '../common/basics/motion';
+import { dockIn, dockLeaves, dockOut, growFrom } from '../common/basics/motion';
 
 /**
  * Panels (docs/design/panel-layouts.md: show, hide, resize). A panel is a named, self-contained piece of an app that
@@ -52,6 +52,11 @@ export interface PanelSpec {
   hideLabel?: string;
   /** Mobius brought it and it is not the person's yet: the dashed Mobius edge. */
   mobius?: boolean;
+  /** In no dock: asked for, it opens over the page's top left corner, and goes when something in it is chosen, or on Esc
+   *  or a press elsewhere. For an app with no side bar (docs/design/desk.md). Kept open there, it is a panel in its dock
+   *  like any other until it is hidden, which the app remembers. The value is what is open now: once it
+   *  changes, the choice was made. */
+  over?: string;
 }
 
 /** The shell's own panels (pieces), in every app's layout beside the app's own. A layout inside another gets none. */
@@ -98,6 +103,8 @@ export interface SavedLayout {
   float?: Record<string, FloatRect>;
   /** Panels folded to their header in a side dock, by id: the others in the dock have their room. */
   fold?: Record<string, true>;
+  /** Panels that open over the page (`over`) and were kept open: they sit in their dock. */
+  kept?: Record<string, true>;
 }
 
 export interface FloatRect { x: number; y: number; width: number; height: number }
@@ -125,7 +132,8 @@ export function parseLayout(text: string | null): SavedLayout {
       if (r && [r.x, r.y, r.width, r.height].every((n) => typeof n === 'number' && Number.isFinite(n))) float[id] = { x: Math.max(0, r.x), y: Math.max(0, r.y), width: Math.max(FLOAT_MIN.width, r.width), height: Math.max(FLOAT_MIN.height, r.height) };
     }
     const fold = Object.fromEntries(Object.entries(v.fold ?? {}).filter(([, on]) => on === true)) as Record<string, true>;
-    return { shown, size, ...(Object.keys(front).length > 0 ? { front } : {}), ...(Object.keys(dock).length > 0 ? { dock } : {}), ...(Object.keys(float).length > 0 ? { float } : {}), ...(Object.keys(fold).length > 0 ? { fold } : {}) };
+    const kept = Object.fromEntries(Object.entries(v.kept ?? {}).filter(([, on]) => on === true)) as Record<string, true>;
+    return { shown, size, ...(Object.keys(front).length > 0 ? { front } : {}), ...(Object.keys(dock).length > 0 ? { dock } : {}), ...(Object.keys(float).length > 0 ? { float } : {}), ...(Object.keys(fold).length > 0 ? { fold } : {}), ...(Object.keys(kept).length > 0 ? { kept } : {}) };
   } catch {
     return EMPTY;
   }
@@ -136,7 +144,7 @@ function readLayout(app: string): SavedLayout {
 }
 function writeLayout(app: string, layout: SavedLayout) {
   try {
-    if (DOCKS.every((d) => layout.size[d] === undefined) && Object.keys(layout.shown).length === 0 && Object.keys(layout.front ?? {}).length === 0 && Object.keys(layout.dock ?? {}).length === 0 && Object.keys(layout.float ?? {}).length === 0 && Object.keys(layout.fold ?? {}).length === 0) window.localStorage.removeItem(storeKey(app));
+    if (DOCKS.every((d) => layout.size[d] === undefined) && Object.keys(layout.shown).length === 0 && Object.keys(layout.front ?? {}).length === 0 && Object.keys(layout.dock ?? {}).length === 0 && Object.keys(layout.float ?? {}).length === 0 && Object.keys(layout.fold ?? {}).length === 0 && Object.keys(layout.kept ?? {}).length === 0) window.localStorage.removeItem(storeKey(app));
     else window.localStorage.setItem(storeKey(app), JSON.stringify(layout));
   } catch { /* Kept only until Mobius closes. */ }
 }
@@ -180,7 +188,7 @@ export function pressIs(keys: string, e: { key: string; ctrlKey: boolean; metaKe
 
 /** What the toolbar's Panels menu needs from the open app's layout. */
 export interface PanelsOfApp {
-  panels: { id: string; name: string; dock: PanelDock; shown: boolean; keys?: string }[];
+  panels: { id: string; name: string; dock: PanelDock; shown: boolean; keys?: string; /** It opens over the page (`over`). */ over?: boolean }[];
   toggle: (id: string) => void;
   /** Puts a panel in another dock, shown; its own dock again forgets the move. */
   move?: (id: string, dock: PanelDock) => void;
@@ -226,7 +234,13 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   const declared = useMemo(() => (shellPanels.length > 0 ? [...own, ...shellPanels.filter((p) => !own.some((o) => o.id === p.id))] : own), [own, shellPanels]);
   const [saved, setSaved] = useState<SavedLayout>(() => readLayout(app));
   // Each panel where it is now: in the dock the person moved it to, or its own.
-  const panels = useMemo(() => placedPanels(declared, saved.dock), [declared, saved.dock]);
+  // One that opens over the page is a panel like the others while it is kept open; hiding it lets it go again.
+  const letGo = useRef<(id: string) => void>(() => undefined);
+  const panels = useMemo(() => placedPanels(declared, saved.dock).map((p) => {
+    if (p.over === undefined || !saved.kept?.[p.id]) return p;
+    const { over: _over, ...rest } = p;
+    return { ...rest, shown: true, onHide: () => letGo.current(p.id) };
+  }), [declared, saved.dock, saved.kept]);
   // Another app's layout is read when the app changes; not again on mount, which would draw everything a second time.
   const readFor = useRef(app);
   useEffect(() => {
@@ -238,7 +252,22 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
     setSaved((was) => { const next = change(was); writeLayout(app, next); return next; });
   }, [app]);
   const workSide = useContext(WorkSideContext);
-  const isShown = useCallback((p: PanelSpec) => p.fixed || (saved.shown[p.id] ?? p.shown ?? false), [saved.shown]);
+  const keepOpen = useCallback((id: string, on: boolean) => update((was) => {
+    const { kept: before, ...rest } = was;
+    const kept = { ...before };
+    if (on) kept[id] = true; else delete kept[id];
+    // What was said about it as a side panel before does not count.
+    const shown = { ...was.shown };
+    delete shown[id];
+    return { ...rest, shown, ...(Object.keys(kept).length > 0 ? { kept } : {}) };
+  }), [update]);
+  letGo.current = (id) => keepOpen(id, false);
+  // The panel open over the page, which is never kept: another app, or the thing chosen in it, puts it away.
+  const [over, setOver] = useState<string | null>(null);
+  const overNow = panels.find((p) => p.over !== undefined && p.id === over);
+  const isShown = useCallback((p: PanelSpec) => (p.over !== undefined ? over === p.id : p.fixed || (saved.shown[p.id] ?? p.shown ?? false)), [saved.shown, over]);
+  const chosenIn = panels.find((p) => p.over !== undefined)?.over;
+  useEffect(() => { setOver(null); }, [app, away, chosenIn]);
   const isFront = useCallback((p: PanelSpec) => {
     if (!p.group) return true;
     const place = dockPlaces(panels.filter((x) => x.dock === p.dock && isShown(x)), saved.front).find((x) => x.panels.includes(p));
@@ -248,6 +277,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
     const p = panels.find((x) => x.id === id);
     if (!p || p.fixed) return;
     const on = isShown(p);
+    if (p.over !== undefined) { setOver(on ? null : id); return; }
     // A panel shown behind another tab comes to the front rather than hiding.
     if (on && p.group && !isFront(p)) { update((was) => ({ ...was, front: { ...was.front, [p.group!]: id } })); return; }
     if (p.onHide && on) { p.onHide(); return; }
@@ -286,7 +316,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   // The frame lists this app's panels in its Panels menu while the app is on screen.
   const register = useContext(Registry);
   const listed = useMemo<PanelsOfApp>(() => ({
-    panels: panels.filter((p) => !p.fixed).map((p) => ({ id: p.id, name: p.name, dock: p.dock, shown: isShown(p), ...(p.keys ? { keys: p.keys } : {}) })),
+    panels: panels.filter((p) => !p.fixed).map((p) => ({ id: p.id, name: p.name, dock: p.dock, shown: isShown(p), ...(p.keys ? { keys: p.keys } : {}), ...(p.over !== undefined ? { over: true } : {}) })),
     toggle,
     reset,
     move,
@@ -309,6 +339,8 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
       // A dock of fixed panels keeps the key, so it doesn't reach the shell's list hidden behind them.
       const inDock = all.filter((p) => !p.fixed);
       if (inDock.length === 0) return;
+      const overPage = inDock.find((p) => p.over !== undefined);
+      if (overPage) { toggle(overPage.id); return; }
       const anyShown = inDock.some(isShown);
       if (anyShown) inDock.filter((p) => p.onHide && isShown(p)).forEach((p) => p.onHide!());
       update((was) => ({ ...was, shown: { ...was.shown, ...Object.fromEntries(inDock.filter((p) => !(anyShown && p.onHide)).map((p) => [p.id, !anyShown])) } }));
@@ -358,8 +390,8 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   }, []);
   const leftDock = useRef<HTMLDivElement>(null);
   // A popped-out panel floats over the page instead of sitting in its dock.
-  const floats = (p: PanelSpec) => !p.fixed && saved.float?.[p.id] !== undefined;
-  const docked = (dock: PanelDock) => (p: PanelSpec) => p.dock === dock && isShown(p) && !floats(p);
+  const floats = (p: PanelSpec) => p.over === undefined && !p.fixed && saved.float?.[p.id] !== undefined;
+  const docked = (dock: PanelDock) => (p: PanelSpec) => p.over === undefined && p.dock === dock && isShown(p) && !floats(p);
   const floating = panels.filter((p) => isShown(p) && floats(p));
   const left = panels.filter(docked('left'));
   // The lists on the left fold their sections, as every sidebar does (side-fold.ts).
@@ -448,11 +480,50 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
           </div>
         );
       })}
+      {overNow && <OverPage panel={overNow} onClose={() => setOver(null)} onKeep={() => { setOver(null); keepOpen(overNow.id, true); }} />}
       {moving && (
         <div className="ui-dock-targets" aria-hidden="true">
           {DOCKS.filter((d) => d !== moving.from).map((d) => <div key={d} className="ui-dock-target" data-dock={d} data-over={moving.over === d || undefined} />)}
         </div>
       )}
+    </div>
+  );
+}
+
+/** A panel over the page's corner (`over`): its search has the keyboard, and what had it gets it back on Esc. */
+function OverPage({ panel, onClose, onKeep }: { panel: PanelSpec; onClose: () => void; onKeep: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useLayoutEffect(() => { if (box.current) growFrom(box.current, 'left'); }, []);
+  useEffect(() => {
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // After the menu it was chosen from has given the keyboard back to its button.
+    const inside = () => box.current?.contains(document.activeElement);
+    const take = window.setTimeout(() => { if (!inside()) (box.current?.querySelector<HTMLElement>('input[type="search"]') ?? box.current)?.focus(); }, 40);
+    // Its rows' menus, the questions they ask and tips are drawn at the end of the page: a press there is not elsewhere.
+    const own = (at: EventTarget | null) => at instanceof Element && (box.current?.contains(at) || at.closest('[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], .ui-menu-positioner') !== null);
+    const press = (e: PointerEvent) => { if (!own(e.target)) close.current(); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="menu"]')) return;
+      e.preventDefault();
+      const back = inside();
+      close.current();
+      if (back) before?.focus();
+    };
+    document.addEventListener('pointerdown', press, true);
+    window.addEventListener('keydown', key);
+    return () => { window.clearTimeout(take); document.removeEventListener('pointerdown', press, true); window.removeEventListener('keydown', key); };
+  }, []);
+  return (
+    <div ref={box} className="ui-over glass" role="dialog" aria-label={panel.label ?? panel.name} tabIndex={-1}
+      // What is open already, chosen again, changes nothing but was still the answer.
+      onClick={(e) => { if ((e.target as Element).closest('.list-row[aria-current]')) onClose(); }}>
+      <div className="ui-over-head">
+        <span>{panel.name}</span>
+        <button type="button" aria-label="Keep it open at the side" title="Keep it open at the side" onClick={onKeep}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.500 3.500h5M8.250 3.500v5L6 11.250h8L11.750 8.500v-5M10 11.250v5.250" strokeLinecap="round" /></svg></button>
+      </div>
+      {panel.render()}
     </div>
   );
 }

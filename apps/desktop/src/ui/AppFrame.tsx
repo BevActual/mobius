@@ -221,6 +221,8 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
 export interface ToolbarParts {
   /** What is open, as tabs, in a row of their own above the title (off unless chosen in View). */
   work?: WorkTabsSpec;
+  /** The app on screen has no side bar (docs/design/desk.md): no list of open work at the left and no button for it. */
+  noSide?: boolean;
   /** Which app is open: each app remembers the tab it was left on. */
   app?: string;
   /** At the title row's start: the app icon, which opens the launcher. */
@@ -329,10 +331,12 @@ const BarContext = createContext<Bar | null>(null);
 /** The tab name of the one-row bar's tools: it has no tabs, so only these show. */
 const ONE = 'one';
 /** What the shell adds to the one-row bar's own: its tools, its panels (Mobius) and the open app's. */
-interface OneBarShell { app: string; more: readonly ToolList[]; name: readonly MenuEntry[]; window?: MenuEntry | undefined; own: readonly ShellPanel[]; panels: PanelsOfApp | null }
+interface OneBarShell { app: string; more: readonly ToolList[]; name: readonly MenuEntry[]; window?: MenuEntry | undefined; own: readonly ShellPanel[]; panels: PanelsOfApp | null; /** The app has no side bar. */ noSide?: boolean }
 const NO_SHELL: OneBarShell = { app: '', more: [], name: [], own: [], panels: null };
 const OneBarShellContext = createContext<OneBarShell>(NO_SHELL);
 export const useOneBarShell = (): OneBarShell => useContext(OneBarShellContext);
+/** Whether the open app has no side bar: what stood in it is at the page's edges and under the file's name. */
+export const useNoSide = (): boolean => useContext(OneBarShellContext).noSide === true;
 /** Whether the frame draws the one-row bar now, so an app gives it `OneBarTools` instead of tabs of tools. */
 export const useOneBar = (): boolean => useContext(BarContext)?.active === ONE;
 
@@ -487,7 +491,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
   // starting with the Go button.
   const workOn = !one && !!toolbar.work && prefs.work && prefs.workAt === 'top';
   // Or a list at the left (a trial): a button at the title row's start shows and hides it, as Mobius's does at the right.
-  const workLeft = !!toolbar.work && prefs.work && (prefs.workAt === 'left' || !!one);
+  const workLeft = !!toolbar.work && !toolbar.noSide && prefs.work && (prefs.workAt === 'left' || !!one);
   const workSide = workLeft && prefs.side;
   // Two docks can offer a place at once: opening Settings, the app's dock is still sliding away as Settings' comes. The
   // newest has the list, and a dock going takes back only its own offer.
@@ -541,13 +545,13 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
   );
   return (
     <AppMenuProvider value={setAppMenu}>
-    <OneBarShellContext.Provider value={one ? { app: appKey, more: appMenu ? [{ label: appMenu.label, entries: appMenu.entries }, ...one.more] : one.more, name: one.name, window: one.window, own: one.panels, panels } : NO_SHELL}>
+    <OneBarShellContext.Provider value={one ? { app: appKey, more: appMenu ? [{ label: appMenu.label, entries: appMenu.entries }, ...one.more] : one.more, name: one.name, window: one.window, own: one.panels, panels, ...(toolbar.noSide ? { noSide: true } : {}) } : NO_SHELL}>
     <PanelRegistryContext.Provider value={setPanels}>
     <ToolbarSlot.Provider value={slot}>
     <ModeSlot.Provider value={modeSlot}>
     <BarContext.Provider value={bar}>
     <PanelTabsProvider open={openRight} mobiusAsked={mobiusAsked}>
-      <div className="app" style={style} {...data} data-one={one ? '' : undefined} data-work-side={(workSide && !sideSlot) || undefined} data-bar-names={prefs.names || undefined} data-bar-collapsed={(!one && tucked) || undefined} data-bar-plain={toolbar.plain || undefined} data-bar-letters={showLetters || undefined}>
+      <div className="app" style={style} {...data} data-one={one ? '' : undefined} data-no-side={toolbar.noSide || undefined} data-work-side={(workSide && !sideSlot) || undefined} data-bar-names={prefs.names || undefined} data-bar-collapsed={(!one && tucked) || undefined} data-bar-plain={toolbar.plain || undefined} data-bar-letters={showLetters || undefined}>
         {/* The title row is the window's title bar: everything not a control in it drags the window. */}
         {workOn && (
           <div className="work-row" data-tauri-drag-region>

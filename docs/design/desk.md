@@ -95,6 +95,23 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
   job's page, and what is told goes to the whole job; one part is told or stopped only on that page. Pause all pauses
   whole jobs.
 
+## Apps without a side bar
+
+Docs, Sheets and Slides so far (`NO_SIDE_APPS`); the others follow. Nothing that was in the side bar is gone.
+
+- **What is open** is the arrow beside the space's name.
+- **The app's list** (All documents, All workbooks, All decks) is the first row under the file's name, and Ctrl+\\. It
+  opens over the page with its search ready, and goes when something is chosen, on Esc or on a press elsewhere. Its pin
+  keeps it open at the side, in that app, until it is hidden (`over` in `PanelLayout`).
+- **The tools stay in the bar**, in the same order in every app: back, name, Undo and Redo, Add, the app's tools, and at
+  the end Comments, Play, Mobius and Share. Nothing a person works with all day is moved behind a menu.
+- **Docs** shows a short line for each heading at the page's left edge. Pointed at, they are the headings by name.
+- **Sheets** has the cell and what is in it in the bar, or on a line over the grid in a window under 1,160 px. The sheets
+  and the sums float over the grid's foot, and the last rows scroll clear of them.
+- **Slides** has its slides in a strip at the foot, what to say in one line under the slide, and Format closed until
+  asked for. The wall of decks is Decks as pictures, under the name.
+- In a split each app keeps the tabs of tools it has there, and its list still opens over the page.
+
 ## Agreed for later
 
 - **Kept cards become widgets** (after step 4), in one row for each space. The plan has both, with drawings.
@@ -107,6 +124,7 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
 4. The shared groundwork, settled with the architecture work: what identifies a thing and draws its live card, what each
    app remembers, the thread that moves, how changes wait for Keep, and what Mobius may read in each space. Then Docs,
    Sheets and Slides without a side bar, and Andrew tries it.
+   Those three are built (this page, Apps without a side bar); the groundwork is under way.
 5. The Desk tried full: many spaces, hundreds of things, several agents. Then the other apps.
 6. Panels from the same parts, floating or docked, one remembered choice for each app: Photo, Paint, Video and Design
    start floating; 3D, CAD, Code and Music start docked.

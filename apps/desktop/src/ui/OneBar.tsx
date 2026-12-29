@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ToolbarControls, ToolbarMode, useOneBarShell } from './AppFrame';
 import { Menu, type MenuEntry } from './Menu';
-import { usePanelEntries } from './PanelLayout';
+import { DOCK_KEYS, usePanelEntries } from './PanelLayout';
+import { BAR_ICONS } from './bar-icons';
 import { Popover } from './Popover';
 import { dropBar, foldFrom, onceEach, setBar, withWindowRow, type ToolList } from './one-bar';
 
@@ -66,6 +67,10 @@ const folded = (t: BarTool): MenuEntry[] => t.menu
   ? t.menu.map((e, i) => ({ ...e, separated: i === 0 || e.separated === true }))
   : [{ label: t.name ?? t.label, icon: t.icon, run: t.run ?? (() => undefined), ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }];
 
+/** "mod+\\" as it is shown: Ctrl+\\, or ⌘\\ on a Mac. */
+const describeKeys = (keys: string) => keys.replace('mod+', typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+');
+/** The least room a field in the bar has (`.one-field`: Sheets' cell and what is in it), before tools fold for it. */
+const FIELD_LEAST = 260;
 /** About how wide the ways of working are as one button. */
 const MODE_NOW = 110;
 
@@ -83,7 +88,7 @@ function useFit(count: number, tools: string) {
     const place = el?.closest<HTMLElement>('.one-place');
     if (!el || !place) return undefined;
     const fit = () => {
-      const room = place.getBoundingClientRect().right - el.getBoundingClientRect().left;
+      const room = place.getBoundingClientRect().right - el.getBoundingClientRect().left - (place.querySelector('.one-field') ? FIELD_LEAST : 0);
       // Measured with everything showing: taken out of the row's flow for a moment, before anything is painted.
       el.setAttribute('data-measuring', '');
       const all = [...el.querySelectorAll<HTMLElement>('[data-folds] > *')];
@@ -103,6 +108,8 @@ function useFit(count: number, tools: string) {
     if (typeof ResizeObserver === 'undefined') return undefined;
     const sizes = new ResizeObserver(fit);
     sizes.observe(place);
+    const slot = place.querySelector('.one-slot');
+    if (slot) sizes.observe(slot);
     return () => sizes.disconnect();
   }, [el, tools]);
   return { ref: setEl, fits, tight };
@@ -149,7 +156,9 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
   const flat = shown.flat();
   const { ref, fits, tight } = useFit(flat.length, `${note ?? ''}|${modes?.now ?? ''}|${shown.map((g) => g.map((t) => t.label).join()).join('|')}`);
   // The panels an app has beside its work: shown and hidden from its file's name.
-  const panels = usePanelEntries({ app: shell.panels, shell: [...shell.own] });
+  // A list that opens over the page is not one of them: it is the name's first row.
+  const lists = (shell.panels?.panels ?? []).filter((p) => p.over);
+  const panels = usePanelEntries({ app: shell.panels ? { ...shell.panels, panels: shell.panels.panels.filter((p) => !p.over) } : null, shell: [...shell.own] });
   // Told on every drawing, so what a row does is always what it does now.
   const id = useRef(Symbol('bar')).current;
   useEffect(() => {
@@ -162,7 +171,9 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
     const listed = new Set(file.map((e) => e.label));
     // In Settings the panels are those of the app underneath, out of sight until it closes.
     const show = panels.length > 1 && app !== 'settings' ? panels.filter((e) => !listed.has(e.label) && !omit.includes(e.label)).map((e, i) => ({ ...e, separated: i === 0 })) : [];
-    setBar(id, { app, name: [...file, ...show], tools: onceEach(own, [...(show.length ? [{ label: 'Panels', entries: show }] : []), ...shell.more]) }, bare);
+    const open = app === 'settings' ? [] : lists.map((p): MenuEntry => ({ label: `${p.name}…`, icon: BAR_ICONS.folder, keys: describeKeys(DOCK_KEYS.left), run: () => shell.panels!.toggle(p.id) }));
+    const rows = [...file, ...show].map((e, i) => (i === 0 && open.length ? { ...e, separated: true } : e));
+    setBar(id, { app, name: [...open, ...rows], tools: onceEach(open.length ? [{ label: 'File', entries: open }, ...own] : own, [...(show.length ? [{ label: 'Panels', entries: show }] : []), ...shell.more]) }, bare);
   });
   useEffect(() => () => dropBar(id), [id]);
   let at = 0;

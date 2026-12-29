@@ -103,17 +103,6 @@ export const KIND_NAME: Partial<Record<AppId, string>> = { cards: 'Study cards',
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
 export const LIST_HANDED: readonly AppId[] = ['design', 'slides', 'research', 'tasks', 'video', 'code', 'studio', 'database', 'messages', 'photo', 'canvas', 'scene', 'cad', 'circuits'];
 
-/** Whether the window is at least this wide, kept up to date as it is resized. */
-export function useWideWindow(min: number): boolean {
-  const [wide, setWide] = useState(() => window.innerWidth >= min);
-  useEffect(() => {
-    const on = () => setWide(window.innerWidth >= min);
-    window.addEventListener('resize', on);
-    return () => window.removeEventListener('resize', on);
-  }, [min]);
-  return wide;
-}
-
 /** A ⋯-menu or toolbar row as a menu bar item. */
 export const entryItems = (entries: MenuEntry[], prefix: string): MenuItem[] => entries.flatMap((e, i): MenuItem[] => [
   ...(e.separated && i > 0 ? [{ kind: 'separator' as const }] : []),

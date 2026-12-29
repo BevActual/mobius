@@ -266,3 +266,80 @@ test('a job Mobius is working on opens on the Desk: its steps, a line to tell it
   await jobs.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(jobs).toHaveCount(0);
 });
+
+test('Docs, Sheets and Slides have no side bar: their list opens from the name and can be kept open, and the rest stands at the edges', async () => {
+  put('docs/Documents/Build brief.md', '# Build brief\n\n## Goal\n\nTwo chassis by Friday.\n\n## Packs\n\nEight packs.\n');
+  put('docs/Documents/Supplier notes.md', '# Supplier notes\n\nCall Veltro.\n');
+  await start();
+  const go = async (app: string) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+    await shell().getByRole('option', { name: new RegExp(`^${app}`) }).first().click();
+  };
+  const side = shell().locator('.ui-dock[data-dock="left"]');
+  const none = async () => { await expect(shell().getByRole('button', { name: /open work$/ })).toHaveCount(0); await expect(side).toHaveCount(0); };
+
+  await go('Docs');
+  await none();
+  // The list from the keys, with nothing open yet: choosing puts it away.
+  await shell().keyboard.press('Control+\\');
+  const list = shell().getByRole('dialog', { name: 'All documents' });
+  await expect(list.getByRole('searchbox')).toBeFocused();
+  await list.getByRole('button', { name: /^Build brief/ }).click();
+  await expect(list).toHaveCount(0);
+  await expect(shell().getByRole('region', { name: 'Document: Build brief' })).toBeVisible();
+  const headings = shell().getByRole('navigation', { name: 'On this page' });
+  await expect(headings.getByRole('button')).toHaveText(['Goal', 'Packs'], { useInnerText: false });
+  await shot('docs');
+  // From the name; Esc puts it away and changes nothing.
+  await shell().getByRole('button', { name: /^File: Build brief/ }).click();
+  await shell().getByRole('menuitem', { name: /^All documents/ }).click();
+  await expect(list).toBeVisible();
+  await shot('docs-list');
+  await shell().keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  // Kept open it is a panel that stays when something is chosen, until it is hidden.
+  await shell().keyboard.press('Control+\\');
+  await list.getByRole('button', { name: 'Keep it open at the side' }).click();
+  await expect(list).toHaveCount(0);
+  await side.getByRole('button', { name: /^Supplier notes/ }).click();
+  await expect(shell().getByRole('region', { name: 'Document: Supplier notes' })).toBeVisible();
+  await expect(side).toBeVisible();
+  await side.getByRole('button', { name: 'Hide All documents' }).click();
+  await none();
+
+  await go('Sheets');
+  await none();
+  await shell().getByRole('region', { name: 'No workbook open' }).getByRole('button', { name: 'New workbook' }).click();
+  const cell = shell().locator('.one-bar').getByRole('textbox', { name: 'Cell contents' });
+  await cell.click();
+  await shell().keyboard.type('=2+3');
+  await shell().keyboard.press('Enter');
+  await expect(shell().locator('.sheet-table td').filter({ hasText: /^5$/ })).toBeVisible();
+  await shell().getByRole('button', { name: 'New sheet' }).click();
+  await expect(shell().getByRole('tab', { name: 'Sheet 2' })).toHaveAttribute('aria-selected', 'true');
+  await shot('sheets');
+  // A smaller window gives the cell its own line over the grid.
+  await resizeWindow(mobius!.app, 1000, 700);
+  await expect(shell().locator('.sheet-page').getByRole('textbox', { name: 'Cell contents' })).toBeVisible();
+  await shot('sheets-small');
+  await resizeWindow(mobius!.app, 1440, 900);
+
+  await go('Slides');
+  await none();
+  await shell().getByRole('region', { name: 'No deck open' }).getByRole('button', { name: 'New deck' }).click();
+  const strip = shell().getByRole('navigation', { name: 'Slides' });
+  await expect(strip).toBeVisible();
+  const slides = strip.getByRole('button', { name: /^Slide \d/ });
+  const before = await slides.count();
+  await strip.getByRole('button', { name: 'New slide' }).click();
+  await shell().getByRole('menuitem', { name: 'New slide', exact: true }).click();
+  await expect(slides).toHaveCount(before + 1);
+  await slides.first().click();
+  await shell().keyboard.press('ArrowRight');
+  await expect(slides.nth(1)).toHaveAttribute('aria-current', 'true');
+  await shell().getByRole('textbox', { name: 'Presenter notes' }).fill('Say hello first.');
+  await shot('slides');
+  await shell().locator('.one-bar').getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(shell().locator('.slide-play')).toBeVisible();
+});

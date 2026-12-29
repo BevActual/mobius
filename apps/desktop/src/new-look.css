@@ -229,6 +229,8 @@
 }
 /* A small window: less room between things before anything is lost. */
 @media (max-width: 1000px) { .one-start { max-width: 200px; } }
+/* No side bar, no button for it: the name has that room. */
+@media (min-width: 721px) and (max-width: 1000px) { .app[data-no-side] .one-start { max-width: 270px; } }
 /* Not enough room for the page and a panel beside it: the panel slides over the page from the right, and the page keeps
    its width. */
 .app[data-one] .ui-panels { position: relative; }
