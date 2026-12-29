@@ -45,6 +45,6 @@ export function CalendarBar({ onAdd, onAddDetails, picked }: { /** In words. */ 
 }
 
 /** Over the calendar: moving through time on the left, how it shows on the right. */
-export function CalendarOver({ children }: { children: ReactNode }) {
-  return <div className="cal-over" role="group" aria-label="Calendar view">{children}</div>;
+export function CalendarOver({ children, bare = false }: { children: ReactNode; /** The bar has the views: only what is being added stands here. */ bare?: boolean }) {
+  return <div className="cal-over" data-bare={bare || undefined} role="group" aria-label="Calendar view">{children}</div>;
 }
