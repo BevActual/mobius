@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 
-use crate::file::{read_json, write_json};
 
 pub type Check = fn(&Value) -> bool;
 
@@ -23,7 +22,7 @@ pub struct Settings {
 impl Settings {
     pub fn open(file: PathBuf, fields: &'static [Field]) -> Settings {
         let mut value: Map<String, Value> = fields.iter().map(|f| (f.name.to_owned(), (f.default)())).collect();
-        if let Some(Value::Object(saved)) = read_json(&file) {
+        if let Some(Value::Object(saved)) = mobius_save::read_json(&file) {
             for f in fields {
                 // A group saved before an entry was added (a new shortcut, say) gets that entry's default, so what
                 // was chosen is kept instead of the whole group being reset.
@@ -64,7 +63,7 @@ impl Settings {
         for (name, v) in patch {
             self.value.insert(name.to_owned(), v);
         }
-        write_json(&self.file, &Value::Object(self.value.clone()));
+        mobius_save::keep(&self.file, &Value::Object(self.value.clone()));
         true
     }
 }

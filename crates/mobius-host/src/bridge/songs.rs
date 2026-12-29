@@ -100,7 +100,7 @@ impl Bridge {
         for (k, v) in [("tempo", json!(tempo)), ("key", json!(key)), ("signature", json!([signature.0, signature.1])), ("seconds", json!(seconds)), ("sections", song_make::listed(&parts))] {
             about[k] = v;
         }
-        let _ = std::fs::write(dir.join(format!("{file}.json")), about.to_string());
+        let _ = mobius_save::whole(dir.join(format!("{file}.json")), about.to_string());
         Ok(json!({
             "ok": true, "file": rel, "name": name, "seconds": seconds, "tempo": (tempo * 100.0).round() / 100.0, "key": key, "signature": [signature.0, signature.1], "downbeat": downbeat,
             "sections": song_make::listed(&parts), "placed": placed, "stems": stems, "splits": self.splits(), "by": by, "with": with, "cost": made.cost, "prompt": ask.prompt,
@@ -174,7 +174,7 @@ impl Bridge {
             let (Some(kind), Some(made)) = (s["stem"].as_str(), s["file"].as_str()) else { continue };
             let Some(was) = ask["stems"][kind].as_str() else { continue };
             let spliced = song_make::splice(&sound_of(folder, was)?, &sound_of(folder, made)?, from, to);
-            std::fs::write(folder.join(made), song_make::wav(&spliced)?).map_err(|e| format!("The part could not be saved: {e}"))?;
+            mobius_save::whole(folder.join(made), song_make::wav(&spliced)?).map_err(|e| format!("The part could not be saved: {e}"))?;
         }
         stems.retain(|s| s["file"].is_string());
         Ok(json!({ "ok": true, "file": rel, "from": from, "to": to, "stems": stems }))

@@ -62,9 +62,7 @@ impl Known {
     }
 
     fn keep(&self, list: &[Computer]) -> Res<()> {
-        let tmp = self.file.with_extension("tmp");
-        let bytes = serde_json::to_vec_pretty(list).map_err(|e| e.to_string())?;
-        std::fs::write(&tmp, bytes).and_then(|()| std::fs::rename(&tmp, &self.file)).map_err(|e| format!("The list of your computers couldn't be saved: {e}"))
+        mobius_save::json_pretty(&self.file, list).map_err(|e| format!("The list of your computers couldn't be saved: {e}"))
     }
 
     pub fn list(&self) -> Vec<Computer> {

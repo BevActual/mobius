@@ -380,7 +380,7 @@ impl Extensions {
 
     pub fn with_registry(dir: impl Into<PathBuf>, base: &str) -> Extensions {
         let dir = dir.into();
-        let list = std::fs::read_to_string(dir.join("installed.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let list = mobius_save::read_json(&dir.join("installed.json")).unwrap_or_default();
         Extensions { dir, base: base.trim_end_matches('/').to_owned(), list: Mutex::new(list) }
     }
 
@@ -433,7 +433,7 @@ impl Extensions {
         if !installed.grammar_texts.is_empty() {
             std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
             for (file, text) in std::mem::take(&mut installed.grammar_texts) {
-                std::fs::write(folder.join(file), text).map_err(|e| e.to_string())?;
+                mobius_save::whole(folder.join(file), text).map_err(|e| e.to_string())?;
             }
         }
         list.retain(|e| e.id != installed.id);
@@ -478,7 +478,7 @@ impl Extensions {
 
     fn save(&self, list: &[Installed]) -> Result<(), String> {
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-        std::fs::write(self.dir.join("installed.json"), serde_json::to_string(list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        mobius_save::whole(self.dir.join("installed.json"), serde_json::to_string(list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
 
     /// The language a file is in: an installed extension's claim on its ending, else the one Code knows.

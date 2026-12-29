@@ -190,7 +190,7 @@ pub fn read_extensions(profile: &Path) -> Vec<Extension> {
         if !std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_PREFS_FILE) {
             continue;
         }
-        let Some(prefs) = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { continue };
+        let Some(prefs) = mobius_save::read_json::<Value>(&path) else { continue };
         let Some(settings) = prefs.pointer("/extensions/settings").and_then(Value::as_object) else { continue };
         for (id, ext) in settings {
             if found.len() >= 500 || !is_extension_id(id) || found.iter().any(|e| &e.id == id) {

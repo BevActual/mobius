@@ -279,11 +279,13 @@ impl Device {
         let (workspace, state_dir) = (workspace.into(), state_dir.into());
         let state: State = match fs::read(state_dir.join("state.json")) {
             Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("sync state unreadable: {e}"))?,
-            Err(_) => State::default(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => State::default(),
+            Err(e) => return Err(format!("sync state unreadable: {e}")),
         };
         let index = match fs::read(state_dir.join("index.y")) {
             Ok(b) => IndexDoc::load(&b)?,
-            Err(_) => IndexDoc::new(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => IndexDoc::new(),
+            Err(e) => return Err(format!("sync state unreadable: {e}")),
         };
         let docs = Docs::open(state_dir.join("docs"));
         // Read now, so a damaged list says so here and isn't taken for an empty one.
@@ -431,13 +433,11 @@ impl Device {
         fs::create_dir_all(&docs_dir).map_err(|e| format!("could not save sync state: {e}"))?;
         for id in std::mem::take(&mut self.dirty) {
             if let Some(d) = self.docs.get(&id)? {
-                fs::write(self.docs.file(&id), d.state()).map_err(|e| format!("could not save sync state: {e}"))?;
+                mobius_save::whole(self.docs.file(&id), d.state()).map_err(|e| format!("could not save sync state: {e}"))?;
             }
         }
-        fs::write(self.state_dir.join("index.y"), self.index.state()).map_err(|e| format!("could not save sync state: {e}"))?;
-        let json = serde_json::to_vec(&self.state).map_err(|e| e.to_string())?;
-        let tmp = self.state_dir.join("state.json.tmp");
-        fs::write(&tmp, json).and_then(|_| fs::rename(&tmp, self.state_dir.join("state.json"))).map_err(|e| format!("could not save sync state: {e}"))
+        mobius_save::whole(self.state_dir.join("index.y"), self.index.state()).map_err(|e| format!("could not save sync state: {e}"))?;
+        mobius_save::json(&self.state_dir.join("state.json"), &self.state).map_err(|e| format!("could not save sync state: {e}"))
     }
 
     fn queue(&mut self, doc: &str, update: Vec<u8>) {
@@ -921,6 +921,12 @@ impl Device {
                         }
                     }
                     None => fs::write(&tmp, &bytes).map_err(cant)?,
+                }
+                // On the disk before it takes the page's name: a power cut must not leave an empty page, which the next
+                // round would send on as an edit.
+                if let Err(e) = fs::OpenOptions::new().write(true).open(&tmp).and_then(|f| f.sync_data()) {
+                    let _ = fs::remove_file(&tmp);
+                    return Err(cant(e));
                 }
                 // The checkpoint and the writing took a moment: saved here meanwhile, the next round merges that first.
                 let _turn = opts.turn.map(|t| t());

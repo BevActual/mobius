@@ -84,7 +84,7 @@ impl Bridge {
 
     /// The local model last run, and whether to run it again when Mobius opens.
     pub(super) fn local_model(&self) -> Value {
-        match mobius_store::file::read_json(&self.data_dir.join("local-model.json")) {
+        match mobius_save::read_json(&self.data_dir.join("local-model.json")) {
             Some(v @ Value::Object(_)) => v,
             _ => json!({}),
         }
@@ -205,7 +205,7 @@ impl Bridge {
                     let mut saved = self.local_model();
                     saved["modelId"] = arg(0).clone();
                     saved["context"] = arg(1).clone();
-                    mobius_store::file::write_json_checked(&self.data_dir.join("local-model.json"), &saved);
+                    mobius_save::keep(&self.data_dir.join("local-model.json"), &saved);
                 }
                 result
             }
@@ -217,7 +217,7 @@ impl Bridge {
                 Some(on) => {
                     let mut saved = self.local_model();
                     saved["startWithMobius"] = json!(on);
-                    if mobius_store::file::write_json_checked(&self.data_dir.join("local-model.json"), &saved) { json!({ "ok": true }) } else { failed("That could not be saved.") }
+                    if mobius_save::keep(&self.data_dir.join("local-model.json"), &saved) { json!({ "ok": true }) } else { failed("That could not be saved.") }
                 }
                 None => failed("That could not be saved."),
             },

@@ -116,7 +116,7 @@ pub(crate) fn save(dir: &Path, stem: &str, bytes: &[u8], about: &Value) -> Resul
             Ok(mut out) => {
                 std::io::Write::write_all(&mut out, bytes).map_err(|e| format!("The sound could not be saved: {e}"))?;
                 // What made it, so the same take can be asked for again; losing it loses nothing else.
-                let _ = std::fs::write(dir.join(format!("{file}.json")), about.to_string());
+                let _ = mobius_save::whole(dir.join(format!("{file}.json")), about.to_string());
                 return Ok(file);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}

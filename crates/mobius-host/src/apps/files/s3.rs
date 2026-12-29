@@ -839,7 +839,7 @@ pub(crate) mod tests {
 
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join("trips")).unwrap();
-        std::fs::write(root.path().join("trips/plan.md"), "# Lisbon").unwrap();
+        mobius_save::whole(root.path().join("trips/plan.md"), "# Lisbon").unwrap();
         let mut sync_base = Base::default();
         let options = RoundOptions { stamp: "2026-11-15 14.32", ..RoundOptions::default() };
         let r = round(drive.as_ref(), root.path(), "Notes", &mut sync_base, &options, &mut |_| {}).unwrap();
@@ -858,7 +858,7 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let big: Vec<u8> = (0..230u32).map(|i| u8::try_from(i % 251).unwrap()).collect();
         let from = dir.path().join("big.bin");
-        std::fs::write(&from, &big).unwrap();
+        mobius_save::whole(&from, &big).unwrap();
         let v1 = d.write_from("big.bin", &from, None).unwrap().unwrap();
         assert_eq!(objects.lock().unwrap()["big.bin"].0, big);
         assert_eq!(d.write_from("big.bin", &from, None).unwrap_err(), EXISTS);
@@ -867,7 +867,7 @@ pub(crate) mod tests {
         let back = dir.path().join("back.bin");
         assert_eq!(d.read_into("big.bin", &back).unwrap().as_deref(), Some(v2.as_str()));
         assert_eq!(std::fs::read(&back).unwrap(), big);
-        std::fs::write(&from, b"small").unwrap();
+        mobius_save::whole(&from, b"small").unwrap();
         d.write_from("small.bin", &from, None).unwrap();
         assert_eq!(objects.lock().unwrap()["small.bin"].0, b"small");
     }

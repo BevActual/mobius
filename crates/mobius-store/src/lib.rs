@@ -5,7 +5,6 @@ pub mod appearance;
 pub mod archive;
 pub mod bookmarks;
 pub mod bots;
-pub mod file;
 pub mod history;
 pub mod keys;
 pub mod preferences;

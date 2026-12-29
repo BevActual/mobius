@@ -186,7 +186,7 @@ impl Workspace {
         let file = self.sidecar(&id).ok_or("that is not a checkpoint")?;
         let map: serde_json::Map<String, Value> = now.into_iter().map(|(n, (f, c))| (n, json!({ "folder": f.to_string_lossy(), "checkpoint": c }))).collect();
         fs::create_dir_all(file.parent().ok_or("no folder")?).map_err(|e| e.to_string())?;
-        fs::write(&file, Value::Object(map).to_string()).map_err(|e| e.to_string())?;
+        mobius_save::whole(&file, Value::Object(map).to_string()).map_err(|e| e.to_string())?;
         Ok(id)
     }
 
@@ -770,7 +770,7 @@ impl Workspace {
         // Where it came from, beside it, so the Trash can say so and put it back there later.
         let where_ = self.real_root()?.join(TRASH_WHERE);
         if fs::create_dir_all(&where_).is_ok() {
-            let _ = fs::write(where_.join(&held[".trash/".len()..]), relative);
+            let _ = mobius_save::whole(where_.join(&held[".trash/".len()..]), relative);
         }
         Ok(held)
     }
@@ -1141,7 +1141,8 @@ impl Workspace {
         crate::index::Index::new(&self.root, store.parent().unwrap_or(store).join("index.sqlite"))
     }
 
-    fn checkpoint(&self, reason: &str) -> bool {
+    /// Keeps everything as it is now, if anything changed since it was last kept. Whether it is kept.
+    pub fn checkpoint(&self, reason: &str) -> bool {
         self.real_root().ok().is_some_and(|root| self.checkpoints.snapshot(&root, reason).is_ok())
     }
 
@@ -1197,12 +1198,7 @@ impl Workspace {
             // Making folders must not have led outside either.
             self.inside(relative)?;
         }
-        let temp = target.with_extension("mobius-tmp");
-        fs::write(&temp, content).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &target).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })?;
+        mobius_save::whole(&target, content).map_err(|e| e.to_string())?;
         Ok(json!({ "path": relative, "bytes": content.len(), "checkpoint": checkpointed }))
     }
 

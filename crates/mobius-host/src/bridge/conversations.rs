@@ -321,7 +321,7 @@ impl Bridge {
                                 Ok(Some(mark)) => {
                                     let mut marks = lock(&marks);
                                     marks.insert(conversation.clone(), mark.clone());
-                                    mobius_store::file::write_json(&data_dir.join("turn-marks.json"), &json!(*marks));
+                                    mobius_save::keep(&data_dir.join("turn-marks.json"), &json!(*marks));
                                     history.started(&conversation, &mark, &text);
                                     if let Some((hands, id)) = program.take() {
                                         hands.linger(&conversation, id, &mark, false);

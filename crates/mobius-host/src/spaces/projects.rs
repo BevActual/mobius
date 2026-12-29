@@ -250,13 +250,13 @@ impl Projects {
     }
 
     fn load(&self) -> Vec<Project> {
-        std::fs::read_to_string(&self.file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        mobius_save::read_json(&self.file).unwrap_or_default()
     }
 
     fn store(&self, all: &[Project]) -> Result<(), String> {
         // Written whole and then put in place, so a read at the same moment never finds half a file (and no projects).
         let value = serde_json::to_value(all).map_err(|e| e.to_string())?;
-        if mobius_store::file::write_json_checked(&self.file, &value) { Ok(()) } else { Err("The projects could not be saved.".into()) }
+        if mobius_save::keep(&self.file, &value) { Ok(()) } else { Err("The projects could not be saved.".into()) }
     }
 
     fn change<T>(&self, f: impl FnOnce(&mut Vec<Project>) -> Result<T, String>) -> Result<T, String> {

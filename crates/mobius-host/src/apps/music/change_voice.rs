@@ -137,8 +137,7 @@ fn change_with(folder: &Path, ask: &Ask, run: impl FnOnce(&[&Path; 3]) -> Result
                     right.push(r);
                 });
             }
-            let mut file = std::fs::File::create(&out).map(std::io::BufWriter::new).map_err(|e| format!("The changed take could not be saved: {e}"))?;
-            mobius_audio::wav::write(&mut file, &left, &right, RATE as u32).map_err(|e| format!("The changed take could not be saved: {e}"))
+            mobius_save::with(&out, |file| mobius_audio::wav::write(file, &left, &right, RATE as u32)).map_err(|e| format!("The changed take could not be saved: {e}"))
         });
     cleanup();
     done.map(|()| rel)

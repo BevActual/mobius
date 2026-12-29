@@ -451,8 +451,7 @@ fn sing_with(folder: &Path, ask: &Ask, octaves: i32, dictionary: &Dictionary, ru
                 let (was_left, was_right) = at_rate(take);
                 (left, right) = (again.put(&was_left, &left), again.put(&was_right, &right));
             }
-            let mut file = std::fs::File::create(&out).map(std::io::BufWriter::new).map_err(|e| format!("The sung part could not be saved: {e}"))?;
-            mobius_audio::wav::write(&mut file, &left, &right, RATE as u32).map_err(|e| format!("The sung part could not be saved: {e}"))
+            mobius_save::with(&out, |file| mobius_audio::wav::write(file, &left, &right, RATE as u32)).map_err(|e| format!("The sung part could not be saved: {e}"))
         });
     for f in [&target, &made] {
         let _ = std::fs::remove_file(f);

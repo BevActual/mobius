@@ -212,7 +212,7 @@ impl Homeserver {
             }
         }
         let port = mobius_runtime::server::free_port()?;
-        std::fs::write(&file, port.to_string())?;
+        mobius_save::whole(&file, port.to_string())?;
         Ok(port)
     }
 
@@ -228,7 +228,7 @@ impl Homeserver {
         getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
         let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-        std::fs::write(&file, &token).map_err(|e| e.to_string())?;
+        mobius_save::whole(&file, &token).map_err(|e| e.to_string())?;
         Ok(token)
     }
 

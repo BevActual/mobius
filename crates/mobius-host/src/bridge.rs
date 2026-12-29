@@ -171,6 +171,19 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Waits (a minute at most) until no checkpoint before a turn is still being taken.
+/// Does `work` beside everything else, counted among the marks until it is done.
+fn as_a_mark(marking: &Arc<(Mutex<u32>, std::sync::Condvar)>, work: impl FnOnce() + Send + 'static) {
+    let marking = Arc::clone(marking);
+    *lock(&marking.0) += 1;
+    std::thread::spawn(move || {
+        work();
+        let (count, done) = &*marking;
+        let mut n = lock(count);
+        *n = n.saturating_sub(1);
+        done.notify_all();
+    });
+}
+
 fn wait_for_marks(marking: &(Mutex<u32>, std::sync::Condvar)) {
     wait_for_marks_at_most(marking, std::time::Duration::from_secs(60));
 }
@@ -1147,7 +1160,7 @@ impl Bridge {
             tab_drivers: Mutex::new(std::collections::HashMap::new()),
             job_turns: Arc::new(Mutex::new(std::collections::HashMap::new())),
             runner,
-            turn_marks: Arc::new(Mutex::new(mobius_store::file::read_json(&data_dir.join("turn-marks.json")).and_then(|v: Value| serde_json::from_value(v).ok()).unwrap_or_default())),
+            turn_marks: Arc::new(Mutex::new(mobius_save::read_json(&data_dir.join("turn-marks.json")).and_then(|v: Value| serde_json::from_value(v).ok()).unwrap_or_default())),
             step_marks: Arc::new(Mutex::new(std::collections::HashMap::new())),
             hands: Arc::default(),
             marking: Arc::new((Mutex::new(0), std::sync::Condvar::new())),
@@ -1333,20 +1346,26 @@ impl Bridge {
         // first turn's checkpoint only has to save. Counted as a mark, so what waits for marks (Remove all data among
         // them) waits for it too.
         let workspace = mobius_workspace::files::Workspace::new(bridge.data_dir.join("workspace"), bridge.data_dir.join("checkpoints"));
-        let marking = Arc::clone(&bridge.marking);
-        *lock(&marking.0) += 1;
-        std::thread::spawn(move || {
+        as_a_mark(&bridge.marking, move || {
             let started = std::time::Instant::now();
             if let Err(error) = workspace.warm() {
                 eprintln!("[changes] checkpoints not readied: {error}");
             }
             slow("checkpoints", "readied at start", started);
-            let (count, done) = &*marking;
-            let mut n = lock(count);
-            *n = n.saturating_sub(1);
-            done.notify_all();
         });
         bridge
+    }
+
+    /// A new version opened what another one kept: the documents get a checkpoint before anything is written in them, as
+    /// the rest got a copy (`start::look_after_update`). Counted as a mark, as the first checkpoint is.
+    pub fn after_update(&self, version: &str) {
+        let workspace = mobius_workspace::files::Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
+        let reason = format!("Before Mobius {version}");
+        as_a_mark(&self.marking, move || {
+            if !workspace.checkpoint(&reason) {
+                eprintln!("[update] the documents got no checkpoint");
+            }
+        });
     }
 
     pub fn call(&self, namespace: &str, method: &str, args: &[Value]) -> Out {

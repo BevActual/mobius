@@ -196,7 +196,7 @@ impl Antigravity {
     fn with_allowed<T>(&self, f: impl FnOnce(&mut Vec<String>) -> T) -> T {
         let mut allowed = lock(&self.allowed);
         let list = allowed.get_or_insert_with(|| {
-            mobius_store::file::read_json(&self.allowed_path()).and_then(|v| serde_json::from_value::<Vec<String>>(v).ok()).unwrap_or_default().into_iter().take(MAX_ALLOWED).collect()
+            mobius_save::read_json(&self.allowed_path()).and_then(|v| serde_json::from_value::<Vec<String>>(v).ok()).unwrap_or_default().into_iter().take(MAX_ALLOWED).collect()
         });
         f(list)
     }
@@ -216,7 +216,7 @@ impl Antigravity {
             l.clone()
         });
         let _ = std::fs::create_dir_all(&self.store);
-        mobius_store::file::write_json(&self.allowed_path(), &json!(list));
+        mobius_save::keep(&self.allowed_path(), &json!(list));
     }
 
     /// The commands always allowed, in the shape of the core's approvals for Settings' Always allowed list.
@@ -233,7 +233,7 @@ impl Antigravity {
                 l.clone()
             })
         })?;
-        mobius_store::file::write_json(&self.allowed_path(), &json!(list));
+        mobius_save::keep(&self.allowed_path(), &json!(list));
         Some(json!({ "ok": true }))
     }
 
@@ -307,7 +307,7 @@ impl Antigravity {
 
     fn save(&self, conversation: &str, transcript: &Transcript) {
         let _ = std::fs::create_dir_all(&self.store);
-        mobius_store::file::write_json(&self.path(conversation), &json!(transcript));
+        mobius_save::keep(&self.path(conversation), &json!(transcript));
     }
 
     fn run(&self, conversation: &str, turn: u64, text: &str, stop: &AtomicBool, links: &Links) {

@@ -3,7 +3,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use mobius_store::file::{read_json, write_json};
 use serde_json::{Value, json};
 
 use crate::assistant::agent::is_model_name;
@@ -45,8 +44,8 @@ pub fn is_endpoint_id(v: &str) -> bool {
 
 impl Endpoints {
     pub fn open(file: PathBuf, secrets: Arc<dyn Secrets>) -> Endpoints {
-        let items = read_json(&file)
-            .and_then(|v| v.get("endpoints").and_then(Value::as_array).cloned())
+        let items = mobius_save::read_json(&file)
+            .and_then(|v: Value| v.get("endpoints").and_then(Value::as_array).cloned())
             .unwrap_or_default()
             .iter()
             .filter_map(|e| {
@@ -66,7 +65,7 @@ impl Endpoints {
 
     fn save_file(&self) {
         let rows: Vec<Value> = self.items.iter().map(|e| json!({ "id": e.id, "name": e.name, "baseUrl": e.base_url, "model": e.model, "hasKey": e.has_key })).collect();
-        write_json(&self.file, &json!({ "endpoints": rows }));
+        mobius_save::keep(&self.file, &json!({ "endpoints": rows }));
     }
 
     /// What the window may see: names and addresses, and whether a key is kept, never the key.

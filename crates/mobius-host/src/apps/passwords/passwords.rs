@@ -158,14 +158,12 @@ impl Passwords {
     }
 
     fn settings(&self) -> Value {
-        fs::read_to_string(self.dir.join(SETTINGS)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).filter(Value::is_object).unwrap_or_else(|| json!({ "vaults": [], "lockMinutes": DEFAULT_LOCK_MINUTES }))
+        mobius_save::read_json::<Value>(&self.dir.join(SETTINGS)).filter(Value::is_object).unwrap_or_else(|| json!({ "vaults": [], "lockMinutes": DEFAULT_LOCK_MINUTES }))
     }
 
     fn write_settings(&self, settings: &Value) -> Res<()> {
         fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-        let part = self.dir.join(".passwords.json.part");
-        fs::write(&part, serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        fs::rename(&part, self.dir.join(SETTINGS)).map_err(|e| e.to_string())
+        mobius_save::whole(self.dir.join(SETTINGS), serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
 
     fn vault_paths(&self) -> Vec<PathBuf> {
@@ -352,7 +350,7 @@ impl Passwords {
                     return Err("there is a file by that name where the key file was to go".into());
                 }
                 let text = new_key_file()?;
-                fs::write(at, text.as_bytes()).map_err(|e| format!("the key file could not be written ({e})"))?;
+                mobius_save::whole(at, text.as_bytes()).map_err(|e| format!("the key file could not be written ({e})"))?;
                 Some(Zeroizing::new(text.as_bytes().to_vec()))
             }
             None => None,
@@ -989,13 +987,10 @@ fn write_vault(v: &mut Vault, new: bool) -> Res<()> {
         // Written elsewhere since it was read here: theirs and ours are merged, and that is written.
         merged_with_disk(v).map_err(|_| "The vault's file changed elsewhere since it was opened and the two couldn't be merged. Lock it and open it again; nothing was saved.".to_owned())?;
     }
-    let part = v.path.with_extension("kdbx.part");
-    {
-        let mut out = fs::File::create(&part).map_err(|e| e.to_string())?;
-        v.db.save(&mut out, key_of(&v.password, v.key_file.as_deref().map(Vec::as_slice))).map_err(|e| format!("the vault could not be saved ({e})"))?;
-        out.sync_all().map_err(|e| e.to_string())?;
-    }
-    fs::rename(&part, &v.path).map_err(|e| e.to_string())?;
+    mobius_save::with(&v.path, |out| {
+        v.db.save(out, key_of(&v.password, v.key_file.as_deref().map(Vec::as_slice))).map_err(|e| std::io::Error::other(format!("the vault could not be saved ({e})")))
+    })
+    .map_err(|e| e.to_string())?;
     v.stamp = stamp(&v.path);
     Ok(())
 }

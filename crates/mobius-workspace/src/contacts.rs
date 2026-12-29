@@ -913,12 +913,7 @@ fn split_cards(text: &str) -> Vec<String> {
 fn write(path: &Path, text: &str) -> Res<()> {
     let dir = path.parent().ok_or("no folder")?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let temp = dir.join(format!(".{}.mobius-tmp", new_id()));
-    fs::write(&temp, text).map_err(|e| e.to_string())?;
-    fs::rename(&temp, path).map_err(|e| {
-        let _ = fs::remove_file(&temp);
-        e.to_string()
-    })
+    mobius_save::whole(path, text).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

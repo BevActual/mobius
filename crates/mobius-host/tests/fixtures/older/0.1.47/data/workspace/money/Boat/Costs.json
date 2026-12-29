@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "currency": "USD",
+  "accounts": [
+    {"id":"a1","name":"Everyday account","kind":"checking","opening":0}
+  ],
+  "categories": [
+    {"id":"salary","name":"Salary","group":"Income","income":true},
+    {"id":"other-income","name":"Other income","group":"Income","income":true},
+    {"id":"rent","name":"Rent or mortgage","group":"Home"},
+    {"id":"utilities","name":"Utilities","group":"Home"},
+    {"id":"groceries","name":"Groceries","group":"Food"},
+    {"id":"eating-out","name":"Eating out","group":"Food"},
+    {"id":"transport","name":"Transport","group":"Getting around"},
+    {"id":"shopping","name":"Shopping","group":"Life"},
+    {"id":"health","name":"Health","group":"Life"},
+    {"id":"fun","name":"Fun","group":"Life"},
+    {"id":"subscriptions","name":"Subscriptions","group":"Life"},
+    {"id":"travel","name":"Travel","group":"Life"},
+    {"id":"transfer","name":"Transfers","group":"Transfers","transfer":true}
+  ],
+  "rules": []
+}

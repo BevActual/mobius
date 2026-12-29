@@ -162,7 +162,7 @@ impl Code {
         }
         let dir = self.root.join(&chosen);
         fs::create_dir(&dir).map_err(|e| e.to_string())?;
-        fs::write(dir.join("README.md"), format!("# {chosen}\n")).map_err(|e| e.to_string())?;
+        mobius_save::whole(dir.join("README.md"), format!("# {chosen}\n")).map_err(|e| e.to_string())?;
         Ok(json!({ "name": chosen }))
     }
 
@@ -231,12 +231,7 @@ impl Code {
         if let Some(parent) = file.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        let temp = file.with_file_name(format!(".{}.mobius-tmp", file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
-        fs::write(&temp, text).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &file).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })?;
+        mobius_save::whole(&file, text).map_err(|e| e.to_string())?;
         Ok(json!({ "project": project, "path": path, "modified": modified_ms(&file) }))
     }
 

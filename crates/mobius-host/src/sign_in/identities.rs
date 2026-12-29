@@ -73,7 +73,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 impl Identities {
     pub fn new(data_dir: &Path) -> Identities {
         let file = data_dir.join("accounts.json");
-        let list = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Vec<Identity>>(&b).ok()).unwrap_or_default();
+        let list = mobius_save::read_json::<Vec<Identity>>(&file).unwrap_or_default();
         Identities {
             file,
             list: Mutex::new(list),
@@ -104,7 +104,7 @@ impl Identities {
     fn save(&self, all: &[Identity]) {
         if let Ok(text) = serde_json::to_vec_pretty(all) {
             let _ = std::fs::create_dir_all(self.file.parent().unwrap_or(Path::new(".")));
-            let _ = std::fs::write(&self.file, text);
+            let _ = mobius_save::whole(&self.file, text);
         }
     }
 

@@ -9,6 +9,7 @@ rust-version = "1.91"
 description = "The line between one person's own computers: each known by its key, sealed, found on the same network (docs/design/one-switch.md)."
 
 [dependencies]
+mobius-save = { path = "../mobius-save" }
 mobius-sync = { path = "../mobius-sync" }
 serde = { workspace = true }
 serde_json = { workspace = true }

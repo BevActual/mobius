@@ -60,12 +60,12 @@ impl BrowserSettings {
     /// What is kept in `file`, or the defaults; anything out of range is put back in it.
     #[must_use]
     pub fn open(file: &std::path::Path) -> Self {
-        let read: Self = mobius_store::file::read_json(file).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+        let read: Self = mobius_save::read_json(file).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
         read.tidied()
     }
 
     pub fn save(&self, file: &std::path::Path) {
-        mobius_store::file::write_json(file, &json!(self));
+        mobius_save::keep(file, &json!(self));
     }
 
     fn tidied(mut self) -> Self {
