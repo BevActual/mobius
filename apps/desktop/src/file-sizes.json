@@ -38,7 +38,7 @@
  "crates/mobius-workspace/src/cad.rs": 1700,
  "crates/mobius-workspace/src/calendar.rs": 2800,
  "crates/mobius-workspace/src/docx.rs": 4200,
- "crates/mobius-workspace/src/files.rs": 2600,
+ "crates/mobius-workspace/src/files.rs": 2000,
  "crates/mobius-workspace/src/formula.rs": 2400,
  "crates/mobius-workspace/src/notes.rs": 2800,
  "crates/mobius-workspace/src/photos.rs": 1700,
