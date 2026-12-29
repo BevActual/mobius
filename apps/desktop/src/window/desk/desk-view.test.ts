@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkItem } from '../work-tabs';
 const kept = new Map<string, string>();
 vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), clear: () => kept.clear() });
-import { alsoIn, countsOf, dockRoom, keepView, needWords, openIn, placed, readView, thingOf } from './desk-view';
+import { alsoIn, countsOf, dockRoom, keepRows, keepView, needWords, openIn, placed, readRows, readView, thingOf } from './desk-view';
 
 const doc = (path: string) => JSON.stringify({ app: 'docs', path, title: path });
 const tab = (id: string, over: Partial<WorkItem> = {}): WorkItem => ({ id, app: 'docs', ref: doc(`${id}.md`), label: id, at: 1, ...over } as WorkItem);
@@ -17,6 +17,16 @@ describe('what the Desk shows', () => {
     expect([readView(''), readView('k'), readView('other')]).toEqual(['overview', 'overview', 'open']);
     localStorage.setItem('mobius.desk.views', 'not json');
     expect(readView('')).toBe('overview');
+  });
+
+  it('remembers for each space whether Open is a compact list', () => {
+    keepRows('k', true);
+    expect([readRows(''), readRows('k')]).toEqual([false, true]);
+    keepRows('', true);
+    keepRows('k', false);
+    expect([readRows(''), readRows('k')]).toEqual([true, false]);
+    localStorage.setItem('mobius.desk.rows', 'not json');
+    expect(readRows('')).toBe(false);
   });
 
   it('puts pinned things first, a space’s own in the space, and leaves out a Home not begun', () => {

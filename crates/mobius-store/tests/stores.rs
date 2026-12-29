@@ -88,6 +88,7 @@ fn shortcuts_saved_before_new_ones_were_added_are_kept() {
     assert_eq!(p.get()["keybindings"]["launcher"], "alt+j", "the chosen key stays");
     assert_eq!(p.get()["keybindings"]["splitView"], "mod+shift+\\");
     assert_eq!(p.get()["keybindings"]["littleMobius"], "mod+shift+m");
+    assert_eq!(p.get()["keybindings"]["desk"], "alt+home");
 }
 
 #[test]

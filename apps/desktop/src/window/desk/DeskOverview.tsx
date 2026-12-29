@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Menu } from '../../ui';
 import { foldWhile } from '../../common/basics/app-motion';
 import { aheadLabel, eventWhen, upcoming, whenLabel } from '../../common/time/home-view';
+import { appName } from '../../apps';
 import { restOfToday } from '../../apps/home/home-apps';
 import { useSchedules } from '../../apps/home/home-state';
 import { BRIEF_TITLE, briefLines } from '../../apps/home/brief';
@@ -9,7 +10,7 @@ import { PinnedView } from '../../apps/database/views/Views';
 import { BriefPlay } from '../../apps/home/Home';
 import { comingUp } from '../../common/work/projects-view';
 import { progressText, type TaskProgress } from '../../apps/tasks/task-progress';
-import { DeskIcon, DeskLook, Dots, thingName } from './DeskParts';
+import { DeskIcon, DeskLook, Dots, hostOf, thingName } from './DeskParts';
 import type { DeskThing } from './desk-view';
 import type { DeskNeeds, Need } from './useDeskNeeds';
 import type { DeskWindow } from './DeskLayer';
@@ -51,14 +52,32 @@ function NeedRow({ need, needs, done }: { need: Need; needs: DeskNeeds; done: ()
   );
 }
 
+const PinMark = () => <svg className="dk-pin" viewBox="0 0 20 20" role="img" aria-label="Pinned"><path d="M7 3.500h6l-.7 5 2.200 2.500v1h-9v-1l2.200-2.500zM10 12v5" /></svg>;
+/** The Browser's own number for the page a thing is, for its icon. */
+const pageId = (thing: DeskThing): string => (thing.app === 'browser' && thing.ref ? (() => { try { return String((JSON.parse(thing.ref) as { tab?: unknown }).tab ?? ''); } catch { return ''; } })() : '');
+
 /** A card that shows a thing and its name: the same one in both views. */
 export function ThingCard({ thing, w, open, mark, children }: { thing: DeskThing; w: DeskWindow; open: () => void; mark?: ReactNode; children?: ReactNode }) {
   const chat = thing.conversation ? w.conversation.list.find((c) => c.id === thing.conversation) : undefined;
-  const page = thing.app === 'browser' && thing.ref ? (() => { try { return String((JSON.parse(thing.ref) as { tab?: unknown }).tab ?? ''); } catch { return ''; } })() : '';
   return (
     <div className="dk-thing" data-thing={thing.key}>
-      <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}><DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(page)} /></button>
-      <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <svg className="dk-pin" viewBox="0 0 20 20" role="img" aria-label="Pinned"><path d="M7 3.500h6l-.7 5 2.200 2.500v1h-9v-1l2.200-2.500zM10 12v5" /></svg>}{mark}{children}</div>
+      <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}><DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} /></button>
+      <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{mark}{children}</div>
+    </div>
+  );
+}
+
+/** The same thing as one line, for a space with many open. */
+export function ThingRow({ thing, w, open, mark, children }: { thing: DeskThing; w: DeskWindow; open: () => void; mark?: ReactNode; children?: ReactNode }) {
+  const app = appName(thing.app);
+  const where = thing.url !== undefined ? hostOf(thing.url) || app : thing.conversation ? 'Chat' : app;
+  return (
+    <div className="dk-line" data-thing={thing.key}>
+      <button type="button" className="dk-line-open" aria-label={thingName(thing)} onClick={open}>
+        {thing.app === 'browser' && w.pageIcons.get(pageId(thing)) ? <img src={w.pageIcons.get(pageId(thing))} alt="" /> : <DeskIcon app={thing.app} size={22} />}
+        <b title={thing.label}>{thing.label || app}</b>{thing.pinned && <PinMark />}{thing.label !== where && <span>{where}</span>}
+      </button>
+      {mark}{children}
     </div>
   );
 }

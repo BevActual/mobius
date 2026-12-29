@@ -87,6 +87,7 @@ import { useRequests } from './window/useRequests';
 import { paneContentOf } from './window/paneContentOf';
 import { useLater } from './window/later';
 import { DeskLayer } from './window/desk/DeskLayer';
+import { DeskBack } from './window/desk/DeskBack';
 import { useDeskOn } from './window/desk/desk-on';
 
 export function App() {
@@ -264,7 +265,10 @@ export function App() {
   // Home with no chat begun, which is what the open work's + makes.
   const freshHome = inAgent && !settingsOpen && !inActivity && !inChanges && !inAgents && conversation.state.items.length === 0;
   // The Desk in Home's place (docs/design/desk.md): off until it is turned on.
-  const desk = useDeskOn() && freshHome && !ALONE && !WORK_WINDOW;
+  const deskHere = useDeskOn() && !ALONE && !WORK_WINDOW;
+  const desk = deskHere && freshHome;
+  // What is for all of Mobius (Settings, Store, the window), on the right button at the top left.
+  const allMenu: MenuEntry[] = onOneBar ? [...moreEntries(fileMenu.items), ...menus.filter((m) => m.id === 'view' || m.id === 'window').flatMap((m) => moreEntries(m.items).map((e, i) => ({ ...e, ...(i === 0 ? { separated: true } : {}) })))] : [];
 
   // Under the open document's name: out into a window of its own, or from there back to the main window.
   const windowRow: MenuEntry | undefined = settingsOpen || !work.active || !window.mobius.windows?.front || !((inDocs && docs.page) || (inNotes && notes.page)) ? undefined
@@ -343,7 +347,8 @@ export function App() {
         },
         lead: <>
           {/* The Go button (docs/design/panel-layouts.md): where you are, and the way to anywhere else (the launcher). */}
-          <GoButton app={settingsOpen ? 'settings' : homeApp(app)} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={() => openLauncher(true)} {...(onOneBar ? { menu: [...moreEntries(fileMenu.items), ...menus.filter((m) => m.id === 'view' || m.id === 'window').flatMap((m) => moreEntries(m.items).map((e, i) => ({ ...e, ...(i === 0 ? { separated: true } : {}) })))] } : {})} />
+          {deskHere ? <DeskBack w={w} waiting={waitingTotal} menu={allMenu} {...(keysReady ? { keys: describeCombo(bindings.desk, window.mobius.platform), findKeys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} />
+          : <GoButton app={settingsOpen ? 'settings' : homeApp(app)} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={() => openLauncher(true)} {...(onOneBar ? { menu: allMenu } : {})} />}
         </>,
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
         // only the app's icon (Andrew, 21 November 2026), so the title names Home, Messages and Research too.

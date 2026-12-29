@@ -124,3 +124,60 @@ test('a space made from the name’s list has its own Desk, and what opens there
   await expect(desk().getByRole('heading', { level: 1 })).toHaveText('Kestrel');
   await expect(desk().getByRole('list', { name: 'Open in Kestrel' }).getByRole('button', { name: /^Notes|in Notes$/ }).first()).toBeVisible();
 });
+
+test('stepping back to the Desk and forward again, by key, by Esc and by the button, and Open as a compact list', async () => {
+  put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
+  await start();
+  await row().getByRole('button', { name: 'Docs' }).click();
+  const brief = shell().getByRole('textbox', { name: 'Document text' });
+  // Docs opens on the one document there is; the cursor goes in it.
+  await expect(brief).toContainText('Deposit due');
+  await brief.click();
+  await expect(desk()).toHaveCount(0);
+  await shot('back-button');
+  // The key goes to the Desk, and back to the same document.
+  await shell().keyboard.press('Alt+Home');
+  await expect(desk()).toBeVisible();
+  await shell().keyboard.press('Alt+Home');
+  await expect(desk()).toHaveCount(0);
+  await expect(brief).toBeVisible();
+  // So does the button, and Esc with nothing typed.
+  const back = shell().getByRole('button', { name: /^Back to Desk/ });
+  await back.click();
+  await expect(field()).toBeFocused();
+  await field().fill('zz');
+  await shell().keyboard.press('Escape');
+  await expect(desk()).toBeVisible();
+  await field().fill('');
+  await shell().keyboard.press('Escape');
+  await expect(desk()).toHaveCount(0);
+  await expect(brief).toBeVisible();
+  // What is open is one press away, without the Desk between.
+  await shell().getByRole('button', { name: 'Open in Desk' }).click();
+  await expect(shell().getByRole('menuitemcheckbox', { name: 'Build brief' })).toBeChecked();
+  await shell().keyboard.press('Escape');
+  // How long the Desk takes, from the press to its first picture (the last of a few, so all of it has been read once).
+  const took: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    took.push(await shell().evaluate(() => new Promise<number>((done) => {
+      const from = performance.now();
+      const look = () => (document.querySelector('[aria-label="The Desk"]') ? requestAnimationFrame(() => done(Math.round(performance.now() - from))) : requestAnimationFrame(look));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', code: 'Home', altKey: true, bubbles: true, cancelable: true }));
+      requestAnimationFrame(look);
+    })));
+    await shell().keyboard.press('Alt+Home');
+    await expect(desk()).toHaveCount(0);
+  }
+  console.log(`The Desk appears in ${took.join(', ')} ms`);
+  // The compact list is kept for the space.
+  await back.click();
+  await desk().getByRole('radio', { name: 'Open' }).click();
+  await desk().getByRole('button', { name: 'Compact list' }).click();
+  const lines = desk().getByRole('list', { name: 'Open in Desk' });
+  await expect(lines.getByRole('button', { name: 'Build brief, in Docs', exact: true })).toHaveCSS('height', '48px');
+  await shot('list');
+  await lines.getByRole('button', { name: 'Build brief, in Docs', exact: true }).click();
+  await expect(brief).toBeVisible();
+  await shell().keyboard.press('Alt+Home');
+  await expect(desk().getByRole('button', { name: 'Compact list' })).toHaveAttribute('aria-pressed', 'true');
+});

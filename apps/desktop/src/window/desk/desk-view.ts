@@ -22,6 +22,18 @@ export function keepView(space: string, view: DeskView): void {
   } catch { /* not remembered */ }
 }
 
+const ROWS_KEY = 'mobius.desk.rows';
+/** Whether a space's Open is a compact list rather than cards; each space remembers its own. */
+export function readRows(space: string): boolean {
+  try { return (JSON.parse(localStorage.getItem(ROWS_KEY) ?? '[]') as unknown[]).includes(space || 'desk'); } catch { return false; }
+}
+export function keepRows(space: string, on: boolean): void {
+  try {
+    const id = space || 'desk', kept = (JSON.parse(localStorage.getItem(ROWS_KEY) ?? '[]') as string[]).filter((s) => s !== id);
+    localStorage.setItem(ROWS_KEY, JSON.stringify(on ? [...kept, id] : kept));
+  } catch { /* not remembered */ }
+}
+
 /** One thing on a card: something open (`tab`), or something kept that is not open now. */
 export interface DeskThing { key: string; app: string; ref: string; label: string; tab?: string; pinned?: boolean; path: string | null; conversation?: string; url?: string }
 

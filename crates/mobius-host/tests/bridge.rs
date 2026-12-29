@@ -815,6 +815,7 @@ mod browser {
         let (b, _core, events, _dir) = bridge_in(tempfile::tempdir().unwrap());
         assert!(b.page_key(0x4B, true, false, false), "ctrl+k");
         assert!(!b.page_key(0x4B, false, false, false), "k alone is typing");
+        assert!(!b.page_key(0x24, false, false, false), "home alone goes to the top of the page");
         assert!(!b.page_key(0x4A, true, false, false), "ctrl+j is not bound");
         assert!(!b.page_key(0x11, true, false, false), "a modifier alone");
         assert_eq!(events.lock().unwrap().clone(), vec![("mobius:shortcut".to_owned(), json!("launcher"))]);

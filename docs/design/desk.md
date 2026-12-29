@@ -36,6 +36,7 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   to be read and changed, then kept or discarded.
 - **Open**: what is open in the space, pinned things first, then one line that counts the rest of what it holds. A
   card's menu, or a right click, pins it, puts it in a space or closes it. Delete closes the card the keys are on.
+  The button beside the switch makes Open a compact list, a line a thing; each space remembers which it was.
 - **The field**, at the foot: the launcher's own list, opening upward. It finds, opens, does and asks. Typing anywhere
   on the Desk goes to it, and so does Ctrl+K.
 - **Your apps**, beside the field: the same row the launcher has. Drag one along it, or down into it from All apps; a
@@ -47,11 +48,30 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
 
 In a window under about 1,100 px the Overview has two columns, and under about 760 px the field has a line of its own.
 
+## Stepping back and forward
+
+- **Alt+Home** goes to the Desk from anywhere, a web page too, and from the Desk back to where you were: the same tab,
+  the same chat beside it, the same space. It can be changed in Settings › Keyboard and shortcuts, and works as going
+  Home while the Desk is off. Ctrl+K stays find, everywhere.
+- **Esc** on the Desk with nothing typed or open goes back too.
+- **The button** at the top left of every app has the space's name, with a dot when something needs you. The arrow on it
+  always shows, and lists what is open in the space, so nothing depends on pointing. While the list at the left is there
+  the button leaves the name out, since the list has it.
+- **The real thing moves.** An app shrinks into its card and the rest of the Desk fades in; a card opened grows into its
+  app and fades as the app shows. When the thing has no card in view, the Desk only fades in.
+- **It appears at once.** `desk.spec.ts` prints how long the Desk takes from the press to its first picture.
+
+## Agreed for later
+
+- **A job opened on the Desk** (step 3) shows its steps, "Tell it something", Pause, Stop and Open. A job shared between
+  helpers shows its parts as the steps, by the names they have on the job's page, and what is told goes to the whole
+  job; one part is told or stopped only on that page. Pause all pauses whole jobs, each at its next safe step.
+- **Kept cards become widgets** (after step 4), in one row for each space. The plan has both, with drawings.
+
 ## Build order
 
-1. **The Desk itself** (this page). Opening something goes to today's Mobius, with its list at the left.
-2. Stepping back to the Desk from an app, with a key of its own (Alt+Home; Ctrl+K stays find), and into it again. Open
-   as a compact list as well as cards.
+1. **The Desk itself.** Opening something goes to today's Mobius, with its list at the left.
+2. **Stepping back and forward** (this page), and Open as a compact list.
 3. One chat: the Desk's, that follows you into the apps.
 4. The shared groundwork, settled with the architecture work: what identifies a thing and draws its live card, what each
    app remembers, the chat that moves, how changes wait for Keep, and what Mobius may read in each space. Then Docs,

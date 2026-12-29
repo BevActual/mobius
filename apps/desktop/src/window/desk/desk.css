@@ -48,7 +48,7 @@
 .dk-dots svg { width: 18px; height: 18px; fill: currentColor; }
 .dk-dots:is(:hover, [aria-expanded="true"]) { background: var(--fill); color: var(--ink); }
 /* The rest of what a row can do comes up with it; it is always there for the keyboard and where nothing hovers. */
-@media (hover: hover) { .dk-dots:not(:focus-visible, [aria-expanded="true"]) { opacity: 0; } :is(.dk-need, .dk-due, .dk-thing, .dk-work):is(:hover, :focus-within) .dk-dots { opacity: 1; } }
+@media (hover: hover) { .dk-dots:not(:focus-visible, [aria-expanded="true"]) { opacity: 0; } :is(.dk-need, .dk-due, .dk-thing, .dk-line, .dk-work):is(:hover, :focus-within) .dk-dots { opacity: 1; } }
 .dk .dk-quiet { height: 28px; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--fs-md); }
 .dk-quiet:hover { color: var(--ink); }
 
@@ -91,6 +91,17 @@
 
 .dk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px var(--dk-gap); }
 .dk-grid .dk-card { height: 240px; }
+/* The compact list: one line a thing, in two columns where there is room. */
+.dk .dk-shape { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: 0 8px 0 auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); }
+.dk-shape:hover { background: var(--fill); color: var(--ink); }
+.dk-shape svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.dk-lines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--dk-gap); }
+.dk-line { display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 8px 0 12px; border-radius: 12px; }
+.dk-line:is(:hover, :focus-within) { background: var(--raised); }
+.dk-line-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 100%; padding: 0; border: 0; border-radius: 8px; background: none; }
+.dk-line-open img { flex: none; width: 22px; height: 22px; border-radius: 6px; }
+.dk-line-open b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.dk-line-open span { flex: none; max-width: 40%; margin-left: auto; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .dk-also { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; margin: 24px 0 0; color: var(--muted); }
 .dk-also > span { color: var(--ink); font-weight: 550; }
 .dk-nothing { margin: 18vh 0 0; text-align: center; color: var(--muted); font-size: 16px; }
@@ -160,7 +171,7 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
   .dk-carry .dk-card { height: 150px; }
   .dk-grid .dk-card { height: 200px; }
 }
-@container (max-width: 760px) { .dk-grid, .dk-carry .dk-carry-cards, .dk-carry[data-wide] .dk-carry-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 760px) { .dk-lines { grid-template-columns: minmax(0, 1fr); } .dk-grid, .dk-carry .dk-carry-cards, .dk-carry[data-wide] .dk-carry-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (max-width: 560px) {
   .dk-overview { grid-template-columns: minmax(0, 1fr); }
   :is(.dk-needs, .dk-day, .dk-doing) { grid-column: auto; min-height: 0; }
@@ -180,6 +191,26 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
   .dk-all-foot { flex-wrap: wrap; gap: 4px 18px; }
   .dk-all-foot > span { flex: 1 0 100%; }
 }
+/* A card growing into its app (desk-motion.ts). */
+.dk.dk-grown { z-index: 30; inset: auto; display: block; background: none; transform-origin: 0 0; pointer-events: none; will-change: transform; }
+.dk-grown .dk-card { height: 100%; border-radius: 8px; }
+/* An icon and an address say nothing at the size of a window: only their card grows. */
+.dk-grown .dk-web { animation: dk-away var(--dur-fast) both; }
+@keyframes dk-away { to { opacity: 0; } }
+
+/* The way back, at the top left of every app while the Desk is on. */
+.dk-back { flex: none; display: flex; align-items: center; height: 32px; min-width: 0; max-width: 190px; border-radius: var(--radius-pill); background: var(--fill); font-size: var(--fs-md); }
+.dk-back button { border: 0; background: none; color: inherit; font: inherit; }
+.dk-back-to { display: flex; align-items: center; gap: 4px; min-width: 0; height: 32px; padding: 0 4px 0 8px; border-radius: 16px 0 0 16px; font-weight: 500; }
+.dk-back-to > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The list at the left names the space already, and what is open needs the room. */
+.app[data-one]:has(.work-side) .dk-back-to > span { display: none; }
+.dk-back-to > i { flex: none; width: 7px; height: 7px; margin-left: 4px; border-radius: 50%; background: var(--ink); }
+.dk-back-list { flex: none; display: grid; place-items: center; width: 28px; height: 32px; padding: 0 4px 0 0; border-radius: 0 16px 16px 0; }
+.dk-back button:is(:hover, [aria-expanded="true"]) { background: var(--fill-hover); }
+.dk-back button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.dk-back svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { :is(.dk-field, .dk-dock, .dk-all) { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media (forced-colors: active) { :is(.dk-panel, .dk-card, .dk-field, .dk-dock, .dk-all) { border: 1px solid CanvasText; } }
 /* The spaces in the name's list are few and pressed often, so its rows are taller than an ordinary menu's. */

@@ -14,8 +14,8 @@ import { DeskBar } from './DeskBar';
 import { DeskOpen } from './DeskOpen';
 import { DeskOverview } from './DeskOverview';
 import { DeskReady } from './DeskReady';
-import { moveOn, placesOf, type Places } from './desk-motion';
-import { alsoIn, keepView, needWords, openIn, readView, thingOf, type DeskThing, type DeskView } from './desk-view';
+import { cameFrom, growInto, moveOn, placesOf, type Places } from './desk-motion';
+import { alsoIn, keepRows, keepView, needWords, openIn, readRows, readView, thingOf, type DeskThing, type DeskView } from './desk-view';
 import { useDeskNeeds } from './useDeskNeeds';
 import './desk.css';
 
@@ -44,6 +44,7 @@ export function DeskLayer({ w: window_ }: { w: WithRequests }) {
   const now = new Date();
   const name = spaceInfo?.name ?? 'Desk';
   const [view, setView] = useState<DeskView>(() => readView(space));
+  const [rows, setRows] = useState(() => readRows(space));
   const page = useRef<HTMLDivElement>(null), field = useRef<HTMLDivElement>(null);
   const focusField = () => field.current?.querySelector('input')?.focus();
 
@@ -55,10 +56,14 @@ export function DeskLayer({ w: window_ }: { w: WithRequests }) {
     if (here && here.app === 'agent' && !here.ref) w.setWork((s) => grouped(s, here.id, id || null));
   };
   const from = useRef<Places | null>(null);
+  // Come from an app: its card starts at the size the app had.
+  useState(() => { from.current = cameFrom(); });
   const choose = (next: DeskView) => { if (next === view) return; from.current = placesOf(page.current); setView(next); keepView(space, next); };
+  // Cards and lines share no shape, so going between them only fades.
+  const chooseRows = (on: boolean) => { from.current = new Map(); setRows(on); keepRows(space, on); };
   const spaceWas = useRef(space);
-  if (spaceWas.current !== space) { spaceWas.current = space; from.current = new Map(); setView(readView(space)); }
-  useLayoutEffect(() => { if (from.current) moveOn(page.current, from.current); from.current = null; }, [view, space]);
+  if (spaceWas.current !== space) { spaceWas.current = space; from.current = new Map(); setView(readView(space)); setRows(readRows(space)); }
+  useLayoutEffect(() => { if (from.current) moveOn(page.current, from.current); from.current = null; }, [view, space, rows]);
 
   // ---- What there is.
   const needs = useDeskNeeds(w, space, now);
@@ -77,6 +82,7 @@ export function DeskLayer({ w: window_ }: { w: WithRequests }) {
   // Then what is open and was not among them: a document chosen inside its app, say.
   carry.push(...things.filter((t) => t.app !== 'agent' && !carry.some((c) => c.key === t.key)));
   const open = (t: DeskThing) => {
+    growInto(t.key);
     if (t.tab !== undefined) { w.chooseWork(t.tab); return; }
     const target = targetOfRef(t.ref);
     if (target) w.openTarget(target, t.label); else w.goToWork({ app: t.app, ref: t.ref, label: t.label });
@@ -92,10 +98,14 @@ export function DeskLayer({ w: window_ }: { w: WithRequests }) {
   useLayoutEffect(() => { if (launcherOpen) { focusField(); w.opener.current = field.current?.querySelector('input') ?? null; closeLauncher(); } }, [launcherOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const menuOpen = useAnyMenuOpen();
   useEffect(() => {
-    const typed = (e: KeyboardEvent) => { if (!menuOpen && document.activeElement === document.body && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) focusField(); };
+    const typed = (e: KeyboardEvent) => {
+      // Esc with nothing open or typed goes back to where the person was (the field answers its own, in DeskBar).
+      if (e.key === 'Escape' && !e.defaultPrevented && !menuOpen && !document.querySelector('dialog[open], .dk-all')) { if (w.stepForward()) e.preventDefault(); return; }
+      if (!menuOpen && document.activeElement === document.body && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) focusField();
+    };
     window.addEventListener('keydown', typed);
     return () => window.removeEventListener('keydown', typed);
-  }, [menuOpen]);
+  }, [menuOpen, w.stepForward]);
 
   // ---- A swipe sideways goes to the space beside this one: one space a swipe.
   const swipe = useRef({ x: 0, at: 0, went: false });
@@ -133,12 +143,17 @@ export function DeskLayer({ w: window_ }: { w: WithRequests }) {
             {empty ? <h1 className="dk-hello">{homeGreeting(now)}</h1> : (
               <h1><Menu label="Spaces" entries={spaceRows} trigger={<button type="button" className="dk-space" aria-label={`Space: ${name}`}>{name}<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M5 7.500 9 11.500l4-4" /></svg></button>} /></h1>
             )}
+            {!empty && view === 'open' && things.length > 0 && (
+              <button type="button" className="dk-shape" aria-pressed={rows} aria-label="Compact list" title={rows ? 'Show cards' : 'Show a compact list'} onClick={() => chooseRows(!rows)}>
+                <svg viewBox="0 0 20 20" aria-hidden="true">{rows ? <><rect x="3.500" y="3.500" width="5" height="5" rx="1" /><rect x="11.500" y="3.500" width="5" height="5" rx="1" /><rect x="3.500" y="11.500" width="5" height="5" rx="1" /><rect x="11.500" y="11.500" width="5" height="5" rx="1" /></> : <path d="M3.500 5.500h13M3.500 10h13M3.500 14.500h13" />}</svg>
+              </button>
+            )}
             {!empty && <Segmented label="View" className="dk-views" choices={[{ value: 'overview', label: 'Overview' }, { value: 'open', label: 'Open' }]} value={view} onChange={choose} />}
           </header>
-          {empty ? null : view === 'overview' ? <DeskOverview w={w} space={space} needs={needs} carry={carry} open={open} now={now} /> : <DeskOpen w={w} space={space} name={name} things={things} also={also} open={open} />}
+          {empty ? null : view === 'overview' ? <DeskOverview w={w} space={space} needs={needs} carry={carry} open={open} now={now} /> : <DeskOpen w={w} space={space} name={name} things={things} also={also} open={open} rows={rows} />}
         </div>
       </div>
-      <DeskBar w={w} name={name} field={field} onAsk={ask} />
+      <DeskBar w={w} name={name} field={field} onAsk={ask} onBack={w.stepForward} />
       {empty && needs.needs.length > 0 && <div className="dk-begin">{needs.needs.map((n) => <button key={n.key} type="button" className="dk-pill" onClick={n.open}>{n.title}</button>)}</div>}
       <DeskReady needs={needs} />
       {needs.undo && <UndoToast key={needs.undo.text} text={needs.undo.text} onOpen={needs.undo.open && (() => { const u = needs.undo!; needs.setUndo(null); u.open!(); })} onUndo={() => { const u = needs.undo!; needs.setUndo(null); void u.undo(); }} onDismiss={() => needs.setUndo(null)} />}

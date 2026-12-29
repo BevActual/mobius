@@ -25,7 +25,47 @@ export function moveOn(root: HTMLElement | null, from: Places): void {
     const was = from.get(el.dataset.thing!), now = el.getBoundingClientRect();
     if (!was || !now.width || !was.width) continue;
     moved.add(el);
-    el.animate([{ transformOrigin: '0 0', transform: `translate(${was.left - now.left}px, ${was.top - now.top}px) scale(${was.width / now.width})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: SPRING_MS, easing: SPRING });
+    // From an app, the card alone was the window: its name and an icon on it would be as large as a page.
+    const card = was.width > now.width * 1.6 ? el.querySelector('.dk-card') : null;
+    for (const rest of card ? el.querySelectorAll('.dk-name, .dk-web') : []) rest.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: SPRING_MS, easing: 'linear' });
+    (card ?? el).animate([{ transformOrigin: '0 0', transform: `translate(${was.left - now.left}px, ${was.top - now.top}px) scale(${was.width / now.width})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: SPRING_MS, easing: SPRING });
   }
   for (const el of root.querySelectorAll<HTMLElement>('[data-thing], [data-fades]')) if (!moved.has(el)) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS * 2, easing: 'linear' });
+}
+
+// ---- Stepping from an app to the Desk and into one: the real thing goes between its card and the whole window.
+const STEP_MS = 420;
+/** Where an app is drawn: under the bar, beside the list while there is one. */
+const stage = () => document.querySelector('.stage')?.getBoundingClientRect();
+let left: { key: string; rect: DOMRect; at: number } | null = null;
+
+/** The app showing `key` is about to give way to the Desk. */
+export function leaving(key: string | null): void {
+  const rect = stage();
+  left = key && rect ? { key, rect, at: performance.now() } : null;
+}
+/** What the Desk has just come from: its card starts at the size the app had. */
+export function cameFrom(): Places {
+  const was = left;
+  return was && performance.now() - was.at < 1000 ? new Map([[was.key, was.rect]]) : new Map();
+}
+
+/** The card of `key` on the Desk grows to the app's place and fades as the app shows there. With Reduce Motion, nothing moves. */
+export function growInto(key: string): void {
+  const card = cards(document.body).find((el) => el.dataset.thing === key)?.querySelector<HTMLElement>('.dk-card');
+  const to = stage();
+  if (!card || !to || typeof card.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const from = card.getBoundingClientRect();
+  const copy = card.cloneNode(true) as HTMLElement;
+  const grown = document.createElement('div');
+  grown.className = 'dk dk-grown';
+  grown.setAttribute('aria-hidden', 'true');
+  grown.inert = true;
+  Object.assign(grown.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${from.width}px`, height: `${(from.width * to.height) / to.width}px` });
+  grown.append(copy);
+  document.body.append(grown);
+  const scale = to.width / from.width;
+  grown.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform: `scale(${scale})` }], { duration: STEP_MS, easing: SPRING, fill: 'both' });
+  const gone = grown.animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], { duration: STEP_MS, easing: 'linear', fill: 'both' });
+  gone.onfinish = gone.oncancel = () => grown.remove();
 }
