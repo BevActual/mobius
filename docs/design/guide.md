@@ -144,6 +144,8 @@ Folding for width never changes the saved layout.
 
 ## Open work and spaces
 
+The [Desk](desk.md) is being built to take this over. It is off, and until it is on for everyone what is here stands.
+
 People move between pieces of work, not between apps, so what is open is one list across every app
 ([work tabs](work-tabs.md), [spaces](spaces.md)).
 

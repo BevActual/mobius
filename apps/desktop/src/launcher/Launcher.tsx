@@ -141,6 +141,8 @@ interface Props {
   onAskAbout?: (item: { app?: AppId; label: string; detail?: string }) => void;
   /** Changes when the launcher's key is pressed again while it is open: it switches to All apps and back. */
   again?: number;
+  /** The field of the Desk (docs/design/desk.md): all apps are shown beside it, so this list has no view of them. Shut, it lists nothing and hears your own keys, as the window's launcher does. */
+  onAllApps?: () => void;
   /** For the reference sheet: start in All apps. */
   startIn?: LauncherView;
   /** Opened already narrowed to one app (Ctrl+O in Notes); `n` changes with each such opening. */
@@ -307,7 +309,7 @@ export function fallbackRows(list: LauncherItem[], typed: string, fallbacks: Fal
 }
 
 /** "Mail" or "Mail, 3 waiting". */
-const withWaiting = (name: string, waiting = 0) => (waiting > 0 ? `${name}, ${waiting} waiting` : name);
+export const withWaiting = (name: string, waiting = 0) => (waiting > 0 ? `${name}, ${waiting} waiting` : name);
 
 const AppMark = ({ app, place, kind }: { app?: AppId; place?: Place; kind: LauncherItem['kind'] }) => (
   <span className="launcher-icon" data-kind={kind} aria-hidden="true">
@@ -328,7 +330,7 @@ const AllAppsMark = () => <svg viewBox="0 0 20 20" data-all-apps="" aria-hidden=
 
 export function Launcher({
   open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find, tools,
-  places = {}, onOpenSetting, inline = false, fieldAlone = false, floating, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
+  places = {}, onOpenSetting, inline = false, fieldAlone = false, floating, onAllApps, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Where the focus was before it opened, to give it back on close (showModal() did this by itself).
@@ -670,7 +672,7 @@ export function Launcher({
         ...pins.map<LauncherItem>((id, i) => ({
           id: `pin-${id}`, kind: 'pinned', app: id, label: appName(id), waiting: waiting[id] ?? 0, detail: i < 9 ? `Ctrl+${i + 1}` : undefined, run: () => onOpenApp(id),
         })),
-        { id: 'all-apps', kind: 'pinned', label: 'All apps', run: () => { switchView('apps'); input.current?.focus(); } },
+        { id: 'all-apps', kind: 'pinned', label: 'All apps', run: onAllApps ?? (() => { switchView('apps'); input.current?.focus(); }) },
         ...lastOpen.map<LauncherItem>((r) => ({
           id: `recent-${r.app}-${r.ref}`, kind: 'recent', app: r.app, label: r.label, detail: `${appName(r.app)} · ${relativeTime(r.at, now ?? Date.now())}`,
           disabled: !onOpenRecent, run: () => onOpenRecent?.(r),
@@ -817,10 +819,10 @@ export function Launcher({
   }, [listFor, withFallbacks, choices, actionsFor, naming, scope, view, shortcuts, resolveShortcut]);
   // Shut, it lists nothing: worked out on every draw of the window (an app switch among them), the whole search came
   // to more than the app being opened. It is worked out again as it opens.
-  const items = useMemo(() => (open || inline ? listRanked(query) : NOTHING), [open, inline, listRanked, query]);
+  const items = useMemo(() => (open || (inline && !onAllApps) ? listRanked(query) : NOTHING), [open, inline, onAllApps, listRanked, query]);
   // Keys of your own work anywhere in this window while the launcher is shut.
   useEffect(() => {
-    if (open || inline || !shortcuts.some((s) => s.key)) return;
+    if (open || (inline && !onAllApps) || !shortcuts.some((s) => s.key)) return;
     const on = (e: globalThis.KeyboardEvent) => {
       const hit = keyHit(shortcuts, comboOf(e));
       const row = hit ? resolveShortcut(hit) : null;
@@ -831,7 +833,7 @@ export function Launcher({
     };
     window.addEventListener('keydown', on, true);
     return () => window.removeEventListener('keydown', on, true);
-  }, [open, inline, shortcuts, resolveShortcut]);
+  }, [open, inline, onAllApps, shortcuts, resolveShortcut]);
   // Read after the list is made, which is when a source that answers later is asked.
   const finding = !!find && !!query.trim() && pending.current?.text === query.trim() && later?.text !== query.trim();
 
@@ -896,7 +898,7 @@ export function Launcher({
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && k.toLowerCase() === 'k') {
       event.preventDefault();
       event.stopPropagation();
-      switchView(view === 'apps' ? 'start' : 'apps');
+      if (onAllApps) event.currentTarget.select(); else switchView(view === 'apps' ? 'start' : 'apps');
       return;
     }
     // Giving a row an alias or a key: Escape goes back to its actions. A key is taken as it is pressed.
@@ -1002,7 +1004,7 @@ export function Launcher({
       'aria-label': item.detail && (!across || item.widget) ? `${name}, ${item.detail}` : name,
       className: across ? 'launcher-tile' : 'launcher-option',
       'data-kind': item.kind,
-      title: item.id === 'all-apps' ? 'Every app (Ctrl+K again)'
+      title: item.id === 'all-apps' ? (onAllApps ? 'Every app' : 'Every app (Ctrl+K again)')
         : item.kind === 'pinned' ? `${item.label}${item.detail ? ` (${item.detail})` : ''}${onPinned ? '. Drag to reorder, right-click to unpin' : ''}`
           : item.kind === 'grid' && item.app ? `${item.label}${item.detail ? ` (${item.detail})` : ''}${onPinned ? (pins.includes(item.app) ? '. Right-click to unpin' : '. Right-click to pin') : ''}` : undefined,
       onPointerMove: () => setChosenId(item.id),

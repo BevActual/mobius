@@ -1,0 +1,38 @@
+import { useEffect, useState } from 'react';
+import { appName, type AppId } from '../../apps';
+import { APP_ICONS } from '../../common/basics/Rail';
+import { MobiusMark } from '../../common/basics/MobiusMark';
+import { Look } from '../../common/library/FilesRecent';
+import { withoutMarks } from '../../common/pages/markdown';
+import { answerOf } from '../../mobius/background';
+import type { DeskThing } from './desk-view';
+
+/** An app's own tile, and Mobius's mark for a chat. */
+export function DeskIcon({ app, size = 20 }: { app: string; size?: number }) {
+  if (app === 'agent') return <MobiusMark size={size} className="dk-mark" />;
+  return <svg viewBox="0 0 20 20" aria-hidden="true" className="dk-icon" data-app={app} style={{ width: size, height: size, padding: size * 0.18 }}>{APP_ICONS[app as AppId]}</svg>;
+}
+
+/** The last thing Mobius said in a chat, as plain words. */
+function LastWords({ id, title, moved }: { id: string; title: string; moved: number }) {
+  const [said, setSaid] = useState('');
+  useEffect(() => { let live = true; void answerOf(id).then((t) => { if (live) setSaid(t ? withoutMarks(t) : ''); }); return () => { live = false; }; }, [id, moved]);
+  return <span className="dk-words"><b>{title}</b>{said && <span>{said.slice(0, 260)}</span>}</span>;
+}
+
+/** What is inside a thing, on its card: the page, the picture, the last answer, or its app's icon. */
+export function DeskLook({ thing, moved = 0, icon }: { thing: DeskThing; /** When its chat last moved. */ moved?: number; /** A page's own icon. */ icon?: string | undefined }) {
+  if (thing.conversation) return <LastWords id={thing.conversation} title={thing.label} moved={moved} />;
+  if (thing.path) return <Look path={thing.path} />;
+  if (thing.app === 'browser') {
+    const host = (() => { try { return new URL(thing.url ?? '').host.replace(/^www\./, ''); } catch { return ''; } })();
+    return <span className="dk-web">{icon ? <img src={icon} alt="" /> : <DeskIcon app="browser" size={40} />}{host && <span>{host}</span>}</span>;
+  }
+  return <span className="dk-web"><DeskIcon app={thing.app} size={52} /></span>;
+}
+
+/** "Lisbon, in Photo"; an app opened as it stands is only its name. */
+export const thingName = (t: Pick<DeskThing, 'app' | 'label'>): string => (t.app === 'agent' ? `${t.label}, a chat` : t.label === appName(t.app) || !t.label ? appName(t.app) : `${t.label}, in ${appName(t.app)}`);
+
+/** Three dots: the rest of what can be done with a row or a card. */
+export const Dots = () => <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.3" /><circle cx="10" cy="10" r="1.3" /><circle cx="15" cy="10" r="1.3" /></svg>;

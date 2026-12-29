@@ -3,6 +3,8 @@
 Home is what an empty conversation shows (`apps/desktop/src/apps/home/Home.tsx`). It answers two questions in order: what needs
 me, and what is on today. Everything else comes under those, and each thing is said once.
 
+The [Desk](desk.md) is being built to take this over. It is off, and until it is on for everyone this page stands.
+
 ## The order
 
 1. **The greeting and the date.** With nothing waiting, a few words on what the apps hold ("12 unread"), or "Nothing

@@ -1,0 +1,52 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WorkItem } from '../work-tabs';
+const kept = new Map<string, string>();
+vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), clear: () => kept.clear() });
+import { alsoIn, countsOf, dockRoom, keepView, needWords, openIn, placed, readView, thingOf } from './desk-view';
+
+const doc = (path: string) => JSON.stringify({ app: 'docs', path, title: path });
+const tab = (id: string, over: Partial<WorkItem> = {}): WorkItem => ({ id, app: 'docs', ref: doc(`${id}.md`), label: id, at: 1, ...over } as WorkItem);
+const kestrel = { id: 'k', name: 'Kestrel', threads: ['c1'], items: [] };
+
+describe('what the Desk shows', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('starts on Overview, a space on Open, and each remembers its own view', () => {
+    expect([readView(''), readView('k')]).toEqual(['overview', 'open']);
+    keepView('k', 'overview');
+    expect([readView(''), readView('k'), readView('other')]).toEqual(['overview', 'overview', 'open']);
+    localStorage.setItem('mobius.desk.views', 'not json');
+    expect(readView('')).toBe('overview');
+  });
+
+  it('puts pinned things first, a space’s own in the space, and leaves out a Home not begun', () => {
+    const tabs = [tab('a'), tab('b', { pinned: true }), tab('c', { group: 'k' }), { id: 'h', app: 'agent', ref: '', label: 'Home', at: 1 } as WorkItem];
+    expect(openIn(tabs, [kestrel], '').map((t) => t.tab)).toEqual(['b', 'a']);
+    expect(openIn(tabs, [kestrel], 'k').map((t) => t.tab)).toEqual(['c']);
+  });
+
+  it('gives one thing the same key open and kept, so its card is followed between the views', () => {
+    const open = openIn([tab('a')], [], '')[0]!;
+    expect(thingOf({ app: 'docs', ref: doc('a.md'), label: 'a' }).key).toBe(open.key);
+  });
+
+  it('counts the rest by what it is, without what is open', () => {
+    const chats = [{ id: 'c1', title: 'One', messages: 2, updated_ms: 1 }, { id: 'c2', title: 'Two', messages: 2, updated_ms: 2 }, { id: 'c3', title: 'Empty', messages: 0, updated_ms: 3 }];
+    const recent = [{ app: 'docs', ref: doc('a.md'), label: 'a' }, { app: 'docs', ref: doc('z.md'), label: 'z' }];
+    const also = alsoIn(openIn([tab('a')], [kestrel], ''), [kestrel], '', chats, recent, [tab('a')]);
+    expect(countsOf(also).map((c) => c.words).sort()).toEqual(['1 chat', '1 document']);
+  });
+
+  it('says how many wait in plain words', () => expect([0, 1, 3].map(needWords)).toEqual(['', '1 needs you', '3 need you']));
+
+  it('keeps the row to what fits, never fewer than three', () => {
+    expect(dockRoom(1440)).toBeGreaterThan(dockRoom(1000));
+    expect(dockRoom(300)).toBe(3);
+  });
+
+  it('moves an app along the row, or puts a new one in', () => {
+    expect(placed(['a', 'b', 'c'], 'a', 2)).toEqual(['b', 'a', 'c']);
+    expect(placed(['a', 'b', 'c'], 'c', 0)).toEqual(['c', 'a', 'b']);
+    expect(placed(['a', 'b'], 'x', 1)).toEqual(['a', 'x', 'b']);
+  });
+});

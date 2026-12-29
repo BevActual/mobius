@@ -86,6 +86,8 @@ import { useMenus } from './window/useMenus';
 import { useRequests } from './window/useRequests';
 import { paneContentOf } from './window/paneContentOf';
 import { useLater } from './window/later';
+import { DeskLayer } from './window/desk/DeskLayer';
+import { useDeskOn } from './window/desk/desk-on';
 
 export function App() {
   // The window's parts, in the order they have to run: each is given everything the ones before it made (see window/).
@@ -261,6 +263,8 @@ export function App() {
 
   // Home with no chat begun, which is what the open work's + makes.
   const freshHome = inAgent && !settingsOpen && !inActivity && !inChanges && !inAgents && conversation.state.items.length === 0;
+  // The Desk in Home's place (docs/design/desk.md): off until it is turned on.
+  const desk = useDeskOn() && freshHome && !ALONE && !WORK_WINDOW;
 
   // Under the open document's name: out into a window of its own, or from there back to the main window.
   const windowRow: MenuEntry | undefined = settingsOpen || !work.active || !window.mobius.windows?.front || !((inDocs && docs.page) || (inNotes && notes.page)) ? undefined
@@ -273,7 +277,7 @@ export function App() {
     <AppFrame
       openRight={openRight}
       mobiusAsked={`${focusToken}:${incoming?.token ?? 0}:${lastWaiting.current}`}
-      data={{ 'data-keys-ready': keysReady || undefined, 'data-platform': window.mobius.platform, 'data-app': app === 'reader' ? app : homeApp(app), 'data-density': COMPACT_APPS.has(app) && !settingsOpen ? 'compact' : undefined, 'data-settings': settingsOpen || undefined, 'data-chat': rightOpen ? 'open' : 'closed' }}
+      data={{ 'data-keys-ready': keysReady || undefined, 'data-platform': window.mobius.platform, 'data-app': app === 'reader' ? app : homeApp(app), 'data-density': COMPACT_APPS.has(app) && !settingsOpen ? 'compact' : undefined, 'data-settings': settingsOpen || undefined, 'data-chat': rightOpen ? 'open' : 'closed', 'data-desk': desk || undefined }}
       toolbar={{
         app: settingsOpen ? 'settings' : app,
         appControls: !settingsOpen,
@@ -466,6 +470,7 @@ export function App() {
               ? [<SplitDivider key="divider" share={splitDrag ?? share} onDrag={setSplitDrag} onCommit={(next) => { setShare(next); saveShare(next); }} />, pane]
               : [pane];
           })}
+          {desk && <Boundary name="The Desk"><DeskLayer w={w} /></Boundary>}
           {toast && <div className="toast" role="status">{toast}</div>}
           <MadeTasksToast {...(app === 'tasks' ? {} : { onOpen: (list: string) => { closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: list }); } })} />
           <Peek onNote={setNotice} onEmail={composeTo} onMeet={(who) => { closeSettings(); openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} />
@@ -541,7 +546,8 @@ export function App() {
       <SceneLooks />
       <MeantRings />
       <Boundary name="The launcher" resetKey={launcherOpen} onFailed={() => { closeLauncher(); setToast('The launcher ran into a problem. Try it again.'); }}>
-      <Launcher open={launcherOpen} fieldAlone={!launcherWhole} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}
+      {/* On the Desk its field is the launcher. */}
+      {!desk && <Launcher open={launcherOpen} fieldAlone={!launcherWhole} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}
         pinned={appearance.value.sidebarApps}
         onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps as typeof appearance.value.sidebarApps })}
         waiting={waiting}
@@ -568,7 +574,7 @@ export function App() {
         askInline={settings?.configured ? askInline : undefined}
         onContinue={(id) => { conversation.select(id); launch.openMobius(); }}
         onAskAbout={launch.askAbout}
-        commands={allCommands} />
+        commands={allCommands} />}
       </Boundary>
       <TooltipLayer />
       {setup !== 'closed' && settings && (
