@@ -142,9 +142,9 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const needs: Need[] = [
     ...waiting.map((c): Need => {
       const ask = approvals[c.id], open = () => conversation.select(c.id);
-      return { key: `chat:${c.id}`, app: 'agent', title: c.title.trim() || 'New chat', line: ask ? `Wants to ${describeAction(ask.tool, ask.arguments) ?? `use ${ask.tool}`}` : 'Mobius has a question', space: nameOf(threadIn(c.id)),
+      return { key: `chat:${c.id}`, app: 'agent', title: c.title.trim() || 'New thread', line: ask ? `Wants to ${describeAction(ask.tool, ask.arguments) ?? `use ${ask.tool}`}` : 'Mobius has a question', space: nameOf(threadIn(c.id)),
         verb: ask ? 'Allow' : 'Answer', here: !!ask, open, act: ask ? () => window.mobius.agent.resolve(ask.requestId, true, 'once') : open,
-        more: ask ? [{ label: 'Open the chat', run: open }, { label: 'Don’t allow', run: () => void hold(`chat:${c.id}`, () => window.mobius.agent.resolve(ask.requestId, false, 'once')) }] : [] };
+        more: ask ? [{ label: 'Open the thread', run: open }, { label: 'Don’t allow', run: () => void hold(`chat:${c.id}`, () => window.mobius.agent.resolve(ask.requestId, false, 'once')) }] : [] };
     }),
     ...(foresight ? ready.map(readyNeed) : []),
     ...runs.filter((r) => r !== brief).map(runNeed),

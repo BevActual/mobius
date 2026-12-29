@@ -49,7 +49,7 @@ describe('what the Desk shows', () => {
     const chats = [{ id: 'c1', title: 'One', messages: 2, updated_ms: 1 }, { id: 'c2', title: 'Two', messages: 2, updated_ms: 2 }, { id: 'c3', title: 'Empty', messages: 0, updated_ms: 3 }];
     const recent = [{ app: 'docs', ref: doc('a.md'), label: 'a' }, { app: 'docs', ref: doc('z.md'), label: 'z' }];
     const also = alsoIn(openIn([tab('a')], [kestrel], ''), [kestrel], '', chats, recent, [tab('a')]);
-    expect(countsOf(also).map((c) => c.words).sort()).toEqual(['1 chat', '1 document']);
+    expect(countsOf(also).map((c) => c.words).sort()).toEqual(['1 document', '1 thread']);
   });
 
   it('says how many wait in plain words', () => expect([0, 1, 3].map(needWords)).toEqual(['', '1 needs you', '3 need you']));

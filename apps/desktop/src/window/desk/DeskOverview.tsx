@@ -70,7 +70,7 @@ export function ThingCard({ thing, w, open, mark, children }: { thing: DeskThing
 /** The same thing as one line, for a space with many open. */
 export function ThingRow({ thing, w, open, mark, children }: { thing: DeskThing; w: DeskWindow; open: () => void; mark?: ReactNode; children?: ReactNode }) {
   const app = appName(thing.app);
-  const where = thing.url !== undefined ? hostOf(thing.url) || app : thing.conversation ? 'Chat' : app;
+  const where = thing.url !== undefined ? hostOf(thing.url) || app : thing.conversation ? 'Thread' : app;
   return (
     <div className="dk-line" data-thing={thing.key}>
       <button type="button" className="dk-line-open" aria-label={thingName(thing)} onClick={open}>
@@ -118,7 +118,7 @@ export function DeskOverview({ w, space, needs, carry, open, now }: { w: DeskWin
   const planned = upcoming(useSchedules(), now);
   const jobs = working.map((c): DeskJob => {
     const p = taskProgress[c.id] ?? (c.id === conversation.state.conversation && activity && !activity.needsYou ? activity : undefined);
-    const title = c.title.trim() || 'New chat';
+    const title = c.title.trim() || 'New thread';
     return { id: c.id, title, line: p ? ('calls' in p ? progressText(p as TaskProgress) : p.label) : 'Working', step: p?.step, open: () => conversation.select(c.id), stop: () => void window.mobius.agent.cancel(c.id) };
   });
   const doing = jobs.map((j) => (

@@ -18,6 +18,7 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   a space is on that space's Open, not on the Desk's.
 - **A card is the thing itself**: the page, the picture, the last answer. Its app's icon and its name are under it.
   A web page shows its site's icon.
+- **A conversation with Mobius is a thread** in every word on the Desk. "Chat" is for talking with people, in Messages.
 - **Nothing flashes.** Everything that moves uses one spring that doesn't bounce, for about half a second. With Reduce
   Motion, things only fade.
 - **What can be done with the mouse can be done with the keys.** What shows on pointing at a row is there for the
@@ -51,7 +52,7 @@ In a window under about 1,100 px the Overview has two columns, and under about 7
 ## Stepping back and forward
 
 - **Alt+Home** goes to the Desk from anywhere, a web page too, and from the Desk back to where you were: the same tab,
-  the same chat beside it, the same space. It can be changed in Settings › Keyboard and shortcuts, and works as going
+  the same thread beside it, the same space. It can be changed in Settings › Keyboard and shortcuts, and works as going
   Home while the Desk is off. Ctrl+K stays find, everywhere.
 - **Esc** on the Desk with nothing typed or open goes back too.
 - **The button** at the top left of every app has the space's name, with a dot when something needs you. The arrow on it
@@ -72,9 +73,9 @@ In a window under about 1,100 px the Overview has two columns, and under about 7
 
 1. **The Desk itself.** Opening something goes to today's Mobius, with its list at the left.
 2. **Stepping back and forward** (this page), and Open as a compact list.
-3. One chat: the Desk's, that follows you into the apps.
+3. One thread: the Desk's, that follows you into the apps.
 4. The shared groundwork, settled with the architecture work: what identifies a thing and draws its live card, what each
-   app remembers, the chat that moves, how changes wait for Keep, and what Mobius may read in each space. Then Docs,
+   app remembers, the thread that moves, how changes wait for Keep, and what Mobius may read in each space. Then Docs,
    Sheets and Slides without a side bar, and Andrew tries it.
 5. The Desk tried full: many spaces, hundreds of things, several agents. Then the other apps.
 6. Panels from the same parts, floating or docked, one remembered choice for each app: Photo, Paint, Video and Design

@@ -35,7 +35,7 @@ export function DeskLook({ thing, moved = 0, icon }: { thing: DeskThing; /** Whe
 }
 
 /** "Lisbon, in Photo"; an app opened as it stands is only its name. */
-export const thingName = (t: Pick<DeskThing, 'app' | 'label'>): string => (t.app === 'agent' ? `${t.label}, a chat` : t.label === appName(t.app) || !t.label ? appName(t.app) : `${t.label}, in ${appName(t.app)}`);
+export const thingName = (t: Pick<DeskThing, 'app' | 'label'>): string => (t.app === 'agent' ? `${t.label}, a thread` : t.label === appName(t.app) || !t.label ? appName(t.app) : `${t.label}, in ${appName(t.app)}`);
 
 /** Three dots: the rest of what can be done with a row or a card. */
 export const Dots = () => <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.3" /><circle cx="10" cy="10" r="1.3" /><circle cx="15" cy="10" r="1.3" /></svg>;

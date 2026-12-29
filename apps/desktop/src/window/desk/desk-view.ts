@@ -67,16 +67,16 @@ export function alsoIn(open: readonly DeskThing[], projects: readonly WorkProjec
   const kept = here ? keptClosed(here, tabs) : recent.filter((r) => r.app !== 'agent' && projectOf(r, projects) === null);
   const threads = chats.filter((c) => c.messages > 0 && (here ? here.threads?.includes(c.id) : !projects.some((p) => p.threads?.includes(c.id)))).sort((a, b) => b.updated_ms - a.updated_ms);
   const have = new Set(open.map((o) => o.key));
-  return [...threads.map((c) => thingOf({ app: 'agent', ref: JSON.stringify({ app: 'agent', conversation: c.id }), label: c.title.trim() || 'New chat' })), ...kept.map(thingOf)]
+  return [...threads.map((c) => thingOf({ app: 'agent', ref: JSON.stringify({ app: 'agent', conversation: c.id }), label: c.title.trim() || 'New thread' })), ...kept.map(thingOf)]
     .filter((t) => !have.has(t.key) && !!have.add(t.key));
 }
 
 const KINDS: Record<string, [string, string]> = {
-  agent: ['chat', 'chats'], browser: ['page', 'pages'], docs: ['document', 'documents'], notes: ['note', 'notes'], sheets: ['workbook', 'workbooks'], slides: ['deck', 'decks'],
+  agent: ['thread', 'threads'], browser: ['page', 'pages'], docs: ['document', 'documents'], notes: ['note', 'notes'], sheets: ['workbook', 'workbooks'], slides: ['deck', 'decks'],
   mail: ['email', 'emails'], files: ['file', 'files'], photo: ['photo', 'photos'], canvas: ['painting', 'paintings'], tasks: ['list', 'lists'], design: ['design', 'designs'],
   board: ['whiteboard', 'whiteboards'], studio: ['song', 'songs'], video: ['video', 'videos'], code: ['project', 'projects'], cards: ['deck of cards', 'decks of cards'],
 };
-/** "5 chats, 6 pages, 3 documents": the rest, counted by what it is, the most first. */
+/** "5 threads, 6 pages, 3 documents": the rest, counted by what it is, the most first. */
 export function countsOf(things: readonly DeskThing[]): { app: string; words: string; things: DeskThing[] }[] {
   const by = new Map<string, DeskThing[]>();
   for (const t of things) by.set(t.app, [...(by.get(t.app) ?? []), t]);
