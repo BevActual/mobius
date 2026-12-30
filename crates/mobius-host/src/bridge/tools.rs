@@ -52,8 +52,7 @@ impl Bridge {
             slow("tool", "waiting for the checkpoint before the turn", waited);
         }
         stage.store(1, std::sync::atomic::Ordering::Relaxed);
-        static NAMES: std::sync::LazyLock<std::collections::HashSet<String>> = std::sync::LazyLock::new(|| host_tools().filter_map(|t| Some(t["name"].as_str()?.to_owned())).collect());
-        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || NAMES.contains(*t)).ok_or("unknown tool")?;
+        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || is_host_tool(t)).ok_or("unknown tool")?;
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
         let conversation = params.get("conversation").and_then(Value::as_str).unwrap_or("");
         self.path_opens(tool, &args)?;
