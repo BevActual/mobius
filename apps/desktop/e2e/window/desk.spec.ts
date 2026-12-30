@@ -902,8 +902,12 @@ test('a thing opened in a space stays there when answers are slow, and stepping 
   await expect(desk()).toBeVisible({ timeout: 15_000 });
   // Every answer takes a moment, as with large files on a busy computer.
   await shell().evaluate(() => {
-    const inside = (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__, was = inside.invoke.bind(inside);
-    inside.invoke = async (c, a) => { const got = await was(c, a); if (c === 'bridge') await new Promise((r) => setTimeout(r, 250)); return got; };
+    const later = <T,>(got: T) => new Promise<T>((r) => setTimeout(() => r(got), 250));
+    // Where Chromium draws the window the calls are requests (src/bridge/transport.ts), elsewhere Tauri's own.
+    const w = window as unknown as { __TAURI_INTERNALS__?: { invoke?: (c: string, a: unknown) => Promise<unknown> } }, inside = w.__TAURI_INTERNALS__, invoke = inside?.invoke?.bind(inside);
+    if (inside && invoke) inside.invoke = async (c, a) => { const got = await invoke(c, a); return c === 'bridge' ? later(got) : got; };
+    const ask = window.fetch.bind(window);
+    window.fetch = async (to, how) => { const got = await ask(to, how); return String(to).endsWith('/__ipc/bridge') ? later(got) : got; };
   });
   const go = async (space: string) => { await desk().getByRole('button', { name: /^Space: / }).click(); await shell().getByRole('menu', { name: 'Spaces' }).getByText(space).click(); await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible(); };
   const tabs = () => shell().evaluate(() => (JSON.parse(localStorage.getItem('mobius.work.tabs')!) as { tabs: { app: string; ref: string; label: string; group?: string }[] }).tabs.map((t) => `${t.app}|${t.label}|${t.ref ? 'thing' : 'app'}|${t.group ?? ''}`));
