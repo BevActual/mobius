@@ -86,6 +86,7 @@ const SECTIONS: readonly SettingsSection[] = [
     subpages: [
       { id: 'main', label: 'How Mobius picks', rows: [
         row('chat-model', 'Model Mobius uses', 'The one that answers you and does the work, from your AI services or this computer.', 'chat model', 'model', 'chat model', 'default model', 'which model', 'switch model', 'gpt', 'claude', 'qwen', 'llama'),
+        row('only-here', 'Only this computer', 'No AI model online is asked anything. Models on this computer answer, or Mobius says that none can.', 'local only', 'offline', 'private', 'privacy', 'on device', 'no cloud', 'cloud', 'never send', 'stay on this computer'),
         row('second-model', 'If it is unavailable', 'Another model answers when the first is busy, down or cannot be reached.', 'fallback', 'backup', 'failover', 'second model', 'outage', 'rate limit'),
         row('quick-model', 'For quick jobs', 'A small, fast model for things like checking a step before it runs.', 'quick model', 'quick', 'fast model', 'small model', 'reviewer', 'smart approval', 'models by task', 'task model', 'cheap model'),
         row('best-fit', 'Best fit for each question', 'Short questions go to the model for quick jobs, and everything else to the main one.', 'automatic', 'best fit', 'route', 'cheaper', 'faster'),

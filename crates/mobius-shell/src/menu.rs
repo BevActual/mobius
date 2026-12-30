@@ -64,6 +64,7 @@ pub fn accelerator(keys: &str) -> Option<String> {
         "down" => "Down".to_owned(),
         "left" => "Left".to_owned(),
         "right" => "Right".to_owned(),
+        "home" => "Home".to_owned(),
         k if k.len() == 1 && k.chars().all(|c| c.is_ascii_alphanumeric()) => k.to_ascii_uppercase(),
         k if k.starts_with('f') && k[1..].parse::<u8>().is_ok_and(|n| (1..=12).contains(&n)) => k.to_ascii_uppercase(),
         _ => return None,

@@ -11,6 +11,7 @@ pub mod engine;
 pub mod fallback;
 pub mod host;
 pub mod message;
+pub mod only_here;
 pub mod openai;
 pub mod proof;
 pub mod provider;

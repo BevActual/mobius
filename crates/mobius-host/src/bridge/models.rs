@@ -90,11 +90,54 @@ impl Bridge {
         }
     }
 
+    /// Turns "Only this computer" on or off. Kept first, then said to the core, so nothing in between goes by the old rule.
+    pub(super) fn set_only_here(&self, on: bool) -> Value {
+        if let Err(e) = self.only_here.set(on) {
+            return failed(e);
+        }
+        let told = self.agent.say_only_here();
+        if on {
+            // Google's program answers on its own, so it is stopped rather than told.
+            self.antigravity.stop();
+        }
+        self.agent.apply();
+        if on {
+            self.start_model_for_here();
+        }
+        (self.emit)("mobius:agent-settings", self.agent.settings());
+        // The pickers say which models are not asked.
+        (self.emit)("mobius:providers-changed", Value::Null);
+        match told {
+            // Not running: it is told when it starts, before it can ask anything.
+            Ok(()) | Err(crate::process::CallError::NotRunning | crate::process::CallError::Stopped) => json!({ "ok": true }),
+            Err(_) => failed("This is saved, but the part of Mobius that asks models did not answer. Close Mobius and open it again before you send anything."),
+        }
+    }
+
+    /// With only this computer to answer and a chat model that is elsewhere, the model here that was run last is started,
+    /// so there is one to ask. The chat keeps the model that was chosen for it.
+    pub(super) fn start_model_for_here(&self) {
+        if !self.only_here.is_on() || self.agent.settings()["chatHere"] == true {
+            return;
+        }
+        let last = self.quick_here().map(Value::String).or_else(|| self.local_model().get("modelId").filter(|v| v.is_string()).cloned());
+        let (Some(models), Some(id)) = (self.models.get().cloned(), last) else { return };
+        let context = self.quick_context();
+        std::thread::spawn(move || {
+            if models.status()["runtime"].is_null() {
+                models.start_for_quick(&id, &context);
+            }
+        });
+    }
+
     /// Run the model from last time again, if the person asked for that.
     pub(super) fn start_local_model_again(&self) {
         let saved = self.local_model();
         if saved.get("startWithMobius") != Some(&Value::Bool(true)) {
             self.start_quick_model_again();
+            if self.quick_here().is_none() {
+                self.start_model_for_here();
+            }
             return;
         }
         let (Some(models), Some(id)) = (self.models.get().cloned(), saved.get("modelId").filter(|v| v.is_string()).cloned()) else { return };
@@ -274,8 +317,16 @@ impl Bridge {
         Ok(json!({ "ok": true, "base64": base64::engine::general_purpose::STANDARD.encode(bytes) }))
     }
 
-    /// Where shots are made: `gateway`'s address and key, for `model`.
+    /// Where a new shot (or a song) is made: `gateway`'s address and key, for `model`, if it may be asked.
     pub(super) fn shot_service(&self, gateway: &str, model: &str) -> Result<crate::making::images::Service, String> {
+        let to = self.shot_service_known(gateway, model)?;
+        self.only_here.may_ask(&to.address, crate::model::providers::find(gateway).map_or(gateway, |p| p.name))?;
+        Ok(to)
+    }
+
+    /// As `shot_service`, to fetch what was already asked for and paid. Nothing of the person's is sent for that, so
+    /// "Only this computer" does not lose it.
+    fn shot_service_known(&self, gateway: &str, model: &str) -> Result<crate::making::images::Service, String> {
         if gateway == crate::making::on_card::HERE {
             return self.on_card(true, model);
         }
@@ -365,7 +416,7 @@ impl Bridge {
                 }
                 continue;
             }
-            if let (Ok(home), Ok(to)) = (home(), self.shot_service(take["service"].as_str().unwrap_or(""), take["model"].as_str().unwrap_or(""))) {
+            if let (Ok(home), Ok(to)) = (home(), self.shot_service_known(take["service"].as_str().unwrap_or(""), take["model"].as_str().unwrap_or(""))) {
                 self.follow_shot(home, take.clone(), to, "person", None);
             }
         }
@@ -446,6 +497,7 @@ impl Bridge {
             return Err(format!("The key for {} is gone. The person can add it again in Settings, AI services.", provider.name));
         }
         let address = self.providers.address(id).ok_or("The image model's gateway has no address.")?;
+        self.only_here.may_ask(&address, provider.name).map_err(|e| format!("{e} Pictures can be made on this computer: set that up in Photo, under Make pictures."))?;
         Ok(crate::making::images::Service { gateway: id.to_owned(), address, key, model: crate::making::images::current(id, model).to_owned() })
     }
 
@@ -576,7 +628,10 @@ impl Bridge {
                     })
                 })
                 .collect();
-            let provs: Vec<_> = keyed.iter().map(|(id, name, address, key)| scope.spawn(move || (*id, *name, address.clone(), AgentService::models_at(address, key)))).collect();
+            let provs: Vec<_> = keyed.iter().map(|(id, name, address, key)| scope.spawn(move || (*id, *name, address.clone(), match self.only_here.may_ask(address, name) {
+                Ok(()) => AgentService::models_at(address, key),
+                Err(_) => failed("Only this computer is on, so this one is not asked."),
+            }))).collect();
             (subs.into_iter().filter_map(|h| h.join().ok()).collect::<Vec<_>>(), provs.into_iter().filter_map(|h| h.join().ok()).collect::<Vec<_>>())
         });
         let mut groups = Vec::new();
@@ -585,8 +640,9 @@ impl Bridge {
             let active = base.eq_ignore_ascii_case(s.address);
             matched |= active;
             if signed_in || active {
-                let models: Vec<Value> = crate::model::providers::subscription_models(s).iter().map(|(id, label)| json!({ "id": id, "label": label })).collect();
-                groups.push(json!({ "kind": "subscription", "id": s.id, "name": s.name, "address": s.address, "active": active, "models": models, "error": if signed_in { Value::Null } else { json!("Signed out. Sign in again in Settings > Providers.") } }));
+                let kept = self.only_here.is_on();
+                let models: Vec<Value> = crate::model::providers::subscription_models(s).iter().filter(|_| !kept).collect::<Vec<_>>().iter().map(|(id, label)| json!({ "id": id, "label": label })).collect();
+                groups.push(json!({ "kind": "subscription", "id": s.id, "name": s.name, "address": s.address, "active": active, "models": models, "error": if kept { json!("Only this computer is on, so this one is not asked.") } else if signed_in { Value::Null } else { json!("Signed out. Sign in again in Settings > Providers.") } }));
             }
         }
         for (id, name, address, listed) in providers {

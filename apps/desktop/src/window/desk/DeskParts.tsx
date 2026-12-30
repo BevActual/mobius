@@ -20,19 +20,22 @@ function LastWords({ id, title, moved }: { id: string; title: string; moved: num
   return <span className="dk-words"><b>{title}</b>{said && <span>{said.slice(0, 260)}</span>}</span>;
 }
 
+/** The site an address is on, or nothing. */
+export const hostOf = (url: string): string => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
+
 /** What is inside a thing, on its card: the page, the picture, the last answer, or its app's icon. */
 export function DeskLook({ thing, moved = 0, icon }: { thing: DeskThing; /** When its chat last moved. */ moved?: number; /** A page's own icon. */ icon?: string | undefined }) {
   if (thing.conversation) return <LastWords id={thing.conversation} title={thing.label} moved={moved} />;
   if (thing.path) return <Look path={thing.path} />;
   if (thing.app === 'browser') {
-    const host = (() => { try { return new URL(thing.url ?? '').host.replace(/^www\./, ''); } catch { return ''; } })();
+    const host = hostOf(thing.url ?? '');
     return <span className="dk-web">{icon ? <img src={icon} alt="" /> : <DeskIcon app="browser" size={40} />}{host && <span>{host}</span>}</span>;
   }
   return <span className="dk-web"><DeskIcon app={thing.app} size={52} /></span>;
 }
 
 /** "Lisbon, in Photo"; an app opened as it stands is only its name. */
-export const thingName = (t: Pick<DeskThing, 'app' | 'label'>): string => (t.app === 'agent' ? `${t.label}, a chat` : t.label === appName(t.app) || !t.label ? appName(t.app) : `${t.label}, in ${appName(t.app)}`);
+export const thingName = (t: Pick<DeskThing, 'app' | 'label'>): string => (t.app === 'agent' ? `${t.label}, a thread` : t.label === appName(t.app) || !t.label ? appName(t.app) : `${t.label}, in ${appName(t.app)}`);
 
 /** Three dots: the rest of what can be done with a row or a card. */
 export const Dots = () => <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.3" /><circle cx="10" cy="10" r="1.3" /><circle cx="15" cy="10" r="1.3" /></svg>;

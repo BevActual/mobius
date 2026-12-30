@@ -23,6 +23,7 @@ import type { HubAction } from './AppHub';
 import { deckTitle, findTodayNote, JOURNAL, todayNoteTitle } from '../common/library/notes-state';
 import { dailyTemplate, templateBody } from '../apps/notes/note-templates';
 import { NOTICES, sideIcon } from './parts';
+import { useDeskStep } from './desk/useDeskStep';
 import type { WithOpening } from './useOpening';
 
 export function useShortcuts(w: WithOpening) {
@@ -58,6 +59,7 @@ export function useShortcuts(w: WithOpening) {
   // our apps"): with the work tabs on, Ctrl+T and New tab open Home, the same as the list's +, in the Browser too. An
   // address typed in Home's box opens the page in that tab (sendAsked). With the tabs off, Ctrl+T is the Browser's.
   const anyNewTab = useCallback(() => { if (loadBar().work) homeTab.current(); else newTab(); }, [newTab]);
+  const { stepDesk, stepForward } = useDeskStep(w);
   // The same as the toolbar's split and the floating Mobius buttons, for their shortcuts.
   const toggleSplit = useCallback(() => {
     if (narrow) return;
@@ -70,6 +72,7 @@ export function useShortcuts(w: WithOpening) {
     () =>
       window.mobius.window.onShortcut((shortcut) => {
         if (shortcut === 'launcher') openLauncher();
+        else if (shortcut === 'desk') stepDesk();
         else if (shortcut === 'address') toAddress(true);
         else if (shortcut === 'new-tab') anyNewTab();
         else if (shortcut === 'close-tab' && active) window.mobius.browser.close(active.id);
@@ -81,7 +84,7 @@ export function useShortcuts(w: WithOpening) {
         else if (shortcut === 'talk') { setChatOpen(true); setTalkToken((n) => n + 1); }
         else if (shortcut === 'live-card') void window.mobius.liveBar?.card?.();
       }),
-    [openLauncher, openSettings, openFind, anyNewTab, active, toggleSplit, toggleMini],
+    [openLauncher, openSettings, openFind, anyNewTab, active, toggleSplit, toggleMini, stepDesk],
   );
 
   // The same shortcuts when the shell itself has the keyboard (pages are handled by the main process). Until the saved
@@ -106,6 +109,7 @@ export function useShortcuts(w: WithOpening) {
       if (press.ctrl && press.shift && !press.alt && !press.meta && press.code === 'KeyT' && workKeys.current.reopen()) { claim(); return; }
       const action = actionForPress(bindings, press);
       if (action === 'launcher') { claim(); openLauncher(); }
+      else if (action === 'desk') { claim(); stepDesk(); }
       else if (action === 'address') { claim(); toAddress(true); }
       else if (action === 'newTab') { claim(); anyNewTab(); }
       else if (action === 'closeTab' && app === 'browser' && active) { claim(); window.mobius.browser.close(active.id); }
@@ -253,7 +257,8 @@ export function useShortcuts(w: WithOpening) {
   const inDocsList = [guest('pdf', pdfs, PDF_WORDS), guest('publish', publish, PUBLISH_WORDS)];
   return {
     closeSettings, toAddress, newTab, toggleSplit, toggleMini, keysReady, submit, exportWorkbook, sheetShares,
-    exportDeck, deckShares, createActions, createFor, createInList, guest, inNotesList, formsGuest, inDocsList,
+    exportDeck, deckShares, createActions, createFor, createInList, guest, inNotesList, formsGuest, inDocsList, stepDesk,
+    stepForward,
   };
 }
 

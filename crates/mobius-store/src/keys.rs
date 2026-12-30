@@ -1,14 +1,14 @@
 //! Keyboard shortcut bindings, checked the same way as `keys.ts` in the shared package.
 use serde_json::{Map, Value, json};
 
-pub const ACTIONS: [&str; 13] = ["launcher", "address", "newTab", "closeTab", "settings", "find", "quickEntry", "splitView", "littleMobius", "holdToTalk", "launcherAnywhere", "talkAnywhere", "liveAnywhere"];
+pub const ACTIONS: [&str; 14] = ["launcher", "desk", "address", "newTab", "closeTab", "settings", "find", "quickEntry", "splitView", "littleMobius", "holdToTalk", "launcherAnywhere", "talkAnywhere", "liveAnywhere"];
 /// Actions added later: bindings saved before them leave them out, and they get their default.
-pub const LATER_ACTIONS: [&str; 4] = ["holdToTalk", "launcherAnywhere", "talkAnywhere", "liveAnywhere"];
+pub const LATER_ACTIONS: [&str; 5] = ["holdToTalk", "launcherAnywhere", "talkAnywhere", "liveAnywhere", "desk"];
 /// Hold to talk's key before the launcher took Ctrl+Space for the whole computer.
 const OLD_HOLD_TO_TALK: &str = "mod+space";
 
 pub fn defaults() -> Value {
-    json!({ "launcher": "mod+k", "address": "mod+l", "newTab": "mod+t", "closeTab": "mod+w", "settings": "mod+,", "find": "mod+f", "quickEntry": "", "splitView": "mod+shift+\\", "littleMobius": "mod+shift+m", "holdToTalk": "mod+shift+space", "launcherAnywhere": "mod+space", "talkAnywhere": "mod+alt+m", "liveAnywhere": "mod+alt+o" })
+    json!({ "launcher": "mod+k", "desk": "alt+home", "address": "mod+l", "newTab": "mod+t", "closeTab": "mod+w", "settings": "mod+,", "find": "mod+f", "quickEntry": "", "splitView": "mod+shift+\\", "littleMobius": "mod+shift+m", "holdToTalk": "mod+shift+space", "launcherAnywhere": "mod+space", "talkAnywhere": "mod+alt+m", "liveAnywhere": "mod+alt+o" })
 }
 
 /// Bindings saved before an action was added, with it at its default (or none, if another action took that key).
@@ -36,7 +36,7 @@ pub fn renew(v: &Value) -> Value {
 
 fn is_key(k: &str) -> bool {
     let punctuation = [",", ".", "/", ";", "'", "[", "]", "-", "=", "\\", "`"];
-    let named = ["space", "up", "down", "left", "right"];
+    let named = ["space", "up", "down", "left", "right", "home"];
     (k.len() == 1 && (k.as_bytes()[0].is_ascii_lowercase() || k.as_bytes()[0].is_ascii_digit()))
         || punctuation.contains(&k)
         || named.contains(&k)
@@ -107,6 +107,7 @@ pub fn to_accelerator(binding: &str) -> Option<String> {
         "down" => "Down".to_owned(),
         "left" => "Left".to_owned(),
         "right" => "Right".to_owned(),
+        "home" => "Home".to_owned(),
         other => other.to_uppercase(),
     };
     let mut parts = Vec::new();
@@ -151,6 +152,7 @@ pub fn combo_of_windows_key(virtual_key: u32, control: bool, alt: bool, shift: b
         0x30..=0x39 => char::from(u8::try_from(virtual_key).ok()?).to_string(),
         0x70..=0x7B => format!("f{}", virtual_key - 0x70 + 1),
         0x20 => "space".into(),
+        0x24 => "home".into(),
         0x25 => "left".into(),
         0x26 => "up".into(),
         0x27 => "right".into(),
@@ -184,7 +186,7 @@ pub fn combo_of_windows_key(virtual_key: u32, control: bool, alt: bool, shift: b
 
 /// The window action a press triggers when it matches one of the bindings. The quick-entry binding is global and not included.
 pub fn window_action_for(bindings: &Value, combo: &str) -> Option<&'static str> {
-    const FORWARDED: [(&str, &str); 8] = [("launcher", "launcher"), ("address", "address"), ("newTab", "new-tab"), ("closeTab", "close-tab"), ("settings", "settings"), ("find", "find"), ("splitView", "split-view"), ("littleMobius", "little-mobius")];
+    const FORWARDED: [(&str, &str); 9] = [("launcher", "launcher"), ("desk", "desk"), ("address", "address"), ("newTab", "new-tab"), ("closeTab", "close-tab"), ("settings", "settings"), ("find", "find"), ("splitView", "split-view"), ("littleMobius", "little-mobius")];
     FORWARDED.iter().find(|(action, _)| bindings.get(*action).and_then(Value::as_str) == Some(combo)).map(|(_, shortcut)| *shortcut)
 }
 
@@ -219,6 +221,7 @@ mod press_tests {
         assert_eq!(combo_of_windows_key(0x7B, false, false, false).as_deref(), Some("f12"));
         assert_eq!(combo_of_windows_key(0x20, true, false, false).as_deref(), Some("mod+space"));
         assert_eq!(combo_of_windows_key(0x25, false, true, false).as_deref(), Some("alt+left"));
+        assert_eq!(combo_of_windows_key(0x24, false, true, false).as_deref(), Some("alt+home"));
         assert_eq!(combo_of_windows_key(0xDC, true, false, false).as_deref(), Some("mod+\\"));
     }
 
@@ -231,8 +234,8 @@ mod press_tests {
 
     #[test]
     fn every_key_a_binding_can_name_can_be_pressed() {
-        let all: Vec<String> = (0x41..=0x5Au32).chain(0x30..=0x39).chain(0x70..=0x7B).chain([0x20, 0x25, 0x26, 0x27, 0x28, 0xBC, 0xBE, 0xBF, 0xBA, 0xDE, 0xDB, 0xDD, 0xBD, 0xBB, 0xDC, 0xC0]).filter_map(|vk| combo_of_windows_key(vk, false, true, false)).collect();
-        assert_eq!(all.len(), 26 + 10 + 12 + 16);
+        let all: Vec<String> = (0x41..=0x5Au32).chain(0x30..=0x39).chain(0x70..=0x7B).chain([0x20, 0x24, 0x25, 0x26, 0x27, 0x28, 0xBC, 0xBE, 0xBF, 0xBA, 0xDE, 0xDB, 0xDD, 0xBD, 0xBB, 0xDC, 0xC0]).filter_map(|vk| combo_of_windows_key(vk, false, true, false)).collect();
+        assert_eq!(all.len(), 26 + 10 + 12 + 17);
         assert!(all.iter().all(|c| is_key_bindings(&json!({ "launcher": c, "address": "", "newTab": "", "closeTab": "", "settings": "", "find": "", "quickEntry": "", "splitView": "", "littleMobius": "" }))), "each spelling is one the settings accept");
     }
 
@@ -241,6 +244,7 @@ mod press_tests {
         let b = defaults();
         assert_eq!(window_action_for(&b, "mod+k"), Some("launcher"));
         assert_eq!(window_action_for(&b, "mod+t"), Some("new-tab"));
+        assert_eq!(window_action_for(&b, "alt+home"), Some("desk"));
         assert_eq!(window_action_for(&b, "mod+w"), Some("close-tab"));
         assert_eq!(window_action_for(&b, "mod+f"), Some("find"));
         assert_eq!(window_action_for(&b, "mod+j"), None);

@@ -145,6 +145,11 @@ impl LocalServer {
         self.lock().active.as_ref().is_some_and(|a| a.runtime.is_none() || a.waking)
     }
 
+    /// Where it answers and the name to ask for, running, loading or resting. None when no model was started here.
+    pub fn address(&self) -> Option<(String, String)> {
+        self.lock().active.as_ref().map(|a| (a.base_url(), a.name.clone()))
+    }
+
     /// The engine was replaced: a resting model starts with the new one.
     pub fn use_program(&self, binary: PathBuf) {
         if let Some(active) = self.lock().active.as_mut() {

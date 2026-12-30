@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type WheelEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type WheelEvent } from 'react';
 import { recentItems } from '../../apps';
 import { homeGreeting } from '../../common/time/home-view';
 import { targetOfRef } from '../../common/work/search-hub';
@@ -12,11 +12,13 @@ import { CORE_LABEL, SPACE_KEY } from '../parts';
 import type { WithRequests } from '../useRequests';
 import { DeskBar } from './DeskBar';
 import { DeskOpen } from './DeskOpen';
-import { DeskOverview } from './DeskOverview';
+import { AboutContext, DeskOverview } from './DeskOverview';
 import { DeskReady } from './DeskReady';
-import { moveOn, placesOf, type Places } from './desk-motion';
-import { alsoIn, keepView, needWords, openIn, readView, thingOf, type DeskThing, type DeskView } from './desk-view';
+import { DeskThread, ThreadBar } from './DeskThread';
+import { cameFrom, growInto, moveOn, placesOf, type Places } from './desk-motion';
+import { alsoIn, keepRows, keepView, needWords, openIn, readRows, readView, thingOf, type DeskThing, type DeskView } from './desk-view';
 import { useDeskNeeds } from './useDeskNeeds';
+import type { DeskThreadState } from './useDeskThread';
 import './desk.css';
 
 /** Everything the window has, and what a card's menu does with a tab. */
@@ -28,10 +30,10 @@ const NO_SPACE = { id: '', name: '', threads: [], items: [] } as unknown as Proj
 const SWIPE = 140;
 
 /**
- * The Desk (docs/design/desk.md): one place to start from. It covers the window while the switch is on and Home has no
- * chat begun; asking in its field begins one, and opening anything goes there.
+ * The Desk (docs/design/desk.md): one place to start from. It covers the window in Home's place while the switch is on;
+ * asking in its field is answered over it, a thread opened is a page of it, and opening anything else goes there.
  */
-export function DeskLayer({ w: window_ }: { w: WithRequests }) {
+export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests; thread: DeskThreadState; /** The thread in hand: its messages and its message box. */ panel: ReactNode; /** What the button back to the space says. */ back: { waiting: number; menu: readonly MenuEntry[]; keys?: string; findKeys?: string } }) {
   const w: DeskWindow = {
     ...window_,
     pinWork: (id, on) => {
@@ -41,9 +43,11 @@ export function DeskLayer({ w: window_ }: { w: WithRequests }) {
     },
   };
   const { space, spaceInfo, workProjects, work, conversation, launcherOpen, closeLauncher, setSpaceSheet, projects, coreStatus, settings, setSetup, sendAsked } = w;
+  const { shape } = thread;
   const now = new Date();
   const name = spaceInfo?.name ?? 'Desk';
   const [view, setView] = useState<DeskView>(() => readView(space));
+  const [rows, setRows] = useState(() => readRows(space));
   const page = useRef<HTMLDivElement>(null), field = useRef<HTMLDivElement>(null);
   const focusField = () => field.current?.querySelector('input')?.focus();
 
@@ -55,10 +59,17 @@ export function DeskLayer({ w: window_ }: { w: WithRequests }) {
     if (here && here.app === 'agent' && !here.ref) w.setWork((s) => grouped(s, here.id, id || null));
   };
   const from = useRef<Places | null>(null);
+  // Come from an app: its card starts at the size the app had.
+  useState(() => { from.current = cameFrom(); });
   const choose = (next: DeskView) => { if (next === view) return; from.current = placesOf(page.current); setView(next); keepView(space, next); };
+  // Cards and lines share no shape, so going between them only fades.
+  const chooseRows = (on: boolean) => { from.current = new Map(); setRows(on); keepRows(space, on); };
   const spaceWas = useRef(space);
-  if (spaceWas.current !== space) { spaceWas.current = space; from.current = new Map(); setView(readView(space)); }
-  useLayoutEffect(() => { if (from.current) moveOn(page.current, from.current); from.current = null; }, [view, space]);
+  if (spaceWas.current !== space) { spaceWas.current = space; from.current = new Map(); setView(readView(space)); setRows(readRows(space)); }
+  // Back from a thread's page, as from an app; an answer put away leaves the Desk as it was under it.
+  const shapeWas = useRef(shape);
+  if (shapeWas.current !== shape) { if (shapeWas.current === 'page' && shape === 'none') from.current = cameFrom(); shapeWas.current = shape; }
+  useLayoutEffect(() => { if (from.current) moveOn(page.current, from.current); from.current = null; }, [view, space, rows, shape]);
 
   // ---- What there is.
   const needs = useDeskNeeds(w, space, now);
@@ -77,6 +88,7 @@ export function DeskLayer({ w: window_ }: { w: WithRequests }) {
   // Then what is open and was not among them: a document chosen inside its app, say.
   carry.push(...things.filter((t) => t.app !== 'agent' && !carry.some((c) => c.key === t.key)));
   const open = (t: DeskThing) => {
+    growInto(t.key);
     if (t.tab !== undefined) { w.chooseWork(t.tab); return; }
     const target = targetOfRef(t.ref);
     if (target) w.openTarget(target, t.label); else w.goToWork({ app: t.app, ref: t.ref, label: t.label });
@@ -84,23 +96,33 @@ export function DeskLayer({ w: window_ }: { w: WithRequests }) {
   const ask = (text: string) => {
     if (!text.trim()) return;
     if (settings?.configured !== true) { setSetup('open'); return; }
+    thread.askHere();
     sendAsked(text.trim(), []);
+    w.setFocusToken((n) => n + 1);
   };
 
   // ---- Keys: Ctrl+K and typing anywhere go to the field.
-  useEffect(() => { focusField(); }, []);
-  useLayoutEffect(() => { if (launcherOpen) { focusField(); w.opener.current = field.current?.querySelector('input') ?? null; closeLauncher(); } }, [launcherOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (shape === 'none') focusField(); }, [shape]);
+  useLayoutEffect(() => { if (launcherOpen && shape === 'none') { focusField(); w.opener.current = field.current?.querySelector('input') ?? null; closeLauncher(); } }, [launcherOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const menuOpen = useAnyMenuOpen();
   useEffect(() => {
-    const typed = (e: KeyboardEvent) => { if (!menuOpen && document.activeElement === document.body && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) focusField(); };
+    const typed = (e: KeyboardEvent) => {
+      // Esc with nothing open or typed goes back to where the person was (the field answers its own, in DeskBar).
+      if (e.key === 'Escape' && !e.defaultPrevented && !menuOpen && !document.querySelector('dialog[open], .dk-all')) {
+        if (shape === 'card') { e.preventDefault(); thread.close(); } else if (shape === 'none' && w.stepForward()) e.preventDefault();
+        return;
+      }
+      if (shape === 'none' && !menuOpen && document.activeElement === document.body && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) focusField();
+    };
     window.addEventListener('keydown', typed);
     return () => window.removeEventListener('keydown', typed);
-  }, [menuOpen]);
+  }, [menuOpen, w.stepForward, shape, thread.close]);
 
   // ---- A swipe sideways goes to the space beside this one: one space a swipe.
   const swipe = useRef({ x: 0, at: 0, went: false });
   const spaces = ['', ...workProjects.map((p) => p.id)];
   const onWheel = (e: WheelEvent) => {
+    if (shape !== 'none') return;
     const s = swipe.current, t = performance.now();
     if (t - s.at > 200) { s.x = 0; s.went = false; }
     s.at = t;
@@ -119,27 +141,37 @@ export function DeskLayer({ w: window_ }: { w: WithRequests }) {
       { label: 'Show the folder in Files', run: () => { w.files.setPlace({ kind: 'folder', path: `projects/${spaceInfo.name}` }); w.openApp('files'); } },
     ] : []),
   ];
+  const about = new Set(shape === 'card' ? thread.things.map((t) => t.thing.key) : []);
   const empty = !space && carry.length === 0 && things.length === 0 && needs.due.length === 0 && !needs.brief && needs.needs.every((n) => n.setup);
   return (
-    <div className="dk" data-empty={empty || undefined} role="region" aria-label="The Desk" onWheel={onWheel}>
+    <div className="dk" data-empty={(empty && shape === 'none') || undefined} data-hand={shape === 'none' ? undefined : shape} role="region" aria-label="The Desk" onWheel={onWheel}>
       <div className="dk-top" data-tauri-drag-region>
+        {shape === 'page' && <ThreadBar w={w} thread={thread} back={back} />}
         <UpdateNotice />
         {coreStatus !== 'ready' && <span className="dk-core" role="status">{CORE_LABEL[coreStatus]}</span>}
         <WindowButtons />
       </div>
-      <div className="dk-scroll">
+      {shape !== 'page' && <div className="dk-scroll" inert={shape === 'card'}>
         <div className="dk-page" ref={page}>
           <header className="dk-head">
             {empty ? <h1 className="dk-hello">{homeGreeting(now)}</h1> : (
               <h1><Menu label="Spaces" entries={spaceRows} trigger={<button type="button" className="dk-space" aria-label={`Space: ${name}`}>{name}<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M5 7.500 9 11.500l4-4" /></svg></button>} /></h1>
             )}
+            {!empty && view === 'open' && things.length > 0 && (
+              <button type="button" className="dk-shape" aria-pressed={rows} aria-label="Compact list" title={rows ? 'Show cards' : 'Show a compact list'} onClick={() => chooseRows(!rows)}>
+                <svg viewBox="0 0 20 20" aria-hidden="true">{rows ? <><rect x="3.500" y="3.500" width="5" height="5" rx="1" /><rect x="11.500" y="3.500" width="5" height="5" rx="1" /><rect x="3.500" y="11.500" width="5" height="5" rx="1" /><rect x="11.500" y="11.500" width="5" height="5" rx="1" /></> : <path d="M3.500 5.500h13M3.500 10h13M3.500 14.500h13" />}</svg>
+              </button>
+            )}
             {!empty && <Segmented label="View" className="dk-views" choices={[{ value: 'overview', label: 'Overview' }, { value: 'open', label: 'Open' }]} value={view} onChange={choose} />}
           </header>
-          {empty ? null : view === 'overview' ? <DeskOverview w={w} space={space} needs={needs} carry={carry} open={open} now={now} /> : <DeskOpen w={w} space={space} name={name} things={things} also={also} open={open} />}
+          <AboutContext.Provider value={about}>{empty ? null : view === 'overview' ? <DeskOverview w={w} space={space} needs={needs} carry={carry} open={open} now={now} /> : <DeskOpen w={w} space={space} name={name} things={things} also={also} open={open} rows={rows} />}</AboutContext.Provider>
         </div>
-      </div>
-      <DeskBar w={w} name={name} field={field} onAsk={ask} />
-      {empty && needs.needs.length > 0 && <div className="dk-begin">{needs.needs.map((n) => <button key={n.key} type="button" className="dk-pill" onClick={n.open}>{n.title}</button>)}</div>}
+      </div>}
+      {/* A press on the Desk under an answer puts the answer away. */}
+      {shape === 'card' && <div className="dk-under" onClick={thread.close} />}
+      <DeskThread w={w} thread={thread} panel={panel} open={open} />
+      {shape === 'none' && <DeskBar w={w} name={name} field={field} onAsk={ask} onBack={w.stepForward} />}
+      {empty && shape === 'none' && needs.needs.length > 0 && <div className="dk-begin">{needs.needs.map((n) => <button key={n.key} type="button" className="dk-pill" onClick={n.open}>{n.title}</button>)}</div>}
       <DeskReady needs={needs} />
       {needs.undo && <UndoToast key={needs.undo.text} text={needs.undo.text} onOpen={needs.undo.open && (() => { const u = needs.undo!; needs.setUndo(null); u.open!(); })} onUndo={() => { const u = needs.undo!; needs.setUndo(null); void u.undo(); }} onDismiss={() => needs.setUndo(null)} />}
     </div>

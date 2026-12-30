@@ -12,7 +12,7 @@ use crate::provider::{ChatRequest, Completion, Provider, ProviderError};
 pub fn should_fall_back(error: &ProviderError) -> bool {
     match error {
         ProviderError::Http { status, .. } => *status == 408 || *status == 429 || (500..=599).contains(status),
-        ProviderError::Network(_) | ProviderError::NotThere { .. } | ProviderError::Protocol(_) => true,
+        ProviderError::Network(_) | ProviderError::NotThere { .. } | ProviderError::OnlyHere { .. } | ProviderError::Protocol(_) => true,
         ProviderError::Cancelled => false,
     }
 }
@@ -23,6 +23,7 @@ fn summary(error: &ProviderError) -> String {
         ProviderError::Http { status: 429, .. } => "the first model said it was too busy (HTTP 429)".to_owned(),
         ProviderError::Http { status, .. } => format!("the first model failed (HTTP {status})"),
         ProviderError::Network(_) | ProviderError::NotThere { .. } => "the first model could not be reached".to_owned(),
+        ProviderError::OnlyHere { .. } => "only models on this computer may answer".to_owned(),
         ProviderError::Protocol(_) => "the first model sent something unreadable".to_owned(),
         ProviderError::Cancelled => "the request was stopped".to_owned(),
     }

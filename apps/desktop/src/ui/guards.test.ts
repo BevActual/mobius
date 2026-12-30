@@ -26,7 +26,7 @@ const rel = (file: string) => path.relative(src, file).split(path.sep).join('/')
  */
 const OWN_MENUS = [
   'window/MenuBar.tsx', 'common/between/SelectionMenu.tsx',
-  'composer/PopMenu.tsx', 'mobius/ChatPanel.tsx',
+  'composer/PopMenu.tsx', 'mobius/ConversationMenu.tsx',
 ];
 
 describe('menus come from src/ui', () => {

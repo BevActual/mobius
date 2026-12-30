@@ -116,6 +116,10 @@ impl Bridge {
     pub(super) fn goes_to_antigravity(&self, conversation: &str, own_model: bool) -> bool {
         // The model picked now decides, so picking another model moves an Antigravity chat off Antigravity (its
         // quota or failures no longer stop the chat). Only a turn Antigravity is still working on stays with it.
+        // Google's program asks Google. With Only this computer on, a model here answers in its place, or nobody does.
+        if self.only_here.is_on() {
+            return false;
+        }
         self.antigravity.working(conversation) || (!own_model && self.agent.base_url().eq_ignore_ascii_case(crate::model::providers::ANTIGRAVITY_ADDRESS))
     }
 

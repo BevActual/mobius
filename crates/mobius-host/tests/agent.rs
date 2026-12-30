@@ -228,7 +228,7 @@ fn configuring_sends_the_core_everything_and_remembers_it_across_a_restart_with_
     assert_eq!(r, json!({ "ok": true }));
     let log = calls(&s.core);
     let sent = &log.iter().find(|c| c["method"] == "agent.configure").unwrap()["params"];
-    assert_eq!(sent, &json!({ "base_url": "http://a/v1", "model": "am", "api_key": "sk-secret", "system": "Be brief.", "max_steps": 9, "fallback": { "base_url": "http://b/v1", "model": "bm", "api_key": "sk-b" } }));
+    assert_eq!(sent, &json!({ "base_url": "http://a/v1", "model": "am", "api_key": "sk-secret", "system": "Be brief.", "max_steps": 9, "only_here": false, "fallback": { "base_url": "http://b/v1", "model": "bm", "api_key": "sk-b" } }));
     let shown = s.service.settings();
     assert_eq!((shown["configured"].clone(), shown["hasKey"].clone(), shown["keyStorage"].clone(), shown["hasFallbackKey"].clone()), (json!(true), json!(true), json!("keychain"), json!(true)));
     assert!(!shown.to_string().contains("sk-"), "the key is never shown");
@@ -317,7 +317,7 @@ fn switching_model_keeps_the_server_the_keys_and_the_backup() {
     s.service.configure(&Configure { api_key: Some("sk-secret".into()), system: Some("S".into()), max_steps: Some(7), fallback: Some(FallbackRequest { base_url: "http://b/v1".into(), model: "bm".into(), api_key: Some("sk-b".into()), clear_key: false }), ..cfg("http://a/v1", "am") });
     assert_eq!(s.service.set_model("other"), json!({ "ok": true }));
     let sent = calls(&s.core).into_iter().rfind(|c| c["method"] == "agent.configure").unwrap()["params"].clone();
-    assert_eq!(sent, json!({ "base_url": "http://a/v1", "model": "other", "api_key": "sk-secret", "system": "S", "max_steps": 7, "fallback": { "base_url": "http://b/v1", "model": "bm", "api_key": "sk-b" } }));
+    assert_eq!(sent, json!({ "base_url": "http://a/v1", "model": "other", "api_key": "sk-secret", "system": "S", "max_steps": 7, "only_here": false, "fallback": { "base_url": "http://b/v1", "model": "bm", "api_key": "sk-b" } }));
     for bad in ["", "a\nb", &"m".repeat(201)] {
         assert_eq!(s.service.set_model(bad)["ok"], json!(false), "{bad:?}");
     }

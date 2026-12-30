@@ -267,8 +267,8 @@ struct HearingSource<'a> {
     workspace: &'a mobius_workspace::files::Workspace,
     songs: &'a mobius_workspace::notes::Notes,
     music: &'a crate::apps::music::music::Music,
-    /// The listening model chosen in Settings (its address, key and model), when one is.
-    listener: Option<(String, Option<String>, String)>,
+    /// The listening model chosen in Settings (its address, key and model), or why there is none to ask.
+    listener: Result<(String, Option<String>, String), String>,
     /// The listening model on this computer, when that is the one chosen.
     here: Option<Arc<crate::sound::sound_local::DeviceSound>>,
     /// The voice print model, when Speaker labels are set up.
@@ -292,7 +292,7 @@ impl crate::sound::hearing::Source for HearingSource<'_> {
     }
 
     fn listen(&self, body: Value) -> Result<String, String> {
-        let (address, key, model) = self.listener.as_ref().ok_or(crate::sound::hearing::NO_LISTENER)?;
+        let (address, key, model) = self.listener.as_ref().map_err(Clone::clone)?;
         crate::sound::hearing::ask(address, key.as_deref(), model, body)
     }
     fn here(&self) -> bool {
@@ -923,6 +923,8 @@ pub struct Bridge {
     emit: Emit,
     appearance: Mutex<Settings>,
     preferences: Mutex<Settings>,
+    /// The person's rule that only models on this computer are asked.
+    only_here: crate::model::only_here::OnlyHere,
     bots: Mutex<Bots>,
     history: Arc<Mutex<History>>,
     bookmarks: Arc<Mutex<Bookmarks>>,
@@ -1130,6 +1132,11 @@ impl Bridge {
             place_watcher: Mutex::new(None),
             code_watcher: Mutex::new(None),
             code_linked_watchers: Mutex::new(std::collections::BTreeMap::new()),
+            only_here: {
+                let rule = crate::model::only_here::OnlyHere::open(data_dir.join("only-here.json"));
+                agent.keep_to(rule.shared());
+                rule
+            },
             agent,
             appearance: Mutex::new(appearance::open(data_dir.join("appearance.json"))),
             preferences: Mutex::new(preferences::open(data_dir.join("preferences.json"))),

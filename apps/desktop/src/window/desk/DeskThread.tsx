@@ -1,0 +1,61 @@
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { ConversationMenu } from '../../mobius/ConversationMenu';
+import type { MenuEntry } from '../../ui';
+import { DeskBack } from './DeskBack';
+import { ThingCard } from './DeskOverview';
+import { growFrom } from './desk-motion';
+import type { DeskThing } from './desk-view';
+import type { DeskWindow } from './DeskLayer';
+import { firstWords } from './desk-threads';
+import type { DeskThreadState } from './useDeskThread';
+
+/** The bar of a thread opened as a page: back to the space, the thread's name with every other under it, and a new one. */
+export function ThreadBar({ w, thread, back }: { w: DeskWindow; thread: DeskThreadState; back: { waiting: number; menu: readonly MenuEntry[]; keys?: string; findKeys?: string } }) {
+  const { conversation, homeTab } = w;
+  return (
+    <div className="dk-thread-bar">
+      <DeskBack w={w} {...back} />
+      <ConversationMenu asTitle conversations={conversation.list} active={conversation.id} onSelect={conversation.select} onNew={() => homeTab.current()} look={thread.look} />
+      <button type="button" className="dk-round" aria-label="New thread" title={`New thread${thread.look.newKeys ? ` (${thread.look.newKeys})` : ''}`} onClick={() => homeTab.current()}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.500 10.500v4a1.500 1.500 0 0 1-1.500 1.500H6a1.500 1.500 0 0 1-1.500-1.500V6.500A1.500 1.500 0 0 1 6 5h4M9 11.500l.4-2 5.800-5.800 1.600 1.600L11 11.100z" /></svg>
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The thread itself, one message box and one list of messages whichever way it shows: over the Desk where it was asked,
+ * or as a page with what it is about beside it.
+ */
+export function DeskThread({ w, thread, panel, open }: { w: DeskWindow; thread: DeskThreadState; panel: ReactNode; open: (t: DeskThing) => void }) {
+  const { shape, things } = thread;
+  const box = useRef<HTMLElement>(null), was = useRef<{ shape: string; at: DOMRect | null }>({ shape, at: null });
+  useLayoutEffect(() => {
+    if (was.current.shape === 'card' && shape === 'page') growFrom(box.current, was.current.at);
+    was.current = { shape, at: null };
+  }, [shape]);
+  // Its name once it has one of its own: until then it is the question right under it.
+  const name = w.conversation.list.find((c) => c.id === w.conversation.id)?.title ?? '';
+  return (
+    <div className="dk-hand" data-shape={shape} hidden={shape === 'none'}>
+      <section ref={box} className="dk-thread" aria-label={shape === 'card' ? 'Your answer' : 'Thread'}>
+        {shape === 'card' && (
+          <header className="dk-thread-head">
+            <b>{firstWords(w.conversation.state.items).startsWith(name.replace(/(…|\.\.\.)$/, '').trim()) ? '' : name}</b>
+            <button type="button" className="dk-round" aria-label="Open as a page" title="Open as a page" onClick={() => { was.current.at = box.current!.getBoundingClientRect(); thread.open(); }}>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4.500h3.500V8M15.500 4.500l-4.500 4.500M8 15.500H4.500V12M4.500 15.500 9 11" /></svg>
+            </button>
+            <button type="button" className="dk-round" aria-label="Close" title="Close (Esc)" onClick={thread.close}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.500 5.500 9 9M14.500 5.500l-9 9" /></svg></button>
+          </header>
+        )}
+        {panel}
+      </section>
+      {shape === 'page' && things.length > 0 && (
+        <aside className="dk-beside" aria-label="In this thread">
+          <h2>In this thread</h2>
+          <div className="dk-beside-cards">{things.map(({ thing, changed }) => <ThingCard key={thing.key} thing={thing} w={w} open={() => open(thing)} mark={changed ? <span className="dk-changed">Changed</span> : undefined} />)}</div>
+        </aside>
+      )}
+    </div>
+  );
+}

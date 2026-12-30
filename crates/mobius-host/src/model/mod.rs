@@ -4,5 +4,6 @@ pub mod antigravity;
 pub mod endpoints;
 pub mod model_memory;
 pub mod models;
+pub mod only_here;
 pub mod providers;
 pub mod usage;

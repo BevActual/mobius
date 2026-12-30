@@ -409,6 +409,27 @@ fn a_quick_model_that_rests_loads_while_the_chat_model_answers() {
 }
 
 #[test]
+fn with_only_this_computer_on_the_model_run_here_is_waited_for_and_answers_in_the_chat_models_place() {
+    let s = setup("only-here");
+    let id = put_model(&s, "tiny-Q4_K_M.gguf", 500);
+    let mut slow = args(&s, "http://127.0.0.1:1");
+    slow.extend(["--llama-env".into(), "FAKE_LLAMA_DELAY_MS=700".into()]);
+    let mut d = Daemon::start(&slow);
+    d.call(1, "agent.configure", json!({ "base_url": "https://api.example.com/v1", "model": "big", "api_key": "k", "only_here": true }));
+    let refused = d.ask(2, false);
+    assert!(refused.iter().any(|n| n.to_string().contains("Only this computer is on, so big was not asked")), "{refused:?}");
+    d.call(3, "models.start", json!({ "id": id }));
+    // Still loading, and later at rest: it waits both times.
+    for (n, quick) in [(4, false), (6, true)] {
+        let seen = d.ask(n, quick);
+        assert!(seen.iter().any(|n| n.to_string().contains("hello")), "{seen:?}");
+        assert!(seen.iter().any(|n| n["method"] == "agent.notice" && n["params"]["model"] == "tiny-Q4_K_M"), "{seen:?}");
+        d.rest(n + 1);
+    }
+    d.finish();
+}
+
+#[test]
 fn a_resting_model_asks_for_room_and_stays_resting_while_a_game_holds_the_card() {
     let s = setup("rest-room");
     let id = put_model(&s, "tiny-Q4_K_M.gguf", 500);
