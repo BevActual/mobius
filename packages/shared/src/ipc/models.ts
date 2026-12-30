@@ -174,9 +174,11 @@ export interface ModelsBridge {
     /** Resolves when the download is finished (or failed, or was cancelled). */
     download(repo: string, file: string): Promise<ModelsResult>;
     cancelDownload(): Promise<void>;
-    /** Starts a model from the local list, and points the agent at it once it is ready. */
-    /** Run a model on this computer. `context` is one of CONTEXT_SIZES; leave it out for the default. */
-    start(id: string, context?: number): Promise<ModelsResult>;
+    /**
+     * Run a model on this computer, and point the agent at it once it is ready. `context` is one of CONTEXT_SIZES; leave it
+     * out for the default. With `standIn`, an online model the chat has stays chosen while Only this computer is on.
+     */
+    start(id: string, context?: number, standIn?: boolean): Promise<ModelsResult>;
     stop(): Promise<ModelsResult>;
     /** The engine models run on, or null when the core cannot be asked. */
     engine(): Promise<EngineStatus | null>;
