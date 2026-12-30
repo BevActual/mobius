@@ -3207,6 +3207,8 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .ui-over:focus { outline: none; }
 /* A search that comes first keeps its ring whole. */
 .ui-over .side > :first-child { margin-top: 3px; }
+/* No box of its own: the list lies in the panel, and only takes on how a list at the side looks. */
+.ui-over > .ui-over-list { display: contents; }
 .ui-over-head { flex: none; display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 0 4px 8px; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 .ui-over-head button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: default; }
 .ui-over-head button:hover { background: var(--fill); color: var(--ink); }

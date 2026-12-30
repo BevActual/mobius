@@ -97,10 +97,11 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
 
 ## Apps without a side bar
 
-Docs, Sheets, Slides, Mail, Calendar and Photo so far (`NO_SIDE_APPS`); the others follow. Nothing that was in the side bar is gone.
+Every app (`NO_SIDE_APPS`). Taking an app's name out of that list gives it its side bar back. Nothing that was in the side
+bar is gone.
 
 - **What is open** is the arrow beside the space's name.
-- **The app's list** (All documents, All workbooks, All decks) is the first row under the file's name, and Ctrl+\\. It
+- **The app's list** (All documents, All workbooks, All decks; a list of places keeps its name: Mailboxes, Places) is the first row under the file's name, and Ctrl+\\. It
   opens over the page with its search ready, and goes when something is chosen, on Esc or on a press elsewhere. Its pin
   keeps it open at the side, in that app, until it is hidden (`over` in `PanelLayout`).
 - **The tools stay in the bar**, in the same order in every app: back, name, Undo and Redo, Add, the app's tools, and at
@@ -116,6 +117,10 @@ Docs, Sheets, Slides, Mail, Calendar and Photo so far (`NO_SIDE_APPS`); the othe
   The small month and the calendars open from the name, and stay open while calendars are turned on and off.
 - **Photo** has the album's photos in a strip at the foot, on the same surround as the photo. Albums open from the name;
   the histogram, layers and settings stay beside the photo.
+- **Messages** keeps its conversations beside the open one, as Mail keeps its mail, until they are hidden.
+- **Contacts and Passwords** keep the list of people or logins; address books, groups and vaults open from the name.
+- **3D, CAD, Music, Video, Paint, Design, Circuits, Rooms, Browser and Code** have the list under the name, and keep the
+  panels they have today (layers, objects, sounds, settings). Which of those float is decided app by app, later.
 - What a drawing shows that Mobius can't do yet is left out: Mail's groups by what needs an answer and a reply written
   ahead; Calendar's wider today, free time in words and adding by a sentence at the foot; Photo's parts found in the
   picture, as thumbnails.

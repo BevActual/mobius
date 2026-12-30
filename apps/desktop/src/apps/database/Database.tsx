@@ -17,7 +17,7 @@ import { SheetPreview } from '../../common/library/StartChoices';
 import { DATABASE_STARTS } from '../../common/library/starts';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
 import { useFolderSharing } from '../../common/people/folder-sharing';
-import { BAR_ICONS, Button, Checkbox, OneBarEnd, OneBarTools, OneTool, useOneBar, ToolbarUndoFrom, type MenuEntry, Dialog, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from '../../ui';
+import { BAR_ICONS, Button, Checkbox, OneBarEnd, OneBarTools, OneTool, useListPlace, useOneBar, ToolbarUndoFrom, type MenuEntry, Dialog, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from '../../ui';
 import { SideNew } from '../../common/library/SideNew';
 import { GuestList } from '../../common/people/GuestList';
 import { makeGuest, type Guest } from '../../common/people/guest-pages';
@@ -1488,12 +1488,13 @@ export function DatabasePage({ db, review, listPanels = [] }: { db: DatabasesSta
   // The way the table last showed, which a page opened from its name goes back to.
   const daily = useRef<DbView>('data');
   if (VIEWS.some((v) => v.id === db.view)) daily.current = db.view;
+  const listPlace = useListPlace();
   if (!db.open) {
     return (
       <PanelLayout app="database" panels={listPanels}>
       <section className="db-page empty" aria-label="Database">
         <EmptyState app="database" label="No database open" title={db.list.length ? 'No database open' : 'No databases yet'}
-          line={db.list.length ? 'Choose one on the left, or start a new one.' : 'Keep lists of things and what you know about them, as a table, a board, cards or a calendar. Ask Mobius about them in words.'}
+          line={db.list.length ? `Choose one ${listPlace}, or start a new one.` : 'Keep lists of things and what you know about them, as a table, a board, cards or a calendar. Ask Mobius about them in words.'}
           action={{ label: 'New database', run: () => sendCommand('new-database') }}
           also={{ label: 'Import a spreadsheet (CSV)…', run: () => window.dispatchEvent(new Event(IMPORT_CSV)) }}
           starts={DATABASE_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <SheetPreview cells={s.rows} />, run: () => void db.startDatabase(s) }))} />

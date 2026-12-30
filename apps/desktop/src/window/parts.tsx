@@ -98,6 +98,10 @@ export const OWN_LIST: Partial<Record<AppId, string>> = {
   skills: 'Store', sheets: 'Workbooks', database: 'Tables', forms: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', motion: 'Videos', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', circuits: 'Circuits', notebook: 'Explorer', money: 'Books', type: 'Designs', media: 'Shelves', recorder: 'Recordings', passwords: 'Vaults',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
+/** Lists of places, accounts or people rather than of the app's own things: they keep their name with the Desk on. */
+const PLACES: ReadonlySet<AppId> = new Set<AppId>(['mail', 'calendar', 'contacts', 'messages', 'files', 'reader', 'media', 'passwords', 'code', 'notebook', 'terminal', 'skills', 'browser']);
+/** What an app's list is called where it opens from the name (docs/design/desk.md): "All documents", "Mailboxes". */
+export const deskList = (id: AppId, name: string): string => (id === 'contacts' ? 'Address books' : id === 'reader' ? 'Tabs' : PLACES.has(id) ? name : `All ${name.toLowerCase()}`);
 /** What a thing kept in another app's list is, said after its folder in the bar. */
 export const KIND_NAME: Partial<Record<AppId, string>> = { cards: 'Study cards', pdf: 'PDF', publish: 'Page layout', forms: 'Form', wiki: 'Page', notebook: 'Notebook', type: 'Typeface', motion: 'Animation' };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */

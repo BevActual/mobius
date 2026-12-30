@@ -276,7 +276,7 @@ test('Docs, Sheets and Slides have no side bar: their list opens from the name a
     await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
     await shell().getByRole('option', { name: new RegExp(`^${app}`) }).first().click();
   };
-  const side = shell().locator('.ui-dock[data-dock="left"]');
+  const side = shell().locator('.ui-dock[data-dock="left"]:not(.ui-over-list)');
   const none = async () => { await expect(shell().getByRole('button', { name: /open work$/ })).toHaveCount(0); await expect(side).toHaveCount(0); };
 
   await go('Docs');
@@ -353,7 +353,7 @@ test('Mail, Calendar and Photo have no side bar either: folders, calendars and a
     await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
     await shell().getByRole('option', { name: new RegExp(`^${app}`) }).first().click();
   };
-  const side = shell().locator('.ui-dock[data-dock="left"]');
+  const side = shell().locator('.ui-dock[data-dock="left"]:not(.ui-over-list)');
 
   await go('Mail');
   await expect(side).toHaveCount(0);
@@ -389,4 +389,32 @@ test('Mail, Calendar and Photo have no side bar either: folders, calendars and a
   await expect(albums).toHaveCount(0);
   await expect(shell().getByRole('button', { name: /^File: Lisbon/ })).toBeVisible();
   await shot('photo');
+});
+
+test('No other app has a side bar, and each one’s list opens from the keys and goes on Esc', async () => {
+  test.setTimeout(180_000);
+  await start();
+  const lists: [string, string, string][] = [
+    ['Contacts', 'contacts', 'Address books'], ['Tasks', 'tasks', 'All lists'], ['Notes', 'notes', 'All notebooks'], ['Files', 'files', 'Places'], ['Money', 'money', 'All books'], ['Database', 'database', 'All tables'], ['Whiteboard', 'board', 'All boards'], ['Recorder', 'recorder', 'All recordings'],
+    ['Passwords', 'passwords', 'Vaults'], ['Media', 'media', 'Shelves'], ['Code', 'code', 'Explorer'], ['CAD', 'cad', 'All parts'], ['Circuits', 'circuits', 'All circuits'], ['Rooms', 'rooms', 'All homes'], ['3D', 'scene', 'All scenes'], ['Video', 'video', 'All videos'], ['Paint', 'canvas', 'All pictures'], ['Design', 'design', 'All designs'], ['Browser', 'browser', 'Tabs'],
+  ];
+  const side = shell().getByRole('button', { name: /open work$/ });
+  for (const [app, id, name] of lists) {
+    await test.step(app, async () => {
+      await shell().keyboard.press('Control+k');
+      await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+      await shell().getByRole('option', { name: new RegExp(`^${app}`) }).first().click();
+      await expect(shell().locator(`.ui-panels[data-app="${id}"]`).first()).toBeVisible();
+      // An app that is still being read in takes the keys once its page is there.
+      await shell().waitForTimeout(300);
+      await expect(side).toHaveCount(0);
+      const list = shell().getByRole('dialog', { name, exact: true });
+      await expect(list).toHaveCount(0);
+      await shell().keyboard.press('Control+\\');
+      await expect(list).toBeVisible();
+      await shot(`list-${app.toLowerCase()}`);
+      await shell().keyboard.press('Escape');
+      await expect(list).toHaveCount(0);
+    });
+  }
 });

@@ -1,6 +1,6 @@
 import { useSideFolds } from './side-fold';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefCallback, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { PointMenu, type MenuEntry } from './Menu';
+import { PointMenu, useMenuCounted, type MenuEntry } from './Menu';
 import { useInspector } from './PanelTabs';
 import { afterPaint } from './frame';
 import { answersFind, asksToFind, findBox } from './find-box';
@@ -267,7 +267,11 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   const overNow = panels.find((p) => p.over !== undefined && p.id === over);
   const isShown = useCallback((p: PanelSpec) => (p.over !== undefined ? over === p.id : p.fixed || (saved.shown[p.id] ?? p.shown ?? false)), [saved.shown, over]);
   const chosenIn = panels.find((p) => p.over !== undefined)?.over;
-  useEffect(() => { setOver(null); }, [app, away, chosenIn]);
+  useEffect(() => { setOver(null); }, [app, away]);
+  // Only once something in it was pressed: an app still starting shows its first thing by itself, which is no choice.
+  const pressed = useRef(false);
+  useEffect(() => { if (pressed.current) setOver(null); }, [chosenIn]);
+  useEffect(() => { pressed.current = false; }, [over]);
   const isFront = useCallback((p: PanelSpec) => {
     if (!p.group) return true;
     const place = dockPlaces(panels.filter((x) => x.dock === p.dock && isShown(x)), saved.front).find((x) => x.panels.includes(p));
@@ -480,7 +484,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
           </div>
         );
       })}
-      {overNow && <OverPage panel={overNow} onClose={() => setOver(null)} onKeep={() => { setOver(null); keepOpen(overNow.id, true); }} />}
+      {overNow && <OverPage onPressed={() => { pressed.current = true; }} panel={overNow} onClose={() => setOver(null)} onKeep={() => { setOver(null); keepOpen(overNow.id, true); }} />}
       {moving && (
         <div className="ui-dock-targets" aria-hidden="true">
           {DOCKS.filter((d) => d !== moving.from).map((d) => <div key={d} className="ui-dock-target" data-dock={d} data-over={moving.over === d || undefined} />)}
@@ -491,7 +495,9 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
 }
 
 /** A panel over the page's corner (`over`): its search has the keyboard, and what had it gets it back on Esc. */
-function OverPage({ panel, onClose, onKeep }: { panel: PanelSpec; onClose: () => void; onKeep: () => void }) {
+function OverPage({ onPressed, panel, onClose, onKeep }: { /** Something in it was pressed, or chosen with Enter. */ onPressed: () => void; panel: PanelSpec; onClose: () => void; onKeep: () => void }) {
+  // The browser's page is drawn above the window: it steps aside for this as for a menu.
+  useMenuCounted(true);
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -500,7 +506,15 @@ function OverPage({ panel, onClose, onKeep }: { panel: PanelSpec; onClose: () =>
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // After the menu it was chosen from has given the keyboard back to its button.
     const inside = () => box.current?.contains(document.activeElement);
-    const take = window.setTimeout(() => { if (!inside()) (box.current?.querySelector<HTMLElement>('input[type="search"]') ?? box.current)?.focus(); }, 40);
+    // Some apps' lists are read when first asked for, so their search comes a moment later.
+    let take = 0;
+    const tryTake = (tries: number) => {
+      if (inside() && document.activeElement !== box.current) return;
+      const search = box.current?.querySelector<HTMLElement>('input[type="search"]');
+      (search ?? box.current)?.focus();
+      if (!search && tries > 0) take = window.setTimeout(() => tryTake(tries - 1), 80);
+    };
+    take = window.setTimeout(() => tryTake(10), 40);
     // Its rows' menus, the questions they ask and tips are drawn at the end of the page: a press there is not elsewhere.
     const own = (at: EventTarget | null) => at instanceof Element && (box.current?.contains(at) || at.closest('[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], .ui-menu-positioner') !== null);
     const press = (e: PointerEvent) => { if (!own(e.target)) close.current(); };
@@ -517,13 +531,18 @@ function OverPage({ panel, onClose, onKeep }: { panel: PanelSpec; onClose: () =>
   }, []);
   return (
     <div ref={box} className="ui-over glass" role="dialog" aria-label={panel.label ?? panel.name} tabIndex={-1}
-      // What is open already, chosen again, changes nothing but was still the answer.
-      onClick={(e) => { if ((e.target as Element).closest('.list-row[aria-current]')) onClose(); }}>
+      onClickCapture={onPressed} onKeyDownCapture={(e) => { if (e.key === 'Enter') onPressed(); }}
+      // A row that is what shows once pressed was the answer, also when it showed already.
+      onClick={(e) => {
+        const row = (e.target as Element).closest('.list-row, .note-row, .db-table');
+        if (row?.hasAttribute('aria-current')) onClose(); else if (row) window.setTimeout(() => { if (row.isConnected && row.hasAttribute('aria-current')) close.current(); }, 60);
+      }}>
       <div className="ui-over-head">
         <span>{panel.name}</span>
         <button type="button" aria-label="Keep it open at the side" title="Keep it open at the side" onClick={onKeep}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.500 3.500h5M8.250 3.500v5L6 11.250h8L11.750 8.500v-5M10 11.250v5.250" strokeLinecap="round" /></svg></button>
       </div>
-      {panel.render()}
+      {/* Styled as the list it is at the side, without a dock's own box. */}
+      <div className="ui-dock ui-over-list" data-dock="left">{panel.render()}</div>
     </div>
   );
 }
