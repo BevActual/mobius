@@ -10,6 +10,7 @@ import { filesTitle } from '../apps/files/Files';
 import { kindInfo } from '../apps/notes/knowledge/knowledge-page';
 import { albumTitle } from '../apps/photo/usePhotos';
 import { photoName } from '../apps/photo/photo-view';
+import { placeOf } from '../things';
 import { pageRef as workPageRef, type WorkItem, showing as workShowing, pagesKept as workPagesKept, withPages as workWithPages, withoutUnused, withoutLookedAt, PREVIEW_APPS as workPreviewApps, settled as workSettled, pageOf as workPageOf, closed as workClosed, closedBut as workClosedBut, inSpace as workInSpace, projectOf as workProjectOf, stepped as workStepped, sentAway as workSentAway, backHome as workBackHome, awayShows as workAwayShows, awayTab as workAwayTab } from './work-tabs';
 import { ALONE_APPS } from '../common/work/work-window';
 import { loadBar } from '../ui/toolbarTabs';
@@ -255,7 +256,7 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
   };
   return {
     filed, place, chooseWork, closedWork, goToWork, workInWindow, workToMain, reopenWork, closeWork, closeWorkBut,
-    workKeys, windowForward, openHere,
+    workKeys, windowForward, openHere, openThing: workRef ? { path: placeOf(workRef) ?? '', label: workLabel } : null,
   };
 }
 

@@ -4,6 +4,20 @@ import { MAX_WORK_TABS, withoutLookedAt, sentAway, backHome, awayShows, awayTab,
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
 describe('work tabs', () => {
+  it('stepping back to an app’s list again and again leaves one tab for it, in the space it was opened in', () => {
+    const photo = (path: string) => JSON.stringify({ app: 'photo', path });
+    let s = opened(NO_WORK, { app: 'photo', ref: photo('Trip/a.png'), label: 'a' });
+    s = showing(s, 'photo', 'Trip', '', undefined, { app: 'photo', ref: photo('Trip/a.png') }, 'p1');
+    expect(s.tabs.map((t) => [t.label, t.ref, t.group])).toEqual([['Trip', '', 'p1']]);
+    s = opened(s, { app: 'photo', ref: photo('Trip/b.png'), label: 'b' });
+    s = showing(s, 'photo', 'Trip', '', undefined, { app: 'photo', ref: photo('Trip/b.png') }, 'p1');
+    expect(s.tabs.map((t) => [t.label, t.group])).toEqual([['Trip', 'p1']]);
+    // Another space keeps its own.
+    s = opened(s, { app: 'photo', ref: photo('Trip/c.png'), label: 'c' });
+    s = showing(s, 'photo', 'Trip', '', undefined, { app: 'photo', ref: photo('Trip/c.png') }, 'p2');
+    expect(s.tabs.map((t) => t.group).sort()).toEqual(['p1', 'p2']);
+  });
+
   it('goes with its document when that is renamed or moved, and is still its tab', () => {
     const plan = '{"app":"docs","path":"Work/Plan.md"}', costs = '{"app":"sheets","workbook":"Costs","sheet":"Rent"}';
     let s = opened(opened(NO_WORK, { app: 'docs', ref: plan, label: 'Plan' }), { app: 'sheets', ref: costs, label: 'Costs' });
@@ -11,6 +25,16 @@ describe('work tabs', () => {
     expect(s.tabs.map((t) => JSON.parse(t.ref))).toEqual([{ app: 'docs', path: 'Office/Plan.md' }, { app: 'sheets', workbook: 'Budget', sheet: 'Rent' }]);
     expect(opened(s, { app: 'sheets', ref: '{"app":"sheets","workbook":"Budget","sheet":"Food"}', label: 'Budget' }).tabs).toHaveLength(2);
     expect(followed(s, 'notes/Work', 'notes/Office')).toBe(s);
+  });
+
+  it('is called what its file is called now, before anyone goes back to it', () => {
+    const tab = (app: string, ref: object, label: string) => opened(NO_WORK, { app, ref: JSON.stringify({ app, ...ref }), label });
+    expect(labels(followed(tab('photo', { path: 'Lisbon/coast.png' }, 'coast.png'), 'photos/Lisbon/coast.png', 'photos/Lisbon/shore.png'))).toEqual(['shore.png']);
+    expect(labels(followed(tab('photo', { path: 'Lisbon/coast.png' }, 'coast.png'), 'photos/Lisbon', 'photos/Porto'))).toEqual(['coast.png']);
+    expect(labels(followed(tab('canvas', { path: 'Fox.ora' }, 'Fox'), 'canvas/Fox.ora', 'canvas/Hare.ora'))).toEqual(['Hare']);
+    expect(labels(followed(tab('sheets', { workbook: 'Costs', sheet: 'Rent' }, 'Costs'), 'sheets/Costs', 'sheets/Budget'))).toEqual(['Budget']);
+    // A page has a title of its own, in its words.
+    expect(labels(followed(tab('docs', { path: 'Work/Plan.md', title: 'Plan' }, 'Plan'), 'docs/Work/Plan.md', 'docs/Work/Later.md'))).toEqual(['Plan']);
   });
 
   it('gives the app showing a tab, and moving about inside it stays in that tab', () => {

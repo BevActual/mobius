@@ -1,3 +1,4 @@
+import { pictureFile, useInEntry } from '../../common/between/handing';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { canvasPicture, copyPicture } from './copy-picture';
 import { isNotesFailure } from '@mobius/shared';
@@ -885,7 +886,8 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
   const draw = () => { setOnFace((x) => !x); setMeasuring(false); };
   const bring = () => picker.current?.click();
   const exports: MenuEntry[] = [
-    { label: 'Copy as a picture', detail: 'For a slide, a doc or a message', run: copyView },
+    useInEntry(() => { const el = canvas.current, title = cad.page?.title ?? 'Part'; if (!el) return null; const png = pictured(1920, el, () => canvasPicture(el)); return { from: { title, path: `cad/${path}` }, picture: async () => pictureFile(await png, title) }; }, { disabled: !part.shapes.some((s) => !s.hidden) }),
+    { label: 'Copy as a picture', detail: 'To paste somewhere else', run: copyView },
     { label: 'STL', detail: 'For a 3D printer', separated: true, run: () => void exportAs('stl') }, { label: '3MF', detail: 'For a 3D printer, with its units', run: () => void exportAs('3mf') },
     { label: 'STEP', detail: 'For other CAD apps', run: () => void exportAs('step') }, { label: 'OBJ', detail: 'For other 3D apps', run: () => void exportAs('obj') },
   ];

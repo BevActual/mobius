@@ -309,3 +309,11 @@ export function titleAtTop(s: Slide): boolean {
   if (!s.title.trim() || s.picture || s.text.trim() || s.bullets.some((b) => b.trim())) return false;
   return s.boxes.some((b) => ['chart', 'table', 'picture', 'video'].includes(b.kind) && b.x < 50 && b.y < 58 && b.y + b.h > 42);
 }
+
+/** The biggest a box can be on a 16:9 slide for something this wide for its height, in the middle. */
+export function boxFor(kind: 'video' | 'picture', src: string, ratio: number): Box {
+  const slide = 16 / 9, room = 88;
+  const w = ratio >= slide ? room : (room * ratio) / slide, h = ratio >= slide ? (room * slide) / ratio : room;
+  const tidy = (n: number) => Math.round(n * 10) / 10;
+  return { kind, x: tidy((100 - w) / 2), y: tidy((100 - h) / 2), w: tidy(w), h: tidy(h), src };
+}

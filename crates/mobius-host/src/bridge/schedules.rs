@@ -217,9 +217,11 @@ impl Bridge {
                 if bridge.mail.later_due() {
                     (bridge.emit)("mobius:mail-changed", json!({ "by": "person" }));
                 }
-                if bridge.mail.send_due() > 0 {
-                    bridge.mail.sync(None);
+                let gone = bridge.mail.send_due();
+                if !gone.is_empty() {
+                    if gone.iter().any(|g| g["problem"].is_null()) { bridge.mail.sync(None); }
                     (bridge.emit)("mobius:mail-changed", json!({ "by": "person" }));
+                    for one in gone { (bridge.emit)("mobius:mail-gone", one); }
                 }
                 // Remind if no reply: an answer that came marks its follow-up; one whose time came unanswered is
                 // raised once, for Mail to show.

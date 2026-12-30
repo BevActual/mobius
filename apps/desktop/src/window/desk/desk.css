@@ -222,7 +222,7 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
 .dk h1.dk-hello { font-size: 34px; font-weight: 600; text-align: center; white-space: nowrap; }
 .dk[data-empty] .dk-page { container-type: normal; }
 /* What was just done says so above the field, not on it. */
-.dk > .ui-undo { bottom: 116px; }
+.dk > .ui-undo, .dk ~ .ui-undo { bottom: 116px; }
 .dk:has(> .dk-all) > .ui-undo { visibility: hidden; }
 .dk[data-empty] .dk-bar { bottom: auto; top: 42%; }
 .dk-begin { position: absolute; left: 24px; right: 24px; top: calc(42% + 100px); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
@@ -260,6 +260,11 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
   .dk-all-foot { flex-wrap: wrap; gap: 4px 18px; }
   .dk-all-foot > span { flex: 1 0 100%; }
 }
+/* An app giving way to the Desk: only its picture is taken, and it goes to its card (desk-motion.ts). */
+html[data-leaving] { view-transition-name: none; }
+::view-transition { pointer-events: none; }
+::view-transition-group(dk-app) { animation: none; transform-origin: 0 0; }
+::view-transition-old(dk-app) { animation: none; mix-blend-mode: normal; }
 /* A card growing into its app (desk-motion.ts). */
 .dk.dk-grown { z-index: 30; inset: auto; display: block; background: none; transform-origin: 0 0; pointer-events: none; will-change: transform; }
 .dk-grown .dk-card { height: 100%; border-radius: 8px; }

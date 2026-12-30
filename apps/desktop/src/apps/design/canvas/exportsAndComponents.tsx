@@ -1,7 +1,8 @@
 /** Exports, and components with their copies. */
+import { pictureFile, type Parcel } from '../../../common/between/handing';
 import { bringIn } from '../design-library';
 import { makeComponent, copyOf, componentOf, detach } from '../design-format';
-import { loadPictures, exportLayer, EXPORT_ALBUM, exportTokens, type ImageFormat, exportFrame, exportSvg, exportPdf, measurer } from '../design-export';
+import { drawFrame, loadPictures, exportLayer, EXPORT_ALBUM, exportTokens, type ImageFormat, exportFrame, exportSvg, exportPdf, measurer } from '../design-export';
 import { frameReact } from '../design-react';
 import { frameSvg } from '../design-svg';
 import { findNode, type Library } from './parts';
@@ -28,6 +29,12 @@ export function exportsAndComponents(w: WithCanvasPresses) {
     const name = (path.split('/').pop() ?? 'Design').replace(/\.json$/i, '');
     const done = await exportTokens(doc, path, name).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'The tokens could not be saved.' }));
     setNotice('error' in done ? done.error : `Saved beside the design as ${name} tokens.css and .json`);
+  };
+  /** A frame as a picture for another app ("Use in…"). */
+  const frameParcel = (id: string): Parcel | null => {
+    const f = doc.frames.find((x) => x.id === id), path = designs.page?.path;
+    if (!f || !path) return null;
+    return { from: { title: f.name, path: `designs/${path}` }, picture: async () => pictureFile(drawFrame(doc, f, 2, getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif', await loadPictures(pictures)), f.name) };
   };
   const exportPng = async (id: string, format: ImageFormat = exportFormat) => {
     const f = doc.frames.find((x) => x.id === id);
@@ -107,7 +114,7 @@ export function exportsAndComponents(w: WithCanvasPresses) {
   };
   return {
     exportLayerPng, saveTokens, exportPng, exportAs, copySvg, asReact, presentStart, present, createComponent,
-    insertCopy, goToComponent, detachCopy,
+    insertCopy, goToComponent, detachCopy, frameParcel,
   };
 }
 

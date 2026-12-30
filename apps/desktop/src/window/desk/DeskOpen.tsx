@@ -1,3 +1,5 @@
+import { givesOf, useIn } from '../../common/between/handing';
+import { parcelOf } from '../../common/between/work-picture';
 import { useState } from 'react';
 import { appName } from '../../apps';
 import { Menu, PointMenu, type MenuEntry } from '../../ui';
@@ -17,6 +19,7 @@ export function DeskOpen({ w, space, name, things, also, open, rows }: { rows: b
     { label: t.pinned ? 'Unpin' : 'Pin first', run: () => w.pinWork(t.tab!, !t.pinned) },
     ...workProjects.filter((p) => p.id !== space).map((p, i) => ({ label: `Put in ${p.name}`, separated: i === 0, run: () => setWorkGroup(t.tab!, p.id) })),
     ...(space ? [{ label: `Take out of ${name}`, run: () => setWorkGroup(t.tab!, '') }] : []),
+    ...(t.path && givesOf(t.path).length ? [{ label: 'Use in…', separated: true, run: () => useIn([parcelOf(t.path!, t.label || undefined)]) }] : []),
     { label: 'Close', separated: true, run: () => closeWork(t.tab!) },
   ];
   const needsYou = (t: DeskThing) => (t.conversation ? (conversation.list.find((c) => c.id === t.conversation)?.waiting ?? 0) > 0 : t.tab !== undefined && workMarks.get(t.tab)?.mark === 'waiting');

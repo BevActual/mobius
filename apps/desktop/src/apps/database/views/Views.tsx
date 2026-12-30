@@ -168,9 +168,12 @@ function useSchedules(): ViewSources['schedules'] {
   return list;
 }
 
+let lastTables: NonNullable<ViewSources['tables']> = {};
 /** What the database tiles' statements give, read now, whenever a database changes, and each minute. */
 export function useTileTables(tiles: readonly Tile[]): ViewSources['tables'] {
-  const [got, setGot] = useState<NonNullable<ViewSources['tables']>>({});
+  // What they said last shows until they are read again.
+  const [got, setGot] = useState(lastTables);
+  lastTables = got;
   const wanted = tiles.filter((t) => t.kind === 'database' && t.database && tileQueries(t));
   const key = wanted.map(tileQueryKey).join('\u0001');
   useEffect(() => {

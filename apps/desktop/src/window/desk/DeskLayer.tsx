@@ -5,7 +5,7 @@ import { targetOfRef } from '../../common/work/search-hub';
 import { madeTitle, useMade } from '../../common/work/Projects';
 import { changeTarget } from '../../common/work/actions';
 import { useAnyMenuOpen, Menu, Segmented, UndoToast, WindowButtons, type MenuEntry } from '../../ui';
-import { UpdateNotice } from '../../settings/UpdateNotice';
+import { NoCopyNotice, UpdateNotice } from '../../settings/UpdateNotice';
 import type { MailMessage, ProjectInfo, MadeCard } from '@mobius/shared';
 import { grouped, pageOf, pinned } from '../work-tabs';
 import { CORE_LABEL, SPACE_KEY } from '../parts';
@@ -93,7 +93,8 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
     shapeWas.current = shape;
   }
   useLayoutEffect(() => { barArrived(desk.current, shape); }, [shape]);
-  useLayoutEffect(() => { if (from.current) moveOn(page.current, from.current); from.current = null; }, [view, space, rows, shape]);
+  const first = useRef(true);
+  useLayoutEffect(() => { if (from.current) moveOn(page.current, from.current, first.current); from.current = null; first.current = false; }, [view, space, rows, shape]);
 
   // ---- What there is.
   const needs = useDeskNeeds(w, space, now);
@@ -195,7 +196,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
     <div ref={desk} className="dk" data-empty={(empty && shape === 'none') || undefined} data-hand={shape === 'none' ? undefined : shape} role="region" aria-label="The Desk" onWheel={onWheel}>
       <div className="dk-top" data-tauri-drag-region>
         {shape === 'page' && <ThreadBar w={w} thread={thread} back={back} />}
-        <UpdateNotice />
+        <UpdateNotice /><NoCopyNotice />
         {coreStatus !== 'ready' && <span className="dk-core" role="status">{CORE_LABEL[coreStatus]}</span>}
         <WindowButtons />
       </div>

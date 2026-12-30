@@ -1,11 +1,13 @@
 import { useRef, type ReactNode } from 'react';
-import type { MadeCard, MadeRow, TaskItem } from '@mobius/shared';
+import type { MadeButton, MadeCard, MadeRow, TaskItem } from '@mobius/shared';
 import type { AppId } from '../../apps';
 import { appName } from '../../apps';
 import { APP_ICONS } from '../basics/Rail';
 import { clock } from '../time/calendar-view';
-import { dayOfEvent, useDay, useMadeWorld } from './made-data';
+import { dayOfEvent, useDay, useMadeWorld, usePlace } from './made-data';
 import { openOf, taskCalled, taskNamed, untilWords, type MadeOpen } from './made-format';
+import { ChoicesPart } from './MadeChoices';
+import { WhatIfPart } from './MadeWhatIf';
 import './made.css';
 
 /**
@@ -13,7 +15,7 @@ import './made.css';
  * them; how they look, what a press does and what stays current is the same for every card, and is all here.
  */
 
-const Icon = ({ app }: { app: AppId }) => <svg viewBox="0 0 20 20" role="img" aria-label={appName(app)} className="made-icon" data-app={app}>{APP_ICONS[app]}</svg>;
+export const Icon = ({ app }: { app: AppId }) => <svg viewBox="0 0 20 20" role="img" aria-label={appName(app)} className="made-icon" data-app={app}>{APP_ICONS[app]}</svg>;
 
 function Tick({ name, done, onTick }: { name: string; done: boolean; onTick: (done: boolean) => void }) {
   return (
@@ -24,7 +26,7 @@ function Tick({ name, done, onTick }: { name: string; done: boolean; onTick: (do
 }
 
 /** Opens what a row or a button leads to, looking a task or an event up as it is now. */
-function useOpen(): (to: MadeOpen) => void {
+export function useOpen(): (to: MadeOpen) => void {
   const { open, tasks } = useMadeWorld();
   return (to) => {
     if ('target' in to) open(to.target);
@@ -33,17 +35,25 @@ function useOpen(): (to: MadeOpen) => void {
   };
 }
 
+/** What a row or a button names, as it is now, and opening it: one whose file is gone says so and opens nothing. */
+export function useLead(place: string | undefined): { to: MadeOpen | null; gone: boolean; go: () => void } {
+  const openIt = useOpen(), { at, gone, look } = usePlace(place);
+  const go = () => void look().then((now) => { const to = now && openOf(now); if (to) openIt(to); });
+  return { to: at ? openOf(at) : null, gone, go };
+}
+export const GONE = 'No longer there';
+
 /** One row: what it is, what matters about it, and the real thing a press away. */
 function Row({ row, onTick }: { row: MadeRow; /** Keeps the tick of a row that is no task; without it only tasks are ticked. */ onTick?: ((done: boolean) => void) | undefined }) {
-  const world = useMadeWorld(), openIt = useOpen();
-  const place = row.open ?? taskCalled(world.tasks, row.text), to = place ? openOf(place) : null;
+  const world = useMadeWorld();
+  const { to, gone, go } = useLead(row.open ?? taskCalled(world.tasks, row.text) ?? undefined);
   const task = to && 'task' in to ? taskNamed(world.tasks[to.task.list] ?? [], to.task.words) : undefined;
   const tick = task && to && 'task' in to ? { done: task.done, set: (done: boolean) => void world.tick(to.task.list, task, done) } : onTick && row.done !== undefined ? { done: row.done, set: onTick } : null;
-  const words = <><b>{row.text}</b>{row.note && <span className="made-note">{row.note}</span>}</>;
+  const words = <><b>{row.text}</b>{(gone || row.note) && <span className="made-note">{gone ? GONE : row.note}</span>}</>;
   return (
-    <li data-done={tick?.done || undefined}>
+    <li data-done={tick?.done || undefined} data-gone={gone || undefined}>
       {tick ? <Tick name={row.text} done={tick.done} onTick={tick.set} /> : to && <Icon app={to.app} />}
-      {to ? <button type="button" className="made-row" title={`Open in ${appName(to.app)}`} onClick={() => openIt(to)}>{words}</button> : <span className="made-row">{words}</span>}
+      {to && !gone ? <button type="button" className="made-row" title={`Open in ${appName(to.app)}`} onClick={go}>{words}</button> : <span className="made-row">{words}</span>}
       {tick && to && <Icon app={to.app} />}
     </li>
   );
@@ -105,22 +115,27 @@ function Until({ day }: { day: string }) {
   return <p className="made-until"><b>{number}</b>{said.slice(number.length)}</p>;
 }
 
+/** A button says its own words, or opens something. */
+function Button({ b, first, onSay }: { b: MadeButton; first: boolean; onSay: () => void }) {
+  const { to, gone, go } = useLead(b.open);
+  return <button type="button" className="made-button" data-first={first || undefined} disabled={gone} title={gone ? GONE : to ? `Open in ${appName(to.app)}` : 'Say this to Mobius'} onClick={to ? go : onSay}>{b.label}</button>;
+}
+
 /** Everything on a card under its title, always in the same order. */
 export function MadeBody({ card, onSay, onTick }: { card: MadeCard; /** Says a button's own words to Mobius here, in place of a new thread. */ onSay?: ((words: string, card: MadeCard) => void) | undefined; onTick?: ((row: number, done: boolean) => void) | undefined }) {
-  const openIt = useOpen(), world = useMadeWorld();
+  const world = useMadeWorld();
   const Part = card.shows && PARTS[card.shows.from];
   return (
     <div className="made">
       {card.until && <Until day={card.until} />}
+      {card.what_if && <WhatIfPart ask={card.what_if} />}
+      {card.choices && <ChoicesPart card={card} onSay={(words) => (onSay ?? world.say)(words, card)} />}
       {Part && <Part of={card.shows!.of} />}
       {card.rows && <ul className="made-rows">{card.rows.map((r, i) => <Row key={i} row={r} onTick={onTick && ((done) => onTick(i, done))} />)}</ul>}
       {card.note && <p className="made-line">{card.note}</p>}
       {card.buttons && (
         <div className="made-buttons">
-          {card.buttons.map((b, i) => {
-            const to = b.open ? openOf(b.open) : null;
-            return <button key={i} type="button" className="made-button" data-first={i === 0 || undefined} title={to ? `Open in ${appName(to.app)}` : 'Say this to Mobius'} onClick={() => (to ? openIt(to) : (onSay ?? world.say)(b.label, card))}>{b.label}</button>;
-          })}
+          {card.buttons.map((b, i) => <Button key={i} b={b} first={i === 0} onSay={() => (onSay ?? world.say)(b.label, card)} />)}
         </div>
       )}
     </div>

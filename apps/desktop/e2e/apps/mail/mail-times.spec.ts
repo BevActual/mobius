@@ -24,6 +24,7 @@ test.beforeEach(async () => {
     { uid: 8, flags: '', raw: mail('t2', 'Priya Nair <priya@example.com>', 'Design review', 'text/html', `<p>Could we meet <b>${weekday(DAY)}</b> at 2:30pm?</p><blockquote>${weekday(DAY)} at 9:00</blockquote>`) },
     { uid: 9, flags: '', raw: mail('t3', 'Jonas Weber <jonas@example.com>', 'Brackets and boards for the new cafe', 'text/plain', `Hi Ana,\r\n\r\nCan we also meet at the cafe on ${weekday(DAY)} at 10:00 AM to measure? The address\r\nis 418 Alder Street, Seattle.\r\n\r\nThanks,\r\nJonas`) },
     { uid: 10, flags: '', raw: mail('t4', 'Rui Almeida <rui@example.com>', 'Re: Terrace lunch', 'text/plain', `Hi Ana,\r\n\r\nThe terrace is held. Could you send me the\r\nheadcount by ${weekday(DAY)}?\r\n\r\nRui`) },
+    { uid: 12, flags: '', raw: mail('t6', 'Ola Berg <ola@example.com>', 'Hello from Ola', 'text/plain', 'Hi Ana, see you around.') },
     { uid: 11, flags: '', raw: mail('t5', 'Tess Lind <tess@example.com>', 'Forms', 'text/html', `<p>Hello. Please sign the form <b>by</b> ${weekday(DAY)}.</p>`) },
   ]);
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-times-'));
@@ -155,4 +156,108 @@ test('a deadline in an email’s own page is found, and any email can be made a 
   await page().getByRole('button', { name: 'More for this email' }).click();
   await shell().getByRole('menuitem', { name: 'Make a task…' }).click();
   await expect(offer.getByRole('textbox', { name: 'Task' })).toHaveValue('Motor call');
+});
+
+test('an event is made from the email’s menu or the list’s, and no day is guessed when it names none', async () => {
+  await page().getByRole('option', { name: /Motor call/ }).click();
+  await expect(page().getByRole('article')).toContainText('Axion can do');
+  await page().locator('.mail-email-more').click();
+  await shell().getByRole('menuitem', { name: 'Make an event…' }).click();
+  const glance = shell().getByRole('dialog');
+  await expect(glance.getByRole('textbox', { name: 'Event name' })).toHaveValue('Motor call with Sam');
+  await expect(glance.getByRole('status')).toHaveText('You’re free');
+  if (process.env['MOBIUS_SCREENS']) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env['MOBIUS_SCREENS'], 'event-from-more.png') }); }
+  await glance.getByRole('button', { name: 'Add to Calendar' }).click();
+  await expect(glance.getByRole('status')).toHaveText('Added');
+  expect(await events()).toEqual([expect.objectContaining({ title: 'Motor call with Sam', start: `${iso(DAY)}T10:00`, end: `${iso(DAY)}T10:30` })]);
+  await shell().keyboard.press('Escape');
+  await expect(glance).toHaveCount(0);
+
+  // From the list, on another email: it opens there. This one names no day, so one is asked for.
+  await page().getByRole('option', { name: /Hello from Ola/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Make an event…' }).click();
+  await expect(page().getByRole('article')).toContainText('see you around');
+  await expect(glance.getByRole('button', { name: 'Add to Calendar' })).toBeDisabled();
+  if (process.env['MOBIUS_SCREENS']) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env['MOBIUS_SCREENS'], 'event-no-day.png') }); }
+  await glance.getByRole('button', { name: /When|Choose a day/ }).click();
+  await shell().getByRole('textbox', { name: 'Type a date' }).fill(iso(DAY));
+  await shell().keyboard.press('Enter');
+  await glance.getByRole('button', { name: 'Add to Calendar' }).click();
+  await expect(glance.getByRole('status')).toHaveText('Added');
+  expect((await events()).map((e) => e.start)).toContain(`${iso(DAY)}T09:00`);
+  await shell().keyboard.press('Escape');
+  await expect(glance).toHaveCount(0);
+
+  // With a forward of it being written over it, the email comes back, and the form with it.
+  await shell().keyboard.press('f');
+  await expect(page().getByRole('textbox', { name: 'Subject' })).toBeVisible();
+  await page().getByRole('option', { name: /Hello from Ola/ }).first().click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Make an event…' }).click();
+  await expect(page().getByRole('article')).toContainText('see you around');
+  await expect(glance.getByRole('button', { name: /Add to Calendar|Show in Calendar/ })).toBeVisible();
+});
+
+test('a message the server won’t take says so in whatever app is open, and leads to its draft', async () => {
+  // The engine looks for what is due once a minute.
+  test.setTimeout(180_000);
+  const id = await shell().evaluate(async () => {
+    const mail = window.mobius.mail!;
+    await mail.saveDraft({ to: 'sam@example.com', subject: 'Ten packs', body: 'Yes.' });
+    return ((await mail.drafts()) as { id: string; subject: string }[]).find((d) => d.subject === 'Ten packs')!.id;
+  });
+  await servers.close();
+  // Send later, whose time has come: the engine sends it, and finds nobody there.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Files');
+  await shell().keyboard.press('Enter');
+  await expectOnApp(shell(), 'Files');
+  await shell().evaluate((id) => window.mobius.mail!.schedule!(id, Date.now() + 1500), id);
+  const said = shell().locator('.ui-undo');
+  await expect(said).toContainText('“Ten packs” wasn’t sent: ', { timeout: 130_000 });
+  await expect(said).toContainText('It’s in Drafts.');
+  if (process.env['MOBIUS_SCREENS']) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env['MOBIUS_SCREENS'], 'not-sent.png') }); }
+  await said.getByRole('button', { name: 'Open draft' }).click();
+  await expectOnApp(shell(), 'Mail');
+  await expect(page().getByRole('textbox', { name: 'Subject' })).toHaveValue('Ten packs');
+});
+
+test('lines picked in an email go into a document as a list, a line the mail broke whole again', async () => {
+  const where = shell().getByRole('dialog', { name: /^Use .* in$/ });
+  const menu = shell().getByRole('menu', { name: 'Selected words' });
+  await page().getByRole('option', { name: /Terrace lunch/ }).click();
+  const text = page().getByRole('article').locator('.mail-text');
+  // With nothing picked there is no menu of ours.
+  await text.click({ button: 'right', position: { x: 20, y: 10 } });
+  await expect(menu).toHaveCount(0);
+  await page().getByRole('option', { name: /Brackets and boards/ }).click();
+  await expect(text).toContainText('418 Alder Street');
+  const pick = async (el: import('@playwright/test').Locator) => {
+    await el.evaluate((e) => { const r = e.ownerDocument.createRange(); r.selectNodeContents(e); const s = e.ownerDocument.getSelection()!; s.removeAllRanges(); s.addRange(r); });
+    await el.dispatchEvent('contextmenu', { clientX: 30, clientY: 12, bubbles: true, cancelable: true });
+  };
+  await pick(text);
+  await menu.getByRole('menuitem', { name: 'Use in…' }).click();
+  await expect(where).toBeVisible();
+  await where.getByRole('button', { name: 'A new document' }).click();
+  const items = shell().getByRole('textbox', { name: 'Document text' }).locator('li');
+  await expect(items).toHaveText(['Hi Ana,', `Can we also meet at the cafe on ${weekday(DAY)} at 10:00 AM to measure? The address is 418 Alder Street, Seattle.`, 'Thanks,', 'Jonas']);
+});
+
+test('lines picked in an email with its own look open the same menu, and a press in the email closes it', async () => {
+  const menu = shell().getByRole('menu', { name: 'Selected words' });
+  await page().getByRole('option', { name: /Forms/ }).click();
+  const frame = page().frameLocator('iframe.mail-html');
+  const line = frame.getByText(/Please sign the form/);
+  await line.click({ clickCount: 3 });
+  await line.click({ button: 'right' });
+  await expect(menu).toBeVisible();
+  const at = (await menu.boundingBox())!, box = (await line.boundingBox())!;
+  expect(Math.abs(at.x - (box.x + box.width / 2))).toBeLessThan(200);
+  if (process.env['SHOTS']) await shell().screenshot({ path: '/tmp/shots/mail-lines.png' });
+  await line.click({ position: { x: 4, y: 4 } });
+  await expect(menu).toHaveCount(0);
+  await line.click({ clickCount: 3 });
+  await line.click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Use in…' }).click();
+  await expect(shell().getByRole('dialog', { name: /^Use “Hello\. Please sign/ })).toBeVisible();
 });

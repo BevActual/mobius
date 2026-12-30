@@ -120,6 +120,8 @@ export interface CalendarBridge {
     restoreList?(list: string, text: string): Promise<{ name: string } | NotesFailure>;
     clearDone(list: string): Promise<TaskList | NotesFailure>;
     onChanged(listener: (change: TasksChanged) => void): () => void;
+    /** A list's file was saved, by another program or by Mobius itself: the lists may read differently now. */
+    onDisk?(listener: () => void): () => void;
   };
   /** The address book: the Contacts app, and the person cards in Mail and Calendar. Only the Tauri shell has it. */
   contacts?: {

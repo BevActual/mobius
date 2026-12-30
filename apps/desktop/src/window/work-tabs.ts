@@ -87,6 +87,7 @@ export function showing(s: WorkState, app: string, label: string, ref?: string, 
   // An app that cannot say what it shows leaves the tab the thing it has; one showing nothing of its own clears it.
   // A thing taking the place of the app as it stands is one the app opened on its own: passing, until chosen. In an app
   // with a temporary tab, the thing that takes that tab's place is passing too, until it is typed in or pinned.
+  if (now?.app === app && now.ref && ref === '') return backToList(named(s, now, label, ''), now.id, space);
   if (now?.app === app) return passed(named(s, now, label, ref ?? now.ref), now.id, (!now.ref || (preview && !!now.passing)) && !!ref && keyOf(ref) !== '');
   const of = s.tabs.filter((t) => t.app === app);
   // The one opened as the app itself first: it is the app as it stands, which is what is showing.
@@ -96,6 +97,16 @@ export function showing(s: WorkState, app: string, label: string, ref?: string, 
   // An app come on screen showing a thing of its own, with no tab for it: the app chose it, not the person.
   const made = added(s, { app, ref: ref ?? '', label });
   return ref && keyOf(ref) ? passed(made, made.active!, true) : made;
+}
+/**
+ * Back from a thing to its app's own list, whose tab is then the app as it stands: another one of those in the same
+ * place goes, so that stepping in and out leaves one tab. Opened in a space, it stays there without the thing that
+ * made it the space's.
+ */
+function backToList(s: WorkState, id: string, space: string | undefined): WorkState {
+  const tab = s.tabs.find((t) => t.id === id)!, group = tab.group ?? (space || undefined);
+  const tabs = s.tabs.flatMap((t) => (t.id === id ? [group === undefined ? t : { ...t, group }] : t.app === tab.app && !t.ref && !t.pinned && !t.away && t.group === group ? [] : [t]));
+  return passed({ ...s, tabs }, id, false);
 }
 /** The apps that open one document at a time and say which: with none open, their tab stands for nothing. */
 const DOCUMENT_APPS: ReadonlySet<string> = new Set(['docs', 'notes', 'slides', 'sheets', 'design', 'board', 'code', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'canvas', 'video', 'studio', 'database', 'research']);
@@ -141,10 +152,18 @@ export function awayShows(s: WorkState, from: string, ref: string, label: string
   const tab = s.tabs.find((t) => t.away === from);
   return tab ? named(s, tab, label, ref || tab.ref) : s;
 }
+/** A tab named as its file is, once the file has another name. A page goes by its own title (it is in the reference). */
+function labelAfter(label: string, was: string, now: string): string {
+  const old = placeOf(was)?.split('/').pop(), name = placeOf(now)?.split('/').pop();
+  if (!old || !name || typeof (JSON.parse(now) as { title?: unknown }).title === 'string') return label;
+  if (label === old) return name;
+  const end = /\.[^.]+$/.exec(old)?.[0] ?? '';
+  return end && label === old.slice(0, -end.length) && name.endsWith(end) ? name.slice(0, -end.length) : label;
+}
 /** What was at `from` in the workspace is at `to` now: the tabs that show it, or something in it, go with it. */
 export function followed(s: WorkState, from: string, to: string): WorkState {
   let any = false;
-  const tabs = s.tabs.map((t) => { const ref = refMoved(t.ref, from, to); if (ref === null) return t; any = true; return { ...t, ref }; });
+  const tabs = s.tabs.map((t) => { const ref = refMoved(t.ref, from, to); if (ref === null) return t; any = true; return { ...t, ref, label: labelAfter(t.label, t.ref, ref) }; });
   return any ? { ...s, tabs } : s;
 }
 /** The tab of this thing, when it is in a window of its own. */

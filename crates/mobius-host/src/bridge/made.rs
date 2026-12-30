@@ -6,6 +6,8 @@ use crate::assistant::made::{Card, Kept, Part, Row, part, read};
 /// How far back and ahead an event is looked for by its id.
 const DAYS_BACK: i64 = 60;
 const DAYS_AHEAD: i64 = 330;
+/// How many addresses are looked up at once, more than a card holds.
+const MOST_PLACES: usize = 40;
 
 impl Bridge {
     pub(super) fn make_card(&self, args: &Value, conversation: &str) -> Result<String, String> {
@@ -52,6 +54,15 @@ impl Bridge {
             card.shows = Some(Part { from: "tasks/list".into(), of: list.to_owned() });
             card.rows.clear();
         }
+        card.choices.retain_mut(|c| match self.choice_opens(c, &closed) {
+            Ok(()) => { real.push(format!("\"{}\"", c.name)); true }
+            Err(why) => { wrong.push(why); false }
+        });
+        if card.choices.len() == 1 { card.choices.clear(); }
+        if let Some(w) = &mut card.what_if && let Err(why) = self.settle_what_if(w, &closed) {
+            wrong.push(format!("the what-if on {}: {why}", w.sheet));
+            card.what_if = None;
+        }
         card.buttons.retain_mut(|b| {
             let Some(place) = &b.open else { return true };
             match self.opens(place, &closed) {
@@ -65,10 +76,70 @@ impl Bridge {
                 Err(why) => { wrong.push(format!("the live part {} of \"{}\": {why}", p.from, p.of)); card.shows = None; }
             }
         }
-        if wrong.is_empty() || (spare && (!card.rows.is_empty() || card.shows.is_some())) { return Ok(wrong); }
+        // With a row left out, what remains has to be worth a card by itself: a day with nothing on it, a tick the model
+        // thought of or a button alone is not.
+        let live = card.shows.as_ref().is_some_and(|p| part(&p.from).is_some_and(|(app, _)| app != "calendar") || !self.nothing_on(&format!("calendar/{}", p.of)));
+        let worth = live || card.rows.iter().any(|r| r.open.is_some()) || !card.choices.is_empty() || card.what_if.is_some();
+        if wrong.is_empty() || (spare && worth) { return Ok(wrong); }
         // The way out is said last and by name, or a small model gives the same row again and again.
-        let rest = if real.is_empty() { "leave it out".to_owned() } else { format!("call it again with only these rows: {}", real.join(", ")) };
+        let rest = if real.is_empty() { "leave it out".to_owned() } else { format!("call it again with only these: {}", real.join(", ")) };
         Err(format!("Nothing was shown: {}. Look for it once (tasks.list, calendar.list, mail.search, files.search) and say in `open` where it is, or {rest}.", wrong.join("; ")))
+    }
+
+    /// Settles where a choice was found, and that its price is written there.
+    fn choice_opens(&self, choice: &mut crate::assistant::made::Choice, closed: &mobius_workspace::files::Closed) -> Result<(), String> {
+        let Some(place) = &choice.open else {
+            return if choice.price.is_some() { Err(format!("\"{}\" has a price and doesn't say where you found it", choice.name)) } else { Ok(()) };
+        };
+        let at = self.opens(place, closed).map_err(|why| format!("\"{}\" can't open {place}: {why}", choice.name))?;
+        if let Some(words) = self.words_at(&at) {
+            for n in [choice.price, choice.once].into_iter().flatten().filter(|n| *n > 0.0) {
+                if !crate::assistant::made::written(&words, n) {
+                    return Err(format!("\"{}\" costs {n} on the card, and {place} doesn't say {n}: give the price as it is written there", choice.name));
+                }
+            }
+        }
+        choice.open = Some(at);
+        Ok(())
+    }
+
+    /// The words of a message or a text file, to look a number up in; none for a file that can't be read as words, or
+    /// one whose numbers are worked out (a sheet with formulas).
+    fn words_at(&self, at: &str) -> Option<String> {
+        if let Some(id) = at.strip_prefix("mail/") {
+            let m = self.mail.read(id, false).ok()?;
+            return Some(format!("{} {}", m["subject"].as_str().unwrap_or(""), m["text"].as_str()?));
+        }
+        let end = at.rsplit_once('.')?.1.to_ascii_lowercase();
+        if !matches!(end.as_str(), "md" | "txt" | "csv") { return None; }
+        let words = std::fs::read_to_string(self.data_dir.join("workspace").join(at)).ok()?;
+        (end != "csv" || !words.contains('=')).then_some(words)
+    }
+
+    /// Settles the sheet a what-if is on, and that its columns and its limit are there.
+    fn settle_what_if(&self, w: &mut crate::assistant::made::WhatIf, closed: &mobius_workspace::files::Closed) -> Result<(), String> {
+        let place = mobius_core::core::tidy_path(&w.sheet);
+        let place = if place.starts_with("sheets/") { place } else { format!("sheets/{place}") };
+        let place = place.trim_end_matches(".csv");
+        self.app_is_open("sheets")?;
+        let asked = place.strip_prefix("sheets/").unwrap_or(place);
+        let (book, sheet) = asked.split_once('/').map_or((asked, None), |(b, s)| (b, Some(s)));
+        let books = self.sheets.list()?;
+        let found = books.as_array().into_iter().flatten().find(|b| b["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(book))).ok_or("there is no workbook of that name; sheets.list gives them")?;
+        let (book, sheets) = (found["name"].as_str().unwrap_or(book), found["sheets"].as_array().cloned().unwrap_or_default());
+        not_elsewhere(closed, &format!("sheets/{book}"))?;
+        let names: Vec<&str> = sheets.iter().filter_map(Value::as_str).collect();
+        let sheet = match sheet {
+            None => names.first().copied(),
+            Some(s) => names.iter().copied().find(|n| n.eq_ignore_ascii_case(s)),
+        }.ok_or_else(|| format!("its sheets are: {}", names.join(", ")))?;
+        let asked = mobius_workspace::sheets::what_if::Asked { values: w.values.clone(), change: w.change.clone(), limit: w.limit.clone(), names: None };
+        let made = self.sheets.what_if(book, sheet, &asked, &[])?;
+        if made["rows"].as_array().is_some_and(|rows| rows.iter().all(|r| r["behind"].is_null())) {
+            return Err("none of its bars has a typed number behind it to change; name the typed column in `change`".into());
+        }
+        w.sheet = format!("sheets/{book}/{sheet}");
+        Ok(())
     }
 
     /// The task whose words these are exactly, in any list the thread may read.
@@ -169,10 +240,59 @@ impl Bridge {
         on.map(|on| format!("calendar/{on}/{id}")).ok_or_else(|| "there is no event with that id; calendar.list gives them".into())
     }
 
+    /// The cards in the Desk's spots and the ones kept as widgets lead to where these went (`moved`).
+    pub(super) fn cards_follow(&self, moves: &[(String, String)]) {
+        for space in self.made.moved(moves) {
+            (self.emit)("mobius:made-changed", json!({ "space": space }));
+        }
+        let root = self.workspace.root();
+        let mut folders = vec![root.join("views")];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if entry.file_type().is_ok_and(|t| t.is_dir()) { folders.push(path); continue; }
+                if path.extension().is_none_or(|e| e != "json") { continue; }
+                // Held from the look to the save, as the window's own save of it is.
+                let _turn = mobius_workspace::saving::turn();
+                let Some(mut view) = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
+                let tiles = view.get_mut("tiles").and_then(Value::as_array_mut).into_iter().flatten();
+                let followed = tiles.filter_map(|t| t.get_mut("card")).filter_map(|c| crate::assistant::made::follow(c, moves).then_some(())).count();
+                if followed == 0 { continue; }
+                if let Err(e) = mobius_save::json_pretty(&path, &view) { eprintln!("[made] a widget could not follow what moved: {e}"); continue; }
+                let name = path.strip_prefix(root.join("views")).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+                (self.emit)("mobius:views-changed", json!({ "path": name, "by": "person" }));
+            }
+        }
+    }
+
+    /// Where the thing a card's row names is now: where the row says, or where it went since Mobius opened. None when
+    /// it is a file that is no longer there. What is no file (a message, an event) is left to its app.
+    fn place_now(&self, place: &str) -> Option<String> {
+        let place = mobius_core::core::tidy_path(place);
+        if place.starts_with("mail/") || (place.starts_with("calendar/") && !place.ends_with(".ics")) { return Some(place); }
+        let root = self.workspace.root();
+        let there = |place: &str| {
+            let mut parts = place.split('/');
+            let file = match (parts.next(), parts.next()) {
+                // A task by its words: its list is what can be gone.
+                (Some("tasks"), Some(list)) if !place.ends_with(".md") => format!("tasks/{list}.md"),
+                _ => place.to_owned(),
+            };
+            let inside = !file.split('/').any(|p| p == ".." || p.contains(':'));
+            inside && (root.join(&file).exists() || (file.starts_with("sheets/") && root.join(format!("{file}.csv")).exists()))
+        };
+        if there(&place) { return Some(place); }
+        crate::assistant::made::led_to(&place, &self.moves_so_far()).filter(|now| there(now))
+    }
+
     pub(super) fn made_call(&self, method: &str, args: &[Value]) -> Out {
         let (space, at) = (args.first().and_then(Value::as_str).unwrap_or(""), args.get(1).and_then(Value::as_i64).unwrap_or(0));
         let done = match method {
             "list" => return Ok(self.made.list()),
+            "places" => {
+                let places = args.first().and_then(Value::as_array).into_iter().flatten().take(MOST_PLACES);
+                return Ok(places.map(|p| p.as_str().and_then(|p| self.place_now(p)).map_or(Value::Null, Value::String)).collect());
+            }
             "drop" => self.made.drop(space, at),
             // Undo of Keep and of Not now: the same card again, unless another has come since.
             "restore" => read(args.get(3).unwrap_or(&Value::Null)).and_then(|card| self.made.restore(space, Kept { conversation: args.get(2).and_then(Value::as_str).unwrap_or("").to_owned(), at, card })),

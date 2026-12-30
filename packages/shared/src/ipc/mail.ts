@@ -108,5 +108,7 @@ export interface MailBridge {
     /** Puts the code from that message into the tab's page. Does not submit. */
     fillCode?(tab: string, id: string): Promise<{ ok: true } | NotesFailure>;
     onChanged(listener: (change: { by: string }) => void): () => void;
+    /** A message whose Send later time came: sent, or still a draft because of `problem`. */
+    onGone?(listener: (gone: { id: string; subject: string; problem?: string }) => void): () => void;
   };
 }

@@ -18,6 +18,8 @@ use crate::sheet_refs::{Shift, renamed};
 use crate::notes::file_name_for;
 use crate::workbook::Workbook;
 
+pub mod what_if;
+
 type Res<T> = Result<T, String>;
 
 pub const FOLDER: &str = "sheets";

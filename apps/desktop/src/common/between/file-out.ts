@@ -21,6 +21,9 @@ export type Accept = 'any' | 'picture';
 /** The most a file may weigh unless the one asking takes less: what Files itself takes. */
 export const MOST_BYTES = 200 * 1024 * 1024;
 
+/** The most a picture or file put on a page may weigh: what Docs, Notes and Slides keep beside one. */
+export const MOST_ATTACHED_TO_PAGE = 20 * 1024 * 1024;
+
 /** Whether other people and programs can open it: never an app's own data (a part, a board, a cut), which only Mobius reads. */
 export function goesOut(path: string, accept: Accept = 'any'): boolean {
   if (accept === 'picture') return PICTURE.test(path);

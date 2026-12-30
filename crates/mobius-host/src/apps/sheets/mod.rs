@@ -156,6 +156,13 @@ impl Sheets<'_> {
                 (Some(w), Some(sh), Some(target), Some(want), Some(changing)) => s.goal_seek(w, sh, target, want, changing),
                 _ => Err("a cell to set, a value and a cell to change are needed".to_owned()),
             },
+            "whatIf" => match (text(0), text(1), args.get(2).and_then(|a| serde_json::from_value(a.clone()).ok())) {
+                (Some(w), Some(sh), Some(asked)) => {
+                    let moves: Vec<(usize, f64)> = args.get(3).and_then(|m| serde_json::from_value(m.clone()).ok()).unwrap_or_default();
+                    s.what_if(w, sh, &asked, &moves)
+                }
+                _ => Err("a sheet and a column are needed".to_owned()),
+            },
             "removeSheet" => match (text(0), text(1)) {
                 (Some(w), Some(sh)) => s.remove_sheet(w, sh),
                 _ => Err("a sheet is needed".to_owned()),
@@ -164,7 +171,7 @@ impl Sheets<'_> {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "list" | "read" | "exportXlsx" | "sql" | "goalSeek" | "filtered") {
+                if !matches!(method, "list" | "read" | "exportXlsx" | "sql" | "goalSeek" | "filtered" | "whatIf") {
                     let workbook = value.get("workbook").or_else(|| value.get("name")).cloned().unwrap_or(Value::Null);
                     (self.emit)("mobius:sheets-changed", json!({ "workbook": workbook, "sheet": value.get("sheet"), "version": value.get("version"), "by": "person" }));
                 }

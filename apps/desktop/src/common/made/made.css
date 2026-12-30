@@ -10,6 +10,7 @@
 button.made-row:hover b { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
 .made-note { flex: 0 1 auto; max-width: 60%; color: var(--muted); text-align: right; }
 .made-time { flex: none; width: 64px; color: var(--muted); font-variant-numeric: tabular-nums; }
+li[data-gone] .made-row b { color: var(--muted); font-weight: 400; }
 li[data-done] .made-row b { color: var(--muted); font-weight: 400; }
 .made-icon { box-sizing: border-box; flex: none; width: 20px; height: 20px; padding: 3.6px; border-radius: 26%; background: var(--app-tile, var(--muted)); color: #fff; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
 .made-rows .made-tick { flex: none; position: relative; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 1.5px solid var(--faint); border-radius: 50%; background: none; transition: background var(--dur-med) var(--ease), border-color var(--dur-med) var(--ease); }
@@ -28,6 +29,7 @@ li[data-done] .made-row b { color: var(--muted); font-weight: 400; }
 .made-more:hover { color: var(--ink); }
 .made-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .made .made-button { height: 32px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--fill); font-size: 13.5px; font-weight: 500; white-space: nowrap; }
+.made .made-button:disabled { background: var(--fill); color: var(--muted); }
 .made-button:hover { background: var(--fill-hover); }
 
 /* Under an answer in a thread: the rows are the answer, and the likeliest next step stands out. */
@@ -39,3 +41,41 @@ li[data-done] .made-row b { color: var(--muted); font-weight: 400; }
 .made-answer .made-row { min-height: 42px; }
 .made-answer .made-button[data-first] { background: var(--ink); color: var(--on-ink); }
 .made-answer .made-button[data-first]:hover { background: color-mix(in srgb, var(--ink) 86%, var(--paper)); }
+
+/* Choices side by side: the one chosen has the ring, and what it comes to is the largest. */
+.made-pick { container-type: inline-size; margin-top: 6px; }
+.made-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; }
+.made-choice { position: relative; display: flex; flex-direction: column; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow var(--dur-med) var(--ease); }
+.made-choice:hover { box-shadow: inset 0 0 0 1px var(--faint); }
+.made-choice[data-chosen] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.made-choice > [role="radio"] { flex: 1; display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 12px 14px; border: 0; border-radius: 12px; background: none; }
+.made .made-choice > [role="radio"]:focus-visible { outline: none; }
+.made-choice:has(> [role="radio"]:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.made-choice-name { display: flex; justify-content: space-between; gap: 8px; font-weight: 550; }
+.made-choice-name em { flex: none; color: var(--muted); font-size: var(--fs-sm); font-style: normal; font-weight: 400; }
+.made-choice b { margin-top: 6px; font-size: 24px; font-weight: 700; line-height: 30px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.made-choice b + span { color: var(--muted); }
+.made-choice-note { display: flex; flex-direction: column; margin-top: 8px; color: var(--muted); }
+.made-choice > .made-more, .made-choice > .made-choice-note { margin: -8px 14px 6px; font-size: var(--fs-sm); }
+.made-pick-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px 20px; margin-top: 14px; }
+.made-pick-foot > .ui-slider { flex: 1 1 280px; min-width: 0; }
+.made-pick-foot > .ui-slider:not([data-bare]) { grid-template-columns: auto minmax(80px, 1fr) minmax(min-content, auto); }
+.made-pick-foot > .made-line { flex: 1 1 200px; margin: 0; }
+
+/* A what-if: the bars are the workbook's, and the round handle is what can be dragged. */
+.made-try > .made-more { padding: 0; border: 0; background: none; color: var(--muted); }
+.made-try .made-until b { margin-right: 10px; }
+.made-try .made-until span[data-over] { color: var(--danger); }
+.made-bars { list-style: none; margin: 6px 0 0; padding: 0; }
+.made-bars > li { display: grid; grid-template-columns: minmax(72px, 28%) minmax(0, 1fr) minmax(56px, auto); align-items: center; gap: 12px; min-height: 32px; }
+.made-bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.made-try-value { text-align: right; font-variant-numeric: tabular-nums; }
+.made-try-bar { position: relative; height: 24px; }
+.made-try-bar > span { position: absolute; top: 7px; left: 0; width: var(--at); height: 10px; border-radius: 3px; background: var(--faint); transition: background var(--dur-med) var(--ease); }
+.made-bars > li:is([data-moved], :hover, :focus-within) .made-try-bar:has(input) > span { background: var(--ink); }
+.made-try-bar::after { content: ''; position: absolute; top: 4px; left: calc(var(--at) - 8px); width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgb(0 0 0 / 20%); pointer-events: none; }
+.made-try-bar:not(:has(input))::after { display: none; }
+.made-try-bar:has(input:focus-visible)::after { box-shadow: 0 0 0 2px var(--ink); }
+.made-try-bar > input { position: absolute; inset: 0 -8px; width: calc(100% + 16px); height: 100%; margin: 0; opacity: 0; cursor: grab; }
+.made-try-bar > input:active { cursor: grabbing; }
+.made-try-buttons { display: flex; flex-wrap: wrap; gap: 8px; }

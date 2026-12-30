@@ -1,3 +1,4 @@
+import { useHanded } from '../../common/between/useHanded';
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { openElsewhere, windowPlays } from '../../common/media/clip-play';
 import { createPortal } from 'react-dom';
@@ -19,7 +20,7 @@ import { type Start } from '../../common/library/StartChoices';
 import { WorkWall } from '../../common/library/WorkWall';
 import { fillTemplate } from '../../common/pages/docs-view';
 import { DECK_STARTS } from '../../common/library/starts';
-import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, newOnSlide, slideBefore, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeSlide, type Slide, type SlideStyle } from './slides-format';
+import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, boxFor, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, newOnSlide, slideBefore, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeSlide, type Slide, type SlideStyle } from './slides-format';
 import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, laidOut, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import { pageKey, type NotesState } from '../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
@@ -99,6 +100,7 @@ const barText = (label: string, title: string, onClick: () => void, extra: { pre
 type PicturePlace = 'on' | 'replace' | 'behind';
 /** The most a picture or clip on a slide may weigh. */
 const MOST_ADDED = 20 * 1024 * 1024;
+const dataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
 
 /** The open deck's path, so a slide's picture is read from the files kept beside it. */
 const DeckPath = createContext<string | null>(null);
@@ -1043,7 +1045,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     if (file.size > MOST_ADDED) { setPictureProblem(`${file.name} is too big to add (20 MB at most).`); return; }
     setAdding(true);
     try {
-      const data = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
+      const data = await dataUrl(file);
       const got = await attach(path, file.name || 'Pasted.png', data);
       if (!('ref' in got)) setPictureProblem(`${file.name} could not be added: ${got.message}.`);
       else if (place === 'behind') change({ background: got.ref });
@@ -1070,7 +1072,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     if (file.size > MOST_ADDED) { setPictureProblem(`${file.name} is too big to add (20 MB at most).`); return; }
     setAddingVideo(true);
     try {
-      const data = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
+      const data = await dataUrl(file);
       const got = await attach(path, file.name || 'Clip.mp4', data);
       if (!('ref' in got)) { setPictureProblem(`${file.name} could not be added: ${got.message}.`); return; }
       if (into !== null && current.boxes[into]?.kind === 'video') { setBoxes(current.boxes.map((b, j) => (j === into ? { ...b, src: got.ref } : b))); return; }
@@ -1080,6 +1082,38 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     } catch { setPictureProblem(`${file.name} could not be read.`); }
     finally { setAddingVideo(false); }
   };
+  const MOST_BULLETS = 7;
+  /** Pictures from another app ("Use in…"), each as big as it can be on a slide of its own after the one shown, or on that one while it is empty. */
+  const takePictures = async (files: readonly File[]) => {
+    const attach = window.mobius.slides?.attach;
+    if (!path || !attach) return;
+    setPictureProblem(null);
+    setAdding(true);
+    const made: Slide[] = [];
+    try {
+      for (const file of files) {
+        const data = await dataUrl(file), got = await attach(path, file.name, data);
+        if (!('ref' in got)) { setPictureProblem(`${file.name} could not be added: ${got.message}.`); continue; }
+        const img = new Image(); img.src = data; await img.decode().catch(() => undefined);
+        made.push({ ...blankSlide(), style: current.style, boxes: [boxFor('picture', got.ref, img.naturalWidth / img.naturalHeight || 1)] });
+      }
+    } catch { setPictureProblem('The picture could not be read.'); }
+    finally { setAdding(false); }
+    if (made.length) takenIn.current(made);
+  };
+  const takenIn = useRef((_: Slide[]) => undefined as void);
+  takenIn.current = (made) => {
+    const empty = writeSlide({ ...current, style: 'light' }) === writeSlide(blankSlide());
+    save([...slides.slice(0, empty ? at : at + 1), ...made, ...slides.slice(at + 1)]);
+    setAt(empty ? at : at + 1);
+  };
+  useHanded('slides', path, true, ({ files, lines, title }) => {
+    if (files.length) void takePictures(files);
+    // As many to a slide as can be read on one.
+    const made: Slide[] = [];
+    for (let i = 0; i < lines.length; i += MOST_BULLETS) made.push({ ...blankSlide(), style: current.style, title, bullets: lines.slice(i, i + MOST_BULLETS) });
+    if (made.length) takenIn.current(made);
+  });
   // The deck may have changed while the person was picking (Mobius at work on it), so it is added by what is here then.
   const addNow = useRef(addPicture); addNow.current = addPicture;
   const pictureFrom = (what: string, place: PicturePlace): MenuEntry[] => [

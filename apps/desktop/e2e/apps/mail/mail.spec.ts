@@ -121,6 +121,7 @@ test('an account signs in with an app password, mail is sorted here, and only th
   await compose.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(compose).toHaveCount(0);
   await expect.poll(() => servers.sent.length, { timeout: 15_000 }).toBe(1);
+  await expect(shell().locator('.ui-undo')).toContainText('Sent “Re: Terrace + lunch for the 13th”');
   expect(servers.sent[0]).toContain('In-Reply-To: <t1@example.com>');
   expect(servers.sent[0]).toContain('Hi Rui, please hold it. We are 8.');
   // The mail server keeps nothing it only passes on: Mobius puts the copy in Sent, and the draft is gone.

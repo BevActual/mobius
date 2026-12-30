@@ -1,7 +1,7 @@
 # Made for you: cards Mobius makes
 
-Status: being built since 30 December 2026. In: a card in the Desk's spot, a kept card as a widget, and an answer with
-rows and buttons. Not yet: [what comes next](#not-yet).
+Status: being built since 30 December 2026. In: a card in the Desk's spot, a kept card as a widget, an answer with
+rows and buttons, choices side by side, and a what-if on a workbook. Not yet: [what comes next](#not-yet).
 
 Asked "What are your thoughts on generative ui", Andrew wanted Mobius to make small interfaces for what is in hand.
 Mobius does not draw them. It fills in a form, and the window draws every card the same way from a few pieces.
@@ -21,7 +21,7 @@ Mobius does not draw them. It fills in a form, and the window draws every card t
 
 ## The form
 
-`show.card` (`crates/mobius-host/src/assistant/made.rs`). The window reads the same (`common/made/made-format.ts`).
+`show.card` (`crates/mobius-center/src/assistant/made.rs`). The window reads the same (`common/made/made-format.ts`).
 
 | Part | What it is |
 | --- | --- |
@@ -30,6 +30,10 @@ Mobius does not draw them. It fills in a form, and the window draws every card t
 | `until` | A day counted down to: "9 days left" |
 | `shows` | One live part from an app: `{ "from": "tasks/list", "of": "Launch" }` |
 | `rows` | Up to six: `text`, `note`, and `open`, or `done` for something to tick that is no task |
+| `choices` | Two to four to pick from, side by side: `name`, `note`, `open`, and `price` (for one of what is counted) with `once` (paid once on top) |
+| `count` | What the prices are for one of, on a slider: `{ "unit": "days", "start": 3, "to": 14 }` |
+| `money` | The currency's sign, when it is not $ |
+| `what_if` | One column of a workbook as bars to drag: `sheet`, `values`, `change` (the typed column behind them) and `limit` (what the total should stay under) |
 | `note` | One line under the rows |
 | `buttons` | Up to three: `label`, and `open` for one that opens something |
 
@@ -41,9 +45,27 @@ names the same thing, and a task list alone on a card is made its live part.
 
 A card holds things from several apps, so each row is looked at by itself (`bridge/made.rs`): the thing is there, its
 app is not set to Off, and it is not kept in another space than the thread's. On the Desk a wrong row is left out, and
-Mobius is told which. In an answer, which the window draws from the call itself, nothing is shown until every row is
+Mobius is told which; when what remains is an empty day, a tick of its own or a button, there is no card. In an answer, which the window draws from the call itself, nothing is shown until every row is
 right, and Mobius is told which were: a small model gave the same wrong row again and again. What it says tells nothing
 of what is in there. Asking for a card needs no yes, as it changes nothing.
+
+## Where its things went
+
+A card is kept with the addresses it was made with, so the engine has it follow what is renamed or moved (`cards_follow`, in
+the Desk's spot and in every view), as tabs and a space's things do. An answer keeps its words: where each row leads is
+looked up when it is drawn and again before it opens (`made.places`), by what has moved since Mobius opened. A row whose file
+is nowhere says "No longer there", opens nothing and leaves the space alone. A task list another program saves is read again
+at once (`mobius:tasks-on-disk`).
+
+## Choices and what-ifs
+
+- **A price is one that is written down.** A choice with a price needs `open`, and that number must stand in the thing it
+  opens; otherwise the card is not shown and Mobius is told. The card does the sums and marks the cheapest, not the model.
+- **Picking says it in words**, as a button does ("I'd go with Halden Rentals, for 5 days."), so the next step still asks.
+- **A what-if changes nothing** (`Sheets::what_if`). Dragging a bar works the sheet out again by its own formulas on a copy;
+  the bars, the total and what is over the limit follow. "Put it in" writes the typed cells that were dragged, only if the
+  sheet has not changed since, and Undo puts them back. A protected sheet can be tried and not written. The keys do all a
+  drag does.
 
 ## Live parts
 
@@ -60,6 +82,6 @@ Mobius must be allowed to read, and what it `takes` (one of the app's things, or
 ## Not yet
 
 - A card Mobius offers without being asked.
-- Charts, sliders and choices as parts, and live parts from more apps. Sliders start in Photo
-  ([app cards](app-cards.md), `controls`).
+- Controls for an app's own settings, starting with Photo's sliders ([app cards](app-cards.md), `controls`), and live parts
+  from more apps.
 - Mobius Live's working card, made from the same pieces.

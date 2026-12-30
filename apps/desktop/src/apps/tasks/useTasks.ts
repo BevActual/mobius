@@ -139,7 +139,9 @@ export function useTasks() {
     return api?.onChanged((change) => { void read(change.by !== 'person' && change.by !== 'undo'); });
   }, [api, read, refresh]);
 
-  // The lists are ordinary files another editor may change: read them again when a view opens or the window comes back.
+  // The lists are ordinary files another editor may change: read them again when one is saved, a view opens or the
+  // window comes back.
+  useEffect(() => api?.onDisk?.(() => void refresh()), [api, refresh]);
   useEffect(() => { void refresh(); }, [view, refresh]);
   useEffect(() => {
     const again = () => { if (document.visibilityState === 'visible') void refresh(); };

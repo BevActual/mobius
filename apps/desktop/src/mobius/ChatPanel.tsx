@@ -9,6 +9,7 @@ import { APPS } from '../apps';
 import { stepTag } from './step-access';
 import { usePreferences } from '../common/basics/usePreferences';
 import { ClaimChecks, RichText } from './RichText';
+import { answerTitle, goesInto, useIn } from '../common/between/handing';
 import { unsureClaims, withoutMarks, withoutToolTags } from '../common/pages/markdown';
 import { ReviewStrip, TurnHistory } from '../review/ReviewStrip';
 import { splitContext, splitSteps, type AgentConfigureRequest, type AgentResult, type AgentSettings, type ContextItem, type ConversationInfo, type AnswerFor, type EffortChoice, FOR_THIS_QUESTION, type TodoItem } from '@mobius/shared';
@@ -521,6 +522,8 @@ export interface ChatPanelProps {
   pin?: ReactNode;
   /** In the floating Mobius, over a program with a box to type in: puts the last answer there. Resolves with a reason when it could not. */
   onInsert?: (answer: string) => Promise<string | null>;
+  /** What is open beside the thread, by its path in the workspace: an answer can go straight into it. Null when nothing is; left out where answers can't be handed on. */
+  beside?: { path: string; label: string } | null;
   /** What stands before the title: the logo, in the floating Mobius, whose title starts a new chat instead of a button. */
   mark?: ReactNode;
   /** Home: the Agent app's home, shown in place of the greeting of an empty conversation. It is given the slot where the suggestions go. */
@@ -617,6 +620,13 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
 let taken = 0;
 
 /** Puts an answer where the person was typing. It never sends it, and says so. */
+/** An answer put into the document open beside it, or into one the person picks. */
+function UseAnswer({ text, gated, thread, beside }: { text: string; gated: boolean; thread: string; beside: { path: string; label: string } | null }) {
+  if (gated) return null;
+  const words = withoutMarks(text), parcels = [{ from: { title: answerTitle(words, thread) }, words }], into = beside && goesInto(parcels, beside.path) ? beside : null;
+  return <button type="button" className="msg-action msg-use" title={into ? `Goes in at the end of ${into.label}` : 'Put this answer in a document or a note'} onClick={() => useIn(parcels, into ? { into: into.path } : {})}>{into ? <>Add to <span>{into.label}</span></> : 'Use in…'}</button>;
+}
+
 function InsertRow({ onInsert }: { onInsert: () => Promise<string | null> }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -628,7 +638,7 @@ function InsertRow({ onInsert }: { onInsert: () => Promise<string | null> }) {
   );
 }
 
-export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, mark, onInsert, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, home, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint, threads, onExpand }: ChatPanelProps) {
+export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, mark, onInsert, beside, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, home, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint, threads, onExpand }: ChatPanelProps) {
   useListeningSlow();
   const { draft, context, pictures, queue, setDraft, setContext, setPictures, setQueue } = useMessageBox(state.conversation);
   const shownThread = useRef({ id: state.conversation, begun: true });
@@ -1020,13 +1030,14 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                   {!item.streaming && item.text !== '' && (() => { const from = replySources(state.items, index); return from.length > 0 ? <p className="msg-sources" title="The apps Mobius used for this reply">Based on <AppLinks names={from} onOpenItem={onOpenItem} /></p> : null; })()}
                   {!item.streaming && item.text !== '' && onOpenMail && !state.busy && index === state.items.findLastIndex((i) => i.kind === 'assistant') && replySources(state.items, index).includes('Mail') && <MailSources conversation={state.conversation} version={state.items.length} onOpen={onOpenMail} />}
                   {!item.streaming && item.text !== '' && (
-                    <div className="msg-actions assistant">
+                    <div className="msg-actions assistant" data-last={(settled && index === lastAssistant) || undefined}>
                       {(() => {
                         const left = unsureClaims(item.text).filter((k) => !(checkedClaims[item.id]?.has(k) ?? false)).length;
                         return left > 0
                           ? <span className="msg-gate" title="Click each one marked Not sure to see why, and say when you have checked it">{left === 1 ? 'Check 1 unsure fact before copying' : `Check ${left} unsure facts before copying`}</span>
                           : <button type="button" className="msg-action" aria-label="Copy reply" onClick={() => void copy(item.id, withoutMarks(item.text))}>{copied === item.id ? 'Copied' : 'Copy'}</button>;
                       })()}
+                      {beside !== undefined && <UseAnswer text={item.text} gated={unsureClaims(item.text).some((k) => !(checkedClaims[item.id]?.has(k) ?? false))} thread={conversations.find((c) => c.id === activeConversation)?.title ?? ''} beside={beside} />}
                       <button type="button" className="msg-action" aria-busy={(speech.state === 'loading' && speech.id === item.id) || undefined} onClick={() => (isSpeaking(speech, item.id) ? stopSpeaking() : void speak(item.id, withoutMarks(item.text)))}>
                         {speech.state === 'loading' && speech.id === item.id ? 'Getting the voice…' : isSpeaking(speech, item.id) ? 'Stop reading' : 'Read aloud'}
                       </button>
