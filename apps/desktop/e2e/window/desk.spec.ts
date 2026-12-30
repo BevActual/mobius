@@ -867,3 +867,44 @@ test('a note Mobius writes from the Desk leaves the Desk as it is, a card presse
   await expect(shell().getByRole('complementary', { name: 'Agent' }).getByText('The deposit, by Friday.')).toBeVisible();
   await shot('came-along');
 });
+
+test('what is typed and attached in a thread goes with it to an app, back to its page and past the Desk, and into no other thread', async () => {
+  await model.close();
+  model = await startModel([callsTool('files-write', { path: 'notes/Notes/Tent list.md', content: '# Tent list\n\nFour pegs.\n' }), says(['The note is made.']), says(['The deposit, by Friday.'])]);
+  await start('about:blank');
+  const answer = desk().getByRole('region', { name: 'Your answer' });
+  await field().fill('Write down what the tent needs');
+  await shell().keyboard.press('Enter');
+  await answer.getByRole('button', { name: 'Allow once' }).click();
+  await expect(answer.getByText('The note is made.')).toBeVisible();
+  await answer.getByRole('button', { name: 'Open as a page' }).click();
+  const page = desk().getByRole('region', { name: 'Thread' }), beside = shell().getByRole('complementary', { name: 'Agent' });
+  const boxIn = (where: typeof page) => where.getByRole('textbox', { name: 'Message Mobius' });
+  const picture = { name: 'tent.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
+  await expect(boxIn(page)).toBeFocused();
+  await shell().keyboard.type('zq');
+  await page.getByLabel('Choose pictures').setInputFiles(picture);
+  await expect(page.getByRole('button', { name: 'Remove picture 1' })).toBeVisible();
+  // From the page to beside the note.
+  await desk().getByRole('complementary', { name: 'In this thread' }).getByRole('button', { name: /^Tent list/ }).first().click();
+  await expect(desk()).toHaveCount(0);
+  await expect(boxIn(beside)).toHaveValue('zq');
+  await expect(beside.getByRole('button', { name: 'Remove picture 1' })).toBeVisible();
+  await expect(beside.getByRole('button', { name: 'Remove picture 2' })).toHaveCount(0);
+  // To its page again.
+  await boxIn(beside).fill('zq and pegs');
+  await beside.getByRole('button', { name: 'Open as a page' }).click();
+  await expect(boxIn(page)).toHaveValue('zq and pegs');
+  await expect(page.getByRole('button', { name: 'Remove picture 1' })).toBeVisible();
+  // Another thread has a box of its own.
+  await desk().getByRole('button', { name: 'New thread' }).click();
+  await field().fill('What is due first?');
+  await shell().keyboard.press('Enter');
+  await expect(answer.getByText('The deposit, by Friday.')).toBeVisible();
+  await expect(boxIn(answer)).toHaveValue('');
+  await expect(answer.getByRole('button', { name: 'Remove picture 1' })).toHaveCount(0);
+  await answer.getByRole('button', { name: 'Open as a page' }).click();
+  await desk().getByRole('button', { name: /: all threads$/ }).click();
+  await shell().getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: /^Write down what/ }).click();
+  await expect(boxIn(page)).toHaveValue('zq and pegs');
+});

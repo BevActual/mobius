@@ -101,6 +101,10 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
   thread, as before. The arrows make it a page again; Pop out and Float are under its name.
 - **There is one list of messages and one message box**, wherever it shows (`ChatPanel`), so a draft, a question and
   Live are the same in each.
+- **What is in the box belongs to its thread** (`message-box.ts`): the words, what is attached, pictures and messages
+  waiting to go come along from page to panel to Desk, and never show in another thread. What waited when a turn ended
+  with the thread put away stays for the person to send. Words typed before a thread has begun go along to the one shown
+  next.
 
 ## What Mobius is doing
 
