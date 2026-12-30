@@ -43,7 +43,8 @@ calls name things in a way of their own. `e2e/window/renamed-while-open.spec.ts`
 
 Some apps keep things beside a file, under its name: a photo's edits, a page's pictures, comments and versions, a database's
 choices and links. A file renamed or moved by its path, in Files or with Mobius's file tools, takes them along
-(`files/along.rs`), and Discard brings them back. What a card names in `beside` follows, is left out of Files' lists, and needs
+(`files/along.rs`), and Discard brings them back. A file that was only renamed and
+written on since gets its old name back with the newer words. What a card names in `beside` follows, is left out of Files' lists, and needs
 nothing more. A workbook moved into a folder of `sheets`, where Sheets would not find it, is refused with a sentence that says
 why. Edits left behind before 0.1.53 stay in the album; nothing says for sure whose
 they were, so they come back only when a photo of that name does.
