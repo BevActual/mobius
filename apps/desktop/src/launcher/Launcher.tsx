@@ -57,7 +57,7 @@ const itemRow = (item: FoundItem): LauncherItem => ({ id: `item-${item.app}-${it
 
 export interface LauncherItem {
   id: string;
-  kind: 'widget' | 'ask' | 'fallback' | 'alias' | 'about' | 'clip' | 'waiting' | 'agent' | 'task' | 'answer' | 'pinned' | 'recent' | 'tool' | 'place' | 'app' | 'item' | 'system' | 'disk' | 'tab' | 'command' | 'grid';
+  kind: 'widget' | 'ask' | 'fallback' | 'alias' | 'about' | 'clip' | 'waiting' | 'agent' | 'task' | 'answer' | 'pinned' | 'recent' | 'tool' | 'place' | 'app' | 'space' | 'item' | 'system' | 'disk' | 'tab' | 'command' | 'grid';
   label: string;
   detail?: string;
   disabled?: boolean;
@@ -189,7 +189,7 @@ export type LauncherView = 'start' | 'apps';
 export const GRID_COLS = 7;
 
 const SECTION: Record<LauncherItem['kind'], string> = {
-  widget: 'Today', ask: 'Ask Mobius', fallback: 'Fallbacks', alias: 'Your alias', about: 'About the selection', clip: 'Clipboard history', waiting: 'Waiting for you', agent: 'Agents at work', task: 'Tasks', answer: 'Answer', pinned: 'Pinned', recent: 'Recent', tool: 'Tools here', place: 'Places', app: 'Apps', item: 'In your apps', system: 'On this computer', disk: 'Files', tab: 'Open pages', command: 'Commands', grid: 'All apps',
+  widget: 'Today', ask: 'Ask Mobius', fallback: 'Fallbacks', alias: 'Your alias', about: 'About the selection', clip: 'Clipboard history', waiting: 'Waiting for you', agent: 'Agents at work', task: 'Tasks', answer: 'Answer', pinned: 'Pinned', recent: 'Recent', tool: 'Tools here', place: 'Places', app: 'Apps', space: 'Spaces', item: 'In your apps', system: 'On this computer', disk: 'Files', tab: 'Open pages', command: 'Commands', grid: 'All apps',
 };
 /** Whether what is typed names this row, so Enter opens it where asking comes first: its whole name, or for one's own things and places also how it begins. */
 export function isMeant(item: Pick<LauncherItem, 'id' | 'kind' | 'label'>, typed: string): boolean {
@@ -197,7 +197,10 @@ export function isMeant(item: Pick<LauncherItem, 'id' | 'kind' | 'label'>, typed
   const label = item.label.trim().toLowerCase(), q = typed.trim().toLowerCase();
   if (label === q) return true;
   const own = ['app', 'item', 'recent', 'tab'].includes(item.kind) || (item.kind === 'place' && item.id.startsWith('place-')) || item.id.startsWith('cmd-space-');
-  return own && q.length > 1 && !isQuestion(typed) && label.startsWith(q);
+  if (!own || q.length < 2 || isQuestion(typed)) return false;
+  // Or words of the title, wherever they stand: "second cafe" is the quote called that.
+  const words = label.split(/[^\p{L}\p{N}]+/u);
+  return label.startsWith(q) || (item.kind !== 'app' && item.kind !== 'place' && q.length > 3 && q.split(/\s+/).every((word) => words.includes(word)));
 }
 /** The groups in the order they are drawn. Typed, the group of the row Enter opens (`first`) comes right after Ask Mobius, so the highlighted row is never below others. */
 export function sectionsOf(kinds: readonly LauncherItem['kind'][], first: LauncherItem['kind'] | null): LauncherItem['kind'][] {
@@ -787,8 +790,11 @@ export function Launcher({
       // A command whose name starts with what was typed comes before settings, pages and items that only mention it, so
       // "set up" and Enter opens setup, not a setting about it, and typing
       // "Save page to Read later" and Enter runs it, not the article saved there.
-      ...commands.filter((command) => q.length >= 4 && !hereNames.has(plain(command.label)) && commandStarts(command, q)).slice(0, 4).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: 'command', label: command.label, detail: command.detail, run: command.run })),
-      ...settingRows.filter((r) => !exactly(r)),
+      ...commands.filter((command) => q.length >= 4 && !hereNames.has(plain(command.label)) && commandStarts(command, q)).slice(0, 4).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: command.id.startsWith('space-') ? 'space' : 'command', label: command.label, detail: command.detail, run: command.run })),
+      ...settingRows.filter((r) => !exactly(r) && inName(r)),
+      // The person's own "Site visit" comes before a setting that only has those words among its others.
+      ...(q.includes(' ') ? foundRows.filter((r) => !exactly(r) && inName(r)) : []),
+      ...settingRows.filter((r) => !exactly(r) && !inName(r)),
       // The computer's own apps, then its commands: below Mobius's apps, so "notes" still opens Notes.
       ...(system ? [
         ...findSystemApps(system.apps, typed).filter((a) => !APPS.some((m) => m.name.toLowerCase() === a.name.toLowerCase())).map<LauncherItem>((a) => ({ id: `sys-app-${a.id}`, kind: 'system', label: a.name, detail: 'App', run: () => system.open(a.id) })),
@@ -796,7 +802,7 @@ export function Launcher({
       ] : []),
       ...(system && disk && disk.text === typed ? disk.files.slice(0, 8).map<LauncherItem>((f) => ({ id: `disk-${f.path}`, kind: 'disk', label: f.name, detail: folderOf(f.path), run: () => system.openFile?.(f.path) })) : []),
       // What is named with the words comes before what only mentions them inside.
-      ...foundRows.filter((r) => !exactly(r) && inName(r)),
+      ...(q.includes(' ') ? [] : foundRows.filter((r) => !exactly(r) && inName(r))),
       ...foundRows.filter((r) => !exactly(r) && !inName(r)),
       ...tabs.filter((tab) => has(`${tab.title} ${tab.url}`)).map<LauncherItem>((tab) => ({
         id: `tab-${tab.id}`,
@@ -806,7 +812,7 @@ export function Launcher({
         run: () => onActivateTab(tab.id),
       })),
       ...(commands.length > 0
-        ? commands.filter((command) => !hereNames.has(plain(command.label)) && has(`${command.label} ${command.detail ?? ''} ${command.also ?? ''}`) && !(q.length >= 4 && commandStarts(command, q))).slice(0, 12).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: 'command', label: command.label, detail: command.detail, run: command.run }))
+        ? commands.filter((command) => !hereNames.has(plain(command.label)) && has(`${command.label} ${command.detail ?? ''} ${command.also ?? ''}`) && !(q.length >= 4 && commandStarts(command, q))).slice(0, 12).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: command.id.startsWith('space-') ? 'space' : 'command', label: command.label, detail: command.detail, run: command.run }))
         : [{ id: 'new-tab', label: 'New tab', detail: 'Ctrl+T' }]
           .filter((command) => has(command.label))
           .map<LauncherItem>((command) => ({ id: command.id, kind: 'command', label: command.label, detail: command.detail, run: onNewTab }))),

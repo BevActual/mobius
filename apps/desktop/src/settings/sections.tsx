@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MobiusMark } from '../common/basics/MobiusMark';
-import { Select } from '../ui';
+import { Select, useKeyboardClaim } from '../ui';
 import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, VideoModelRow, QuickPopUp } from './ModelDefaults';
 import { SoftwareUpdate } from './SoftwareUpdate';
 import { keptLine, siteName } from '../apps/browser/site-permissions';
@@ -1114,6 +1114,7 @@ function ShortcutRow({ action, bindings, onChange, note }: { action: ShortcutAct
   const binding = bindings[action];
   const label = SHORTCUT_INFO[action].label;
 
+  useKeyboardClaim(capturing);
   useEffect(() => {
     if (!capturing) return undefined;
     // Before anything else sees the key, so pressing a shortcut here does not also run it.

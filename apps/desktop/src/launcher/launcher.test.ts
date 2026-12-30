@@ -11,6 +11,8 @@ describe('launcher', () => {
     expect(isMeant(row('item', 'Plan the launch'), 'plan the')).toBe(true);
     expect(isMeant(row('item', 'What is due first'), 'what is due')).toBe(false);
     expect(isMeant(row('command', 'Juniper Law', 'cmd-space-1'), 'juniper')).toBe(true);
+    expect(isMeant(row('item', 'Alder Cafe second quote'), 'second cafe')).toBe(true);
+    expect(isMeant(row('item', 'Spring fair'), 'budget for the spring fair')).toBe(false);
     expect(isMeant(row('answer', '48'), '12*4')).toBe(true);
   });
   it('offers the apps used last first, and names that start with what was typed before others', () => {

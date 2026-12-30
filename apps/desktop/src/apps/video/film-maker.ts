@@ -54,11 +54,15 @@ const lockName = (project: string) => `mobius.film.${project}`;
 export const stopFilm = (project: string): void => RUNS.get(project)?.stop.abort();
 
 let keeping: Promise<unknown> = Promise.resolve();
-function keep(run: Run, plan: FilmPlan): Promise<void> {
-  run.plan = plan;
-  const next = keeping.then(async () => { await window.mobius.video?.savePlan?.(run.project, plan); });
+/** Keeps a plan as it is now. One after the other, so the last one said is the one that stays. */
+export function keepPlan(project: string, plan: FilmPlan): Promise<void> {
+  const next = keeping.then(async () => { await window.mobius.video?.savePlan?.(project, plan); });
   keeping = next.catch(() => undefined);
   return next.catch(() => undefined);
+}
+function keep(run: Run, plan: FilmPlan): Promise<void> {
+  run.plan = plan;
+  return keepPlan(run.project, plan);
 }
 
 /** Puts the plan's film in the project and makes its parts. Resolves once it has begun. */

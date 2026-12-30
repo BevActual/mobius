@@ -131,7 +131,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 59] = [
+static FIELDS: [Field; 60] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -200,6 +200,8 @@ static FIELDS: [Field; 59] = [
     Field { name: "morningBrief", default: || json!(true), check: is_flag },
     // Mobius Foresight (docs/design/foresight.md): empty until the person answers Home's offer, then on or off.
     Field { name: "foresight", default: || json!(""), check: |v| one_of(v, &["", "on", "off"]) },
+    // The Desk in place of Home (docs/design/desk.md): empty until the person has said, then on or off.
+    Field { name: "desk", default: || json!(""), check: |v| one_of(v, &["", "on", "off"]) },
     // The most it gets ready in a day, where it may look, and the dollars a month it stops at.
     Field { name: "foresightMost", default: || json!(3), check: |v| v.as_u64().is_some_and(|n| (1..=3).contains(&n)) },
     Field { name: "foresightLooks", default: foresight_looks_default, check: is_foresight_looks },

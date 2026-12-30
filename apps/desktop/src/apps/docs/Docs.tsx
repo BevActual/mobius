@@ -7,7 +7,8 @@ import { EditorContent, useEditorState, type Editor } from '@tiptap/react';
 import { Extension, generateHTML } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
-import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { TaskItem } from '@tiptap/extension-list';
+import { PageTaskList } from '../../common/pages/list-read';
 import { BulletToTask } from '../../common/pages/task-shortcut';
 import { Placeholder } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
@@ -884,7 +885,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       // Tables keep their own widths and style from Word on a comment line above them (doc-table.ts).
       ...DocTableKit,
       DocTableLook,
-      TaskList,
+      PageTaskList,
       TaskItem.configure({ nested: true }),
       BulletToTask,
       // A Markdown reader of its own: the shared one keeps every editor's tokenizers, and with them every editor that

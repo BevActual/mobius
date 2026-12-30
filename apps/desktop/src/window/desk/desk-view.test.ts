@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkItem } from '../work-tabs';
 const kept = new Map<string, string>();
+const session = new Map<string, string>();
+vi.stubGlobal('sessionStorage', { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => void session.set(k, v) });
 vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), clear: () => kept.clear() });
-import { alsoIn, byUse, isBlank, countsOf, dockRoom, keepRows, keepView, needWords, openIn, placed, readRows, readView, thingOf } from './desk-view';
+import { alsoIn, byUse, isBlank, countsOf, dockRoom, keepRows, keepView, needWords, openIn, placed, readRows, readView, noteReply, thingOf, withReply } from './desk-view';
 
 const doc = (path: string) => JSON.stringify({ app: 'docs', path, title: path });
 const tab = (id: string, over: Partial<WorkItem> = {}): WorkItem => ({ id, app: 'docs', ref: doc(`${id}.md`), label: id, at: 1, ...over } as WorkItem);
@@ -38,6 +40,16 @@ describe('what the Desk shows', () => {
   it('leaves out the empty page the Browser keeps once its last one is closed', () => {
     const page = (id: string, url: string) => tab(id, { app: 'browser', ref: JSON.stringify({ app: 'browser', tab: id, url }) });
     expect(openIn([page('a', ''), page('b', 'about:blank'), page('c', 'https://axion.example/'), tab('d', { app: 'browser', ref: '' })], [], '').map((t) => t.tab)).toEqual(['c', 'd']);
+  });
+
+  it('gives no card to a place looked at, and one to a message being written, where it is written', () => {
+    const at = (id: string, app: string, label: string) => tab(id, { app, ref: '', label });
+    expect(openIn([at('a', 'tasks', 'Today'), at('b', 'files', 'Workspace'), at('c', 'calendar', 'January'), at('d', 'mail', 'Inbox')], [], '').map((x) => x.tab)).toEqual(['d']);
+    noteReply('k');
+    const draft = { subject: 'Re: Second cafe', body: 'Yes, Tuesday.' }, mail = [at('d', 'mail', 'Inbox')];
+    expect(withReply([], mail, draft, 'k').map((x) => [x.tab, x.label])).toEqual([['d', 'Re: Second cafe']]);
+    expect(withReply([], mail, draft, '')).toEqual([]);
+    expect(withReply([], mail, null, 'k')).toEqual([]);
   });
 
   it('gives one thing the same key open and kept, so its card is followed between the views', () => {
