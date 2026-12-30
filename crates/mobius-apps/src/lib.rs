@@ -245,6 +245,17 @@ pub fn card(id: &str) -> Option<&'static Card> {
     cards().iter().find(|c| c.id == id)
 }
 
+/// The workspace folder the tools or calls of `name` work in, by its part before the dot: "circuits" for `circuit.build`
+/// and "canvas" for the window's `paint`. None for an app that keeps no files, and for what is no app's.
+pub fn folder_of(name: &str) -> Option<&'static str> {
+    let name = name.split('.').next().unwrap_or(name);
+    if let Some(t) = things().find(|t| t.calls == name || t.folder == name) {
+        return Some(&t.folder);
+    }
+    let card = cards().iter().find(|c| c.mobius.as_ref().is_some_and(|m| m.tools.own.iter().any(|o| o == name)))?;
+    card.things.first().map(|t| t.folder.as_str())
+}
+
 /// Every thing on every card.
 pub fn things() -> impl Iterator<Item = &'static Thing> {
     cards().iter().flat_map(|c| &c.things)
@@ -307,6 +318,14 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_tool_or_a_call_works_in_its_apps_folder() {
+        for (name, folder) in [("circuit.build", "circuits"), ("paint", "canvas"), ("songs", "studio"), ("music.generate", "studio"), ("db.execute", "databases"), ("design.edit", "designs"), ("papers.add", "research"), ("terminal.run", "code"), ("docs", "docs")] {
+            assert_eq!(folder_of(name), Some(folder), "{name}");
+        }
+        assert_eq!((folder_of("mail.send"), folder_of("shell.run")), (None, None));
     }
 
     #[test]
