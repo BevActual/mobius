@@ -7,6 +7,8 @@ import { changedCells } from './sheets-view';
 import { formsFollow } from '../database/forms/forms-follow';
 import { withCells, withReached } from './sheets-change';
 import { filtersFollow } from './sheets-filtered';
+import { Went, nameAfter, onMoved } from '../../common/library/moved';
+import { KeptSteps } from '../../review/kept-steps';
 
 const LAST_KEY = 'mobius.sheets.last';
 /** How long what Mobius just wrote counts as just come: long enough to be drawn once, too short to play on opening Sheets later. */
@@ -18,6 +20,11 @@ const written = new Set<(got: SheetData) => void>();
 export function onSheetWritten(f: (got: SheetData) => void): () => void { written.add(f); return () => { written.delete(f); }; }
 type Place = { workbook: string; sheet: string };
 const versionKey = (d: { workbook: string; sheet: string; version: string }) => JSON.stringify([d.workbook, d.sheet, d.version]);
+/** The sheet open last, by "workbook/sheet". */
+function keepLast(place: string) {
+  const at = place.indexOf('/');
+  try { window.localStorage.setItem(LAST_KEY, JSON.stringify({ workbook: place.slice(0, at), sheet: place.slice(at + 1) })); } catch { /* Not kept. */ }
+}
 function remembered(): Place | null {
   try {
     const v: unknown = JSON.parse(window.localStorage.getItem(LAST_KEY) ?? 'null');
@@ -50,6 +57,9 @@ export function useSheets(active = true) {
   live.current = data;
   const startClear = useRef(false);
   const known = useRef(workbooks);
+  /** Where the open sheet went while an answer about it was on its way, by "workbook/sheet". */
+  const went = useRef(new Went());
+  const nowAt = useCallback((place: string) => went.current.now(place), []);
   known.current = workbooks;
 
   const refresh = useCallback(async () => {
@@ -74,7 +84,8 @@ export function useSheets(active = true) {
     live.current = got;
     setData(got);
     setMessage('');
-    try { window.localStorage.setItem(LAST_KEY, JSON.stringify({ workbook: got.workbook, sheet: got.sheet })); } catch { /* Not kept. */ }
+    went.current.opened(`${got.workbook}/${got.sheet}`);
+    keepLast(`${got.workbook}/${got.sheet}`);
     return true;
   }, [api]);
 
@@ -160,7 +171,36 @@ export function useSheets(active = true) {
     }); });
   }, [active, inTurn, refresh, open]);
 
-  const put = useCallback((got: SheetData) => { live.current = got; setData(got); for (const f of written) f(got); }, []);
+  const put = useCallback((answer: SheetData) => {
+    // Renamed since it was asked for: it is the same sheet under its name now.
+    const now = went.current.now(`${answer.workbook}/${answer.sheet}`), at = now.indexOf('/');
+    const got = { ...answer, workbook: now.slice(0, at), sheet: now.slice(at + 1) };
+    live.current = got; setData(got); for (const f of written) f(got);
+  }, []);
+
+  // Its workbook, or its own file, renamed by Mobius, in Files or in another window: the open sheet follows.
+  useEffect(() => onMoved((moves) => {
+    if (!moves.some((m) => m.from.startsWith('sheets/'))) return;
+    for (const m of moves) {
+      const [, from, sheet] = m.from.split('/'), [root, to, sheetTo] = m.to.split('/');
+      if (from && to && root === 'sheets' && !sheet && !sheetTo) filtersFollow({ workbook: from }, { workbook: to });
+      if (from && to && root === 'sheets' && sheet && sheetTo) filtersFollow({ workbook: from, sheet: sheet.replace(/\.csv$/i, '') }, { workbook: to, sheet: sheetTo.replace(/\.csv$/i, '') });
+    }
+    const last = remembered();
+    const lastNow = last && nameAfter('sheets', `${last.workbook}/${last.sheet}`, moves, '.csv');
+    if (last && lastNow) keepLast(lastNow);
+    const d = live.current;
+    const was = d && `${d.workbook}/${d.sheet}`;
+    const now = was && nameAfter('sheets', was, moves, '.csv');
+    if (d && was && now && now !== was) {
+      went.current.went(was, now);
+      KeptSteps.moved((key) => (key === was ? now : key));
+      const at = now.indexOf('/'), workbook = now.slice(0, at), sheet = now.slice(at + 1);
+      live.current = { ...d, workbook, sheet, sheets: d.sheets.map((s) => (s === d.sheet ? sheet : s)) };
+      setData(live.current);
+    }
+    void refresh();
+  }), [refresh]);
 
   /** The answer to this window's own change. */
   const putOurs = useCallback((got: SheetData) => { ours.current = [...ours.current.slice(-50), versionKey(got)]; put(got); }, [put]);
@@ -413,7 +453,7 @@ export function useSheets(active = true) {
     void open(workbook, sheet);
   }, [open]);
 
-  return { available: api !== undefined, settled, openIfIdle, clear, workbooks, data, message, news, open, set, shift, justMade, createWorkbook, canRename: Boolean(api?.renameWorkbook), renamingWorkbook, setRenamingWorkbook, renameWorkbook, startWorkbook, trashWorkbook, justTrashed, clearJustTrashed, restoreWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
+  return { available: api !== undefined, settled, openIfIdle, clear, workbooks, data, nowAt, message, news, open, set, shift, justMade, createWorkbook, canRename: Boolean(api?.renameWorkbook), renamingWorkbook, setRenamingWorkbook, renameWorkbook, startWorkbook, trashWorkbook, justTrashed, clearJustTrashed, restoreWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
 }
 
 export type SheetsState = ReturnType<typeof useSheets>;
