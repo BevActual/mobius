@@ -13,6 +13,16 @@ describe('work tabs', () => {
     expect(followed(s, 'notes/Work', 'notes/Office')).toBe(s);
   });
 
+  it('is called what its file is called now, before anyone goes back to it', () => {
+    const tab = (app: string, ref: object, label: string) => opened(NO_WORK, { app, ref: JSON.stringify({ app, ...ref }), label });
+    expect(labels(followed(tab('photo', { path: 'Lisbon/coast.png' }, 'coast.png'), 'photos/Lisbon/coast.png', 'photos/Lisbon/shore.png'))).toEqual(['shore.png']);
+    expect(labels(followed(tab('photo', { path: 'Lisbon/coast.png' }, 'coast.png'), 'photos/Lisbon', 'photos/Porto'))).toEqual(['coast.png']);
+    expect(labels(followed(tab('canvas', { path: 'Fox.ora' }, 'Fox'), 'canvas/Fox.ora', 'canvas/Hare.ora'))).toEqual(['Hare']);
+    expect(labels(followed(tab('sheets', { workbook: 'Costs', sheet: 'Rent' }, 'Costs'), 'sheets/Costs', 'sheets/Budget'))).toEqual(['Budget']);
+    // A page has a title of its own, in its words.
+    expect(labels(followed(tab('docs', { path: 'Work/Plan.md', title: 'Plan' }, 'Plan'), 'docs/Work/Plan.md', 'docs/Work/Later.md'))).toEqual(['Plan']);
+  });
+
   it('gives the app showing a tab, and moving about inside it stays in that tab', () => {
     let s = showing(NO_WORK, 'agent', 'Home');
     s = showing(s, 'docs', 'Docs');
