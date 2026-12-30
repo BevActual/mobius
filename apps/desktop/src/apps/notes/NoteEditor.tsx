@@ -873,9 +873,9 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     if (added.length && pathNow.current === page) put(added.join('\n\n'), undefined, atEnd);
   };
   filesIn.current = (files) => void addFiles(files);
-  useHanded('notes', path, !!editor, ({ files, lines }) => {
+  useHanded('notes', path, !!editor, ({ files, lines, words }) => {
     if (files.length) void addFiles([...files], true);
-    if (lines.length) put(listOf(lines), undefined, true);
+    if (lines.length || words) put(words || listOf(lines), undefined, true);
   });
   // The page dictation started on: its words go there, or are copied if another page is open when they come back.
   const dictatingFor = useRef<string | null>(null);

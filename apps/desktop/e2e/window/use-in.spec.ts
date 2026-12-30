@@ -146,3 +146,29 @@ test('lines picked in a note become a list, bullets on a slide and notes on a bo
   await where().getByRole('button', { name: 'A new note' }).click();
   await expect.poll(() => read('notes/Work/Ideas.md')).toContain('- Call Ruth');
 });
+
+test('an answer goes into the document that is open with its headings, list and table, in one step of undo, or where the person picks', async () => {
+  await start();
+  await openFound('Report', 'Docs');
+  const doc = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(doc).toContainText('It works.');
+  // As the button under an answer asks.
+  const words = '## Next steps\n\nWe **should**:\n\n1. Test it\n2. Ship it\n\n| Part | Price |\n| --- | --- |\n| Lamp | 4 |\n';
+  const use = (into?: string) => shell().evaluate(([w, i]) => { window.dispatchEvent(new CustomEvent('mobius:use-in', { detail: { parcels: [{ from: { title: 'Lamp plan' }, words: w }], ...(i ? { into: i } : {}) } })); }, [words, into]);
+  await use('docs/Work/Report.md');
+  await expect(doc.locator('h2')).toHaveText('Next steps');
+  await expect(where()).toHaveCount(0);
+  await expect(doc.locator('ol li')).toHaveText(['Test it', 'Ship it']);
+  await expect(doc.locator('table')).toContainText('Lamp');
+  await expect.poll(() => read('docs/Work/Report.md')).toMatch(/^It works\.\n\n## Next steps\n\nWe \*\*should\*\*:\n\n1\. Test it\n2\. Ship it\n\n\| Part/);
+  await shot('answer-in-doc');
+  await doc.press('Control+z');
+  await expect(doc.locator('h2, ol, table')).toHaveCount(0);
+  await expect(doc).toContainText('It works.');
+  // A whiteboard takes no formatted words: it is asked where, and only what takes them is offered.
+  await use('boards/Work/Ideas.json');
+  await expect(where().getByRole('button', { name: /^A new/ })).toHaveText(['A new document', 'A new note']);
+  await expect(where().getByRole('button', { name: /^Ideas/ })).toHaveCount(0);
+  await where().getByRole('button', { name: 'A new note' }).click();
+  await expect.poll(() => read('notes/Work/Lamp plan.md')).toMatch(/## Next steps[\s\S]*\| Lamp/);
+});

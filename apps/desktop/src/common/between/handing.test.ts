@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_CARDS } from '@mobius/shared';
-import { fits, formOf, givesOf, handTo, linesOf, listOf, pictureFile, takeFor, takersOf } from './handing';
+import { fits, formOf, givesOf, goesInto, handTo, linesOf, listOf, pictureFile, takeFor, takersOf } from './handing';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -33,6 +33,12 @@ describe('lines', () => {
   it('are a list that says what they say', () => {
     expect(listOf(['2 * 3 [a]', 'my_file _so_', '<b>'])).toBe('- 2 \\* 3 \\[a\\]\n- my_file \\_so\\_\n- \\<b\\>');
   });
+  it('formatted words go into documents and notes, and into a thing that is open when it takes them', () => {
+    const answer = [{ from: { title: 'Plan' }, words: '# Plan\n\n| a | b |\n| - | - |\n| 1 | 2 |' }];
+    expect(formOf(answer)).toBe('words');
+    expect(takersOf(['words']).map((t) => t.app)).toEqual(['docs', 'notes']);
+    expect(['docs/Work/Plan.md', 'notes/Work/A.md', 'slides/Work/A.md', 'docs/Work', 'docs/Work/a.png'].map((p) => goesInto(answer, p))).toEqual([true, true, false, false, false]);
+  });
   it('go as lines only when all have them', () => {
     const lines = { from: { title: 'A' }, lines: ['x'] }, picture = { from: { title: 'B' }, picture: () => Promise.reject(new Error('no')) };
     expect([formOf([lines]), formOf([lines, picture]), formOf([picture])]).toEqual(['lines', 'picture', 'picture']);
@@ -40,7 +46,7 @@ describe('lines', () => {
 });
 
 describe('what waits for the thing it was sent to', () => {
-  const what = { files: [new File(['x'], 'Red.png', { type: 'image/png' })], lines: [], title: 'Red' };
+  const what = { files: [new File(['x'], 'Red.png', { type: 'image/png' })], lines: [], words: '', title: 'Red' };
   it('is given once, to that thing, whatever its capitals', () => {
     vi.stubGlobal('window', new EventTarget());
     handTo('docs/Trip/Plan.md', what, 1000);

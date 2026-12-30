@@ -1331,9 +1331,9 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     if (added.length && pathNow.current === page && editor && !editor.isDestroyed) editor.chain().focus(atEnd ? 'end' : undefined).insertContent(added.join('\n\n'), { contentType: 'markdown' }).run();
   };
   filesIn.current = (files) => void addFiles(files);
-  useHanded('docs', own ? path : null, !!editor, ({ files, lines }) => {
+  useHanded('docs', own ? path : null, !!editor, ({ files, lines, words }) => {
     if (files.length) void addFiles([...files], true);
-    if (lines.length && editor && !editor.isDestroyed) editor.chain().focus('end').insertContent(listOf(lines), { contentType: 'markdown' }).run();
+    if ((lines.length || words) && editor && !editor.isDestroyed) editor.chain().focus('end').insertContent(words || listOf(lines), { contentType: 'markdown' }).run();
   });
 
   // Earlier versions: the page slid back through time, or every version in a list; and the last restore, which can be undone.

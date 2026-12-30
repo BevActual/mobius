@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { isNotesFailure, type FoundEntry } from '@mobius/shared';
+import { isNotesFailure, type FoundEntry, type HandForm } from '@mobius/shared';
 import { appName, type AppId } from '../../apps';
 import { folderOf, thingOf } from '../../things';
 import { Button, Dialog } from '../../ui';
@@ -7,7 +7,7 @@ import { shownName } from '../library/files-view';
 import { changeTarget } from '../work/actions';
 import type { HubTarget } from '../work/search-hub';
 import { MOST_ATTACHED_TO_PAGE } from './file-out';
-import { formOf, handTo, onUseIn, takersOf, type Parcel, type Takes } from './handing';
+import { formOf, goesInto, handTo, onUseIn, takersOf, type Asked, type Handed, type Parcel, type Takes } from './handing';
 import { WorkTiles } from './PickFromMobius';
 import './pick-from-mobius.css';
 
@@ -19,10 +19,37 @@ const SHOWN = 24;
  * app puts it in. Mounted once, in the main window.
  */
 export function UseInHost({ onOpen }: { onOpen: (target: HubTarget) => void }) {
-  const [asked, setAsked] = useState<readonly Parcel[] | null>(null);
-  useEffect(() => onUseIn(setAsked), []);
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const open = useRef(onOpen);
+  open.current = onOpen;
+  useEffect(() => onUseIn((now) => {
+    const { parcels, into } = now, target = into && goesInto(parcels, into) ? changeTarget(into) : null;
+    if (!into || !target) { setAsked(now); return; }
+    void filesOf(parcels).then((files) => { open.current(target); handTo(into, { files, ...saidOf(parcels) }); }, () => setAsked(now));
+  }), []);
   if (!asked) return null;
-  return <Where parcels={asked} onClose={() => setAsked(null)} onOpen={onOpen} />;
+  return <Where parcels={asked.parcels} onClose={() => setAsked(null)} onOpen={onOpen} />;
+}
+
+/** The pictures of these, made now. */
+async function filesOf(parcels: readonly Parcel[]): Promise<File[]> {
+  const files: File[] = [];
+  for (const p of formOf(parcels) === 'picture' ? parcels : []) {
+    const file = await p.picture!();
+    if (file.size > MOST_ATTACHED_TO_PAGE) throw new Error(`“${file.name}” is too big to put there (20 MB at most).`);
+    files.push(file);
+  }
+  return files;
+}
+const NAMELESS: Record<HandForm, string> = { lines: 'List', words: 'Notes', picture: 'Picture' };
+/** What these say, and the name of what they are from. */
+function saidOf(parcels: readonly Parcel[]): Omit<Handed, 'files'> {
+  const form = formOf(parcels);
+  return {
+    lines: form === 'lines' ? parcels.flatMap((p) => p.lines ?? []) : [],
+    words: form === 'words' ? parcels.map((p) => p.words!.trim()).join('\n\n') : '',
+    title: parcels[0]!.from.title || NAMELESS[form],
+  };
 }
 
 /** A new thing of the app, named after what goes in it, in the folder its last one is in. Its path in the workspace. */
@@ -60,8 +87,7 @@ function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClo
   useEffect(() => { closed.current = false; return () => { closed.current = true; }; }, []);
   const form = formOf(parcels);
   const takers = useMemo(() => takersOf([form]), [form]);
-  const lines = form === 'lines' ? parcels.flatMap((p) => p.lines ?? []) : [];
-  const title = parcels[0]!.from.title || (form === 'lines' ? 'List' : 'Picture');
+  const { lines, words, title } = useMemo(() => saidOf(parcels), [parcels]);
   useEffect(() => {
     void window.mobius.files?.recent?.(500).then((got) => { if (!closed.current) setRecent('entries' in got ? got.entries : []); }).catch(() => setRecent([]));
   }, []);
@@ -86,19 +112,14 @@ function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClo
     if (busy) return;
     setBusy(true); setProblem(null);
     try {
-      const files: File[] = [];
-      for (const p of form === 'picture' ? parcels : []) {
-        const file = await p.picture!();
-        if (file.size > MOST_ATTACHED_TO_PAGE) throw new Error(`“${file.name}” is too big to put there (20 MB at most).`);
-        files.push(file);
-      }
+      const files = await filesOf(parcels);
       if (closed.current) return;
       const path = typeof place === 'string' ? place : await made(place.app, title, recent ?? []);
       const target = changeTarget(path);
       if (!target) throw new Error('That could not be opened.');
       onClose();
       onOpen(target);
-      handTo(path, { files, lines, title });
+      handTo(path, { files, lines, words, title });
     } catch (e) {
       if (!closed.current) { setProblem(e instanceof Error ? e.message : 'That could not be made.'); setBusy(false); }
     }
@@ -109,7 +130,7 @@ function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClo
       <div className="use-in-new" role="group" aria-label="Something new">
         {takers.map((t) => <Button key={t.app} disabled={busy} onClick={() => void use(t)}>{t.fresh}</Button>)}
       </div>
-      <input ref={field} type="search" className="side-search" aria-label="Search for where" placeholder="Search documents, decks, notes and whiteboards" value={query} onChange={(e) => setQuery(e.target.value)}
+      <input ref={field} type="search" className="side-search" aria-label="Search for where" placeholder={form === 'words' ? 'Search documents and notes' : 'Search documents, decks, notes and whiteboards'} value={query} onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && q && list[0]) { e.preventDefault(); void use(list[0].path); } else if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); } }} />
       {problem && <p className="field-error" role="alert">{problem}</p>}
       <WorkTiles label={q ? 'Found' : 'Recent work'} list={list} busy={busy} loading={recent === null} field={field} onPress={(path) => void use(path)}

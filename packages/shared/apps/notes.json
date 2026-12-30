@@ -7,7 +7,8 @@
   ],
   "takes": [
     { "form": "picture", "as": "At the end", "new": "A new note" },
-    { "form": "lines", "as": "As a list", "new": "A new note" }
+    { "form": "lines", "as": "As a list", "new": "A new note" },
+    { "form": "words", "as": "At the end", "new": "A new note" }
   ],
   "mobius": {
     "read": [{ "can": "files.read", "in": "notes/*" }, { "can": "notes.read" }],
