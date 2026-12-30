@@ -18,7 +18,7 @@ pub fn is_made_tool(name: &str) -> bool {
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
-    let parts: Vec<String> = parts().map(|(id, takes)| format!("{id} ({})", match takes { mobius_apps::Takes::List => "of: the list's name", mobius_apps::Takes::Day => "of: \"today\" or a day" })).collect();
+    let parts: Vec<String> = parts().map(|(id, takes)| format!("{id} ({})", match takes { mobius_apps::Takes::List => "of: the list's name", mobius_apps::Takes::Day => "of: \"today\" or a day", mobius_apps::Takes::Place => "of: its path" })).collect();
     let ids: Vec<String> = self::parts().map(|(id, _)| id).collect();
     let open = "Where you found it, which it opens: a file's path in the workspace, mail/<message id>, calendar/<event id>, or tasks/<list>/<the task's words>.";
     vec![json!({ "name": CARD, "capability": "show.card",
@@ -55,16 +55,21 @@ pub fn tool_descriptions() -> Vec<Value> {
             "required": ["title"] } })]
 }
 
-/// Every live part an app has, as Mobius asks for it.
+/// Every live part an app has that Mobius can ask for.
 fn parts() -> impl Iterator<Item = (String, mobius_apps::Takes)> {
-    mobius_apps::cards().iter().flat_map(|c| c.shows.iter().map(move |s| (format!("{}/{}", c.id, s.id), s.takes)))
+    mobius_apps::cards().iter().flat_map(|c| c.shows.iter().filter(|s| s.by.is_none()).map(move |s| (format!("{}/{}", c.id, s.id), s.takes)))
 }
 
-/// The live part `from` names, with the app it is of.
+/// The live part Mobius names with `from`, with the app it is of.
 pub fn part(from: &str) -> Option<(&'static str, mobius_apps::Takes)> {
     let (app, id) = from.trim().split_once('/')?;
     let card = mobius_apps::card(app)?;
-    Some((card.id.as_str(), card.shows.iter().find(|s| s.id == id)?.takes))
+    Some((card.id.as_str(), card.shows.iter().find(|s| s.id == id && s.by.is_none())?.takes))
+}
+
+/// Whether what this part is of is a path, as one the person kept from inside an app is.
+fn of_a_place(from: &str) -> bool {
+    from.split_once('/').and_then(|(app, id)| mobius_apps::card(app)?.shows.iter().find(|s| s.id == id)).is_some_and(|s| s.takes == mobius_apps::Takes::Place)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -288,7 +293,31 @@ pub fn follow(card: &mut Value, moves: &[(String, String)]) -> bool {
         shows["of"] = json!(list);
         any = true;
     }
+    if let Some(shows) = card.get_mut("shows").filter(|s| s["from"].as_str().is_some_and(of_a_place)) {
+        let was = shows["of"].as_str().unwrap_or("").to_owned();
+        // One move at a time, the whole of it first: a file's own name may have a `!` in it.
+        let now = moves.chunks(1).fold(was.clone(), |of, one| {
+            let (path, chosen) = of.split_at(of.rfind('!').unwrap_or(of.len()));
+            led_to(&of, one).or_else(|| Some(format!("{}{chosen}", led_to(path, one)?))).unwrap_or(of)
+        });
+        if now != was {
+            shows["of"] = json!(now);
+            any = true;
+        }
+    }
     any
+}
+
+/// Has a kept card go on showing the same cells once a row or column was put in or taken out. Whether it changed.
+pub fn cells_follow(card: &mut Value, sheet: &str, block: &dyn Fn(&str) -> Option<String>) -> bool {
+    let Some(shows) = card.get_mut("shows").filter(|s| s["from"].as_str().is_some_and(of_a_place)) else { return false };
+    let Some((path, range)) = shows["of"].as_str().and_then(|of| of.rsplit_once('!')) else { return false };
+    // Taken out whole, it says that there is nothing there any more.
+    let now = if path == sheet { block(range).unwrap_or_default() } else { return false };
+    if now == range { return false; }
+    let of = format!("{path}!{now}");
+    shows["of"] = json!(of);
+    true
 }
 
 /// A card in the Desk's spot, for a space or (no space) the Desk itself.
@@ -451,6 +480,28 @@ mod tests {
             for s in &card.shows {
                 assert!(card.mobius.as_ref().is_some_and(|m| m.read.iter().any(|g| g.can == s.can)), "{id}: {} is not what {app} reads with, so its level would not cover it", s.can);
             }
+        }
+    }
+
+    #[test]
+    fn a_part_kept_from_an_app_follows_its_file_and_its_cells_and_mobius_is_not_told_of_it() {
+        let kept = |from: &str, of: &str| json!({ "title": "T", "shows": { "from": from, "of": of } });
+        let from = |takes| mobius_apps::cards().iter().flat_map(|c| c.shows.iter().map(move |s| (format!("{}/{}", c.id, s.id), s))).filter(|(_, s)| s.takes == takes).map(|(id, _)| id).collect::<Vec<_>>();
+        let places = from(mobius_apps::Takes::Place);
+        assert!(!places.is_empty());
+        for id in &places {
+            assert!(part(id).is_none() && !tool_descriptions()[0].to_string().contains(id.as_str()), "{id} is the person's to keep");
+            let mut card = kept(id, "sheets/Trip/Costs!B2:C4");
+            assert!(follow(&mut card, &[("sheets/Trip/Costs.csv".into(), "sheets/Trip/Spent.csv".into()), ("sheets/Trip".into(), "sheets/Travel".into())]));
+            assert_eq!(card["shows"]["of"], "sheets/Travel/Spent!B2:C4");
+            assert!(!cells_follow(&mut card, "sheets/Travel/Other", &|_| Some("B3:C5".into())));
+            assert!(cells_follow(&mut card, "sheets/Travel/Spent", &|_| Some("B3:C5".into())));
+            assert_eq!(card["shows"]["of"], "sheets/Travel/Spent!B3:C5");
+            assert!(cells_follow(&mut card, "sheets/Travel/Spent", &|_| None));
+            assert_eq!(card["shows"]["of"], "sheets/Travel/Spent!");
+            let mut loud = kept(id, "docs/Work/We won!.md");
+            assert!(follow(&mut loud, &[("docs/Work/We won!.md".into(), "docs/Work/Won.md".into())]));
+            assert_eq!(loud["shows"]["of"], "docs/Work/Won.md");
         }
     }
 

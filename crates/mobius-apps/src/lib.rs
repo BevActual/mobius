@@ -109,6 +109,16 @@ pub struct Shows {
     /// What Mobius must be allowed to read to ask for it.
     pub can: String,
     pub takes: Takes,
+    /// Who asks for it: left out, Mobius and the person; `person` is kept from inside the app, and Mobius isn't told of it.
+    #[serde(default)]
+    pub by: Option<By>,
+}
+
+/// Who a live part is for, when it is not for both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum By {
+    Person,
 }
 
 /// What a live part is of.
@@ -119,6 +129,8 @@ pub enum Takes {
     List,
     /// A day.
     Day,
+    /// One of the app's things by its path, with what is chosen in it after a `!`: `sheets/Trip/Costs!A1:C6`.
+    Place,
 }
 
 /// What the event names.

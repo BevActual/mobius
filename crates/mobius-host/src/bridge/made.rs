@@ -167,6 +167,7 @@ impl Bridge {
         match takes {
             mobius_apps::Takes::Day => crate::assistant::show::day(of).ok_or_else(|| "give \"today\" or a day written YYYY-MM-DD".into()),
             mobius_apps::Takes::List => self.list_named(of, closed),
+            mobius_apps::Takes::Place => self.opens(of, closed),
         }
     }
 
@@ -245,6 +246,21 @@ impl Bridge {
         for space in self.made.moved(moves) {
             (self.emit)("mobius:made-changed", json!({ "space": space }));
         }
+        self.kept_cards(&|card| crate::assistant::made::follow(card, moves));
+    }
+
+    /// A row or column was put in or taken out of a sheet: the cells kept from it as widgets are still the same ones.
+    pub(super) fn cells_follow(&self, args: &[Value], done: &Value) {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let (Some(sheet), Some(what), Some(at), Some(insert)) = (text(1), text(2), args.get(3).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()), args.get(4).and_then(Value::as_bool)) else { return };
+        let Some(workbook) = done["workbook"].as_str() else { return };
+        let moved = mobius_workspace::sheet_refs::Shift { sheet, rows: what == "row", at, insert };
+        let path = format!("sheets/{workbook}/{sheet}");
+        self.kept_cards(&|card| crate::assistant::made::cells_follow(card, &path, &|range| moved.block(range)));
+    }
+
+    /// Goes over the cards kept as widgets, and saves the views where `change` says that it changed one.
+    fn kept_cards(&self, change: &dyn Fn(&mut Value) -> bool) {
         let root = self.workspace.root();
         let mut folders = vec![root.join("views")];
         while let Some(folder) = folders.pop() {
@@ -256,7 +272,7 @@ impl Bridge {
                 let _turn = mobius_workspace::saving::turn();
                 let Some(mut view) = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
                 let tiles = view.get_mut("tiles").and_then(Value::as_array_mut).into_iter().flatten();
-                let followed = tiles.filter_map(|t| t.get_mut("card")).filter_map(|c| crate::assistant::made::follow(c, moves).then_some(())).count();
+                let followed = tiles.filter_map(|t| t.get_mut("card")).filter_map(|c| change(c).then_some(())).count();
                 if followed == 0 { continue; }
                 if let Err(e) = mobius_save::json_pretty(&path, &view) { eprintln!("[made] a widget could not follow what moved: {e}"); continue; }
                 let name = path.strip_prefix(root.join("views")).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
