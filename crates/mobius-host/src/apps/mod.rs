@@ -4,23 +4,26 @@ pub mod browser;
 pub mod cad;
 pub mod calendar;
 pub mod circuits;
-pub mod code;
 pub mod contacts;
-pub mod database;
 pub mod design;
 pub mod docs;
 pub mod files;
-pub mod mail;
 pub mod media;
 pub mod messages;
 pub mod music;
 pub mod notes;
+pub mod paint;
 pub mod passwords;
 pub mod photo;
 pub mod sheets;
 pub mod tasks;
 pub mod three_d;
 pub mod video;
+
+// The large ones are crates of their own.
+pub use mobius_code as code;
+pub use mobius_database as database;
+pub use mobius_mail as mail;
 
 use mobius_workspace::look;
 

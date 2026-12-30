@@ -5220,8 +5220,10 @@ dependencies = [
 name = "mobius-apps"
 version = "0.0.0"
 dependencies = [
+ "mobius-save",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -5257,6 +5259,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobius-center"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "flate2",
+ "getrandom 0.3.4",
+ "mobius-agent",
+ "mobius-apps",
+ "mobius-audio",
+ "mobius-claude",
+ "mobius-core",
+ "mobius-mcp",
+ "mobius-runtime",
+ "mobius-save",
+ "mobius-store",
+ "mobius-workspace",
+ "png",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "ureq",
+ "url",
+ "zip 2.6.1",
+]
+
+[[package]]
 name = "mobius-circuit"
 version = "0.0.0"
 dependencies = [
@@ -5271,6 +5301,26 @@ dependencies = [
  "serde_json",
  "tempfile",
  "ureq",
+]
+
+[[package]]
+name = "mobius-code"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "mobius-apps",
+ "mobius-mcp",
+ "mobius-save",
+ "mobius-workspace",
+ "notify",
+ "portable-pty",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "ureq",
+ "url",
+ "zip 2.6.1",
 ]
 
 [[package]]
@@ -5317,6 +5367,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobius-database"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "mobius-apps",
+ "mobius-save",
+ "mobius-sync",
+ "mobius-workspace",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "mobius-host"
 version = "0.0.0"
 dependencies = [
@@ -5330,18 +5395,20 @@ dependencies = [
  "grammers-client",
  "grammers-session",
  "keepass",
- "lettre",
- "mail-parser",
  "matrix-sdk-crypto",
  "matrix-sdk-sqlite",
  "mobius-agent",
  "mobius-apps",
  "mobius-audio",
  "mobius-browser",
+ "mobius-center",
  "mobius-circuit",
  "mobius-claude",
+ "mobius-code",
  "mobius-computers",
  "mobius-core",
+ "mobius-database",
+ "mobius-mail",
  "mobius-mcp",
  "mobius-phone",
  "mobius-plugin-link",
@@ -5354,10 +5421,7 @@ dependencies = [
  "notify",
  "percent-encoding",
  "png",
- "portable-pty",
  "psl",
- "pulldown-cmark",
- "regex",
  "ring",
  "ruma",
  "rusqlite",
@@ -5376,9 +5440,32 @@ dependencies = [
  "ureq",
  "url",
  "uuid",
- "webpki-roots",
  "zeroize",
  "zip 2.6.1",
+]
+
+[[package]]
+name = "mobius-mail"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "getrandom 0.3.4",
+ "lettre",
+ "mail-parser",
+ "mobius-apps",
+ "mobius-save",
+ "mobius-workspace",
+ "psl",
+ "pulldown-cmark",
+ "regex",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "ureq",
+ "webpki-roots",
 ]
 
 [[package]]

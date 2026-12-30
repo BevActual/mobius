@@ -59,7 +59,7 @@ WebGPU-only today, so the GGML route is the one to build on.
    smallest model. This is a new workflow, so it is Builder's.
 3. **Download and run.** The hardware check reuses llama.cpp setup's. It handles the download with size, pinning and
    resume, then start, idle stop and Remove.
-   Built in `crates/mobius-host/src/sound/sound_local.rs`. When Make finds no server, it offers **Set up**, which states
+   Built in `crates/mobius-center/src/sound/sound_local.rs`. When Make finds no server, it offers **Set up**, which states
    the size and "a graphics card with 8 GB or more". It then fetches the signed `mobius-sound` zip for this card
    (CUDA 12.4, with llama.cpp's pinned CUDA runtime, or Vulkan) and MOSS-SoundEffect 2.0 as GGUF
    (`ilintar/moss-soundeffect-gguf`, about 7 GB, Apache-2.0). Everything is checked against pinned SHA-256s and

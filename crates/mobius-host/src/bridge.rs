@@ -82,7 +82,7 @@ pub fn system_locale() -> Option<String> {
         .filter(|l| !l.is_empty() && l.len() <= 40 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
 }
 
-pub type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
+pub use mobius_apps::Emit;
 
 type Out = Result<Value, BridgeError>;
 
@@ -754,9 +754,9 @@ pub struct Bridge {
     /// PDF (Apps lead): PDFs kept as they are in `pdf/<folder>/<file>.pdf`, read and written whole by the window.
     pdfs: mobius_workspace::notes::Notes,
     /// Mobius's answers for PDFs' fields, by the PDF's path in PDF's folder, until the PDF app takes them.
-    pdf_fills: Mutex<std::collections::HashMap<String, serde_json::Map<String, Value>>>,
+    pdf_fills: crate::apps::docs::Fills,
     /// Pictures of scenes Mobius asked for (`scene.look`) that the window is drawing, each with who waits for it.
-    scene_looks: Mutex<std::collections::HashMap<String, std::sync::mpsc::Sender<Value>>>,
+    scene_looks: crate::apps::three_d::Looks,
     /// Media (Apps lead): the person's films, music, podcasts and audiobooks, in folders they added; `media/library.json`.
     media: crate::apps::media::media_lib::MediaLib,
     /// Passwords (Apps lead): KeePass vaults kept outside the workspace; the open one is held here until it locks.

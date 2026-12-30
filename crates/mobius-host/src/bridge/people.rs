@@ -17,7 +17,7 @@ impl Bridge {
         let none = json!({ "asks": false });
         let Some((tab, url)) = self.password_tab(tab).filter(|(_, url)| crate::apps::passwords::password_fill::fillable(url)) else { return none };
         let Some(browser) = self.browser.get().filter(|_| self.mail.accounts().as_array().is_some_and(|a| !a.is_empty())) else { return none };
-        if browser.eval(&tab, &crate::apps::passwords::code_fill::asks_script()).ok().and_then(|v| v.as_bool()) != Some(true) {
+        if browser.eval(&tab, &crate::apps::mail::code_fill::asks_script()).ok().and_then(|v| v.as_bool()) != Some(true) {
             return none;
         }
         let host = crate::apps::passwords::password_import::host_of(&url);
@@ -40,7 +40,7 @@ impl Bridge {
         let host = crate::apps::passwords::password_import::host_of(&url);
         let (_, code, _) = self.mail.code_for(&host).filter(|(found, ..)| found == id).ok_or("That code is no longer the newest one.")?;
         let browser = self.browser.get().ok_or("the Browser is not open")?;
-        let done = browser.eval(&tab, &crate::apps::passwords::code_fill::fill_script(&host, &code)).map_err(|_| "The page could not be filled.")?;
+        let done = browser.eval(&tab, &crate::apps::mail::code_fill::fill_script(&host, &code)).map_err(|_| "The page could not be filled.")?;
         if done.get("ok").and_then(Value::as_bool) != Some(true) {
             return Err(format!("Not filled: {}.", done.get("what").and_then(Value::as_str).unwrap_or("the page did not take it")));
         }

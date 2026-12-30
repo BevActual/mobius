@@ -71,6 +71,10 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `crates/mobius-play` | Play's game engine, on Bevy, and its first game: a program and workspace of its own (see `docs/design/play.md`) |
 | `crates/mobius-stress` | CAD's stress check: finite elements on a grid laid over a part, on its own so that it is built optimised in a dev build too |
 | `crates/mobius-apps` | Every app's card: what it is, what it keeps, and what Mobius may read and change in it (see `docs/design/app-cards.md`) |
+| `crates/mobius-center` | What every app shares and none owns: the assistant and its own tools, spaces, models, sound and voice, signing in, the computer, and the line to the core. It depends on no app, so it knows them only by their cards |
+| `crates/mobius-code` | Code: projects, git, GitHub, search, language servers, debugging, tests, notebooks and the Terminal. The host calls it as `apps::code` |
+| `crates/mobius-database` | Database: the tables, what links them, what is worked out, and the lists that merge between computers. The host calls it as `apps::database` |
+| `crates/mobius-mail` | Mail: accounts and their mail kept on this computer, sorting, rules, drafts and sending, and the sign-in codes that come by email. The host calls it as `apps::mail` |
 | `crates/mobius-circuit` | Circuits: the table of parts, what is wired to what, the checks, the voltages and currents over time, and the board: places, copper and a maker's files |
 | `crates/mobius-occt` | CAD's exact solids, through Open CASCADE, in a program of their own (`mobius-cad`) that starts when first needed |
 | `crates/mobius-voice` | Listening and speaking on this computer: a separate program (and workspace) that Mobius downloads when it is first needed |
