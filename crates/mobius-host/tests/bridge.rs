@@ -1156,6 +1156,21 @@ mod browser {
     }
 
     #[test]
+    fn choosing_a_gateway_keeps_your_own_server_and_its_key() {
+        let (b, _core, _events, _d) = bridge_in(tempfile::tempdir().unwrap());
+        assert_eq!(call(&b, "agent", "configure", json!([{ "baseUrl": "https://mine.example/v1", "model": "big", "apiKey": "sk-mine" }]))["ok"], true);
+        for model in ["gpt-5", "gpt-5-mini"] {
+            assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-other"]))["ok"], true);
+            assert_eq!(call(&b, "providers", "use", json!(["openai", model]))["ok"], true);
+            // The gateway's own key is kept with the gateway, so only the first change keeps a server.
+            assert_eq!(call(&b, "agent", "savedServers", json!([])), json!([{ "id": "e-1", "name": "big", "baseUrl": "https://mine.example/v1", "model": "big", "hasKey": true }]));
+        }
+        assert_eq!(call(&b, "agent", "useServer", json!(["e-1"]))["ok"], true);
+        let settings = call(&b, "agent", "getSettings", json!([]));
+        assert_eq!((settings["model"].clone(), settings["hasKey"].clone()), (json!("big"), json!(true)));
+    }
+
+    #[test]
     fn saved_servers_can_be_saved_switched_to_and_removed_without_the_key_reaching_the_window() {
         let (b, _core, events, _d) = bridge_in(tempfile::tempdir().unwrap());
         let configure = |url: &str, model: &str, key: &str| call(&b, "agent", "configure", json!([{ "baseUrl": url, "model": model, "apiKey": key }]));

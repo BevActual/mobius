@@ -64,11 +64,17 @@ impl Bridge {
                 max_steps: current.get("maxSteps").and_then(Value::as_u64),
                 ..agent::Configure::default()
             };
+            let mine = bridge.chat_is_the_one_run_here();
+            let before = bridge.keep_own_server()?;
             let result = bridge.agent.configure(&request);
             (bridge.emit)("mobius:agent-settings", bridge.agent.settings());
             if result.get("ok") == Some(&Value::Bool(true)) {
                 // So the next start knows the chat's model is this one, and not another chosen since.
-                bridge.save_local_model(&[("chat", json!(base_url))]);
+                // And which server it took over from, for going back to it; a second model here keeps the first one's.
+                bridge.save_local_model(&match before {
+                    _ if mine => vec![("chat", json!(base_url))],
+                    before => vec![("chat", json!(base_url)), ("before", json!(before))],
+                });
                 Ok(())
             } else { Err(result.get("error").and_then(Value::as_str).unwrap_or("The agent could not be set up.").to_owned())
             }
@@ -103,6 +109,42 @@ impl Bridge {
             saved[*name] = value.clone();
         }
         mobius_save::keep(&self.data_dir.join("local-model.json"), &saved)
+    }
+
+    /// Whether the chat's model is known to be the one Mobius runs here.
+    fn chat_is_the_one_run_here(&self) -> bool {
+        let (address, _, key) = self.agent.current_server();
+        let last = self.local_model();
+        match last["chat"].as_str() {
+            Some(chat) => chat == address,
+            // Run by a Mobius that did not say. One with a key is never taken to be it, so no key is lost.
+            None => last["modelId"].is_string() && key.is_none() && self.agent.settings()["chatHere"] == true,
+        }
+    }
+
+    /// The person's own server is about to be replaced as the chat's model: it is kept under Saved servers with its key,
+    /// which is saved nowhere else, and its id there is returned. A gateway or a plan keeps its own key or sign-in.
+    pub(super) fn keep_own_server(&self) -> Result<Option<String>, String> {
+        let (address, model, key) = self.agent.current_server();
+        if address.is_empty() || !address.starts_with("http") || self.chat_is_the_one_run_here() || self.providers.id_for_address(&address).is_some() {
+            return Ok(None);
+        }
+        match lock(&self.endpoints).keep(&address, &model, key.as_deref()) {
+            Ok(id) => Ok(Some(id)),
+            // Nothing that is hard to get again is lost.
+            Err(_) if key.is_none() => Ok(None),
+            Err(e) => Err(format!("The key of {model} is saved only with your main model, and it could not be kept. {e}")),
+        }
+    }
+
+    /// The server the model run here took over from, while that model is the chat's and the server is still saved.
+    fn chat_before(&self) -> Value {
+        let saved = self.local_model();
+        let id = saved["before"].as_str().unwrap_or("");
+        if !self.chat_is_the_one_run_here() {
+            return Value::Null;
+        }
+        lock(&self.endpoints).choose(id).map_or(Value::Null, |c| json!({ "id": id, "model": c.model }))
     }
 
     /// Whether the chat's model is the one Mobius runs here, or none is chosen, so the one here may take its place.
@@ -290,6 +332,7 @@ impl Bridge {
                 }
                 None => failed("That could not be saved."),
             },
+            "before" => self.chat_before(),
             "stop" => models.stop(),
             "engine" => models.engine(),
             "installEngine" => models.install_engine(),
@@ -742,6 +785,9 @@ impl Bridge {
                     if !mobius_claude::frames::MODELS.iter().any(|(id, _)| *id == model) && !model.starts_with("claude-") {
                         return failed("That is not a Claude model.");
                     }
+                    if let Err(e) = self.keep_own_server() {
+                        return failed(e);
+                    }
                     let result = self.agent.use_endpoint(sub.address, model, None);
                     changed();
                     (self.emit)("mobius:agent-settings", self.agent.settings());
@@ -1060,6 +1106,9 @@ impl Bridge {
                     return failed(format!("Add a key for {} first.", provider.name));
                 }
                 let Some(address) = p.address(id) else { return failed("That provider is not known.") };
+                if let Err(e) = self.keep_own_server() {
+                    return failed(e);
+                }
                 let result = self.agent.use_endpoint(&address, model.trim(), key);
                 changed();
                 (self.emit)("mobius:agent-settings", self.agent.settings());

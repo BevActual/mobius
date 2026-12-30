@@ -716,3 +716,26 @@ fn mobius_installs_its_own_engine_and_runs_models_with_it() {
     d.finish();
     std::fs::remove_dir_all(&s.dir).ok();
 }
+
+#[test]
+fn an_engine_that_finds_no_graphics_card_is_said_to_run_on_the_processor() {
+    let s = setup("no-card");
+    let id = put_model(&s, "tiny-Q4_K_M.gguf", 500);
+    let mut without = args(&s, "http://127.0.0.1:1");
+    without.extend(["--llama-env".into(), "FAKE_LLAMA_DEVICES=".into()]);
+    for (args, on_processor, fit) in [(args(&s, "http://127.0.0.1:1"), false, "gpu"), (without, true, "cpu")] {
+        let mut d = Daemon::start(&args);
+        d.call(1, "models.start", json!({ "id": id }));
+        d.wait_status(2, "ready");
+        // It is asked about its cards once it is ready.
+        let mut runtime = Value::Null;
+        for i in 0..50 {
+            runtime = d.call(100 + i, "models.status", json!({}))["result"]["runtime"].clone();
+            if runtime["on_processor"] == json!(true) { break; }
+            std::thread::sleep(Duration::from_millis(if on_processor { 100 } else { 20 }));
+        }
+        assert_eq!(runtime["on_processor"], json!(on_processor), "{runtime}");
+        assert_eq!(d.call(3, "models.local", json!({}))["result"][0]["assessment"]["fit"], json!(fit));
+        d.finish();
+    }
+}

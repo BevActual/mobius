@@ -175,12 +175,18 @@ function withUnanswered(state: ConversationState, unanswered: Unanswered | undef
   return { ...withItem(asked, (id) => ({ kind: 'error', id, text: unanswered.why ?? 'No answer came to this.', failed: true })), ended: 'failed' };
 }
 
+/** Says that another model answers in the chat model's place. */
+function withSwitch(state: ConversationState, model: string, why: string): ConversationState {
+  return withItem(state, (id) => ({ kind: 'notice', id, text: `Switched to ${model} because ${why}.` }));
+}
+
 function fromHistory(state: ConversationState, messages: Message[]): ConversationState {
   let next: ConversationState = { ...state, items: [], nextId: 1 };
   for (const message of messages) {
     if (message.role === 'user') {
       const parts = splitContext(splitReads(message.text));
       next = withItem(next, (id) => ({ kind: 'user', id, text: parts.text, ...(parts.items.length > 0 ? { attachments: parts.items } : {}), ...(message.images && message.images.length > 0 ? { images: message.images } : {}), ...(message.at_ms !== undefined ? { at: message.at_ms } : {}) }));
+      if (message.stood_in) next = withSwitch(next, message.stood_in.model, message.stood_in.why);
     }
     else if (message.role === 'assistant') {
       if (message.text) next = withItem(next, (id) => ({ kind: 'assistant', id, text: message.text, streaming: false }));
@@ -268,7 +274,7 @@ export function reduce(state: ConversationState, action: ConversationAction): Co
       const base: ConversationState = state.turn === null ? { ...state, turn, busy: true } : state;
       if (notification.method === 'agent.notice') {
         const { model, why } = notification.params;
-        return withItem(base, (id) => ({ kind: 'notice', id, text: `Switched to ${model} because ${why}.` }));
+        return withSwitch(base, model, why);
       }
       if (notification.method === 'agent.delta') {
         const last = base.items.at(-1);

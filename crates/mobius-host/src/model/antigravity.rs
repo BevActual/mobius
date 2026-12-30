@@ -314,7 +314,7 @@ impl Antigravity {
         let notify = &links.notify;
         let event = |e: Value| notify("agent.event", &json!({ "conversation": conversation, "turn": turn, "event": e }));
         let mut transcript = self.load(conversation).unwrap_or_default();
-        transcript.messages.push(Message::User { text: text.to_owned(), images: Vec::new(), at_ms: Some(now_ms()) });
+        transcript.messages.push(Message::User { text: text.to_owned(), images: Vec::new(), at_ms: Some(now_ms()), stood_in: None });
         transcript.updated_ms = now_ms();
         self.save(conversation, &transcript);
 

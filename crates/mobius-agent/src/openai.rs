@@ -714,7 +714,7 @@ mod tests {
     #[test]
     fn pictures_go_as_content_parts_after_the_words() {
         let picture = "data:image/png;base64,iVBORw0KGgo=".to_owned();
-        let request = ChatRequest { model: "m".into(), system: String::new(), messages: vec![Message::User { text: "what is this?".into(), images: vec![picture.clone()], at_ms: None }], tools: vec![], effort: None, max_tokens: None, format: None };
+        let request = ChatRequest { model: "m".into(), system: String::new(), messages: vec![Message::User { text: "what is this?".into(), images: vec![picture.clone()], at_ms: None, stood_in: None }], tools: vec![], effort: None, max_tokens: None, format: None };
         let body = body_for(&request, false);
         assert_eq!(body["messages"][0]["content"], json!([{ "type": "text", "text": "what is this?" }, { "type": "image_url", "image_url": { "url": picture } }]));
     }
