@@ -24,6 +24,7 @@ import { deckTitle, findTodayNote, JOURNAL, todayNoteTitle } from '../common/lib
 import { dailyTemplate, templateBody } from '../apps/notes/note-templates';
 import { NOTICES, sideIcon } from './parts';
 import { useDeskStep } from './desk/useDeskStep';
+import { useSpaceApp } from './desk/useSpaceApp';
 import type { WithOpening } from './useOpening';
 
 export function useShortcuts(w: WithOpening) {
@@ -60,6 +61,7 @@ export function useShortcuts(w: WithOpening) {
   // address typed in Home's box opens the page in that tab (sendAsked). With the tabs off, Ctrl+T is the Browser's.
   const anyNewTab = useCallback(() => { if (loadBar().work) homeTab.current(); else newTab(); }, [newTab]);
   const { stepDesk, stepForward } = useDeskStep(w);
+  const { openInSpace, makeIn } = useSpaceApp(w);
   // The same as the toolbar's split and the floating Mobius buttons, for their shortcuts.
   const toggleSplit = useCallback(() => {
     if (narrow) return;
@@ -102,7 +104,7 @@ export function useShortcuts(w: WithOpening) {
       // Ctrl+1 to Ctrl+9 open the pinned apps, in the launcher's order.
       const digit = plainMod && /^Digit[1-9]$/.test(press.code) ? Number(press.code.slice(5)) : 0;
       const pinnedApp = digit ? pinnedApps(appearance.value.sidebarApps)[digit - 1] : undefined;
-      if (pinnedApp) { claim(); closeSettings(); openApp(pinnedApp); return; }
+      if (pinnedApp) { claim(); closeSettings(); if (!openInSpace(pinnedApp)) openApp(pinnedApp); return; }
       // Ctrl+Tab goes along the work tabs, with Shift back, when they are shown.
       if (press.ctrl && !press.alt && !press.meta && press.code === 'Tab' && workKeys.current.step(press.shift ? -1 : 1)) { claim(); return; }
       // Ctrl+Shift+T opens the work tab closed last again (in the Browser it is the page closed last, as before).
@@ -212,7 +214,7 @@ export function useShortcuts(w: WithOpening) {
   ] : [];
   const createActions: HubAction[] = [
     { id: 'conversation', label: 'New chat', app: 'agent', run: () => { closeSettings(); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); } },
-    { id: 'note', label: 'New note', app: 'notes', run: () => { closeSettings(); openApp('notes'); void (async () => { const nb = notes.page?.path.split('/')[0] ?? notes.notebooks[0]?.name ?? (await notes.createNotebook('Notes')); if (nb) await notes.createPage(nb); })(); } },
+    { id: 'note', label: 'New note', app: 'notes', run: () => { closeSettings(); makeIn('notes', notes, 'Notes'); } },
     // Notes: today's dated page in the Journal notebook, opened if it was made already, otherwise made.
     { id: 'today-note', label: 'Today’s note', app: 'notes', run: () => { closeSettings(); openApp('notes'); void (async () => {
       const made = findTodayNote(notes.notebooks);
@@ -226,29 +228,29 @@ export function useShortcuts(w: WithOpening) {
     })(); } },
     { id: 'task', label: 'New task', app: 'tasks', run: () => { closeSettings(); tasks.setView({ kind: 'list', name: 'Inbox' }); openApp('tasks'); setTaskFocus((n) => n + 1); } },
     { id: 'tab', label: 'New tab', app: 'browser', keys: 'mod+t', run: () => { closeSettings(); if (loadBar().work) homeTab.current(); else { openApp('browser'); newTab(); } } },
-    { id: 'doc', label: 'New document', app: 'docs', run: () => { closeSettings(); openApp('docs'); void (async () => { const folder = docs.page?.path.split('/')[0] ?? docs.notebooks[0]?.name ?? (await docs.createNotebook(DEFAULT_FOLDER)); if (folder) await docs.createPage(folder); })(); } },
+    { id: 'doc', label: 'New document', app: 'docs', run: () => { closeSettings(); makeIn('docs', docs, DEFAULT_FOLDER); } },
     { id: 'message', label: 'New message', app: 'mail', run: () => { closeSettings(); openApp('mail'); mail.compose(); } },
-    { id: 'deck', label: 'New deck', app: 'slides', run: () => { closeSettings(); openApp('slides'); void (async () => { const folder = slides.page?.path.split('/')[0] ?? slides.notebooks[0]?.name ?? (await slides.createNotebook('Presentations')); if (folder) await slides.createPage(folder, 'Untitled deck'); })(); } },
-    { id: 'design', label: 'New design', app: 'design', run: () => { closeSettings(); openApp('design'); void (async () => { const folder = designs.page?.path.split('/')[0] ?? designs.notebooks[0]?.name ?? (await designs.createNotebook('Designs')); if (folder) await designs.createPage(folder, 'Untitled design'); })(); } },
+    { id: 'deck', label: 'New deck', app: 'slides', run: () => { closeSettings(); makeIn('slides', slides, 'Presentations', 'Untitled deck'); } },
+    { id: 'design', label: 'New design', app: 'design', run: () => { closeSettings(); makeIn('design', designs, 'Designs', 'Untitled design'); } },
     { id: 'picture', label: 'New picture', app: 'canvas', run: () => { closeSettings(); openApp('canvas'); window.setTimeout(() => sendCommand('new-picture'), 0); } },
     { id: 'view', label: 'New dashboard', app: 'views', run: () => { closeSettings(); openApp('views'); newView(views); } },
-    { id: 'board', label: 'New board', app: 'board', run: () => { closeSettings(); openApp('board'); void (async () => { const folder = boards.page?.path.split('/')[0] ?? boards.notebooks[0]?.name ?? (await boards.createNotebook('Boards')); if (folder) await boards.createPage(folder, 'Untitled board'); })(); } },
-    { id: 'publication', label: 'New publication', app: 'publish', run: () => { closeSettings(); openApp('publish'); void (async () => { const folder = publish.page?.path.split('/')[0] ?? publish.notebooks[0]?.name ?? (await publish.createNotebook('Publications')); if (folder) await publish.createPage(folder, 'Untitled publication'); })(); } },
-    { id: 'animation', label: 'New animation', app: 'motion', run: () => { closeSettings(); openApp('motion'); void (async () => { const folder = motion.page?.path.split('/')[0] ?? motion.notebooks[0]?.name ?? (await motion.createNotebook('Animations')); if (folder) await motion.createPage(folder, 'Untitled animation'); })(); } },
-    { id: 'part', label: 'New part', app: 'cad', run: () => { closeSettings(); openApp('cad'); void (async () => { const folder = cad.page?.path.split('/')[0] ?? cad.notebooks[0]?.name ?? (await cad.createNotebook('Parts')); if (folder) await cad.createPage(folder, 'Untitled part'); })(); } },
-    { id: 'scene', label: 'New scene', app: 'scene', run: () => { closeSettings(); openApp('scene'); void (async () => { const folder = scenes.page?.path.split('/')[0] ?? scenes.notebooks[0]?.name ?? (await scenes.createNotebook('Scenes')); if (folder) await scenes.createPage(folder, 'Untitled scene'); })(); } },
-    { id: 'home', label: 'New home', app: 'rooms', run: () => { closeSettings(); openApp('rooms'); void (async () => { const folder = homes.page?.path.split('/')[0] ?? homes.notebooks[0]?.name ?? (await homes.createNotebook('Homes')); if (folder) await homes.createPage(folder, 'Untitled home'); })(); } },
-    { id: 'circuit', label: 'New circuit', app: 'circuits', run: () => { closeSettings(); openApp('circuits'); void (async () => { const folder = circuits.page?.path.split('/')[0] ?? circuits.notebooks[0]?.name ?? (await circuits.createNotebook('Circuits')); if (folder) await circuits.createPage(folder, 'Untitled circuit'); })(); } },
-    { id: 'notebook', label: 'New notebook', app: 'notebook', run: () => { closeSettings(); openApp('notebook'); void (async () => { const folder = nbooks.page?.path.split('/')[0] ?? nbooks.notebooks[0]?.name ?? (await nbooks.createNotebook('Notebooks')); if (folder) await nbooks.createPage(folder, 'Untitled notebook'); })(); } },
-    { id: 'face-type', label: 'New typeface', app: 'type', run: () => { closeSettings(); openApp('type'); void (async () => { const folder = faces.page?.path.split('/')[0] ?? faces.notebooks[0]?.name ?? (await faces.createNotebook('Fonts')); if (folder) await faces.createPage(folder, 'Untitled typeface'); })(); } },
-    { id: 'deck-cards', label: 'New deck of cards', app: 'cards', run: () => { closeSettings(); openApp('cards'); void (async () => { const folder = decks.page?.path.split('/')[0] ?? decks.notebooks[0]?.name ?? (await decks.createNotebook('Cards')); if (folder) await decks.createPage(folder, 'Untitled deck'); })(); } },
-    { id: 'form', label: 'New form', app: 'forms', run: () => { closeSettings(); openApp('forms'); void (async () => { const folder = formsList.page?.path.split('/')[0] ?? formsList.notebooks[0]?.name ?? (await formsList.createNotebook('Forms')); if (folder) await formsList.createPage(folder, 'Untitled form'); })(); } },
-    { id: 'money-book', label: 'New money book', app: 'money', run: () => { closeSettings(); openApp('money'); void (async () => { const folder = books.page?.path.split('/')[0] ?? books.notebooks[0]?.name ?? (await books.createNotebook('Money')); if (folder) await books.createPage(folder, 'Household'); })(); } },
+    { id: 'board', label: 'New board', app: 'board', run: () => { closeSettings(); makeIn('board', boards, 'Boards', 'Untitled board'); } },
+    { id: 'publication', label: 'New publication', app: 'publish', run: () => { closeSettings(); makeIn('publish', publish, 'Publications', 'Untitled publication'); } },
+    { id: 'animation', label: 'New animation', app: 'motion', run: () => { closeSettings(); makeIn('motion', motion, 'Animations', 'Untitled animation'); } },
+    { id: 'part', label: 'New part', app: 'cad', run: () => { closeSettings(); makeIn('cad', cad, 'Parts', 'Untitled part'); } },
+    { id: 'scene', label: 'New scene', app: 'scene', run: () => { closeSettings(); makeIn('scene', scenes, 'Scenes', 'Untitled scene'); } },
+    { id: 'home', label: 'New home', app: 'rooms', run: () => { closeSettings(); makeIn('rooms', homes, 'Homes', 'Untitled home'); } },
+    { id: 'circuit', label: 'New circuit', app: 'circuits', run: () => { closeSettings(); makeIn('circuits', circuits, 'Circuits', 'Untitled circuit'); } },
+    { id: 'notebook', label: 'New notebook', app: 'notebook', run: () => { closeSettings(); makeIn('notebook', nbooks, 'Notebooks', 'Untitled notebook'); } },
+    { id: 'face-type', label: 'New typeface', app: 'type', run: () => { closeSettings(); makeIn('type', faces, 'Fonts', 'Untitled typeface'); } },
+    { id: 'deck-cards', label: 'New deck of cards', app: 'cards', run: () => { closeSettings(); makeIn('cards', decks, 'Cards', 'Untitled deck'); } },
+    { id: 'form', label: 'New form', app: 'forms', run: () => { closeSettings(); makeIn('forms', formsList, 'Forms', 'Untitled form'); } },
+    { id: 'money-book', label: 'New money book', app: 'money', run: () => { closeSettings(); makeIn('money', books, 'Money', 'Household'); } },
     { id: 'command', label: 'New command', app: 'terminal', run: () => { closeSettings(); openApp('terminal'); setTerminalFocus((n) => n + 1); } },
     { id: 'database', label: 'New database', app: 'database', run: () => { closeSettings(); openApp('database'); window.setTimeout(() => sendCommand('new-database'), 0); } },
     { id: 'article', label: 'Save a link', app: 'reader', run: () => { closeSettings(); openApp('reader'); window.setTimeout(() => sendCommand('save-link'), 0); } },
     { id: 'research', label: 'New research', app: 'research', run: () => { closeSettings(); openApp('research'); setAskingResearch(true); } },
-    { id: 'song', label: 'New song', app: 'studio', run: () => { closeSettings(); openApp('studio'); void (async () => { const folder = songs.page?.path.split('/')[0] ?? songs.notebooks[0]?.name ?? (await songs.createNotebook('Songs')); if (folder) await songs.createPage(folder, 'Untitled song'); })(); } },
+    { id: 'song', label: 'New song', app: 'studio', run: () => { closeSettings(); makeIn('studio', songs, 'Songs', 'Untitled song'); } },
     { id: 'workbook', label: 'New workbook', app: 'sheets', run: () => { closeSettings(); openApp('sheets'); void sheets.createWorkbook('Workbook'); } },
     { id: 'skill', label: 'New skill', app: 'skills', run: () => { closeSettings(); openApp('skills'); setExtPlace('skills'); skills.close(); requestNewSkill(); } },
     { id: 'event', label: 'New event', app: 'calendar', run: () => { closeSettings(); openApp('calendar'); setEventToken((n) => n + 1); } },
@@ -268,7 +270,7 @@ export function useShortcuts(w: WithOpening) {
   return {
     closeSettings, toAddress, newTab, toggleSplit, toggleMini, keysReady, submit, exportWorkbook, sheetShares,
     exportDeck, deckShares, createActions, createFor, createInList, guest, inNotesList, formsGuest, inDocsList, stepDesk,
-    stepForward,
+    stepForward, openInSpace,
   };
 }
 

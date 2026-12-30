@@ -34,7 +34,7 @@ export function useMenus(w: WithAsking) {
   const {
     workProjects, setSpaceChosen, app, settingsOpen, bindings, commenting, split, narrow, miniOpen, openPieces, look, newLook, appearance, active,
     saved, pagePinned, notes, pinnedNotes, turnMarks, checkedLastOn, notesSort, docs, tasks, tasksDone, calendar,
-    conversation, createActions, openSettings, openSettingsAt, setSheetOpen, openLearn, setSetup, edit, openFind,
+    conversation, createActions, openSettings, openInSpace, openSettingsAt, setSheetOpen, openLearn, setSetup, edit, openFind,
     setCommenting, toggleSplit, toggleMini, closeSettings, openApp, openHub, openLauncher, toAddress, togglePin,
     browser, newTab, setSelectionMenu, reading, setToast, terminal, databases, setCheckedLastOn, setNotesSort, mail,
     slides, exportDeck, video, recorder, paint, songs, photos, code, sheets, exportWorkbook, setSideMode, opener, openTarget, openChangedFile, files,
@@ -360,7 +360,7 @@ export function useMenus(w: WithAsking) {
       opener.current = null; closeSettings(); if (id === 'agent') setSideMode('sessions');
       // Research is a mode now: "Research" opens its reports, in Docs' Research folder (earlier ones are still found by name).
       if (id === 'research') { openApp('docs'); const latest = docs.notebooks.find((n) => n.name === RESEARCH_FOLDER)?.pages.slice().sort((a, b) => b.modified - a.modified)[0]; if (latest) void docs.open(latest.path, latest.title); return; }
-      openApp(id);
+      if (!openInSpace(id)) openApp(id);
     },
     activateTab: (id: string) => { openApp('browser'); window.mobius.browser.activate(id); },
     newTab,

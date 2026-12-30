@@ -161,7 +161,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
     ] : []),
   ];
   const about = new Set(shape === 'card' ? thread.things.map((t) => t.thing.key) : []);
-  const empty = !space && carry.length === 0 && things.length === 0 && needs.due.length === 0 && !needs.brief && needs.needs.every((n) => n.setup) && !conversation.list.some((c) => c.activity === 'working');
+  const empty = !space && workProjects.length === 0 && carry.length === 0 && things.length === 0 && needs.due.length === 0 && !needs.brief && needs.needs.every((n) => n.setup) && !conversation.list.some((c) => c.activity === 'working');
   return (
     <div className="dk" data-empty={(empty && shape === 'none') || undefined} data-hand={shape === 'none' ? undefined : shape} role="region" aria-label="The Desk" onWheel={onWheel}>
       <div className="dk-top" data-tauri-drag-region>
