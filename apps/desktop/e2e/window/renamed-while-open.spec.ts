@@ -208,3 +208,57 @@ test('a database, a painting and a photo go on under their new names', async () 
   await panel.getByRole('slider', { name: 'Warmth' }).fill('45');
   await expect.poll(warmth).toBe(45);
 });
+
+test('Mobius moves an open document and an open workbook with its own tool, and typing goes on in them', async () => {
+  put('docs/Work/Plan.md', '# Plan\n\nFirst\n');
+  put('sheets/Costs/Year.csv', 'Rent,900\n');
+  await start('Docs', [
+    callsTool('files-move', { folder: 'docs', moves: [{ from: 'Work/Plan.md', to: 'Home/Scheme.md' }] }),
+    says(['Moved the document.']),
+    callsTool('files-move', { folder: 'sheets', moves: [{ from: 'Costs', to: 'Budget' }] }),
+    says(['Moved the workbook.']),
+  ]);
+  const allow = async (words: string) => {
+    const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+    await composer.fill(words);
+    await composer.press('Enter');
+    const ask = shell().getByRole('group', { name: /^Approval needed: files\./ });
+    await expect(ask).toBeVisible();
+    return () => ask.getByRole('button', { name: 'Allow once' }).click();
+  };
+  const page = shell().locator('.doc-editor').getByRole('textbox', { name: 'Document text' });
+  await expect(page).toContainText('First');
+  const moveDoc = await allow('Move the plan');
+  await page.getByText('First').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' one');
+  await moveDoc();
+  await expect.poll(() => fs.existsSync(at('docs/Home/Scheme.md'))).toBe(true);
+  await page.getByText('First one').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' two');
+  await expect.poll(() => has('docs/Home/Scheme.md')).toContain('First one two');
+  await expect(shell().getByRole('log', { name: 'Conversation' })).toContainText('Moved the document.');
+  await settled();
+  expect(has('docs/Work/Plan.md')).toBe('');
+
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Sheets');
+  await shell().keyboard.press('Enter');
+  const cell = (name: string) => shell().getByRole('grid').getByRole('gridcell', { name, exact: true });
+  await expect(cell('B1')).toBeVisible();
+  const moveBook = await allow('Move the workbook');
+  await moveBook();
+  await expect.poll(() => fs.existsSync(at('sheets/Budget/Year.csv'))).toBe(true);
+  await cell('B1').click();
+  await shell().keyboard.type('950');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => has('sheets/Budget/Year.csv')).toBe('Rent,950\n');
+  await expect(shell().getByRole('log', { name: 'Conversation' })).toContainText('Moved the workbook.');
+  await cell('A2').click();
+  await shell().keyboard.type('Food');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => has('sheets/Budget/Year.csv')).toContain('Food');
+  await settled();
+  expect(fs.existsSync(at('sheets/Costs'))).toBe(false);
+});
