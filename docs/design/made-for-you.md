@@ -10,10 +10,10 @@ Mobius does not draw them. It fills in a form, and the window draws every card t
 
 - **Mobius fills one spot on the Desk, Made for you**, one card a space. Everything else there is the person's and
   never moves by itself. A card goes unless it is kept; kept, it is a widget among the space's own.
-- **Everything on it is real.** Every row opens the thing it came from, or is something new to tick off. One with
-  neither is refused, because a small model asked straight away made three rows up without looking (Qwen3.5 4B). A row
-  opens the thing it names. A task on it is the task: ticked here, it is ticked in its list, and a second press takes
-  the tick back.
+- **Everything on it is real.** Every row opens the thing it came from, has a task's own words, or is something new to
+  tick off. One with none of these is refused, because a small model asked straight away made three rows up without
+  looking (Qwen3.5 4B). A row opens the thing it names. A task on it is the task: ticked here, it is ticked in its
+  list, and a second press takes the tick back.
 - **A button says exactly its own words to Mobius**, as if the person had typed them, so nothing is hidden behind one
   and what it starts asks first as it always does. Pressed on the Desk, it starts a thread with the card along. A button
   with something to open opens it instead. None opens a web address.
@@ -38,10 +38,10 @@ are taken where a button goes, as a small model may give them.
 
 ## What is checked
 
-A card holds things from several apps, so each row is looked at by itself (`bridge/made.rs`): the thing is there, its app
-is not set to Off, and it is not kept in another space than the thread's. When one is wrong nothing is shown, and the answer
-names it, so the model puts that one right. What it says tells nothing of what is in there. Asking for a card needs no yes,
-as it changes nothing.
+A card holds things from several apps, so each row is looked at by itself (`bridge/made.rs`): the thing is there, its
+app is not set to Off, and it is not kept in another space than the thread's. When one is wrong nothing is shown, and
+the answer names it and, last, the rows that were right: told only what was wrong, a small model gave the same row
+again. What it says tells nothing of what is in there. Asking for a card needs no yes, as it changes nothing.
 
 ## Live parts
 

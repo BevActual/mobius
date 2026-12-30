@@ -32,7 +32,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "done": { "type": "boolean", "description": "Only for a new thing to tick off that is in no app, in place of open: whether it is done." } }, "required": ["text"] } },
             "shows": { "type": "object", "description": "A live part from an app, in place of rows about the same things.", "properties": {
                 "from": { "type": "string", "enum": ids }, "of": { "type": "string" } }, "required": ["from", "of"] },
-            "until": { "type": "string", "description": "A day being counted down to, as YYYY-MM-DD." },
+            "until": { "type": "string", "description": "The day, when they ask for a countdown or how long is left, as YYYY-MM-DD. The card counts the days, so it needs no row for that day." },
             "note": { "type": "string", "description": "One line under the rows, when something needs saying about all of them." },
             "buttons": { "type": "array", "description": format!("Up to {MOST_BUTTONS} next steps, the likeliest first."), "items": { "type": "object", "properties": {
                 "label": { "type": "string", "description": "What the person would say to you: Call Sam. Read the reply to Priya. Pressing it says exactly this to you." },
@@ -119,9 +119,6 @@ fn maybe(words: &Option<String>, most: usize) -> Option<String> {
     words.as_deref().map(|w| line(w, most)).filter(|w| !w.is_empty())
 }
 
-/// What to do about a row that names nothing real.
-pub const LOOK: &str = "Look it up first (tasks.list, calendar.list, mail.search, files.search), then say in `open` where it is.";
-
 /// The card a call asks for, tidied, or what is wrong with it. What it opens is looked at by the caller.
 pub fn read(args: &Value) -> Result<Card, String> {
     let card: Card = serde_json::from_value(args.clone()).map_err(|e| format!("The card doesn't read: {e}. rows are {{\"text\", \"note\", \"open\"}}, buttons are {{\"label\"}}."))?;
@@ -148,11 +145,6 @@ pub fn read(args: &Value) -> Result<Card, String> {
     }
     if card.buttons.len() > MOST_BUTTONS {
         return Err(format!("Give at most {MOST_BUTTONS} buttons, the likeliest first."));
-    }
-    // What Mobius says about the person's things comes from the things: a row with nowhere to look is a guess.
-    let guessed: Vec<String> = card.rows.iter().filter(|r| r.open.is_none() && r.done.is_none()).map(|r| format!("\"{}\"", r.text)).collect();
-    if !guessed.is_empty() {
-        return Err(format!("Nothing was shown: {} doesn't say where you found it. {LOOK} Leave out what you can't find.", guessed.join(", ")));
     }
     if let Some(p) = &card.shows && part(&p.from).is_none() {
         return Err(format!("There is no live part \"{}\". There is: {}.", p.from, parts().map(|(id, _)| id).collect::<Vec<_>>().join(", ")));
@@ -246,7 +238,6 @@ mod tests {
             (json!({ "rows": ["a"] }), "title"),
             (json!({ "title": "x" }), "empty"),
             (json!({ "title": "x", "rows": ["1", "2", "3", "4", "5", "6", "7"] }), "too many"),
-            (json!({ "title": "x", "rows": ["Checklist", { "text": "Van", "note": "In progress" }] }), "\"Checklist\", \"Van\" doesn't say where"),
             (json!({ "title": "x", "rows": ["1"], "until": "Thursday" }), "YYYY-MM-DD"),
             (json!({ "title": "x", "shows": { "from": "weather/now", "of": "today" } }), "no live part"),
             (json!({ "title": "x", "rows": "a, b" }), "doesn't read"),
