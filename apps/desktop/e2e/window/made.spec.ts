@@ -190,6 +190,9 @@ test('a what-if is dragged in the answer, and the workbook changes only when it 
   await shell().mouse.move(from + (box.width - 16) * 0.1, box.y + box.height / 2, { steps: 8 });
   await expect(answer.getByText(/over · Budget 62,000/)).toBeVisible();
   await shell().mouse.up();
+  // Let go of, the bar is still where the pointer is.
+  await expect(answer.getByRole('button', { name: 'Put it in P2 budget' })).toBeVisible();
+  expect(Math.abs((await packs.boundingBox())!.y - box.y)).toBeLessThan(1);
   await shot('what-if-over');
   await packs.focus();
   await shell().keyboard.press('Home');

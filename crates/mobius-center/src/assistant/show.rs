@@ -16,7 +16,7 @@ pub fn is_show_tool(name: &str) -> bool {
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
-    let tail = "It changes nothing and stays until the person puts it away. Use it when the person asks to see something beside what they are doing; to change it, use that app's own tools.";
+    let tail = "It changes nothing and stays until the person puts it away. Use it when the person asks to see something beside what they are doing; to change it, use that app's own tools. It is not on their Desk and keeps no eye on anything: that is show.card.";
     vec![
         json!({ "name": LIST, "capability": "tasks.read",
             "description": format!("Show one task list beside the person's work, as a small live panel they can tick and add to. {tail}"),

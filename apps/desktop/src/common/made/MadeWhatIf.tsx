@@ -60,6 +60,8 @@ export function WhatIfPart({ ask }: { ask: MadeWhatIf }) {
   };
   const total = got.total?.value ?? null, limit = got.limit?.value ?? null, left = total !== null && limit !== null ? limit - total : null;
   const tried = got.cells.length > 0;
+  const moved = got.rows.flatMap((r) => (moves.has(r.row) && r.behind ? [`${r.name}: ${r.behind.name.toLowerCase()} ${say(r.behind.value, r.behind.format)}`] : []));
+  const what = moved.length > 1 ? `${moved.length} numbers tried` : moved[0] ?? '';
   return (
     <div className="made-try">
       <button type="button" className="made-more" title="Open in Sheets" onClick={() => open({ app: 'sheets', workbook, sheet })}>{workbook} · {got.values}</button>
@@ -85,16 +87,17 @@ export function WhatIfPart({ ask }: { ask: MadeWhatIf }) {
         })}
         {got.rest && <li><span className="made-bar-name">{got.rest.count} more</span><span className="made-try-bar" /><span className="made-try-value">{cost(got.rest.value)}</span></li>}
       </ul>
-      {tried && (
-        <div className="made-pick-foot">
-          <p className="made-line">{got.rows.flatMap((r) => (moves.has(r.row) && r.behind ? [`${r.name}: ${r.behind.name.toLowerCase()} ${say(r.behind.value, r.behind.format)}`] : [])).join(', ')}. {got.protected ? `This sheet is protected, so it can’t be put in ${workbook}.` : `${workbook} stays as it is until you say.`}</p>
+      {/* Its room is kept before anything is tried, so that the bars stay under the pointer that lets one go. */}
+      {base.rows.some((r) => r.behind) && (
+        <div className="made-pick-foot made-try-foot" data-idle={!tried || undefined}>
+          {!tried && <p className="made-line" role={done ? 'status' : undefined}>{done ? done.said : 'Drag a bar to try another number.'}{done?.undo && <> <button type="button" className="made-more" onClick={() => void put(done.undo!.cells, done.undo!.version, `${workbook} is as it was.`)}>Undo</button></>}</p>}
+          {tried && <p className="made-line" role={done ? 'status' : undefined}>{done ? done.said : <>{what}. {got.protected ? `This sheet is protected, so it can’t be put in ${workbook}.` : `${workbook} stays as it is until you say.`}</>}</p>}
           <span className="made-try-buttons">
-            <button type="button" className="made-button" onClick={() => setMoves(NONE)}>Put back</button>
-            {!got.protected && <button type="button" className="made-button" data-first onClick={() => void put(got.cells.map(({ row, col, text }) => ({ row, col, text })), got.version, `Put in ${workbook}.`, got.cells.map(({ row, col, was }) => ({ row, col, text: was })))}>Put it in {workbook}</button>}
+            <button type="button" className="made-button" disabled={!tried} onClick={() => setMoves(NONE)}>Put back</button>
+            {!got.protected && <button type="button" className="made-button" data-first disabled={!tried} onClick={() => void put(got.cells.map(({ row, col, text }) => ({ row, col, text })), got.version, `Put in ${workbook}.`, got.cells.map(({ row, col, was }) => ({ row, col, text: was })))}>Put it in {workbook}</button>}
           </span>
         </div>
       )}
-      {done && <p className="made-line" role="status">{done.said}{done.undo && <> <button type="button" className="made-more" onClick={() => void put(done.undo!.cells, done.undo!.version, `${workbook} is as it was.`)}>Undo</button></>}</p>}
     </div>
   );
 }

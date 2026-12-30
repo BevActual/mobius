@@ -1,7 +1,7 @@
 import { APP_CARDS } from '@mobius/shared';
 import { describe, expect, it } from 'vitest';
 import { THINGS } from '../../things';
-import { cheapest, comesTo, countWords, madeItem, moneyWords, openOf, priceWords, stepFor, parseMade, taskCalled, taskNamed, ticked, untilWords } from './made-format';
+import { cheapest, comesTo, countWords, dueWords, soonest, madeItem, moneyWords, openOf, priceWords, stepFor, parseMade, taskCalled, taskNamed, ticked, untilWords } from './made-format';
 import { PARTS } from './MadeParts';
 
 describe('a card Mobius made', () => {
@@ -44,6 +44,8 @@ describe('a card Mobius made', () => {
     const card = parseMade({ title: 'Launch', shows: { from: 'tasks/list', of: 'Launch' }, rows: [{ text: 'Reply', open: 'mail/m1' }, { text: 'Costs', open: 'sheets/P2/Costs.csv' }] })!;
     const now = new Date(2026, 11, 30, 23, 50);
     expect(['2027-01-08', '2026-12-31', '2026-12-30', '2026-12-20'].map((d) => untilWords(d, now))).toEqual(['9 days left', 'Tomorrow', 'Today', '10 days ago']);
+    expect(['2027-01-08', '2026-12-31', '2026-12-30', '2026-12-20'].map((d) => dueWords(d, now))).toEqual(['9 d', 'Tomorrow', 'Today', '10 d late']);
+    expect(soonest([{ due: null, n: 1 }, { due: '2027-01-08', n: 2 }, { due: null, n: 3 }, { due: '2026-12-20', n: 4 }]).map((t) => t.n)).toEqual([4, 2, 1, 3]);
     expect(madeItem(ticked(card, 0, true)).text).toContain('- [done] Reply (mail/m1)');
   });
 

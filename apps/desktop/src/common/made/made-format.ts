@@ -46,7 +46,7 @@ export function parseMade(raw: unknown): MadeCard | null {
     if (money) card.money = money;
   }
   if (isObject(raw.what_if)) {
-    const sheet = words(raw.what_if.sheet, 300), values = words(raw.what_if.values, 80), change = words(raw.what_if.change, 80), limit = words(raw.what_if.limit, 80);
+    const sheet = words(raw.what_if.sheet, 300), values = words(raw.what_if.values, 80), change = words(raw.what_if.change, 80), limit = words(typeof raw.what_if.limit === 'number' ? String(raw.what_if.limit) : raw.what_if.limit, 80);
     if (sheet && values) card.what_if = { sheet, values, ...(change ? { change } : {}), ...(limit ? { limit } : {}) };
   }
   if (isObject(raw.shows)) { const from = words(raw.shows.from, 60), of = words(raw.shows.of, 120); if (from && of) card.shows = { from, of }; }
@@ -166,10 +166,23 @@ export function stepFor(n: number): number {
   return [1, 2, 5, 10].map((k) => k * ten).find((s) => s >= rough * 0.99)!;
 }
 
+/** The tasks a card shows first: the longest late, the soonest due, then the ones with no day, in the list's order. */
+export const soonest = <T extends { due: string | null }>(tasks: readonly T[]): T[] => [...tasks].sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'));
+
+/** When a task is due, short enough to stand beside it whole: "16 d late", "Today", "9 d". */
+export function dueWords(day: string, now: Date): string {
+  const left = daysTo(day, now);
+  return left === 0 ? 'Today' : left === 1 ? 'Tomorrow' : left < 0 ? `${-left} d late` : `${left} d`;
+}
+
+function daysTo(day: string, now: Date): number {
+  const [y, m, d] = day.split('-').map(Number);
+  return Math.round((Date.UTC(y!, m! - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
+}
+
 /** "9 days left", counted from midnight to midnight. */
 export function untilWords(day: string, now: Date): string {
-  const [y, m, d] = day.split('-').map(Number);
-  const left = Math.round((Date.UTC(y!, m! - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
+  const left = daysTo(day, now);
   if (left === 0) return 'Today';
   if (left === 1) return 'Tomorrow';
   return left > 0 ? `${left} days left` : left === -1 ? 'Yesterday' : `${-left} days ago`;

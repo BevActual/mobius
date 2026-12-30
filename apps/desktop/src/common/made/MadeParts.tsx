@@ -5,7 +5,7 @@ import { appName } from '../../apps';
 import { APP_ICONS } from '../basics/Rail';
 import { clock } from '../time/calendar-view';
 import { dayOfEvent, useDay, useMadeWorld, usePlace } from './made-data';
-import { openOf, taskCalled, taskNamed, untilWords, type MadeOpen } from './made-format';
+import { dueWords, openOf, soonest, taskCalled, taskNamed, untilWords, type MadeOpen } from './made-format';
 import { ChoicesPart } from './MadeChoices';
 import { WhatIfPart } from './MadeWhatIf';
 import './made.css';
@@ -70,7 +70,7 @@ function ListPart({ of }: { of: string }) {
   // One ticked here stays in sight, so the tick can be taken back.
   const seen = useRef(new Set<string>());
   const open = tasks.filter((t) => !t.done || seen.current.has(t.text));
-  const shown = open.slice(0, SHOWN);
+  const shown = soonest(open).slice(0, SHOWN);
   const done = tasks.filter((t) => t.done).length;
   const tick = (t: TaskItem) => (to: boolean) => { seen.current.add(t.text); void world.tick(list, t, to); };
   if (!world.tasks[list]) return <p className="made-line">The list {of} is not there any more.</p>;
@@ -81,7 +81,7 @@ function ListPart({ of }: { of: string }) {
         {shown.map((t) => (
           <li key={`${t.line}:${t.text}`} data-done={t.done || undefined}>
             <Tick name={t.text} done={t.done} onTick={tick(t)} />
-            <button type="button" className="made-row" title="Open in Tasks" onClick={() => world.open({ app: 'tasks', list, task: t.text })}><b>{t.text}</b>{t.due && <span className="made-note">{untilWords(t.due, new Date())}</span>}</button>
+            <button type="button" className="made-row" title="Open in Tasks" onClick={() => world.open({ app: 'tasks', list, task: t.text })}><b>{t.text}</b>{t.due && <span className="made-due" title={untilWords(t.due, new Date())}>{dueWords(t.due, new Date())}</span>}</button>
           </li>
         ))}
       </ul>
