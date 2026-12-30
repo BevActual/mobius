@@ -161,6 +161,8 @@ interface Props {
   floating?: { mark: ReactNode; actions: (typed: string) => ReactNode; /** Above the field: what goes with the question. */ with?: ReactNode };
   /** Opens as the field alone, with All apps, Home and Activity beside it; the down arrow brings the rest. */
   fieldAlone?: boolean;
+  /** Enter asks, unless what is typed is the name of something (the Desk's field, where asking is the first thing it is for). */
+  asksFirst?: boolean;
   /** With nothing typed: the widgets chosen in Settings › Launcher (next event, due today, unread mail, model usage), in a row at the top. */
   widgets?: readonly LauncherWidgetRow[];
   /** Start a task with what is typed: it runs in the background (Ctrl+Enter, or the Start a task fallback). */
@@ -189,6 +191,14 @@ export const GRID_COLS = 7;
 const SECTION: Record<LauncherItem['kind'], string> = {
   widget: 'Today', ask: 'Ask Mobius', fallback: 'Fallbacks', alias: 'Your alias', about: 'About the selection', clip: 'Clipboard history', waiting: 'Waiting for you', agent: 'Agents at work', task: 'Tasks', answer: 'Answer', pinned: 'Pinned', recent: 'Recent', tool: 'Tools here', place: 'Places', app: 'Apps', item: 'In your apps', system: 'On this computer', disk: 'Files', tab: 'Open pages', command: 'Commands', grid: 'All apps',
 };
+/** Whether what is typed names this row, so Enter opens it where asking comes first: its whole name, or for one's own things and places also how it begins. */
+export function isMeant(item: Pick<LauncherItem, 'id' | 'kind' | 'label'>, typed: string): boolean {
+  if (['answer', 'clip', 'alias', 'about'].includes(item.kind) || /^(ql-|make-kept)/.test(item.id)) return true;
+  const label = item.label.trim().toLowerCase(), q = typed.trim().toLowerCase();
+  if (label === q) return true;
+  const own = ['app', 'item', 'recent', 'tab'].includes(item.kind) || (item.kind === 'place' && item.id.startsWith('place-')) || item.id.startsWith('cmd-space-');
+  return own && q.length > 1 && !isQuestion(typed) && label.startsWith(q);
+}
 /** The groups in the order they are drawn. Typed, the group of the row Enter opens (`first`) comes right after Ask Mobius, so the highlighted row is never below others. */
 export function sectionsOf(kinds: readonly LauncherItem['kind'][], first: LauncherItem['kind'] | null): LauncherItem['kind'][] {
   const all = (Object.keys(SECTION) as LauncherItem['kind'][]).filter((kind) => kinds.includes(kind));
@@ -330,7 +340,7 @@ const AllAppsMark = () => <svg viewBox="0 0 20 20" data-all-apps="" aria-hidden=
 
 export function Launcher({
   open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find, tools,
-  places = {}, onOpenSetting, inline = false, fieldAlone = false, floating, onAllApps, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
+  places = {}, onOpenSetting, inline = false, fieldAlone = false, asksFirst = false, floating, onAllApps, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Where the focus was before it opened, to give it back on close (showModal() did this by itself).
@@ -845,7 +855,8 @@ export function Launcher({
   // asks. Worked out as the list is drawn, so a quick Enter right after typing gets the same row.
   // A question is asked, not looked up: Enter answers it, even when something matched its words.
   const asksHere = Boolean(askInline) && isQuestion(query) && !scope && !actionsFor && view === 'start';
-  const found = asksHere ? 0 : items.findIndex((item) => item.kind !== 'widget' && item.kind !== 'ask' && item.kind !== 'waiting' && item.kind !== 'agent' && item.kind !== 'task' && !item.disabled);
+  const strict = asksFirst && !!query.trim() && !scope && !actionsFor && view === 'start';
+  const found = asksHere ? 0 : items.findIndex((item) => (!strict || isMeant(item, query)) && item.kind !== 'widget' && item.kind !== 'ask' && item.kind !== 'waiting' && item.kind !== 'agent' && item.kind !== 'task' && !item.disabled);
   const picked = chosenId === null ? -1 : items.findIndex((item) => item.id === chosenId);
   const selected = picked >= 0 ? picked : Math.max(0, found > 0 ? found : 0);
   const current = items[selected];

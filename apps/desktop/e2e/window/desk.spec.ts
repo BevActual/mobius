@@ -518,3 +518,44 @@ test('a space is found by its name, and a thing it holds opens in it', async () 
   await shell().getByRole('option', { name: /^Juniper Law/ }).click();
   await expect(desk().getByRole('button', { name: 'Space: Juniper Law' })).toBeVisible();
 });
+
+test('Enter asks unless a name is typed, a thread that fails waits on the Desk, and one still working does not stand in the way', async () => {
+  await model.close();
+  model = await startModel([says(['Three things.']), { chunks: [{ data: { choices: [{ index: 0, delta: {} }] }, pauseMs: 8000 }, ...says(['Done.']).chunks] }, says(['The blue one.'])]);
+  await start();
+  const answer = desk().getByRole('region', { name: 'Your answer' });
+  // Words an app or a setting goes by, not their names: asked, not opened.
+  await field().fill('budget for the spring fair');
+  await shell().keyboard.press('Enter');
+  await expect(answer.getByText('Three things.')).toBeVisible();
+  await answer.getByRole('button', { name: 'Close', exact: true }).click();
+  await field().fill('budget');
+  await expect(shell().getByRole('option', { name: /^Money/ }).first()).toHaveAttribute('aria-selected', 'false');
+  await field().fill('mone');
+  await expect(shell().getByRole('option', { name: /^Money/ }).first()).toHaveAttribute('aria-selected', 'true');
+  await field().fill('');
+  // A thread works beside an app, and the person steps to the Desk: what is asked there is a thread of its own.
+  await field().fill('Read all the quotes');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => model.requests.length).toBe(2);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Docs');
+  await shell().getByRole('option', { name: /^Docs/ }).first().click();
+  await expect(desk()).toHaveCount(0);
+  await shell().keyboard.press('Alt+Home');
+  await expect(field()).toBeFocused();
+  await field().fill('Which one is blue');
+  await shell().keyboard.press('Enter');
+  await expect(answer.getByText('The blue one.')).toBeVisible();
+  await expect(answer.getByText('already working')).toHaveCount(0);
+  await answer.getByRole('button', { name: 'Close', exact: true }).click();
+  // Nothing answers any more.
+  await field().fill('Sort the invoices');
+  await shell().keyboard.press('Enter');
+  await expect(answer.getByRole('button', { name: /Try again|Retry/ })).toBeVisible({ timeout: 20_000 });
+  await answer.getByRole('button', { name: 'Close', exact: true }).click();
+  const needs = desk().getByRole('region', { name: 'Needs you' });
+  await expect(needs.getByText('Sort the invoices')).toBeVisible();
+  await expect(needs.getByRole('button', { name: /^Try again/ })).toBeVisible();
+  await shot('failed');
+});

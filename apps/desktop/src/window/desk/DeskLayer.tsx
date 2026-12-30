@@ -104,10 +104,16 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   const ask = (text: string) => {
     if (!text.trim()) return;
     if (settings?.configured !== true) { setSetup('open'); return; }
+    // The thread in hand still works, though nothing of it shows (begun elsewhere, or before Mobius was opened again): this
+    // is a new one, and the other goes on.
+    if (conversation.state.busy || conversation.list.some((c) => c.id === conversation.id && c.activity === 'working')) { setNext({ text, after: conversation.id }); conversation.startFresh(); return; }
     thread.askHere();
     sendAsked(text.trim(), []);
     w.setFocusToken((n) => n + 1);
   };
+
+  const [next, setNext] = useState<{ text: string; after: string } | null>(null);
+  useEffect(() => { if (next && conversation.state.conversation !== next.after) { setNext(null); ask(next.text); } }, [next, conversation.state.conversation]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Keys: Ctrl+K and typing anywhere go to the field.
   useEffect(() => { if (shape === 'none') focusField(); }, [shape]);

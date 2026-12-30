@@ -216,6 +216,8 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
   .dk { --dk-edge: 20px; --dk-gap: 16px; }
   .dk-scroll { padding-bottom: 188px; }
   .dk-bar { left: 16px; right: 16px; bottom: 16px; flex-direction: column; align-items: center; gap: 10px; }
+  /* Two rows high here: what passes under them fades out, so no line shows between the two. */
+  .dk:not([data-empty]) .dk-bar::before { content: ""; position: absolute; z-index: -1; inset: -32px -16px -16px; background: linear-gradient(transparent, var(--frame) 64px); }
   .dk-field { flex: none; width: 100%; }
   .dk-field .launcher .launcher-search, .dk-find { height: 56px; }
   .dk-dock { height: 60px; }

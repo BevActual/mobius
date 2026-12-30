@@ -38,7 +38,8 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   up in a space, what Mobius is working on, or does next, Carry on, and Made for you. Three rows show, and the rest on
   asking. A pinned view is under Carry on. What Mobius has got ready before being asked is a row of Needs you: it opens
   to be read and changed, then kept or discarded. Carry on starts with what was used last. Mail's card says what is new
-  in the inbox, whichever folder Mail was left in.
+  in the inbox, whichever folder Mail was left in. A thread that stopped without an answer waits under Needs you, to be
+  tried again or put away; work that only finished comes after what waits for an answer.
 - **Open**: what is open in the space, pinned things first, then one line that counts the rest of what it holds. A
   card's menu, or a right click, pins it, puts it in a space or closes it. Delete closes the card the keys are on.
   An app that was only looked in has no card, since the row of apps at the foot opens it just as well.

@@ -136,12 +136,13 @@ export function useShortcuts(w: WithOpening) {
       else if (action === null && (press.ctrl || press.meta) && !press.alt && !press.shift && press.code === 'Period' && conversation.state.busy) { claim(); void conversation.stop(); }
     };
     const onKey = (event: KeyboardEvent) => { if (!event.defaultPrevented && !shellStandsDown(event)) answer(pressOf(event), () => event.preventDefault()); };
-    // A menu takes Home for its first row, and holds the keys a moment after it closes; the key to the Desk is heard before it.
+    // A menu takes Home for its first row, and holds the keys a moment after it closes; the key to the Desk is heard before
+    // it. One that has only just opened does not have the keys yet, and is closed too.
     const overMenu = (event: KeyboardEvent) => {
-      const menu = event.target instanceof Element ? event.target.closest('[role="menu"]') : null;
+      const menu = event.target instanceof Element ? event.target.closest('[role="menu"]') ?? document.querySelector('[role="menu"]:not([data-closed], [inert], [aria-hidden])') : null;
       if (!menu || !event.altKey || actionForPress(bindings, pressOf(event)) !== 'desk') return;
       event.preventDefault(); event.stopImmediatePropagation();
-      event.target!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+      (menu.contains(event.target as Node) ? event.target! : menu).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
       stepDesk();
     };
     window.addEventListener('keydown', overMenu, true);
