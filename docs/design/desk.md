@@ -67,7 +67,9 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   stopping. Nothing appears or goes in a single frame: what is new comes up, what has gone leaves, a kept card travels
   into the row, and the field becomes an answer's message box. No glow, blur or color bursts. A new part of the
   Overview gets `data-glide` with a name of its own. With Reduce Motion things only fade.
-- **The field**, at the foot: the launcher's own list, opening upward. It finds, opens, does and asks. Typing anywhere
+- **The field**, at the foot: the launcher's own list, opening upward. It finds, opens, does and asks. The same
+  question typed again is asked again; its old thread is in the list above. In an app, Ctrl+K answers in the thread beside
+  it. Typing anywhere
   on the Desk goes to it, and so does Ctrl+K.
 - **All apps**, the one button beside the field (Andrew, 30 December 2026: "just one button would do"; there was a row of
   the person's apps before): every app by name, with the field finding among them, and Activity,
