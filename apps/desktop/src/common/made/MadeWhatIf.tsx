@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { CellChange, MadeWhatIf, SheetWhatIf } from '@mobius/shared';
-import { useMadeWorld } from './made-data';
+import { useMadeWorld, usePlace } from './made-data';
 import { moneyWords, openOf, stepFor } from './made-format';
 import { systemLocale } from '../time/dates';
 
@@ -18,7 +18,7 @@ function useWhatIf(ask: MadeWhatIf, moves: ReadonlyMap<number, number>) {
   const [rest, setRest] = useState<SheetWhatIf | null>(null);
   const [problem, setProblem] = useState('');
   const turn = useRef(0);
-  const to = openOf(ask.sheet);
+  const { at } = usePlace(ask.sheet), to = openOf(at ?? ask.sheet);
   const workbook = to && 'target' in to && to.target.app === 'sheets' ? to.target.workbook : '', sheet = to && 'target' in to && to.target.app === 'sheets' ? to.target.sheet : '';
   const load = useCallback(async () => {
     const api = window.mobius.sheets;

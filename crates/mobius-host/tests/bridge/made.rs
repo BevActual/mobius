@@ -61,3 +61,31 @@ fn choices_and_a_what_if_are_of_what_the_files_say() {
     let tried = call(&b, "sheets", "whatIf", json!(["P2 budget", "Costs", { "values": "Cost" }, [[1, 6500]]]));
     assert_eq!((&tried["total"]["value"], &tried["cells"][0]["text"]), (&json!(58500.0), &json!("6500")));
 }
+
+/// A card leads to a thing after it is renamed or moved, in the Desk's spot and as a widget; one that is gone is told of.
+#[test]
+fn a_card_follows_what_is_renamed_and_says_what_is_gone() {
+    let (b, _c, events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let root = dir.path().join("workspace");
+    let view = "{\"version\":1,\"tiles\":[{\"id\":\"t1\",\"kind\":\"card\",\"size\":\"wide\",\"card\":{\"title\":\"Launch\",\"shows\":{\"from\":\"tasks/list\",\"of\":\"Launch\"},\"rows\":[{\"text\":\"Brief\",\"open\":\"docs/Work/Brief.md\"}]}}]}";
+    let other = "{\"version\":1,\"tiles\":[]}";
+    for (path, text) in [("docs/Work/Brief.md", "# Brief\n"), ("tasks/Launch.md", "# Launch\n\n- [ ] Film: cut\n"), ("views/Desk/Widgets.json", view), ("views/Mine.json", other)] {
+        std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+        std::fs::write(root.join(path), text).unwrap();
+    }
+    b.host_request("host.tool", &json!({ "conversation": "c1", "tool": "show.card", "arguments": { "title": "Launch", "on": "desk", "rows": [{ "text": "Brief", "open": "docs/Work/Brief.md" }, { "text": "Film", "open": "tasks/Launch/film" }] } })).unwrap();
+    call(&b, "files", "rename", json!(["docs/Work/Brief.md", "Plan.md"]));
+    call(&b, "docs", "renameNotebook", json!(["Work", "Job"]));
+    call(&b, "tasks", "renameList", json!(["Launch", "Kestrel"]));
+    let rows = call(&b, "made", "list", json!([]))[0]["card"]["rows"].clone();
+    assert_eq!((&rows[0]["open"], &rows[1]["open"]), (&json!("docs/Job/Plan.md"), &json!("tasks/Kestrel/Film: cut")));
+    let kept: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("views/Desk/Widgets.json")).unwrap()).unwrap();
+    assert_eq!((&kept["tiles"][0]["card"]["rows"][0]["open"], &kept["tiles"][0]["card"]["shows"]["of"]), (&json!("docs/Job/Plan.md"), &json!("Kestrel")));
+    assert_eq!(std::fs::read_to_string(root.join("views/Mine.json")).unwrap(), other, "a view with nothing that moved is left as it was");
+    assert!(events.lock().unwrap().iter().any(|(name, v)| name == "mobius:views-changed" && v["path"] == "Desk/Widgets.json"));
+    // An answer keeps the words it was made with, so where they lead is looked up.
+    let places = |of: serde_json::Value| call(&b, "made", "places", json!([of]));
+    assert_eq!(places(json!(["docs/Work/Brief.md", "tasks/Launch/Film: cut", "mail/m1", "calendar/2031-01-08", "../made.json"])), json!(["docs/Job/Plan.md", "tasks/Kestrel/Film: cut", "mail/m1", "calendar/2031-01-08", null]));
+    call(&b, "files", "trash", json!(["docs/Job/Plan.md"]));
+    assert_eq!(places(json!(["docs/Job/Plan.md", "docs/Work/Brief.md"])), json!([null, null]));
+}

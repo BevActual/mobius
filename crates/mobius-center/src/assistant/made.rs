@@ -243,6 +243,45 @@ pub fn read(args: &Value) -> Result<Card, String> {
     Ok(card)
 }
 
+/// Where an address on a card leads once these moved, in the order they did. A task is under its list's name and a sheet
+/// under its workbook's, so both follow a file whose ending the address leaves out.
+pub fn led_to(place: &str, moves: &[(String, String)]) -> Option<String> {
+    let mut at = place.to_owned();
+    for (from, to) in moves {
+        let bare = [("tasks/", ".md"), ("sheets/", ".csv")].into_iter().find_map(|(top, end)| {
+            let name = |path: &str| path.starts_with(top).then(|| path.strip_suffix(end).map(str::to_owned)).flatten();
+            Some((name(from)?, name(to)?))
+        });
+        // The capitals are as the model wrote them, which on Windows is the same file.
+        let under = |from: &str| at.get(..from.len()).filter(|start| start.eq_ignore_ascii_case(from)).map(|_| &at[from.len()..]).filter(|rest| rest.is_empty() || rest.starts_with('/'));
+        let now = under(from).map(|rest| format!("{to}{rest}")).or_else(|| bare.as_ref().and_then(|(from, to)| under(from).map(|rest| format!("{to}{rest}"))));
+        if let Some(now) = now { at = now; }
+    }
+    (at != place).then_some(at)
+}
+
+/// Has a card, as it is written down, lead to where its things are now. Whether anything on it had moved.
+pub fn follow(card: &mut Value, moves: &[(String, String)]) -> bool {
+    let mut any = false;
+    let mut lead = |at: &mut Value| {
+        if let Some(now) = at.as_str().and_then(|at| led_to(at, moves)) { *at = json!(now); any = true; }
+    };
+    for part in ["rows", "choices", "buttons"] {
+        for one in card.get_mut(part).and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(at) = one.get_mut("open") { lead(at); }
+        }
+    }
+    if let Some(at) = card.pointer_mut("/what_if/sheet") { lead(at); }
+    if let Some(shows) = card.get_mut("shows").filter(|s| s["from"] == "tasks/list")
+        && let Some(now) = shows["of"].as_str().and_then(|of| led_to(&format!("tasks/{of}.md"), moves))
+        && let Some(list) = now.strip_prefix("tasks/").and_then(|n| n.strip_suffix(".md"))
+    {
+        shows["of"] = json!(list);
+        any = true;
+    }
+    any
+}
+
 /// A card in the Desk's spot, for a space or (no space) the Desk itself.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Kept {
@@ -309,6 +348,21 @@ impl Made {
         self.save(&spots).map(|()| true)
     }
 
+    /// Has the cards lead to where their things are now, and gives the spaces whose card had something that moved.
+    pub fn moved(&self, moves: &[(String, String)]) -> Vec<String> {
+        let mut spots = self.spots();
+        let mut told = Vec::new();
+        for (space, kept) in spots.iter_mut() {
+            let Ok(mut card) = serde_json::to_value(&kept.card) else { continue };
+            if follow(&mut card, moves) && let Ok(card) = serde_json::from_value(card) {
+                kept.card = card;
+                told.push(space.clone());
+            }
+        }
+        if !told.is_empty() && let Err(e) = self.save(&spots) { eprintln!("[made] {e}"); }
+        told
+    }
+
     fn save(&self, spots: &BTreeMap<String, Kept>) -> Result<(), String> {
         mobius_save::json(&self.file, spots).map_err(|e| format!("The card could not be saved: {e}"))
     }
@@ -318,6 +372,22 @@ impl Made {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    #[test]
+    fn a_card_leads_to_where_its_things_went() {
+        let moves = [("docs/Work", "docs/Job"), ("docs/Job/Brief.md", "docs/Job/Plan.md"), ("tasks/Launch.md", "tasks/Kestrel.md"), ("sheets/P2", "sheets/P3")].map(|(a, b)| (a.to_owned(), b.to_owned()));
+        for (was, now) in [
+            ("docs/Work/Brief.md", Some("docs/Job/Plan.md")), ("docs/work/brief.md", Some("docs/Job/Plan.md")), ("docs/Workshop/Brief.md", None), ("docs/Wörk", None),
+            ("tasks/Launch/Film cut", Some("tasks/Kestrel/Film cut")), ("tasks/Launch.md", Some("tasks/Kestrel.md")), ("tasks/Launch day/Film", None),
+            ("sheets/P2/Costs", Some("sheets/P3/Costs")), ("mail/docs/Work", None),
+        ] {
+            assert_eq!(led_to(was, &moves).as_deref(), now, "{was}");
+        }
+        let mut card = json!({ "title": "docs/Work/Brief.md", "rows": [{ "text": "Brief", "open": "docs/Work/Brief.md" }, { "text": "Van" }], "buttons": [{ "label": "Costs", "open": "sheets/P2" }], "what_if": { "sheet": "sheets/P2/Costs", "values": "Cost" }, "shows": { "from": "tasks/list", "of": "Launch" } });
+        assert!(follow(&mut card, &moves));
+        assert_eq!(card, json!({ "title": "docs/Work/Brief.md", "rows": [{ "text": "Brief", "open": "docs/Job/Plan.md" }, { "text": "Van" }], "buttons": [{ "label": "Costs", "open": "sheets/P3" }], "what_if": { "sheet": "sheets/P3/Costs", "values": "Cost" }, "shows": { "from": "tasks/list", "of": "Kestrel" } }));
+        assert!(!follow(&mut card, &moves[..1]));
+    }
 
     #[test]
     fn a_card_is_tidied_and_says_what_is_wrong_with_it() {

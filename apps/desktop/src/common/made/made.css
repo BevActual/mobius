@@ -10,6 +10,7 @@
 button.made-row:hover b { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
 .made-note { flex: 0 1 auto; max-width: 60%; color: var(--muted); text-align: right; }
 .made-time { flex: none; width: 64px; color: var(--muted); font-variant-numeric: tabular-nums; }
+li[data-gone] .made-row b { color: var(--muted); font-weight: 400; }
 li[data-done] .made-row b { color: var(--muted); font-weight: 400; }
 .made-icon { box-sizing: border-box; flex: none; width: 20px; height: 20px; padding: 3.6px; border-radius: 26%; background: var(--app-tile, var(--muted)); color: #fff; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
 .made-rows .made-tick { flex: none; position: relative; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 1.5px solid var(--faint); border-radius: 50%; background: none; transition: background var(--dur-med) var(--ease), border-color var(--dur-med) var(--ease); }
@@ -28,6 +29,7 @@ li[data-done] .made-row b { color: var(--muted); font-weight: 400; }
 .made-more:hover { color: var(--ink); }
 .made-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .made .made-button { height: 32px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--fill); font-size: 13.5px; font-weight: 500; white-space: nowrap; }
+.made .made-button:disabled { background: var(--fill); color: var(--muted); }
 .made-button:hover { background: var(--fill-hover); }
 
 /* Under an answer in a thread: the rows are the answer, and the likeliest next step stands out. */
@@ -54,7 +56,7 @@ li[data-done] .made-row b { color: var(--muted); font-weight: 400; }
 .made-choice b { margin-top: 6px; font-size: 24px; font-weight: 700; line-height: 30px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .made-choice b + span { color: var(--muted); }
 .made-choice-note { display: flex; flex-direction: column; margin-top: 8px; color: var(--muted); }
-.made-choice > .made-more { margin: -8px 14px 6px; font-size: var(--fs-sm); }
+.made-choice > .made-more, .made-choice > .made-choice-note { margin: -8px 14px 6px; font-size: var(--fs-sm); }
 .made-pick-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px 20px; margin-top: 14px; }
 .made-pick-foot > .ui-slider { flex: 1 1 280px; min-width: 0; }
 .made-pick-foot > .ui-slider:not([data-bare]) { grid-template-columns: auto minmax(80px, 1fr) minmax(min-content, auto); }

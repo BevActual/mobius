@@ -38,6 +38,8 @@ export interface MadeBridge {
     restore(space: string, at: number, conversation: string, card: MadeCard): Promise<{ ok: boolean }>;
     /** Ticks a row that is no task, or takes the tick back. */
     tick(space: string, at: number, row: number, done: boolean): Promise<{ ok: boolean }>;
+    /** Where the things at these addresses are now: the same, where they were moved to, or null for a file that is gone. */
+    places?(places: readonly string[]): Promise<(string | null)[]>;
     onChanged(listener: (change: { space: string }) => void): () => void;
   };
 }

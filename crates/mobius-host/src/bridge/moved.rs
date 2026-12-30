@@ -124,6 +124,7 @@ impl Bridge {
             let _ = self.ways.moved(from, to);
             self.brought.moved(from, to);
         }
+        self.cards_follow(&pairs.iter().map(|&p| p.clone()).collect::<Vec<_>>());
         (self.emit)("mobius:moved", json!({ "moves": pairs.iter().map(|(from, to)| json!({ "from": from, "to": to })).collect::<Vec<_>>() }));
     }
     /// Notes where the things these moved are now, when someone renamed or moved them again: their new places are empty.
@@ -135,10 +136,15 @@ impl Bridge {
             return moves;
         }
         // What is remembered since Mobius opened has the person's moves too; the log of checkpoints has Mobius's from before.
-        let known: Vec<(String, String)> = lock(&self.went).iter().cloned().collect();
+        let known = self.moves_so_far();
         let noted = self.workspace.noted_moves(start, None).unwrap_or_default();
         moves.on = gone.into_iter().filter_map(|to| [&known, &noted].into_iter().find_map(|l| after_landing(l, &to).filter(|now| root.join(now).exists())).map(|now| (to, now))).collect();
         moves
+    }
+
+    /// What moved since Mobius opened, oldest first.
+    pub(super) fn moves_so_far(&self) -> Vec<(String, String)> {
+        lock(&self.went).iter().cloned().collect()
     }
 
     /// Kept for `follows`, in the order they moved.

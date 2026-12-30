@@ -49,6 +49,14 @@ Mobius is told which. In an answer, which the window draws from the call itself,
 right, and Mobius is told which were: a small model gave the same wrong row again and again. What it says tells nothing
 of what is in there. Asking for a card needs no yes, as it changes nothing.
 
+## Where its things went
+
+A card is kept with the addresses it was made with, so the engine has it follow what is renamed or moved (`cards_follow`, in
+the Desk's spot and in every view), as tabs and a space's things do. An answer keeps its words: where each row leads is
+looked up when it is drawn and again before it opens (`made.places`), by what has moved since Mobius opened. A row whose file
+is nowhere says "No longer there", opens nothing and leaves the space alone. A task list another program saves is read again
+at once (`mobius:tasks-on-disk`).
+
 ## Choices and what-ifs
 
 - **A price is one that is written down.** A choice with a price needs `open`, and that number must stand in the thing it

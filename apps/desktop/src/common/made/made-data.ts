@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { CalendarEvent, MadeCard, TaskItem } from '@mobius/shared';
 import { addDays, isoDay } from '../time/calendar-view';
 import type { HubTarget } from '../work/search-hub';
@@ -33,6 +33,30 @@ export function useDay(day: string): readonly CalendarEvent[] | null {
     return () => { live = false; off(); };
   }, [at, events]);
   return got?.at === at ? got.events : null;
+}
+
+/**
+ * Where the thing an address names is now, as a file may have been renamed or deleted since the card was made: looked at
+ * when it is drawn, when something moves, and by `look` before it is opened. `gone` when it is nowhere.
+ */
+export function usePlace(place: string | undefined): { at: string | undefined; gone: boolean; look: () => Promise<string | null> } {
+  const [found, setFound] = useState<{ of: string; at: string | null } | null>(null);
+  const look = useCallback(async (): Promise<string | null> => {
+    if (!place) return null;
+    const now = await window.mobius.made?.places?.([place]).catch(() => null);
+    const at = now && now.length === 1 ? now[0]! : now ? null : place;
+    setFound({ of: place, at });
+    return at;
+  }, [place]);
+  useEffect(() => {
+    void look();
+    const again = () => void look();
+    const off = window.mobius.files?.onMoved?.(again);
+    window.addEventListener('focus', again);
+    return () => { off?.(); window.removeEventListener('focus', again); };
+  }, [look]);
+  const here = found && found.of === place ? found : null;
+  return { at: here?.at ?? place, gone: here !== null && here.at === null && place !== undefined, look };
 }
 
 /** The day an event with this id is on next, when a card names only the id. */

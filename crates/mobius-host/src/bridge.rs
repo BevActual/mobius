@@ -859,6 +859,7 @@ pub struct Bridge {
     place_watcher: Mutex<Option<::notify::RecommendedWatcher>>,
     /// The Code app's projects, watched for changes other apps make (another editor, git).
     code_watcher: Mutex<Option<crate::apps::code::code_watch::CodeWatch>>,
+    tasks_watcher: Mutex<Option<crate::apps::code::code_watch::CodeWatch>>,
     /// Linked Code folders (outside the workspace), each watched on its own: name -> (folder, watch).
     code_linked_watchers: Mutex<std::collections::BTreeMap<String, (PathBuf, Option<crate::apps::code::code_watch::CodeWatch>)>>,
     /// Files picked on Google Drive, opened from Files (`drive.file` only).
@@ -1031,6 +1032,7 @@ impl Bridge {
             dialogs: OnceLock::new(),
             place_watcher: Mutex::new(None),
             code_watcher: Mutex::new(None),
+            tasks_watcher: Mutex::new(None),
             code_linked_watchers: Mutex::new(std::collections::BTreeMap::new()),
             local_model_file: Mutex::new(()),
             only_here: {
