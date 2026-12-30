@@ -68,7 +68,7 @@ export function onUseIn(run: (asked: Asked) => void): () => void {
   return () => window.removeEventListener(ASK_EVENT, on);
 }
 /** The row in an app's Share, and on a card. */
-export const useInEntry = (parcel: () => Parcel | null, more: Partial<MenuEntry> = {}): MenuEntry => ({ label: 'Use in…', detail: 'A document, a slide, a note or a whiteboard', run: () => { const p = parcel(); if (p) useIn([p]); }, ...more });
+export const useInEntry = (parcel: () => Parcel | null, more: Partial<MenuEntry> = {}): MenuEntry => ({ label: 'Use in…', detail: 'A document, slide, note, whiteboard or email', run: () => { const p = parcel(); if (p) useIn([p]); }, ...more });
 
 /** A canvas or its data: address as a picture file named after the thing. */
 export async function pictureFile(from: Blob | string | HTMLCanvasElement, title: string): Promise<File> {

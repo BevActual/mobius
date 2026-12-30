@@ -4,6 +4,7 @@ import { usePreferences } from '../../common/basics/usePreferences';
 import { threadKey, threads } from './mail-threads';
 import { undoSendMs } from './mail-prefs';
 import { mailLabel, sayMail } from './mail-gone';
+import { listOf } from '../../common/between/handing';
 import { fileAsBase64, workspaceFile } from '../../common/between/file-out';
 import { isNotesFailure, type MailAccount, type MailCategory, type MailContent, type MailCounts, type MailDraft, type MailMessage } from '@mobius/shared';
 
@@ -446,14 +447,14 @@ export function useMail() {
   }, [api, accounts, signatureOf]);
 
   /** A new message with work from the workspace on it, as other people open it; or why not, with no draft left behind. */
-  const composeWithWork = useCallback(async (paths: readonly string[]): Promise<string | null> => {
+  const composeWithWork = useCallback(async (paths: readonly string[], /** What another app handed over ("Use in…"). */ handed?: { files: readonly File[]; lines: readonly string[]; title: string }): Promise<string | null> => {
     if (!api?.attach) return 'Mail is not available.';
-    const files: File[] = [];
+    const files: File[] = [...(handed?.files ?? [])];
     try { for (const path of paths) files.push(await workspaceFile(path, { most: MOST_ATTACHED })); } catch (e) { return e instanceof Error ? e.message : 'The file could not be attached.'; }
     const account = accounts[0]?.id ?? '';
     // One file names the message; several are for the person to say.
-    const title = files.length === 1 ? files[0]!.name.replace(/\.[a-z0-9]{1,5}$/i, '') : '';
-    const made = await api.saveDraft({ account, to: '', cc: '', subject: title, body: withSignature('', signatureOf(account)), replyTo: null });
+    const title = handed && files.length < 2 ? handed.title : files.length === 1 ? files[0]!.name.replace(/\.[a-z0-9]{1,5}$/i, '') : '';
+    const made = await api.saveDraft({ account, to: '', cc: '', subject: title, body: (handed?.lines.length ? listOf(handed.lines) : '') + withSignature('', signatureOf(account)), replyTo: null });
     if (isNotesFailure(made)) return made.message;
     let draft = made;
     for (const f of files) {

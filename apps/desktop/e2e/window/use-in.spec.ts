@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { barShare, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
+import { startMailServers } from '../mail-fixture';
 import { says, startModel, type ModelFixture } from '../model-fixture';
 
 /** "Use in…" (docs/design/handing-over.md): work goes from one app into another through one menu, whichever two they are. */
@@ -200,4 +201,35 @@ test('the button under an answer names the document open beside it and puts it t
   await shell().getByRole('button', { name: 'Use in…' }).last().click();
   await where().getByRole('button', { name: 'A new note' }).click();
   await expect.poll(() => read('notes/Work/Next steps.md')).toContain('1. Test it');
+});
+
+test('a picture and lines go into a new email, a draft that nobody has sent, and with no account Mail asks for one', async () => {
+  const servers = await startMailServers('app-pass', []);
+  try {
+    await start();
+    await useLamp();
+    await where().getByRole('button', { name: 'A new email' }).click();
+    await expect(shell().getByText('Add a mail account here, then choose “Use in…” again.')).toBeVisible();
+    await shell().evaluate(async ({ imap, smtp }) => {
+      const done = await window.mobius.mail!.connect({ preset: 'other', email: 'ana@example.com', password: 'app-pass', imapHost: '127.0.0.1', imapPort: imap, smtpHost: '127.0.0.1', smtpPort: smtp });
+      if ('ok' in done && done.ok === false) throw new Error(JSON.stringify(done));
+    }, { imap: servers.imapPort, smtp: servers.smtpPort });
+    await expect.poll(() => shell().evaluate(async () => { const a = await window.mobius.mail!.accounts(); return Array.isArray(a) ? a.length : 0; })).toBe(1);
+    await shell().reload();
+    await expect(shell().getByRole('region', { name: 'Mail', exact: true })).toBeVisible({ timeout: 15_000 });
+    await useLamp();
+    await where().getByRole('button', { name: 'A new email' }).click();
+    const subject = shell().getByRole('textbox', { name: 'Subject' });
+    await expect(subject).toHaveValue('Lamp');
+    await expect(shell().getByText('Lamp.png').first()).toBeVisible();
+    await shot('email');
+    await shell().evaluate(() => { window.dispatchEvent(new CustomEvent('mobius:use-in', { detail: { parcels: [{ from: { title: 'To buy' }, lines: ['Two *red* lamps', 'Wire'] }] } })); });
+    await where().getByRole('button', { name: 'A new email' }).click();
+    await expect(subject).toHaveValue('To buy');
+    await expect(shell().getByRole('textbox', { name: 'Message', exact: true }).locator('li')).toHaveText(['Two *red* lamps', 'Wire']);
+    expect(await shell().evaluate(async () => { const d = await window.mobius.mail!.drafts(); return Array.isArray(d) ? d.length : -1; })).toBe(2);
+    expect(servers.sent).toHaveLength(0);
+  } finally {
+    await servers.close();
+  }
 });

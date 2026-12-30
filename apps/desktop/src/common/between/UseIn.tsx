@@ -6,6 +6,7 @@ import { Button, Dialog } from '../../ui';
 import { shownName } from '../library/files-view';
 import { changeTarget } from '../work/actions';
 import type { HubTarget } from '../work/search-hub';
+import { emailFile } from './email-file';
 import { MOST_ATTACHED_TO_PAGE } from './file-out';
 import { formOf, goesInto, handTo, onUseIn, takersOf, type Asked, type Handed, type Parcel, type Takes } from './handing';
 import { WorkTiles } from './PickFromMobius';
@@ -114,6 +115,8 @@ function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClo
     try {
       const files = await filesOf(parcels);
       if (closed.current) return;
+      // An email is no file to open: Mail writes the draft, and the person sends it.
+      if (typeof place !== 'string' && place.app === 'mail') { onClose(); emailFile({ file: '', title, handed: { files, lines } }); return; }
       const path = typeof place === 'string' ? place : await made(place.app, title, recent ?? []);
       const target = changeTarget(path);
       if (!target) throw new Error('That could not be opened.');
