@@ -26,7 +26,7 @@ import type { Later } from './later';
 
 export function useMobiusPanel(w: WithSpaces, later: Later) {
   const {
-    hides, setLearnOpen, setChatOpen, conversation, openApp, docs, setToast, chatBeforeBrowser, work, setWork, inAgent,
+    setSideMode,    hides, setLearnOpen, setChatOpen, conversation, openApp, docs, setToast, chatBeforeBrowser, work, setWork, inAgent,
     handoffs, rightOpen, app, hideRight, skills, spaceInfo, spaceChat, projects, setFocusToken, hasRight, chatOpen,
     inSheets, sheets, inMail, mail, inNotes, notes, inDocs, inTasks, tasks, inCalendar, inBrowser, active, place,
     rightDock, rightFloating, rightWidth, setHovering, setDrag, appearance, shows, drag, hovering, splitDrag,
@@ -116,7 +116,7 @@ export function useMobiusPanel(w: WithSpaces, later: Later) {
     if (spaceInfo && spaceChat && !projects.list.some((p) => p.threads.includes(thread))) void projects.addThread(spaceInfo.id, thread).then(go, go);
     else go();
   };
-  homeTab.current = () => { later.current.closeSettings(); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); };
+  homeTab.current = () => { later.current.closeSettings(); setSideMode('sessions'); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); };
   const toggleMobius = () => { if (rightOpen) { hideRight(); } else { hides.current += 1; setLearnOpen(false); setChatOpen(true); setFocusToken((n) => n + 1); } };
   // Ctrl+Shift+M (Cmd on macOS) shows and hides Mobius beside the work, as its button does.
   const mobiusKey = useRef<(() => void) | null>(null);

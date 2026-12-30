@@ -7,21 +7,24 @@ import { thingOf } from './desk-view';
 
 /** Where the person was before Home: the tab, the chat beside it when one had begun, and the space. */
 interface Place { tab: WorkItem; chat: string | null; space: string; /** Whether the chat was showing beside the tab. */ open: boolean }
+/** Activity, Changes and Agents have no tab: which of them it was. */
+type Beside = WithOpening['sideMode'];
 
 /**
  * Stepping back to the Desk (or to Home, while the Desk is off) and forward again. One key does both, so pressing it
  * twice changes nothing: the same tab, the same chat beside it, the same space.
  */
 export function useDeskStep(w: WithOpening) {
-  const { inAgent, inActivity, inChanges, inAgents, settingsOpen, conversation, work, chooseWork, goToWork, homeTab, space, setSpaceChosen, chatOpen, setChatOpen } = w;
+  const { inAgent, inActivity, inChanges, inAgents, settingsOpen, conversation, work, chooseWork, goToWork, homeTab, space, setSpaceChosen, chatOpen, setChatOpen, sideMode, setSideMode, openApp } = w;
   const begun = conversation.state.items.length > 0;
   const home = inAgent && !settingsOpen && !inActivity && !inChanges && !inAgents && !begun;
-  const place = useRef<Place | null>(null);
+  const place = useRef<Place | { side: Beside } | null>(null);
   useEffect(() => {
+    if (!settingsOpen && (inActivity || inChanges || inAgents)) { place.current = { side: sideMode }; return; }
     const tab = work.tabs.find((t) => t.id === work.active);
     // Going into an app, Home's tab is still the chosen one for a moment: that is not where the person is.
     if (!home && !settingsOpen && tab && (tab.app === 'agent') === inAgent) place.current = { tab, chat: begun ? conversation.state.conversation : null, space, open: chatOpen };
-  }, [home, inAgent, settingsOpen, work, begun, conversation.state.conversation, space, chatOpen]);
+  }, [home, inAgent, inActivity, inChanges, inAgents, sideMode, settingsOpen, work, begun, conversation.state.conversation, space, chatOpen]);
 
   const stepBack = () => {
     const tab = work.tabs.find((t) => t.id === work.active);
@@ -32,6 +35,7 @@ export function useDeskStep(w: WithOpening) {
   const stepForward = (): boolean => {
     const was = place.current;
     if (!was) return false;
+    if ('side' in was) { setSideMode(was.side); openApp('agent'); return true; }
     // An app with nothing open in it has no tab once it is left: it is opened again as it was.
     const kept = work.tabs.find((t) => t.id === was.tab.id), tab = kept ?? was.tab;
     if (!kept && tab.ref) return false;

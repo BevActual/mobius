@@ -267,7 +267,8 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   const overNow = panels.find((p) => p.over !== undefined && p.id === over);
   const isShown = useCallback((p: PanelSpec) => (p.over !== undefined ? over === p.id : p.fixed || (saved.shown[p.id] ?? p.shown ?? false)), [saved.shown, over]);
   const chosenIn = panels.find((p) => p.over !== undefined)?.over;
-  useEffect(() => { setOver(null); }, [app, away]);
+  // The app's other layout (Photo opening its first photo as it starts) is still the same app.
+  useEffect(() => { setOver(null); }, [appId, away]);
   // Only once something in it was pressed: an app still starting shows its first thing by itself, which is no choice.
   const pressed = useRef(false);
   useEffect(() => { if (pressed.current) setOver(null); }, [chosenIn]);

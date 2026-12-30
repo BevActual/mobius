@@ -124,6 +124,8 @@ bar is gone.
 - What a drawing shows that Mobius can't do yet is left out: Mail's groups by what needs an answer and a reply written
   ahead; Calendar's wider today, free time in words and adding by a sentence at the foot; Photo's parts found in the
   picture, as thumbnails.
+- **Settings, Activity, Changes and Agents** have their own sections or filters at the left, and nothing else there. The
+  Desk's button and Alt+Home lead from them to the Desk, and back.
 - In a split each app keeps the tabs of tools it has there, and its list still opens over the page.
 
 ## Agreed for later

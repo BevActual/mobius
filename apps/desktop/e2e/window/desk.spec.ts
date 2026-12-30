@@ -418,3 +418,24 @@ test('No other app has a side bar, and each one’s list opens from the keys and
     });
   }
 });
+
+test('Activity, Changes and Settings have nothing but their own list at the left, and Alt+Home goes to the Desk and back', async () => {
+  await start();
+  for (const place of ['Activity', 'Changes']) {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(place);
+    await shell().getByRole('option', { name: new RegExp(`^${place}`) }).first().click();
+    const name = shell().locator('.one-bar h1').filter({ hasText: new RegExp(`^${place}`) });
+    await expect(name).toBeVisible();
+    await expect(shell().getByRole('button', { name: /open work$/ })).toHaveCount(0);
+    await shell().keyboard.press('Alt+Home');
+    await expect(shell().locator('.dk')).toBeVisible();
+    await shell().keyboard.press('Alt+Home');
+    await expect(name).toBeVisible();
+    await shell().getByRole('button', { name: /^Back to Desk/ }).click();
+    await expect(shell().locator('.dk')).toBeVisible();
+  }
+  await shell().keyboard.press('Control+,');
+  await expect(shell().getByRole('navigation', { name: 'Settings sections' })).toBeVisible();
+  await expect(shell().getByRole('button', { name: /open work$/ })).toHaveCount(0);
+});
