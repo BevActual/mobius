@@ -5282,6 +5282,7 @@ dependencies = [
  "getrandom 0.3.4",
  "iroh",
  "iroh-mdns-address-lookup",
+ "mobius-save",
  "mobius-sync",
  "serde",
  "serde_json",
@@ -5345,6 +5346,7 @@ dependencies = [
  "mobius-phone",
  "mobius-plugin-link",
  "mobius-runtime",
+ "mobius-save",
  "mobius-server",
  "mobius-store",
  "mobius-sync",
@@ -5401,6 +5403,7 @@ dependencies = [
  "getrandom 0.3.4",
  "iroh",
  "iroh-relay",
+ "mobius-save",
  "serde",
  "serde_json",
  "tempfile",
@@ -5434,6 +5437,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobius-save"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "mobius-server"
 version = "0.0.0"
 dependencies = [
@@ -5446,6 +5458,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "mobius-save",
  "mobius-sync",
  "rcgen",
  "rusqlite",
@@ -5476,6 +5489,7 @@ dependencies = [
  "libloading 0.7.4",
  "mobius-browser",
  "mobius-host",
+ "mobius-save",
  "mobius-store",
  "mobius-workspace",
  "notify-rust",
@@ -5502,6 +5516,7 @@ version = "0.0.0"
 dependencies = [
  "getrandom 0.3.4",
  "mobius-apps",
+ "mobius-save",
  "serde",
  "serde_json",
  "tempfile",
@@ -5522,6 +5537,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hkdf",
  "mobius-apps",
+ "mobius-save",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -5546,6 +5562,7 @@ dependencies = [
  "kamadak-exif",
  "manifold3d",
  "mobius-occt",
+ "mobius-save",
  "mobius-stress",
  "mobius-worlds",
  "pdf-extract",

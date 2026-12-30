@@ -82,6 +82,7 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `crates/mobius-runtime` | Local models: finding and ranking them, downloads, supervising `llama-server` |
 | `crates/mobius-host` | What the window may ask for: validation, the bridge, services (mail, calendar accounts, voice, images, projects, schedules, memory, MCP, updates, secrets) |
 | `crates/mobius-worlds` | Places made by rule: land, water, paths and what grows, the same on every computer; used by 3D and Play |
+| `crates/mobius-save` | The one way files are written, whole or not at all, and the copy made before a new version ([Saving](saving.md)) |
 | `crates/mobius-store` | Small JSON stores (settings, history, bookmarks, bots), written atomically and read defensively |
 | `crates/mobius-workspace` | The apps' files (notes, docs, tasks, calendars, sheets and formulas, photos, comments) and checkpoints |
 | `crates/mobius-browser` | The browser app: tabs, addresses, downloads, find, page tools, behind an `Engine` trait |

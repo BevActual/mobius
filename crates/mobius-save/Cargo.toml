@@ -1,0 +1,19 @@
+[package]
+name = "mobius-save"
+description = "The one way Mobius writes a person's files, and the copy it keeps before an update"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

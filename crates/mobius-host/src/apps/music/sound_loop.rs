@@ -578,7 +578,7 @@ mod tests {
         let (url, sent) = serve(painter);
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("Samples")).unwrap();
-        std::fs::write(dir.path().join("Samples/pad.wav"), tone(3.0)).unwrap();
+        mobius_save::whole(dir.path().join("Samples/pad.wav"), tone(3.0)).unwrap();
         let ask = |from: f64, to: f64| ReworkAsk { prompt: "airy strings".into(), tempo: 120, key: "C minor".into(), signature: (4, 4), file: "Samples/pad.wav".into(), from, to, seed: 9 };
         let done = rework(&url, dir.path(), &ask(1.0, 2.0));
         assert_eq!((done["ok"].as_bool(), done["file"].as_str(), done["extended"].as_bool()), (Some(true), Some("Samples/Made/pad repainted.wav"), Some(false)), "{done}");

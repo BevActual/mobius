@@ -268,12 +268,7 @@ impl Designs {
                 return Err(format!("there is no layer {id}"));
             }
         }
-        let temp = PathBuf::from(format!("{}.mobius-tmp", file.display()));
-        fs::write(&temp, write(&doc)).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &file).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })?;
+        mobius_save::whole(&file, write(&doc)).map_err(|e| e.to_string())?;
         let mut said = Vec::new();
         for (n, what) in [(frames.len(), "frame"), (adds.len(), "layer added"), (updates.len(), "layer changed"), (removes.len(), "layer removed")] {
             if n > 0 {

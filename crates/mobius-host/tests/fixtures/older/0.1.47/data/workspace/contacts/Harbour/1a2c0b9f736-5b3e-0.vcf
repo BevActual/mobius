@@ -1,0 +1,9 @@
+BEGIN:VCARD
+VERSION:3.0
+UID:1a2c0b9f736-5b3e-0
+PRODID:-//Mobius//Contacts//EN
+FN:Ana Silva
+N:Silva;Ana;;;
+EMAIL;TYPE=work:ana@example.org
+REV:20261229T073542Z
+END:VCARD

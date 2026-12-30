@@ -233,6 +233,11 @@ pub struct Paint {
     changing: Mutex<()>,
 }
 
+/// Writes a picture's file whole; what stopped it is said as `fill` said it.
+fn whole_picture(path: &Path, fill: impl FnOnce(&mut std::io::BufWriter<fs::File>) -> Res<()>) -> Res<()> {
+    mobius_save::with(path, |file| fill(file).map_err(std::io::Error::other)).map_err(|e| e.to_string())
+}
+
 impl Paint {
     pub fn new(workspace: impl Into<PathBuf>) -> Paint {
         let workspace = workspace.into();
@@ -440,10 +445,9 @@ impl Paint {
     /// is. Written beside and moved into place, as `save` does. The caller holds `alone` from when it read `stack`.
     pub(crate) fn rewrite(&self, name: &str, stack: &str, added: &[(&str, &[u8])]) -> Res<()> {
         let (path, mut zip) = self.open(name)?;
-        let part = path.with_extension("ora.part");
-        let written = (|| -> Res<()> {
+        whole_picture(&path, |file| {
             let z = |e: zip::result::ZipError| e.to_string();
-            let mut out = zip::ZipWriter::new(fs::File::create(&part).map_err(|e| e.to_string())?);
+            let mut out = zip::ZipWriter::new(file);
             let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
             let deflated = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
             for i in 0..zip.len() {
@@ -462,12 +466,7 @@ impl Paint {
             }
             out.finish().map_err(z)?;
             Ok(())
-        })();
-        if let Err(e) = written {
-            let _ = fs::remove_file(&part);
-            return Err(e);
-        }
-        fs::rename(&part, &path).map_err(|e| e.to_string())
+        })
     }
 
     /// The bytes of sound `id` in the picture's animation, and the name it came with.
@@ -528,9 +527,7 @@ impl Paint {
             }
         }
         fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
-        let part = path.with_extension("ora.part");
-        let written = (|| -> Res<()> {
-            let file = fs::File::create(&part).map_err(|e| e.to_string())?;
+        whole_picture(&path, |file| {
             let mut zip = zip::ZipWriter::new(file);
             let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
             let deflated = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
@@ -652,12 +649,7 @@ impl Paint {
             }
             zip.finish().map_err(z)?;
             Ok(())
-        })();
-        if let Err(e) = written {
-            let _ = fs::remove_file(&part);
-            return Err(e);
-        }
-        fs::rename(&part, &path).map_err(|e| e.to_string())?;
+        })?;
         Ok(json!({ "ok": true, "name": name.trim(), "path": format!("{}.{EXT}", name.trim()), "modified": modified_ms(&path) }))
     }
 

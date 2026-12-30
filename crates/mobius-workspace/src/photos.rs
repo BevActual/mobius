@@ -533,7 +533,7 @@ impl Photos {
         let n = (1..=MAX_COPIES).find(|n| !dir.join(format!("{base}~{n}{EDITS_SUFFIX}")).exists()).ok_or("that photo has as many copies as it can")?;
         let copy = format!("{album}/{base}~{n}");
         let text = fs::read_to_string(self.edits_of(path)).unwrap_or_else(|_| "{\n  \"version\": 1,\n  \"adjustments\": []\n}\n".to_owned());
-        fs::write(self.edits_of(&copy), text).map_err(|e| e.to_string())?;
+        mobius_save::whole(self.edits_of(&copy), text).map_err(|e| e.to_string())?;
         Ok(json!({ "path": copy }))
     }
 
@@ -598,12 +598,7 @@ impl Photos {
         if base != now {
             return Err("changed elsewhere".into());
         }
-        let temp = PathBuf::from(format!("{}.mobius-tmp", edits.display()));
-        fs::write(&temp, text).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &edits).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })?;
+        mobius_save::whole(&edits, text).map_err(|e| e.to_string())?;
         Ok(json!({ "path": path, "editsModified": modified_ms(&edits) }))
     }
 
@@ -643,12 +638,7 @@ impl Photos {
         }
         for (_, edits) in &files {
             let text = with_adjustment(fs::read_to_string(edits).ok().as_deref(), adjustment)?;
-            let temp = PathBuf::from(format!("{}.mobius-tmp", edits.display()));
-            fs::write(&temp, text).map_err(|e| e.to_string())?;
-            fs::rename(&temp, edits).map_err(|e| {
-                let _ = fs::remove_file(&temp);
-                e.to_string()
-            })?;
+            mobius_save::whole(edits, text).map_err(|e| e.to_string())?;
         }
         let name = adjustment.get("name").and_then(Value::as_str).unwrap_or_default().trim();
         let n = files.len();
@@ -674,7 +664,7 @@ impl Photos {
             chosen = format!("{stem} {n}.{ext}");
             n += 1;
         }
-        fs::write(dir.join(&chosen), bytes).map_err(|e| e.to_string())?;
+        mobius_save::whole(dir.join(&chosen), bytes).map_err(|e| e.to_string())?;
         Ok(json!({ "path": format!("{album}/{chosen}") }))
     }
 
@@ -690,7 +680,7 @@ impl Photos {
                 if base64.len() as u64 > MAX_PHOTO / 3 * 4 + 8 {
                     return Err("that photo is too big".into());
                 }
-                fs::write(&file, base64_decode(base64)?).map_err(|e| e.to_string())?;
+                mobius_save::whole(&file, base64_decode(base64)?).map_err(|e| e.to_string())?;
                 return Ok(json!({ "path": format!("{pa}/{pn}") }));
             }
         }
@@ -720,7 +710,7 @@ impl Photos {
         }
         fs::create_dir_all(&layers).map_err(|e| e.to_string())?;
         let chosen = free_name(&layers, &name);
-        fs::write(layers.join(&chosen), bytes).map_err(|e| e.to_string())?;
+        mobius_save::whole(layers.join(&chosen), bytes).map_err(|e| e.to_string())?;
         Ok(json!({ "path": format!("{album}/{LAYERS}/{chosen}"), "file": format!("{LAYERS}/{chosen}") }))
     }
 
@@ -846,7 +836,7 @@ fn bring_layers(edits: &Path, from: &Path, to: &Path, brought: &mut std::collect
     }
     walk(&mut v, from, to, brought, &mut changed)?;
     if changed {
-        fs::write(edits, serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        mobius_save::whole(edits, serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -1073,7 +1063,8 @@ impl Photos {
         if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err("the smart albums file is a link, which Photo does not follow".into());
         }
-        let text = fs::read_to_string(&file).ok().filter(|t| t.len() <= MAX_SMART && serde_json::from_str::<Value>(t).is_ok_and(|v| v.is_array()));
+        let list = mobius_save::read_json::<Vec<Value>>(&file).is_some();
+        let text = fs::read_to_string(&file).ok().filter(|t| list && t.len() <= MAX_SMART);
         Ok(json!({ "text": text.unwrap_or_else(|| "[]".to_owned()) }))
     }
 
@@ -1090,12 +1081,7 @@ impl Photos {
         if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err("the smart albums file is a link, which Photo does not follow".into());
         }
-        let temp = self.root.join(format!("{SMART}.mobius-tmp"));
-        fs::write(&temp, text).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &file).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })?;
+        mobius_save::whole(&file, text).map_err(|e| e.to_string())?;
         Ok(json!({ "saved": true }))
     }
 

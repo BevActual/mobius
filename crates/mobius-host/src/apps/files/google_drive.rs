@@ -490,16 +490,14 @@ impl GoogleDrive {
 
     /// What was opened from Drive.
     pub fn links(&self) -> Vec<Link> {
-        std::fs::read(&self.links_file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        mobius_save::read_json(&self.links_file).unwrap_or_default()
     }
 
     fn write_links(&self, links: &[Link]) -> Result<(), String> {
         if let Some(dir) = self.links_file.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
-        let temp = self.links_file.with_extension("json.tmp");
-        std::fs::write(&temp, serde_json::to_vec_pretty(links).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        std::fs::rename(&temp, &self.links_file).map_err(|e| e.to_string())
+        mobius_save::whole(&self.links_file, serde_json::to_vec_pretty(links).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
 
     /// Remember a file copied into the workspace at `path`.

@@ -66,7 +66,7 @@ impl SitePermissions {
     #[must_use]
     pub fn open(file: Option<PathBuf>) -> Self {
         let mut kept = BTreeMap::new();
-        if let Some(Value::Object(sites)) = file.as_deref().and_then(mobius_store::file::read_json).map(|v| v["sites"].clone()) {
+        if let Some(Value::Object(sites)) = file.as_deref().and_then(mobius_save::read_json).map(|v: Value| v["sites"].clone()) {
             for (origin, kinds) in sites {
                 let Value::Object(kinds) = kinds else { continue };
                 let choices: BTreeMap<String, bool> = kinds.into_iter().filter(|(k, _)| KINDS.contains(&k.as_str())).filter_map(|(k, v)| v.as_bool().map(|b| (k, b))).collect();
@@ -80,7 +80,7 @@ impl SitePermissions {
 
     fn save(&self) {
         if let Some(file) = &self.file {
-            mobius_store::file::write_json(file, &json!({ "sites": self.kept }));
+            mobius_save::keep(file, &json!({ "sites": self.kept }));
         }
     }
 

@@ -34,15 +34,12 @@ pub(super) fn first_seen(file: &Path) -> u64 {
 
 impl Notes {
     pub(super) fn created_times(&self) -> BTreeMap<String, u64> {
-        fs::read_to_string(self.root.join(CREATED))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        mobius_save::read_json(&self.root.join(CREATED)).unwrap_or_default()
     }
 
     pub(super) fn keep_created_times(&self, times: &BTreeMap<String, u64>) {
         if let Ok(text) = serde_json::to_string(times) {
-            let _ = fs::write(self.root.join(CREATED), text);
+            let _ = mobius_save::whole(self.root.join(CREATED), text);
         }
     }
 

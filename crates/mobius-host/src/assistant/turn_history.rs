@@ -61,10 +61,7 @@ fn now_ms() -> u64 {
 impl TurnHistory {
     pub fn open(file: impl Into<PathBuf>) -> TurnHistory {
         let file = file.into();
-        let all = std::fs::read_to_string(&file)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
+        let all = mobius_save::read_json(&file).unwrap_or_default();
         TurnHistory {
             file,
             all: Mutex::new(all),
@@ -72,12 +69,7 @@ impl TurnHistory {
     }
 
     fn save(&self, all: &HashMap<String, Vec<Turn>>) {
-        if let Ok(text) = serde_json::to_string(all) {
-            let temp = self.file.with_extension("json.tmp");
-            if std::fs::write(&temp, text).is_ok() {
-                let _ = std::fs::rename(&temp, &self.file);
-            }
-        }
+        mobius_save::keep(&self.file, all);
     }
 
     /// A turn starts in a conversation, after `start` was taken.

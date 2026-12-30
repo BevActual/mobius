@@ -1,0 +1,60 @@
+# Saving
+
+What people make in Mobius is files on their own computer. Three rules keep them safe: a file is written whole or not at
+all, a new version copies what was there before it opens it, and a file that can't be read is never written over.
+
+## Writing a file
+
+Use `crates/mobius-save` for every file that holds something of a person's:
+
+| Call | For |
+| --- | --- |
+| `whole(path, bytes)` | Any file |
+| `with(path, \|out\| …)` | A large file, written a piece at a time |
+| `json(path, &value)`, `json_pretty` | JSON |
+| `keep(path, &value)` | JSON where there is no one to tell when it fails; the log says so |
+| `read_json(path)`, `read_text(path)` | Reading it back |
+
+The bytes go to a hidden file beside the target, are put on the disk, and only then get its name. A crash, a full disk
+or a power cut leaves the old file or the new one. The unfinished file ends in `.mobius-tmp`, which lists, checkpoints and
+sync leave out.
+
+`read_json` and `read_text` give nothing when the file can't be understood, and remember that: the next write moves the
+old file aside as `<name>.unreadable-<time>`, so nobody's list is lost to one bad byte.
+
+`crates/mobius-save/tests/one_way.rs` fails when what ships writes a file with `fs::write` or `File::create`. Its list
+names the places that may, with why half a file does no harm there: logs, temporary files, checked downloads. The counts
+may only go down.
+
+## Changing how something is kept
+
+- **JSON**: read the old shape as well as the new one (`#[serde(default)]`, or an enum of both), and write the new one.
+- **SQLite**: every step of an upgrade in one transaction, with `user_version` set in the same one.
+- **Documents**: never rewritten because the version changed, only when the person or Mobius changes them.
+
+## Before a new version
+
+`mobius_save::before_update::look` runs at start, before anything is opened. When another version had the data folder
+last, it copies the settings, accounts, lists and databases into `backups/<time> before <version>`, with a note that says
+how to go back. The last three copies are kept. The workspace gets a checkpoint, "Before Mobius <version>". When the copy
+can't be made (a full disk), Mobius starts all the same and tries again the next time.
+
+Left out of the copy: documents, models, mail that the server has too, logs, and the pages the person visited, since
+clearing the history must clear all of it. A new file of a person's in a subfolder of the data folder needs a line in
+`INNER` in `before_update.rs`.
+
+## Data from released versions
+
+`crates/mobius-host/tests/fixtures/older/<version>/` holds a small data folder that a released version made, and what it
+answered about it. `cargo test -p mobius-host --test older_data` opens each with the Mobius of today, twice, and checks
+that every answer is still there, that nothing was found unreadable, and that the copy goes back.
+
+To add a version, after a release that changed how something is kept:
+
+```bash
+git worktree add --detach ../mobius-0.1.47 v0.1.47
+(cd ../mobius-0.1.47 && cargo build -p mobius-cored && cargo build -p mobius-host --bin mobius-dev-bridge --features dev-bridge)
+node scripts/older-data.mjs ../mobius-0.1.47/target/debug/mobius-dev-bridge 0.1.47
+```
+
+An app that keeps something new gets a call in `scripts/older-data.mjs`.

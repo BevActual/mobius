@@ -162,7 +162,7 @@ fn overlaps(a: &str, b: &str) -> bool {
 impl Syncs {
     pub fn open(data_dir: &Path, host: Arc<dyn SyncHost>) -> Arc<Syncs> {
         let file = data_dir.join("drive-sync.json");
-        let pairs: Vec<SyncPair> = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let pairs: Vec<SyncPair> = mobius_save::read_json(&file).unwrap_or_default();
         let mut inner = Inner::default();
         for pair in &pairs {
             let state = if pair.paused { State::Paused } else { State::Idle };
@@ -182,12 +182,7 @@ impl Syncs {
     }
 
     fn save_pairs(&self, pairs: &[SyncPair]) {
-        if let Ok(text) = serde_json::to_string_pretty(pairs) {
-            let temp = self.file.with_extension("json.tmp");
-            if std::fs::write(&temp, text).is_ok() {
-                let _ = std::fs::rename(&temp, &self.file);
-            }
-        }
+        mobius_save::keep(&self.file, pairs);
     }
 
     fn base_file(&self, id: &str) -> PathBuf {
@@ -195,18 +190,11 @@ impl Syncs {
     }
 
     fn load_base(&self, id: &str) -> Base {
-        std::fs::read_to_string(self.base_file(id)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        mobius_save::read_json(&self.base_file(id)).unwrap_or_default()
     }
 
     fn save_base(&self, id: &str, base: &Base) {
-        let _ = std::fs::create_dir_all(&self.bases);
-        if let Ok(text) = serde_json::to_string(base) {
-            let file = self.base_file(id);
-            let temp = file.with_extension("json.tmp");
-            if std::fs::write(&temp, text).is_ok() {
-                let _ = std::fs::rename(&temp, &file);
-            }
-        }
+        mobius_save::keep(&self.base_file(id), base);
     }
 
     fn pair_json(pair: &SyncPair, status: Option<&Status>) -> Value {

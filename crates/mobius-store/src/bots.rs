@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::file::{read_json, write_json};
 
 pub const MAIN_ID: &str = "main";
 pub const MAIN_NAME: &str = "Mobius";
@@ -195,11 +194,11 @@ impl Bots {
 
     fn save(&self) {
         let rows: Vec<Value> = self.bots.iter().filter(|b| b.id != MAIN_ID).map(Bot::to_json).collect();
-        write_json(&self.file, &json!({ "bots": rows }));
+        mobius_save::keep(&self.file, &json!({ "bots": rows }));
     }
 
     fn load(&mut self) {
-        let Some(Value::Object(data)) = read_json(&self.file) else { return };
+        let Some(Value::Object(data)) = mobius_save::read_json(&self.file) else { return };
         let Some(Value::Array(rows)) = data.get("bots") else { return };
         for row in rows.iter().take(MAX_BOTS - 1) {
             let Some(draft) = parse_draft(row) else { continue };

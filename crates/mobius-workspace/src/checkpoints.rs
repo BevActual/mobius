@@ -14,6 +14,8 @@ pub const DEFAULT_EXCLUDES: &[&str] = &[
     ".created.json",
     // The film Mobius planned for a Video project: shown as a plan, not as a change to the film.
     ".film-plan.json", ".film-plan.json.new",
+    // What a file being saved is called until it has its name.
+    "*.mobius-tmp",
     "*.so", "*.dylib", "*.dll", "*.o", "*.a", "*.jar", "*.class", "*.exe", "*.obj", "*.mp4", "*.mov", "*.mkv", "*.webm", "*.zip", "*.tar", "*.gz", "*.7z", "*.rar",
 ];
 

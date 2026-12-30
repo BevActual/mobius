@@ -201,7 +201,7 @@ pub fn replace(dir: &Path, query: &Query, with: &str, only: Option<&[String]>) -
         }
         let new = if query.regex { pattern.replace_all(&text, with) } else { pattern.replace_all(&text, regex::NoExpand(with)) };
         if new != text {
-            std::fs::write(&file, new.as_bytes()).map_err(|e| format!("{path} could not be written: {e}"))?;
+            mobius_save::whole(&file, new.as_bytes()).map_err(|e| format!("{path} could not be written: {e}"))?;
             count += n;
             changed.push(path);
         }
