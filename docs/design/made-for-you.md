@@ -79,6 +79,9 @@ An app says on its card what it can keep current (`shows` in `packages/shared/ap
 Mobius must be allowed to read, and what it `takes` (one of the app's things, or a day). The drawing is in
 `common/made/MadeParts.tsx`, and a test holds the two together. Tasks has `list` and Calendar has `day`.
 
+Docs has `list` (a document's checklist, or the one under a heading) and Sheets has `cells` (one cell or a range). Those take a
+place in a file and are `"by": "person"`: kept from the Desk or inside the app, and never offered to a model.
+
 ## Where it is kept
 
 - In a thread: nowhere of its own. It is drawn from the call, so it is there after a restart.
