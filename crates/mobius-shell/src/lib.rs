@@ -907,6 +907,7 @@ pub fn run() {
             if !test_mode {
                 bridge.seed_places();
             }
+            bridge.watch_tasks();
             // The first tab: an address given for tests, or a blank page.
             let start = std::env::var("MOBIUS_START_URL").ok().filter(|_| test_mode);
             let reopened = if restore_tabs && start.is_none() {
