@@ -207,6 +207,13 @@ test('a thread asked on the Desk opens as a page, comes along beside the work un
   await shot('answer');
   await answer.getByRole('button', { name: 'Open as a page' }).click();
   await expect(desk().getByRole('region', { name: 'Thread' }).getByText('The deposit, by Friday.')).toBeVisible();
+  // What is typed next goes into the thread, also after a press beside it has taken the keys away.
+  const box = desk().getByRole('region', { name: 'Thread' }).getByRole('textbox', { name: 'Message Mobius' });
+  await expect(box).toBeFocused();
+  await shell().evaluate(() => (document.activeElement as HTMLElement).blur());
+  await shell().keyboard.type('hello');
+  await expect(box).toHaveText('hello').catch(() => expect(box).toHaveValue('hello'));
+  await box.fill('');
   await shot('thread');
   // Something opened from it: the thread is beside it, in the next app too.
   const open = async (what: string) => { await shell().keyboard.press('Control+k'); await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(what); await shell().getByRole('option', { name: new RegExp(`^${what}`) }).first().click(); };
@@ -851,7 +858,7 @@ test('a note Mobius writes from the Desk leaves the Desk as it is, a card presse
   await expect(answer.getByText('The deposit, by Friday.')).toBeVisible();
   await expect(split).toHaveCount(0);
   // The document's card still shows beside the answer: pressed, it opens with the thread along.
-  const card = (await desk().locator('[data-thing="docs/Documents/Build brief.md"]').first().boundingBox())!, over = (await answer.boundingBox())!;
+  const card = (await desk().locator('[data-thing="docs/Documents/Build brief.md" i]').first().boundingBox())!, over = (await answer.boundingBox())!;
   const x = card.x + card.width / 2 < over.x || card.x + card.width / 2 > over.x + over.width ? card.x + card.width / 2 : card.x + 8;
   await shot('under-an-answer');
   await shell().mouse.click(x, card.y + card.height / 2 > over.y + over.height ? card.y + card.height / 2 : card.y + 12);
