@@ -299,6 +299,14 @@ impl Hands {
         Ok(mark)
     }
 
+    /// A checkpoint of its own even when nothing changed since the last one. The next step starts from it.
+    pub fn mark_new(&self, workspace: &Workspace, reason: &str) -> Res<String> {
+        let glance = workspace.glance();
+        let mark = workspace.mark_new(reason)?;
+        *lock(&self.last) = glance.map(|g| (g, mark.clone()));
+        Ok(mark)
+    }
+
     /// What changed from `from` to `to` that is the work's own. It was over at `ended`, a moment before `to` was taken.
     pub fn settle(&self, workspace: &Workspace, id: u64, from: &str, to: &str, ended: SystemTime) -> Res<Settled> {
         self.settled(workspace, id, from, to, Some(ended), false)
