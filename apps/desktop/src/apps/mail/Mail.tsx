@@ -709,6 +709,7 @@ const goingOut = (m: MailDraft): LookGoing => ({ text: splitBody(m.body).own, su
 
 /** A reply the person kept (from a suggestion or from Keep all), shown under the message it answers, ready to send. */
 function KeptReply({ mail, draft }: { mail: MailState; draft: MailDraft }) {
+  const parts = splitBody(draft.body);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const send = async () => {
@@ -721,7 +722,8 @@ function KeptReply({ mail, draft }: { mail: MailState; draft: MailDraft }) {
   return (
     <section className="mail-kept" aria-label="Your draft reply">
       <span className="mail-kept-head">Your draft reply{draft.to && <> · To: {draft.to}</>}</span>
-      <p className="mail-suggested-body">{draft.body}</p>
+      {parts.own.trim() && <p className="mail-suggested-body">{parts.own.trim()}</p>}
+      {parts.tail && <MailTail tail={parts.tail} />}
       <div className="mail-suggested-actions">
         <button type="button" className="btn primary" disabled={sending || !draft.to.trim()} onClick={() => void send()}>{sending ? 'Sending…' : 'Send'}</button>
         <button type="button" className="btn" onClick={() => mail.setEditing(draft)}>Edit</button>
@@ -809,8 +811,8 @@ function MessageTools({ mail, content, onLater }: { mail: MailState; content: Ma
   return (
     <div className="mail-tools" role="toolbar" aria-label="Message">
       <ToolGroup label="Reply">
-        <IconButton label="Reply" keys="R" icon={TOOL_ICONS.reply} onClick={() => mail.reply(content)} />
-        <IconButton label="Reply all" keys="Shift+R" icon={TOOL_ICONS.replyAll} onClick={() => mail.reply(content, true)} />
+        <IconButton label="Reply" keys="R" icon={TOOL_ICONS.reply} onClick={() => void mail.reply(content)} />
+        <IconButton label="Reply all" keys="Shift+R" icon={TOOL_ICONS.replyAll} onClick={() => void mail.reply(content, true)} />
         <IconButton label="Forward" keys="F" icon={TOOL_ICONS.forward} onClick={() => mail.forward(content)} />
       </ToolGroup>
       <ToolGroup label="Listen">
@@ -900,7 +902,7 @@ function ReplyBox({ mail, content, onDraftReply }: { mail: MailState; content: M
   const name = shownName(content.from);
   return (
     <div className="mail-reply-box" data-closed>
-      <button type="button" className="mail-reply-start" aria-keyshortcuts="R" onClick={() => mail.reply(content)}>
+      <button type="button" className="mail-reply-start" aria-keyshortcuts="R" onClick={() => void mail.reply(content)}>
         <span className="mail-reply-head"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h6a4 4 0 0 1 4 4" /></svg><span className="mail-reply-name">Reply to {name}</span></span>
         <span className="mail-reply-hint">Write a reply…</span>
       </button>
@@ -1479,7 +1481,7 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
       const key = e.key.toLowerCase();
       if (key === 'e') { e.preventDefault(); const id = m.open.id; void outOfList(id, () => m.archive(id)); }
       else if (e.key === '#' || e.key === 'Delete') { e.preventDefault(); const id = m.open.id; if (!m.messages.find((x) => x.id === id)?.trashed) void outOfList(id, () => m.trash(id)); }
-      else if (key === 'r') { e.preventDefault(); m.reply(m.open, e.shiftKey); }
+      else if (key === 'r') { e.preventDefault(); void m.reply(m.open, e.shiftKey); }
       else if (key === 'f') { e.preventDefault(); m.forward(m.open); }
       else if (key === 'u') { e.preventDefault(); void m.flag(m.open.id, 'seen', false); m.setOpen(null); }
       else if (key === 's' && !e.shiftKey) { e.preventDefault(); const id = m.open.id; void m.flag(id, 'flagged', !m.messages.find((x) => x.id === id)?.flagged); }

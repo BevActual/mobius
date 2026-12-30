@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MailContent, MailMessage } from '@mobius/shared';
-import { forwarded, inBox, quoted, replyAllTo, withSignature } from './useMail';
+import { forwarded, inBox, quoted, replyAllTo, withPeople, withSignature } from './useMail';
 
 const person = (name: string, email: string) => ({ name, email });
 const RUI: MailContent = {
@@ -15,6 +15,11 @@ describe('replies and forwards', () => {
     expect(body.startsWith('\n\nOn ')).toBe(true);
     expect(body).toContain('Rui Almeida <rui@example.com> wrote:\n> Hi!\n>\n> Eight on the 13th?\n>\n> Rui');
     expect(body.endsWith('> Rui')).toBe(true);
+  });
+  it('Reply all on a reply already begun adds only the people it leaves out', () => {
+    const begun = { id: 'd1', account: 'a', to: 'Rui <RUI@example.com>', cc: 'caro@example.com', subject: 'Re: Terrace', body: 'Yes', replyTo: RUI.id, by: 'you' as const, why: '', updatedMs: 1 };
+    expect(withPeople(begun, replyAllTo(RUI, ['ana@example.com'])).cc).toBe('caro@example.com, bea@example.com');
+    expect(withPeople(begun, { to: 'rui@example.com', cc: '' })).toBe(begun);
   });
   it('Reply all writes to the sender, copies everyone else once, and leaves you out', () => {
     expect(replyAllTo(RUI, ['ANA@example.com'])).toEqual({ to: 'rui@example.com', cc: 'bea@example.com, caro@example.com' });

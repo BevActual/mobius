@@ -109,6 +109,15 @@ export function sortSplits(splits: readonly MailSplit[], found: readonly (readon
 const NO_COUNTS: MailCounts = { primary: 0, transactions: 0, updates: 0, all: 0, drafts: 0, suggested: 0 };
 
 /** What a message not saved yet is known by: what it answers or forwards. */
+/** A draft with these people on it too: those it leaves out are added to Cc. */
+export function withPeople(draft: MailDraft, more: { to: string; cc: string }): MailDraft {
+  const each = (list: string) => list.split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+  const address = (x: string) => (/<([^>]+)>/.exec(x)?.[1] ?? x).trim().toLowerCase();
+  const there = new Set([...each(draft.to), ...each(draft.cc)].map(address));
+  const missing = [...each(more.to), ...each(more.cc)].filter((x) => !there.has(address(x)));
+  return missing.length === 0 ? draft : { ...draft, cc: [...each(draft.cc), ...missing].join(', ') };
+}
+
 const firstKey = (draft: Partial<MailDraft>): string => `new:${draft.replyTo ?? ''}:${draft.forwardOf ?? ''}`;
 
 /** The Mail app's state: accounts, the list on screen, the message open, and drafts. */
@@ -119,7 +128,10 @@ export function useMail() {
   const [query, setQuery] = useState('');
   const [messages, setMessages] = useState<MailMessage[]>([]);
   const [counts, setCounts] = useState<MailCounts>(NO_COUNTS);
-  const [drafts, setDrafts] = useState<MailDraft[]>([]);
+  const [drafts, drawDrafts] = useState<MailDraft[]>([]);
+  /** The drafts as they are at once, before they are drawn: Reply goes on with the one there is. */
+  const draftsNow = useRef<readonly MailDraft[]>([]);
+  const setDrafts = useCallback((next: (cur: readonly MailDraft[]) => MailDraft[]) => { const list = next(draftsNow.current); draftsNow.current = list; drawDrafts(list); }, []);
   const [open, setShown] = useState<MailContent | null>(null);
   // The newest open or close wins: a message that comes back from the host after the person closed it (Mark as
   // Unread closes it) or opened another stays closed.
@@ -128,6 +140,8 @@ export function useMail() {
   const [opening, setOpening] = useState(false);
   const setOpen = useCallback((next: SetStateAction<MailContent | null>) => { opens.current += 1; setOpening(false); setShown(next); }, []);
   const [editing, setEditing] = useState<MailDraft | null>(null);
+  const editingNow = useRef(editing);
+  editingNow.current = editing;
   /** What has been written of the message in hand, as it was last kept: `editing` stays as it was opened. */
   const [written, wrote] = useState<Pick<MailDraft, 'subject' | 'body'> | null>(null);
   useEffect(() => wrote(null), [editing]);
@@ -176,7 +190,7 @@ export function useMail() {
     };
     if (!isNotesFailure(list)) setMessages(v.kind === 'box' ? mineOnly(inBox(v.box, list, v.category)) : list);
     if (!isNotesFailure(c)) setCounts(c);
-    if (!isNotesFailure(d)) setDrafts(d);
+    if (!isNotesFailure(d)) setDrafts(() => d);
     setLoaded(true);
   }, [api]);
 
@@ -249,9 +263,11 @@ export function useMail() {
   // Saves, Send and Delete reach the host one after another, in the order they were asked for: an older save never lands
   // on a newer one. A draft being sent, or deleted, takes no more saves: one still on its way would bring it back.
   const line = useRef<Promise<unknown>>(Promise.resolve());
+  const saves = useRef(0);
   const inLine = useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
+    saves.current += 1;
     const next = line.current.then(run, run);
-    line.current = next.catch(() => undefined);
+    line.current = next.catch(() => undefined).finally(() => { saves.current -= 1; });
     return next;
   }, []);
   const gone = useRef(new Set<string>());
@@ -431,8 +447,23 @@ export function useMail() {
   // Each account's signature, from Settings › Mail; a reply goes from the first account unless the host picks another.
   const signatures = prefs.mailSignatures;
   const signatureOf = useCallback((account: string) => signatures?.[account || accounts[0]?.id || ''] ?? '', [signatures, accounts]);
-  const reply = useCallback((to: MailContent, all = false) => {
+  /** A reply to a message: goes on with the one already begun, if there is one, unless `another` is asked for. */
+  const reply = useCallback(async (to: MailContent, all = false, another = false) => {
+    if (editingNow.current?.replyTo === to.id) return;
     const people = all ? replyAllTo(to, accounts.map((a) => a.email)) : { to: to.from.email, cc: '' };
+    if (another) firstSaves.current.delete(firstKey({ replyTo: to.id }));
+    else {
+      // The last words of one just closed may still be on their way.
+      if (saves.current > 0) {
+        const at = opens.current, was = editingNow.current;
+        await line.current;
+        // Something else was opened meanwhile.
+        if (opens.current !== at || editingNow.current !== was) return;
+      }
+      // One waiting for its Send later time is finished: that is not the one to go on with.
+      const begun = draftsNow.current.filter((d) => d.by === 'you' && d.replyTo === to.id && !d.sendAtMs && !gone.current.has(d.id)).sort((a, b) => b.updatedMs - a.updatedMs)[0];
+      if (begun) { setEditing(all ? withPeople(begun, people) : begun); return; }
+    }
     setEditing({ id: '', account: '', ...people, subject: reSubject(to.subject), body: withSignature(quoted(to), signatureOf('')), replyTo: to.id, by: 'you', why: '', updatedMs: 0 });
   }, [accounts, signatureOf]);
   // A forward carries the message's files: kept at once with them, so they show on it straight away.

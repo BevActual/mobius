@@ -83,7 +83,7 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
     ...(waiting ? [{ label: 'Stop waiting for a reply', run: () => void follow.set(id, null) }] : []),
   ] : [];
   const groups: BarTool[][] = [[
-    { label: 'Reply', title: 'Reply (R)', icon: I.reply, run: () => mail.reply(open) },
+    { label: 'Reply', title: 'Reply (R)', icon: I.reply, run: () => void mail.reply(open) },
     trashed || archived ? { label: 'Inbox', name: 'Move to Inbox', icon: I.done, run: toInbox } : { label: 'Done', title: 'Done (E)', icon: I.done, run: done },
     ...(!archived && !trashed && !sent ? [{ label: 'Later', title: 'Later (H)', icon: I.later, run: () => onLater(id) }] : []),
     ...(trashed ? [] : [{ label: 'Delete', title: 'Delete (#)', icon: I.trash, run: bin }]),
@@ -91,7 +91,9 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
   // The email's own ⋯, in its head: read from here by EmailMore, and found with Ctrl+K.
   const line = (entries: MenuEntry[]): MenuEntry[] => entries.map((e, i) => (i === 0 ? { ...e, separated: true } : e));
   const email: MenuEntry[] = [
-    { label: 'Reply all', icon: I.replyAll, keys: 'Shift+R', run: () => mail.reply(open, true) },
+    { label: 'Reply all', icon: I.replyAll, keys: 'Shift+R', run: () => void mail.reply(open, true) },
+    // Reply goes on with the one already begun: this starts a second.
+    ...(!mail.editing && mail.drafts.some((d) => d.by === 'you' && d.replyTo === id && !d.sendAtMs) ? [{ label: 'Write another reply', run: () => void mail.reply(open, false, true) }] : []),
     { label: 'Forward', icon: I.forward, keys: 'F', run: () => mail.forward(open) },
     { label: 'Flag', icon: I.flag, keys: 'S', checked: flagged, separated: true, run: flag },
     { label: 'Mark as unread', icon: I.unread, keys: 'U', run: unread },

@@ -245,6 +245,45 @@ test('a reply sent with a quick press leaves no second copy among the drafts', a
   expect(drafts).toEqual([]);
 });
 
+test('Reply goes on with the reply already begun, its quoted text folded; another is written only when asked for', async () => {
+  await start();
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  await list.getByRole('option').first().click();
+  await expect(page().locator('.mail-reader')).toBeVisible();
+  const compose = page().getByRole('form', { name: 'Reply' });
+  const body = compose.getByRole('textbox', { name: 'Message' });
+  const drafts = () => shell().evaluate(async () => ((await window.mobius.mail!.drafts()) as { body: string; cc: string }[]).map((d) => d.body.split('\n')[0]));
+  await shell().keyboard.press('r');
+  await expect(body).toBeFocused();
+  await shell().keyboard.type('Yes, please hold it.');
+  // Closed, and Reply at once: the last words may still be on their way.
+  await compose.getByRole('button', { name: 'Close', exact: true }).click();
+  await shell().keyboard.press('r');
+  await expect(body).toHaveText('Yes, please hold it.');
+  await compose.getByRole('button', { name: 'Close', exact: true }).click();
+  // Under the email it shows what was written, and the quoted message once it is asked for.
+  const kept = page().getByRole('region', { name: 'Your draft reply' });
+  await expect(kept).toHaveCount(1);
+  await expect(kept).toContainText('Yes, please hold it.');
+  await expect(kept).not.toContainText('> Hi!');
+  await kept.getByRole('button', { name: 'Quoted message' }).click();
+  await expect(kept).toContainText('> Hi!');
+  // Opened again from the list, it is the same.
+  await list.getByRole('option').first().click();
+  await barTools(shell()).getByRole('button', { name: 'Reply', exact: true }).click();
+  await expect(body).toHaveText('Yes, please hold it.');
+  await expect.poll(drafts).toEqual(['Yes, please hold it.']);
+  await compose.getByRole('button', { name: 'Close', exact: true }).click();
+  // A second one, asked for.
+  await runTool(shell(), 'Write another reply');
+  await expect(body).toHaveText('');
+  await expect(body).toBeFocused();
+  await shell().keyboard.type('And a cake.');
+  await compose.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(kept).toHaveCount(2);
+  await expect.poll(async () => (await drafts()).sort()).toEqual(['And a cake.', 'Yes, please hold it.']);
+});
+
 test('one more quick press where Send was does not take the message back', async () => {
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });
