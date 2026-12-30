@@ -103,10 +103,10 @@ test('a card asked for on the Desk is used there, kept as a widget, and is there
 
 test('an answer carries rows that open the real thing and buttons that say the next step', async () => {
   await start([
-    callsTool('show-card', { title: 'Before Thursday’s crash test', rows: [{ text: 'Build brief', note: 'Packs at 8:40', open: 'docs/Work/Build brief.md' }, { text: 'Dock 2 deposit', note: 'Not paid yet', open: 'tasks/Launch/dock 2' }, { text: 'Priya', note: 'Needs a yes' }], buttons: [{ label: 'Call Sam' }, { label: 'Open the brief', open: 'docs/Work/Build brief.md' }] }),
+    callsTool('show-card', { title: 'Before Thursday’s crash test', rows: [{ text: 'Build brief', note: 'Packs at 8:40', open: 'docs/Work/Build brief.md' }, { text: 'Dock 2 deposit', note: 'Not paid yet', open: 'tasks/Launch/dock 2' }, { text: 'Pack the van', done: false }], buttons: [{ label: 'Call Sam' }, { label: 'Open the brief', open: 'docs/Work/Build brief.md' }] }),
     says(['Two things are left before Thursday.']),
     says(['Sam is on 555 0100.']),
-    callsTool('show-card', { title: 'Kestrel launch', on: 'desk', rows: ['Priya'], buttons: ['Call Priya'] }),
+    callsTool('show-card', { title: 'Kestrel launch', on: 'desk', rows: [{ text: 'Dock 2 deposit', open: 'tasks/launch/dock 2' }], buttons: ['Call Priya'] }),
     says(['It is on your Desk.']),
     says(['Calling comes next.']),
   ]);

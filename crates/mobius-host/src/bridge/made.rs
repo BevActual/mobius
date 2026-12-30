@@ -38,7 +38,7 @@ impl Bridge {
                 Err(why) => wrong.push(format!("the live part {} of \"{}\": {why}", p.from, p.of)),
             }
         }
-        if wrong.is_empty() { Ok(()) } else { Err(format!("Nothing was shown: {}. Put these right, or leave `open` out of them, and call it again.", wrong.join("; "))) }
+        if wrong.is_empty() { Ok(()) } else { Err(format!("Nothing was shown: {}. {} Leave out what you can't find.", wrong.join("; "), crate::assistant::made::LOOK)) }
     }
 
     /// Whether the person lets Mobius near an app at all. What it says tells nothing of what is in there.

@@ -19,9 +19,9 @@ pub fn is_made_tool(name: &str) -> bool {
 pub fn tool_descriptions() -> Vec<Value> {
     let parts: Vec<String> = parts().map(|(id, takes)| format!("{id} ({})", match takes { mobius_apps::Takes::List => "of: the list's name", mobius_apps::Takes::Day => "of: \"today\" or a day" })).collect();
     let ids: Vec<String> = self::parts().map(|(id, _)| id).collect();
-    let open = "What it opens: a file's path in the workspace, mail/<message id>, calendar/<event id>, or tasks/<list>/<the task's words>. Leave it out when there is nothing to open.";
+    let open = "Where you found it, which it opens: a file's path in the workspace, mail/<message id>, calendar/<event id>, or tasks/<list>/<the task's words>.";
     vec![json!({ "name": CARD, "capability": "show.card",
-        "description": format!("Give the person a small card they can use, made of their own things: rows that open the real thing, a live part from an app, and buttons for the next step. Use it when an answer is several of their things (what is left before a day, who owes a reply, what to do next), or when they ask for something to keep an eye on. Not for one fact, or for plain talk. Look the things up first and use only what you found. It changes nothing. on \"answer\" puts it under this reply; on \"desk\" puts it on their Desk, where it stays current and they can keep it. After it, say in one or two sentences what matters, and do not repeat the rows. Live parts: {}.", parts.join(", ")),
+        "description": format!("Give the person a small card they can use, made of their own things: rows that open the real thing, a live part from an app, and buttons for the next step. Use it when an answer is several of their things (what is left before a day, who owes a reply, what to do next), or when they ask for something to keep an eye on. Not for one fact, or for plain talk. Look the things up with their apps' tools first: every row opens the thing it came from, and a card with a made-up row is refused. It changes nothing. on \"answer\" puts it under this reply; on \"desk\" puts it on their Desk, where it stays current and they can keep it. After it, say in one or two sentences what matters, and do not repeat the rows. Live parts: {}.", parts.join(", ")),
         "input_schema": { "type": "object", "properties": {
             "title": { "type": "string", "description": "What it is, in a few words: Before Thursday's crash test." },
             "on": { "type": "string", "enum": ["answer", "desk"], "description": "desk only when they ask for it on their Desk, or to keep an eye on something." },
@@ -29,7 +29,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "text": { "type": "string", "description": "The thing's name, short." },
                 "note": { "type": "string", "description": "What matters about it, in a few words: Booked. Needs a yes." },
                 "open": { "type": "string", "description": open },
-                "done": { "type": "boolean", "description": "Only for something to tick off: whether it is done." } }, "required": ["text"] } },
+                "done": { "type": "boolean", "description": "Only for a new thing to tick off that is in no app, in place of open: whether it is done." } }, "required": ["text"] } },
             "shows": { "type": "object", "description": "A live part from an app, in place of rows about the same things.", "properties": {
                 "from": { "type": "string", "enum": ids }, "of": { "type": "string" } }, "required": ["from", "of"] },
             "until": { "type": "string", "description": "A day being counted down to, as YYYY-MM-DD." },
@@ -119,6 +119,9 @@ fn maybe(words: &Option<String>, most: usize) -> Option<String> {
     words.as_deref().map(|w| line(w, most)).filter(|w| !w.is_empty())
 }
 
+/// What to do about a row that names nothing real.
+pub const LOOK: &str = "Look it up first (tasks.list, calendar.list, mail.search, files.search), then say in `open` where it is.";
+
 /// The card a call asks for, tidied, or what is wrong with it. What it opens is looked at by the caller.
 pub fn read(args: &Value) -> Result<Card, String> {
     let card: Card = serde_json::from_value(args.clone()).map_err(|e| format!("The card doesn't read: {e}. rows are {{\"text\", \"note\", \"open\"}}, buttons are {{\"label\"}}."))?;
@@ -145,6 +148,11 @@ pub fn read(args: &Value) -> Result<Card, String> {
     }
     if card.buttons.len() > MOST_BUTTONS {
         return Err(format!("Give at most {MOST_BUTTONS} buttons, the likeliest first."));
+    }
+    // What Mobius says about the person's things comes from the things: a row with nowhere to look is a guess.
+    let guessed: Vec<String> = card.rows.iter().filter(|r| r.open.is_none() && r.done.is_none()).map(|r| format!("\"{}\"", r.text)).collect();
+    if !guessed.is_empty() {
+        return Err(format!("Nothing was shown: {} doesn't say where you found it. {LOOK} Leave out what you can't find.", guessed.join(", ")));
     }
     if let Some(p) = &card.shows && part(&p.from).is_none() {
         return Err(format!("There is no live part \"{}\". There is: {}.", p.from, parts().map(|(id, _)| id).collect::<Vec<_>>().join(", ")));
@@ -230,7 +238,7 @@ mod tests {
 
     #[test]
     fn a_card_is_tidied_and_says_what_is_wrong_with_it() {
-        let card = read(&json!({ "title": "  Before   Thursday ", "on": "desk", "rows": ["Sled hire", { "text": "Build week", "note": "Priya needs a yes", "open": "" }, { "text": " " }], "buttons": ["Call Sam"] })).unwrap();
+        let card = read(&json!({ "title": "  Before   Thursday ", "on": "desk", "rows": [{ "text": "Sled hire", "open": "tasks/Launch/sled" }, { "text": "Build week", "note": "Priya needs a yes", "open": "", "done": false }, { "text": " " }], "buttons": ["Call Sam"] })).unwrap();
         assert_eq!(card.title, "Before Thursday");
         assert_eq!(card.rows.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["Sled hire", "Build week"]);
         assert_eq!((card.rows[1].open.as_deref(), card.buttons[0].label.as_str()), (None, "Call Sam"));
@@ -238,6 +246,7 @@ mod tests {
             (json!({ "rows": ["a"] }), "title"),
             (json!({ "title": "x" }), "empty"),
             (json!({ "title": "x", "rows": ["1", "2", "3", "4", "5", "6", "7"] }), "too many"),
+            (json!({ "title": "x", "rows": ["Checklist", { "text": "Van", "note": "In progress" }] }), "\"Checklist\", \"Van\" doesn't say where"),
             (json!({ "title": "x", "rows": ["1"], "until": "Thursday" }), "YYYY-MM-DD"),
             (json!({ "title": "x", "shows": { "from": "weather/now", "of": "today" } }), "no live part"),
             (json!({ "title": "x", "rows": "a, b" }), "doesn't read"),
@@ -264,7 +273,7 @@ mod tests {
     fn the_spot_holds_one_card_a_space_through_a_restart() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("made.json");
-        let one = |at| Kept { conversation: "main-1".into(), at, card: read(&json!({ "title": "A", "rows": ["b"] })).unwrap() };
+        let one = |at| Kept { conversation: "main-1".into(), at, card: read(&json!({ "title": "A", "rows": [{ "text": "b", "done": false }] })).unwrap() };
         let made = Made::open(file.clone());
         made.put("", one(1)).unwrap();
         made.put("p1", one(2)).unwrap();

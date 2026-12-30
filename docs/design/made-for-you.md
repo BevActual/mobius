@@ -10,8 +10,10 @@ Mobius does not draw them. It fills in a form, and the window draws every card t
 
 - **Mobius fills one spot on the Desk, Made for you**, one card a space. Everything else there is the person's and
   never moves by itself. A card goes unless it is kept; kept, it is a widget among the space's own.
-- **Everything on it is real.** A row opens the thing it names. A task on it is the task: ticked here, it is ticked in
-  its list, and a second press takes the tick back.
+- **Everything on it is real.** Every row opens the thing it came from, or is something new to tick off. One with
+  neither is refused, because a small model asked straight away made three rows up without looking (Qwen3.5 4B). A row
+  opens the thing it names. A task on it is the task: ticked here, it is ticked in its list, and a second press takes
+  the tick back.
 - **A button says exactly its own words to Mobius**, as if the person had typed them, so nothing is hidden behind one
   and what it starts asks first as it always does. Pressed on the Desk, it starts a thread with the card along. A button
   with something to open opens it instead. None opens a web address.
@@ -27,12 +29,12 @@ Mobius does not draw them. It fills in a form, and the window draws every card t
 | `on` | `answer`, under the reply (as it is when left out), or `desk` |
 | `until` | A day counted down to: "9 days left" |
 | `shows` | One live part from an app: `{ "from": "tasks/list", "of": "Launch" }` |
-| `rows` | Up to six: `text`, `note`, `open`, and `done` for something to tick that is no task |
+| `rows` | Up to six: `text`, `note`, and `open`, or `done` for something to tick that is no task |
 | `note` | One line under the rows |
 | `buttons` | Up to three: `label`, and `open` for one that opens something |
 
 `open` is a file's path in the workspace, `mail/<id>`, `calendar/<id>` or `tasks/<list>/<the task's words>`. Words alone
-are taken where a row or a button goes, as a small model may give them.
+are taken where a button goes, as a small model may give them.
 
 ## What is checked
 
