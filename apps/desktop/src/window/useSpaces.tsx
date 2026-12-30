@@ -16,7 +16,7 @@ import type { WithHandedWork } from './useHandedWork';
 export function useSpaces(w: WithHandedWork) {
   const {
     browser, projects, spaceChosen, work, setWork, setSpaceChosen, chooseWork, docs, notes, slides, designs, boards,
-    filed, app, settingsOpen, conversation, botIds, busyIn, turnMarks, waiting,
+    filed, songs, research, reading, app, settingsOpen, conversation, botIds, busyIn, turnMarks, waiting,
   } = w;
   const pageIcons = new Map(browser.tabs.filter((t) => t.icon).map((t) => [t.id, t.icon!]));
   // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
@@ -125,13 +125,13 @@ export function useSpaces(w: WithHandedWork) {
   }), [setWork]);
   useEffect(() => {
     if (!projects.editItem || projects.list.length === 0) return;
-    const lists: Array<[string, typeof docs.notebooks]> = [['docs', docs.notebooks], ['notes', notes.notebooks], ['slides', slides.notebooks], ['design', designs.notebooks], ['board', boards.notebooks], ...Object.entries(filed).map(([id, kept]): [string, typeof docs.notebooks] => [id, kept.notebooks])];
+    const lists: Array<[string, typeof docs.notebooks]> = [['docs', docs.notebooks], ['notes', notes.notebooks], ['slides', slides.notebooks], ['design', designs.notebooks], ['board', boards.notebooks], ...Object.entries(filed).map(([id, kept]): [string, typeof docs.notebooks] => [id, kept.notebooks]), ['studio', songs.notebooks], ['research', research.notebooks], ['reader', reading.notebooks], ['sheets', []], ['photo', []], ['canvas', []], ['database', []]];
     for (const [id, books] of lists) {
       const pages = books.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title })));
       if (pages.length === 0) continue;
       for (const p of projects.list) for (const f of spaceFollowed(p.items ?? [], id, pages)) void projects.editItem(p.id, f.id, f.ref, f.label);
     }
-  }, [projects.list, docs.notebooks, notes.notebooks, slides.notebooks, designs.notebooks, boards.notebooks, ...Object.values(filed).map((kept) => kept.notebooks)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [projects.list, docs.notebooks, notes.notebooks, slides.notebooks, designs.notebooks, boards.notebooks, songs.notebooks, research.notebooks, reading.notebooks, ...Object.values(filed).map((kept) => kept.notebooks)]); // eslint-disable-line react-hooks/exhaustive-deps
   const spaceNow = workProjects.find((p) => p.id === space) ?? null;
   const spaceInfo = projects.list.find((p) => p.id === space) ?? null;
   // Try it both ways (docs/design/both-ways.md): the other way of the space, and which one every app shows.

@@ -176,6 +176,15 @@ export function useCode(active = true) {
 
   /** The project being gone to, while its file is read. */
   const going = useRef<string | null>(null);
+  /** The project showing is set aside as it stands, what was typed in it too, to come back to. */
+  const park = useCallback(() => {
+    const was = live.current;
+    if (was.project) {
+      const typed = new Map(stash.current);
+      if (was.open && was.open.text !== null && was.draft !== was.open.text) typed.set(was.open.path, { draft: was.draft, base: was.open.modified });
+      parked.current.set(was.project, { open: was.open?.path ?? null, tabs: was.tabs, expanded: was.expanded, typed, tests: was.tests, runs: was.runs });
+    }
+  }, []);
   /** Opens a project as it was left (its tabs, the file showing, what was typed), on `path` when one is given. */
   const openProject = useCallback(async (name: string, path: string | null = null) => {
     if (live.current.project === name) {
@@ -191,12 +200,7 @@ export function useCode(active = true) {
     if (read !== fileRead.current) return;
     going.current = null;
     const file = got && !isNotesFailure(got) ? got : null;
-    const was = live.current;
-    if (was.project) {
-      const typed = new Map(stash.current);
-      if (was.open && was.open.text !== null && was.draft !== was.open.text) typed.set(was.open.path, { draft: was.draft, base: was.open.modified });
-      parked.current.set(was.project, { open: was.open?.path ?? null, tabs: was.tabs, expanded: was.expanded, typed, tests: was.tests, runs: was.runs });
-    }
+    park();
     const back = parked.current.get(name);
     parked.current.delete(name);
     setParkedAt((n) => n + 1);
@@ -222,6 +226,21 @@ export function useCode(active = true) {
     await Promise.all([loadTree(name), loadTests(name)]);
   }, [api, loadTree, loadTests, openFile, show]);
 
+  /** No project open (the one showing is set aside as it stands), also when this is before the first look, which then opens none by itself. */
+  const startClear = useRef(false);
+  const clear = useCallback(async () => {
+    startClear.current = true;
+    going.current = null;
+    fileRead.current += 1;
+    park();
+    stash.current = new Map();
+    restash();
+    setParkedAt((n) => n + 1);
+    setProject(null); setTabs([]); setExpanded(new Set()); setTests(NO_TESTS); setConsoleRuns([]); setOpen(null); setDraft(''); setClash(null); setMessage('');
+    live.current = { ...live.current, project: null, open: null, draft: '', tabs: [], expanded: new Set(), tests: NO_TESTS, runs: [] };
+    return false;
+  }, [park]);
+
   // The other folders open with this one are read as they join it.
   const besideKey = names.filter((n) => n !== project).join('\n');
   useEffect(() => { if (active && besideKey) for (const name of besideKey.split('\n')) if (!trees.has(name)) void loadTree(name); }, [active, besideKey, loadTree]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -230,7 +249,7 @@ export function useCode(active = true) {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
     if (!active) return undefined;
     void refresh().then((list) => {
-      if (live.current.project || going.current) return;
+      if (live.current.project || going.current || startClear.current) return;
       const last = remembered();
       const found = last && list.find((p) => p.name === last.project);
       if (found && last) void openProject(last.project, last.path);
@@ -611,7 +630,7 @@ export function useCode(active = true) {
 
   return {
     available: api !== undefined, projects, project, recent, entries, open, draft, setDraft, dirty, tabs, closeTab, unsaved, message, setMessage, clash: open && clash === open.path ? clash : null, settleClash, expanded, toggle, tests,
-    git, commit, push, consoleRuns, runCommand, processes, startProcess, stopProcess, refresh, refreshGit, openProject, openFile, save, write, reload, createProject, openFolder, forgetFolder, cloneRepo, createFile, removeFile, setTestCommand, runTests, stopTests,
+    git, commit, push, consoleRuns, runCommand, processes, startProcess, stopProcess, refresh, refreshGit, openProject, clear, openFile, save, write, reload, createProject, openFolder, forgetFolder, cloneRepo, createFile, removeFile, setTestCommand, runTests, stopTests,
     folders, addFolder, removeFolder, openIn, closeTabIn, unsavedIn, toggleIn, lastWorkedIn,
     openRemote, remote, pullRemote, pulling, style,
   };

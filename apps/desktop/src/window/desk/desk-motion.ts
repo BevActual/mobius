@@ -20,6 +20,8 @@ export const placesOf = (root: HTMLElement | null): Places => new Map(root ? car
 export function moveOn(root: HTMLElement | null, from: Places): void {
   if (!root || typeof root.animate !== 'function' || document.visibilityState === 'hidden') return;
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // A list that scrolls would cut off what comes from outside it.
+  if (!still && from.size) root.animate([{ overflow: 'visible' }, { overflow: 'visible' }], { duration: SPRING_MS });
   const moved = new Set<HTMLElement>();
   for (const el of still ? [] : cards(root)) {
     const was = from.get(el.dataset.thing!), now = el.getBoundingClientRect();
@@ -38,8 +40,21 @@ export function growFrom(el: HTMLElement | null, was: DOMRect | null): void {
   if (!el || !was || typeof el.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const now = el.getBoundingClientRect();
   el.animate([{ transform: `translate(${was.left + was.width / 2 - now.left - now.width / 2}px, ${was.bottom - now.bottom}px)` }, { transform: 'none' }], { duration: STEP_MS, easing: SPRING });
-  const beside = el.parentElement?.querySelector<HTMLElement>('.dk-beside');
-  beside?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], { duration: STEP_MS, easing: 'linear' });
+}
+
+let hand: { rect: DOMRect; at: number } | null = null;
+/** The thread on the Desk is about to come along beside a thing opened from it. */
+export function handLeaving(): void {
+  const rect = document.querySelector('.dk-hand:not([hidden]) .dk-thread')?.getBoundingClientRect();
+  hand = rect?.width ? { rect, at: performance.now() } : null;
+}
+/** It is now the panel at the right: it goes there from where the thread was, in front of the thing that grows beside it. */
+export function besideNow(): void {
+  const was = hand, el = document.querySelector<HTMLElement>('.dock.right');
+  hand = null;
+  if (!was || !el || performance.now() - was.at > 1000 || typeof el.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const now = el.getBoundingClientRect();
+  if (now.width) el.animate([{ opacity: 1, transform: `translateX(${Math.min(0, was.rect.right - now.right)}px)` }, { opacity: 1, transform: 'none' }], { duration: STEP_MS, easing: SPRING });
 }
 
 /** A panel that opened where it is, or folded again: its edge goes from where it was, and what is new comes in under it. */
@@ -66,22 +81,33 @@ export function cameFrom(): Places {
   return was && performance.now() - was.at < 1000 ? new Map([[was.key, was.rect]]) : new Map();
 }
 
-/** The card of `key` on the Desk grows to the app's place and fades as the app shows there. With Reduce Motion, nothing moves. */
+/**
+ * The card of `key` on the Desk grows into its app: the page itself comes up from the card's place, and the card fades
+ * over it while both are still small. A web page is drawn by the Browser over the window and cannot be moved, so only
+ * its card grows. With Reduce Motion, nothing moves.
+ */
 export function growInto(key: string): void {
   const card = cards(document.body).find((el) => el.dataset.thing === key)?.querySelector<HTMLElement>('.dk-card');
-  const to = stage();
-  if (!card || !to || typeof card.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const from = card.getBoundingClientRect();
-  const copy = card.cloneNode(true) as HTMLElement;
+  if (!card || typeof card.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const from = card.getBoundingClientRect(), web = card.dataset.app === 'browser';
   const grown = document.createElement('div');
   grown.className = 'dk dk-grown';
   grown.setAttribute('aria-hidden', 'true');
   grown.inert = true;
-  Object.assign(grown.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${from.width}px`, height: `${(from.width * to.height) / to.width}px` });
-  grown.append(copy);
+  Object.assign(grown.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
+  grown.append(card.cloneNode(true));
   document.body.append(grown);
-  const scale = to.width / from.width;
-  grown.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform: `scale(${scale})` }], { duration: STEP_MS, easing: SPRING, fill: 'both' });
-  const gone = grown.animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], { duration: STEP_MS, easing: 'linear', fill: 'both' });
-  gone.onfinish = gone.oncancel = () => grown.remove();
+  // The app is there, and the panel beside it, once this press has been drawn.
+  requestAnimationFrame(() => {
+    const page = document.querySelector<HTMLElement>('.stage'), to = page?.getBoundingClientRect();
+    if (!page || !to?.width) { grown.remove(); return; }
+    const scale = from.width / to.width, move = `translate(${from.left - to.left}px, ${from.top - to.top}px)`;
+    if (!web) page.animate([
+      { transformOrigin: '0 0', transform: `${move} scale(${scale})`, clipPath: `inset(0 0 ${Math.max(0, to.height - from.height / scale)}px 0 round ${16 / scale}px)` },
+      { transformOrigin: '0 0', transform: 'none', clipPath: 'inset(0 0 0 0 round 0px)' },
+    ], { duration: STEP_MS, easing: SPRING });
+    grown.animate([{ transform: 'none' }, { transform: `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${1 / scale})` }], { duration: STEP_MS, easing: SPRING, fill: 'both' });
+    const gone = grown.animate([{ opacity: 1 }, { opacity: 0, offset: web ? 1 : 0.3 }, { opacity: 0 }], { duration: STEP_MS, easing: 'linear', fill: 'both' });
+    gone.onfinish = gone.oncancel = () => grown.remove();
+  });
 }

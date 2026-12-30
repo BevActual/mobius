@@ -133,11 +133,21 @@ export function useDatabases(active = true) {
     if (next === 'data' || next === 'board' || next === 'calendar') void look();
   }, [look]);
 
+  /** No database open, also when this is before the first look, which then opens none by itself. */
+  const startClear = useRef(false);
+  const clear = useCallback(async () => {
+    startClear.current = true;
+    live.current = { ...live.current, open: null, table: null };
+    shown.current = null;
+    setOpen(null); setTable(null); setResult(null); setRows(null); setSql(''); setMessage('');
+    return false;
+  }, []);
+
   useEffect(() => {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
     if (!active) return undefined;
     void refresh().then((got) => {
-      if (live.current.open) return;
+      if (live.current.open || startClear.current) return;
       const last = remembered();
       const found = got.find((d) => d.name === last) ?? got[0];
       if (found) void choose(found.name);
@@ -551,7 +561,7 @@ export function useDatabases(active = true) {
     available: api !== undefined, list, open, table, view, show, browse, setBrowse, rows, total, sql, setSql, result, running, message, setMessage, history,
     editable, undo, setUndo, setCell, deleteRow, addRow, insertRow, pasteCells, undoLast,
     addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), setLink, canLink: Boolean(api?.linkNames), setWork, canWork: Boolean(api?.setWork), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow, views, canSaveViews: Boolean(api?.setViews), saveView, removeView, openView, applied,
-    run, choose, create, setKind, rename, remove, renameTable, dropTable, tableCsv, startDatabase, importFile, refresh,
+    run, choose, clear, create, setKind, rename, remove, renameTable, dropTable, tableCsv, startDatabase, importFile, refresh,
   };
 }
 export type DatabasesState = ReturnType<typeof useDatabases>;

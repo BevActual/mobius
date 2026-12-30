@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CalendarEvent } from '@mobius/shared';
 import { setLocaleForTests } from './dates';
-import { guestsOf, prepareWords, answerWord, answeredAs, myInvite, inviteText, parseInvitees, sameInvitees, calendarGlance, dayLabel, parseDayText, parseTimeText, allDayOn, changedSince, clock, hourLabel, daysFor, dragged, draftEnd, movedByDays, eventsInFile, eventsOn, heading, meetingLink, rangeLabel, scoped, searchEvents, isoDay, isoWeek, localDate, parseEventWords, placeDay, snapMinutes, step, weekStart, setCalendarPrefs, readCalendarPrefs, weekColumns, zoneLead, zoneHours } from './calendar-view';
+import { endAfterStart, guestsOf, prepareWords, answerWord, answeredAs, myInvite, inviteText, parseInvitees, sameInvitees, calendarGlance, dayLabel, parseDayText, parseTimeText, allDayOn, changedSince, clock, hourLabel, daysFor, dragged, draftEnd, movedByDays, eventsInFile, eventsOn, heading, meetingLink, rangeLabel, scoped, searchEvents, isoDay, isoWeek, localDate, parseEventWords, placeDay, snapMinutes, step, weekStart, setCalendarPrefs, readCalendarPrefs, weekColumns, zoneLead, zoneHours } from './calendar-view';
 import { parseWhen } from './tasks-view';
 
 const ev = (title: string, start: string, end: string, allDay = false): CalendarEvent => ({ id: title, calendar: 'Calendar', title, start, end, allDay, location: '', notes: '', repeats: false });
@@ -378,4 +378,17 @@ describe('an event\'s menu', () => {
     expect(guestsOf({}, [])).toEqual([]);
   });
   it('names the task to prepare', () => expect(prepareWords(' Budget  review ')).toBe('Prepare for Budget review'));
+});
+
+describe('an event whose start time is moved', () => {
+  const at = (day: string, minutes: number) => ({ day, minutes });
+  it('keeps its length, also over midnight and back', () => {
+    // 11 PM to 12 AM the next day, begun at 10 AM instead: an hour, not fourteen.
+    expect(endAfterStart(at('2026-12-29', 1380), at('2026-12-30', 0), 600)).toEqual(at('2026-12-29', 660));
+    expect(endAfterStart(at('2026-12-29', 600), at('2026-12-29', 690), 840)).toEqual(at('2026-12-29', 930));
+    expect(endAfterStart(at('2026-12-29', 600), at('2026-12-29', 690), 1410)).toEqual(at('2026-12-30', 60));
+  });
+  it('and one that ends before it begins is left for the person to put right', () => {
+    expect(endAfterStart(at('2026-12-29', 600), at('2026-12-29', 540), 480)).toEqual(at('2026-12-29', 540));
+  });
 });

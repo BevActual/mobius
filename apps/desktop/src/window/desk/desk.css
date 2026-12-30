@@ -269,11 +269,13 @@ html .app .dk .dk-thread .chat.full :is(.chat-scroll, .composer, .review-strip, 
 .dk-round svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 .dk-hand[data-shape="card"] { position: absolute; z-index: 4; left: 16px; right: 16px; bottom: 36px; display: flex; justify-content: center; pointer-events: none; }
-.dk-hand[data-shape="card"] .dk-thread { box-sizing: border-box; width: min(680px, 100%); max-height: min(660px, calc(100vh - 120px)); padding: 10px 14px 14px; border-radius: 32px; background: color-mix(in srgb, var(--raised) 96%, transparent); -webkit-backdrop-filter: var(--float-blur); backdrop-filter: var(--float-blur); box-shadow: var(--dk-float); pointer-events: auto; animation: dk-rise var(--dur-med) var(--ease); }
-.dk-thread-head { flex: none; display: flex; align-items: center; gap: 4px; min-height: 36px; padding-left: 10px; }
+/* The answer lies above the message box, which stays where the Desk's field was. */
+.dk-hand[data-shape="card"] .dk-thread { position: relative; box-sizing: border-box; width: min(680px, 100%); max-height: min(660px, calc(100vh - 120px)); pointer-events: auto; animation: dk-rise var(--dur-med) var(--ease); }
+.dk-hand[data-shape="card"] .dk-thread-head { position: absolute; z-index: 5; left: 0; right: 0; top: 0; padding: 10px 14px 4px 24px; border-radius: 28px 28px 0 0; background: var(--raised); }
+.dk-thread-head { flex: none; display: flex; align-items: center; gap: 4px; min-height: 36px; }
 .dk-thread-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.app[data-one] .dk-hand[data-shape="card"] .chat.full .composer { margin-bottom: 0; background: var(--fill); box-shadow: none; }
-.dk-hand[data-shape="card"] .chat.full .chat-scroll { min-height: 120px; padding-left: 10px; padding-right: 10px; }
+.app .dk .dk-hand[data-shape="card"] .chat.full .chat-scroll { box-sizing: border-box; min-height: 150px; margin-bottom: 10px; padding: 50px 24px 18px; border-radius: 28px; background: var(--raised); box-shadow: var(--dk-float); }
+.app[data-one] .dk-hand[data-shape="card"] .chat.full .composer { margin-bottom: 0; border-radius: 28px; background: var(--raised); box-shadow: var(--dk-float); }
 
 .dk-hand[data-shape="page"] { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 56px var(--dk-edge) 0; }
 .dk-hand[data-shape="page"] .dk-thread { width: min(720px, 100%); }
@@ -283,7 +285,7 @@ html .app .dk .dk-thread .chat.full :is(.chat-scroll, .composer, .review-strip, 
 .dk-thread-bar .convo { min-width: 0; }
 .dk-thread-bar > .dk-round { margin-left: auto; }
 .dk-thread-bar .chat-switch { height: 32px; border: 0; background: none; font-size: var(--fs-md); font-weight: 600; }
-.dk-beside { box-sizing: border-box; width: 100%; min-height: 0; overflow: auto; padding: 14px 4px 40px; }
+.dk-beside { position: relative; z-index: 2; box-sizing: border-box; width: 100%; min-height: 0; overflow: auto; padding: 14px 4px 40px; }
 .dk-beside h2 { color: var(--muted); }
 .dk-beside-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px var(--dk-gap); margin-top: 12px; }
 .dk-changed { flex: none; margin-left: auto; color: var(--muted); }

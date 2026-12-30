@@ -8,6 +8,7 @@ import { LocalModelsSection } from './LocalModels';
 import { ProvidersSection } from './ProviderKeys';
 import { ForesightSection } from './Foresight';
 import { SchedulesSection } from './Schedules';
+import { keepSettingsPlace, settingsPlace } from './settings-place';
 import { PageBoundary } from './PageBoundary';
 import { UsageSection } from './Usage';
 import { ExtensionsSettings, GeneralSection, MemorySection, PrivacySection, VoiceSection } from './Voice';
@@ -83,13 +84,17 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
 
 export function SettingsPage({ onClose, initial, initialSubpage, initialRow, initialDetail, initialKey, sidebar = null, ownsNav = false, onTitle, ...rest }: Passed & { onClose: () => void; initial?: SectionId; initialSubpage?: string; /** A setting to mark, and the app page it is on, as a search found it (the launcher). */ initialRow?: string; initialDetail?: string; /** Changes each time the same place is asked for again. */ initialKey?: number; /** The app's sidebar: Settings' search and sections go there, as an app's own list does. */ sidebar?: HTMLElement | null; /** The sections are a panel of their own: while it is hidden, they are not drawn in the page. */ ownsNav?: boolean; /** The page's name, for the window's title row. */ onTitle?: (title: string) => void }) {
   // Mail, Calendar, Contacts and Messages accounts are on their app's page (manifest FOLDED_INTO_APP).
-  const [first] = useState(() => placeOf(initial ?? 'general', initialSubpage, initialRow, initialDetail, isInstalled));
+  const [first] = useState(() => {
+    const left = settingsPlace();
+    return left ? placeOf(left.section, left.subpage, undefined, left.detail, isInstalled) : placeOf(initial ?? 'general', initialSubpage, initialRow, initialDetail, isInstalled);
+  });
   const [section, setSection] = useState<SectionId>(first.section);
   const [subpage, setSubpage] = useState<string>(() => first.subpage ?? findSection(first.section)?.subpages[0]?.id ?? '');
   const [query, setQuery] = useState('');
   const [highlight, setHighlight] = useState<string | null>(first.row ?? null);
   // An account's own page under Accounts, as System Settings opens one from Internet Accounts.
   const [detail, setDetail] = useState<string | null>(first.detail ?? null);
+  useEffect(() => keepSettingsPlace({ section, subpage, ...(detail ? { detail } : {}) }), [section, subpage, detail]);
   // Bumped on every move to a page, so the page is scrolled to even when it is the one already open.
   const [moved, setMoved] = useState(0);
   // Back and Forward, as in System Settings: every section visited, and where in that list Settings is now.
