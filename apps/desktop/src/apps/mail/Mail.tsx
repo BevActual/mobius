@@ -401,6 +401,11 @@ function MailTail({ tail }: { tail: string }) {
  *  back draws the editor anew, and it goes on from there. */
 const written = new WeakMap<MailDraft, MailDraft>();
 
+/** What is being written is saved this long after the typing stops, and this often while it goes on. */
+const SAVE_AFTER_MS = 600;
+const SAVE_EVERY_MS = 3000;
+const wordsOf = (m: MailDraft): string => JSON.stringify([m.to, m.cc, m.subject, m.body]);
+
 function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: MailDraft; inline?: boolean }) {
   const one = useOneBar();
   const [d, setD] = useState(() => written.get(draft) ?? draft);
@@ -434,15 +439,49 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
     latest.current = next;
     setD(next);
   };
-  const keep = async (next: MailDraft) => {
-    const known = !next.id && savedAs.current ? { ...next, ...savedAs.current } : next;
-    const saved = await mail.saveDraft({ ...known, by: 'you' });
-    if (saved) { savedAs.current = { id: saved.id, account: saved.account }; setD((cur) => ({ ...cur, id: saved.id, account: saved.account })); }
+  // The words last saved, since when others wait, and the save under way. Once the message is sent or thrown away,
+  // nothing more of it is saved.
+  const kept = useRef(wordsOf(d));
+  const waiting = useRef(0);
+  const saving = useRef<Promise<void> | null>(null);
+  const over = useRef(false);
+  const keep = (next: MailDraft, typing = false): Promise<void> => {
+    if (over.current) return Promise.resolve();
+    const words = wordsOf(next);
+    kept.current = words;
+    waiting.current = 0;
+    const run = (async () => {
+      const known = !next.id && savedAs.current ? { ...next, ...savedAs.current } : next;
+      const saved = await mail.saveDraft({ ...known, by: 'you' }, typing);
+      // Not saved: the next change, or leaving the message, tries again.
+      if (!saved) { if (kept.current === words) kept.current = ''; return; }
+      savedAs.current = { id: saved.id, account: saved.account };
+      // Opened again after going to another app, it goes on as this draft, not a second one.
+      written.set(draft, { ...(written.get(draft) ?? next), id: saved.id, account: saved.account });
+      setD((cur) => (cur.id === saved.id && cur.account === saved.account ? cur : { ...cur, id: saved.id, account: saved.account }));
+    })();
+    saving.current = run;
+    return run;
   };
+  // Saved while the person writes, so what is typed is not lost if Mobius or the computer stops.
+  useEffect(() => {
+    if (over.current || wordsOf(d) === kept.current) return undefined;
+    waiting.current ||= Date.now();
+    const due = Math.max(0, Math.min(SAVE_AFTER_MS, waiting.current + SAVE_EVERY_MS - Date.now()));
+    const t = window.setTimeout(() => void keep(latest.current, true), due);
+    return () => window.clearTimeout(t);
+  }, [d.to, d.cc, d.subject, d.body]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Another message or app opened within that moment: what is not saved yet goes now.
+  const leave = useRef(() => {});
+  leave.current = () => { if (!over.current && wordsOf(latest.current) !== kept.current) void keep(latest.current); };
+  useEffect(() => () => leave.current(), []);
   const [attaching, setAttaching] = useState(0);
   const sendNow = async () => {
     setSending(true);
-    setProblem(await mail.send({ ...latest.current, by: 'you' }));
+    over.current = true;
+    const wrong = await mail.send({ ...latest.current, ...(latest.current.id ? {} : savedAs.current), by: 'you' });
+    if (wrong !== null) over.current = false;
+    setProblem(wrong);
     setSending(false);
   };
   // Second look: what does not add up is asked before it goes, by Send, Ctrl+Enter or Send later alike.
@@ -515,7 +554,16 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
   // Esc closes an empty message; one with words in it asks first: Discard, or Keep as draft.
   const [leaving, setLeaving] = useState(false);
   const close = () => { void keep(d); mail.setEditing(null); };
-  const discard = () => { if (d.id) void mail.deleteDraft(d.id); mail.setEditing(null); };
+  // Thrown away: also the draft a save still under way is making of it.
+  const discard = () => {
+    over.current = true;
+    mail.setEditing(null);
+    void (async () => {
+      if (!latest.current.id && !savedAs.current) await saving.current;
+      const id = latest.current.id || savedAs.current?.id;
+      if (id) await mail.deleteDraft(id);
+    })();
+  };
   const answering = d.replyTo ? mail.messages.find((m) => m.id === d.replyTo) : undefined;
   const heading = d.replyTo ? `Reply to ${answering ? answering.from.name || answering.from.email : d.to || 'message'}` : 'New message';
   return (
@@ -607,7 +655,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
           {d.id && d.by === 'you' && <SendLater mail={mail} draft={d} before={(go) => void before(go)} onScheduled={(at) => setD((cur) => ({ ...cur, sendAtMs: at }))} />}
           <RemindNoReply at={d.remindMs} onPick={(at) => { const next = { ...d, remindMs: at }; setD(next); void keep(next); }} />
           <span className="spacer" />
-          {d.id && <button type="button" className="btn cal-delete" onClick={() => void mail.deleteDraft(d.id)}>Delete draft</button>}
+          {d.id && <button type="button" className="btn cal-delete" onClick={discard}>Delete draft</button>}
         </div>
       )}
       {snippetsAt && <SnippetsMenu x={snippetsAt.x} y={snippetsAt.y} body={d.body} onPut={putSnippet} onManage={(start) => setManaging({ start })} onClose={() => setSnippetsAt(null)} />}
