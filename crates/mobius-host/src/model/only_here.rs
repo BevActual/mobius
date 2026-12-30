@@ -37,7 +37,7 @@ impl OnlyHere {
 
     /// Says so when it could not be kept: nothing has changed then.
     pub fn set(&self, on: bool) -> Result<(), String> {
-        if !mobius_store::file::write_json_checked(&self.file, &json!({ "on": on })) {
+        if !mobius_save::keep(&self.file, &json!({ "on": on })) {
             return Err(format!("Mobius could not save this, so Only this computer is still {}.", if self.is_on() { "on" } else { "off" }));
         }
         self.on.store(on, Ordering::SeqCst);
