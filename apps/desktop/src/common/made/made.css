@@ -8,7 +8,7 @@
 .made-row > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .made-row b { flex: 1 1 auto; font-weight: 550; transition: color var(--dur-med) var(--ease); }
 button.made-row:hover b { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
-.made-note { flex: 0 1 auto; max-width: 60%; color: var(--muted); text-align: right; }
+.made-note { flex: none; max-width: 60%; color: var(--muted); text-align: right; }
 .made-time { flex: none; width: 64px; color: var(--muted); font-variant-numeric: tabular-nums; }
 li[data-gone] .made-row b { color: var(--muted); font-weight: 400; }
 li[data-done] .made-row b { color: var(--muted); font-weight: 400; }

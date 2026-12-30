@@ -409,6 +409,39 @@ test('documents, workbooks and decks are started and found on the Desk: from All
   await expect(desk()).toHaveCount(0);
 });
 
+test('the same question asks again, Ctrl+K in an app is answered in the thread beside it, and the Desk is found by its name', async () => {
+  await model.close();
+  model = await startModel([says(['Two calls.']), says(['## Now\n\n', '- One call.\n- One visit.']), says(['Eight packs.'])]);
+  put('docs/Documents/Build brief.md', '# Build brief\n\nEight packs.\n');
+  await start();
+  const answer = desk().getByRole('region', { name: 'Your answer' });
+  const ask = async (words: string) => { await field().fill(words); await shell().waitForTimeout(400); await shell().keyboard.press('Enter'); };
+  await ask('Plan for today');
+  await expect(answer).toContainText('Two calls.');
+  await answer.getByRole('button', { name: 'Close', exact: true }).click();
+  await ask('Plan for today');
+  await expect(answer).toContainText('One call.');
+  // A list in an answer has its bullets.
+  expect(await answer.locator('li', { hasText: 'One call.' }).evaluate((li) => getComputedStyle(li).listStyleType)).toBe('disc');
+  await answer.getByRole('button', { name: 'Close', exact: true }).click();
+  await launchApp('Docs');
+  await expect(shell().getByRole('region', { name: 'Document: Build brief' })).toBeVisible();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('How many packs are in the brief?');
+  await shell().waitForTimeout(400);
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('combobox', { name: 'Find apps, pages and commands' })).toHaveCount(0);
+  await expect(shell().locator('.chat')).toContainText('Eight packs.');
+  await shot('asked-in-app');
+  await shell().evaluate(() => window.mobius.projects!.create('Kestrel'));
+  await shell().keyboard.press('Alt+Home');
+  await desk().getByRole('button', { name: 'Space: Desk' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Kestrel').click();
+  await expect(desk().getByRole('heading', { level: 1 })).toHaveText('Kestrel');
+  await ask('desk');
+  await expect(desk().getByRole('heading', { level: 1 })).toHaveText('Desk');
+});
+
 test('Mail, Calendar and Photo have no side bar either: folders, calendars and albums open from the name', async () => {
   const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   for (const f of ['photos/Alps/One.png', 'photos/Lisbon/Two.png']) { const at = path.join(userData, 'workspace', ...f.split('/')); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, dot); }

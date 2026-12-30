@@ -29,6 +29,8 @@
 .dk-overview { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--dk-gap); align-items: stretch; }
 .dk-panel { box-sizing: border-box; min-width: 0; padding: 18px 20px 14px; border-radius: 14px; background: var(--raised); box-shadow: var(--dk-card); }
 :is(.dk-needs, .dk-day, .dk-doing) { min-height: 262px; }
+/* With widgets under them they are as tall as what they hold, so Carry on stays in sight. */
+.dk-overview[data-close] > :is(.dk-needs, .dk-day, .dk-doing) { min-height: 118px; }
 .dk-needs, .dk-day[data-wide] { grid-column: span 2; }
 .dk-carry { grid-column: span 3; min-width: 0; }
 .dk-carry[data-wide] { grid-column: 1 / -1; }
@@ -56,7 +58,7 @@
 .dk-carry[data-line] .files-recent-page { width: 400%; height: 400%; transform: scale(0.25); }
 .dk-carry[data-line] .dk-two { min-width: 0; }
 .dk-made .dk-panel { min-height: 190px; }
-.dk ul { list-style: none; margin: 0; padding: 0; }
+.dk ul:not(:where(.dk-thread *)) { list-style: none; margin: 0; padding: 0; }
 .dk-none { margin: 14px 0 0; color: var(--muted); }
 
 .dk-rows { margin-top: 6px !important; }
@@ -204,7 +206,7 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
 .dk-find { display: flex; align-items: center; gap: 14px; height: 64px; padding: 0 24px; }
 .dk-find svg { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
 .dk-find input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; box-shadow: none; color: var(--ink); font: inherit; font-size: 16.5px; }
-.dk .dk-find input:focus-visible { outline: 0; }
+.dk .dk-find input:not([type='checkbox'], [type='radio']):focus-visible { outline: 0; box-shadow: none; }
 .dk-find input::placeholder { color: var(--muted); }
 .dk-all { position: absolute; z-index: 5; left: 50%; bottom: 114px; translate: -50% 0; box-sizing: border-box; display: flex; flex-direction: column; width: min(970px, calc(100% - 32px)); max-height: calc(100% - 170px); padding: 30px 28px 18px; border-radius: 32px; transform-origin: calc(50% + 280px) 100%; animation: dk-rise var(--dur-glide) var(--ease); }
 @keyframes dk-rise { from { opacity: 0; transform: translateY(20px) scale(0.9); } }
@@ -215,7 +217,7 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
 .dk-all-grid button > span:not(.dk-dot) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-all-grid .dk-dot { top: 5px; right: calc(50% - 30px); }
 .dk-all-grid .dk-none { grid-column: 1 / -1; text-align: center; }
-.dk-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -10px 0 18px; padding: 0 8px; }
+.dk-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; padding: 0 8px; }
 .dk-new > span { margin-right: 6px; color: var(--muted); font-size: var(--fs-md); }
 /* An app's shelf: what a new one can start from, and what there is. */
 .dk-all-shelf { overflow: auto; margin: -8px; padding: 8px; }

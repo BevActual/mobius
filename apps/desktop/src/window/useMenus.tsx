@@ -6,6 +6,7 @@ import { sendCommand } from '../common/basics/commands';
 import { describeCombo, MAX_CONTEXT_ITEM_CHARS, parseLaunchChoice } from '@mobius/shared';
 import { APPS, isListed, isAvailable, appName, type AppId, findApp } from '../apps';
 import { deskOn, setDesk } from './desk/desk-on';
+import { hereOf } from '../mobius/surface';
 import { shelfNow } from './desk/desk-shelf';
 import { DECK_STARTS, DOC_STARTS, SHEET_STARTS } from '../common/library/starts';
 import type { FoundItem } from '../launcher/Launcher';
@@ -34,7 +35,7 @@ import { SPACE_KEY } from './parts';
 
 export function useMenus(w: WithAsking) {
   const {
-    workProjects, setSpaceChosen, app, settingsOpen, bindings, commenting, split, narrow, miniOpen, openPieces, look, newLook, appearance, active,
+    workProjects, space, setSpaceChosen, app, settingsOpen, bindings, commenting, split, narrow, miniOpen, openPieces, look, newLook, appearance, active,
     saved, pagePinned, notes, pinnedNotes, turnMarks, checkedLastOn, notesSort, docs, tasks, tasksDone, calendar,
     conversation, createActions, openSettings, openInSpace, openSettingsAt, setSheetOpen, openLearn, setSetup, edit, openFind,
     setCommenting, toggleSplit, toggleMini, closeSettings, openApp, openHub, openLauncher, toAddress, togglePin,
@@ -309,6 +310,7 @@ export function useMenus(w: WithAsking) {
   // What a new document, workbook or deck can start from, by name ("Invoice"): the Desk is where work begins.
   if (deskOn()) for (const [app, one, starts] of [['docs', 'document', DOC_STARTS], ['sheets', 'workbook', SHEET_STARTS], ['slides', 'deck', DECK_STARTS]] as const) for (const s of starts) launcherCommands.push({ id: `start-${app}-${s.id}`, label: s.name, detail: `New ${one}`, run: () => w.startFrom(app, s.id) });
   // A space by its name, on the Desk.
+  if (deskOn() && space) launcherCommands.push({ id: 'space-desk', label: 'Desk', detail: 'Everything, from every space', run: () => { setSpaceChosen(''); try { localStorage.setItem(SPACE_KEY, ''); } catch { /* kept while Mobius is open */ } homeTab.current(); } });
   if (deskOn()) for (const p of workProjects) launcherCommands.push({ id: `space-${p.id}`, label: p.name, detail: 'Space', run: () => { setSpaceChosen(p.id); try { localStorage.setItem(SPACE_KEY, p.id); } catch { /* kept while Mobius is open */ } homeTab.current(); } });
   launcherCommands.push({ id: 'all-apps', label: 'All apps', detail: 'Every app, with what is happening in it', run: openHub });
   launcherCommands.push({ id: 'open-activity', label: 'Activity', detail: 'What Mobius did, and what needs you', run: () => { closeSettings(); setSideMode('activity'); openApp('agent'); } });
@@ -382,7 +384,12 @@ export function useMenus(w: WithAsking) {
       setIncoming({ token: Date.now(), item: { kind: 'file', title: item.label.slice(0, 120), source: where, text: text.slice(0, MAX_CONTEXT_ITEM_CHARS) } });
       setFocusToken((n) => n + 1);
     },
-    ask: settings?.configured ? (question: string) => { setChatOpen(true); setFocusToken((n) => n + 1); void conversation.send(question, []); } : undefined,
+    ask: settings?.configured ? (question: string) => {
+      setChatOpen(true); setFocusToken((n) => n + 1);
+      // With the Desk on, what is open goes along, as it does from the thread's own message box.
+      const here = deskOn() && app !== 'agent' ? hereOf(w.surface) : null;
+      void conversation.send(question, here ? [here.item] : []);
+    } : undefined,
   };
   // Plain commands typed or said to Mobius run these at once, without the model (app-reflex.ts).
   setAppReflexes({ commands: allCommands, openApp: launch.openApp });

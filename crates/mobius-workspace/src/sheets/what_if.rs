@@ -115,8 +115,11 @@ fn work(book: &Book<'_>, names: &Names, sheet: &str, rows: &[Vec<String>], asked
     if bars.is_empty() {
         return Err(format!("the column \"{}\" has no numbers with a name beside them", asked.values.trim()));
     }
+    // A number the person said ("under 2,000") is the limit as it stands; anything else is where it is in the sheet.
+    let mut said = None;
     let limit = match asked.limit.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
         None => None,
+        Some(l) if number(l).is_some() => { said = number(l); None }
         Some(l) => Some(limit_at(&mut now, sheet, rows, l).ok_or_else(|| format!("there is no number for the limit \"{l}\"; give its cell, such as B12"))?),
     };
 
@@ -139,7 +142,7 @@ fn work(book: &Book<'_>, names: &Names, sheet: &str, rows: &[Vec<String>], asked
         Some((row, name)) => Some(json!({ "name": name, "value": at((*row, col)) })),
         None => (shown.len() > 1).then(|| json!({ "name": "Total", "value": all })),
     };
-    let limit = limit.map(|(name, cell)| json!({ "name": name, "value": at(cell) }));
+    let limit = limit.map(|(name, cell)| json!({ "name": name, "value": at(cell) })).or_else(|| said.map(|n| json!({ "name": "the limit", "value": n })));
     // The largest, in the sheet's order. By what they were, so that no bar comes or goes while another is dragged.
     let rest = (shown.len() > MOST_BARS).then(|| {
         let mut was: Vec<(usize, f64)> = bars.iter().map(|b| (b.row, value(&now.cell(sheet, b.row, col)).unwrap_or(0.0).abs())).collect();
@@ -231,6 +234,8 @@ mod tests {
     fn what_is_not_there_is_said_with_what_is() {
         let (_d, s) = budget();
         assert!(s.what_if("P2 budget", "Sheet 1", &ask("Weight"), &[]).unwrap_err().contains("Unit price"));
+        let under = s.what_if("P2 budget", "Sheet 1", &Asked { limit: Some("$62,000".into()), ..ask("Cost") }, &[]).unwrap();
+        assert_eq!(under["limit"], json!({ "name": "the limit", "value": 62000.0 }));
         assert!(s.what_if("P2 budget", "Sheet 1", &Asked { limit: Some("Loan".into()), ..ask("Cost") }, &[]).unwrap_err().contains("limit"));
         assert!(s.what_if("P2 budget", "Costs", &ask("Cost"), &[]).is_err());
     }

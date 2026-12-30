@@ -594,7 +594,7 @@ export function App() {
         onOpenSetting={openSettingHit}
         onOpenMobius={launch.openMobius}
         onAsk={launch.ask}
-        askInline={settings?.configured ? askInline : undefined}
+        askInline={settings?.configured && !deskHere ? askInline : undefined}
         onContinue={(id) => { conversation.select(id); launch.openMobius(); }}
         onAskAbout={launch.askAbout}
         commands={allCommands} />}

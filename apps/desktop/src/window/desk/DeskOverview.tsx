@@ -70,7 +70,7 @@ export function ThingCard({ thing, w, open, small, mark, children }: { thing: De
   }
   return (
     <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
-      <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} news={unread.length} />}</button>
+      <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} />}</button>
       <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{thing.space && <em className="dk-from" title={thing.space}>{thing.space}</em>}{mark}{children}</div>
     </div>
   );
@@ -157,7 +157,7 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSa
       </section>
   );
   return (
-    <div className="dk-overview" ref={page}>
+    <div className="dk-overview" ref={page} data-close={line || undefined}>
       <section className="dk-panel dk-needs" data-glide="needs" data-fades aria-label="Needs you">
         <h2>Needs you</h2>
         {needs.needs.length > 0 ? <Few label="Needs you" rows={needs.needs.map((n) => <NeedRow key={n.key} need={n} needs={needs} done={next} />)} /> : <p className="dk-none">Nothing is waiting for you.</p>}
