@@ -28,10 +28,11 @@ import { setNoteSort } from '../common/library/note-sort';
 import { noteTemplates, templatesNotebook, savedTemplates, KEPT_NOTE_TEMPLATES } from '../apps/notes/note-templates';
 import { setWorkingLook } from '../mobius/working-look';
 import type { WithAsking } from './useAsking';
+import { SPACE_KEY } from './parts';
 
 export function useMenus(w: WithAsking) {
   const {
-    app, settingsOpen, bindings, commenting, split, narrow, miniOpen, openPieces, look, newLook, appearance, active,
+    workProjects, setSpaceChosen, app, settingsOpen, bindings, commenting, split, narrow, miniOpen, openPieces, look, newLook, appearance, active,
     saved, pagePinned, notes, pinnedNotes, turnMarks, checkedLastOn, notesSort, docs, tasks, tasksDone, calendar,
     conversation, createActions, openSettings, openSettingsAt, setSheetOpen, openLearn, setSetup, edit, openFind,
     setCommenting, toggleSplit, toggleMini, closeSettings, openApp, openHub, openLauncher, toAddress, togglePin,
@@ -303,6 +304,8 @@ export function useMenus(w: WithAsking) {
   launcherCommands.push({ id: 'open-agents', label: 'Agents', detail: 'Your named agents', run: () => { closeSettings(); setSideMode('bots'); openApp('agent'); } });
   // The Desk is being built beside Home: only here, and off until chosen.
   launcherCommands.push(deskOn() ? { id: 'desk', label: 'Go back to the old Home', also: 'desk', detail: 'Turns the Desk off', run: () => setDesk(false) } : { id: 'desk', label: 'Try the Desk', detail: 'The new Home, still being built', run: () => { setDesk(true); homeTab.current(); } });
+  // A space by its name, on the Desk.
+  if (deskOn()) for (const p of workProjects) launcherCommands.push({ id: `space-${p.id}`, label: p.name, detail: 'Space', run: () => { setSpaceChosen(p.id); try { localStorage.setItem(SPACE_KEY, p.id); } catch { /* kept while Mobius is open */ } homeTab.current(); } });
   launcherCommands.push({ id: 'all-apps', label: 'All apps', detail: 'Every app, with what is happening in it', run: openHub });
   launcherCommands.push({ id: 'open-activity', label: 'Activity', detail: 'What Mobius did, and what needs you', run: () => { closeSettings(); setSideMode('activity'); openApp('agent'); } });
   // Apps lead: Mail, Calendar, Tasks, Notes, Docs and Files take part in the launcher (app-launcher.ts).

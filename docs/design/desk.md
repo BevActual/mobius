@@ -28,15 +28,20 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
 
 - **The name**, top left: the space you are in. Pressing it lists the Desk and your spaces, how many things need you in
   each, New space, and the space's own settings. The Desk's number is all of them, as its Overview shows all of them.
-  A swipe sideways goes to the space beside it.
+  A swipe sideways goes to the space beside it. Past twelve spaces it lists those last used, and "Find a space" for the
+  rest: Ctrl+K finds each space by its name.
+- **What you look at decides the space.** Opening something that is kept in a space takes the window to that space, so
+  the name at the top left is always the one the thing belongs to.
 - **Overview and Open**, top right: two views of the same space. The Desk starts on Overview and a space on Open, and
   each remembers the one it was left in. Going between them, a card that is in both goes from one place to the other.
 - **Overview**: Needs you (with the one button that answers each row, and the rest behind its menu), Today, or Coming
   up in a space, what Mobius is working on, or does next, Carry on, and Made for you. Three rows show, and the rest on
   asking. A pinned view is under Carry on. What Mobius has got ready before being asked is a row of Needs you: it opens
-  to be read and changed, then kept or discarded.
+  to be read and changed, then kept or discarded. Carry on starts with what was used last. Mail's card says what is new
+  in the inbox, whichever folder Mail was left in.
 - **Open**: what is open in the space, pinned things first, then one line that counts the rest of what it holds. A
   card's menu, or a right click, pins it, puts it in a space or closes it. Delete closes the card the keys are on.
+  An app that was only looked in has no card, since the row of apps at the foot opens it just as well.
   The button beside the switch makes Open a compact list, a line a thing; each space remembers which it was.
 - **The field**, at the foot: the launcher's own list, opening upward. It finds, opens, does and asks. Typing anywhere
   on the Desk goes to it, and so does Ctrl+K.
@@ -60,6 +65,7 @@ In a window under about 1,100 px the Overview has two columns, and under about 7
   the button leaves the name out, since the list has it.
 - **The real thing moves.** An app shrinks into its card and the rest of the Desk fades in; a card opened grows into its
   app and fades as the app shows. When the thing has no card in view, the Desk only fades in.
+- **What was being typed stays.** A cell, a reply or a message half written is there again on coming back.
 - **It appears at once.** `desk.spec.ts` prints how long the Desk takes from the press to its first picture.
 
 ## Threads

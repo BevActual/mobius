@@ -1,5 +1,6 @@
 import type { ConversationInfo } from '@mobius/shared';
 import { pathOfRef } from '../../common/work/projects-view';
+import { appName } from '../../apps';
 import { projectOf, keptClosed, pageOf, type WorkItem, type WorkProject } from '../work-tabs';
 
 /** What the Desk shows, worked out from what is open and what is kept (docs/design/desk.md). The Desk itself is the space `''`. */
@@ -34,6 +35,22 @@ export function keepRows(space: string, on: boolean): void {
   } catch { /* not remembered */ }
 }
 
+const USED_KEY = 'mobius.desk.used';
+/** The things last worked in, newest first, by their keys: Carry on follows it. */
+export function readUsed(): string[] {
+  try { const kept: unknown = JSON.parse(localStorage.getItem(USED_KEY) ?? '[]'); return Array.isArray(kept) ? kept.filter((k): k is string => typeof k === 'string') : []; } catch { return []; }
+}
+export function noteUsed(key: string): void {
+  const was = readUsed();
+  if (was[0] === key) return;
+  try { localStorage.setItem(USED_KEY, JSON.stringify([key, ...was.filter((k) => k !== key)].slice(0, 200))); } catch { /* not remembered */ }
+}
+/** Those worked in come first, the latest at the front; the rest keep the order they had. */
+export function byUse<T extends { key: string }>(things: readonly T[], used: readonly string[]): T[] {
+  const at = (t: T) => { const i = used.indexOf(t.key); return i < 0 ? used.length : i; };
+  return [...things].sort((a, b) => at(a) - at(b));
+}
+
 /** One thing on a card: something open (`tab`), or something kept that is not open now. */
 export interface DeskThing { key: string; app: string; ref: string; label: string; tab?: string; pinned?: boolean; path: string | null; conversation?: string; url?: string }
 
@@ -47,16 +64,24 @@ export function thingOf(item: { app: string; ref: string; label: string }): Desk
   const url = item.app === 'browser' && typeof r.url === 'string' ? r.url : undefined;
   return {
     key: path ?? (conversation ? `chat:${conversation}` : url !== undefined ? `page:${pageOf(item) ?? url}` : `${item.app}:${item.ref}`),
-    app: item.app, ref: item.ref, label: item.label, path, ...(conversation ? { conversation } : {}), ...(url !== undefined ? { url } : {}),
+    // Mail as it stands is Mail, whichever folder it was left in.
+    app: item.app, ref: item.ref, label: item.app === 'mail' && !item.ref ? 'Mail' : item.label, path, ...(conversation ? { conversation } : {}), ...(url !== undefined ? { url } : {}),
   };
 }
 
 /** The empty page the Browser puts in place of the last one closed: it holds nothing to go back to. */
 const blankPage = (t: WorkItem): boolean => { const url = pageOf(t) === null ? null : refOf(t.ref).url; return url !== null && (!url || url === 'about:blank'); };
+/** The Browser with no page, among what was opened lately. */
+export const isBlank = (r: { app: string; ref: string }): boolean => { if (r.app !== 'browser') return false; const url = refOf(r.ref).url; return !url || url === 'about:blank'; };
+
+/** Apps that are something to go back to with nothing chosen in them. */
+const WHOLE: ReadonlySet<string> = new Set(['mail', 'calendar', 'messages', 'tasks', 'files', 'terminal']);
+/** An app that was only looked in: nothing of the person's is open in it, so it has no card. */
+const onlyLooked = (t: WorkItem): boolean => !t.ref && !t.pinned && !WHOLE.has(t.app) && (!t.label || t.label === appName(t.app));
 
 /** What is open in a space, pinned first; on the Desk, what is open and in no space. A Home with nothing begun is no thing, nor is an empty page. */
 export function openIn(tabs: readonly WorkItem[], projects: readonly WorkProject[], space: string): DeskThing[] {
-  const real = tabs.filter((t) => !t.away && !(t.app === 'agent' && !t.ref) && !blankPage(t));
+  const real = tabs.filter((t) => !t.away && !(t.app === 'agent' && !t.ref) && !blankPage(t) && !onlyLooked(t));
   const mine = real.filter((t) => (projectOf(t, projects) ?? '') === space);
   return [...mine.filter((t) => t.pinned), ...mine.filter((t) => !t.pinned)].map((t) => ({ ...thingOf(t), tab: t.id, ...(t.pinned ? { pinned: true } : {}) }));
 }
@@ -64,7 +89,7 @@ export function openIn(tabs: readonly WorkItem[], projects: readonly WorkProject
 /** What a space holds that is not open: its things, then its chats, newest first. On the Desk, what was opened lately and its chats, where no space has them. */
 export function alsoIn(open: readonly DeskThing[], projects: readonly WorkProject[], space: string, chats: readonly Pick<ConversationInfo, 'id' | 'title' | 'messages' | 'updated_ms'>[], recent: readonly { app: string; ref: string; label: string }[], tabs: readonly WorkItem[]): DeskThing[] {
   const here = projects.find((p) => p.id === space);
-  const kept = here ? keptClosed(here, tabs) : recent.filter((r) => r.app !== 'agent' && projectOf(r, projects) === null);
+  const kept = here ? keptClosed(here, tabs) : recent.filter((r) => r.app !== 'agent' && !isBlank(r) && projectOf(r, projects) === null);
   const threads = chats.filter((c) => c.messages > 0 && (here ? here.threads?.includes(c.id) : !projects.some((p) => p.threads?.includes(c.id)))).sort((a, b) => b.updated_ms - a.updated_ms);
   const have = new Set(open.map((o) => o.key));
   return [...threads.map((c) => thingOf({ app: 'agent', ref: JSON.stringify({ app: 'agent', conversation: c.id }), label: c.title.trim() || 'New thread' })), ...kept.map(thingOf)]

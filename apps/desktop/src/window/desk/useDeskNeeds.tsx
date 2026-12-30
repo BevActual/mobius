@@ -66,7 +66,8 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const approvals: Record<string, AgentWaiting | null> = useFirstApprovals(waiting);
 
   // ---- The inbox: mail to answer, invitations, updates due, suggested changes; tasks due go under Today.
-  const items = inboxItems({ dueToday: smartView('today', tasks.all, now), projects: projects.list, suggested: wikiIncoming.waiting, learned: learnedMemory, mail: mail.messages, events: ahead.filter((e) => !calendar.hidden.has(e.calendar)), me: myAddresses }, now);
+  const { inbox } = w;
+  const items = inboxItems({ dueToday: smartView('today', tasks.all, now), projects: projects.list, suggested: wikiIncoming.waiting, learned: learnedMemory, mail: inbox, events: ahead.filter((e) => !calendar.hidden.has(e.calendar)), me: myAddresses }, now);
   const spaceOf = (i: InboxItem) => (i.project ?? (i.task ? projects.list.find((p) => p.list === i.task!.list)?.id : undefined)) ?? null;
   const foresight = !space && preferences.value.foresight === 'on';
   const answered = new Set(foresight ? ready.flatMap((r) => (r.ref.mail ? [`reply:${r.ref.mail}`] : [])) : []);
@@ -127,9 +128,9 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
     const review = codeReview(run), keeps = !review && run.files.length > 0, look = !!review || (!!run.failed && !keeps);
     return {
       key: `run:${run.conversation}`, app: review ? 'code' : 'agent', title: run.ask, line: review?.text ?? doneText(run.files, run, agentOf(run)), space: nameOf(threadIn(run.conversation)),
-      verb: look ? 'Open' : keeps ? 'Keep all' : 'Done', here: !look, open: () => openRun(run),
+      verb: look ? 'Open' : keeps ? 'Keep all' : 'Put away', here: !look, open: () => openRun(run),
       act: () => { if (look) openRun(run); else if (keeps) handoffs.keep(run); else handoffs.drop(run.conversation); },
-      more: [{ label: 'Open', run: () => openRun(run) }, ...(keeps || look ? [{ label: keeps ? 'Done, keep nothing yet' : 'Done', run: () => handoffs.drop(run.conversation) }] : [])],
+      more: [{ label: 'Open', run: () => openRun(run) }, ...(keeps || look ? [{ label: keeps ? 'Put away, keep nothing yet' : 'Put away', run: () => handoffs.drop(run.conversation) }] : [])],
     };
   };
 

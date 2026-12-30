@@ -708,6 +708,7 @@ export function Launcher({
       id: `set-${hit.section}.${hit.subpage}.${hit.detail ?? ''}.${hit.row}`, kind: 'place', place: 'settings', label: hit.label, detail: `Settings › ${hit.where}`, run: () => onOpenSetting(hit),
     })) : [];
     const exactly = (row: LauncherItem) => row.label.toLowerCase() === q;
+    const inName = (row: LauncherItem) => q.split(/\s+/).every((word) => row.label.toLowerCase().includes(word));
     // A page from the Browser's history that is open as a tab is found once, as the tab: Enter goes to it instead
     // of opening it again.
     const foundRows = findNow(typed).filter((item) => !(item.app === 'browser' && item.id.startsWith('p:') && tabs.some((tab) => tab.url === item.id.slice(2)))).slice(0, 8).map<LauncherItem>(itemRow);
@@ -784,7 +785,9 @@ export function Launcher({
         ...findSystemCommands(system.commands, typed).map<LauncherItem>((c) => ({ id: `sys-cmd-${c.id}`, kind: 'system', label: c.name, detail: 'Command', run: () => system.run(c.id) })),
       ] : []),
       ...(system && disk && disk.text === typed ? disk.files.slice(0, 8).map<LauncherItem>((f) => ({ id: `disk-${f.path}`, kind: 'disk', label: f.name, detail: folderOf(f.path), run: () => system.openFile?.(f.path) })) : []),
-      ...foundRows.filter((r) => !exactly(r)),
+      // What is named with the words comes before what only mentions them inside.
+      ...foundRows.filter((r) => !exactly(r) && inName(r)),
+      ...foundRows.filter((r) => !exactly(r) && !inName(r)),
       ...tabs.filter((tab) => has(`${tab.title} ${tab.url}`)).map<LauncherItem>((tab) => ({
         id: `tab-${tab.id}`,
         kind: 'tab',

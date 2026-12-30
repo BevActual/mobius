@@ -43,10 +43,7 @@ async function start(): Promise<void> {
 
 test('the first morning is a greeting, the field and the apps; what is asked is answered there, and the old Home comes back', async () => {
   await start();
-  // The page every test starts with is closed, so nothing is left to show.
-  await desk().getByRole('radio', { name: 'Open' }).click();
-  await desk().locator('.dk-grid .dk-card').first().focus();
-  await shell().keyboard.press('Delete');
+  // The Browser with no page opened is nothing to show.
   await expect(desk().getByRole('heading', { level: 1 })).toHaveText(/^Good /);
   await shell().keyboard.press('Control+k');
   await expect(field()).toBeFocused();
@@ -118,11 +115,18 @@ test('a space made from the name’s list has its own Desk, and what opens there
   // A space starts on what is open in it.
   await expect(desk().getByRole('radio', { name: 'Open' })).toBeChecked();
   await expect(desk().getByText('Nothing is open in Kestrel.')).toBeVisible();
+  // An app only looked in has no card; what is made in it has.
   await row().getByRole('button', { name: 'Notes' }).click();
   await expect(desk()).toHaveCount(0);
   await shell().keyboard.press('Control+t');
+  await expect(desk().getByText('Nothing is open in Kestrel.')).toBeVisible();
+  await row().getByRole('button', { name: 'Notes' }).click();
+  await expect(desk()).toHaveCount(0);
+  await shell().keyboard.press('Control+n');
+  await expect(shell().getByRole('textbox', { name: 'Note text' })).toBeVisible();
+  await shell().keyboard.press('Control+t');
   await expect(desk().getByRole('heading', { level: 1 })).toHaveText('Kestrel');
-  await expect(desk().getByRole('list', { name: 'Open in Kestrel' }).getByRole('button', { name: /^Notes|in Notes$/ }).first()).toBeVisible();
+  await expect(desk().getByRole('list', { name: 'Open in Kestrel' }).getByRole('button', { name: /in Notes$/ }).first()).toBeVisible();
 });
 
 test('stepping back to the Desk and forward again, by key, by Esc and by the button, and Open as a compact list', async () => {
@@ -295,7 +299,6 @@ test('Docs, Sheets and Slides have no side bar: their list opens from the name a
   await shell().getByRole('button', { name: /^File: Build brief/ }).click();
   await shell().getByRole('menuitem', { name: /^All documents/ }).click();
   await expect(list).toBeVisible();
-  await shot('docs-list');
   await shell().keyboard.press('Escape');
   await expect(list).toHaveCount(0);
   // Kept open it is a panel that stays when something is chosen, until it is hidden.
@@ -438,4 +441,80 @@ test('Activity, Changes and Settings have nothing but their own list at the left
   await shell().keyboard.press('Control+,');
   await expect(shell().getByRole('navigation', { name: 'Settings sections' })).toBeVisible();
   await expect(shell().getByRole('button', { name: /open work$/ })).toHaveCount(0);
+});
+
+test('what is being typed is kept on the way to the Desk and back, also from an open menu', async () => {
+  put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
+  const me = { name: 'Ada', email: 'ada@example.com' }, rui = { name: 'Rui', email: 'rui@example.com' };
+  const at = Date.now() - 60_000;
+  const file = path.join(userData, 'mail/mail.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({
+    accounts: [{ id: 'a', name: 'Ada', email: me.email, lastSyncMs: at, problem: null, imapHost: '127.0.0.1', imapPort: 1, smtpHost: '127.0.0.1', smtpPort: 1, user: me.email, passwordSealed: '' }],
+    messages: [{ id: 'a/inbox/1', account: 'a', box: 'inbox', uid: 1, from: rui, to: [me], cc: [], subject: 'Dinner on Friday', dateMs: at, seen: false, flagged: false, preview: 'Shall I hold it?', category: 'primary', attachments: [] }],
+    drafts: [{ id: 'd1', account: 'a', to: rui.email, cc: '', subject: 'Re: Dinner on Friday', body: 'Please hold it.', replyTo: null, by: 'you', why: '', updatedMs: at }],
+  }));
+  await start();
+  const go = async (app: string) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+    await shell().getByRole('option', { name: new RegExp(`^${app}`) }).first().click();
+  };
+  const away = async () => { await shell().keyboard.press('Alt+Home'); await expect(desk()).toBeVisible(); };
+  const back = async () => { await shell().keyboard.press('Alt+Home'); await expect(desk()).toHaveCount(0); };
+
+  await go('Mail');
+  await shell().keyboard.press('Control+\\');
+  await shell().getByRole('dialog', { name: 'Mailboxes' }).getByRole('button', { name: /^Drafts/ }).click();
+  await shell().getByRole('option', { name: /Dinner on Friday/ }).click();
+  const words = shell().getByRole('textbox', { name: 'Message' });
+  await expect(words).toContainText('Please hold it.');
+  await words.click();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type(' We are eight.');
+  await away();
+  await back();
+  await expect(words).toContainText('We are eight.');
+  await away();
+  // Mail's card says what is new.
+  await expect(desk().locator('.dk-thing', { hasText: '1 unread' })).toContainText('Dinner on Friday');
+  await shot('mail-card');
+
+  await go('Sheets');
+  await shell().getByRole('region', { name: 'No workbook open' }).getByRole('button', { name: 'New workbook' }).click();
+  await shell().locator('.sheet-table td').first().click();
+  await shell().keyboard.type('Oak');
+  await away();
+  await back();
+  await expect(shell().locator('.sheet-table td').filter({ hasText: /^Oak$/ })).toBeVisible();
+
+  // The key works from a menu that is open, and the document is first to carry on with.
+  await go('Build brief');
+  await shell().getByRole('button', { name: /^File: Build brief/ }).click();
+  await expect(shell().getByRole('menu')).toBeVisible();
+  await away();
+  await expect(shell().getByRole('menu')).toHaveCount(0);
+  await expect(desk().getByRole('region', { name: 'Carry on' }).locator('.dk-card').first()).toHaveAccessibleName(/^Build brief/);
+  // Pressing a button on the Desk does not take the keys away from the field.
+  await desk().getByRole('radio', { name: 'Open' }).click();
+  await shell().keyboard.type('brief');
+  await expect(field()).toHaveValue('brief');
+});
+
+test('a space is found by its name, and a thing it holds opens in it', async () => {
+  put('docs/Documents/Oak shelves.md', '# Oak shelves\n\nNine boards.\n');
+  await start();
+  const made = await shell().evaluate(async () => {
+    const api = window.mobius.projects!;
+    await api.create('Alder Cafe'); await api.create('Juniper Law');
+    const list = await api.list();
+    return (Array.isArray(list) ? list : (list as { projects: { id: string; name: string }[] }).projects).map((p) => p.name);
+  });
+  expect(made).toEqual(expect.arrayContaining(['Alder Cafe', 'Juniper Law']));
+  await shell().reload();
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  await shell().keyboard.press('Control+k');
+  await field().fill('juniper law');
+  await shell().getByRole('option', { name: /^Juniper Law/ }).click();
+  await expect(desk().getByRole('button', { name: 'Space: Juniper Law' })).toBeVisible();
 });

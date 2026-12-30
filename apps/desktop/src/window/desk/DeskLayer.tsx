@@ -6,7 +6,7 @@ import { madeTitle, useMade } from '../../common/work/Projects';
 import { changeTarget } from '../../common/work/actions';
 import { useAnyMenuOpen, Menu, Segmented, UndoToast, WindowButtons, type MenuEntry } from '../../ui';
 import { UpdateNotice } from '../../settings/UpdateNotice';
-import type { ProjectInfo } from '@mobius/shared';
+import type { MailMessage, ProjectInfo } from '@mobius/shared';
 import { grouped, pageOf, pinned } from '../work-tabs';
 import { CORE_LABEL, SPACE_KEY } from '../parts';
 import type { WithRequests } from '../useRequests';
@@ -16,16 +16,21 @@ import { AboutContext, DeskOverview } from './DeskOverview';
 import { DeskReady } from './DeskReady';
 import { DeskThread, ThreadBar } from './DeskThread';
 import { cameFrom, growInto, moveOn, placesOf, type Places } from './desk-motion';
-import { alsoIn, keepRows, keepView, needWords, openIn, readRows, readView, thingOf, type DeskThing, type DeskView } from './desk-view';
+import { alsoIn, byUse, isBlank, keepRows, keepView, needWords, noteUsed, openIn, readRows, readUsed, readView, thingOf, type DeskThing, type DeskView } from './desk-view';
+import { useInbox } from './useInbox';
 import { useDeskNeeds } from './useDeskNeeds';
 import type { DeskThreadState } from './useDeskThread';
 import './desk.css';
 
 /** Everything the window has, and what a card's menu does with a tab. */
-export type DeskWindow = WithRequests & { pinWork: (id: string, on: boolean) => void };
+export type DeskWindow = WithRequests & { pinWork: (id: string, on: boolean) => void; /** The inbox itself, whatever Mail shows. */ inbox: readonly MailMessage[] };
 
 const NO_SPACE = { id: '', name: '', threads: [], items: [] } as unknown as ProjectInfo;
 
+/** How many spaces the name lists before it keeps to those last used. */
+const MANY = 12;
+/** Whether the keys are writing somewhere already. */
+const typing = (el: Element | null) => el instanceof HTMLElement && (el.isContentEditable || el.matches('input, textarea, select'));
 /** How far a sideways swipe goes before the next space comes. */
 const SWIPE = 140;
 
@@ -34,8 +39,10 @@ const SWIPE = 140;
  * asking in its field is answered over it, a thread opened is a page of it, and opening anything else goes there.
  */
 export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests; thread: DeskThreadState; /** The thread in hand: its messages and its message box. */ panel: ReactNode; /** What the button back to the space says. */ back: { waiting: number; menu: readonly MenuEntry[]; keys?: string; findKeys?: string } }) {
+  const inbox = useInbox(window_.mail);
   const w: DeskWindow = {
     ...window_,
+    inbox,
     pinWork: (id, on) => {
       window_.setWork((s) => pinned(s, id, on));
       const tab = window_.work.tabs.find((t) => t.id === id), page = tab ? pageOf(tab) : null;
@@ -78,15 +85,16 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   const things = openIn(work.tabs, workProjects, space);
   const also = alsoIn(things, workProjects, space, conversation.list, recent, work.tabs);
   const list = spaceInfo?.list ? `tasks/${spaceInfo.list}.md` : null;
-  const carry: DeskThing[] = [];
+  const all: DeskThing[] = [];
   for (const t of spaceInfo
     ? [...(spaceInfo.items ?? []).map(thingOf), ...(made ?? []).filter((m) => m.path !== list).map((m): DeskThing => ({ key: m.path, app: m.app, ref: JSON.stringify(changeTarget(m.path)), label: madeTitle(m.path), path: m.path }))]
-    : recent.filter((r) => r.app !== 'agent').map(thingOf)) {
+    : recent.filter((r) => r.app !== 'agent' && !isBlank(r)).map(thingOf)) {
     // The open one with the same key stands for it, so its card is the same in both views.
-    if (!carry.some((c) => c.key === t.key)) carry.push(things.find((o) => o.key === t.key) ?? t);
+    if (!all.some((c) => c.key === t.key)) all.push(things.find((o) => o.key === t.key) ?? t);
   }
   // Then what is open and was not among them: a document chosen inside its app, say.
-  carry.push(...things.filter((t) => t.app !== 'agent' && !carry.some((c) => c.key === t.key)));
+  all.push(...things.filter((t) => t.app !== 'agent' && !all.some((c) => c.key === t.key)));
+  const carry = byUse(all, readUsed());
   const open = (t: DeskThing) => {
     growInto(t.key);
     if (t.tab !== undefined) { w.chooseWork(t.tab); return; }
@@ -112,7 +120,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
         if (shape === 'card') { e.preventDefault(); thread.close(); } else if (shape === 'none' && w.stepForward()) e.preventDefault();
         return;
       }
-      if (shape === 'none' && !menuOpen && document.activeElement === document.body && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) focusField();
+      if (shape === 'none' && !menuOpen && !typing(document.activeElement) && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) focusField();
     };
     window.addEventListener('keydown', typed);
     return () => window.removeEventListener('keydown', typed);
@@ -132,8 +140,13 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
     if (Math.abs(s.x) > SWIPE) { s.went = true; if (next !== undefined) look(next); }
   };
 
+  // Many spaces: those last used, in the order they always have, and the field finds the rest by name.
+  useEffect(() => { if (space) noteUsed(`space:${space}`); }, [space]);
+  const lately = byUse(spaces.map((id) => ({ key: `space:${id}`, id })), readUsed()).map((s) => s.id);
+  const listed = spaces.length > MANY ? spaces.filter((id) => !id || id === space || lately.indexOf(id) < MANY - 2) : spaces;
   const spaceRows: MenuEntry[] = [
-    ...spaces.map((id): MenuEntry => { const n = needWords(needs.count(id)); return { label: workProjects.find((p) => p.id === id)?.name ?? 'Desk', checked: id === space, run: () => look(id), ...(n ? { keys: n } : {}) }; }),
+    ...listed.map((id): MenuEntry => { const n = needWords(needs.count(id)); return { label: workProjects.find((p) => p.id === id)?.name ?? 'Desk', checked: id === space, run: () => look(id), ...(n ? { keys: n } : {}) }; }),
+    ...(listed.length < spaces.length ? [{ label: 'Find a space…', detail: `${spaces.length - listed.length} more, by name`, separated: true, run: () => window.setTimeout(focusField, 60) }] : []),
     ...(projects.available ? [{ label: 'New space…', separated: true, run: () => setSpaceSheet('new') }] : []),
     ...(spaceInfo ? [
       { label: 'Space settings…', separated: true, run: () => setSpaceSheet('settings') },
@@ -142,7 +155,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
     ] : []),
   ];
   const about = new Set(shape === 'card' ? thread.things.map((t) => t.thing.key) : []);
-  const empty = !space && carry.length === 0 && things.length === 0 && needs.due.length === 0 && !needs.brief && needs.needs.every((n) => n.setup);
+  const empty = !space && carry.length === 0 && things.length === 0 && needs.due.length === 0 && !needs.brief && needs.needs.every((n) => n.setup) && !conversation.list.some((c) => c.activity === 'working');
   return (
     <div className="dk" data-empty={(empty && shape === 'none') || undefined} data-hand={shape === 'none' ? undefined : shape} role="region" aria-label="The Desk" onWheel={onWheel}>
       <div className="dk-top" data-tauri-drag-region>

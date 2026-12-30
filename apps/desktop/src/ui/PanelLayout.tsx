@@ -507,12 +507,14 @@ function OverPage({ onPressed, panel, onClose, onKeep }: { /** Something in it w
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // After the menu it was chosen from has given the keyboard back to its button.
     const inside = () => box.current?.contains(document.activeElement);
+    // What is open now is in view, however long the list.
+    box.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
     // Some apps' lists are read when first asked for, so their search comes a moment later.
     let take = 0;
     const tryTake = (tries: number) => {
       if (inside() && document.activeElement !== box.current) return;
       const search = box.current?.querySelector<HTMLElement>('input[type="search"]');
-      (search ?? box.current)?.focus();
+      (search ?? box.current)?.focus({ preventScroll: true });
       if (!search && tries > 0) take = window.setTimeout(() => tryTake(tries - 1), 80);
     };
     take = window.setTimeout(() => tryTake(10), 40);
@@ -520,7 +522,8 @@ function OverPage({ onPressed, panel, onClose, onKeep }: { /** Something in it w
     const own = (at: EventTarget | null) => at instanceof Element && (box.current?.contains(at) || at.closest('[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], .ui-menu-positioner') !== null);
     const press = (e: PointerEvent) => { if (!own(e.target)) close.current(); };
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="menu"]')) return;
+      // A menu that is open has the key first; one that is only fading away has let go of it.
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="menu"]:not([data-closed], [inert], [aria-hidden])')) return;
       e.preventDefault();
       const back = inside();
       close.current();

@@ -136,9 +136,18 @@ export function useShortcuts(w: WithOpening) {
       else if (action === null && (press.ctrl || press.meta) && !press.alt && !press.shift && press.code === 'Period' && conversation.state.busy) { claim(); void conversation.stop(); }
     };
     const onKey = (event: KeyboardEvent) => { if (!event.defaultPrevented && !shellStandsDown(event)) answer(pressOf(event), () => event.preventDefault()); };
+    // A menu takes Home for its first row, and holds the keys a moment after it closes; the key to the Desk is heard before it.
+    const overMenu = (event: KeyboardEvent) => {
+      const menu = event.target instanceof Element ? event.target.closest('[role="menu"]') : null;
+      if (!menu || !event.altKey || actionForPress(bindings, pressOf(event)) !== 'desk') return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      event.target!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+      stepDesk();
+    };
+    window.addEventListener('keydown', overMenu, true);
     window.addEventListener('keydown', onKey);
     for (const press of takeEarlyKeys(performance.now())) answer(press, () => undefined);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keydown', overMenu, true); };
   }, [keysReady, bindings, openLauncher, openSettings, openFind, app, anyNewTab, active, toggleSplit, toggleMini, conversation, appearance.value.sidebarApps, closeSettings, openApp]);
 
   const submit = async (event: FormEvent) => {
