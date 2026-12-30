@@ -19,10 +19,10 @@ describe('what fits is known from the cards', () => {
   it('every app that takes says how, and what a new one is called', () => {
     for (const form of ['picture', 'lines'] as const) {
       const takes = takersOf([form]);
-      expect(takes.map((t) => t.app)).toEqual(['board', 'docs', 'notes', 'slides']);
+      expect(takes.map((t) => t.app)).toEqual(['board', 'docs', 'mail', 'notes', 'slides']);
       for (const t of takes) expect(t.as && t.fresh).toBeTruthy();
     }
-    for (const c of APP_CARDS) if (c.gives || c.takes) expect(c.things.length, c.id).toBeGreaterThan(0);
+    for (const c of APP_CARDS) if ((c.gives || c.takes) && c.id !== 'mail' /* An email is no file; Mail writes a draft. */) expect(c.things.length, c.id).toBeGreaterThan(0);
   });
 });
 
