@@ -5,7 +5,7 @@ import { appName } from '../../apps';
 import { APP_ICONS } from '../basics/Rail';
 import { clock } from '../time/calendar-view';
 import { dayOfEvent, useDay, useMadeWorld, usePlace } from './made-data';
-import { dueWords, openOf, soonest, taskCalled, taskNamed, untilWords, type MadeOpen } from './made-format';
+import { dueWords, listNamed, openOf, soonest, taskCalled, taskNamed, untilWords, type MadeOpen } from './made-format';
 import { ChoicesPart } from './MadeChoices';
 import { WhatIfPart } from './MadeWhatIf';
 import './made.css';
@@ -65,7 +65,7 @@ const SHOWN = 5;
 /** A task list, live: how far along it is, and what is next, to tick off here. */
 function ListPart({ of }: { of: string }) {
   const world = useMadeWorld();
-  const list = Object.keys(world.tasks).find((n) => n.toLowerCase() === of.toLowerCase()) ?? of;
+  const list = listNamed(Object.keys(world.tasks), of);
   const tasks = (world.tasks[list] ?? []).filter((t) => t.parent == null);
   // One ticked here stays in sight, so the tick can be taken back.
   const seen = useRef(new Set<string>());
