@@ -435,6 +435,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
     setD(next);
   };
   const keep = async (next: MailDraft) => {
+    mail.wrote(next);
     const known = !next.id && savedAs.current ? { ...next, ...savedAs.current } : next;
     const saved = await mail.saveDraft({ ...known, by: 'you' });
     if (saved) { savedAs.current = { id: saved.id, account: saved.account }; setD((cur) => ({ ...cur, id: saved.id, account: saved.account })); }

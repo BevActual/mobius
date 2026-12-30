@@ -1,6 +1,7 @@
 // The main window, part 8: spaces, which group the open work, and what each one keeps.
 import { useMemo, useRef, useEffect, useState } from 'react';
-import { botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
+import { botOfConversation, MAIN_BOT_ID, type CalendarEvent } from '@mobius/shared';
+import { EVENT_GONE, EVENT_MADE, eventTarget } from '../common/work/projects-view';
 import { appName, type AppId } from '../apps';
 import { thingOf } from '../things';
 import { type PagesMoved, PAGES_MOVED } from '../common/library/useNotes';
@@ -172,6 +173,15 @@ export function useSpaces(w: WithHandedWork) {
     if (!spaceNow || !spaceTabNow || spaceHolds || spaceTabNow.passing || spaceTabNow.group !== spaceNow.id || !workKeepable(spaceTabNow)) return;
     void projects.addItem(spaceNow.id, spaceTabNow.app, spaceTabNow.ref, spaceTabNow.label || appName(spaceTabNow.app as AppId));
   }, [spaceNow?.id, spaceTabNow?.id, spaceTabNow?.ref, spaceTabNow?.group, spaceTabNow?.passing, spaceHolds]); // eslint-disable-line react-hooks/exhaustive-deps
+  // An event made from a message or a note while a space shows is the space's too, whichever calendar it went in.
+  useEffect(() => {
+    const event = (e: Event) => (e as CustomEvent<CalendarEvent>).detail;
+    const made = (e: Event) => { if (space && deskOn()) void projects.addItem(space, 'calendar', JSON.stringify(eventTarget(event(e))), event(e).title); };
+    const gone = (e: Event) => { for (const p of projects.list) for (const i of p.items ?? []) if (i.app === 'calendar' && i.ref === JSON.stringify(eventTarget(event(e)))) void projects.removeItem(p.id, i.id); };
+    window.addEventListener(EVENT_MADE, made);
+    window.addEventListener(EVENT_GONE, gone);
+    return () => { window.removeEventListener(EVENT_MADE, made); window.removeEventListener(EVENT_GONE, gone); };
+  }, [space, projects]);
   // A chat with Mobius not begun yet, on Home or beside the space's work: its first message makes it the space's
   // thread. Not beside a tab from outside the space (the one the list offers to add): that work is not the space's.
   const shownWork = work.tabs.find((t) => t.id === work.active);

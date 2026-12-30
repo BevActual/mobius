@@ -1321,6 +1321,13 @@ impl Mail {
         Ok(Some((client, count)))
     }
 
+    /// Whether listening failed because the account was not let in, not because of the line or the server. Then the
+    /// account is read at once, which notes it: the person hears of it now, and the server is not asked over and over
+    /// with a password it does not take.
+    pub fn was_refused(said: &str) -> bool {
+        ["The mail server did not accept", "The mail server refused to sign in", "The password for this account is missing"].iter().any(|start| said.starts_with(start))
+    }
+
     /// Reads the servers again now if the last time is `older_ms` ago: a page is waiting for a code. True when anything
     /// changed. Nothing is read while another reading is going on.
     pub fn sync_soon(&self, older_ms: u64) -> bool {

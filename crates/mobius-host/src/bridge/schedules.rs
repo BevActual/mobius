@@ -308,7 +308,12 @@ fn listen_for_mail(weak: &std::sync::Weak<Bridge>, account: &str) -> bool {
                 }
                 failed = crate::apps::mail::watch::failed_after(failed, began.elapsed());
             }
-            Err(_) => drop(bridge),
+            Err(said) => {
+                if crate::apps::mail::store::Mail::was_refused(&said) {
+                    bridge.mail_came(account);
+                }
+                drop(bridge);
+            }
         }
         std::thread::sleep(crate::apps::mail::watch::rest_after(failed));
         failed += 1;

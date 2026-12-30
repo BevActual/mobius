@@ -3,7 +3,7 @@ import type { WithOpening } from '../useOpening';
 import { SPACE_KEY } from '../parts';
 import type { WorkItem } from '../work-tabs';
 import { growInto, leaving } from './desk-motion';
-import { noteUsed, thingOf } from './desk-view';
+import { noteReply, noteUsed, thingOf } from './desk-view';
 
 /** Where the person was before Home: the tab, the chat beside it when one had begun, and the space. */
 interface Place { tab: WorkItem; chat: string | null; space: string; /** Whether the chat was showing beside the tab. */ open: boolean }
@@ -26,6 +26,7 @@ export function useDeskStep(w: WithOpening) {
     if (home || settingsOpen || !tab || (tab.app === 'agent') !== inAgent) return;
     place.current = { tab, chat: begun ? conversation.state.conversation : null, space, open: chatOpen };
     noteUsed(thingOf(tab).key);
+    if (tab.app === 'mail') noteReply(space);
   }, [home, inAgent, inActivity, inChanges, inAgents, sideMode, settingsOpen, work, begun, conversation.state.conversation, space, chatOpen]);
 
   const stepBack = () => {

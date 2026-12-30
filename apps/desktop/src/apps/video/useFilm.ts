@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure, type FilmPart, type FilmPlan, type VideoModelChoice } from '@mobius/shared';
-import { isMaking } from './film-maker';
+import { isMaking, keepPlan } from './film-maker';
 import type { FilmMeans } from './film-plan';
 
 /** The film Mobius planned for a project (film-plan.ts), and whether it is being made now, here or in another window. */
@@ -8,10 +8,17 @@ export function useFilm(project: string | null) {
   const api = window.mobius.video;
   const [plan, setPlan] = useState<FilmPlan | null>(null);
   const [making, setMaking] = useState(false);
+  // Plans are read again and again while choices are made. One asked for before the last choice was saved, or before the
+  // one shown, is old: taken, it would undo the choice, and Make it would make, and pay for, what was just left out.
+  const reads = useRef({ asked: 0, old: 0, saving: 0 });
   const load = useCallback(async () => {
+    const at = reads.current, asked = ++at.asked;
     const got = project ? await api?.plan?.(project).catch(() => null) : null;
     const busy = project ? await isMaking(project) : false;
-    setPlan(got && !isNotesFailure(got) ? got.plan : null);
+    if (asked > at.old && at.saving === 0) {
+      at.old = asked;
+      setPlan(got && !isNotesFailure(got) ? got.plan : null);
+    }
     setMaking(busy);
   }, [api, project]);
   useEffect(() => {
@@ -27,13 +34,20 @@ export function useFilm(project: string | null) {
     const timer = window.setInterval(() => void load(), 1500);
     return () => window.clearInterval(timer);
   }, [watching, load]);
-  const change = useCallback((id: string, to: Partial<FilmPart>) => {
-    if (!plan || !project) return;
-    const next = { ...plan, parts: plan.parts.map((p) => (p.id === id ? { ...p, ...to } : p)) };
+  const save = useCallback((next: FilmPlan) => {
     setPlan(next);
-    void api?.savePlan?.(project, next);
-  }, [api, plan, project]);
-  const save = useCallback((next: FilmPlan) => { setPlan(next); if (project) void api?.savePlan?.(project, next); }, [api, project]);
+    if (!project) return;
+    const at = reads.current;
+    at.saving += 1;
+    void keepPlan(project, next).then(() => {
+      at.saving -= 1;
+      at.old = at.asked;
+      if (at.saving === 0) void load();
+    });
+  }, [project, load]);
+  const change = useCallback((id: string, to: Partial<FilmPart>) => {
+    if (plan) save({ ...plan, parts: plan.parts.map((p) => (p.id === id ? { ...p, ...to } : p)) });
+  }, [plan, save]);
   return { plan, making, change, save, load };
 }
 export type FilmState = ReturnType<typeof useFilm>;
