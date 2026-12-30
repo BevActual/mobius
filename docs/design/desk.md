@@ -44,12 +44,17 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
 - **Overview and Open**, top right: two views of the same space. The Desk starts on Overview and a space on Open, and
   each remembers the one it was left in. Going between them, a card that is in both goes from one place to the other.
 - **Overview**: Needs you (with the one button that answers each row, and the rest behind its menu), Today, or Coming
-  up in a space, what Mobius is working on, or does next, Carry on, and Made for you (the morning brief, and a card Mobius made:
+  up in a space, what Mobius is working on, or does next, the space's widgets, Carry on, and Made for you (the morning brief, and a card Mobius made:
   [Made for you](made-for-you.md)). Three rows show, and the rest on
-  asking. A pinned view is under Carry on. What Mobius has got ready before being asked is a row of Needs you: it opens
+  asking. What Mobius has got ready before being asked is a row of Needs you: it opens
   to be read and changed, then kept or discarded. Carry on starts with what was used last. Mail's card says what is new
   in the inbox, whichever folder Mail was left in. A thread that stopped without an answer waits under Needs you, to be
   tried again or put away; work that only finished comes after what waits for an answer.
+- **Widgets**: what the person kept, in one row, each space its own and the Desk its own. Keep on a card Mobius made puts
+  it at the end of the row, where it goes on being live. A card's menu makes it wider, moves it or takes it off, and Undo
+  brings it back; nothing else moves them. Four fit, or three beside Made for you, and the rest are behind Show all. The
+  row is a dashboard's file (`views/`), so the dashboard pinned to Home is the Desk's row. With widgets, Carry on is a line
+  of small pictures under them.
 - **Open**: what is open in the space, pinned things first, then one line that counts the rest of what it holds. A
   card's menu, or a right click, pins it, puts it in a space or closes it. Delete closes the card the keys are on.
   An app that was only looked in has no card, since the row of apps at the foot opens it just as well.
@@ -151,10 +156,6 @@ bar is gone.
 - **Settings, Activity, Changes and Agents** have their own sections or filters at the left, and nothing else there. The
   Desk's button and Alt+Home lead from them to the Desk, and back.
 - In a split each app keeps the tabs of tools it has there, and its list still opens over the page.
-
-## Agreed for later
-
-- **Kept cards become widgets** (after step 4), in one row for each space. The plan has both, with drawings.
 
 ## Build order
 

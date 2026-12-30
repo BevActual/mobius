@@ -41,7 +41,7 @@ export function usePinnedView(space = ''): string | null {
 }
 
 /** Says that a view was changed from outside its page, so the one shown on the Desk or Home reads it again. */
-const TILES_EVENT = 'mobius:view-tiles';
+export const TILES_EVENT = 'mobius:view-tiles';
 
 /** Where a space keeps its widgets: the view pinned to the Desk, or the space's own, made the first time it is needed. */
 const spaceKey = (space: string) => `${PIN_KEY}:${space}`;
@@ -49,7 +49,7 @@ export function widgetsPath(space: string): string | null {
   if (!space) return pinnedViewPath();
   try { return window.localStorage.getItem(spaceKey(space)) || null; } catch { return null; }
 }
-function setWidgetsPath(space: string, path: string | null): void {
+export function setWidgetsPath(space: string, path: string | null): void {
   if (!space) { setPinnedViewPath(path); return; }
   try { if (path) window.localStorage.setItem(spaceKey(space), path); else window.localStorage.removeItem(spaceKey(space)); } catch { /* Not kept. */ }
   window.dispatchEvent(new CustomEvent(PIN_EVENT));
@@ -169,7 +169,7 @@ function useSchedules(): ViewSources['schedules'] {
 }
 
 /** What the database tiles' statements give, read now, whenever a database changes, and each minute. */
-function useTileTables(tiles: readonly Tile[]): ViewSources['tables'] {
+export function useTileTables(tiles: readonly Tile[]): ViewSources['tables'] {
   const [got, setGot] = useState<NonNullable<ViewSources['tables']>>({});
   const wanted = tiles.filter((t) => t.kind === 'database' && t.database && tileQueries(t));
   const key = wanted.map(tileQueryKey).join('\u0001');
@@ -425,7 +425,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
  * The view pinned to Home: its tiles, live, read from its file (Home shows it whatever is open in Views). A tile's
  * rows open what they show; the title opens the view.
  */
-export function PinnedView({ path, space = '', apps, onOpen, onOpenView, onSay, now: fixedNow }: { path: string; /** The space it is shown in, when it is a space's own. */ space?: string; /** What a kept card's button says to Mobius, where the window answers it. */ onSay?: ((words: string, card: MadeCard) => void) | undefined; apps: Omit<ViewSources, 'schedules'>; onOpen: (target: TileTarget) => void; onOpenView: (path: string, title: string) => void; now?: Date }) {
+export function PinnedView({ path, apps, onOpen, onOpenView, now: fixedNow }: { path: string; apps: Omit<ViewSources, 'schedules'>; onOpen: (target: TileTarget) => void; onOpenView: (path: string, title: string) => void; now?: Date }) {
   const schedules = useSchedules();
   const [view, setView] = useState<View | null>(null);
   useEffect(() => {
@@ -452,7 +452,7 @@ export function PinnedView({ path, space = '', apps, onOpen, onOpenView, onSay, 
     <div className="desk-group home-view" role="group" aria-label={`Pinned view: ${title}`}>
       <h3 className="desk-head home-view-head">
         <button type="button" className="home-view-title" title="Open this view" onClick={() => onOpenView(path, title)}>{title}</button>
-        <button type="button" className="home-view-unpin" onClick={() => setWidgetsPath(space, null)}>{space ? 'Hide' : 'Unpin from Home'}</button>
+        <button type="button" className="home-view-unpin" onClick={() => setPinnedViewPath(null)}>Unpin from Home</button>
       </h3>
       <ul className="views-grid" role="list" aria-label="Tiles">
         {view.tiles.map((tile) => {
@@ -463,7 +463,7 @@ export function PinnedView({ path, space = '', apps, onOpen, onOpenView, onSay, 
               <header className="view-tile-head">
                 <button type="button" className="view-tile-name" onClick={() => onOpen(content.target)}><AppIcon app={content.app} /><span>{name}</span></button>
               </header>
-              {tile.card && <MadeBody card={tile.card} onSay={onSay} onTick={(row, done) => void change(changeTile(view, tile.id, { card: ticked(tile.card!, row, done) }))} />}
+              {tile.card && <MadeBody card={tile.card} onTick={(row, done) => void change(changeTile(view, tile.id, { card: ticked(tile.card!, row, done) }))} />}
               {content.count && <p className="view-tile-count"><span className="view-tile-number">{countText(content.count)}</span> <span>{content.count.label}</span></p>}
               {content.rows.length > 0 ? (
                 <ul className="view-tile-rows" role="list">

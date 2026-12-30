@@ -7,7 +7,7 @@ import { appName } from '../../apps';
 import { restOfToday } from '../../apps/home/home-apps';
 import { useSchedules } from '../../apps/home/home-state';
 import { BRIEF_TITLE, briefLines } from '../../apps/home/brief';
-import { PinnedView } from '../../apps/database/views/Views';
+import { DeskWidgets, useWidgets } from './DeskWidgets';
 import type { useMadeSpot } from '../../common/made/useMadeSpot';
 import { DeskMade } from './DeskMade';
 import { BriefPlay } from '../../apps/home/Home';
@@ -54,10 +54,19 @@ const MailNews = ({ mail }: { mail: readonly MailMessage[] }) => (
 );
 
 /** A card that shows a thing and its name: the same one in both views. */
-export function ThingCard({ thing, w, open, mark, children }: { thing: DeskThing; w: DeskWindow; open: () => void; mark?: ReactNode; children?: ReactNode }) {
+export function ThingCard({ thing, w, open, small, mark, children }: { thing: DeskThing; w: DeskWindow; open: () => void; /** A small picture with the name beside it. */ small?: boolean; mark?: ReactNode; children?: ReactNode }) {
   const about = useContext(AboutContext);
   const chat = thing.conversation ? w.conversation.list.find((c) => c.id === thing.conversation) : undefined;
   const unread = thing.app === 'mail' && !thing.ref ? newMail(w.inbox) : NONE;
+  if (small) {
+    const where = thing.url !== undefined ? hostOf(thing.url) || appName(thing.app) : thing.conversation ? 'Thread' : appName(thing.app);
+    return (
+      <div className="dk-thing" data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
+        <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{thing.path ? <DeskLook thing={thing} /> : <span className="dk-web"><DeskIcon app={thing.app} size={28} /></span>}</button>
+        <span className="dk-two"><b title={thing.label}>{thing.label || where}</b>{thing.label !== where && <span>{where}</span>}</span>
+      </div>
+    );
+  }
   return (
     <div className="dk-thing" data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
       <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} news={unread.length} />}</button>
@@ -122,6 +131,14 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSa
   const mobius = jobs.length > 0 || later.length > 0;
   const { brief } = needs;
   const spot = !!brief || !!made.spot;
+  // With widgets, what to go on with is one line of small pictures under them.
+  const kept = useWidgets(widgets), line = kept.loading || kept.tiles.length > 0;
+  const carryOn = carry.length > 0 && (
+      <section className="dk-carry" data-wide={!spot || line || undefined} data-line={line || undefined} aria-label="Carry on">
+        <h2>Carry on</h2>
+        <div className="dk-carry-cards">{carry.slice(0, spot && !line ? 3 : 4).map((t) => <ThingCard key={t.key} thing={t} w={w} small={line} open={() => open(t)} />)}</div>
+      </section>
+    );
   return (
     <div className="dk-overview" ref={page}>
       <section className="dk-panel dk-needs" data-fades aria-label="Needs you">
@@ -135,12 +152,8 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSa
         {day.length > 0 ? <Few label={space ? 'Coming up' : 'Today'} rows={day} /> : <p className="dk-none">{space ? 'Nothing is planned.' : 'Nothing more today.'}</p>}
       </section>
       {jobs.length > 0 ? <DeskJobs w={w} jobs={jobs} later={later} /> : later.length > 0 && <section className="dk-panel dk-doing" data-fades aria-label="Mobius does next"><h2>Mobius does next</h2><Few label="Mobius does next" rows={later} /></section>}
-      {carry.length > 0 && (
-        <section className="dk-carry" data-wide={!spot || undefined} aria-label="Carry on">
-          <h2>Carry on</h2>
-          <div className="dk-carry-cards">{carry.slice(0, spot ? 3 : 4).map((t) => <ThingCard key={t.key} thing={t} w={w} open={() => open(t)} />)}</div>
-        </section>
-      )}
+      {line && <DeskWidgets w={w} space={space} widgets={kept} room={spot ? 3 : 4} needs={needs} onSay={onSay} now={now} />}
+      {!line && carryOn}
       {spot && (
         <section className="dk-made" data-fades aria-label="Made for you">
           <h2>Made for you</h2>
@@ -152,7 +165,7 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSa
           <DeskMade made={made} name={spaceInfo?.name ?? 'Widgets'} needs={needs} onSay={onSay} onProblem={w.setToast} />
         </section>
       )}
-      {widgets && <section className="dk-pinned" data-fades aria-label="Pinned view"><PinnedView path={widgets} space={space} apps={w.viewApps} onOpen={w.openViewTarget} onSay={onSay} onOpenView={(path, title) => { w.openApp('views'); void w.views.open(path, title); }} /></section>}
+      {line && carryOn}
     </div>
   );
 }

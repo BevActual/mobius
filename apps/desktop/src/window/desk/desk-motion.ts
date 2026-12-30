@@ -35,6 +35,31 @@ export function moveOn(root: HTMLElement | null, from: Places): void {
   for (const el of root.querySelectorAll<HTMLElement>('[data-thing], [data-fades]')) if (!moved.has(el)) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS * 2, easing: 'linear' });
 }
 
+let kept: { rect: DOMRect; at: number } | null = null;
+/** The card in Mobius's spot is about to be kept: it goes from there to its place in the row. */
+export function keepLeaving(el: HTMLElement | null): void { const rect = el?.getBoundingClientRect(); kept = rect?.width ? { rect, at: performance.now() } : null; }
+
+/**
+ * The widgets have just been drawn: each goes from where it was (`was`, measured from the corner of the row) to where it is,
+ * and one just kept comes from the spot. Gives back where they are now.
+ */
+export function moveWidgets(row: HTMLElement | null, was: ReadonlyMap<string, DOMRect>): Map<string, DOMRect> {
+  const now = new Map<string, DOMRect>();
+  if (!row) return now;
+  const corner = row.getBoundingClientRect(), from = kept && performance.now() - kept.at < 1500 ? kept.rect : null;
+  const still = typeof row.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (const el of row.querySelectorAll<HTMLElement>('[data-widget]')) {
+    // Its place in the layout, which one still on its way has already.
+    const id = el.dataset.widget!, at = new DOMRect(el.offsetLeft - row.offsetLeft, el.offsetTop - row.offsetTop, el.offsetWidth, el.offsetHeight);
+    now.set(id, at);
+    const before = was.get(id) ?? (from && el === row.lastElementChild ? new DOMRect(from.left - corner.left, from.top - corner.top, from.width, from.height) : null);
+    if (still || !before || (Math.abs(before.left - at.left) < 1 && Math.abs(before.top - at.top) < 1)) continue;
+    el.animate([{ transform: `translate(${before.left - at.left}px, ${before.top - at.top}px)` }, { transform: 'none' }], { duration: SPRING_MS, easing: SPRING });
+  }
+  if (from && row.lastElementChild && !was.has((row.lastElementChild as HTMLElement).dataset.widget!)) kept = null;
+  return now;
+}
+
 /** The answer on the Desk becomes a page: the messages go from where they were to where they are, and the page comes in around them. */
 export function growFrom(el: HTMLElement | null, was: DOMRect | null): void {
   if (!el || !was || typeof el.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;

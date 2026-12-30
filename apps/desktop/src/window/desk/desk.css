@@ -27,7 +27,26 @@
 :is(.dk-carry, .dk-made) > h2 { margin-bottom: 12px; }
 .dk-carry-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--dk-gap); }
 .dk-carry[data-wide] .dk-carry-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.dk-pinned { grid-column: 1 / -1; min-width: 0; }
+.dk-widgets { grid-column: span 3; min-width: 0; container: dk-widgets / inline-size; }
+.dk-widgets[data-room="4"] { grid-column: 1 / -1; }
+.dk-widgets > header { display: flex; align-items: center; gap: 4px; height: 22px; margin-bottom: 12px; }
+.dk-widgets > header .dk-quiet { margin-left: auto; }
+.dk-widgets > ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(190px, auto); gap: var(--dk-gap); margin: 0; padding: 0; list-style: none; }
+.dk-widgets[data-room="4"] > ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dk-widget[data-size="wide"] { grid-column: span 2; }
+.dk-widget h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 16px; font-weight: 600; line-height: 22px; }
+.dk-widget h3 > :first-child { flex: 1; min-width: 0; padding: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.dk .dk-widget h3 > button:first-child { border: 0; background: none; font: inherit; }
+.dk-widget .dk-dots { margin: -3px 0; }
+.dk-widget .made-row > i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.dk-widget .made-row[data-late] .made-note { color: var(--danger); }
+/* What to go on with, once there are widgets: a line of small pictures, each with its name beside it. */
+.dk-carry[data-line] .dk-thing { position: relative; display: flex; align-items: center; gap: 14px; }
+.dk-carry[data-line] .dk-card { position: static; flex: none; width: 84px; height: 56px; border-radius: 8px; overflow: visible; }
+.dk-carry[data-line] .dk-card::after { content: ''; position: absolute; inset: 0; }
+.dk-carry[data-line] .dk-card > * { border-radius: 8px; overflow: hidden; }
+.dk-carry[data-line] .files-recent-page { width: 400%; height: 400%; transform: scale(0.25); }
+.dk-carry[data-line] .dk-two { min-width: 0; }
 .dk-made .dk-panel { min-height: 190px; }
 .dk ul { list-style: none; margin: 0; padding: 0; }
 .dk-none { margin: 14px 0 0; color: var(--muted); }
@@ -51,7 +70,7 @@
 .dk-dots:is(:hover, [aria-expanded="true"]) { background: var(--fill); color: var(--ink); }
 /* The rest of what a row can do comes up with it; it is always there for the keyboard and where nothing hovers. What
    needs you always shows it, since putting it away is only there. */
-@media (hover: hover) { :not(.dk-need) > .dk-dots:not(:focus-visible, [aria-expanded="true"]) { opacity: 0; } :is(.dk-due, .dk-thing, .dk-line, .dk-work):is(:hover, :focus-within) .dk-dots { opacity: 1; } }
+@media (hover: hover) { :not(.dk-need) > .dk-dots:not(:focus-visible, [aria-expanded="true"]) { opacity: 0; } :is(.dk-due, .dk-thing, .dk-line, .dk-work, .dk-widget, .dk-widgets > header):is(:hover, :focus-within) .dk-dots { opacity: 1; } }
 .dk .dk-quiet { height: 28px; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--fs-md); }
 .dk-quiet:hover { color: var(--ink); }
 
@@ -196,6 +215,8 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
 .dk[data-empty] .dk-head { margin: 0; }
 .dk h1.dk-hello { font-size: 34px; font-weight: 600; text-align: center; white-space: nowrap; }
 .dk[data-empty] .dk-page { container-type: normal; }
+/* What was just done says so above the field, not on it. */
+.dk > .ui-undo { bottom: 116px; }
 .dk[data-empty] .dk-bar { bottom: auto; top: 42%; }
 .dk-begin { position: absolute; left: 24px; right: 24px; top: calc(42% + 100px); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .dk-ready textarea { box-sizing: border-box; width: 100%; min-height: 240px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); font: inherit; line-height: 1.55; resize: vertical; }
@@ -204,9 +225,10 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
 @container (max-width: 1080px) {
   .dk-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dk-carry { grid-column: 1 / -1; }
+  .dk-widgets { grid-column: 1 / -1; }
   .dk-carry[data-wide] .dk-carry-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   :is(.dk-day, .dk-doing) { min-height: 0; }
-  .dk-carry .dk-card { height: 150px; }
+  .dk-carry:not([data-line]) .dk-card { height: 150px; }
   .dk-grid .dk-card { height: 200px; }
 }
 @container (max-width: 760px) { .dk-lines { grid-template-columns: minmax(0, 1fr); } .dk-grid, .dk-carry .dk-carry-cards, .dk-carry[data-wide] .dk-carry-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -216,6 +238,8 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
   .dk-from { display: none; }
   .dk-doing > .dk-panel[data-open] { position: static; width: auto; }
 }
+@container dk-widgets (max-width: 760px) { .dk-widgets[data-room] > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container dk-widgets (max-width: 480px) { .dk-widgets[data-room] > ul { grid-template-columns: minmax(0, 1fr); } .dk-widget[data-size="wide"] { grid-column: auto; } }
 @media (max-width: 1100px) { .dk { --dk-edge: 40px; --dk-gap: 20px; } }
 @media (max-width: 760px) {
   .dk { --dk-edge: 20px; --dk-gap: 16px; }
@@ -259,7 +283,7 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
 .ui-menu[aria-label="Spaces"] [role^="menuitem"] { min-height: 40px; padding-inline: 14px; border-radius: 16px; font-size: var(--fs-md); }
 
 /* A thread over the Desk where it was asked, or as a page of it. */
-.dk[data-hand="card"] .dk-page :is(.dk-head, .dk-panel, h2, .dk-thing:not([data-about]), .dk-line, .dk-also, .dk-pinned) { opacity: 0.4; transition: opacity var(--dur-med) var(--ease); }
+.dk[data-hand="card"] .dk-page :is(.dk-head, .dk-panel, h2, .dk-thing:not([data-about]), .dk-line, .dk-also) { opacity: 0.4; transition: opacity var(--dur-med) var(--ease); }
 .dk-page [data-about] .dk-card { outline: 2px solid var(--ink); outline-offset: -1px; }
 .dk-under { position: absolute; z-index: 3; inset: 0; }
 .dk-hand { min-height: 0; }

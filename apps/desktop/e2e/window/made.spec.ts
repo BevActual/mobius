@@ -86,10 +86,10 @@ test('a card asked for on the Desk is used there, kept as a widget, and is there
   await expect(spot).toHaveCount(0);
   await shell().getByRole('button', { name: 'Undo' }).click();
   await expect(spot.getByRole('checkbox', { name: 'Build brief' })).toBeChecked();
-  await expect(desk().getByRole('region', { name: 'Pinned view' }).getByRole('checkbox', { name: 'Dock 2 deposit' })).toHaveCount(0);
+  await expect(desk().getByRole('region', { name: 'Widgets' }).getByRole('checkbox', { name: 'Dock 2 deposit' })).toHaveCount(0);
   await spot.getByRole('button', { name: 'Keep Kestrel launch' }).click();
   await expect(spot).toHaveCount(0);
-  const widgets = desk().getByRole('region', { name: 'Pinned view' });
+  const widgets = desk().getByRole('region', { name: 'Widgets' });
   await expect(widgets.getByRole('checkbox', { name: 'Dock 2 deposit' })).toBeVisible();
   await expect(widgets.getByRole('checkbox', { name: 'Build brief' })).toBeChecked();
   await shot('widget');
@@ -135,4 +135,42 @@ test('an answer carries rows that open the real thing and buttons that say the n
   await shell().keyboard.press('Escape');
   await desk().getByRole('button', { name: 'Not now: Kestrel launch' }).click();
   await expect(desk().getByRole('region', { name: 'Made for you' })).toHaveCount(0);
+});
+
+test('the widgets on the Desk are moved, made wider and taken off there, and what to go on with is a line under them', async () => {
+  put('views/Desk/Mine.json', JSON.stringify({ version: 1, tiles: [{ id: 't1', kind: 'tasks', show: 'all', size: 'small' }, { id: 't2', kind: 'notes', size: 'small' }, { id: 't3', kind: 'calendar', show: 'week', size: 'small' }, { id: 't4', kind: 'next', size: 'small' }, { id: 't5', kind: 'mail', size: 'small' }] }));
+  await start([says(['Hello.'])]);
+  await desk().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Build brief');
+  await shell().getByRole('option', { name: /^Build brief/ }).first().click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toBeVisible();
+  await shell().keyboard.press('Control+t');
+  const carry = desk().getByRole('region', { name: 'Carry on' });
+  const tall = (await carry.getByRole('button', { name: /^Build brief/ }).boundingBox())!.height;
+  await shell().evaluate(() => { localStorage.setItem('mobius.home.view', 'Desk/Mine.json'); });
+  await shell().reload();
+  const widgets = desk().getByRole('region', { name: 'Widgets' });
+  const names = () => widgets.getByRole('heading', { level: 3 }).evaluateAll((all) => all.map((h) => h.firstElementChild!.textContent));
+  await expect.poll(names).toEqual(['Tasks · Anytime', 'Notes', 'Calendar · Next 7 days', 'Next']);
+  await expect(widgets.getByRole('button', { name: /^Film cut/ })).toBeVisible();
+  expect((await carry.getByRole('button', { name: /^Build brief/ }).boundingBox())!.height).toBeLessThan(tall / 2);
+  await shot('row');
+  const more = async (name: string, entry: string) => { await widgets.getByRole('button', { name: `More for ${name}` }).click(); await shell().getByRole('menuitem', { name: entry }).click(); };
+  const file = () => (JSON.parse(fs.readFileSync(at('views/Desk/Mine.json'), 'utf8')) as { tiles: { id: string; size: string }[] }).tiles.map((t) => `${t.id}${t.size === 'wide' ? ' wide' : ''}`).join(', ');
+  await more('Notes', 'Move left');
+  await expect.poll(file).toBe('t2, t1, t3, t4, t5');
+  await more('Notes', 'Make it wider');
+  await expect.poll(file).toBe('t2 wide, t1, t3, t4, t5');
+  await expect.poll(names).toEqual(['Notes', 'Tasks · Anytime', 'Calendar · Next 7 days']);
+  await more('Tasks · Anytime', 'Take it off');
+  await expect.poll(file).toBe('t2 wide, t3, t4, t5');
+  await shell().getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(file).toBe('t2 wide, t1, t3, t4, t5');
+  await widgets.getByRole('button', { name: 'Show all 5' }).click();
+  await expect(widgets.getByRole('heading', { level: 3 })).toHaveCount(5);
+  // All of them off is one press, and so is having them back.
+  await widgets.getByRole('button', { name: 'More for the widgets' }).click();
+  await shell().getByRole('menuitem', { name: 'Take all of them off' }).click();
+  await expect(widgets).toHaveCount(0);
+  await shell().getByRole('button', { name: 'Undo' }).click();
+  await expect(widgets).toBeVisible();
 });
