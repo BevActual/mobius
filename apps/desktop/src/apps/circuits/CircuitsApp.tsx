@@ -3,6 +3,7 @@
  * it is drawn, and tried out: it runs, lights glow, and a wire pressed shows its voltage. The file is circuit-format.ts,
  * where wires run is circuit-route.ts, the board it is made on is CircuitBoard.tsx, and what it does is worked out by crates/mobius-circuit through circuit-run.ts.
  */
+import { pictureFile, useInEntry } from '../../common/between/handing';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from '../../common/basics/commands';
@@ -617,22 +618,25 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
     if (isNotesFailure(got)) setNote(got.message); else await keep(`${title} KiCad.zip`, got.zip, made ? '' : ' It has no board: that could not be laid out.');
   };
   const saveSvg = () => void keep(`${title}.svg`, base64(new TextEncoder().encode(circuitSvg(c))));
-  const savePicture = () => {
+  /** The circuit as it is printed, as a PNG's address; null when it could not be drawn. */
+  const drawn = async (): Promise<string | null> => {
     const img = new Image();
-    img.onload = () => {
-      const big = Math.min(4, 2400 / img.width), at = document.createElement('canvas');
-      at.width = Math.round(img.width * big); at.height = Math.round(img.height * big);
-      at.getContext('2d')!.drawImage(img, 0, 0, at.width, at.height);
-      const url = at.toDataURL('image/png');
-      void keep(`${title}.png`, url.slice(url.indexOf(',') + 1));
-    };
-    img.onerror = () => setNote('The picture could not be made.');
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(circuitSvg(c))}`;
+    try { await img.decode(); } catch { return null; }
+    const big = Math.min(4, 2400 / img.width), at = document.createElement('canvas');
+    at.width = Math.round(img.width * big); at.height = Math.round(img.height * big);
+    at.getContext('2d')!.drawImage(img, 0, 0, at.width, at.height);
+    return at.toDataURL('image/png');
+  };
+  const savePicture = async () => {
+    const url = await drawn();
+    if (url) await keep(`${title}.png`, url.slice(url.indexOf(',') + 1)); else setNote('The picture could not be made.');
   };
   const rows = partsRows(c);
   const partsList = () => onSheet?.({ id: 'circuit-parts', name: `${title} parts`, cells: rows, styles: { A1: { b: true }, B1: { b: true }, C1: { b: true }, D1: { b: true } }, view: { header: true, freeze: true, widths: { 0: 160, 1: 200 } } });
   const share: MenuEntry[] = [
-    { label: 'Save a picture', run: savePicture }, { label: 'Save as SVG', run: saveSvg },
+    useInEntry(() => ({ from: { title, path: `circuits/${path}` }, picture: async () => { const url = await drawn(); if (!url) throw new Error('The picture could not be made.'); return pictureFile(url, title); } }), { disabled: !c.parts.length }),
+    { label: 'Save a picture', run: () => void savePicture() }, { label: 'Save as SVG', run: saveSvg },
     ...(window.mobius.circuits?.pack ? [{ label: 'Save for KiCad', disabled: !c.parts.length, run: () => void saveKicad() }] : []),
     ...(onSheet ? [{ label: 'Parts list in Sheets', disabled: rows.length < 2, run: partsList }] : []),
   ];

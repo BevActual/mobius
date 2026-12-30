@@ -1,3 +1,5 @@
+import { linesOf, useIn } from '../../common/between/handing';
+import { useHanded } from '../../common/between/useHanded';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { onCommand } from '../../common/basics/commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from '../../common/library/NotesSidebar';
@@ -17,7 +19,7 @@ import { BOARD_TEMPLATES, addTemplate, type BoardTemplate } from './board-templa
 import { boardSvg } from './board-export';
 import { BoardTimer } from './board-timer';
 import { addSketch, readSketch, sketchSays, type Sketch } from './board-sketch';
-import { MOST_NOTES, addNotes, notesIn } from './board-lines';
+import { MOST_NOTES, addNotes, notesIn, type NoteGroup } from './board-lines';
 import { HOLD_MS, HOLD_SLOP } from '../paint/paint-quickshape';
 import { isNotesFailure } from '@mobius/shared';
 import { EMAIL_NEEDS_ACCOUNT, emailFile } from '../../common/between/email-file';
@@ -363,7 +365,11 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
       return true;
     }
     const groups = notesIn(text);
-    if (!groups.length) return false;
+    if (groups.length) putNotes(groups);
+    return groups.length > 0;
+  };
+  /** Words as notes in the middle of the view, chosen, as one step of undo. */
+  const putNotes = (groups: readonly NoteGroup[]) => {
     let made: ReturnType<typeof addNotes> | null = null;
     change((b) => { made = addNotes(b, groups, centre(), paint); });
     const { ids, box, left } = made!;
@@ -374,7 +380,6 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     // Gone to when some of it is out of sight.
     const r = view.current?.getBoundingClientRect();
     if (r && (pan.x + box.x * zoom < 0 || pan.y + box.y * zoom < 60 || pan.x + (box.x + box.w) * zoom > r.width || pan.y + (box.y + box.h) * zoom > r.height - 60)) fitTo(box, 200, 1);
-    return true;
   };
 
   const pressedHere = useRef(false);
@@ -508,6 +513,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     setSelected(ids);
     setTool('select');
   }, [board, boards.page?.path, change]);
+  useHanded('board', boards.page?.path, !!board, ({ files, lines }) => { if (files.length) void addPictures(files, centre()); if (lines.length) putNotes([{ title: null, notes: [...lines] }]); });
   // Copy, cut and paste: pictures (a screenshot, an image from a page), things from a board, and words from anywhere,
   // which become notes.
   const clip = useRef((_: ClipboardEvent) => undefined as void);
@@ -607,7 +613,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
 
   /** Right-click: what can become of the notes, then how they lie. */
   const pointEntries = (): MenuEntry[] => {
-    const tasks = taskEntries(), [first, ...rest] = arrangeEntries();
+    const tasks = [...taskEntries(), ...useEntries()], [first, ...rest] = arrangeEntries();
     return tasks.length ? [...tasks, { ...first!, separated: true }, ...rest] : [first!, ...rest];
   };
   const patch = (id: string, fn: (it: BoardItem) => void) => change((b) => { const it = b.items.find((x) => x.id === id); if (it) fn(it); });
@@ -644,6 +650,12 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     const said = wordsToDo(board, new Set(selected)).flatMap(({ item, words }) => tasksSaid(words, now).map((t) => ({ ...t, from: { kind: 'board' as const, id: `${path}#${item}`, title } })));
     if (!said.length || !window.mobius.tasks) return [];
     return [{ label: said.length === 1 ? 'Make a task' : `Make ${said.length} tasks`, run: () => { setMenuAt(null); void makeTasks(said).then(offerUndo); } }];
+  };
+  /** The words of the chosen notes, as lines for another app. */
+  const useEntries = (): MenuEntry[] => {
+    const { path, title } = boards.page!;
+    const lines = wordsToDo(board, new Set(selected)).flatMap(({ words }) => linesOf(words));
+    return lines.length ? [{ label: 'Use in…', run: () => { setMenuAt(null); useIn([{ from: { title, path: `boards/${path}` }, lines }]); } }] : [];
   };
   const askEntries = (): MenuEntry[] => {
     const said = picked.filter((x) => 'text' in x && x.text.trim());

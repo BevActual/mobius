@@ -879,6 +879,61 @@ test('a thing opened from Ctrl+K leaves the space as it is, also where its app l
   }
 });
 
+test('a thing opened in a space stays there when answers are slow, and stepping back out leaves one tab', async () => {
+  test.setTimeout(180_000);
+  const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const names = ['Juniper', 'Maple'] as const;
+  put('photos/Trip/note.txt', '');
+  for (const name of names) {
+    fs.writeFileSync(path.join(userData, `workspace/photos/Trip/${name} photo.png`), dot);
+    put(`studio/Songs/${name} song.json`, JSON.stringify({ version: 1, bpm: 96, bars: 4, tracks: [] }));
+    put(`code/${name} code/readme.md`, `# ${name}\n`);
+    put(`notes/Visits/${name} visit.md`, `${name}\n`);
+  }
+  await start('about:blank');
+  await shell().evaluate(async (picture) => {
+    for (const name of ['Juniper Law', 'Maple Homes']) await window.mobius.projects!.create(name);
+    for (const name of ['Juniper', 'Maple']) {
+      await window.mobius.video!.createProject(`${name} film`);
+      await window.mobius.paint!.save(`${name} picture`, { width: 8, height: 8, merged: picture, thumbnail: picture, layers: [{ name: 'Layer 1', x: 0, y: 0, opacity: 1, visible: true, locked: false, blend: 'source-over', data: picture }] } as never, null);
+    }
+  }, dot.toString('base64'));
+  await shell().reload();
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  // Every answer takes a moment, as with large files on a busy computer.
+  await shell().evaluate(() => {
+    const inside = (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__, was = inside.invoke.bind(inside);
+    inside.invoke = async (c, a) => { const got = await was(c, a); if (c === 'bridge') await new Promise((r) => setTimeout(r, 250)); return got; };
+  });
+  const go = async (space: string) => { await desk().getByRole('button', { name: /^Space: / }).click(); await shell().getByRole('menu', { name: 'Spaces' }).getByText(space).click(); await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible(); };
+  const tabs = () => shell().evaluate(() => (JSON.parse(localStorage.getItem('mobius.work.tabs')!) as { tabs: { app: string; ref: string; label: string; group?: string }[] }).tabs.map((t) => `${t.app}|${t.label}|${t.ref ? 'thing' : 'app'}|${t.group ?? ''}`));
+  const openThing = async (what: string) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(what);
+    await shell().getByRole('option', { name: new RegExp(`^${what}`) }).first().click();
+    await expect(desk()).toHaveCount(0);
+    await shell().waitForTimeout(1500);
+  };
+  // Each space has a note of its own open first.
+  for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple']] as const) { await go(space); await openThing(`${name} visit`); await shell().keyboard.press('Alt+Home'); }
+  for (const one of ['photo', 'picture', 'film', 'song', 'code']) {
+    await test.step(one, async () => {
+      for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple']] as const) {
+        await go(space);
+        await openThing(`${name} ${one}`);
+        await expect.soft(shell().locator('.dk-back-to')).toHaveAccessibleName(`Back to ${space}`);
+        // By Esc, which steps out of the thing first where the app has a list of its own.
+        for (let n = 0; n < 4 && !(await desk().isVisible()); n++) { await shell().keyboard.press('Escape'); await shell().waitForTimeout(300); }
+        if (!(await desk().isVisible())) await shell().keyboard.press('Alt+Home');
+      }
+      // Each space has one of the app: the thing, or the list it was left on.
+      const app = { photo: 'photo', picture: 'canvas', film: 'video', song: 'studio', code: 'code' }[one], mine = (await tabs()).filter((t) => t.startsWith(`${app}|`));
+      expect.soft(mine, JSON.stringify(mine)).toHaveLength(2);
+      expect.soft(new Set(mine.map((t) => t.split('|')[3])).size, JSON.stringify(mine)).toBe(2);
+    });
+  }
+});
+
 test('a note Mobius writes from the Desk leaves the Desk as it is, a card pressed under an answer brings the thread along', async () => {
   put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
   await model.close();
@@ -967,3 +1022,33 @@ test('what is typed and attached in a thread goes with it to an app, back to its
   await expect(boxIn(again)).toHaveValue('zq and pegs', { timeout: 15_000 });
   expect(model.requests.length).toBe(asked);
 });
+
+test('a card and its app are one thing on the way in: they start and land in the same place', async () => {
+  put('docs/Work/Report.md', '# Report\n\nIt works.\n');
+  await start('about:blank');
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Report');
+  await shell().getByRole('option', { name: /^Report/ }).first().click();
+  await expect(desk()).toHaveCount(0);
+  await shell().keyboard.press('Alt+Home');
+  await expect(desk()).toBeVisible();
+  await shell().waitForTimeout(700);
+  await shell().evaluate(() => {
+    const w = window as unknown as { apart: number[] };
+    w.apart = [];
+    const look = () => {
+      const card = document.querySelector('.dk-grown'), app = document.querySelector('.stage');
+      // Set off together: before that, neither has been drawn in its place.
+      if (card?.getAnimations().length && app) { const a = card.getBoundingClientRect(), b = app.getBoundingClientRect(); w.apart.push(Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width))); }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await desk().locator('.dk-thing', { hasText: 'Report' }).locator('.dk-card').click();
+  await expect(desk()).toHaveCount(0);
+  await expect(shell().locator('.dk-grown')).toHaveCount(0);
+  const apart = await shell().evaluate(() => (window as unknown as { apart: number[] }).apart);
+  expect(apart.length).toBeGreaterThan(2);
+  expect(Math.max(...apart)).toBeLessThan(2);
+});
+

@@ -6,6 +6,7 @@
   "things": [
     { "kind": "scene", "label": "Scene", "one": "scene", "many": "scenes", "folder": "scene", "ends": [".json"], "page": true, "calls": "scene", "tells": "path", "sync": true }
   ],
+  "gives": ["picture"],
   "mobius": {
     "read": [{ "can": "files.read", "in": "scene/*" }],
     "change": [{ "can": "files.write", "in": "scene/*" }],

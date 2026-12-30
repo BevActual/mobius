@@ -6,6 +6,11 @@
   "things": [
     { "kind": "board", "label": "Board", "one": "board", "many": "boards", "folder": "boards", "ends": [".json"], "page": true, "calls": "boards", "tells": "path", "sync": true }
   ],
+  "gives": ["picture"],
+  "takes": [
+    { "form": "picture", "as": "On the board", "new": "A new whiteboard" },
+    { "form": "lines", "as": "As stickies", "new": "A new whiteboard" }
+  ],
   "mobius": {
     "read": [{ "can": "files.read", "in": "boards/*" }],
     "change": [{ "can": "files.write", "in": "boards/*" }],

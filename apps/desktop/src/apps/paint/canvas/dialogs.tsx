@@ -1,4 +1,5 @@
 // Opening, sizing and exporting a picture.
+import { useIn } from '../../../common/between/handing';
 import { useState } from 'react';
 import { Dialog, Button, TextField, Checkbox, type MenuEntry, Segmented, Select } from '../../../ui';
 import { MAX_SIDE } from '../paint-doc';
@@ -92,7 +93,8 @@ export const fileEntries = (paint: PaintState, onNew: () => void, onOpen: () => 
   // Opened from Photo (Edit in Paint): kept beside that photo, over what was saved there before.
   ...(paint.open?.source ? [{ label: 'Save back to Photo', keys: 'Ctrl+S', separated: true, run: () => void paint.saveBack() }] : []),
   ...(onExport ? [{ label: 'Export…', disabled: !paint.open, separated: true, run: onExport }] : []),
-  { label: 'Export as PNG to Photo', disabled: !paint.open, separated: !onExport, run: () => void paint.exportPicture('png') },
+  { label: 'Use in…', disabled: !paint.open, separated: true, run: () => { const p = paint.parcel(); if (p) useIn([p]); } },
+  { label: 'Export as PNG to Photo', disabled: !paint.open, run: () => void paint.exportPicture('png') },
   { label: 'Export as JPEG to Photo', disabled: !paint.open, run: () => void paint.exportPicture('jpg') },
   { label: 'Save as Photoshop (.psd)', disabled: !paint.open, run: () => void paint.exportPsd() },
 ];

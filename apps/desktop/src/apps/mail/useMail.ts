@@ -3,6 +3,8 @@ import { formatWith } from '../../common/time/dates';
 import { usePreferences } from '../../common/basics/usePreferences';
 import { threadKey, threads } from './mail-threads';
 import { undoSendMs } from './mail-prefs';
+import { mailLabel, sayMail } from './mail-gone';
+import { listOf } from '../../common/between/handing';
 import { fileAsBase64, workspaceFile } from '../../common/between/file-out';
 import { isNotesFailure, type MailAccount, type MailCategory, type MailContent, type MailCounts, type MailDraft, type MailMessage } from '@mobius/shared';
 
@@ -190,17 +192,19 @@ export function useMail() {
   // Counts Flag and Mark as unread / Read. A message opening shows as read only if neither came while it opened:
   // Mark as unread pressed then is the person's last word, and the open must not paint it read again.
   const marking = useRef(0);
-  const read = useCallback(async (id: string) => {
+  /** Opens a message; says whether it is the one showing now. */
+  const read = useCallback(async (id: string): Promise<boolean> => {
     const before = marking.current;
     const mine = ++opens.current;
     const got = await api?.read(id);
-    if (!got) return;
-    if (isNotesFailure(got)) { setMessage(got.message); return; }
-    if (mine !== opens.current) return;
+    if (!got) return false;
+    if (isNotesFailure(got)) { setMessage(got.message); return false; }
+    if (mine !== opens.current) return false;
     setShown(got);
     setEditing(null);
     if (marking.current === before) setMessages((cur) => cur.map((m) => (m.id === id ? { ...m, seen: true } : m)));
     void api?.counts().then((c) => { if (!isNotesFailure(c)) setCounts(c); });
+    return true;
   }, [api]);
 
   const connect = useCallback(async (account: Parameters<NonNullable<typeof api>['connect']>[0]): Promise<string | null> => {
@@ -292,7 +296,7 @@ export function useMail() {
     setEditing(null);
     const hold = (on: boolean) => setHolding((cur) => { const next = new Set(cur); if (on) next.add(saved.id); else next.delete(saved.id); return next; });
     hold(true);
-    const label = saved.subject.trim() ? `“${saved.subject.trim()}”` : 'your message';
+    const label = mailLabel(saved.subject);
     let undone = false;
     const wait = undoSendMs();
     const timer = setTimeout(() => {
@@ -300,7 +304,16 @@ export function useMail() {
       setUndo((cur) => (cur?.text.startsWith('Sending') && cur.text.includes(label) ? null : cur));
       void api.send(saved.id).then(async (done) => {
         hold(false);
-        if (isNotesFailure(done)) { gone.current.delete(saved.id); setMessage(`${label} wasn't sent: ${done.message} It's in Drafts.`); return; }
+        if (isNotesFailure(done)) {
+          // Deleted, or sent another way, just before its turn: there is nothing in Drafts to lead to.
+          const kept = await api.drafts();
+          if (!isNotesFailure(kept) && !kept.some((d) => d.id === saved.id)) { await refresh(); return; }
+          gone.current.delete(saved.id);
+          sayMail({ id: saved.id, subject: saved.subject, problem: done.message });
+          return;
+        }
+        // Said once the server has taken it, which can be a while after Undo is gone.
+        sayMail({ id: saved.id, subject: saved.subject });
         await refresh();
       });
     }, wait);
@@ -443,14 +456,14 @@ export function useMail() {
   }, [api, accounts, signatureOf]);
 
   /** A new message with work from the workspace on it, as other people open it; or why not, with no draft left behind. */
-  const composeWithWork = useCallback(async (paths: readonly string[]): Promise<string | null> => {
+  const composeWithWork = useCallback(async (paths: readonly string[], /** What another app handed over ("Use in…"). */ handed?: { files: readonly File[]; lines: readonly string[]; title: string }): Promise<string | null> => {
     if (!api?.attach) return 'Mail is not available.';
-    const files: File[] = [];
+    const files: File[] = [...(handed?.files ?? [])];
     try { for (const path of paths) files.push(await workspaceFile(path, { most: MOST_ATTACHED })); } catch (e) { return e instanceof Error ? e.message : 'The file could not be attached.'; }
     const account = accounts[0]?.id ?? '';
     // One file names the message; several are for the person to say.
-    const title = files.length === 1 ? files[0]!.name.replace(/\.[a-z0-9]{1,5}$/i, '') : '';
-    const made = await api.saveDraft({ account, to: '', cc: '', subject: title, body: withSignature('', signatureOf(account)), replyTo: null });
+    const title = handed && files.length < 2 ? handed.title : files.length === 1 ? files[0]!.name.replace(/\.[a-z0-9]{1,5}$/i, '') : '';
+    const made = await api.saveDraft({ account, to: '', cc: '', subject: title, body: (handed?.lines.length ? listOf(handed.lines) : '') + withSignature('', signatureOf(account)), replyTo: null });
     if (isNotesFailure(made)) return made.message;
     let draft = made;
     for (const f of files) {

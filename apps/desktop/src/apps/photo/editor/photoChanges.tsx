@@ -1,6 +1,7 @@
 /** Changes to the photo: turning, the lens, adjustments, retouched spots, copying, exporting. */
+import { pictureFile, type Parcel } from '../../../common/between/handing';
 import { type Geometry, isPlain, plainLens, type Lens, isPlainLens, FILTER_ID, blankAdjustment, autoAmounts, MAX_SPOTS, toSource, lensToPhoto, pickSource, type Spot, fromSource, photoToLens, turnedSize, coverScale, type CopyPart, copyEdits, withMarks } from '../photo-edit';
-import { turnedCrop, exportMax } from '../photo-view';
+import { turnedCrop, exportMax, photoFileName } from '../photo-view';
 import { render, retouched, EXPORT_MAX, placedFor, copyPicture, COPY_MAX } from '../photo-file';
 import { PREVIEW_MAX, PAINT_MAX } from './parts';
 import { useExportSettings, saveExport, COPIED, NOT_COPIED, emailDrawn } from './copyAndExport';
@@ -98,6 +99,11 @@ export function photoChanges(w: WithFill) {
     setBusy('Copying…');
     void copyPicture(placedFor(edits, albumName, photos.read).then((over) => render(img, COPY_MAX, edits, false, over))).then(() => setBusy(COPIED), () => setBusy(NOT_COPIED));
   };
+  const photoParcel = (): Parcel | null => {
+    if (!img || !open) return null;
+    const title = photoFileName(open.path, 'image/jpeg').replace(/\.[^.]+$/, '');
+    return { from: { title, path: `photos/${open.path}` }, picture: async () => pictureFile(render(img, COPY_MAX, edits, false, await placedFor(edits, albumName, photos.read)).toDataURL('image/jpeg', 0.92), title) };
+  };
   const emailPhoto = async () => {
     if (!img || !open) return;
     setBusy('Making the email…');
@@ -117,7 +123,7 @@ export function photoChanges(w: WithFill) {
   };
   return {
     setGeometry, lens, setLens, rotate, add, remove, auto, toggleAuto, basic, setBasic, spots, addSpot, setSpots,
-    shownSpots, copyNow, pasteNow, revert, exportSettings, setExportSettings, exportIt, copyPhoto, emailPhoto,
+    shownSpots, copyNow, pasteNow, revert, exportSettings, setExportSettings, exportIt, copyPhoto, photoParcel, emailPhoto,
     editInPaint,
   };
 }

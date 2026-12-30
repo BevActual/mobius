@@ -137,6 +137,74 @@ test('an answer carries rows that open the real thing and buttons that say the n
   await expect(desk().getByRole('region', { name: 'Made for you' })).toHaveCount(0);
 });
 
+test('an answer to pick from says what was chosen, and its totals follow how many', async () => {
+  put('docs/Work/Halden.md', '# Halden\n\nLong van, $84 a day.\n');
+  put('docs/Work/Northfield.md', '# Northfield\n\n$70 a day, and $60 once for the drop.\n');
+  put('docs/Work/CityVan.md', '# CityVan\n\n$95 a day, brought to you.\n');
+  await start([
+    callsTool('show-card', { title: 'Vans for the build', count: { unit: 'days', start: 2, to: 5 }, choices: [{ name: 'Halden', price: 84, note: 'Dock 2 at 7:00', open: 'docs/Work/Halden.md' }, { name: 'Northfield Hire', price: 70, once: 60, note: '2 miles away', open: 'docs/Work/Northfield.md' }, { name: 'CityVan', price: 95, note: 'Brings it to you', open: 'docs/Work/CityVan.md' }] }),
+    says(['These three are free that week.']),
+    says(['I will ask Northfield.']),
+  ]);
+  await ask('Which van should I hire for the build?');
+  const answer = desk().getByRole('region', { name: 'Vans for the build' });
+  const van = (name: string) => answer.getByRole('radio', { name: new RegExp(`^${name}`) });
+  await expect(van('Halden')).toBeChecked({ timeout: 20_000 });
+  await expect(van('Halden')).toContainText('$168');
+  await expect(van('Halden')).toContainText('Cheapest');
+  await shot('choices');
+  // For five days another is the cheapest, and it is the one the button says.
+  await answer.getByRole('slider').focus();
+  await shell().keyboard.press('End');
+  await expect(van('Northfield Hire')).toContainText('$410');
+  await expect(van('Northfield Hire')).toBeChecked();
+  // One picked by hand stays picked.
+  await van('CityVan').click();
+  await shell().keyboard.press('ArrowLeft');
+  await expect(van('Northfield Hire')).toBeFocused();
+  await shot('choices-five');
+  await answer.getByRole('button', { name: 'Choose Northfield Hire for 5 days' }).click();
+  await expect(desk().getByText('I will ask Northfield.')).toBeVisible({ timeout: 20_000 });
+  expect((model.requests.at(-1)!.messages as { role: string; content: unknown }[]).findLast((m) => m.role === 'user')?.content).toContain('Choose Northfield Hire for 5 days');
+  await answer.getByRole('button', { name: 'See Halden in Docs' }).click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('$84 a day');
+});
+
+test('a what-if is dragged in the answer, and the workbook changes only when it is put in', async () => {
+  const file = 'sheets/P2 budget/Costs.csv', was = 'Item,Count,Unit price,Cost\nBattery packs,8,6000,=B2*C2\nSled hire,,,6500\nMotor test rig,,,1800\nJigs,2,480,=B5*C5\nTotal,,,=SUM(D2:D5)\n,,,\nBudget,,,62000\n';
+  put(file, was);
+  await start([
+    callsTool('show-card', { title: 'If the packs cost more', what_if: { sheet: 'sheets/P2 budget/Costs', values: 'Cost', change: 'Unit price', limit: 'Budget' } }),
+    says(['You have $4,740 to spare. Drag the packs to try a price.']),
+  ]);
+  await ask('What if the packs cost more?');
+  const answer = desk().getByRole('region', { name: 'If the packs cost more' });
+  await expect(answer.getByText('57,260', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(answer.getByText('4,740 left · Budget 62,000')).toBeVisible();
+  await shot('what-if');
+  const packs = answer.getByRole('slider', { name: 'Battery packs: Unit price' });
+  const box = (await packs.boundingBox())!;
+  const from = box.x + 8 + (box.width - 16) / 1.25;
+  await shell().mouse.move(from, box.y + box.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(from + (box.width - 16) * 0.1, box.y + box.height / 2, { steps: 8 });
+  await expect(answer.getByText(/over · Budget 62,000/)).toBeVisible();
+  await shell().mouse.up();
+  await shot('what-if-over');
+  await packs.focus();
+  await shell().keyboard.press('Home');
+  for (let i = 0; i < 3; i++) await shell().keyboard.press('ArrowRight');
+  await expect(packs).toHaveAttribute('aria-valuetext', '600');
+  await packs.fill('6400');
+  await expect(answer.getByText('60,460', { exact: true })).toBeVisible();
+  expect(fs.readFileSync(at(file), 'utf8')).toBe(was);
+  await answer.getByRole('button', { name: 'Put it in P2 budget' }).click();
+  await expect.poll(() => fs.readFileSync(at(file), 'utf8')).toContain('Battery packs,8,6400,=B2*C2');
+  await answer.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => fs.readFileSync(at(file), 'utf8')).toContain('Battery packs,8,6000,=B2*C2');
+  await expect(answer.getByText('57,260', { exact: true })).toBeVisible();
+});
+
 test('the widgets on the Desk are moved, made wider and taken off there, and what to go on with is a line under them', async () => {
   put('views/Desk/Mine.json', JSON.stringify({ version: 1, tiles: [{ id: 't1', kind: 'tasks', show: 'all', size: 'small' }, { id: 't2', kind: 'notes', size: 'small' }, { id: 't3', kind: 'calendar', show: 'week', size: 'small' }, { id: 't4', kind: 'next', size: 'small' }, { id: 't5', kind: 'mail', size: 'small' }] }));
   await start([says(['Hello.'])]);

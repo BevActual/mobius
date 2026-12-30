@@ -33,6 +33,14 @@ function drawn(kind: CoverKind, path: string, text: string, size = SIZE, within 
   return scene(path, text, size, within);
 }
 
+/** Sharp across a page or a slide. */
+const PAGE_SIZE: Size = [2400, 1600];
+/** The file as a picture to put on a page, as a data: address; null when there is nothing in it to see. */
+export async function drawForPage(kind: CoverKind, path: string): Promise<string | null> {
+  const got = await window.mobius[kind]?.read(path);
+  return !got || isNotesFailure(got) ? null : drawn(kind, path, got.content, PAGE_SIZE);
+}
+
 /** Pictures big enough for a film, and the most of one file. */
 const FILM_SIZE: Size = [1120, 760];
 const MOST_STAGES = 12;
@@ -75,7 +83,8 @@ function builtUp(kind: CoverKind, text: string, most: number): string[] {
   });
 }
 
-const picture = (canvas: HTMLCanvasElement) => canvas.toDataURL('image/webp', 0.85);
+/** Small ones as covers are kept; one to put on a page as PNG, which every program reads. */
+const picture = (canvas: HTMLCanvasElement) => (Math.max(canvas.width, canvas.height) > FILM_SIZE[0] ? canvas.toDataURL('image/png') : canvas.toDataURL('image/webp', 0.85));
 
 /** The pictures a file uses, as data: addresses by the name the file knows them by; one that cannot be read is left out. */
 async function used(kind: CoverKind, path: string, names: readonly string[]): Promise<Record<string, string>> {
@@ -124,7 +133,7 @@ async function circuit(text: string, size: Size): Promise<string | null> {
 async function drawing(svg: string | null, size: Size): Promise<string | null> {
   const img = svg && await image(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
   if (!img) return null;
-  const scale = Math.min(size[0] / img.width, size[1] / img.height, 2);
+  const scale = Math.min(size[0] / img.width, size[1] / img.height, size === PAGE_SIZE ? Infinity : 2);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(img.width * scale));
   canvas.height = Math.max(1, Math.round(img.height * scale));

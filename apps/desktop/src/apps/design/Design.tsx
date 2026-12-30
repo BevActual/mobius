@@ -1,3 +1,4 @@
+import { useInEntry } from '../../common/between/handing';
 import { createPortal } from 'react-dom';
 import { type PointerEvent as ReactPointerEvent, type ReactNode, type CSSProperties, useEffect, useId, useState, useRef } from 'react';
 import { type SidebarWords, NotesSidebar, newItemIn } from '../../common/library/NotesSidebar';
@@ -150,7 +151,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
     selected, one, zoomTo, zoom, fit, history, newLook, part, setPart, pickedGroup, rulers, setRulers, showGrids,
     setShowGrids, tool, setTool, add, pickFile, ungroupPicked, groupPicked, picked, maskPicked, createComponent,
     present, presentStart, asReact, arrange, siteWidth, setSiteWidth, trySite, site, setVersionsOpen, versionsOpen,
-    change, setPageId, reactFile, setFindOpen, exportPng, exportAs, shownFrames, pages, page, aside, at, importReact,
+    change, setPageId, reactFile, setFindOpen, frameParcel, exportPng, exportAs, shownFrames, pages, page, aside, at, importReact,
     placePictures, layersPanel, assets, panels, siteOn, setNotice, notice, view, space, drag, onCanvasDown, pen,
     setPen, toWorld, measureAt, setMeasureTo, openMenu, frameAt, setPan, pan, setZoom, commentDraft, live, viewSize,
     isPicked, editing, changed, takes, keepTake, dropTake, startMove, setRenaming, thumbOf, nodeStyle, setEditing,
@@ -190,7 +191,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
         add={[{ label: 'Frame', keys: 'F', icon: <Icon d={ICON.frame} />, run: () => add('frame') }, { label: 'Page', icon: BAR_ICONS.snippet, run: () => { let made = ''; change((d) => { made = addPage(d); }); setPageId(made); } },
           { label: 'Picture…', keys: 'Ctrl+Shift+K', icon: <Icon d={ICON.image} />, disabled: noFrames, run: () => pickFile.current?.click() }, { label: 'React component…', separated: true, run: () => reactFile.current?.click() }]}
         name={[{ label: 'All designs', run: onAll }, { label: 'Find and replace…', keys: 'Ctrl+F', disabled: noFrames, run: () => setFindOpen(true) }, ...(window.mobius.designs?.versions ? [{ label: 'Version history', run: () => setVersionsOpen(true) }] : [])]}
-        share={[{ label: 'Export frame as PNG', disabled: !oneFrame, run: () => { if (one) void exportPng(one, 'png'); } }, { label: 'Export frame as SVG', disabled: !oneFrame, run: () => { if (one) void exportAs('svg', [one]); } },
+        share={[useInEntry(() => (one ? frameParcel(one) : null), { detail: 'The picked frame, as a picture', disabled: !oneFrame }), { label: 'Export frame as PNG', disabled: !oneFrame, run: () => { if (one) void exportPng(one, 'png'); } }, { label: 'Export frame as SVG', disabled: !oneFrame, run: () => { if (one) void exportAs('svg', [one]); } },
           { label: pickedFrames.length ? 'Export picked frames as PDF' : 'Export page as PDF', disabled: shownFrames.length === 0, run: () => void exportAs('pdf', pickedFrames.length ? pickedFrames : shownFrames.map((f) => f.id), pages.find((x) => x.id === page)?.name) },
           { label: 'Copy frame as React', separated: true, disabled: !oneFrame, run: () => { if (one) void asReact(one, 'copy'); } }]} /> : <>
       <DesignTabs />

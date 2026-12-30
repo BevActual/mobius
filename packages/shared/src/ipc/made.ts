@@ -3,10 +3,21 @@
 export interface MadeRow { text: string; note?: string; open?: string; done?: boolean }
 /** A button: pressing it says its label to Mobius, or opens something. */
 export interface MadeButton { label: string; open?: string }
+/** One of two to four to pick from; `price` is for one of what the card's `count` counts, and `once` comes on top. */
+export interface MadeChoice { name: string; price?: number; once?: number; note?: string; open?: string }
+/** How many the prices are for, which the person slides. */
+export interface MadeCount { unit: string; start: number; to?: number }
+/** A workbook's column as bars to try numbers in: `sheet` is `sheets/<workbook>/<sheet>`, the rest headings (`limit` a cell or the words beside it). */
+export interface MadeWhatIf { sheet: string; values: string; change?: string; limit?: string }
 /** A card Mobius made for the person, as it filled it in (docs/design/made-for-you.md). The window draws it. */
 export interface MadeCard {
   title: string;
   rows?: MadeRow[];
+  choices?: MadeChoice[];
+  count?: MadeCount;
+  /** The currency's sign, $ when it isn't said. */
+  money?: string;
+  what_if?: MadeWhatIf;
   /** A live part from an app: `<app>/<id>` from its card (`shows` in packages/shared/apps/), and what it is of. */
   shows?: { from: string; of: string };
   /** The day it counts down to (YYYY-MM-DD). */

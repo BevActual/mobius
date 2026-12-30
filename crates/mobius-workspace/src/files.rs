@@ -171,7 +171,7 @@ impl Workspace {
             let taken = if always { self.checkpoints.snapshot_always(&folder, reason).map(Some) } else { self.checkpoints.snapshot(&folder, reason) };
             let id = match taken {
                 Ok(Some(c)) => Some(c.id),
-                Ok(None) => self.checkpoints.list(&folder, 1).ok().and_then(|l| l.into_iter().next()).map(|c| c.id),
+                Ok(None) => self.checkpoints.last(&folder).ok().flatten(),
                 // A folder git cannot snapshot (gone, or holding the store) is left out, not the whole turn.
                 Err(_) => None,
             };
@@ -313,7 +313,7 @@ impl Workspace {
         let root = self.real_root()?;
         let id = match self.checkpoints.snapshot(&root, reason).map_err(|e| e.to_string())? {
             Some(checkpoint) => Some(checkpoint.id),
-            None => self.checkpoints.list(&root, 1).map_err(|e| e.to_string())?.into_iter().next().map(|c| c.id),
+            None => self.checkpoints.last(&root).map_err(|e| e.to_string())?,
         };
         match id {
             Some(id) => self.tie_linked(&root, id, reason, false).map(Some),

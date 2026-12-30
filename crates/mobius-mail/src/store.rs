@@ -2248,26 +2248,27 @@ impl Mail {
         json!({ "atMs": next_at(hour, true, Local::now()), "why": format!("{name} is usually on mail around {hour}:00") })
     }
 
-    /// Drafts whose Send later time has come, sent now. Returns how many went; one that could not go stays a draft,
-    /// unscheduled, saying why.
-    pub fn send_due(&self) -> usize {
+    /// Drafts whose Send later time has come, sent now. Returns what came of each, for the window to say; one that
+    /// could not go stays a draft, unscheduled, saying why.
+    pub fn send_due(&self) -> Vec<Value> {
         let now = i64::try_from(now_ms()).unwrap_or(i64::MAX);
-        let due: Vec<String> = self.lock().drafts.iter().filter(|d| d.by == "you" && d.send_at_ms.is_some_and(|t| t <= now)).map(|d| d.id.clone()).collect();
-        let mut sent = 0;
-        for id in due {
+        let due: Vec<(String, String)> = self.lock().drafts.iter().filter(|d| d.by == "you" && d.send_at_ms.is_some_and(|t| t <= now)).map(|d| (d.id.clone(), d.subject.clone())).collect();
+        let mut gone = Vec::new();
+        for (id, subject) in due {
             match self.send(&id) {
-                Ok(_) => sent += 1,
+                Ok(_) => gone.push(json!({ "id": id, "subject": subject })),
                 Err(e) => {
                     let mut saved = self.lock();
-                    if let Some(d) = saved.drafts.iter_mut().find(|d| d.id == id) {
-                        d.send_at_ms = None;
-                        d.why = format!("Not sent at the time you chose: {e}");
-                    }
+                    // Deleted, or sent by hand, just before its turn: there is nothing to say of it.
+                    let Some(d) = saved.drafts.iter_mut().find(|d| d.id == id) else { continue };
+                    d.send_at_ms = None;
+                    d.why = format!("Not sent at the time you chose: {e}");
                     self.save(&saved);
+                    gone.push(json!({ "id": id, "subject": subject, "problem": e }));
                 }
             }
         }
-        sent
+        gone
     }
 
     // ---- drafts ----
@@ -3147,7 +3148,7 @@ mod tests {
         // Editing it keeps the time it goes.
         mail.save_draft(&json!({ "id": id, "to": "priya@example.com", "subject": "Re: Dinner", "body": "Yes, Friday!" }), "you").unwrap();
         assert_eq!(mail.drafts()[0]["sendAtMs"], at);
-        assert_eq!(mail.send_due(), 0, "not yet");
+        assert!(mail.send_due().is_empty(), "not yet");
         assert!(mail.schedule(id, None).unwrap().get("sendAtMs").is_none(), "unscheduled");
         let suggested = mail.save_draft(&json!({ "to": "priya@example.com", "subject": "Re: Dinner", "body": "Maybe" }), "mobius").unwrap();
         assert!(mail.schedule(suggested["id"].as_str().unwrap(), Some(at)).unwrap_err().contains("Keep the suggestion first"));

@@ -5,6 +5,11 @@
   "things": [
     { "kind": "note", "label": "Note", "one": "note", "many": "notes", "folder": "notes", "ends": [".md"], "page": true, "calls": "notes", "tells": "path", "sync": true }
   ],
+  "takes": [
+    { "form": "picture", "as": "At the end", "new": "A new note" },
+    { "form": "lines", "as": "As a list", "new": "A new note" },
+    { "form": "words", "as": "At the end", "new": "A new note" }
+  ],
   "mobius": {
     "read": [{ "can": "files.read", "in": "notes/*" }, { "can": "notes.read" }],
     "change": [{ "can": "files.write", "in": "notes/*" }],

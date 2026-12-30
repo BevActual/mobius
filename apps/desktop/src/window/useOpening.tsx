@@ -231,15 +231,15 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Email from Share: the file is on a new message, for the person to write and send.
   const emailNow = useRef<(what: EmailFile) => Promise<void>>(async () => undefined);
-  emailNow.current = async ({ file, title, files }) => {
-    if (files?.length && mail.accounts.length > 0) {
-      const problem = await mail.composeWithWork(files);
+  emailNow.current = async ({ file, title, files, handed }) => {
+    if ((files?.length || handed) && mail.accounts.length > 0) {
+      const problem = await mail.composeWithWork(files ?? [], handed && { ...handed, title });
       later.current.closeSettings();
       if (problem) { setToast(problem); return; }
       openApp('mail');
       return;
     }
-    if (!file) { later.current.closeSettings(); openApp('mail'); setToast('Add a mail account here, then choose Email again.'); return; }
+    if (!file) { later.current.closeSettings(); openApp('mail'); setToast(handed ? 'Add a mail account here, then choose “Use in…” again.' : 'Add a mail account here, then choose Email again.'); return; }
     const problem = await mail.composeWith(file, title);
     later.current.closeSettings();
     openApp('mail');

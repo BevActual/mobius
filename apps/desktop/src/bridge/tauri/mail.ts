@@ -46,6 +46,7 @@ export function mailCalls(): MailBridge {
       codeFor: (tab) => call('mail', 'codeFor', [tab], () => ({ asks: false })),
       fillCode: (tab, id) => call('mail', 'fillCode', [tab, id], () => ({ ok: false as const, message: 'Mail is not available.' })),
       onChanged: (listener) => on<{ by: string }>('mobius:mail-changed', listener),
+      onGone: (listener) => on<{ id: string; subject: string; problem?: string }>('mobius:mail-gone', listener),
     },
   };
 }

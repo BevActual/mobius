@@ -9,6 +9,7 @@ import { MadeWorldContext, type MadeWorld } from './common/made/made-data';
 import { madeItem } from './common/made/made-format';
 import { appName, homeApp, COMPACT_APPS, type AppId, recentItems } from './apps';
 import { MadeTasksToast } from './window/MadeTasksToast';
+import { MailGoneToast } from './window/MailGoneToast';
 import { isoDay, planDay } from './common/time/tasks-view';
 import { taskId } from './common/between/goes-with';
 import { hereOf } from './mobius/surface';
@@ -17,7 +18,7 @@ import { HomeBar } from './apps/home/HomeBar';
 import { activitySub } from './apps/home/ActivityApp';
 import { agentWhen } from './apps/home/AgentPage';
 import { GoButton, Launcher } from './launcher/Launcher';
-import { UpdateNotice } from './settings/UpdateNotice';
+import { NoCopyNotice, UpdateNotice } from './settings/UpdateNotice';
 import { CommentButton, CommentLayer } from './common/pages/Comments';
 import { SettingsPage } from './settings/SettingsPage';
 import { TasksGlance } from './apps/tasks/Tasks';
@@ -52,6 +53,7 @@ import { reminderSaid } from './apps/tasks/task-reminders';
 import { ChangeOnce } from './window/ChangeOnce';
 import { DiscardWhy } from './review/DiscardWhy';
 import { PickFromMobiusHost } from './common/between/PickFromMobius';
+import { UseInHost } from './common/between/UseIn';
 import { type ShellPanel, AppFrame, OneBarTools, OneBarEnd, OneTool, BAR_ICONS, PanelLayout, UndoToast, InspectorDock, TooltipLayer } from './ui';
 import { SideHeadMenu } from './window/SideHeadMenu';
 import { AppHub } from './window/AppHub';
@@ -124,7 +126,7 @@ export function App() {
     hasRight, chatOpen, setChatOpen, shows, notes, docs, slides, wiki, setWikiPlace, lastWaiting, keysReady, inDocs,
     place, liveOn, activity, askOffers, askFromBox, homeMenu, menus, setSpaceSheet, nativeMenus, fileMenu, setMenuOpen,
     workingElsewhere, work, workProjects, workListed, workMarks, pageIcons, chooseWork, closeWork, homeTab, setWork,
-    closeWorkBut, chooseSpace, setWorkGroup, space, spaceKept, goToWork, spaceNow, closedWork, reopenWork,
+    closeWorkBut, chooseSpace, setWorkGroup, space, spaceKept, goToWork, openThing, spaceNow, closedWork, reopenWork,
     workInWindow, workToMain, tucked, noSide, setListAsked, bindings, inAgents, waitingTotal, launcherOpen, openLauncher, launcherWhole,
     inFiles, files, inNotes, inCode, settingsTitle, shownAgent, agentSchedulesList, inActivity, activityFeed, inAgent,
     inWiki, wikiPlace, filed, inCards, cardsDue, decks, inMessages, chatSpaceSetup, chat, inSheets, sheets, inCalendar,
@@ -157,6 +159,7 @@ export function App() {
               takeFocus={!(rightFloating && peeked)}
               surface={surface}
               take={taking}
+              beside={openThing}
               onOpenItem={openTarget}
             state={conversation.state}
             settings={settings}
@@ -404,7 +407,7 @@ export function App() {
           dismiss: () => setNotNow(`${barOffer.here}:${barOffer.label}`),
         } : null,
         // Words and icons never share a capsule: the update notice stands on its own, before the icons.
-        status: <><span className="core-status" role="status" data-state={coreStatus}>{CORE_LABEL[coreStatus]}</span><div className="strip-texts"><UpdateNotice /></div></>,
+        status: <><span className="core-status" role="status" data-state={coreStatus}>{CORE_LABEL[coreStatus]}</span><div className="strip-texts"><UpdateNotice /><NoCopyNotice /></div></>,
         // The View tab: the panels, Zoom, Window and the previews (the shell adds the Bar group).
         view: (panels) => <ViewTools panels={panels} shell={shellPanels} c={menuContext} onOpenChange={setMenuOpen} />,
         // The Home tab's end: the app's own menu, with its own commands (AppMenu), until the app has tabs of its own.
@@ -490,6 +493,7 @@ export function App() {
           })}
           {desk && <Boundary name="The Desk"><DeskLayer w={w} thread={deskThread} panel={paneContent('agent')} back={{ ...deskBack, menu: allMenu }} /></Boundary>}
           {toast && <div className="toast" role="status">{toast}</div>}
+          <MailGoneToast onDraft={(id) => { closeSettings(); openApp('mail'); void showDraft(id); }} />
           <MadeTasksToast {...(app === 'tasks' ? {} : { onOpen: (list: string) => { closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: list }); } })} />
           <Peek onNote={setNotice} onEmail={composeTo} onMeet={(who) => { closeSettings(); openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} />
           {settingsChanged && <UndoToast text={changedWords(settingsChanged)} onUndo={() => { const was = settingsChanged; setSettingsChanged(null); void putBack(was); }} onDismiss={() => setSettingsChanged(null)} />}
@@ -500,6 +504,7 @@ export function App() {
           {reminding && !alerting && <UndoToast text={`${reminderSaid(reminding).title}, due now`} undoLabel="Open" onUndo={() => { const r = reminding; setReminding(null); closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: r.list }); tasks.pick({ list: r.list, text: r.task.text }); }} onDismiss={() => setReminding(null)} />}
           {alerting && !(starting && meetingKey(starting) === meetingKey(alerting.event)) && <UndoToast text={alerting.said} undoLabel="Open" onUndo={() => { const day = new Date(`${alerting.event.start.slice(0, 10)}T12:00:00`); setAlerting(null); closeSettings(); openApp('calendar'); if (!Number.isNaN(day.getTime())) calendar.setAnchor(day); }} onDismiss={() => setAlerting(null)} />}
           <PickFromMobiusHost />
+          <UseInHost onOpen={(target) => { closeSettings(); openTarget(target); }} />
           <DiscardWhy />
           <ChangeOnce here={pageHere} onOpen={(target) => { closeSettings(); openTarget(target); }} onOpenDraft={showDraft}
             onDraftChanged={async (id, write) => { const open = mail.editing?.id === id; if (open) mail.setEditing(null); await write(); if (open) await showDraft(id); }} />

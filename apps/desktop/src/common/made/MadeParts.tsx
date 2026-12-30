@@ -6,6 +6,8 @@ import { APP_ICONS } from '../basics/Rail';
 import { clock } from '../time/calendar-view';
 import { dayOfEvent, useDay, useMadeWorld } from './made-data';
 import { openOf, taskCalled, taskNamed, untilWords, type MadeOpen } from './made-format';
+import { ChoicesPart } from './MadeChoices';
+import { WhatIfPart } from './MadeWhatIf';
 import './made.css';
 
 /**
@@ -13,7 +15,7 @@ import './made.css';
  * them; how they look, what a press does and what stays current is the same for every card, and is all here.
  */
 
-const Icon = ({ app }: { app: AppId }) => <svg viewBox="0 0 20 20" role="img" aria-label={appName(app)} className="made-icon" data-app={app}>{APP_ICONS[app]}</svg>;
+export const Icon = ({ app }: { app: AppId }) => <svg viewBox="0 0 20 20" role="img" aria-label={appName(app)} className="made-icon" data-app={app}>{APP_ICONS[app]}</svg>;
 
 function Tick({ name, done, onTick }: { name: string; done: boolean; onTick: (done: boolean) => void }) {
   return (
@@ -24,7 +26,7 @@ function Tick({ name, done, onTick }: { name: string; done: boolean; onTick: (do
 }
 
 /** Opens what a row or a button leads to, looking a task or an event up as it is now. */
-function useOpen(): (to: MadeOpen) => void {
+export function useOpen(): (to: MadeOpen) => void {
   const { open, tasks } = useMadeWorld();
   return (to) => {
     if ('target' in to) open(to.target);
@@ -112,6 +114,8 @@ export function MadeBody({ card, onSay, onTick }: { card: MadeCard; /** Says a b
   return (
     <div className="made">
       {card.until && <Until day={card.until} />}
+      {card.what_if && <WhatIfPart ask={card.what_if} />}
+      {card.choices && <ChoicesPart card={card} onSay={(words) => (onSay ?? world.say)(words, card)} />}
       {Part && <Part of={card.shows!.of} />}
       {card.rows && <ul className="made-rows">{card.rows.map((r, i) => <Row key={i} row={r} onTick={onTick && ((done) => onTick(i, done))} />)}</ul>}
       {card.note && <p className="made-line">{card.note}</p>}

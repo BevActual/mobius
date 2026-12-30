@@ -1633,6 +1633,7 @@ impl Bridge {
             "arch": std::env::consts::ARCH,
             "core": core,
             "dataFolder": self.data_dir.display().to_string(),
+            "uncopied": crate::start::opened_uncopied(),
         })
     }
 }

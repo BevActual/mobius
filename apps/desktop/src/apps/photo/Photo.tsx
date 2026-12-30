@@ -1,3 +1,4 @@
+import { useIn } from '../../common/between/handing';
 import { EmptyState } from '../../common/basics/EmptyState';
 import type { DragEvent } from 'react';
 import { filterOf, lookOf, MAX_SNAPSHOTS, unedited, isFound, MAX_IMAGES, BLEND_NAMES, type Blend, BLENDS, AMOUNT_GROUPS, AMOUNT_NAMES, ONE_WAY, ZONES, ZONE_NAMES, CHANNELS, CHANNEL_NAMES, straightCurve, withCurve, BANDS, BAND_NAMES, withBand, type AreaKind, FILTERS, withFilter, withLook, LENS_SLIDERS, isPlainLens, isPlain, plainGeometry, type PhotoEdits, type Geometry, turnedSize } from './photo-edit';
@@ -87,7 +88,7 @@ function PhotoView({ photos, canEmail, review, working, onDrop, onEditInPaint }:
   const w = { ...w8, ...useCropping(w8) };
   Object.assign(later, w);
   const {
-    open, sel, changed, images, edits, geometry, shown, img, copyPhoto, cropping, lift, snapshot, editInPaint,
+    open, sel, changed, images, edits, geometry, shown, img, copyPhoto, photoParcel, cropping, lift, snapshot, editInPaint,
     emailPhoto, at, setSlides, setPrinting, slideList, setHdr, setPano, one, tab, setTab, showPanel, auto, toggleAuto,
     comparing, rotate, setGeometry, setComparing, copyNow, setChoosingCopy, pasteNow, revert, setExportOpen,
     exportSettings, exportOpen, setExportSettings, exportIt, choosingCopy, hdr, pano, slides, printing, draw, backTo,
@@ -118,7 +119,7 @@ function PhotoView({ photos, canEmail, review, working, onDrop, onEditInPaint }:
     photos.maker.addFrom([{ dataUrl: now.toDataURL('image/jpeg', 0.92), name: photoName(open.path) }]);
     photos.maker.setOpen(true);
   };
-  const photoOut: MenuEntry[] = [{ label: 'Copy photo', keys: 'Ctrl+C', disabled: !img, run: copyPhoto }, { label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Lift the subject', disabled: !img || cropping, run: lift.start }, { label: 'Make pictures like this…', disabled: !img || cropping, run: makeLikeThis }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), canEmail ? { label: 'Email…', disabled: !img, run: () => void emailPhoto() } : EMAIL_NEEDS_ACCOUNT, { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
+  const photoOut: MenuEntry[] = [{ label: 'Copy photo', keys: 'Ctrl+C', disabled: !img, run: copyPhoto }, { label: 'Use in…', disabled: !img, run: () => { const p = photoParcel(); if (p) useIn([p]); } }, { label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Lift the subject', disabled: !img || cropping, run: lift.start }, { label: 'Make pictures like this…', disabled: !img || cropping, run: makeLikeThis }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Paint', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), canEmail ? { label: 'Email…', disabled: !img, run: () => void emailPhoto() } : EMAIL_NEEDS_ACCOUNT, { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
