@@ -2,7 +2,7 @@ import { KeyCaps } from '../ui/Tooltip';
 import { LivingTrefoil } from '../ui/DotMatrix';
 import { useWorkingLook } from '../mobius/working-look';
 import { ChoiceMenu } from '../ui/Popover';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { ActionRow } from '../mobius/ActionsSlot';
 import { MobiusMark } from '../common/basics/MobiusMark';
@@ -106,6 +106,8 @@ export interface ComposerProps {
   onDraft: (text: string) => void;
   context: ContextItem[];
   onContext: (items: ContextItem[]) => void;
+  pictures: string[];
+  onPictures: (next: SetStateAction<string[]>) => void;
   canType: boolean;
   busy: boolean;
   configured: boolean;
@@ -153,7 +155,10 @@ function inMainWindow(): boolean {
   return label === undefined || label === 'main';
 }
 
-export function Composer({ dropped = null, takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, tidy = false, conversation }: ComposerProps) {
+/** The last pictures dropped on the window that a composer took. */
+let droppedTaken = 0;
+
+export function Composer({ dropped = null, takeFocus = true, draft, onDraft, context, onContext, pictures, onPictures: setPictures, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, tidy = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -194,10 +199,14 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
   const chooseBestFit = (on: boolean) => { setBestFitOn(on); saveBestFit(on); };
   const [adding, setAdding] = useState(false);
   // Pictures for this message, for models that read them; sent with it and then cleared.
-  const [pictures, setPictures] = useState<string[]>([]);
   // Pictures dropped on the window around it.
   const droppedAt = dropped?.token;
-  useEffect(() => { if (dropped) setPictures((was) => [...was, ...dropped.pictures].slice(0, MAX_PICTURES)); }, [droppedAt]);
+  useEffect(() => {
+    // Once each: a composer made again later is not handed what the last one already took.
+    if (!dropped || dropped.token === droppedTaken) return;
+    droppedTaken = dropped.token;
+    setPictures((was) => [...was, ...dropped.pictures].slice(0, MAX_PICTURES));
+  }, [droppedAt]);
   const pictureInput = useRef<HTMLInputElement>(null);
   const [camera, setCamera] = useState(false);
   const addPictures = async (files: readonly Blob[]) => {
