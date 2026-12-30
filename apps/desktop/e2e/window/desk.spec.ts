@@ -30,8 +30,8 @@ const row = () => desk().getByRole('toolbar', { name: 'Your apps' });
 const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `desk-${name}.png`) }); } };
 
 /** Mobius as it is today, then the Desk chosen from the launcher. */
-async function start(): Promise<void> {
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+async function start(url = fixture.origin + '/'): Promise<void> {
+  mobius = await launch(url, { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
   await expect(desk()).toHaveCount(0);
@@ -42,8 +42,8 @@ async function start(): Promise<void> {
 }
 
 test('the first morning is a greeting, the field and the apps; what is asked is answered there, and the old Home comes back', async () => {
-  await start();
-  // The Browser with no page opened is nothing to show.
+  // As for someone new, no page is open: on Windows the other tests begin with one, and that is something to show.
+  await start('about:blank');
   await expect(desk().getByRole('heading', { level: 1 })).toHaveText(/^Good /);
   await shell().keyboard.press('Control+k');
   await expect(field()).toBeFocused();
