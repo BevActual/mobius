@@ -2,10 +2,18 @@
 //! app is, what it keeps in the workspace, and what Mobius may read and change in it. The window reads the same files
 //! (`packages/shared/src/apps.ts`). They are built in: nothing read while Mobius runs can change what an app may do.
 //!
-//! An app without a card yet is still in the lists kept by hand; each list says so where it is.
+//! Here too is what an app is given of Mobius when it is a crate of its own: a way to tell the window something
+//! ([`Emit`]), to ask the model about many things at once ([`ask`]), and where keys are kept ([`secrets`]).
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
+
+pub mod ask;
+pub mod secrets;
+pub mod steering;
+
+/// A way to tell the window something: the name of an event, and what it says.
+pub type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

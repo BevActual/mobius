@@ -68,7 +68,7 @@ The Browser's own spaces are linked to these spaces: a space holds pages and doc
 ## Mobius knows the space
 
 Each turn in one of a space's threads (a chat begun on its Home or beside one of its documents), Mobius is told what
-the space holds, next to what its memory page says (`space_context` in `crates/mobius-host/src/spaces/projects.rs`):
+the space holds, next to what its memory page says (`space_context` in `crates/mobius-center/src/spaces/projects.rs`):
 
 - what it is for, where it stands (status, due day, priority, milestones not reached) and its Tasks list;
 - each thing it holds, by name and app, with the place its tools read it at (`docs/…`, `notes/…`, `slides/…`,
@@ -85,7 +85,7 @@ memory page is, and `<<<` or `>>>` inside a title or the page is broken up (`fen
 person attached it in that chat, or sent a message there with it open. From then on it is open to that chat, and to no
 other. What is in no space, or in the chat's own as well, is read as before, and so is everything by a chat in no space.
 
-The engine holds this, not the prompt (`crates/mobius-host/src/spaces/apart.rs`). What a space has is what it holds, its
+The engine holds this, not the prompt (`crates/mobius-center/src/spaces/apart.rs`). What a space has is what it holds, its
 Tasks list, its folder in `projects/` and its memory page. For a chat in another space:
 
 - a tool that reads or changes one of these is refused, with the space's name and what the person can do;

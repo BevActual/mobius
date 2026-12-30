@@ -1,0 +1,32 @@
+[package]
+name = "mobius-code"
+description = "Code: projects, git, GitHub, search, language servers, debugging, tests, notebooks and the Terminal"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mobius-apps = { path = "../mobius-apps" }
+mobius-save = { path = "../mobius-save" }
+mobius-workspace = { path = "../mobius-workspace" }
+mobius-mcp = { path = "../mobius-mcp" }
+serde.workspace = true
+serde_json.workspace = true
+base64 = "0.22"
+url = "2"
+# Code's project search: patterns the person types (already in the build through other crates).
+regex = "1"
+ureq.workspace = true
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
+# Terminal: real terminals (a pty on Unix, ConPTY on Windows) so full-screen programs, prompts and ssh work. MIT.
+portable-pty = "0.9"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
