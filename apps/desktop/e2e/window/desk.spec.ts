@@ -420,6 +420,21 @@ test('No other app has a side bar, and each one’s list opens from the keys and
   }
 });
 
+test('a deck comes back from the Desk on the slide in hand', async () => {
+  put('slides/Work/Pitch.md', '# Pitch\n\n---\n\n## Plan\n- One\n\n---\n\n## Price\n');
+  await start();
+  await launchApp('Slides');
+  const slide = (n: number) => shell().getByRole('navigation', { name: 'Slides' }).getByRole('button', { name: new RegExp(`^Slide ${n}: `) });
+  await slide(2).click();
+  await expect(slide(2)).toHaveAttribute('aria-current', 'true');
+  await shell().keyboard.press('Alt+Home');
+  await expect(desk()).toBeVisible();
+  await shell().keyboard.press('Alt+Home');
+  await expect(desk()).toHaveCount(0);
+  await expect(slide(2)).toHaveAttribute('aria-current', 'true');
+  await shot('slide-in-hand');
+});
+
 test('Activity, Changes and Settings have nothing but their own list at the left, and Alt+Home goes to the Desk and back', async () => {
   await start();
   for (const place of ['Activity', 'Changes']) {

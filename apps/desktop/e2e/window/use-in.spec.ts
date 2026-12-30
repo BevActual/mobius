@@ -148,6 +148,37 @@ test('lines picked in a note become a list, bullets on a slide and notes on a bo
   await expect.poll(() => read('notes/Work/Ideas.md')).toContain('- Call Ruth');
 });
 
+test('a slide of a note’s lines is called what the note is called now, and has no title while the note has no name', async () => {
+  put('notes/Work/Untitled.md', '# Cafe wall\n\n- Measure the wall\n- Check the sockets\n');
+  put('notes/Work/Untitled 2.md', '# Untitled\n\n- Agree on the green\n- Order the paint\n');
+  await start();
+  const send = async (first: string, last: string) => {
+    const page = shell().getByRole('textbox', { name: 'Note text' });
+    await expect(page).toContainText(last);
+    await page.getByText(first, { exact: true }).click();
+    await shell().keyboard.press('Home');
+    const end = (await page.getByText(last, { exact: true }).boundingBox())!;
+    await shell().keyboard.down('Shift');
+    await shell().mouse.click(end.x + end.width - 1, end.y + end.height / 2);
+    await shell().keyboard.up('Shift');
+    await shell().getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: 'Use in…' }).click();
+    await where().getByRole('button', { name: /^Review/ }).click();
+  };
+  const open = async (words: string) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(words);
+    await shell().getByRole('option', { name: /Untitled|Cafe wall/ }).first().click();
+  };
+  await open('Measure the wall');
+  await send('Measure the wall', 'Check the sockets');
+  await expect.poll(() => read('slides/Work/Review.md')).toMatch(/Cafe wall\n[\s\S]*- Measure the wall\n- Check the sockets/);
+  await shot('named-slide');
+  await open('Agree on the green');
+  await send('Agree on the green', 'Order the paint');
+  await expect.poll(() => read('slides/Work/Review.md')).toContain('- Agree on the green\n- Order the paint');
+  expect(read('slides/Work/Review.md')).not.toContain('Untitled');
+});
+
 test('an answer goes into the document that is open with its headings, list and table, in one step of undo, or where the person picks', async () => {
   await start();
   await openFound('Report', 'Docs');
