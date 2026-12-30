@@ -86,6 +86,9 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
 - **Asked on the Desk, answered on the Desk.** The field becomes the thread, over a Desk that steps back; what the
   answer is about stays clear. The arrows open it as a page. Esc, the cross or a press on the Desk puts it away. One
   still working goes on, and is under Needs you when it is done.
+- **A card pressed under an answer** opens, with the thread beside it. A press anywhere else there puts the answer away.
+- **Mobius never splits the Desk.** What it writes meanwhile is marked, and stands beside the thread's page as a card. A split
+  the Desk was opened from comes back with either of its apps.
 - **As a page** it has the space's button, its name, and a new one at the right. Beside the messages stand up to six
   things it looked at or changed, what it changed first; under about 1,100 px they are left out.
 - **Its name lists every thread** by space, this space's first, with a field to find one. Beside a document that has a

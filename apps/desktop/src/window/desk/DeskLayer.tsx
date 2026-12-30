@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type WheelEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type WheelEvent } from 'react';
 import { recentItems } from '../../apps';
 import { homeGreeting } from '../../common/time/home-view';
 import { targetOfRef } from '../../common/work/search-hub';
@@ -107,6 +107,12 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
     const target = targetOfRef(t.ref);
     if (target) w.openTarget(target, t.label); else w.goToWork({ app: t.app, ref: t.ref, label: t.label });
   };
+  /** The card a press under the answer was on: the Desk under it takes no presses itself. */
+  const under = (e: MouseEvent) => {
+    const at = [...placesOf(page.current)].find(([, r]) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)?.[0];
+    const thing = at === undefined ? undefined : [...things, ...carry, ...also].find((t) => t.key === at);
+    if (thing && thing.app !== 'agent') open(thing); else thread.close();
+  };
   const ask = (text: string) => {
     if (!text.trim()) return;
     if (settings?.configured !== true) { setSetup('open'); return; }
@@ -192,8 +198,8 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
           <AboutContext.Provider value={about}>{empty ? null : view === 'overview' ? <DeskOverview w={w} space={space} needs={needs} carry={carry} open={open} now={now} /> : <DeskOpen w={w} space={space} name={name} things={things} also={also} open={open} rows={rows} />}</AboutContext.Provider>
         </div>
       </div>}
-      {/* A press on the Desk under an answer puts the answer away. */}
-      {shape === 'card' && <div className="dk-under" onClick={thread.close} />}
+      {/* A press on the Desk under an answer puts the answer away; on a card there, it opens and the thread comes along. */}
+      {shape === 'card' && <div className="dk-under" onClick={under} />}
       <DeskThread w={w} thread={thread} panel={panel} open={open} />
       {shape === 'none' && <DeskBar w={w} name={name} field={field} onAsk={ask} onBack={w.stepForward} />}
       {empty && shape === 'none' && needs.needs.length > 0 && <div className="dk-begin">{needs.needs.map((n) => <button key={n.key} type="button" className="dk-pill" onClick={n.open}>{n.title}</button>)}</div>}

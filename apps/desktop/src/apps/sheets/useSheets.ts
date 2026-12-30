@@ -62,13 +62,19 @@ export function useSheets(active = true) {
   const loading = useRef(0);
   const open = useCallback(async (workbook: string, sheet: string) => {
     loading.current++;
-    const got = await api?.read(workbook, sheet).finally(() => { loading.current--; });
+    const got = await (async () => {
+      const read = await api?.read(workbook, sheet);
+      if (!read || !isNotesFailure(read)) return read;
+      // Asked for by the workbook alone (its folder, found by its name): its first sheet.
+      const list = await api?.list(), first = list && !isNotesFailure(list) ? list.find((w) => w.name === workbook)?.sheets : undefined;
+      return first?.[0] && !first.includes(sheet) ? api?.read(workbook, first[0]) : read;
+    })().finally(() => { loading.current--; });
     if (!got) return false;
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
     live.current = got;
     setData(got);
     setMessage('');
-    try { window.localStorage.setItem(LAST_KEY, JSON.stringify({ workbook, sheet })); } catch { /* Not kept. */ }
+    try { window.localStorage.setItem(LAST_KEY, JSON.stringify({ workbook: got.workbook, sheet: got.sheet })); } catch { /* Not kept. */ }
     return true;
   }, [api]);
 

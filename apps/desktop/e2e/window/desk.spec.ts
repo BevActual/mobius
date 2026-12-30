@@ -719,6 +719,18 @@ test('Alt+Home goes to the Desk from every app, wherever the keys are in it', as
       await expect(desk()).toBeVisible();
     });
   }
+  // In a sheet's cells too, where Home alone goes to the first column.
+  await test.step('a cell of a sheet', async () => {
+    await shell().evaluate(() => window.mobius.sheets!.createWorkbook('Costs'));
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Costs');
+    await shell().getByRole('option', { name: /^Costs/ }).first().click();
+    const cell = shell().getByRole('gridcell', { name: 'C2', exact: true });
+    await cell.click({ timeout: 10_000 });
+    await shell().keyboard.press('ArrowDown');
+    await shell().keyboard.press('Alt+Home');
+    await expect(desk()).toBeVisible();
+  });
 });
 
 test('every app that keeps files opens on the space’s own thing, and on nothing of another space’s', async () => {
@@ -786,4 +798,38 @@ test('every app that keeps files opens on the space’s own thing, and on nothin
       }
     });
   }
+});
+
+test('a note Mobius writes from the Desk leaves the Desk as it is, a card pressed under an answer brings the thread along', async () => {
+  put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
+  await model.close();
+  model = await startModel([callsTool('files-write', { path: 'notes/Notes/Tent list.md', content: '# Tent list\n\nFour pegs.\n' }), says(['The note is made.']), says(['The deposit, by Friday.'])]);
+  await start('about:blank');
+  const split = shell().getByRole('separator', { name: /split/i });
+  const answer = desk().getByRole('region', { name: 'Your answer' });
+  // Docs has been used, so its document is under Carry on.
+  await row().getByRole('button', { name: 'Docs' }).click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Deposit due');
+  await shell().keyboard.press('Alt+Home');
+  await field().fill('Write down what the tent needs');
+  await shell().keyboard.press('Enter');
+  await answer.getByRole('button', { name: 'Allow once' }).click();
+  await expect(answer.getByText('The note is made.')).toBeVisible();
+  expect(fs.existsSync(path.join(userData, 'workspace/notes/Notes/Tent list.md'))).toBe(true);
+  await shell().keyboard.press('Escape');
+  await expect(answer).toHaveCount(0);
+  // The next question is answered on the Desk too.
+  await field().fill('What is due first?');
+  await shell().keyboard.press('Enter');
+  await expect(answer.getByText('The deposit, by Friday.')).toBeVisible();
+  await expect(split).toHaveCount(0);
+  // The document's card still shows beside the answer: pressed, it opens with the thread along.
+  const card = (await desk().locator('[data-thing="docs/Documents/Build brief.md"]').first().boundingBox())!, over = (await answer.boundingBox())!;
+  const x = card.x + card.width / 2 < over.x || card.x + card.width / 2 > over.x + over.width ? card.x + card.width / 2 : card.x + 8;
+  await shot('under-an-answer');
+  await shell().mouse.click(x, card.y + card.height / 2 > over.y + over.height ? card.y + card.height / 2 : card.y + 12);
+  await expect(desk()).toHaveCount(0);
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Deposit due');
+  await expect(shell().getByRole('complementary', { name: 'Agent' }).getByText('The deposit, by Friday.')).toBeVisible();
+  await shot('came-along');
 });
