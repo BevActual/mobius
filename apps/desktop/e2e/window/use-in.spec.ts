@@ -293,3 +293,45 @@ test('cells picked in a sheet become a table in a document, on a slide and on a 
   await where().getByRole('button', { name: 'A new workbook' }).click();
   await expect.poll(() => read('sheets/orders/Sheet 1.csv')).toContain('Lamp,12.5');
 });
+
+test('a table and lines picked in a document, and what a slide says, go on into the other apps', async () => {
+  test.setTimeout(120_000);
+  put('docs/Work/Prices.md', '# Prices\n\nThe first line.\n\nThe second line.\n\n| Part | Price |\n| --- | --- |\n| Lamp | 1,200 |\n| Wire | 45 |\n');
+  put('slides/Work/Launch.md', '# Launch\n\n- Tell **everyone**\n- Rest\n');
+  put('notes/Work/Sizes.md', '# Sizes\n\n| Size | Fits |\n| --- | --- |\n| Small | 4 |\n');
+  await start();
+  await openFound('Prices', 'Docs');
+  const doc = shell().getByRole('textbox', { name: 'Document text' });
+  const useFrom = async (place: Locator) => {
+    await place.click({ button: 'right' });
+    await shell().getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Use in…' }).click();
+    await expect(where()).toBeVisible();
+  };
+  await useFrom(doc.locator('td', { hasText: 'Lamp' }));
+  await shot('from-doc-where');
+  await where().getByRole('button', { name: 'A new workbook' }).click();
+  await expect.poll(() => read('sheets/Prices/Sheet 1.csv')).toBe('Part,Price\nLamp,"1,200"\nWire,45\n');
+  // Two lines of it, on a slide.
+  await openFound('Prices', 'Docs');
+  await doc.getByText('The first line.').click();
+  await doc.press('Home');
+  await doc.press('Shift+ArrowDown');
+  await doc.press('Shift+End');
+  await useFrom(doc.getByText('The second line.'));
+  await where().getByRole('button', { name: /^Review/ }).click();
+  await expect.poll(() => read('slides/Work/Review.md')).toContain('- The first line.\n- The second line.');
+  // A slide's words, in a document.
+  await openFound('Launch', 'Slides');
+  await shell().getByRole('button', { name: /^Slide 1: Launch/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+  await where().getByRole('button', { name: /^Report/ }).click();
+  await expect.poll(() => read('docs/Work/Report.md')).toMatch(/- Tell everyone\n- Rest/);
+  // A note's table, on a slide.
+  await openFound('Sizes', 'Notes');
+  await shell().locator('.note-paper td', { hasText: 'Small' }).click();
+  await shell().getByRole('button', { name: 'Table', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+  await where().getByRole('button', { name: /^Launch/ }).click();
+  await expect.poll(() => read('slides/Work/Launch.md')).toContain('[["Size","Fits"],["Small","4"]]');
+  await shot('from-note-slide');
+});

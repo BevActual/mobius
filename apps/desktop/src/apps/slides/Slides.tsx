@@ -27,6 +27,7 @@ import { ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { onCommand } from '../../common/basics/commands';
 import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useInspector, useNoSide, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from '../../ui';
 import { SlidesBar, type BoxTools } from './SlidesBar';
+import { boxParcel, slideParcel, outEntry } from './slides-out';
 import { FindReplaceDialog } from '../../common/pages/FindReplace';
 import { countOnSlide, replaceInSlides } from './slides-find';
 import { onFindKey } from '../../ui/find-box';
@@ -1311,6 +1312,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     );
   }
   const proposing = review && !kept && changed.size > 0;
+  const from = { title: deck.page.title, ...(path ? { path: `slides/${path}` } : {}) };
   const menuFor = (i: number): ContextMenuItem[] => [
     { label: 'New slide', run: () => insertAt(i + 1, LAYOUTS[1]!.make()) },
     { action: 'duplicate', keys: 'Ctrl+D', run: () => duplicate(i) },
@@ -1318,6 +1320,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     { label: 'Move down', keys: 'Alt+↓', disabled: i === slides.length - 1, run: () => moveTo(i, i + 2) },
     { label: slides[i]?.skip ? "Don't skip slide" : 'Skip slide', run: () => toggleSkip(i) },
     { label: 'Play from here', keys: 'Ctrl+Enter', run: () => setPlaying(i) },
+    outEntry(slides[i] ? slideParcel(slides[i], from) : null),
     { action: 'delete', label: 'Delete slide', keys: 'Delete', danger: true, disabled: slides.length <= 1, run: () => remove(i), separated: true },
   ];
   // The presenter notes sit in the bottom detail area under the slide, as in Keynote; the panel draws what is here.
@@ -1340,12 +1343,13 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
           { label: 'Column before', disabled: wide, run: reshape({ add: 'column', at: cell.c }) }, { label: 'Column after', disabled: wide, run: reshape({ add: 'column', at: cell.c + 1 }) },
           { label: 'Header row', separated: true, checked: t.header, run: () => changeBox({ table: { ...t, header: !t.header } }) },
           { label: 'Edit cells', keys: 'Enter', run: () => editBox(pickedBox) }, { label: 'Paste cells…', run: () => setTablePasting(pickedBox) },
+          outEntry(boxParcel(b, from)),
           { label: 'Delete row', separated: true, disabled: t.rows.length <= 1, run: reshape({ remove: 'row', at: cell.r }) }, { label: 'Delete column', disabled: (t.rows[0]?.length ?? 0) <= 1, run: reshape({ remove: 'column', at: cell.c }) },
         ];
       }
       if (b.kind === 'chart' && b.chart) return [
         ...CHART_TYPES.map((t) => ({ label: CHART_NAMES[t], checked: b.chart!.type === t, run: () => changeBox({ chart: { ...b.chart!, type: t } }) })),
-        { label: 'Edit data…', separated: true, run: () => setChartEditing(pickedBox) },
+        { label: 'Edit data…', separated: true, run: () => setChartEditing(pickedBox) }, { ...outEntry(boxParcel(b, from)), separated: false },
       ];
       if (b.kind === 'video') return [
         { label: 'Start on its own', checked: !!b.autoplay, run: () => changeBox(b.autoplay ? { autoplay: undefined } : { autoplay: true }) },

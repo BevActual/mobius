@@ -6,7 +6,8 @@ Step 3 of the plan in [app-cards.md](app-cards.md). Andrew agreed to the step on
 with the "Make a task" those apps have. `picture`, from Photo, CAD, Circuits, Design, 3D, Paint and Whiteboard into Docs, Slides, Notes and Whiteboard, in a list or from a card on the
 Desk. Pictures and lines go into a new email too: a draft with the picture attached or the lines as a list, which the person sends.
 Mail takes no `words` yet, as its message box has no tables, and Messages nothing, as it sends a file the moment it is attached. `table`, from cells picked in Sheets, a whole sheet or a table of a database, into Docs, Notes, Slides and Sheets: with its
-header, its numbers on the right, and in Sheets on a new sheet as plain numbers. A slide has room for 20 rows; past what a place has room for, it says so and puts nothing in. **Not yet:** the other forms, a drag from card to card, and remembering where a copy came from.
+header, its numbers on the right, and in Sheets on a new sheet as plain numbers. A slide has room for 20 rows; past what a place has room for, it says so and puts nothing in. A table or picked lines go out of Docs (right-click) and Notes (its Table menu) too, and out of
+Slides a slide's words, a table, or a chart's numbers. **Not yet:** the other forms, a drag from card to card, and remembering where a copy came from.
 
 ## What there is today
 Each pair of apps has its own code. Recorder writes a draft in Mail, 3D and Paint write into Video, Rooms makes a 3D scene, the
