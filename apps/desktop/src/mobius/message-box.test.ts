@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { boxOf, bringAlong, changeBox, lookedAt, nextToSend } from './message-box';
+import { boxOf, bringAlong, changeBox, lookedAt, nextToSend, readUnsent, withUnsent } from './message-box';
 import { ranSince, type TurnSeen } from './conversation';
 import { enqueue } from './message-queue';
 
@@ -39,4 +39,17 @@ it('brings what was being written along from a thread not begun, unless the othe
   changeBox('new', 'draft', 'more');
   bringAlong('new', 'next');
   expect([boxOf('new').draft, boxOf('next').draft]).toEqual(['more', 'typed at the start']);
+});
+
+it('keeps the unsent words and attachments of the newest threads for the next start, and none of what was sent', () => {
+  const quote = { kind: 'file' as const, title: 'Quote', source: 'Quote.md', text: 'x' };
+  let kept = withUnsent(readUnsent(null), 'a', { draft: 'half a question', context: [quote] });
+  kept = withUnsent(readUnsent(kept), 'b', { draft: 'other', context: [] });
+  expect([...readUnsent(kept)]).toEqual([['a', { draft: 'half a question', context: [quote] }], ['b', { draft: 'other', context: [] }]]);
+  kept = withUnsent(readUnsent(kept), 'a', { draft: '', context: [] });
+  expect([...readUnsent(kept).keys()]).toEqual(['b']);
+  for (let i = 0; i < 60; i++) kept = withUnsent(readUnsent(kept), `t${i}`, { draft: 'x'.repeat(20_000), context: [] });
+  expect(kept.length).toBeLessThanOrEqual(400_000);
+  expect([...readUnsent(kept).keys()].at(-1)).toBe('t59');
+  expect([...readUnsent('not json'), ...readUnsent('[["a",1],3]')]).toEqual([]);
 });

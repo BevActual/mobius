@@ -113,7 +113,8 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
   Live are the same in each.
 - **What is in the box belongs to its thread** (`message-box.ts`): the words, what is attached, pictures and messages
   waiting to go come along from page to panel to Desk, and never show in another thread. What waited when a turn ended
-  with the thread put away stays for the person to send. Words typed before a thread has begun go along to the one shown
+  with the thread put away stays for the person to send. The words and what is attached are still there after Mobius is
+  closed and started again; pictures and waiting messages are not. Words typed before a thread has begun go along to the one shown
   next.
 
 ## What Mobius is doing

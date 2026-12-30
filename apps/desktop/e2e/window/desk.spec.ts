@@ -952,4 +952,18 @@ test('what is typed and attached in a thread goes with it to an app, back to its
   await desk().getByRole('button', { name: /: all threads$/ }).click();
   await shell().getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: /^Write down what/ }).click();
   await expect(boxIn(page)).toHaveValue('zq and pegs');
+  // Closed and started again, the thread's page has the words again.
+  await mobius!.close({ keepUserData: true });
+  mobius = await launch('about:blank', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  const again = desk().getByRole('region', { name: 'Thread' });
+  await expect(boxIn(again)).toHaveValue('zq and pegs', { timeout: 15_000 });
+  await desk().getByRole('button', { name: 'Back to Desk' }).click();
+  // The thread by its whole name, with Enter pressed right away: it opens, nothing new is asked.
+  const asked = model.requests.length;
+  await field().fill('Write down what the tent needs');
+  await shell().keyboard.press('Enter');
+  await expect(boxIn(again)).toHaveValue('zq and pegs', { timeout: 15_000 });
+  expect(model.requests.length).toBe(asked);
 });

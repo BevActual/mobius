@@ -4,6 +4,7 @@ import { MAIN_BOT_ID, botOfConversation, conversationIdFor, splitContext, type C
 import { preferencesSettled } from '../common/basics/usePreferences';
 import { saysThis } from '../live/live-pointing';
 import { liveNow, withLiveReads } from '../live/live-state';
+import { forgetBox } from './message-box';
 import { findToolArguments, findToolResult, initialConversation, listOrder, reduce, unansweredIn, type ConversationState } from './conversation';
 
 /**
@@ -309,6 +310,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
     async (target: string) => {
       const result = await window.mobius.agent.deleteConversation(target);
       if (!result.ok) return result.error;
+      forgetBox(target);
       const rest = (await window.mobius.agent.conversations()).filter((c) => c.id !== target);
       setList(rest);
       if (target === active.current) {

@@ -11,7 +11,7 @@ The [Desk](desk.md) is being built to take this over. It is off, and until it is
 | **Go** | Open an app, a place, or something you had open | Pinned apps, Recent, and the places at the foot (Home, Activity, Abilities, Settings) |
 | **Find** | Type part of a name or some words | Items from every app: notes, mail, tasks, files, events, songs, chats, tabs |
 | **Do** | Type what you want done | Commands: the open app's, every app's "New …", and settings you can flip |
-| **Ask** | Type a question | Ask Mobius is always the first row, so a search with no match becomes a question |
+| **Ask** | Type a question | Ask Mobius is always the first row, so a search with no match becomes a question. Only a command or a thing of yours whose whole name is typed stands before it, as Enter opens that; a name that reads as a question is asked |
 
 ## Mobius's Raycast
 
