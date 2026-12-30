@@ -730,6 +730,31 @@ test('Alt+Home goes to the Desk from every app, wherever the keys are in it', as
     await shell().keyboard.press('ArrowDown');
     await shell().keyboard.press('Alt+Home');
     await expect(desk()).toBeVisible();
+    // Back again, the arrows go on from that cell, also when one was being typed in.
+    await shell().keyboard.press('Alt+Home');
+    await expect(desk()).toHaveCount(0);
+    await expect(shell().getByRole('grid')).toBeFocused();
+    await shell().keyboard.press('ArrowDown');
+    await shell().keyboard.type('Oak');
+    await shell().keyboard.press('Alt+Home');
+    await expect(desk()).toBeVisible();
+    await shell().keyboard.press('Alt+Home');
+    await expect(shell().getByRole('grid')).toBeFocused();
+    await expect(shell().getByRole('gridcell', { name: 'C4', exact: true })).toHaveText('Oak');
+  });
+  // Settings lies over the sheet: the key goes to the Desk and back to Settings, and closing it is back in the sheet.
+  await test.step('Settings and back', async () => {
+    const sections = shell().getByRole('navigation', { name: 'Settings sections' });
+    await shell().keyboard.press('Control+,');
+    await sections.getByRole('button', { name: 'What Mobius can do', exact: true }).click({ timeout: 10_000 });
+    await shell().keyboard.press('Alt+Home');
+    await expect(desk()).toBeVisible();
+    await expect(sections).toHaveCount(0);
+    await shell().keyboard.press('Alt+Home');
+    await expect(sections.getByRole('button', { name: 'What Mobius can do', exact: true })).toHaveAttribute('aria-current', /./);
+    await shell().keyboard.press('Escape');
+    await expect(sections).toHaveCount(0);
+    await expect(shell().getByRole('gridcell', { name: 'C4', exact: true })).toBeVisible();
   });
 });
 

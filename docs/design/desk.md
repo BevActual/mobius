@@ -69,7 +69,8 @@ In a window under about 1,100 px the Overview has two columns, and under about 7
 
 - **Alt+Home** goes to the Desk from anywhere, a web page too, and from the Desk back to where you were: the same tab,
   the same thread beside it, the same space. It can be changed in Settings › Keyboard and shortcuts, and works as going
-  Home while the Desk is off. Ctrl+K stays find, everywhere.
+  Home while the Desk is off. Ctrl+K stays find, everywhere. From Settings it leads back to the page of Settings left.
+- **The keys go back where they were**, so the arrows go on from the same cell or row without a click first.
 - **Esc** on the Desk with nothing typed or open goes back too.
 - **The button** at the top left of every app has the space's name, with a dot when something needs you. The arrow on it
   always shows, and lists what is open in the space, so nothing depends on pointing. While the list at the left is there
