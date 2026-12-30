@@ -176,6 +176,8 @@ export function dockPlaces(shown: readonly PanelSpec[], front: Record<string, st
 
 /** The keys that show or hide a whole dock of the open app's panels (docs/design/panel-layouts.md). */
 export const DOCK_KEYS: Record<PanelDock, string> = { left: 'mod+\\', right: 'mod+alt+\\', bottom: 'mod+j' };
+/** The left dock's second key: 1Password takes Ctrl+\ for itself everywhere in Windows, so that press never comes. A Mac writes a letter with it. */
+export const LIST_KEY = 'alt+l';
 
 /** Whether a key press is `keys` ("mod+shift+o": mod is Command on a Mac, Control elsewhere). */
 export function pressIs(keys: string, e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }, mac: boolean): boolean {
@@ -335,7 +337,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   useEffect(() => {
     const onDock = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
-      const dock = DOCKS.find((d) => pressIs(DOCK_KEYS[d], e, mac()));
+      const dock = !mac() && pressIs(LIST_KEY, e, false) ? 'left' : DOCKS.find((d) => pressIs(DOCK_KEYS[d], e, mac()));
       // A place that uses the key for itself says so (Music's notes join with Ctrl+J, as in a studio).
       if (dock && (e.target as Element | null)?.closest?.(`[data-own-keys~="${DOCK_KEYS[dock]}"]`)) return;
       const all = dock ? panels.filter((p) => p.dock === dock) : [];

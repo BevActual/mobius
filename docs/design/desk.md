@@ -75,8 +75,10 @@ In a window under about 1,100 px the Overview has two columns, and under about 7
 - **The button** at the top left of every app has the space's name, with a dot when something needs you. The arrow on it
   always shows, and lists what is open in the space, so nothing depends on pointing. While the list at the left is there
   the button leaves the name out, since the list has it.
-- **The real thing moves.** An app shrinks into its card and the rest of the Desk fades in; a card opened grows into its
-  app and fades as the app shows. When the thing has no card in view, the Desk only fades in.
+- **The real thing moves.** An app shrinks into its card and the rest of the Desk fades in; a card opened fades while it is
+  small and the page itself comes up from its place. When the thing has no card in view, the Desk only fades in.
+- **From answer to page to panel** it is one thread. The answer lies above the field; opened as a page, what it used goes
+  from the Desk to beside it; a thing opened from there grows out of its card, and the thread goes to the panel at the right.
 - **What was being typed stays.** A cell, a reply or a message half written is there again on coming back.
 - **It appears at once.** `desk.spec.ts` prints how long the Desk takes from the press to its first picture.
 
@@ -122,7 +124,7 @@ Every app (`NO_SIDE_APPS`). Taking an app's name out of that list gives it its s
 bar is gone.
 
 - **What is open** is the arrow beside the space's name.
-- **The app's list** (All documents, All workbooks, All decks; a list of places keeps its name: Mailboxes, Places) is the first row under the file's name, and Ctrl+\\. It
+- **The app's list** (All documents, All workbooks, All decks; a list of places keeps its name: Mailboxes, Places) is the first row under the file's name, and Alt+L or Ctrl+\\. It
   opens over the page with its search ready, and goes when something is chosen, on Esc or on a press elsewhere. Its pin
   keeps it open at the side, in that app, until it is hidden (`over` in `PanelLayout`).
 - **The tools stay in the bar**, in the same order in every app: back, name, Undo and Redo, Add, the app's tools, and at

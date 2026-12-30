@@ -38,7 +38,9 @@ async function start(url = fixture.origin + '/'): Promise<void> {
   await expect(desk()).toHaveCount(0);
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Try the Desk');
-  await shell().getByRole('option', { name: /^Try the Desk/ }).click();
+  // Named in full, it is the first row and what Enter does.
+  await expect(shell().getByRole('option').first()).toHaveAccessibleName(/^Try the Desk/);
+  await shell().keyboard.press('Enter');
   await expect(desk()).toBeVisible();
 }
 
@@ -292,7 +294,7 @@ test('Docs, Sheets and Slides have no side bar: their list opens from the name a
   await go('Docs');
   await none();
   // The list from the keys, with nothing open yet: choosing puts it away.
-  await shell().keyboard.press('Control+\\');
+  await shell().keyboard.press('Alt+l');
   const list = shell().getByRole('dialog', { name: 'All documents' });
   await expect(list.getByRole('searchbox')).toBeFocused();
   await list.getByRole('button', { name: /^Build brief/ }).click();

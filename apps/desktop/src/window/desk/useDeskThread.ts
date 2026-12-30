@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ThreadsLook } from '../../mobius/ConversationMenu';
 import { readItemChats } from '../../mobius/itemChats';
 import { hereOf } from '../../mobius/surface';
+import { besideNow } from './desk-motion';
 import type { WithRequests } from '../useRequests';
 import { firstWords, threadGroups, thingsIn, type ThreadThing } from './desk-threads';
 
@@ -25,7 +26,7 @@ export interface DeskThreadState {
  * work when something is opened from it, until the person puts it away.
  */
 export function useDeskThread(w: WithRequests, on: boolean, newKeys?: string): DeskThreadState {
-  const { inAgent, inActivity, inChanges, inAgents, settingsOpen, split, conversation, homeTab, handoffs, openRight, setChatOpen, workProjects, space, surface, incoming, turnMarks } = w;
+  const { inAgent, inActivity, inChanges, inAgents, settingsOpen, split, conversation, homeTab, handoffs, openRight, setChatOpen, workProjects, space, surface, incoming, turnMarks, chatOpen } = w;
   const { items, busy, conversation: id } = conversation.state;
   const begun = items.length > 0;
   const here = on && inAgent && !settingsOpen && !inActivity && !inChanges && !inAgents && (!begun || !split);
@@ -48,6 +49,8 @@ export function useDeskThread(w: WithRequests, on: boolean, newKeys?: string): D
     if (had.current && begun && !inAgent && !settingsOpen) openRight();
     if (!settingsOpen) had.current = false;
   }, [here, begun, inAgent, settingsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useLayoutEffect(() => { if (chatOpen && !here) besideNow(); }, [chatOpen, here]);
 
   const things = useMemo(() => (shape === 'none' ? [] : thingsIn(items, turnMarks.files)), [shape, items, turnMarks.files]);
   const place = hereOf(surface);

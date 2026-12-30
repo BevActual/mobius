@@ -191,23 +191,28 @@ export const GRID_COLS = 7;
 const SECTION: Record<LauncherItem['kind'], string> = {
   widget: 'Today', ask: 'Ask Mobius', fallback: 'Fallbacks', alias: 'Your alias', about: 'About the selection', clip: 'Clipboard history', waiting: 'Waiting for you', agent: 'Agents at work', task: 'Tasks', answer: 'Answer', pinned: 'Pinned', recent: 'Recent', tool: 'Tools here', place: 'Places', app: 'Apps', space: 'Spaces', item: 'In your apps', system: 'On this computer', disk: 'Files', tab: 'Open pages', command: 'Commands', grid: 'All apps',
 };
+/** Whether a command is named in full, or begun in words that can only be its name ("Try the D"). */
+const isNamed = (item: Pick<LauncherItem, 'id' | 'kind' | 'label'>, q: string): boolean => {
+  const label = item.label.toLowerCase();
+  return item.kind === 'command' && item.id.startsWith('cmd-') && (label === q || (q.includes(' ') && q.length >= 6 && label.startsWith(q)));
+};
 /** Whether what is typed names this row, so Enter opens it where asking comes first: its whole name, or for one's own things and places also how it begins. */
 export function isMeant(item: Pick<LauncherItem, 'id' | 'kind' | 'label'>, typed: string): boolean {
   if (['answer', 'clip', 'alias', 'about'].includes(item.kind) || /^(ql-|make-kept)/.test(item.id)) return true;
   const label = item.label.trim().toLowerCase(), q = typed.trim().toLowerCase();
-  if (label === q) return true;
+  if (label === q || isNamed(item, q)) return true;
   const own = ['app', 'item', 'recent', 'tab'].includes(item.kind) || (item.kind === 'place' && item.id.startsWith('place-')) || item.id.startsWith('cmd-space-');
   if (!own || q.length < 2 || isQuestion(typed)) return false;
   // Or words of the title, wherever they stand: "second cafe" is the quote called that.
   const words = label.split(/[^\p{L}\p{N}]+/u);
   return label.startsWith(q) || (item.kind !== 'app' && item.kind !== 'place' && q.length > 3 && q.split(/\s+/).every((word) => words.includes(word)));
 }
-/** The groups in the order they are drawn. Typed, the group of the row Enter opens (`first`) comes right after Ask Mobius, so the highlighted row is never below others. */
-export function sectionsOf(kinds: readonly LauncherItem['kind'][], first: LauncherItem['kind'] | null): LauncherItem['kind'][] {
+/** The groups in the order they are drawn. Typed, the group of the row Enter opens (`first`) comes right after Ask Mobius, so the highlighted row is never below others; a command named in full (`ahead`) comes before Ask itself. */
+export function sectionsOf(kinds: readonly LauncherItem['kind'][], first: LauncherItem['kind'] | null, ahead = false): LauncherItem['kind'][] {
   const all = (Object.keys(SECTION) as LauncherItem['kind'][]).filter((kind) => kinds.includes(kind));
   if (!first || first === 'ask') return all;
   const rest = all.filter((kind) => kind !== first);
-  rest.splice(rest.indexOf('ask') + 1, 0, first);
+  rest.splice(ahead ? 0 : rest.indexOf('ask') + 1, 0, first);
   return rest;
 }
 /** The kinds laid out in a row (left and right move along them). */
@@ -831,7 +836,11 @@ export function Launcher({
     // An alias typed alone: what it stands for comes first after Ask, and Enter opens it.
     const hit = !actionsFor && !naming && !scope && view === 'start' ? aliasHit(shortcuts, text) : null;
     const row = hit ? resolveShortcut(hit) : null;
-    if (!row) return list;
+    if (!row) {
+      // A command named so stands before Ask, so it is seen to be what Enter does.
+      const q = text.trim().toLowerCase(), named = list.find((item) => isNamed(item, q));
+      return named && list[0]?.kind === 'ask' ? [named, ...list.filter((item) => item !== named)] : list;
+    }
     const rest = list.filter((item) => { const t = targetOf(item.id); return !t || t.type !== hit!.target.type || t.ref !== hit!.target.ref; });
     const at = rest.findIndex((item) => item.kind !== 'ask');
     return at < 0 ? [...rest, row] : [...rest.slice(0, at), row, ...rest.slice(at)];
@@ -1010,7 +1019,7 @@ export function Launcher({
   };
 
   const activeId = current ? `launcher-option-${current.id}` : undefined;
-  const sections = sectionsOf(items.map((item) => item.kind), query.trim() ? items[found]?.kind ?? null : null);
+  const sections = sectionsOf(items.map((item) => item.kind), query.trim() ? items[found]?.kind ?? null : null, found === 0 && items[0]?.kind === 'command');
 
   const option = (item: LauncherItem, index: number) => {
     const across = ACROSS.has(item.kind) && !(item.kind === 'place' && query.trim());
