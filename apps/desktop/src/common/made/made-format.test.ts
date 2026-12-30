@@ -64,6 +64,6 @@ describe('a card Mobius made', () => {
   });
 
   it('draws every live part an app says it has, and no other', () => {
-    expect(Object.keys(PARTS).sort()).toEqual(APP_CARDS.flatMap((c) => (c.shows ?? []).map((s) => `${c.id}/${s.id}`)).sort());
+    expect(Object.keys(PARTS).sort()).toEqual(APP_CARDS.flatMap((c) => (c.shows ?? []).filter((s) => !s.by).map((s) => `${c.id}/${s.id}`)).sort());
   });
 });

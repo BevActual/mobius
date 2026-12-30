@@ -186,3 +186,9 @@ export const withoutToolTags = (text: string): string => (text.includes('<') ? t
 /** The facts a reply marks as not sure, each by its words and why: these are checked before the reply leaves Mobius. */
 export const unsureClaims = (markdown: string): string[] => [...markdown.matchAll(CLAIM)].filter((m) => m[2] === 'unsure').map((m) => claimKey(m[1]!, m[3] ?? ''));
 export const claimKey = (words: string, source: string) => `${words}\u0000${source}`;
+
+/** A few lines of an answer with nothing of how it is written: no heading marks, rules or table lines. */
+export const plainLines = (markdown: string): string => markdown.split('\n').map((l) => l.trim()).filter((l) => l && !/^(?:\|?[\s:|-]+\|?|```.*)$/.test(l)).map((l) => {
+  const words = l.startsWith('|') ? l.split('|').map((c) => c.trim()).filter(Boolean).join(', ') : l.replace(/^(?:#{1,6}|>|[-*+]|\d+[.)])\s+/, '').replace(/^\[[ x]\]\s+/i, '');
+  return words.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/(\*\*|__|`|~~)(.+?)\1/g, '$2').replace(/(^|\W)[*_]([^*_]+)[*_](?=\W|$)/g, '$1$2');
+}).join('\n');

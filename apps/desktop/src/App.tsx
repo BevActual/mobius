@@ -10,6 +10,8 @@ import { madeItem } from './common/made/made-format';
 import { appName, homeApp, COMPACT_APPS, type AppId, recentItems } from './apps';
 import { MadeTasksToast } from './window/MadeTasksToast';
 import { MailGoneToast } from './window/MailGoneToast';
+import { deskOn } from './window/desk/desk-on';
+import { APP_PARTS, useKeepOnDesk } from './window/desk/KeepOnDesk';
 import { isoDay, planDay } from './common/time/tasks-view';
 import { taskId } from './common/between/goes-with';
 import { hereOf } from './mobius/surface';
@@ -126,7 +128,7 @@ export function App() {
     hasRight, chatOpen, setChatOpen, shows, notes, docs, slides, wiki, setWikiPlace, lastWaiting, keysReady, inDocs,
     place, liveOn, activity, askOffers, askFromBox, homeMenu, menus, setSpaceSheet, nativeMenus, fileMenu, setMenuOpen,
     workingElsewhere, work, workProjects, workListed, workMarks, pageIcons, chooseWork, closeWork, homeTab, setWork,
-    closeWorkBut, chooseSpace, setWorkGroup, space, spaceKept, goToWork, openThing, spaceNow, closedWork, reopenWork,
+    stepDesk, closeWorkBut, chooseSpace, setWorkGroup, space, spaceKept, goToWork, openThing, spaceNow, closedWork, reopenWork,
     workInWindow, workToMain, tucked, noSide, setListAsked, bindings, inAgents, waitingTotal, launcherOpen, openLauncher, launcherWhole,
     inFiles, files, inNotes, inCode, settingsTitle, shownAgent, agentSchedulesList, inActivity, activityFeed, inAgent,
     inWiki, wikiPlace, filed, inCards, cardsDue, decks, inMessages, chatSpaceSetup, chat, inSheets, sheets, inCalendar,
@@ -286,7 +288,8 @@ export function App() {
       : WORK_WINDOW ? undefined : { label: 'Open in new window', icon: BAR_ICONS.ownWindow, run: () => workInWindow(work.active!) };
 
   // What the cards Mobius makes read and press, wherever one shows.
-  const madeWorld: MadeWorld = { tasks: tasks.all, events: calendar.events, tick: (list, task, done) => tasks.change(list, task, { done }), open: openTarget, say: (words, card) => { if (!shows('agent')) setChatOpen(true); sendAsked(words, [madeItem(card)]); } };
+  const kept = useKeepOnDesk(space, spaceInfo?.name, app === 'agent' && !settingsOpen ? undefined : stepDesk);
+  const madeWorld: MadeWorld = { parts: APP_PARTS, keep: deskOn() && !WORK_WINDOW ? kept.keep : undefined, tasks: tasks.all, events: calendar.events, tick: (list, task, done) => tasks.change(list, task, { done }), open: openTarget, say: (words, card) => { if (!shows('agent')) setChatOpen(true); sendAsked(words, [madeItem(card)]); } };
 
   return (
     <MadeWorldContext.Provider value={madeWorld}>
@@ -493,6 +496,7 @@ export function App() {
           })}
           {desk && <Boundary name="The Desk"><DeskLayer w={w} thread={deskThread} panel={paneContent('agent')} back={{ ...deskBack, menu: allMenu }} /></Boundary>}
           {toast && <div className="toast" role="status">{toast}</div>}
+          {kept.said}
           <MailGoneToast onDraft={(id) => { closeSettings(); openApp('mail'); void showDraft(id); }} />
           <MadeTasksToast {...(app === 'tasks' ? {} : { onOpen: (list: string) => { closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: list }); } })} />
           <Peek onNote={setNotice} onEmail={composeTo} onMeet={(who) => { closeSettings(); openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} />

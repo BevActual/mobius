@@ -4,7 +4,8 @@ const kept = new Map<string, string>();
 const session = new Map<string, string>();
 vi.stubGlobal('sessionStorage', { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => void session.set(k, v) });
 vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), clear: () => kept.clear() });
-import { alsoIn, byUse, isBlank, countsOf, keepRows, keepView, needWords, openIn, readRows, readView, noteReply, plainLines, thingOf, withReply, withSpaces } from './desk-view';
+import { alsoIn, byUse, isBlank, countsOf, keepRows, keepView, needWords, openIn, readRows, readView, noteReply, thingOf, withReply, withSpaces } from './desk-view';
+import { plainLines } from '../../common/pages/markdown';
 
 const doc = (path: string) => JSON.stringify({ app: 'docs', path, title: path });
 const tab = (id: string, over: Partial<WorkItem> = {}): WorkItem => ({ id, app: 'docs', ref: doc(`${id}.md`), label: id, at: 1, ...over } as WorkItem);

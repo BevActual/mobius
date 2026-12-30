@@ -3,8 +3,7 @@ import { appName, type AppId } from '../../apps';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { MobiusMark } from '../../common/basics/MobiusMark';
 import { Look } from '../../common/library/FilesRecent';
-import { withoutMarks } from '../../common/pages/markdown';
-import { plainLines } from './desk-view';
+import { plainLines, withoutMarks } from '../../common/pages/markdown';
 import { answerOf } from '../../mobius/background';
 import type { DeskThing } from './desk-view';
 

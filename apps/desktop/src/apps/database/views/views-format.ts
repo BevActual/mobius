@@ -13,6 +13,7 @@ export type TileKind = 'mobius' | 'tasks' | 'calendar' | 'mail' | 'notes' | 'nex
 export type TileSize = 'small' | 'wide';
 export type TasksShow = 'today' | 'scheduled' | 'flagged' | 'all';
 export type CalendarShow = 'today' | 'week';
+export type MailShow = 'unread' | 'answer';
 
 export interface Tile {
   id: string;
@@ -20,8 +21,8 @@ export interface Tile {
   size: TileSize;
   /** A name of its own, in place of the kind's. */
   title?: string;
-  /** Tasks: which tasks. Calendar: today or the next seven days. */
-  show?: TasksShow | CalendarShow;
+  /** Tasks: which tasks. Calendar: today or the next seven days. Mail: what is unread, or what waits for an answer. */
+  show?: TasksShow | CalendarShow | MailShow;
   /** Notes: only this notebook. */
   notebook?: string;
   /** Database: which database, and its table or a read-only query (the query wins when both are given). */
@@ -42,7 +43,7 @@ export const TILE_KINDS: readonly { kind: TileKind; name: string; app: AppId; ab
   { kind: 'mobius', name: 'Mobius', app: 'agent', about: 'What waits for you and what Mobius is doing', defaults: { size: 'wide' } },
   { kind: 'tasks', name: 'Tasks', app: 'tasks', about: 'Tasks due today, scheduled or flagged', defaults: { show: 'today' } },
   { kind: 'calendar', name: 'Calendar', app: 'calendar', about: 'Today’s events, or the week ahead', defaults: { show: 'today' } },
-  { kind: 'mail', name: 'Mail', app: 'mail', about: 'Unread mail in your inbox', defaults: {} },
+  { kind: 'mail', name: 'Mail', app: 'mail', about: 'Unread mail in your inbox, or what waits for an answer', defaults: {} },
   { kind: 'notes', name: 'Notes', app: 'notes', about: 'The notes changed most recently', defaults: {} },
   { kind: 'next', name: 'Next', app: 'agent', about: 'What Mobius runs next on a schedule', defaults: {} },
   { kind: 'database', name: 'Table', app: 'database', about: 'A table’s rows and how many, or what a query gives', defaults: {} },
@@ -55,14 +56,18 @@ export const TASKS_SHOW: readonly { id: TasksShow; name: string }[] = [
   { id: 'today', name: 'Today' }, { id: 'scheduled', name: 'Upcoming' }, { id: 'flagged', name: 'Flagged' }, { id: 'all', name: 'Anytime' },
 ];
 export const CALENDAR_SHOW: readonly { id: CalendarShow; name: string }[] = [{ id: 'today', name: 'Today' }, { id: 'week', name: 'Next 7 days' }];
+export const MAIL_SHOW: readonly { id: MailShow; name: string }[] = [{ id: 'unread', name: 'Unread' }, { id: 'answer', name: 'To answer' }];
+/** What each kind can show; the first is what it shows unless told. */
+const SHOWS: Partial<Record<TileKind, readonly { id: NonNullable<Tile['show']>; name: string }[]>> = { tasks: TASKS_SHOW, calendar: CALENDAR_SHOW, mail: MAIL_SHOW };
+export const showsOf = (kind: TileKind) => SHOWS[kind] ?? [];
 
 /** The name a tile shows: its own, or its kind's with what it shows ("Tasks · Flagged"). */
 export function tileTitle(tile: Tile): string {
   if (tile.title?.trim()) return tile.title.trim();
   if (tile.card) return tile.card.title;
   const base = tileKind(tile.kind).name;
-  if (tile.kind === 'tasks' && tile.show && tile.show !== 'today') return `${base} · ${TASKS_SHOW.find((s) => s.id === tile.show)?.name ?? ''}`;
-  if (tile.kind === 'calendar' && tile.show === 'week') return `${base} · Next 7 days`;
+  const shows = showsOf(tile.kind), show = shows.findIndex((s) => s.id === tile.show);
+  if (show > 0) return `${base} · ${shows[show]!.name}`;
   if (tile.kind === 'notes' && tile.notebook) return `${base} · ${tile.notebook}`;
   if (tile.kind === 'database') return tile.sql ? `Query · ${tile.database ?? ''}` : tile.table ?? base;
   return base;
@@ -78,7 +83,6 @@ export const STARTER_TILES: readonly Omit<Tile, 'id'>[] = [
 ];
 
 const KINDS = new Set<string>([...TILE_KINDS.map((k) => k.kind), 'card']);
-const SHOWS = new Set<string>([...TASKS_SHOW.map((s) => s.id), ...CALENDAR_SHOW.map((s) => s.id)]);
 
 /** One tile as read from the file, or null when it is not one Views can show (left out, never an error). */
 function readTile(raw: unknown, index: number): Tile | null {
@@ -87,10 +91,8 @@ function readTile(raw: unknown, index: number): Tile | null {
   if (typeof o.kind !== 'string' || !KINDS.has(o.kind)) return null;
   const tile: Tile = { id: typeof o.id === 'string' && o.id ? o.id.slice(0, 40) : `t${index + 1}`, kind: o.kind as TileKind, size: o.size === 'wide' ? 'wide' : 'small' };
   if (typeof o.title === 'string' && o.title.trim()) tile.title = o.title.slice(0, 80);
-  if (typeof o.show === 'string' && SHOWS.has(o.show)) {
-    const fits = tile.kind === 'tasks' ? TASKS_SHOW.some((s) => s.id === o.show) : tile.kind === 'calendar' ? CALENDAR_SHOW.some((s) => s.id === o.show) : false;
-    if (fits) tile.show = o.show as TasksShow | CalendarShow;
-  }
+  const show = showsOf(tile.kind).find((s) => s.id === o.show);
+  if (show) tile.show = show.id;
   if (tile.kind === 'notes' && typeof o.notebook === 'string' && o.notebook.trim()) tile.notebook = o.notebook.slice(0, 120);
   if (tile.kind === 'database') {
     for (const key of ['database', 'table', 'column', 'total'] as const) { const v = o[key]; if (typeof v === 'string' && v.trim()) tile[key] = v.slice(0, 120); }

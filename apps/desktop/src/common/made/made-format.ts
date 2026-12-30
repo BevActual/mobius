@@ -49,7 +49,7 @@ export function parseMade(raw: unknown): MadeCard | null {
     const sheet = words(raw.what_if.sheet, 300), values = words(raw.what_if.values, 80), change = words(raw.what_if.change, 80), limit = words(typeof raw.what_if.limit === 'number' ? String(raw.what_if.limit) : raw.what_if.limit, 80);
     if (sheet && values) card.what_if = { sheet, values, ...(change ? { change } : {}), ...(limit ? { limit } : {}) };
   }
-  if (isObject(raw.shows)) { const from = words(raw.shows.from, 60), of = words(raw.shows.of, 120); if (from && of) card.shows = { from, of }; }
+  if (isObject(raw.shows)) { const from = words(raw.shows.from, 60), of = words(raw.shows.of, 400); if (from && of) card.shows = { from, of }; }
   const until = words(raw.until, 10), note = words(raw.note, 200);
   if (/^\d{4}-\d{2}-\d{2}$/.test(until)) card.until = until;
   if (note) card.note = note;
@@ -62,7 +62,7 @@ export function parseMade(raw: unknown): MadeCard | null {
 export type MadeOpen = { app: AppId; task: { list: string; words: string } } | { app: AppId; event: string } | { app: AppId; target: HubTarget };
 
 /** The live parts' names, which a small model may put in front of what they are of: `tasks/list/Launch` for `tasks/Launch`. */
-const PART_NAMES = APP_CARDS.flatMap((c) => (c.shows ?? []).map((s) => `${c.id}/${s.id}/`));
+const PART_NAMES = APP_CARDS.flatMap((c) => (c.shows ?? []).filter((s) => !s.by).map((s) => `${c.id}/${s.id}/`));
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export function openOf(place: string): MadeOpen | null {
@@ -121,6 +121,13 @@ export const ticked = (card: MadeCard, row: number, done: boolean): MadeCard => 
 
 /** The app a live part is from. */
 export const partApp = (from: string): AppId => from.split('/')[0] as AppId;
+
+/** The file a card's live part is of, for one kept from inside an app: without what is chosen in it. */
+export const placeOf = (card: MadeCard): string | undefined => {
+  const { from, of } = card.shows ?? { from: '', of: '' };
+  const kept = APP_CARDS.some((c) => c.shows?.some((s) => s.by && `${c.id}/${s.id}` === from));
+  return kept ? of.replace(/!(?:[A-Z]+\d+(?::[A-Z]+\d+)?)?$/, '') : undefined;
+};
 
 /** What goes with a question asked from a card, so the thread knows what it is about. */
 export const madeItem = (card: MadeCard): ContextItem => ({ kind: 'note', title: card.title, source: 'Made for you', text: madeWords(card) });

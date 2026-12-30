@@ -97,6 +97,8 @@ import '../../common/pages/docs-one.css';
 import { afterPaint, askingMobius, focusOpened } from '../../ui/frame';
 import { EMAIL_NEEDS_ACCOUNT, emailFile } from '../../common/between/email-file';
 import { saveToPdfs } from '../../common/pages/save-pdf';
+import { useMadeWorld } from '../../common/made/made-data';
+import { docChecks } from './doc-checks';
 
 export const DEFAULT_FOLDER = 'Documents';
 
@@ -1164,7 +1166,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const openComments = commentState.comments.filter((c) => !c.resolved).length;
   const [marginOpen, setMarginOpen] = useState(true);
   // In the window, comments are the inspector's Comments panel (right, beside the outline); elsewhere, a margin.
-  const inspector = useInspector();
+  const inspector = useInspector(), keepOnDesk = useMadeWorld().keep;
   const commentsOpen = inFrame ? inspector.open && inspector.active === 'comments' : marginOpen;
   const setCommentsOpen = (open: boolean) => {
     if (!inFrame) setMarginOpen(open);
@@ -1516,6 +1518,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const wholeDocument: MenuEntry[] = !oneBar || !path || !editor ? [] : [
     { label: 'Rename', icon: BAR_ICONS.rename, run: () => { const first = editor.state.doc.firstChild; if (first) editor.chain().focus().setTextSelection({ from: 1, to: Math.max(1, first.nodeSize - 1) }).scrollIntoView().run(); } },
     { label: 'Duplicate', icon: BAR_ICONS.duplicate, run: () => void docs.duplicate(path) },
+    ...(keepOnDesk && docChecks(docs.text).length > 0 ? [{ label: 'Keep its checklist on the Desk', icon: BAR_ICONS.task, run: () => keepOnDesk({ title: title.slice(0, 60), shows: { from: 'docs/list', of: `docs/${path}` } }) }] : []),
     ...(docs.move ? docs.notebooks.filter((nb) => nb.name !== folderNow).slice(0, 8).map((nb, i) => ({ label: `Move to ${nb.name}`, ...(i === 0 ? { separated: true } : {}), run: () => void docs.move!(path, nb.name) })) : []),
     ...(docs.trash ? [{ label: 'Move to Trash', icon: BAR_ICONS.trash, separated: true, run: () => void docs.trash!(path) }] : []),
   ];

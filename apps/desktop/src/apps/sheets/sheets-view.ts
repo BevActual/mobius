@@ -224,6 +224,17 @@ export function formatted(shown: string, format: NumberFormat | undefined, local
   } catch { return shown; }
 }
 
+/** What a cell shows: what it came to, in its column's number format, or as it was typed where that says more. */
+export function cellShown(raw: string, shown: string, format: NumberFormat | undefined, groups: boolean): string {
+  if ((format ?? 'auto') === 'auto') {
+    // A share typed as 10% stays 10%, not the 0.1 formulas count with.
+    if (/^-?[\d.,]+%$/.test(raw)) return raw;
+    // A day a formula came to reads as one; one that was typed stays as it was.
+    if (raw.startsWith('=') && /^\d{4}-/.test(shown)) return formatted(shown, 'date');
+  }
+  return groups ? grouped(shown) : formatted(shown, format);
+}
+
 /** A column of years (2024, 2025) keeps its numbers as typed; any other column groups its thousands (48,000). */
 export function groupsThousands(values: readonly (readonly string[])[], col: number): boolean {
   const nums = values.map((row) => (row[col] ?? '').trim()).filter((v) => /^-?\d+(\.\d+)?$/.test(v));

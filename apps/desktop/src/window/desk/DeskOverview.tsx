@@ -1,6 +1,6 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import type { MadeCard, MailMessage } from '@mobius/shared';
-import { Menu } from '../../ui';
+import { Menu, type MenuEntry } from '../../ui';
 import { foldWhile } from '../../common/basics/app-motion';
 import { aheadLabel, eventWhen, upcoming, whenLabel } from '../../common/time/home-view';
 import { appName } from '../../apps';
@@ -92,7 +92,7 @@ export function ThingRow({ thing, w, open, mark, children }: { thing: DeskThing;
 }
 
 /** The Overview: what needs the person, what is ahead, what Mobius is doing, what to go on with, and the one thing Mobius made for them. */
-export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSay, now }: { w: DeskWindow; space: string; needs: DeskNeeds; carry: readonly DeskThing[]; /** The card Mobius made, waiting in the spot. */ made: ReturnType<typeof useMadeSpot>; /** The view with this space's widgets. */ widgets: string | null; open: (t: DeskThing) => void; /** Asks here with a made card's button, the card going along. */ onSay: (words: string, card: MadeCard) => void; now: Date }) {
+export function DeskOverview({ w, space, needs, carry, made, widgets, add, open, onSay, now }: { w: DeskWindow; space: string; needs: DeskNeeds; carry: readonly DeskThing[]; /** The card Mobius made, waiting in the spot. */ made: ReturnType<typeof useMadeSpot>; /** The view with this space's widgets. */ widgets: string | null; /** What can be added to them. */ add: readonly MenuEntry[]; open: (t: DeskThing) => void; /** Asks here with a made card's button, the card going along. */ onSay: (words: string, card: MadeCard) => void; now: Date }) {
   const { calendar, tasks, conversation, ahead, openTarget, spaceInfo, taskProgress, activity, openSettingsAt } = w;
   const [aside, setAside] = useState(false);
   const page = useRef<HTMLDivElement>(null);
@@ -169,7 +169,7 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSa
         {day.length > 0 ? <Few label={space ? 'Coming up' : 'Today'} rows={day} /> : <p className="dk-none">{space ? 'Nothing is planned.' : 'Nothing more today.'}</p>}
       </section>
       {jobs.length > 0 ? <DeskJobs w={w} jobs={jobs} later={later} /> : later.length > 0 && <section className="dk-panel dk-doing" data-glide="doing" data-fades aria-label="Mobius does next"><h2>Mobius does next</h2><Few label="Mobius does next" rows={later} /></section>}
-      {line && <DeskWidgets w={w} space={space} widgets={kept} room={spot ? 3 : 4} needs={needs} onSay={onSay} now={now} />}
+      {line && <DeskWidgets w={w} space={space} widgets={kept} add={add} room={spot ? 3 : 4} needs={needs} onSay={onSay} now={now} />}
       {line ? [madeHere, carryOn] : [carryOn, madeHere]}
     </div>
   );
