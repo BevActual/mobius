@@ -42,7 +42,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "unit": { "type": "string", "description": "In the plural: days, people." }, "start": { "type": "integer" }, "to": { "type": "integer", "description": "The most that makes sense." } }, "required": ["unit", "start"] },
             "money": { "type": "string", "description": "The currency's sign, when it is not $." },
             "what_if": { "type": "object", "description": "One column of their workbook as bars they can drag, worked out again by its own formulas. Nothing in it changes until they press for it.", "properties": {
-                "sheet": { "type": "string", "description": "sheets/<workbook>/<sheet>" },
+                "sheet": { "type": "string", "description": "Its path: sheets/<workbook>/<sheet>" },
                 "values": { "type": "string", "description": "The heading of the column that shows as bars: Cost." },
                 "change": { "type": "string", "description": "The heading of the typed column that dragging changes, when values are formulas: Unit price." },
                 "limit": { "type": "string", "description": "The cell, or the words beside it, of a number the total should stay under: Budget." } }, "required": ["sheet", "values"] },
