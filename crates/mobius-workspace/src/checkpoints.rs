@@ -52,6 +52,9 @@ impl std::error::Error for Error {}
 
 pub struct Checkpoints {
     store: PathBuf,
+    /// How many times git was started: a test holds what a step of a chat may cost.
+    #[cfg(test)]
+    runs: std::sync::atomic::AtomicUsize,
 }
 
 /// A checkpoint id is the hex of a git commit.
@@ -94,7 +97,11 @@ impl Checkpoints {
     }
 
     pub fn new(store: impl Into<PathBuf>) -> Checkpoints {
-        Checkpoints { store: store.into() }
+        Checkpoints {
+            store: store.into(),
+            #[cfg(test)]
+            runs: Default::default(),
+        }
     }
 
     fn git(&self, folder: &Path, id: &str, args: &[&str]) -> Result<String, Error> {
@@ -154,6 +161,8 @@ impl Checkpoints {
     }
 
     fn git_bytes(&self, folder: &Path, index: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, Error> {
+        #[cfg(test)]
+        self.runs.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let started = std::time::Instant::now();
         let output = quiet(Command::new("git"))
             .args(["-c", "core.autocrlf=false", "-c", "core.safecrlf=false", "-c", "core.quotepath=false", "-c", "core.hooksPath=NUL", "-c", "gc.auto=0"])
@@ -301,6 +310,8 @@ impl Checkpoints {
             self.git(&folder, &id, &["update-ref", &format!("refs/mobius/{id}"), &commit])?;
         }
         memo_put(&TREE_OF, format!("{}|{commit}", self.store.display()), tree);
+        // It is on this folder's branch: asked about next, git need not be (two runs).
+        memo_put(&KNOWN, format!("{}|{id}|{commit}", self.store.display()), commit.clone());
         Ok(Some(Checkpoint { id: commit, when: now(), reason: message }))
     }
 
@@ -342,6 +353,86 @@ impl Checkpoints {
         Ok(id)
     }
 
+    /// An object of the store: its kind and what is in it. Only those git has not packed, which is all of them but
+    /// for what a person's own git run may have packed.
+    fn object(&self, id: &str) -> std::io::Result<(String, Vec<u8>)> {
+        use std::io::Read;
+        let bad = || std::io::Error::new(std::io::ErrorKind::InvalidData, "not a git object");
+        if id.len() != 40 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(bad());
+        }
+        let file = std::fs::File::open(self.store.join("objects").join(&id[..2]).join(&id[2..]))?;
+        let mut all = Vec::new();
+        flate2::read::ZlibDecoder::new(std::io::BufReader::new(file)).read_to_end(&mut all)?;
+        let head = all.iter().position(|b| *b == 0).ok_or_else(bad)?;
+        let kind = std::str::from_utf8(&all[..head]).ok().and_then(|h| h.split(' ').next()).ok_or_else(bad)?.to_owned();
+        Ok((kind, all.split_off(head + 1)))
+    }
+
+    /// The tree a commit saved.
+    fn tree_of(&self, commit: &str) -> Option<String> {
+        let memo = format!("{}|{commit}", self.store.display());
+        if let Some(tree) = memo_get(&TREE_OF, &memo) {
+            return Some(tree);
+        }
+        let (kind, body) = self.object(commit).ok()?;
+        let tree = String::from_utf8_lossy(&body).lines().next()?.strip_prefix("tree ")?.to_owned();
+        (kind == "commit").then_some(tree)
+    }
+
+    /// The entries of a tree by name: mode and id. No tree has none.
+    fn entries(&self, tree: Option<&str>) -> std::io::Result<std::collections::BTreeMap<Vec<u8>, (String, String)>> {
+        let mut out = std::collections::BTreeMap::new();
+        let Some(tree) = tree else { return Ok(out) };
+        let bad = || std::io::Error::new(std::io::ErrorKind::InvalidData, "not a tree");
+        let (kind, body) = self.object(tree)?;
+        if kind != "tree" {
+            return Err(bad());
+        }
+        let mut rest = &body[..];
+        while !rest.is_empty() {
+            let space = rest.iter().position(|b| *b == b' ').ok_or_else(bad)?;
+            let end = rest.iter().position(|b| *b == 0).filter(|end| *end > space).ok_or_else(bad)?;
+            let id = rest.get(end + 1..end + 21).ok_or_else(bad)?;
+            let mode = String::from_utf8_lossy(&rest[..space]).into_owned();
+            out.insert(rest[space + 1..end].to_vec(), (mode, id.iter().map(|b| format!("{b:02x}")).collect()));
+            rest = &rest[end + 21..];
+        }
+        Ok(out)
+    }
+
+    /// The files that differ between two trees, each with its version in the first and in the second, as
+    /// `git diff-tree -r --raw --no-renames` lists them. Folders that are the same in both are not opened.
+    fn trees_differ(&self, a: &str, b: &str) -> std::io::Result<Vec<Versions>> {
+        const FOLDER: &str = "40000";
+        let mut found = Vec::new();
+        let mut stack = vec![(Vec::new(), Some(a.to_owned()), Some(b.to_owned()))];
+        while let Some((at, a, b)) = stack.pop() {
+            if a == b {
+                continue;
+            }
+            let (was, now) = (self.entries(a.as_deref())?, self.entries(b.as_deref())?);
+            let names: std::collections::BTreeSet<&Vec<u8>> = was.keys().chain(now.keys()).collect();
+            for name in names {
+                let (x, y) = (was.get(name), now.get(name));
+                if x == y {
+                    continue;
+                }
+                let path = [&at[..], &name[..]].concat();
+                let folder = |e: Option<&(String, String)>| e.filter(|(mode, _)| mode == FOLDER).map(|(_, id)| id.clone());
+                let file = |e: Option<&(String, String)>| e.filter(|(mode, _)| mode != FOLDER).map(|(mode, id)| format!("{mode} {id}"));
+                if file(x).is_some() || file(y).is_some() {
+                    found.push((String::from_utf8_lossy(&path).into_owned(), file(x), file(y)));
+                }
+                if folder(x).is_some() || folder(y).is_some() {
+                    stack.push(([&path[..], b"/"].concat(), folder(x), folder(y)));
+                }
+            }
+        }
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(found)
+    }
+
     /// Points the folder's branch at `commit`, as `git update-ref` does for a loose ref: through a lock file renamed
     /// into place. The store never packs its refs (gc is off) and keeps no reflog for them (it is bare).
     fn write_ref(&self, id: &str, commit: &str) -> std::io::Result<()> {
@@ -352,6 +443,13 @@ impl Checkpoints {
         std::fs::rename(&lock, dir.join(id)).inspect_err(|_| {
             let _ = std::fs::remove_file(&lock);
         })
+    }
+
+    /// The id of the last checkpoint. Read from the branch's own file, without a git run.
+    pub fn last(&self, folder: &Path) -> Result<Option<String>, Error> {
+        let _one = one_at_a_time();
+        let (folder, id) = self.prepare(folder)?;
+        Ok(self.tip(&folder, &id))
     }
 
     /// Newest first, at most `limit` (never more than 500).
@@ -782,8 +880,19 @@ impl Checkpoints {
         if let Some(found) = memo_get(&VERSIONS_BETWEEN, &memo) {
             return Ok(found);
         }
+        // Read from the store here: it is what each step of a chat asks, and a git run is slow to start on Windows.
+        if let Some(found) = self.tree_of(&a).zip(self.tree_of(&b)).and_then(|(a, b)| self.trees_differ(&a, &b).ok()) {
+            memo_put(&VERSIONS_BETWEEN, memo, found.clone());
+            return Ok(found);
+        }
+        let found = self.versions_by_git(&folder, &id, &a, &b)?;
+        memo_put(&VERSIONS_BETWEEN, memo, found.clone());
+        Ok(found)
+    }
+
+    fn versions_by_git(&self, folder: &Path, id: &str, a: &str, b: &str) -> Result<Vec<Versions>, Error> {
         // Each file: ":<mode before> <mode after> <blob before> <blob after> <status>", then its path.
-        let out = self.git(&folder, &id, &["diff-tree", "-r", "--raw", "--no-abbrev", "--no-renames", "-z", &a, &b])?;
+        let out = self.git(folder, id, &["diff-tree", "-r", "--raw", "--no-abbrev", "--no-renames", "-z", a, b])?;
         let mut parts = out.split('\0').filter(|p| !p.is_empty());
         let mut found = Vec::new();
         while let (Some(change), Some(path)) = (parts.next(), parts.next()) {
@@ -792,7 +901,6 @@ impl Checkpoints {
             let version = |mode: &str, blob: &str| blob.bytes().any(|b| b != b'0').then(|| format!("{mode} {blob}"));
             found.push((path.to_owned(), version(mode_was, was), version(mode_left, left)));
         }
-        memo_put(&VERSIONS_BETWEEN, memo, found.clone());
         Ok(found)
     }
 
@@ -1069,6 +1177,60 @@ mod tests {
     }
     fn read(folder: &Path, name: &str) -> Option<String> {
         fs::read_to_string(folder.join(name)).ok()
+    }
+
+    #[test]
+    fn a_step_of_a_chat_starts_git_twice() {
+        let s = setup();
+        write(&s.folder, "a.md", "one");
+        let runs = |what: &dyn Fn()| {
+            let before = s.cp.runs.load(std::sync::atomic::Ordering::Relaxed);
+            what();
+            s.cp.runs.load(std::sync::atomic::Ordering::Relaxed) - before
+        };
+        let from = s.cp.snapshot(&s.folder, "before").unwrap().unwrap().id;
+        // Each start of git is 0.2 to 0.5 s on Windows, whatever the size of the workspace: `add` and `write-tree` only.
+        let cost = runs(&|| {
+            write(&s.folder, "a.md", "two");
+            let to = s.cp.snapshot(&s.folder, "after").unwrap().unwrap().id;
+            assert_eq!(s.cp.versions_between(&s.folder, &from, &to).unwrap().len(), 1);
+        });
+        assert_eq!(cost, 2);
+        let cost = runs(&|| {
+            assert!(s.cp.snapshot(&s.folder, "nothing new").unwrap().is_none());
+            assert!(s.cp.last(&s.folder).unwrap().is_some());
+        });
+        assert_eq!(cost, 2);
+    }
+
+    #[test]
+    fn what_differs_read_here_is_what_git_says() {
+        let s = setup();
+        for (name, text) in [("a.md", "one"), ("b/c.md", "two"), ("b/d/e.md", "three"), ("x/y.md", "four"), ("é name.md", "five"), ("same/f.md", "six"), ("b.md", "seven")] {
+            write(&s.folder, name, text);
+        }
+        let from = s.cp.snapshot(&s.folder, "before").unwrap().unwrap().id;
+        write(&s.folder, "a.md", "one more");
+        write(&s.folder, "b/d/new.md", "new");
+        fs::remove_file(s.folder.join("b/c.md")).unwrap();
+        write(&s.folder, "é name.md", "other");
+        // A folder where a file was, and a file where a folder was.
+        fs::remove_file(s.folder.join("b.md")).unwrap();
+        write(&s.folder, "b.md/inside.md", "in");
+        fs::remove_dir_all(s.folder.join("x")).unwrap();
+        write(&s.folder, "x", "a file now");
+        let to = s.cp.snapshot(&s.folder, "after").unwrap().unwrap().id;
+        let (folder, id) = s.cp.prepare(&s.folder).unwrap();
+        for (a, b) in [(&from, &to), (&to, &from)] {
+            let mut git = s.cp.versions_by_git(&folder, &id, a, b).unwrap();
+            git.sort_by(|a, b| a.0.cmp(&b.0));
+            let here = s.cp.trees_differ(&s.cp.tree_of(a).unwrap(), &s.cp.tree_of(b).unwrap()).unwrap();
+            assert_eq!(here, git);
+            assert_eq!(here.len(), 8);
+        }
+        // The tree of a checkpoint made before this start of Mobius is read from the commit itself.
+        let (kind, body) = s.cp.object(&to).unwrap();
+        assert!(kind == "commit" && String::from_utf8_lossy(&body).starts_with(&format!("tree {}", s.cp.tree_of(&to).unwrap())));
     }
 
     #[test]
