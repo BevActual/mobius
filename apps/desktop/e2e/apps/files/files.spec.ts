@@ -1249,3 +1249,26 @@ test('From Mobius with a lot of work keeps every name to read, and scrolls', asy
   await tiles.last().scrollIntoViewIfNeeded();
   await expect(tiles.last().locator('.files-recent-name')).toBeInViewport({ ratio: 1 });
 });
+
+test('From Mobius in a space shows what the space holds first', async () => {
+  const folder = path.join(userData, 'workspace', 'docs', 'Work');
+  fs.mkdirSync(folder, { recursive: true });
+  for (const [i, name] of ['Brackets', 'Family trip', 'Fourth visit'].entries()) {
+    fs.writeFileSync(path.join(folder, `${name}.md`), `# ${name}\n\nLine\n`);
+    const at = new Date(Date.now() + (i + 1) * 60_000);
+    fs.utimesSync(path.join(folder, `${name}.md`), at, at);
+  }
+  fs.writeFileSync(path.join(userData, 'projects.json'), JSON.stringify([{ id: 'p1', name: 'Alder Cafe', rules: {}, threads: [], items: [{ id: 'i1', app: 'docs', ref: JSON.stringify({ app: 'docs', path: 'Work/Brackets.md', title: 'Brackets' }), label: 'Brackets' }] }]));
+  await start();
+  const ask = () => shell().evaluate(() => { window.dispatchEvent(new CustomEvent('mobius:pick-from-mobius', { cancelable: true, detail: { done: () => undefined } })); });
+  const picker = shell().getByRole('dialog', { name: 'From Mobius' });
+  const names = picker.getByRole('option').locator('.files-recent-name');
+  await ask();
+  await expect(names.first()).toHaveText('Fourth visit');
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await shell().evaluate(() => localStorage.setItem('mobius.work.space', 'p1'));
+  await shell().reload();
+  await shell().waitForSelector('html[data-keys-ready]', { state: 'attached' });
+  await expect.poll(async () => { if (await picker.count() === 0) await ask(); return names.first().textContent({ timeout: 2000 }).catch(() => ''); }).toBe('Brackets');
+  await expect(names.nth(1)).toHaveText('Fourth visit');
+});

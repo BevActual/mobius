@@ -6,6 +6,7 @@ import { goesAs, MOST_BYTES, offered, workbookOf, workspaceFile, type Accept } f
 import { shownName } from '../library/files-view';
 import { appName } from '../../apps';
 import { ownerOf } from '../../review/review-view';
+import { firstOf } from '../../things';
 import { agoLabel } from '../time/home-view';
 import './pick-from-mobius.css';
 
@@ -25,7 +26,7 @@ export const pickFromMobius = (ask: FromMobiusAsk = {}): Promise<File[]> => new 
 });
 
 /** Shows the picker when an app asks. Mounted once, in the main window. */
-export function PickFromMobiusHost() {
+export function PickFromMobiusHost({ space }: { /** What the open space holds (their references), which comes first. */ space?: readonly string[] | undefined }) {
   const [asked, setAsked] = useState<Asked | null>(null);
   const now = useRef(asked);
   now.current = asked;
@@ -35,14 +36,14 @@ export function PickFromMobiusHost() {
     return () => window.removeEventListener(ASK_EVENT, on);
   }, []);
   if (!asked) return null;
-  return <Picker ask={asked} onDone={(files) => { setAsked(null); asked.done(files); }} />;
+  return <Picker ask={asked} space={space} onDone={(files) => { setAsked(null); asked.done(files); }} />;
 }
 
 const called = (e: FoundEntry): string => workbookOf(e.path) ?? shownName(e);
 /** How many show at once: past that, a search finds it sooner than scrolling. */
 const SHOWN = 60;
 
-function Picker({ ask, onDone }: { ask: FromMobiusAsk; onDone: (files: File[]) => void }) {
+function Picker({ ask, space, onDone }: { ask: FromMobiusAsk; space: readonly string[] | undefined; onDone: (files: File[]) => void }) {
   const { accept = 'any', many = false, most = MOST_BYTES, action = 'Add' } = ask;
   const [query, setQuery] = useState('');
   const [recent, setRecent] = useState<FoundEntry[] | null>(null);
@@ -69,8 +70,8 @@ function Picker({ ask, onDone }: { ask: FromMobiusAsk; onDone: (files: File[]) =
     const words = q.split(/\s+/).filter(Boolean);
     const near = (recent ?? []).filter((e) => { const text = `${called(e)}\n${e.name}`.toLowerCase(); return words.every((w) => text.includes(w)); });
     const had = new Set(near.map((e) => e.path));
-    return offered([...near, ...named.filter((e) => !had.has(e.path))], accept).slice(0, SHOWN);
-  }, [recent, named, q, accept]);
+    return firstOf(space, offered([...near, ...named.filter((e) => !had.has(e.path))], accept)).slice(0, SHOWN);
+  }, [recent, named, q, accept, space]);
 
   const use = async (paths: readonly string[]) => {
     if (busy || paths.length === 0) return;

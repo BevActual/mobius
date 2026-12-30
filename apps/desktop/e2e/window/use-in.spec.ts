@@ -148,6 +148,37 @@ test('lines picked in a note become a list, bullets on a slide and notes on a bo
   await expect.poll(() => read('notes/Work/Ideas.md')).toContain('- Call Ruth');
 });
 
+test('a slide of a note’s lines is called what the note is called now, and has no title while the note has no name', async () => {
+  put('notes/Work/Untitled.md', '# Cafe wall\n\n- Measure the wall\n- Check the sockets\n');
+  put('notes/Work/Untitled 2.md', '# Untitled\n\n- Agree on the green\n- Order the paint\n');
+  await start();
+  const send = async (first: string, last: string) => {
+    const page = shell().getByRole('textbox', { name: 'Note text' });
+    await expect(page).toContainText(last);
+    await page.getByText(first, { exact: true }).click();
+    await shell().keyboard.press('Home');
+    const end = (await page.getByText(last, { exact: true }).boundingBox())!;
+    await shell().keyboard.down('Shift');
+    await shell().mouse.click(end.x + end.width - 1, end.y + end.height / 2);
+    await shell().keyboard.up('Shift');
+    await shell().getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: 'Use in…' }).click();
+    await where().getByRole('button', { name: /^Review/ }).click();
+  };
+  const open = async (words: string) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(words);
+    await shell().getByRole('option', { name: /Untitled|Cafe wall/ }).first().click();
+  };
+  await open('Measure the wall');
+  await send('Measure the wall', 'Check the sockets');
+  await expect.poll(() => read('slides/Work/Review.md')).toMatch(/Cafe wall\n[\s\S]*- Measure the wall\n- Check the sockets/);
+  await shot('named-slide');
+  await open('Agree on the green');
+  await send('Agree on the green', 'Order the paint');
+  await expect.poll(() => read('slides/Work/Review.md')).toContain('- Agree on the green\n- Order the paint');
+  expect(read('slides/Work/Review.md')).not.toContain('Untitled');
+});
+
 test('an answer goes into the document that is open with its headings, list and table, in one step of undo, or where the person picks', async () => {
   await start();
   await openFound('Report', 'Docs');
@@ -233,6 +264,150 @@ test('a picture and lines go into a new email, a draft that nobody has sent, and
     await expect(subject).toHaveValue('To buy');
     await expect(shell().getByRole('textbox', { name: 'Message', exact: true }).locator('li')).toHaveText(['Two *red* lamps', 'Wire']);
     expect(await shell().evaluate(async () => { const d = await window.mobius.mail!.drafts(); return Array.isArray(d) ? d.length : -1; })).toBe(2);
+    expect(servers.sent).toHaveLength(0);
+  } finally {
+    await servers.close();
+  }
+});
+
+test('cells picked in a sheet become a table in a document, on a slide and on a new sheet; a database’s table goes too', async () => {
+  test.setTimeout(120_000);
+  put('sheets/Costs/Sheet 1.csv', 'Part,Price,Note\nLamp,1200,\nWire,4500,red | blue\nSwitch,30,\n');
+  put('sheets/Other/Sheet 1.csv', 'Mine,1\n');
+  await start();
+  await openFound('Costs', 'Sheets');
+  const cell = (name: string) => shell().getByRole('grid').getByRole('gridcell', { name, exact: true });
+  const useCells = async () => {
+    await openFound('Costs', 'Sheets');
+    await cell('A1').click();
+    await cell('B3').click({ modifiers: ['Shift'] });
+    await cell('B2').click({ button: 'right' });
+    await shell().getByRole('menu', { name: 'Cells' }).getByRole('menuitem', { name: 'Use in…' }).click();
+    await expect(where()).toBeVisible();
+  };
+  await useCells();
+  await shot('table-where');
+  await where().getByRole('button', { name: /^Report/ }).click();
+  const doc = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(doc.locator('th')).toHaveText(['Part', 'Price']);
+  await expect(doc.locator('td')).toHaveText(['Lamp', '1,200', 'Wire', '4,500']);
+  await expect(doc.locator('td').nth(1)).toHaveCSS('text-align', 'right');
+  await expect.poll(() => read('docs/Work/Report.md')).toMatch(/\| Lamp +\| +1,200 \|/);
+  await shot('table-doc');
+  await doc.press('Control+z');
+  await expect(doc.locator('table')).toHaveCount(0);
+  await expect(doc).toContainText('It works.');
+  // A slide of its own, and Ctrl+Z takes it back.
+  await useCells();
+  await where().getByRole('button', { name: /^Review/ }).click();
+  await expect.poll(() => read('slides/Work/Review.md')).toContain('[["Part","Price"],["Lamp","1,200"],["Wire","4,500"]]');
+  await shot('table-slide');
+  // A sheet of its own in another workbook, as numbers it can count with; what was there stays.
+  await useCells();
+  await expect(where().getByRole('button', { name: /^Costs/ })).toHaveCount(0);
+  await where().getByRole('button', { name: /^Other/ }).click();
+  await expect.poll(() => read('sheets/Other/Costs.csv')).toBe('Part,Price\nLamp,1200\nWire,4500\n');
+  expect(read('sheets/Other/Sheet 1.csv')).toBe('Mine,1\n');
+  await expect(cell('A3')).toHaveText('Wire');
+  // The whole sheet, from Share.
+  await openFound('Costs', 'Sheets');
+  await cell('A4').click();
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: /^Use in…/ }).click();
+  await where().getByRole('button', { name: 'A new note' }).click();
+  await expect.poll(() => read('notes/Work/Costs.md')).toMatch(/red \\\| blue[\s\S]*Switch/);
+  // A database's table, into a new workbook.
+  await shell().evaluate(async () => { const d = window.mobius.databases!; await d.create('Shop'); await d.importCsv('Shop', 'orders', 'Item,Sum\nLamp,12.5\n=A1,3\n'); });
+  await openFound('Shop', 'Database');
+  await shell().getByRole('list', { name: 'Tables in Shop' }).getByRole('button', { name: /^orders/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+  await where().getByRole('button', { name: 'A new workbook' }).click();
+  await expect.poll(() => read('sheets/orders/Sheet 1.csv')).toContain('Lamp,12.5');
+});
+
+test('a table and lines picked in a document, and what a slide says, go on into the other apps', async () => {
+  test.setTimeout(120_000);
+  put('docs/Work/Prices.md', '# Prices\n\nThe first line.\n\nThe second line.\n\n| Part | Price |\n| --- | --- |\n| Lamp | 1,200 |\n| Wire | 45 |\n');
+  put('slides/Work/Launch.md', '# Launch\n\n- Tell **everyone**\n- Rest\n');
+  put('notes/Work/Sizes.md', '# Sizes\n\n| Size | Fits |\n| --- | --- |\n| Small | 4 |\n');
+  await start();
+  await openFound('Prices', 'Docs');
+  const doc = shell().getByRole('textbox', { name: 'Document text' });
+  const useFrom = async (place: Locator) => {
+    await place.click({ button: 'right' });
+    await shell().getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Use in…' }).click();
+    await expect(where()).toBeVisible();
+  };
+  await useFrom(doc.locator('td', { hasText: 'Lamp' }));
+  await shot('from-doc-where');
+  await where().getByRole('button', { name: 'A new workbook' }).click();
+  await expect.poll(() => read('sheets/Prices/Sheet 1.csv')).toBe('Part,Price\nLamp,"1,200"\nWire,45\n');
+  // Two lines of it, on a slide.
+  await openFound('Prices', 'Docs');
+  await doc.getByText('The first line.').click();
+  await doc.press('Home');
+  await doc.press('Shift+ArrowDown');
+  await doc.press('Shift+End');
+  await useFrom(doc.getByText('The second line.'));
+  await where().getByRole('button', { name: /^Review/ }).click();
+  await expect.poll(() => read('slides/Work/Review.md')).toContain('- The first line.\n- The second line.');
+  // A slide's words, in a document.
+  await openFound('Launch', 'Slides');
+  await shell().getByRole('button', { name: /^Slide 1: Launch/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+  await where().getByRole('button', { name: /^Report/ }).click();
+  await expect.poll(() => read('docs/Work/Report.md')).toMatch(/- Tell everyone\n- Rest/);
+  // A note's table, on a slide.
+  await openFound('Sizes', 'Notes');
+  await shell().locator('.note-paper td', { hasText: 'Small' }).click();
+  await shell().getByRole('button', { name: 'Table', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+  await where().getByRole('button', { name: /^Launch/ }).click();
+  await expect.poll(() => read('slides/Work/Launch.md')).toContain('[["Size","Fits"],["Small","4"]]');
+  await shot('from-note-slide');
+});
+
+test('words from an email become an event that waits for the person to add it, and an event and an email go into a document', async () => {
+  test.setTimeout(120_000);
+  const day = new Date(Date.now() + 3 * 86_400_000), month = day.toLocaleDateString('en-US', { month: 'long' });
+  const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  const servers = await startMailServers('app-pass', [{ uid: 1, flags: '', raw: `From: Ruth <ruth@example.com>\r\nTo: ana@example.com\r\nSubject: Lamps\r\nDate: ${new Date(Date.now() - 3_600_000).toUTCString()}\r\nMessage-ID: <lamps@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nLunch with Priya ${month} ${day.getDate()} 1pm at Dock 2\r\nBring the samples\r\n` }]);
+  try {
+    await start();
+    await shell().evaluate(async ({ imap, smtp }) => {
+      const done = await window.mobius.mail!.connect({ preset: 'other', email: 'ana@example.com', password: 'app-pass', imapHost: '127.0.0.1', imapPort: imap, smtpHost: '127.0.0.1', smtpPort: smtp });
+      if ('ok' in done && done.ok === false) throw new Error(JSON.stringify(done));
+    }, { imap: servers.imapPort, smtp: servers.smtpPort });
+    await openFound('Mail', '');
+    await shell().getByRole('option', { name: /Lamps/ }).click();
+    const text = shell().locator('.mail-text');
+    await expect(text).toContainText('Bring the samples');
+    await text.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); });
+    await text.dispatchEvent('contextmenu', { clientX: 500, clientY: 300, bubbles: true, cancelable: true });
+    await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+    await shot('event-where');
+    await where().getByRole('button', { name: 'A new event' }).click();
+    const editor = shell().getByRole('dialog', { name: 'New event' });
+    await expect(editor.getByRole('textbox', { name: 'Title' })).toHaveValue('Lunch with Priya');
+    await expect(editor.getByLabel('Place')).toHaveValue('Dock 2');
+    await shot('event-new');
+    const events = () => shell().evaluate(async (on) => { const e = await window.mobius.calendar!.events(on, on); return Array.isArray(e) ? e : []; }, iso);
+    // Nothing is in the calendar before the person adds it.
+    expect(await events()).toHaveLength(0);
+    await editor.getByRole('button', { name: /^(Add|Save)/ }).click();
+    await expect.poll(events).toMatchObject([{ title: 'Lunch with Priya', start: `${iso}T13:00`, location: 'Dock 2', notes: 'Bring the samples', with: [{ kind: 'mail', title: 'Lamps' }] }]);
+    // The event, from its menu, into a document with its facts.
+    await shell().locator('.calendar-page').getByRole('button', { name: /^Lunch with Priya/ }).first().click({ button: 'right' });
+    await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+    await where().getByRole('button', { name: /^Report/ }).click();
+    await expect.poll(() => read('docs/Work/Report.md')).toMatch(/## Lunch with Priya\n\n- \*\*When:\*\* .*1:00.*\n- \*\*Where:\*\* Dock 2\n\nBring the samples/);
+    await shot('event-doc');
+    // The whole email, from its menu, into a note.
+    await openFound('Mail', '');
+    await shell().getByRole('button', { name: 'More for this email' }).click();
+    await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+    await where().getByRole('button', { name: /^Bench log/ }).click();
+    await expect.poll(() => read('notes/Work/Bench log.md')).toMatch(/## Lamps\n\n\*From Ruth, .*\*\n\nLunch with Priya/);
     expect(servers.sent).toHaveLength(0);
   } finally {
     await servers.close();

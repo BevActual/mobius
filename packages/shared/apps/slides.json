@@ -7,7 +7,8 @@
   ],
   "takes": [
     { "form": "picture", "as": "On a new slide", "new": "A new deck" },
-    { "form": "lines", "as": "On a new slide", "new": "A new deck" }
+    { "form": "lines", "as": "On a new slide", "new": "A new deck" },
+    { "form": "table", "as": "On a new slide", "new": "A new deck" }
   ],
   "mobius": {
     "read": [{ "can": "files.read", "in": "slides/*" }],

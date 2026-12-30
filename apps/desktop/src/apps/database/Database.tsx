@@ -1,4 +1,6 @@
 import { FromMobius } from '../../common/between/FromMobius';
+import { useIn, useInEntry, type Parcel } from '../../common/between/handing';
+import { tableOf } from '../../common/between/hand-table';
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { onCommand, sendCommand } from '../../common/basics/commands';
@@ -61,6 +63,16 @@ type Asking = { db: string; table?: string };
 /** Dashboards (the `views` mode, folded into Database): dashboards of live tiles, listed under the databases. */
 export interface SidebarViews { pages: readonly { path: string; title: string }[]; current: string | null; changed?: ReadonlySet<string>; onOpen: (path: string, title: string) => void; onNew: () => void }
 
+/** A table of a database, for another app ("Use in…"). Past what any app has room for, no more is read. */
+const tableParcel = (db: DatabasesState, name: string, table: string): Parcel => ({
+  from: { title: table },
+  table: async () => {
+    const all = await db.tableRows(name, table, 3000);
+    if (!all) throw new Error(`“${table}” could not be read.`);
+    return tableOf([all.columns, ...all.rows.map((r) => r.map(editText))], true);
+  },
+});
+
 export function DatabaseSidebar({ db, pin, changed, views, forms, onDatabase }: { /** Forms, kept here with the answers they gather (guest-pages.ts). */ forms?: Guest; db: DatabasesState; pin: ReactNode; changed?: ReadonlySet<string>; views?: SidebarViews; /** A database or table chosen here, while a view is open: back to the tables. */ onDatabase?: () => void }) {
   const choose = (name: string, table?: string) => { onDatabase?.(); return db.choose(name, table); };
   const [formFolder, setFormFolder] = useState(false);
@@ -110,6 +122,7 @@ export function DatabaseSidebar({ db, pin, changed, views, forms, onDatabase }: 
     ? [
         { action: 'open', label: 'Open', keys: 'Enter', run: () => void choose(m.db, m.table) },
         { action: 'copy', label: 'Copy as CSV', run: () => void copyTable(m.db, m.table!) },
+        { label: 'Use in…', run: () => useIn([tableParcel(db, m.db, m.table!)]) },
         { label: 'Export as CSV', run: () => void db.exportTable(m.db, m.table!, 'csv') },
         { label: 'Export as Excel (.xlsx)', run: () => void db.exportTable(m.db, m.table!, 'xlsx') },
         { action: 'rename', label: 'Rename…', keys: 'F2', run: () => setRenaming({ db: m.db, table: m.table }) },
@@ -1450,7 +1463,7 @@ function DbTools({ db, children, add = NO_ADD, from = 'data' }: { db: DatabasesS
   // The one-row bar has Add and Share; how the table shows, and what of it, stands over the table.
   if (one) {
     const send = (format: 'csv' | 'xlsx') => () => { if (db.open && db.table) void db.exportTable(db.open, db.table, format); };
-    const share: MenuEntry[] = [{ label: 'Export as Excel', run: send('xlsx') }, { label: 'Export as CSV', run: send('csv') }];
+    const share: MenuEntry[] = [useInEntry(() => (db.open && db.table ? tableParcel(db, db.open, db.table) : null), { detail: 'The table, with all its rows' }), { label: 'Export as Excel', run: send('xlsx') }, { label: 'Export as CSV', run: send('csv') }];
     return <>
       {db.undo && <ToolbarUndoFrom undo={() => void db.undoLast()} canRedo={false} />}
       {db.table && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: export this table', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>}

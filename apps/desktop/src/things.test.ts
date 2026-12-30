@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyOf, keyOfFile, placeOf, refMoved } from './things';
+import { firstOf, keyOf, keyOfFile, placeOf, refMoved } from './things';
 
 const ref = (o: Record<string, unknown>) => JSON.stringify(o);
 
@@ -44,5 +44,16 @@ describe('which thing it is', () => {
     expect(refMoved(ref({ app: 'sheets', workbook: 'Costs', sheet: 'Rent' }), 'sheets/Costs', 'sheets/Budget')).toBe(ref({ app: 'sheets', workbook: 'Budget', sheet: 'Rent' }));
     expect(refMoved(ref({ app: 'tasks', list: 'Inbox' }), 'tasks/Inbox.md', 'tasks/Later.md')).toBe(ref({ app: 'tasks', list: 'Later' }));
     expect(refMoved(ref({ app: 'agent', conversation: 'c1' }), 'docs', 'notes')).toBeNull();
+  });
+});
+
+describe('what a space holds comes first', () => {
+  const files = ['docs/Work/Visit.md', 'sheets/Budget/Costs.csv', 'docs/Work/Plan.md'].map((path) => ({ path }));
+  it('each part in the order it came, a sheet with its workbook', () => {
+    const held = [ref({ app: 'docs', path: 'Work/Plan.md' }), ref({ app: 'sheets', workbook: 'Budget', sheet: 'Rooms' }), ref({ app: 'browser', url: 'https://a.example' })];
+    expect(firstOf(held, files).map((f) => f.path)).toEqual(['sheets/Budget/Costs.csv', 'docs/Work/Plan.md', 'docs/Work/Visit.md']);
+  });
+  it('and with no space open nothing moves', () => {
+    expect(firstOf(undefined, files)).toEqual(files);
   });
 });

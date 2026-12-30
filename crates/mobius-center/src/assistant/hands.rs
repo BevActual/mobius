@@ -191,14 +191,9 @@ pub fn area_of(name: &str) -> Option<String> {
         return None;
     }
     let app = name.split('.').next().unwrap_or(name);
-    Some(match app {
-        "songs" | "music" | "song" | "bass" => "studio",
-        "db" | "databases" | "data" => "databases",
-        "design" => "designs",
-        "photo" | "images" => "photos",
-        "film" => "video",
-        other => other,
-    }.to_owned())
+    // Made pictures are kept with the photos, whichever app asked for one.
+    let app = if app == "images" { "photos" } else { app };
+    Some(mobius_apps::folder_of(app).unwrap_or(app).to_owned())
 }
 
 /// What was asked without the long texts in it (a page being saved), which name no file.

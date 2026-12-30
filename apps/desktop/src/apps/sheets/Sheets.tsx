@@ -9,6 +9,8 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { createPortal } from 'react-dom';
 import type { CellChange, RuleTone, SheetChart, SheetLost, SheetName, SheetStyles, SheetView } from '@mobius/shared';
 import { useWideWindow } from '../../common/basics/wide-window';
+import { useIn, useInEntry } from '../../common/between/handing';
+import { tableOf } from '../../common/between/hand-table';
 import { onCommand } from '../../common/basics/commands';
 import { SHOW_COMMENTED } from '../../common/pages/Comments';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
@@ -921,6 +923,13 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     for (let r = g.r0; r <= g.r1; r++) if (!hidden.has(r)) for (let c = g.c0; c <= g.c1; c++) if (raw(r, c)) out.push({ row: r, col: c, text: '' });
     void apply(out);
   };
+  /** The picked cells, or the whole sheet with one cell picked, as a table for another app ("Use in…"). */
+  const handOver = (whole: boolean) => {
+    const g = whole || (sel.r0 === sel.r1 && sel.c0 === sel.c1) ? { r0: 0, c0: 0, r1: used.rows - 1, c1: used.cols - 1 } : { ...sel, r1: Math.min(sel.r1, used.rows - 1), c1: Math.min(sel.c1, used.cols - 1) };
+    const inView = (of: (r: number, c: number) => string) => block(g, of).filter((_, i) => !hidden.has(g.r0 + i));
+    const table = tableOf(inView(display), headerOn && g.r0 === 0, inView(shown));
+    return { from: { title: data.sheet === 'Sheet 1' ? data.workbook : data.sheet, path: `sheets/${data.workbook}/${data.sheet}.csv` }, table: () => Promise.resolve(table) };
+  };
   const copyRange = (g: Range, e?: ClipboardEvent<HTMLDivElement>) => {
     // Only the rows in view are copied; with some left out, formulas would look at the wrong rows, so what they came to is.
     const inView = (rows: string[][]) => rows.filter((_, i) => !hidden.has(g.r0 + i));
@@ -1206,6 +1215,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     { label: 'Copy', keys: 'Ctrl+C', run: back(() => document.execCommand('copy')) },
     { label: 'Paste', keys: 'Ctrl+V', run: back(() => void navigator.clipboard?.readText().then((t) => { if (t) pasteText(t); }).catch(() => {})) },
     { label: 'Clear', keys: 'Delete', run: back(() => clearRange(sel)) },
+    { label: 'Use in…', disabled: used.rows === 0, run: () => useIn([handOver(false)]) },
     { ...mergeEntry, separated: true },
     ...sortEntries.map((e, i) => (i === 0 ? { ...e, separated: true } : e)),
     ...tableEntries.map((e, i) => (i === 0 ? { ...e, separated: true } : e)),
@@ -1359,7 +1369,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
           ],
           remove: () => { void sheets.setCharts([{ at: chart.at, remove: true }]); setChosenChart(null); },
         } : null}
-        name={wholeSheet} share={share} tools={[{ label: 'Cells', entries: [...cellTools, { label: 'Find and replace', keys: 'Ctrl+H', run: () => openFind(true) }] }, ...functionGroups.map((g) => ({ label: g.label, entries: g.entries }))]} />}
+        name={wholeSheet} share={[useInEntry(() => handOver(true), { detail: 'The sheet, as a table', disabled: used.rows === 0 }), ...share]} tools={[{ label: 'Cells', entries: [...cellTools, { label: 'Find and replace', keys: 'Ctrl+H', run: () => openFind(true) }] }, ...functionGroups.map((g) => ({ label: g.label, entries: g.entries }))]} />}
       {!one && <>
       <SheetToolbarTabs />
       <ChartTab when={chart !== null} />

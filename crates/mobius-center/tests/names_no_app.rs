@@ -6,7 +6,6 @@ use std::{collections::BTreeMap, path::Path};
 
 const LEFT: &[(&str, usize, &str)] = &[
     ("assistant/agent.rs", 6, "the modes of Mail, Docs and Sheets, with what each is told: to go to those apps"),
-    ("assistant/hands.rs", 2, "calls named otherwise than the folder they work in: to come from the cards"),
     ("assistant/made.rs", 5, "the sign of a currency, not the app; and an address leaves out the ending of a list or a sheet: to come from the cards"),
     ("assistant/show.rs", 6, "what can be shown beside the work: a list, a day, a conversation, a page"),
     ("assistant/workspace_guide.rs", 1, "what a dashboard's tiles can show, told to the model"),
