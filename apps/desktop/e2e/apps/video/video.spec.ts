@@ -1281,11 +1281,18 @@ test('a whole film from one ask: the plan with its prices, nothing made before M
     await expect(shell().getByRole('status', { name: 'A planned film' })).toContainText('Nothing has been made or spent yet.');
     expect([services.shots.length, services.songs.length, services.sounds.length, services.read.length, JSON.stringify(saved())]).toEqual([0, 0, 0, 0, JSON.stringify(ROUGH)]);
     for (const scheme of process.env.MOBIUS_SCREENS ? ['light', 'dark'] as const : []) { await shell().emulateMedia({ colorScheme: scheme }); await shell().waitForTimeout(1200); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS!, `film-plan-${scheme}.png`) }); }
-    // The new shot left out, and put back.
+    // The new shot left out, and put back. On a busy computer a plan read in between arrives after the second choice.
+    await shell().evaluate(() => {
+      const video = window.mobius.video!, read = video.plan!, save = video.savePlan!;
+      video.savePlan = async (project, next) => { await new Promise((done) => { setTimeout(done, 250); }); return save(project, next); };
+      video.plan = async (project) => { const got = await read(project); if (JSON.stringify(got).includes('"out":true')) await new Promise((done) => { setTimeout(done, 700); }); return got; };
+    });
     await card.getByRole('button', { name: 'Skip the new shot' }).click();
     await expect(card.locator('.film-total')).toHaveText('AboutFree');
     await expect(row('Bay to headland')).toContainText('Left out');
     await card.getByRole('button', { name: 'Put the paid ones back' }).click();
+    await expect(card.locator('.film-total')).toHaveText('About$0.32');
+    await shell().waitForTimeout(1000);
     await expect(card.locator('.film-total')).toHaveText('About$0.32');
     // A row opens to what is in it.
     await row('Your words, read').getByRole('button').first().click();

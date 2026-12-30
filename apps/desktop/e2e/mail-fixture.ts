@@ -2,7 +2,7 @@ import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 
 /** A tiny IMAP server for the tests: one account, an INBOX of the messages given, and a Sent mailbox. */
-export interface MailFixture { imapPort: number; smtpPort: number; sent: string[]; /** Every IMAP command the app sent, without its tag. */ commands: string[]; close: () => Promise<void> }
+export interface MailFixture { imapPort: number; smtpPort: number; sent: string[]; /** Every IMAP command the app sent, without its tag. */ commands: string[]; /** The password is another from now on, and who is signed in is put out. */ newPassword: (to: string) => void; close: () => Promise<void> }
 export interface FakeMessage { uid: number; flags: string; raw: string }
 
 export async function startMailServers(password: string, messages: FakeMessage[]): Promise<MailFixture> {
@@ -10,13 +10,16 @@ export async function startMailServers(password: string, messages: FakeMessage[]
   const commands: string[] = [];
   // What the app put in Sent itself (APPEND), as a mail server keeps it.
   const kept: FakeMessage[] = [];
+  const signedIn = new Set<net.Socket>();
   const imap = net.createServer((socket) => {
+    signedIn.add(socket);
+    socket.on('error', () => undefined);
     socket.write('* OK fake IMAP ready\r\n');
     let box = 'INBOX';
     let buffer = '';
     // IDLE: says so when the mailbox holds more than it did.
     let idling: { tag: string; watch: NodeJS.Timeout } | null = null;
-    socket.on('close', () => { if (idling) clearInterval(idling.watch); });
+    socket.on('close', () => { signedIn.delete(socket); if (idling) clearInterval(idling.watch); });
     let coming: { tag: string; size: number } | null = null;
     socket.on('data', (chunk) => {
       buffer += chunk.toString('utf8');
@@ -99,6 +102,7 @@ export async function startMailServers(password: string, messages: FakeMessage[]
     smtpPort: (smtp.address() as AddressInfo).port,
     sent,
     commands,
+    newPassword: (to) => { password = to; for (const socket of signedIn) socket.destroy(); },
     close: async () => { await new Promise((r) => imap.close(() => r(null))); await new Promise((r) => smtp.close(() => r(null))); },
   };
 }

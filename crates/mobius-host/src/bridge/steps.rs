@@ -2,6 +2,9 @@
 use super::*;
 use crate::assistant::turn_history::Turn;
 
+/// So many turns a window is told were kept as it opens: more than a person has reviews open for.
+const KEPT_TURNS: usize = 300;
+
 impl Bridge {
     /// Let Mobius use the computer through the window system. Its tools are offered only while the person has
     /// "Let Mobius use this computer" on.
@@ -198,53 +201,25 @@ impl Bridge {
     /// What the last agent turn of a conversation changed in the workspace, and putting it back.
     /// Open pages and lists reload with what was put back; `undo` adds no new marks.
     pub(super) fn reload_after_undo(&self, path: Option<&str>) {
-        let note = path.and_then(|p| p.strip_prefix("notes/"));
-        (self.emit)("mobius:notes-changed", json!({ "path": note, "by": "undo" }));
-        (self.emit)("mobius:docs-changed", json!({ "path": path.and_then(|p| p.strip_prefix("docs/")), "by": "undo" }));
-        (self.emit)("mobius:slides-changed", json!({ "path": path.and_then(|p| p.strip_prefix("slides/")), "by": "undo" }));
-        (self.emit)("mobius:designs-changed", json!({ "path": path.and_then(|p| p.strip_prefix("designs/")), "by": "undo" }));
-        (self.emit)("mobius:boards-changed", json!({ "path": path.and_then(|p| p.strip_prefix("boards/")), "by": "undo" }));
-        (self.emit)("mobius:publish-changed", json!({ "path": path.and_then(|p| p.strip_prefix("publish/")), "by": "undo" }));
-        (self.emit)("mobius:motion-changed", json!({ "path": path.and_then(|p| p.strip_prefix("motion/")), "by": "undo" }));
-        (self.emit)("mobius:cad-changed", json!({ "path": path.and_then(|p| p.strip_prefix("cad/")), "by": "undo" }));
-        (self.emit)("mobius:scene-changed", json!({ "path": path.and_then(|p| p.strip_prefix("scene/")), "by": "undo" }));
-        (self.emit)("mobius:rooms-changed", json!({ "path": path.and_then(|p| p.strip_prefix("rooms/")), "by": "undo" }));
-        (self.emit)("mobius:notebooks-changed", json!({ "path": path.and_then(|p| p.strip_prefix("notebooks/")), "by": "undo" }));
-        (self.emit)("mobius:money-changed", json!({ "path": path.and_then(|p| p.strip_prefix("money/")), "by": "undo" }));
-        (self.emit)("mobius:forms-changed", json!({ "path": path.and_then(|p| p.strip_prefix("forms/")), "by": "undo" }));
-        (self.emit)("mobius:cards-changed", json!({ "path": path.and_then(|p| p.strip_prefix("cards/")), "by": "undo" }));
-        (self.emit)("mobius:type-changed", json!({ "path": path.and_then(|p| p.strip_prefix("type/")), "by": "undo" }));
-        (self.emit)("mobius:media-changed", json!({ "path": path.and_then(|p| p.strip_prefix("media/")), "by": "undo" }));
-        (self.emit)("mobius:pdf-changed", json!({ "path": path.and_then(|p| p.strip_prefix("pdf/")), "by": "undo" }));
-        (self.emit)("mobius:views-changed", json!({ "path": path.and_then(|p| p.strip_prefix("views/")), "by": "undo" }));
-        (self.emit)("mobius:research-changed", json!({ "path": path.and_then(|p| p.strip_prefix("research/")), "by": "undo" }));
-        (self.emit)("mobius:reading-changed", json!({ "path": path.and_then(|p| p.strip_prefix("reading/")), "by": "undo" }));
-        (self.emit)("mobius:wiki-changed", json!({ "path": path.and_then(|p| p.strip_prefix("wiki/")), "by": "undo" }));
-        (self.emit)("mobius:databases-changed", json!({ "name": path.and_then(|p| p.strip_prefix("databases/")).and_then(|p| p.strip_suffix(".sqlite").or(p.strip_suffix(".list.json"))), "by": "undo" }));
-        (self.emit)("mobius:songs-changed", json!({ "path": path.and_then(|p| p.strip_prefix("studio/")), "by": "undo" }));
-        (self.emit)("mobius:skills-changed", json!({ "name": path.and_then(|p| p.strip_prefix("skills/")).and_then(|p| p.split('/').next()), "by": "undo" }));
-        (self.emit)("mobius:video-changed", json!({ "project": path.and_then(|p| p.strip_prefix("video/")).and_then(|p| p.split('/').next()), "by": "undo" }));
-        (self.emit)("mobius:photos-changed", json!({ "path": path.and_then(|p| p.strip_prefix("photos/")).map(|p| p.strip_suffix(mobius_workspace::photos::EDITS_SUFFIX).unwrap_or(p)), "by": "undo" }));
-        (self.emit)("mobius:sheets-changed", json!({ "workbook": path.and_then(|p| p.strip_prefix("sheets/")).and_then(|p| p.split('/').next()), "by": "undo" }));
-        (self.emit)("mobius:contacts-changed", json!({ "book": path.and_then(|p| p.strip_prefix("contacts/")).and_then(|p| p.split('/').next()), "by": "undo" }));
-        (self.emit)("mobius:recordings-changed", json!({ "name": path.and_then(|p| p.strip_prefix("recordings/")).and_then(|p| p.split('/').next()), "by": "undo" }));
-        // Paint is told that some picture changed, not which: an open one is not read again, so it is not saved over it.
-        (self.emit)("mobius:paint-changed", json!({ "name": null, "by": "undo" }));
-        for thing in mobius_apps::things() {
-            let (event, tells, which) = thing.changed(path);
-            (self.emit)(&event, json!({ tells: which, "by": "undo" }));
-        }
-        if path.is_none_or(|p| p.starts_with("code/")) {
-            let inner = path.and_then(|p| p.strip_prefix("code/")).and_then(|p| p.split_once('/'));
-            (self.emit)("mobius:code-changed", json!({ "project": inner.map(|i| i.0), "path": inner.map(|i| i.1), "by": "undo" }));
-        }
-        if path.is_none_or(|p| p.starts_with("calendar/")) {
-            (self.emit)("mobius:calendar-changed", json!({ "calendar": path.and_then(calendar_of_path), "by": "undo" }));
+        // One file is told to the app that keeps it; a whole turn, or a file of no app, to every app.
+        let of_one = path.is_some_and(|p| mobius_apps::things().any(|t| t.holds(p)));
+        for thing in mobius_apps::things().filter(|t| !of_one || path.is_some_and(|p| t.holds(p))) {
+            let (event, said) = thing.changed(path, "undo");
+            (self.emit)(&event, said);
         }
     }
 
     pub(super) fn changes_call(&self, method: &str, args: &[Value]) -> Out {
         let arg = |i: usize| args.get(i).unwrap_or(&Value::Null);
+        // What the person kept, for a window as it opens. It waits for nothing: no turn being saved changes it.
+        if method == "keptTurns" {
+            let turns: Vec<Value> = self.turn_history.kept_turns(KEPT_TURNS).into_iter().map(|(c, t)| json!({ "conversation": c, "start": t.start, "kept": t.kept })).collect();
+            return Ok(json!({ "ok": true, "turns": turns }));
+        }
+        if method == "waiting" {
+            wait_for_marks(&self.ending);
+            return Ok(json!({ "ok": true, "waiting": self.waiting_for_keep(arg(0).as_u64().unwrap_or(0)) }));
+        }
         let Some(conversation) = arg(0).as_str().filter(|c| is_conversation_id(c)) else {
             return Ok(failed("That conversation is not known."));
         };
@@ -270,21 +245,54 @@ impl Bridge {
         out
     }
 
+    /// The files a turn changed that are not back as they were before it, and its moves. A file put back (by a step's
+    /// Undo, or one file's) is no longer its change: it leaves the list, and an app's review bar goes with its last file.
+    /// It stays out after the person edits it again: it is theirs now.
+    fn still_changed(&self, turn: &Turn, changes: &hands::Changes) -> Result<(Vec<String>, Vec<(String, String)>), String> {
+        let (mut files, mut moves) = hands::listed(&self.workspace, turn, changes);
+        let now = self.workspace.versions_now(&changes.files())?;
+        let gone: std::collections::HashSet<&str> = changes.wrote.iter().filter(|w| !w.stands() || now.get(&w.path) == w.was.as_ref()).map(|w| w.path.as_str()).collect();
+        files.retain(|f| !gone.contains(f.as_str()));
+        moves.retain(|(from, to)| !(gone.contains(from.as_str()) && gone.contains(to.as_str())));
+        Ok((files, moves))
+    }
+
+    /// What waits for the person's Keep, a file at a time: each conversation's last finished turn that began at or
+    /// after `since`, and what it changed that is neither kept nor put back. Newest first.
+    fn waiting_for_keep(&self, since: u64) -> Vec<Value> {
+        let mut turns = self.turn_history.waiting(since);
+        turns.sort_by_key(|(_, t)| std::cmp::Reverse(t.when));
+        let mut out = Vec::new();
+        for (conversation, turn) in turns.iter().filter(|(_, t)| t.end.is_some()) {
+            let files = match hands::changes_of(&self.workspace, turn).and_then(|changes| self.still_changed(turn, &changes)) {
+                Ok((files, _)) => files,
+                Err(e) => {
+                    eprintln!("[changes] what waits for Keep in one conversation could not be read: {e}");
+                    continue;
+                }
+            };
+            out.extend(files.iter().filter(|f| !turn.kept(f)).map(|f| json!({ "path": f, "conversation": conversation, "start": turn.start, "when": turn.when })));
+        }
+        out
+    }
+
     pub(super) fn changes_answer(&self, method: &str, conversation: &str, args: &[Value]) -> Out {
         let arg = |i: usize| args.get(i).unwrap_or(&Value::Null);
-        // The person kept a turn's changes (all of them, or one app's folder): sync may send them now.
+        // The person kept a turn's changes (all of them, one app's folder or one file): sync may send them now, and every
+        // window hears of it.
         if method == "kept" {
             let (Some(start), folder) = (arg(1).as_str().filter(|c| mobius_workspace::checkpoints::is_checkpoint_id(c)), arg(2).as_str().unwrap_or("")) else {
                 return Ok(failed("Which turn?"));
             };
-            if !folder.is_empty() && !is_app_folder(folder) {
-                return Ok(failed("That is not a workspace folder."));
+            if !folder.is_empty() && !is_app_folder(folder) && !mobius_workspace::checkpoints::is_inner_path(folder) {
+                return Ok(failed("That is not in the workspace."));
             }
             if !self.turn_history.keep(conversation, start, folder) {
                 return Ok(failed("That turn is not known."));
             }
             self.syncs.kept();
             self.server_sync.saved();
+            (self.emit)("mobius:kept", json!({ "conversation": conversation, "start": start, "kept": folder }));
             return Ok(json!({ "ok": true }));
         }
         if let Some(out) = self.older_turns_call(method, conversation, args) {
@@ -314,18 +322,10 @@ impl Bridge {
         Ok(match method {
             // A move is listed as both its paths in `files`, and paired in `moves`, so the window counts it once.
             "lastTurn" => {
-                let (mut files, mut moves) = hands::listed(&self.workspace, &turn, &changes);
-                // A file put back as it was before the turn (by a step's Undo, or one file's) is no longer its change: it
-                // leaves the list, and an app's review bar goes with its last file. It stays out after the person edits
-                // it again: it is theirs now.
-                let now = match self.workspace.versions_now(&changes.files()) {
-                    Ok(now) => now,
-                    Err(e) => return Ok(failed(e)),
-                };
-                let gone: std::collections::HashSet<&str> = changes.wrote.iter().filter(|w| !w.stands() || now.get(&w.path) == w.was.as_ref()).map(|w| w.path.as_str()).collect();
-                files.retain(|f| !gone.contains(f.as_str()));
-                moves.retain(|(from, to)| !(gone.contains(from.as_str()) && gone.contains(to.as_str())));
-                json!({ "checkpoint": turn.start, "files": files, "moves": moves_json(&moves) })
+                match self.still_changed(&turn, &changes) {
+                    Ok((files, moves)) => json!({ "checkpoint": turn.start, "files": files, "moves": moves_json(&moves) }),
+                    Err(e) => failed(e),
+                }
             }
             // The turn's files only; one changed again since is left as it is, and said.
             "undo" => self.put_turn_back(conversation, &turn, &changes, None),
@@ -451,6 +451,7 @@ impl Bridge {
     /// its own, and a tidy of a hundred files took most of a minute to undo.
     fn put_turn_back(&self, conversation: &str, turn: &Turn, changes: &hands::Changes, asked: Option<&[String]>) -> Value {
         let wanted = |path: &String| asked.is_none_or(|a| a.contains(path));
+        let moves = hands::listed(&self.workspace, turn, changes).1;
         let done = hands::put_back(&self.workspace, changes.wrote.iter().filter(|w| w.stands() && wanted(&w.path))).and_then(|(back, kept)| {
             // A move of a file checkpoints leave out goes back by its own paths when only it was asked for; when the
             // whole turn goes back, they all do.
@@ -463,6 +464,9 @@ impl Bridge {
         match done {
             Ok((back, kept)) => {
                 self.went_back(conversation, turn, &back);
+                // What went back to its old place is followed there.
+                let root = self.workspace.root();
+                self.moved(&moves.into_iter().filter(|(from, to)| root.join(from).exists() && !root.join(to).exists()).map(|(from, to)| (to, from)).collect::<Vec<_>>());
                 self.reload_after_undo(None);
                 json!({ "ok": true, "kept": kept })
             }

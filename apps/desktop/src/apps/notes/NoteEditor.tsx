@@ -25,7 +25,8 @@ import { Extension, generateHTML } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { TableKit } from '@tiptap/extension-table';
-import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { TaskItem } from '@tiptap/extension-list';
+import { PageOrderedList, PageTaskList } from '../../common/pages/list-read';
 import { BulletToTask } from '../../common/pages/task-shortcut';
 import { CheckedLast } from '../../common/work/checked-last';
 import { Placeholder } from '@tiptap/extensions';
@@ -487,12 +488,13 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     extensions: [
       presenceMarks,
       // StarterKit's link, written back with angle brackets round an address with a space (note-kept).
-      StarterKit.configure({ link: false }),
+      StarterKit.configure({ link: false, orderedList: false }),
       KeptLink.configure({ openOnClick: false, autolink: true }),
       // Front matter, footnotes, HTML and link definitions from other apps, kept as written.
       ...keptMarkdown,
       TableKit,
-      TaskList,
+      PageOrderedList,
+      PageTaskList,
       TaskItem.configure({ nested: true }),
       BulletToTask,
       CheckedLast,

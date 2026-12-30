@@ -23,8 +23,8 @@ pub struct Turn {
     pub when: u64,
     /// The start of what was asked.
     pub ask: String,
-    /// What of the turn's changes the person kept: workspace folders such as `tasks/` (an app's own Keep), or `""`
-    /// for the whole turn. Sync holds back what is not kept yet.
+    /// What of the turn's changes the person kept: workspace folders such as `tasks/` (an app's own Keep), one file by
+    /// its path, or `""` for the whole turn. Sync holds back what is not kept yet, and every window asks here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<String>,
     /// The files its own steps changed. `None` for a turn from before Mobius kept this: read from its checkpoints.
@@ -38,7 +38,7 @@ pub struct Turn {
 impl Turn {
     /// Whether the person kept this turn's change to `path` (a workspace path).
     pub fn kept(&self, path: &str) -> bool {
-        self.kept.iter().any(|folder| folder.is_empty() || path.starts_with(folder.as_str()))
+        self.kept.iter().any(|k| k.is_empty() || k == path || (k.ends_with('/') && path.starts_with(k.as_str())))
     }
 
     /// Whether the person kept all of the turn.
@@ -218,7 +218,7 @@ impl TurnHistory {
         Some(turns.len() - at - 1)
     }
 
-    /// The person kept the turn that started at `start`: all of it (`folder` empty), or one app's folder of it.
+    /// The person kept the turn that started at `start`: all of it (`folder` empty), one app's folder of it or one file.
     /// False when that turn is not known.
     pub fn keep(&self, conversation: &str, start: &str, folder: &str) -> bool {
         let Ok(mut all) = self.all.lock() else { return false };
@@ -240,6 +240,15 @@ impl TurnHistory {
         all.iter()
             .filter_map(|(c, turns)| turns.last().filter(|t| t.when >= since && !t.all_kept()).map(|t| (c.clone(), t.clone())))
             .collect()
+    }
+
+    /// The newest `most` turns something was kept of, with their conversation, newest first.
+    pub fn kept_turns(&self, most: usize) -> Vec<(String, Turn)> {
+        let Ok(all) = self.all.lock() else { return Vec::new() };
+        let mut kept: Vec<(String, Turn)> = all.iter().flat_map(|(c, turns)| turns.iter().filter(|t| !t.kept.is_empty()).map(|t| (c.clone(), t.clone()))).collect();
+        kept.sort_by(|(a, x), (b, y)| y.when.cmp(&x.when).then_with(|| a.cmp(b)));
+        kept.truncate(most);
+        kept
     }
 
     /// One turn, by the checkpoint before it.

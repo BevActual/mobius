@@ -123,6 +123,9 @@ export function useMail() {
   const opens = useRef(0);
   const setOpen = useCallback((next: SetStateAction<MailContent | null>) => { opens.current += 1; setShown(next); }, []);
   const [editing, setEditing] = useState<MailDraft | null>(null);
+  /** What has been written of the message in hand, as it was last kept: `editing` stays as it was opened. */
+  const [written, wrote] = useState<Pick<MailDraft, 'subject' | 'body'> | null>(null);
+  useEffect(() => wrote(null), [editing]);
   const [syncing, setSyncing] = useState(false);
   /** False until the first list has come back: the list shows placeholder bars until then. */
   const [loaded, setLoaded] = useState(false);
@@ -463,7 +466,7 @@ export function useMail() {
 
   // A message waiting out its Undo seconds is not shown as a draft.
   const shownDrafts = useMemo(() => (holding.size === 0 ? drafts : drafts.filter((d) => !holding.has(d.id))), [drafts, holding]);
-  return { splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, counts, drafts: shownDrafts, open, setOpen, read, editing, setEditing, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, composeWith, composeWithWork, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
+  return { splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, counts, drafts: shownDrafts, open, setOpen, read, editing, setEditing, written, wrote, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, composeWith, composeWithWork, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
 }
 
 export type MailState = ReturnType<typeof useMail>;

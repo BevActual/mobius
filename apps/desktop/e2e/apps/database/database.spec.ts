@@ -962,7 +962,7 @@ test('names link to the rows they name; Mobius adds a worked-out column when ask
   await ask('And how many orders');
   await shell.getByRole('group', { name: 'Approval needed: db.column' }).last().getByRole('button', { name: 'Allow once' }).click();
   await expect(grid.getByRole('columnheader', { name: 'Orders' })).toBeVisible();
-  await expect.poll(() => shell.evaluate(() => window.localStorage.getItem('mobius.keptTurns'))).toContain('|database');
+  await expect.poll(() => shell.evaluate(async () => JSON.stringify(await window.mobius.changes.keptTurns!()))).toContain('"databases/"');
   await shell.locator('.db-review').getByRole('button', { name: 'Discard' }).click();
   await expect(grid.getByRole('columnheader', { name: 'Orders' })).toHaveCount(0);
   await expect(spent).toBeVisible();

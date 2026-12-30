@@ -17,17 +17,29 @@ pub mod music;
 pub mod notes;
 pub mod passwords;
 pub mod photo;
+pub mod sheets;
 pub mod tasks;
 pub mod three_d;
 pub mod video;
 
-/// Looks at a file before (when there was one) and after a change, and says what the change left wrong.
-type Check = fn(Option<&str>, &str) -> Option<String>;
+use mobius_workspace::look;
+
+/// A file Mobius changed: where it is in the workspace, what it said before (when there was one) and what it says now.
+pub struct Changed<'a> {
+    pub root: &'a std::path::Path,
+    pub path: &'a str,
+    pub before: Option<&'a str>,
+    pub now: &'a str,
+}
+
+/// Looks at a change and says what it left wrong.
+type Check = fn(&Changed) -> Option<String>;
 
 /// The check behind a tool a card says runs by itself.
 fn check_of(tool: &str) -> Option<Check> {
     match tool {
-        circuits::circuit_tools::CHECK => Some(circuits::circuit_tools::after_change),
+        circuits::circuit_tools::CHECK => Some(|c| circuits::circuit_tools::after_change(c.before, c.now)),
+        "look.check" => Some(|c| look::after_change(c.root, c.path, c.before, look::text::shared())),
         _ => None,
     }
 }
@@ -55,6 +67,8 @@ mod tests {
         }
         assert_eq!(checks_after("files.write", "circuits/Lights/Lamp.json").len(), 1);
         assert_eq!(checks_after("files.edit", "circuits/Lights/Lamp.json").len(), 1);
+        assert_eq!(checks_after("files.edit", "slides/Work/Plan.md").len(), 1);
+        assert_eq!(checks_after("files.write", "designs/App/Home.json").len(), 1);
         for (tool, path) in [("files.read", "circuits/Lights/Lamp.json"), ("files.write", "circuits/Lights/photo.png"), ("files.write", "notes/Lights.md"), ("files.write", "circuits.json")] {
             assert!(checks_after(tool, path).is_empty(), "{tool} {path}");
         }

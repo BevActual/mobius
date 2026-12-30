@@ -4,8 +4,10 @@ Every app says once what it is, on a card, and the rest of Mobius reads the card
 2026 ("Yes, all the steps in order"), to be built after the code clean-up. The decision is
 [ADR 0011](../adr/0011-apps-describe-themselves.md).
 
-**State.** Step 1 is built: Circuits and Tasks have a card, and their tools live in their own folders. Every other app is still in the
-lists kept by hand, and `apps/desktop/src/app-lists.test.ts` fails when an app is missing from one.
+**State.** Step 1 is built, and of step 2 the cards: every app Mobius can work in has one, and so have Knowledge and Dashboards. The agent,
+Files, Passwords and the Terminal have none, as they keep nothing of their own in the workspace. The tools of Circuits, Tasks, Docs, Sheets,
+Mail and Calendar live in their own folders; the other apps' tools are still run from `run_host_tool`.
+`apps/desktop/src/app-lists.test.ts` fails when an app is missing from a list.
 
 ## Why
 
@@ -63,8 +65,13 @@ Tasks differs where it should: its thing is a list in `tasks/` ending in `.md`, 
 - **`things`** answers which app a file belongs to, what to call it, how it opens and whether it syncs. `page` means it is kept as
   `<folder>/<notebook>/<page>` and opened by that path. `calls` is the name of its calls from the window and of the event that says one
   changed (`mobius:circuits-changed`), and `tells` is what that event says: the `path`, or the name alone under another word (`list`).
+  `isFolder` says that each is a folder of such files, as a workbook is of its sheets.
+  `beside` names files kept next to one that say something of it, such as a photo's edits: a change there is a change of it. `tellsOf` is
+  for an event that names the folder one is in (`folder`, a contact's address book) or none of them (`any`, Paint).
 - **`mobius`** is what the levels in Settings and the rules of a space are made from. An app with no `mobius` part has to say
   why in `"mobiusNone"`, so that leaving it out is a choice.
+- **`free`** is what is never asked about, as it changes nothing, or nothing until the person takes it: a draft in Mail, an event suggested
+  in Calendar, a run of Code's tests. Off blocks it.
 - **The guide** to an app's files is `docs/agent/<id>.md`, joined to its card in `crates/mobius-apps`. An app without one says why in
   `"guideNone"`.
 - **`tools` and `checks`** are what any model gets to work with in the app. See the next section.
@@ -73,6 +80,17 @@ Tasks differs where it should: its thing is a list in `tasks/` ending in `.md`, 
 - **`controls`** is kept free for sliders on request (approved by Andrew on 25 December 2026, built after the clean-up): the app's own
   settings that Mobius may offer as a slider, such as Photo's Warmth. Neither of the first two cards has it.
 - **`gives` and `takes`** are for handing work over (step 3). They stay out of the first two cards until that step.
+
+## Which thing it is
+
+Tabs, the Desk, spaces, recent work and what waits for Keep all have to know whether two of them mean the same thing.
+`apps/desktop/src/things.ts` answers for all of them, from the cards:
+
+- `placeOf(ref)` is where a thing is in the workspace: `docs/Work/Plan.md`, and for a workbook its folder, `sheets/Costs`.
+- `keyOf(ref)` is which thing it is: its place, small and capital letters alike, or its kind and its id where there is no file
+  (`thread:<id>`, `page:<id>`). Where in it one is (the sheet, the task) is not part of the key. `keyOfFile(path)` gives the same key from a file.
+- `mobius:moved` is told once when something is renamed or moved, with both paths, whichever app or tool did it
+  (`bridge/moved.rs`). `refMoved` gives the reference of a thing after that, so tabs, spaces, recent work and the tasks made from a page follow.
 
 ## What a model gets from each app
 
@@ -85,7 +103,7 @@ answers three questions, in the same way for every app. The thread that looks af
 | `tools` | Which kinds of tools are the app's `own`, and which of others does it need `with` them (Mail needs `calendar` and `tasks`)? | `APP_TOOLS` and `NAMED_KINDS` in the agent's `engine.rs`. Circuits, CAD, 3D, Motion and Page layout have tools and are not in `APP_TOOLS` |
 | `checks` | What looks at a change and says what is wrong with it, and who starts it? | Runs by itself in Sheets, Slides, Design, and for dates and sums in written pages. Since step 1 in Circuits too. In CAD, 3D, Motion and Page layout the model has to ask for it |
 
-An app that has nothing for one of them says why, as with `mobiusNone`. `"runs"` is `"itself"` when the check's result comes
+An app whose work is all in its files (Slides) has no tools of its own and gets the ones Home gets. An app that has nothing for one of them says why, as with `mobiusNone`. `"runs"` is `"itself"` when the check's result comes
 back in the answer of the tool that made the change, and `"asked"` when the model has to call it. A test lists the apps where
 it is `"asked"` or missing.
 

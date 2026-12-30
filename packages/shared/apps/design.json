@@ -1,0 +1,14 @@
+{
+  "id": "design",
+  "name": "Design",
+  "group": "Design and art",
+  "things": [
+    { "kind": "design", "label": "Design", "one": "design", "many": "designs", "folder": "designs", "ends": [".json"], "page": true, "calls": "designs", "tells": "path", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "designs/*" }],
+    "change": [{ "can": "files.write", "in": "designs/*" }],
+    "tools": { "own": ["design"], "with": ["images"] },
+    "checks": [{ "tool": "look.check", "after": ["files.write", "files.edit"], "in": "designs/", "runs": "itself" }]
+  }
+}

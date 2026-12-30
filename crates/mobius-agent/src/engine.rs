@@ -340,26 +340,9 @@ pub const NOT_MADE: &str = "Not made: this message gets its line, with no draft.
 /// On a model with a small window, the kinds of tools each app's turns are offered, beside `EVERYDAY_TOOLS`. An app
 /// not named here (Home, the agent's own page) gets the everyday ones and `HOME_TOOLS`: what people most ask of Home.
 pub const APP_TOOLS: &[(&str, &[&str])] = &[
-    ("mail", &["mail", "calendar", "tasks"]),
-    ("calendar", &["calendar", "tasks", "mail"]),
-    ("sheets", &["sheets"]),
-    ("database", &["db"]),
-    ("photo", &["photos", "images"]),
-    ("design", &["design", "images"]),
-    ("canvas", &["canvas", "images"]),
-    ("video", &["video", "audio"]),
-    ("music", &["audio"]),
-    ("code", &["code", "terminal"]),
     ("terminal", &["code", "terminal"]),
-    ("browser", &["browser", "web"]),
-    ("research", &["web", "browser"]),
     ("search", &["web"]),
     ("files", &["drives"]),
-    ("skills", &["skills"]),
-    ("docs", &["comments"]),
-    ("notes", &["comments", "audio"]),
-    ("messages", &["messages", "contacts"]),
-    ("contacts", &["contacts", "mail", "messages"]),
 ];
 const HOME_TOOLS: &[&str] = &["tasks", "calendar", "mail", "web"];
 /// Offered on Home as well when the window has room (`ROOMY_WINDOW`). Bringing them in only when a message names a
@@ -419,7 +402,8 @@ pub fn kinds_named(text: &str) -> Vec<&'static str> {
 /// `APP_TOOLS` until it has one. None for Home and the agent's own page.
 fn own_kinds(app: Option<&str>) -> Option<Vec<&'static str>> {
     if let Some(m) = app.and_then(mobius_apps::card).and_then(|c| c.mobius.as_ref()) {
-        return Some(m.tools.own.iter().chain(&m.tools.with).map(String::as_str).collect());
+        // One whose work is all in its files (Slides) has none of its own, and gets what Home gets.
+        return Some(m.tools.own.iter().chain(&m.tools.with).map(String::as_str).collect()).filter(|kinds: &Vec<_>| !kinds.is_empty());
     }
     app.and_then(|a| APP_TOOLS.iter().find(|(id, _)| *id == a)).map(|(_, kinds)| kinds.to_vec())
 }

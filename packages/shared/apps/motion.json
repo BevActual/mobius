@@ -1,0 +1,16 @@
+{
+  "id": "motion",
+  "name": "Motion",
+  "group": "Film and music",
+  "modeOf": "video",
+  "also": "Animation Animate Motion graphics After Effects Keyframes Timeline Titles Lottie Logo sting Explainer",
+  "things": [
+    { "kind": "animation", "label": "Animation", "one": "animation", "many": "animations", "folder": "motion", "ends": [".json"], "page": true, "calls": "motion", "tells": "path", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "motion/*" }],
+    "change": [{ "can": "files.write", "in": "motion/*" }],
+    "tools": { "own": ["motion"], "with": [] },
+    "checks": [{ "tool": "motion.check", "after": ["files.write", "files.edit"], "in": "motion/", "runs": "asked" }]
+  }
+}

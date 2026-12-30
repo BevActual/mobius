@@ -69,32 +69,59 @@ export const scopeOf = (path: string): KeepScope => (path.includes('/') || path.
 /** The folder a scope's changes are in, as a path starts with it. */
 const scopeFolder = (scope: string): string => { const folder = folderOf(scope); return folder ? `${folder}/` : '\u0000'; };
 
-/** Turns (or one app's part of a turn, as "turn|tasks") whose changes were kept, so they are not offered again. A few, on this computer only. */
-const KEPT_KEY = 'mobius.keptTurns';
-const MAX_KEPT = 100;
-const keptEntries = (): string[] => { try { const v: unknown = JSON.parse(window.localStorage.getItem(KEPT_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
+/**
+ * What was kept of each turn, by its id: '' for all of it, an app's folder ("tasks/") or one file. Mobius's engine keeps
+ * this beside the turn; the window holds a copy, since every review asks at once while it draws.
+ */
+const kept = new Map<string, Set<string>>();
+/** Whether this is new. */
+const noteKept = (id: string, what: string): boolean => {
+  const had = kept.get(id);
+  if (had?.has(what)) return false;
+  if (had) had.add(what); else kept.set(id, new Set([what]));
+  return true;
+};
+/** Where windows up to 0.1.48 kept it, as "turn" or "turn|tasks". Told to the engine once, so nothing kept is offered again. */
+const OLD_KEY = 'mobius.keptTurns';
+const oldEntries = (): string[] => { try { const v: unknown = JSON.parse(window.localStorage.getItem(OLD_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
+const changesOf = () => (window as { mobius?: Partial<MobiusBridge> }).mobius?.changes;
+const sayKept = (id: string) => window.dispatchEvent(new CustomEvent(KEPT_EVENT, { detail: id }));
+
+/** Reads what was kept before anything is drawn, and hears of what other windows keep. Drawing waits `waitMs` at most. */
+export async function followKept(waitMs = 800): Promise<void> {
+  const changes = changesOf();
+  changes?.onKept?.((k) => { const id = turnId(k.conversation, k.start); if (id && noteKept(id, k.kept)) sayKept(id); });
+  const reading = (async () => {
+    for (const entry of oldEntries()) {
+      const [id, app] = entry.split('|') as [string, string | undefined];
+      const what = app === undefined ? '' : scopeFolder(app), at = id.indexOf(':');
+      noteKept(id, what);
+      if (at > 0) void changes?.kept?.(id.slice(0, at), id.slice(at + 1), what).catch(() => undefined);
+    }
+    try { window.localStorage.removeItem(OLD_KEY); } catch { /* No storage. */ }
+    const got = await changes?.keptTurns?.().catch(() => null);
+    if (!got?.ok) return;
+    let news = false;
+    for (const t of got.turns) for (const what of t.kept) news = noteKept(turnId(t.conversation, t.start)!, what) || news;
+    if (news) sayKept('');
+  })();
+  await Promise.race([reading, new Promise((done) => setTimeout(done, waitMs))]);
+}
 /** Turns kept as a whole, or (given an app) kept for that app. */
-export const keptTurns = (scope: KeepScope = 'all'): string[] => keptEntries().flatMap((e) => {
-  const [id, app] = e.split('|') as [string, string | undefined];
-  return app === undefined || (scope !== 'all' && app === scope) ? [id] : [];
-});
-/** Whether this file's change in that turn was kept, as part of the whole turn or of its app's part. */
-export const fileKept = (id: string, path: string): boolean => keptEntries().some((e) => {
-  const [turn, app] = e.split('|') as [string, string | undefined];
-  return turn === id && (app === undefined || path.startsWith(scopeFolder(app)));
-});
+export const keptTurns = (scope: KeepScope = 'all'): string[] => [...kept].flatMap(([id, what]) => (what.has('') || (scope !== 'all' && what.has(scopeFolder(scope))) ? [id] : []));
+/** Whether this file's change in that turn was kept: by itself, with its app's part or with the whole turn. */
+export const fileKept = (id: string, path: string): boolean => [...kept.get(id) ?? []].some((what) => what === '' || what === path || (what.endsWith('/') && path.startsWith(what)));
 /**
  * Keep a turn's changes (all of them, or one app's), wherever that was said, and let every place showing them know.
  * An app's own bar passes its scope; without one the whole turn is kept.
  */
 export const keepTurn = (id: string, scope: KeepScope = 'all') => {
-  const entry = scope === 'all' ? id : `${id}|${scope}`;
-  try { window.localStorage.setItem(KEPT_KEY, JSON.stringify([...keptEntries().filter((x) => x !== entry), entry].slice(-MAX_KEPT))); } catch { /* Not kept. */ }
-  // The host too, so sync sends what was kept (an agent's change waits for Keep before it reaches a drive).
-  const at = id.indexOf(':');
-  const changes = (window as { mobius?: Partial<MobiusBridge> }).mobius?.changes;
-  if (at > 0) void changes?.kept?.(id.slice(0, at), id.slice(at + 1), scope === 'all' ? '' : scopeFolder(scope)).catch(() => undefined);
-  window.dispatchEvent(new CustomEvent(KEPT_EVENT, { detail: id }));
+  const what = scope === 'all' ? '' : scopeFolder(scope), at = id.indexOf(':');
+  noteKept(id, what);
+  // The engine keeps it: for the next start, for other windows, and so sync sends it (what Mobius changed waits for Keep
+  // before it reaches a drive).
+  if (at > 0) void changesOf()?.kept?.(id.slice(0, at), id.slice(at + 1), what).catch(() => undefined);
+  sayKept(id);
 };
 /** The apps a list of changed files belongs to, by name, in the order they first appear: "Tasks, Calendar, Sheets". */
 export const appsOf = (paths: readonly string[]): string[] => [...new Set(paths.map((p) => appName(appOf(p) ?? 'files')))];

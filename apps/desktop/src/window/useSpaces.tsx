@@ -1,12 +1,11 @@
 // The main window, part 8: spaces, which group the open work, and what each one keeps.
 import { useMemo, useRef, useEffect, useState } from 'react';
-import { botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
-import { appName, type AppId } from '../apps';
-import { thingOf } from '../things';
-import { type PagesMoved, PAGES_MOVED } from '../common/library/useNotes';
-import { type PageMoved, followed as spaceFollowed } from './spaces/space-follow';
+import { botOfConversation, MAIN_BOT_ID, type CalendarEvent } from '@mobius/shared';
+import { EVENT_GONE, EVENT_MADE, eventTarget } from '../common/work/projects-view';
+import { appName, recentMoved, type AppId } from '../apps';
+import { followed as spaceFollowed, moved as spaceMoved } from './spaces/space-follow';
 import { keepSpaces, followSpace, watchSpace } from '../apps/browser/Browser';
-import { type WorkProject, joined as workJoined, projectOf as workProjectOf, spaceTab as workSpaceTab, grouped as workGrouped, pageOf as workPageOf, keepable as workKeepable, keptAs as workKeptAs, inSpace as workInSpace, keptClosed as workKeptClosed, marksOf as workMarksOf } from './work-tabs';
+import { type WorkProject, followed as workFollowed, joined as workJoined, projectOf as workProjectOf, spaceTab as workSpaceTab, grouped as workGrouped, pageOf as workPageOf, keepable as workKeepable, keptAs as workKeptAs, inSpace as workInSpace, keptClosed as workKeptClosed, marksOf as workMarksOf } from './work-tabs';
 import { useWays } from './spaces/useWays';
 import { loadBar } from '../ui/toolbarTabs';
 import { MOVED_KEY, SPACE_KEY, WORK_WINDOW } from './parts';
@@ -116,30 +115,23 @@ export function useSpaces(w: WithHandedWork) {
   };
   // A space's things follow their documents (docs/design/spaces.md): one the person moves, or whose folder is renamed,
   // is held at its new place, and one whose title changed is listed under it. Kept in place in the space's list.
-  const pagesMoved = useRef<Partial<Record<string, PageMoved[]>>>({});
-  const [movedCount, setMovedCount] = useState(0);
-  useEffect(() => {
-    const heard = (e: Event) => {
-      const { kind, from, to } = (e as CustomEvent<PagesMoved>).detail;
-      const t = thingOf(kind), id = t?.page ? t.app : undefined;
-      if (!id) return;
-      pagesMoved.current[id] = [...(pagesMoved.current[id] ?? []), { from, to }];
-      setMovedCount((n) => n + 1);
-    };
-    window.addEventListener(PAGES_MOVED, heard);
-    return () => window.removeEventListener(PAGES_MOVED, heard);
-  }, []);
+  const projectsNow = useRef(projects);
+  projectsNow.current = projects;
+  useEffect(() => window.mobius.files?.onMoved?.((moves) => {
+    setWork((s) => moves.reduce((now, m) => workFollowed(now, m.from, m.to), s));
+    recentMoved(moves);
+    const { list, editItem } = projectsNow.current;
+    for (const p of list) for (const f of spaceMoved(p.items ?? [], moves)) void editItem?.(p.id, f.id, f.ref, f.label);
+  }), [setWork]);
   useEffect(() => {
     if (!projects.editItem || projects.list.length === 0) return;
     const lists: Array<[string, typeof docs.notebooks]> = [['docs', docs.notebooks], ['notes', notes.notebooks], ['slides', slides.notebooks], ['design', designs.notebooks], ['board', boards.notebooks], ...Object.entries(filed).map(([id, kept]): [string, typeof docs.notebooks] => [id, kept.notebooks])];
     for (const [id, books] of lists) {
-      const moves = pagesMoved.current[id] ?? [];
       const pages = books.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title })));
-      if (pages.length === 0 && moves.length === 0) continue;
-      for (const p of projects.list) for (const f of spaceFollowed(p.items ?? [], id, pages, moves)) void projects.editItem(p.id, f.id, f.ref, f.label);
-      pagesMoved.current[id] = [];
+      if (pages.length === 0) continue;
+      for (const p of projects.list) for (const f of spaceFollowed(p.items ?? [], id, pages)) void projects.editItem(p.id, f.id, f.ref, f.label);
     }
-  }, [projects.list, docs.notebooks, notes.notebooks, slides.notebooks, designs.notebooks, boards.notebooks, ...Object.values(filed).map((kept) => kept.notebooks), movedCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [projects.list, docs.notebooks, notes.notebooks, slides.notebooks, designs.notebooks, boards.notebooks, ...Object.values(filed).map((kept) => kept.notebooks)]); // eslint-disable-line react-hooks/exhaustive-deps
   const spaceNow = workProjects.find((p) => p.id === space) ?? null;
   const spaceInfo = projects.list.find((p) => p.id === space) ?? null;
   // Try it both ways (docs/design/both-ways.md): the other way of the space, and which one every app shows.
@@ -172,6 +164,15 @@ export function useSpaces(w: WithHandedWork) {
     if (!spaceNow || !spaceTabNow || spaceHolds || spaceTabNow.passing || spaceTabNow.group !== spaceNow.id || !workKeepable(spaceTabNow)) return;
     void projects.addItem(spaceNow.id, spaceTabNow.app, spaceTabNow.ref, spaceTabNow.label || appName(spaceTabNow.app as AppId));
   }, [spaceNow?.id, spaceTabNow?.id, spaceTabNow?.ref, spaceTabNow?.group, spaceTabNow?.passing, spaceHolds]); // eslint-disable-line react-hooks/exhaustive-deps
+  // An event made from a message or a note while a space shows is the space's too, whichever calendar it went in.
+  useEffect(() => {
+    const event = (e: Event) => (e as CustomEvent<CalendarEvent>).detail;
+    const made = (e: Event) => { if (space && deskOn()) void projects.addItem(space, 'calendar', JSON.stringify(eventTarget(event(e))), event(e).title); };
+    const gone = (e: Event) => { for (const p of projects.list) for (const i of p.items ?? []) if (i.app === 'calendar' && i.ref === JSON.stringify(eventTarget(event(e)))) void projects.removeItem(p.id, i.id); };
+    window.addEventListener(EVENT_MADE, made);
+    window.addEventListener(EVENT_GONE, gone);
+    return () => { window.removeEventListener(EVENT_MADE, made); window.removeEventListener(EVENT_GONE, gone); };
+  }, [space, projects]);
   // A chat with Mobius not begun yet, on Home or beside the space's work: its first message makes it the space's
   // thread. Not beside a tab from outside the space (the one the list offers to add): that work is not the space's.
   const shownWork = work.tabs.find((t) => t.id === work.active);

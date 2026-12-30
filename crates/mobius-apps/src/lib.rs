@@ -4,6 +4,7 @@
 //!
 //! An app without a card yet is still in the lists kept by hand; each list says so where it is.
 use serde::Deserialize;
+use serde_json::{Value, json};
 use std::sync::LazyLock;
 
 #[derive(Debug, Deserialize)]
@@ -13,6 +14,12 @@ pub struct Card {
     pub id: String,
     pub name: String,
     pub group: String,
+    /// The app it is a part of, when it opens inside another (Knowledge in Notes).
+    #[serde(default)]
+    pub mode_of: Option<String>,
+    /// One of Mobius's own, opened from its switcher and not from the list of apps.
+    #[serde(default)]
+    pub own: bool,
     /// Other words the app is found by.
     #[serde(default)]
     pub also: Option<String>,
@@ -38,14 +45,34 @@ pub struct Thing {
     pub many: String,
     /// Its folder in the workspace. Never changes, whatever the app is called later.
     pub folder: String,
+    /// Each is a folder of such files there, as a workbook is of its sheets.
+    #[serde(default)]
+    pub is_folder: bool,
     pub ends: Vec<String>,
+    /// Files kept beside one, under its name with one of these endings: a change there is a change of it.
+    #[serde(default)]
+    pub beside: Vec<String>,
     /// Kept as `<folder>/<notebook>/<page>`, and opened by that path.
     pub page: bool,
     /// The name of its calls from the window, and of the event that says one changed (`mobius:<calls>-changed`).
     pub calls: String,
     /// What the event says changed: its `path` in the folder, or its name alone under another word (`list`).
     pub tells: String,
+    #[serde(default)]
+    pub tells_of: TellsOf,
     pub sync: bool,
+}
+
+/// What the event names.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TellsOf {
+    #[default]
+    Thing,
+    /// The folder it is in: a contact's address book.
+    Folder,
+    /// None of them: Paint hears that some picture changed and not which, so an open one is not read over.
+    Any,
 }
 
 #[derive(Debug, Deserialize)]
@@ -53,6 +80,9 @@ pub struct Thing {
 pub struct Mobius {
     pub read: Vec<Grant>,
     pub change: Vec<Grant>,
+    /// What is never asked about, as it changes nothing, or nothing until the person takes it (a draft). Off blocks it.
+    #[serde(default)]
+    pub free: Vec<String>,
     /// Why there is no guide, for an app without one.
     #[serde(default)]
     pub guide_none: Option<String>,
@@ -104,9 +134,44 @@ pub enum Runs {
 }
 
 /// The cards, and each one's guide.
-const FILES: [(&str, Option<&str>); 2] = [
+const FILES: [(&str, Option<&str>); 37] = [
+    (include_str!("../../../packages/shared/apps/board.json"), None),
+    (include_str!("../../../packages/shared/apps/browser.json"), None),
+    (include_str!("../../../packages/shared/apps/cad.json"), Some(include_str!("../../../docs/agent/cad.md"))),
+    (include_str!("../../../packages/shared/apps/calendar.json"), None),
+    (include_str!("../../../packages/shared/apps/canvas.json"), None),
+    (include_str!("../../../packages/shared/apps/cards.json"), Some(include_str!("../../../docs/agent/cards.md"))),
     (include_str!("../../../packages/shared/apps/circuits.json"), Some(include_str!("../../../docs/agent/circuits.md"))),
+    (include_str!("../../../packages/shared/apps/code.json"), None),
+    (include_str!("../../../packages/shared/apps/contacts.json"), None),
+    (include_str!("../../../packages/shared/apps/database.json"), None),
+    (include_str!("../../../packages/shared/apps/design.json"), Some(include_str!("../../../docs/agent/design.md"))),
+    (include_str!("../../../packages/shared/apps/docs.json"), None),
+    (include_str!("../../../packages/shared/apps/forms.json"), Some(include_str!("../../../docs/agent/forms.md"))),
+    (include_str!("../../../packages/shared/apps/mail.json"), None),
+    (include_str!("../../../packages/shared/apps/media.json"), Some(include_str!("../../../docs/agent/media.md"))),
+    (include_str!("../../../packages/shared/apps/messages.json"), None),
+    (include_str!("../../../packages/shared/apps/money.json"), Some(include_str!("../../../docs/agent/money.md"))),
+    (include_str!("../../../packages/shared/apps/motion.json"), Some(include_str!("../../../docs/agent/motion.md"))),
+    (include_str!("../../../packages/shared/apps/notebook.json"), Some(include_str!("../../../docs/agent/notebook.md"))),
+    (include_str!("../../../packages/shared/apps/notes.json"), None),
+    (include_str!("../../../packages/shared/apps/pdf.json"), None),
+    (include_str!("../../../packages/shared/apps/photo.json"), Some(include_str!("../../../docs/agent/photo.md"))),
+    (include_str!("../../../packages/shared/apps/publish.json"), Some(include_str!("../../../docs/agent/publish.md"))),
+    (include_str!("../../../packages/shared/apps/reader.json"), None),
+    (include_str!("../../../packages/shared/apps/recorder.json"), None),
+    (include_str!("../../../packages/shared/apps/research.json"), None),
+    (include_str!("../../../packages/shared/apps/rooms.json"), Some(include_str!("../../../docs/agent/rooms.md"))),
+    (include_str!("../../../packages/shared/apps/scene.json"), Some(include_str!("../../../docs/agent/scene.md"))),
+    (include_str!("../../../packages/shared/apps/sheets.json"), None),
+    (include_str!("../../../packages/shared/apps/skills.json"), None),
+    (include_str!("../../../packages/shared/apps/slides.json"), Some(include_str!("../../../docs/agent/slides.md"))),
+    (include_str!("../../../packages/shared/apps/studio.json"), Some(include_str!("../../../docs/agent/music.md"))),
     (include_str!("../../../packages/shared/apps/tasks.json"), None),
+    (include_str!("../../../packages/shared/apps/type.json"), Some(include_str!("../../../docs/agent/type.md"))),
+    (include_str!("../../../packages/shared/apps/video.json"), Some(include_str!("../../../docs/agent/video.md"))),
+    (include_str!("../../../packages/shared/apps/views.json"), None),
+    (include_str!("../../../packages/shared/apps/wiki.json"), None),
 ];
 
 static CARDS: LazyLock<Vec<Card>> = LazyLock::new(|| FILES.iter().filter_map(|(text, guide)| Some(Card { guide_text: *guide, ..serde_json::from_str(text).ok()? })).collect());
@@ -127,11 +192,31 @@ pub fn things() -> impl Iterator<Item = &'static Thing> {
 
 impl Thing {
     /// The event that says one of these changed, and what it says of the one at `path` in the workspace. No path, or one
-    /// that is not of these, says that any may have.
-    pub fn changed(&self, path: Option<&str>) -> (String, &str, Option<String>) {
+    /// that is not of these, says that any may have. For a thing that is a folder it says which file in it too.
+    pub fn changed(&self, path: Option<&str>, by: &str) -> (String, Value) {
         let inner = path.and_then(|p| p.strip_prefix(&self.folder)?.strip_prefix('/'));
-        let told = if self.tells == "path" { inner } else { inner.and_then(|p| self.ends.iter().find_map(|end| p.strip_suffix(end.as_str()))) };
-        (format!("mobius:{}-changed", self.calls), &self.tells, told.map(str::to_owned))
+        let mut said = json!({ "by": by });
+        said[self.tells.as_str()] = json!(inner.and_then(|p| self.named(p)));
+        if self.is_folder {
+            said["path"] = json!(inner.and_then(|p| p.split_once('/')).map(|(_, file)| file));
+        }
+        (format!("mobius:{}-changed", self.calls), said)
+    }
+
+    /// What the event calls the one that the file at `inner` in its folder is, or is part of.
+    fn named<'a>(&self, inner: &'a str) -> Option<&'a str> {
+        let without = |ends: &[String]| ends.iter().find_map(|end| inner.strip_suffix(end.as_str()));
+        if self.tells_of == TellsOf::Any {
+            return None;
+        }
+        if self.is_folder || self.tells_of == TellsOf::Folder {
+            return inner.split('/').next();
+        }
+        if self.tells == "path" {
+            return Some(without(&self.beside).unwrap_or(inner));
+        }
+        // One shared with a team is kept in a folder of its own name; anything else in there is not the thing.
+        without(&self.beside).or_else(|| without(&self.ends)).and_then(|p| match p.split_once('/') { Some((dir, name)) => (dir == name).then_some(name), None => Some(p) })
     }
 
     pub fn holds(&self, path: &str) -> bool {
@@ -166,11 +251,25 @@ mod tests {
 
     #[test]
     fn a_change_is_told_as_each_app_listens_for_it() {
-        let told = |id: &str, path: Option<&str>| card(id).unwrap().things[0].changed(path);
-        assert_eq!(told("circuits", Some("circuits/Bench/Lamp.json")), ("mobius:circuits-changed".to_owned(), "path", Some("Bench/Lamp.json".to_owned())));
-        assert_eq!(told("tasks", Some("tasks/Inbox.md")), ("mobius:tasks-changed".to_owned(), "list", Some("Inbox".to_owned())));
-        assert_eq!(told("tasks", Some("tasks/Inbox.md.bak")).2, None);
-        assert_eq!(told("tasks", Some("notes/Home/Plan.md")).2, None);
-        assert_eq!(told("tasks", None).2, None);
+        let told = |id: &str, path: Option<&str>| card(id).unwrap().things[0].changed(path, "undo");
+        let one = |id: &str, path: &str| { let (_, said) = told(id, Some(path)); said[card(id).unwrap().things[0].tells.as_str()].as_str().map(str::to_owned) };
+        assert_eq!(told("circuits", Some("circuits/Bench/Lamp.json")), ("mobius:circuits-changed".to_owned(), json!({ "path": "Bench/Lamp.json", "by": "undo" })));
+        assert_eq!(told("tasks", Some("tasks/Inbox.md")), ("mobius:tasks-changed".to_owned(), json!({ "list": "Inbox", "by": "undo" })));
+        assert_eq!(told("tasks", None).1, json!({ "list": null, "by": "undo" }));
+        for path in ["tasks/Inbox.md.bak", "notes/Home/Plan.md"] { assert_eq!(one("tasks", path), None); }
+        assert_eq!(told("calendar", Some("calendar/Work.ics")), ("mobius:calendar-changed".to_owned(), json!({ "calendar": "Work", "by": "undo" })));
+        assert_eq!(one("calendar", "calendar/Team/Team.ics").as_deref(), Some("Team"), "a team's calendar");
+        assert_eq!((one("calendar", "calendar/Team/Other.ics"), one("calendar", "calendar/Team/notes.md")), (None, None));
+        // A workbook is a folder: whichever file in it changed, the workbook did.
+        assert_eq!(told("sheets", Some("sheets/Costs/Rent.csv")).1, json!({ "workbook": "Costs", "path": "Rent.csv", "by": "undo" }));
+        assert_eq!(told("code", Some("code/site/src/a.ts")), ("mobius:code-changed".to_owned(), json!({ "project": "site", "path": "src/a.ts", "by": "undo" })));
+        assert_eq!(told("code", None).1, json!({ "project": null, "path": null, "by": "undo" }));
+        assert_eq!(told("contacts", Some("contacts/Friends/a1.vcf")), ("mobius:contacts-changed".to_owned(), json!({ "book": "Friends", "by": "undo" })));
+        // What is kept beside one says it changed.
+        assert_eq!(told("photo", Some("photos/Trip/a.jpg.edits.json")), ("mobius:photos-changed".to_owned(), json!({ "path": "Trip/a.jpg", "by": "undo" })));
+        assert_eq!(one("photo", "photos/Trip/a.jpg").as_deref(), Some("Trip/a.jpg"));
+        for path in ["databases/Boat.sqlite", "databases/Boat.list.json", "databases/Boat.works.json", "databases/Boat.sqlite-wal"] { assert_eq!(one("database", path).as_deref(), Some("Boat")); }
+        // Paint is told that some picture changed, not which.
+        assert_eq!(told("canvas", Some("canvas/Sky.ora")), ("mobius:paint-changed".to_owned(), json!({ "path": null, "by": "undo" })));
     }
 }

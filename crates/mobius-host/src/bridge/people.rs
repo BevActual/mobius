@@ -1126,7 +1126,7 @@ impl Bridge {
                     .filter_map(|s| {
                         // The team's busy-times folder isn't a calendar of its own.
                         s["folder"].as_str()?.strip_prefix("calendar/").filter(|f| *f != "people")?;
-                        let name = calendar_of_path(&format!("{}/{}.ics", s["folder"].as_str()?, s["folder"].as_str()?.rsplit('/').next()?))?.to_owned();
+                        let name = s["folder"].as_str()?.rsplit('/').next()?.to_owned();
                         Some(json!({ "id": s["id"], "color": cal.color(&name), "room": cal.is_room(&name), "name": name, "role": s["role"], "from": s["from"], "error": s["error"] }))
                     })
                     .collect();

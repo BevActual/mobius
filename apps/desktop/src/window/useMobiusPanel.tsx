@@ -26,6 +26,10 @@ import type { Later } from './later';
 
 /** How long a menu waits for the web page's picture before the page goes without one, in ms. */
 const PICTURE_WAIT = 200;
+/** How long the picture stays once the page is asked back, in ms: the page is drawn over it before it goes. */
+const PICTURE_STAY = 120;
+/** Once what was just drawn is on the screen: two frames, or a moment in a window that draws none. */
+const onceDrawn = () => new Promise<void>((done) => { requestAnimationFrame(() => requestAnimationFrame(() => done())); setTimeout(done, 60); });
 
 export function useMobiusPanel(w: WithSpaces, later: Later) {
   const {
@@ -199,7 +203,7 @@ export function useMobiusPanel(w: WithSpaces, later: Later) {
   // A tooltip that falls over the page (one under the top bar): the page's picture stands in for it, as for a hover.
   const tipOverPage = useTipOverPage();
   const needCover = shows('browser') && (floatingShown || drag !== null || hovering || splitDrag !== null || selectionMenu || menuOpen || anyMenu || addressSuggesting || tipOverPage);
-  const [cover, setCover] = useState<{ url: string | null } | null>(null);
+  const [cover, setCover] = useState<{ url: string | null; /** It is on the screen, so the page can go from over it. */ drawn: boolean } | null>(null);
   const menuOver = shows('browser') && (menuOpen || anyMenu || selectionMenu || addressSuggesting);
   const [menuOverPage, setMenuOverPage] = useState(false);
   const putAway = useRef(false);
@@ -210,9 +214,22 @@ export function useMobiusPanel(w: WithSpaces, later: Later) {
     return () => window.clearTimeout(wait);
   }, [menuOver]);
   useEffect(() => {
-    if (!needCover) { setCover(null); return undefined; }
+    // The page comes back over its picture, then the picture goes: without either, the window's grey shows for a frame.
+    if (!needCover) {
+      setCover((was) => was && { ...was, drawn: false });
+      const gone = window.setTimeout(() => setCover(null), PICTURE_STAY);
+      return () => window.clearTimeout(gone);
+    }
     let live = true;
-    void window.mobius.browser.snapshot().then((url) => { if (live) setCover({ url: putAway.current ? null : url }); }, () => { if (live) setCover({ url: null }); });
+    void (async () => {
+      const url = await window.mobius.browser.snapshot().catch(() => null);
+      if (url) { const picture = new Image(); picture.src = url; await picture.decode().catch(() => undefined); }
+      if (!live) return;
+      if (!url || putAway.current) { setCover({ url: null, drawn: true }); return; }
+      setCover({ url, drawn: false });
+      await onceDrawn();
+      if (live) setCover({ url, drawn: true });
+    })();
     return () => { live = false; };
   }, [needCover]);
   const rightAttached = (!rightFloating && rightOpen) || learnOpen;

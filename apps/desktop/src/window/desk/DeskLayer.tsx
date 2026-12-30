@@ -12,12 +12,14 @@ import { CORE_LABEL, SPACE_KEY } from '../parts';
 import type { WithRequests } from '../useRequests';
 import { DeskBar } from './DeskBar';
 import { DeskOpen } from './DeskOpen';
+import { splitBody } from '../../apps/mail/mail-body';
 import { AboutContext, DeskOverview } from './DeskOverview';
 import { DeskReady } from './DeskReady';
 import { DeskThread, ThreadBar } from './DeskThread';
 import { cameFrom, growInto, moveOn, placesOf, type Places } from './desk-motion';
-import { alsoIn, byUse, isBlank, keepRows, keepView, needWords, noteUsed, openIn, readRows, readUsed, readView, thingOf, type DeskThing, type DeskView } from './desk-view';
+import { alsoIn, byUse, isBlank, keepRows, keepView, needWords, noteUsed, openIn, readRows, readUsed, readView, thingOf, withReply, type DeskThing, type DeskView } from './desk-view';
 import { useInbox } from './useInbox';
+import { keyOfFile } from '../../things';
 import { useDeskNeeds } from './useDeskNeeds';
 import type { DeskThreadState } from './useDeskThread';
 import './desk.css';
@@ -82,19 +84,23 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   const needs = useDeskNeeds(w, space, now);
   const recent = recentItems(40);
   const made = useMade(spaceInfo ?? NO_SPACE, conversation.list);
-  const things = openIn(work.tabs, workProjects, space);
+  const reply = w.mail.editing && (w.mail.written ?? w.mail.editing);
+  const things = withReply(openIn(work.tabs, workProjects, space), work.tabs, reply && { subject: reply.subject, body: splitBody(reply.body).own }, space);
   const also = alsoIn(things, workProjects, space, conversation.list, recent, work.tabs);
   const list = spaceInfo?.list ? `tasks/${spaceInfo.list}.md` : null;
   const all: DeskThing[] = [];
   for (const t of spaceInfo
-    ? [...(spaceInfo.items ?? []).map(thingOf), ...(made ?? []).filter((m) => m.path !== list).map((m): DeskThing => ({ key: m.path, app: m.app, ref: JSON.stringify(changeTarget(m.path)), label: madeTitle(m.path), path: m.path }))]
+    ? [...(spaceInfo.items ?? []).map(thingOf), ...(made ?? []).filter((m) => m.path !== list).map((m): DeskThing => ({ key: keyOfFile(m.path), app: m.app, ref: JSON.stringify(changeTarget(m.path)), label: madeTitle(m.path), path: m.path }))]
     : recent.filter((r) => r.app !== 'agent' && !isBlank(r)).map(thingOf)) {
     // The open one with the same key stands for it, so its card is the same in both views.
     if (!all.some((c) => c.key === t.key)) all.push(things.find((o) => o.key === t.key) ?? t);
   }
   // Then what is open and was not among them: a document chosen inside its app, say.
   all.push(...things.filter((t) => t.app !== 'agent' && !all.some((c) => c.key === t.key)));
-  const carry = byUse(all, readUsed());
+  // The Desk has all of them, so what is open in the spaces is there to go on with too.
+  if (!spaceInfo) for (const p of workProjects) all.push(...openIn(work.tabs, workProjects, p.id).filter((t) => t.app !== 'agent' && !all.some((c) => c.key === t.key)));
+  // A space's events are under Coming up, and are said once.
+  const carry = byUse(spaceInfo ? all.filter((t) => t.app !== 'calendar') : all, readUsed());
   const open = (t: DeskThing) => {
     growInto(t.key);
     if (t.tab !== undefined) { w.chooseWork(t.tab); return; }

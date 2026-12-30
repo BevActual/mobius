@@ -1,0 +1,16 @@
+{
+  "id": "canvas",
+  "name": "Paint",
+  "group": "Design and art",
+  "also": "Canvas Draw Drawing Painting Sketch Brushes Layers Pixels Retouch Photoshop Procreate",
+  "things": [
+    { "kind": "picture", "label": "Picture", "one": "picture", "many": "pictures", "folder": "canvas", "ends": [".ora"], "page": false, "calls": "paint", "tells": "path", "tellsOf": "any", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "canvas/*" }],
+    "change": [{ "can": "files.write", "in": "canvas/*" }],
+    "guideNone": "Its tools say how a picture is changed, and its file is never written as text",
+    "tools": { "own": ["canvas"], "with": ["images"] },
+    "checksNone": "Nothing looks over it yet"
+  }
+}

@@ -16,9 +16,8 @@ pub fn is_model_name(v: &Value) -> bool {
 }
 
 /// The apps without a card yet (docs/design/app-cards.md) whose access the person can set.
-const APPS_BY_HAND: [&str; 33] = ["browser", "notes", "docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media", "recorder", "messages", "canvas"];
-/// The apps whose access the person can set: those above, and every app whose card says what Mobius may do there.
-pub static APP_ACCESS_APPS: LazyLock<Vec<&'static str>> = LazyLock::new(|| APPS_BY_HAND.into_iter().chain(mobius_apps::cards().iter().filter(|c| c.mobius.is_some()).map(|c| c.id.as_str())).collect());
+/// The apps whose access the person can set: every app whose card says what Mobius may do there.
+pub static APP_ACCESS_APPS: LazyLock<Vec<&'static str>> = LazyLock::new(|| mobius_apps::cards().iter().filter(|c| c.mobius.is_some()).map(|c| c.id.as_str()).collect());
 /// The apps every saved setting has. Any other came later: one saved before it leaves it out, and it follows the mode.
 const FIRST_APPS: [&str; 3] = ["browser", "notes", "tasks"];
 /// Per app: `follow` the approval mode, `always` ask, or `off`. The four levels from before the three modes are still
@@ -132,7 +131,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 59] = [
+static FIELDS: [Field; 60] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -201,6 +200,8 @@ static FIELDS: [Field; 59] = [
     Field { name: "morningBrief", default: || json!(true), check: is_flag },
     // Mobius Foresight (docs/design/foresight.md): empty until the person answers Home's offer, then on or off.
     Field { name: "foresight", default: || json!(""), check: |v| one_of(v, &["", "on", "off"]) },
+    // The Desk in place of Home (docs/design/desk.md): empty until the person has said, then on or off.
+    Field { name: "desk", default: || json!(""), check: |v| one_of(v, &["", "on", "off"]) },
     // The most it gets ready in a day, where it may look, and the dollars a month it stops at.
     Field { name: "foresightMost", default: || json!(3), check: |v| v.as_u64().is_some_and(|n| (1..=3).contains(&n)) },
     Field { name: "foresightLooks", default: foresight_looks_default, check: is_foresight_looks },

@@ -447,6 +447,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
   const over = useRef(false);
   const keep = (next: MailDraft, typing = false): Promise<void> => {
     if (over.current) return Promise.resolve();
+    mail.wrote(next);
     const words = wordsOf(next);
     kept.current = words;
     waiting.current = 0;

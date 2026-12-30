@@ -14,6 +14,7 @@ mod follow;
 mod foresight;
 mod media;
 mod models;
+mod moved;
 mod people;
 mod schedules;
 mod songs;
@@ -53,11 +54,6 @@ pub enum BridgeError {
     /// The arguments were not acceptable.
     Invalid(String),
 }
-
-/// Mail sort on the quick model, asking the chat model again about what it may have got wrong
-/// (`mail::store::sort_needs_chat`). Off until the
-/// comparison in tests/mail_sort_eval.rs shows it matching the chat model alone.
-const SORT_ON_QUICK: bool = false;
 
 impl BridgeError {
     pub fn message(&self) -> &str {
@@ -201,11 +197,8 @@ fn wait_for_marks_at_most(marking: &(Mutex<u32>, std::sync::Condvar), most: std:
 /// Whether a call from the window changes a file the person keeps, as a save or a rename in an app does. Looking,
 /// exporting and what is kept outside the workspace do not.
 fn edits_files(namespace: &str, method: &str) -> bool {
-    // The apps without a card yet; the others are on theirs.
-    const APPS: [&str; 34] = [
-        "boards", "cad", "calendar", "cards", "code", "contacts", "databases", "designs", "docs", "files", "forms", "media", "money", "motion", "notebooks", "notes", "paint", "papers", "pdf", "photos", "projects",
-        "publish", "reading", "recordings", "research", "rooms", "scene", "sheets", "slides", "songs", "type", "video", "views", "wiki",
-    ];
+    // What is no one app's; the rest is on the cards.
+    const APPS: [&str; 3] = ["files", "papers", "projects"];
     const EDITS: [&str; 25] = [
         "add", "attach", "clear", "compress", "copy", "create", "delete", "duplicate", "edit", "empty", "extract", "fill", "import", "keep", "move", "new", "putBack", "recover", "remove", "rename", "replace",
         "restore", "save", "set", "trash",
@@ -344,28 +337,6 @@ impl crate::apps::files::sync_pairs::SyncHost for SyncHost {
         for path in paths {
             (self.changed_outside)(path);
         }
-    }
-}
-
-/// The calendar a workspace path holds: `calendar/<name>.ics`, or a team calendar's `calendar/<name>/<name>.ics`.
-fn calendar_of_path(path: &str) -> Option<&str> {
-    let rest = path.strip_prefix("calendar/")?.strip_suffix(".ics")?;
-    match rest.split_once('/') {
-        None => Some(rest),
-        Some((dir, name)) if dir == name => Some(name),
-        Some(_) => None,
-    }
-}
-
-#[cfg(test)]
-mod calendar_path_tests {
-    #[test]
-    fn a_team_calendars_file_is_its_calendar_and_nothing_else_in_its_folder_is() {
-        assert_eq!(super::calendar_of_path("calendar/Work.ics"), Some("Work"));
-        assert_eq!(super::calendar_of_path("calendar/Team/Team.ics"), Some("Team"));
-        assert_eq!(super::calendar_of_path("calendar/Team/Other.ics"), None);
-        assert_eq!(super::calendar_of_path("calendar/Team/notes.md"), None);
-        assert_eq!(super::calendar_of_path("docs/Team.ics"), None);
     }
 }
 
@@ -555,7 +526,7 @@ fn slow(what: &str, step: &str, started: std::time::Instant) {
     }
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
@@ -742,6 +713,8 @@ pub struct Bridge {
     /// in the moment after a turn would be counted as the turn's, and its Discard would lose it.
     end_marks: Arc<(Mutex<u32>, std::sync::Condvar)>,
     /// Every turn's checkpoints, not only the last, so older turns can be looked at and put back too.
+    /// What the person brought into each chat from another space.
+    brought: crate::spaces::apart::Brought,
     turn_history: Arc<crate::assistant::turn_history::TurnHistory>,
     /// The last rewind, so it can be undone.
     rewound: Mutex<Option<Rewound>>,
@@ -979,106 +952,11 @@ impl Bridge {
         // A workspace file changed outside the apps (through Mobius's MCP server, or brought in by sync): the app
         // showing it reads it again.
         let changed_outside: crate::assistant::mcp_server::Changed = Arc::new(move |path: &str| {
-                if let Some(page) = path.replace('\\', "/").strip_prefix("notes/") {
-                    notes_emit("mobius:notes-changed", json!({ "path": page, "by": "another app" }));
-                }
-                if let Some(doc) = path.replace('\\', "/").strip_prefix("docs/") {
-                    notes_emit("mobius:docs-changed", json!({ "path": doc, "by": "another app" }));
-                }
-                if let Some(deck) = path.replace('\\', "/").strip_prefix("slides/") {
-                    notes_emit("mobius:slides-changed", json!({ "path": deck, "by": "another app" }));
-                }
-                if let Some(song) = path.replace('\\', "/").strip_prefix("studio/") {
-                    notes_emit("mobius:songs-changed", json!({ "path": song, "by": "another app" }));
-                }
-                if let Some(skill) = path.replace('\\', "/").strip_prefix("skills/").and_then(|p| p.split('/').next().map(str::to_owned)) {
-                    notes_emit("mobius:skills-changed", json!({ "name": skill, "by": "another app" }));
-                }
-                if let Some(design) = path.replace('\\', "/").strip_prefix("designs/") {
-                    notes_emit("mobius:designs-changed", json!({ "path": design, "by": "another app" }));
-                }
-                if let Some(board) = path.replace('\\', "/").strip_prefix("boards/") {
-                    notes_emit("mobius:boards-changed", json!({ "path": board, "by": "another app" }));
-                }
-                if let Some(publication) = path.replace('\\', "/").strip_prefix("publish/") {
-                    notes_emit("mobius:publish-changed", json!({ "path": publication, "by": "another app" }));
-                }
-                if let Some(composition) = path.replace('\\', "/").strip_prefix("motion/") {
-                    notes_emit("mobius:motion-changed", json!({ "path": composition, "by": "another app" }));
-                }
-                if let Some(part) = path.replace('\\', "/").strip_prefix("cad/") {
-                    notes_emit("mobius:cad-changed", json!({ "path": part, "by": "another app" }));
-                }
-                if let Some(scene) = path.replace('\\', "/").strip_prefix("scene/") {
-                    notes_emit("mobius:scene-changed", json!({ "path": scene, "by": "another app" }));
-                }
-                if let Some(book) = path.replace('\\', "/").strip_prefix("contacts/").and_then(|p| p.split('/').next()) {
-                    notes_emit("mobius:contacts-changed", json!({ "book": book, "by": "another app" }));
-                }
-                for thing in mobius_apps::things().filter(|t| t.holds(&path.replace('\\', "/"))) {
-                    let (event, tells, which) = thing.changed(Some(&path.replace('\\', "/")));
-                    notes_emit(&event, json!({ tells: which, "by": "another app" }));
-                }
-                if let Some(home) = path.replace('\\', "/").strip_prefix("rooms/") {
-                    notes_emit("mobius:rooms-changed", json!({ "path": home, "by": "another app" }));
-                }
-                if let Some(nb) = path.replace('\\', "/").strip_prefix("notebooks/") {
-                    notes_emit("mobius:notebooks-changed", json!({ "path": nb, "by": "another app" }));
-                }
-                if let Some(book) = path.replace('\\', "/").strip_prefix("money/") {
-                    notes_emit("mobius:money-changed", json!({ "path": book, "by": "another app" }));
-                }
-                if let Some(form) = path.replace('\\', "/").strip_prefix("forms/") {
-                    notes_emit("mobius:forms-changed", json!({ "path": form, "by": "another app" }));
-                }
-                if let Some(deck) = path.replace('\\', "/").strip_prefix("cards/") {
-                    notes_emit("mobius:cards-changed", json!({ "path": deck, "by": "another app" }));
-                }
-                if let Some(face) = path.replace('\\', "/").strip_prefix("type/") {
-                    notes_emit("mobius:type-changed", json!({ "path": face, "by": "another app" }));
-                }
-                if let Some(file) = path.replace('\\', "/").strip_prefix("media/") {
-                    notes_emit("mobius:media-changed", json!({ "path": file, "by": "another app" }));
-                }
-                if let Some(file) = path.replace('\\', "/").strip_prefix("pdf/") {
-                    notes_emit("mobius:pdf-changed", json!({ "path": file, "by": "another app" }));
-                }
-                if let Some(view) = path.replace('\\', "/").strip_prefix("views/") {
-                    notes_emit("mobius:views-changed", json!({ "path": view, "by": "another app" }));
-                }
-                if let Some(report) = path.replace('\\', "/").strip_prefix("research/") {
-                    notes_emit("mobius:research-changed", json!({ "path": report, "by": "another app" }));
-                }
-                if let Some(article) = path.replace('\\', "/").strip_prefix("reading/") {
-                    notes_emit("mobius:reading-changed", json!({ "path": article, "by": "another app" }));
-                }
-                if let Some(page) = path.replace('\\', "/").strip_prefix("wiki/") {
-                    notes_emit("mobius:wiki-changed", json!({ "path": page, "by": "another app" }));
-                }
-                if let Some(db) = path.replace('\\', "/").strip_prefix("databases/").filter(|p| !p.split('/').any(|part| part.starts_with('.'))).and_then(|p| p.split(".sqlite").next().map(|n| [".choices.json", ".links.json", ".works.json", ".views.json", ".list.json"].iter().find_map(|s| n.strip_suffix(s)).unwrap_or(n).to_owned())) {
-                    notes_emit("mobius:databases-changed", json!({ "name": db, "by": "another app" }));
-                }
-                if let Some(project) = path.replace('\\', "/").strip_prefix("video/").and_then(|p| p.split('/').next().map(str::to_owned)) {
-                    notes_emit("mobius:video-changed", json!({ "project": project, "by": "another app" }));
-                }
-                if let Some(name) = path.replace('\\', "/").strip_prefix("recordings/").and_then(|p| p.split('/').next().map(str::to_owned)) {
-                    notes_emit("mobius:recordings-changed", json!({ "name": name, "by": "another app" }));
-                }
-                if let Some(photo) = path.replace('\\', "/").strip_prefix("photos/") {
-                    notes_emit("mobius:photos-changed", json!({ "path": photo.strip_suffix(mobius_workspace::photos::EDITS_SUFFIX).unwrap_or(photo), "by": "another app" }));
-                }
-                // Which picture is left out: an open one is not read again, so it is not saved over it.
-                if path.replace('\\', "/").starts_with("canvas/") {
-                    notes_emit("mobius:paint-changed", json!({ "name": null, "by": "another app" }));
-                }
-                if let Some(book) = path.replace('\\', "/").strip_prefix("sheets/") {
-                    notes_emit("mobius:sheets-changed", json!({ "workbook": book.split('/').next(), "by": "another app" }));
-                }
-                if let Some((project, file)) = path.replace('\\', "/").strip_prefix("code/").and_then(|p| p.split_once('/').map(|(a, b)| (a.to_owned(), b.to_owned()))) {
-                    notes_emit("mobius:code-changed", json!({ "project": project, "path": file, "by": "another app" }));
-                }
-                if let Some(name) = calendar_of_path(&path.replace('\\', "/")) {
-                    notes_emit("mobius:calendar-changed", json!({ "calendar": name, "by": "another app" }));
+                let path = path.replace('\\', "/");
+                // A hidden file beside the databases is one still being written.
+                for thing in mobius_apps::things().filter(|t| t.holds(&path) && !(t.calls == "databases" && path.contains("/."))) {
+                    let (event, said) = thing.changed(Some(&path), "another app");
+                    notes_emit(&event, said);
                 }
             });
         let mcp_server = crate::assistant::mcp_server::McpServer::open(
@@ -1088,6 +966,7 @@ impl Bridge {
             secrets.clone(),
             changed_outside.clone(),
         );
+        let brought = crate::spaces::apart::Brought::open(data_dir.join("brought.json"));
         let turn_history = Arc::new(crate::assistant::turn_history::TurnHistory::open(data_dir.join("turn-history.json")));
         let drives = Arc::new(crate::apps::files::drives::Drives::new(&data_dir, secrets.clone()));
         let contact_accounts = Arc::new(crate::apps::contacts::contact_accounts::ContactAccounts::new(&data_dir, secrets.clone()));
@@ -1104,6 +983,7 @@ impl Bridge {
         let code_tools = Arc::new(crate::apps::code::code_tools::Tools::new(data_dir.join("code-tools.json")));
         let code_extensions = Arc::new(crate::apps::code::code_extensions::Extensions::new(data_dir.join("code-extensions")));
         let bridge = Bridge {
+            brought,
             mcp_server,
             chatgpt,
             secrets: secrets.clone(),
@@ -1393,6 +1273,7 @@ impl Bridge {
             let id = self.hands.begin(None, &json!(args), hands::area_of(namespace));
             let out = self.window_call(namespace, method, args);
             self.hands.end(id);
+            self.tell_moved(namespace, method, args, &out);
             return out;
         }
         self.window_call(namespace, method, args)
@@ -1435,7 +1316,7 @@ impl Bridge {
             ("cards", _) => self.cards_calls(namespace, method, args),
             ("pdf", _) => self.pdf_calls(namespace, method, args),
             // Papers to cite in Docs (documents.rs): the library, what citations say, and finding out what a paper is.
-            ("papers", _) => Ok(self.papers_call(method, args)),
+            ("papers", _) => Ok(self.papers_app().call(method, args)),
             ("media", _) => Ok(self.media_call(method, args)),
             ("passwords", _) => Ok(self.passwords_call(method, args)),
             // The tabs open on the person's other computers, from the last sync round (browser_sync.rs).
@@ -1787,7 +1668,7 @@ fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) 
 
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
-    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(crate::spaces::ways_tools::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::apps::mail::store::tool_descriptions()).chain(crate::assistant::memory::tool_descriptions()).chain(crate::assistant::schedules::tool_descriptions()).chain(crate::assistant::settings_tools::tool_descriptions()).chain(crate::apps::code::code_tests::tool_descriptions()).chain(crate::apps::code::code_preview::tool_descriptions()).chain(crate::apps::code::code_search::tool_descriptions()).chain(crate::apps::code::code_index::tool_descriptions()).chain(crate::apps::code::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::assistant::web::tool_descriptions()).chain(crate::apps::code::code_processes::tool_descriptions()).chain(crate::assistant::show::tool_descriptions()).chain(crate::apps::database::database::tool_descriptions()).chain(crate::data::data_tools::tool_descriptions()).chain(crate::assistant::comments::tool_descriptions()).chain(crate::making::images::tool_descriptions()).chain(crate::making::shots::tool_descriptions()).chain(crate::apps::music::song_make::tool_descriptions()).chain(crate::apps::video::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::apps::files::drives::tool_descriptions()).chain(crate::apps::tasks::day::tool_descriptions()).chain(crate::apps::music::bass::tool_descriptions()).chain(crate::apps::messages::messages_tools::tool_descriptions()).chain(crate::spaces::projects_tools::tool_descriptions()).chain(crate::apps::cad::cad_tools::tool_descriptions()).chain(crate::apps::circuits::circuit_tools::tool_descriptions()).chain(crate::apps::three_d::scene_tools::tool_descriptions()).chain(crate::apps::docs::pdf_tools::tool_descriptions()).chain(crate::apps::docs::papers_web::tool_descriptions()).chain(crate::sound::hearing::tool_descriptions()).chain(crate::apps::docs::publish_tools::tool_descriptions()).chain(crate::apps::video::motion_tools::tool_descriptions()).chain(crate::apps::code::terminal_pty::tool_descriptions())
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(crate::spaces::ways_tools::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::apps::mail::store::tool_descriptions()).chain(crate::assistant::memory::tool_descriptions()).chain(crate::assistant::schedules::tool_descriptions()).chain(crate::assistant::settings_tools::tool_descriptions()).chain(crate::apps::code::code_tests::tool_descriptions()).chain(crate::apps::code::code_preview::tool_descriptions()).chain(crate::apps::code::code_search::tool_descriptions()).chain(crate::apps::code::code_index::tool_descriptions()).chain(crate::apps::code::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::assistant::web::tool_descriptions()).chain(crate::apps::code::code_processes::tool_descriptions()).chain(crate::assistant::show::tool_descriptions()).chain(crate::apps::database::database::tool_descriptions()).chain(crate::data::data_tools::tool_descriptions()).chain(crate::apps::docs::comments::tool_descriptions()).chain(crate::making::images::tool_descriptions()).chain(crate::making::shots::tool_descriptions()).chain(crate::apps::music::song_make::tool_descriptions()).chain(crate::apps::video::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::apps::files::drives::tool_descriptions()).chain(crate::apps::tasks::day::tool_descriptions()).chain(crate::apps::music::bass::tool_descriptions()).chain(crate::apps::messages::messages_tools::tool_descriptions()).chain(crate::spaces::projects_tools::tool_descriptions()).chain(crate::apps::cad::cad_tools::tool_descriptions()).chain(crate::apps::circuits::circuit_tools::tool_descriptions()).chain(crate::apps::three_d::scene_tools::tool_descriptions()).chain(crate::apps::docs::pdf_tools::tool_descriptions()).chain(crate::apps::docs::papers_web::tool_descriptions()).chain(crate::sound::hearing::tool_descriptions()).chain(crate::apps::docs::publish_tools::tool_descriptions()).chain(crate::apps::video::motion_tools::tool_descriptions()).chain(crate::apps::code::terminal_pty::tool_descriptions())
 }
 
 #[cfg(test)]

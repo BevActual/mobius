@@ -19,7 +19,7 @@ describe('threads on the Desk', () => {
   });
   it('show what they changed before what they read, each once, and nothing still running', () => {
     const items = [did('files.read', { path: 'docs/P2/Brief.md' }), did('files.read', { path: 'notes/P2/Supplier.md' }), did('files.read', { path: 'notes/P2/Later.md' }, 'running')];
-    expect(thingsIn(items, ['docs/P2/Brief.md']).map((t) => [t.thing.key, t.changed])).toEqual([['docs/P2/Brief.md', true], ['notes/P2/Supplier.md', false]]);
+    expect(thingsIn(items, ['docs/P2/Brief.md']).map((t) => [t.thing.path, t.changed])).toEqual([['docs/P2/Brief.md', true], ['notes/P2/Supplier.md', false]]);
   });
   it('are called by the first line asked until they have a name', () => {
     expect(firstWords([{ kind: 'user', id: 'u', text: ' Are we ready?\nFor Thursday' } as Item])).toBe('Are we ready?');
