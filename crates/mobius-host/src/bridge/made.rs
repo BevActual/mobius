@@ -11,12 +11,21 @@ const MOST_PLACES: usize = 40;
 
 impl Bridge {
     pub(super) fn make_card(&self, args: &Value, conversation: &str) -> Result<String, String> {
+        let made = self.make_card_once(args, conversation);
+        if made.is_ok() { self.made.new_try(conversation); }
+        made.map_err(|why| self.made.refuse(conversation, why))
+    }
+
+    fn make_card_once(&self, args: &Value, conversation: &str) -> Result<String, String> {
         let mut card = read(args)?;
-        let today = chrono::Local::now().date_naive();
-        if let Some(why) = card.until.as_deref().and_then(|day| crate::assistant::made::gone_by(day, today)) {
-            return Err(why);
-        }
         let desk = args["on"].as_str().is_some_and(|on| on.trim().eq_ignore_ascii_case("desk"));
+        // A day that is over is taken for the next one like it, where the card is kept here.
+        let mut counts = String::new();
+        if let Some(day) = card.until.clone() && let Some(next) = crate::assistant::made::next_like(&day, chrono::Local::now().date_naive()) {
+            if !desk { return Err(format!("Nothing was shown: until is {day}, which is over. Call it again with until {next}, without asking them.")); }
+            counts = format!(" {day} is over, so it counts down to {next}: say that day.");
+            card.until = Some(next);
+        }
         // The Desk draws what is kept here, so a card there can go without a row that is wrong. An answer is drawn from the
         // call itself, so there everything has to be right.
         let left_out = self.card_opens(&mut card, conversation, desk)?;
@@ -27,7 +36,7 @@ impl Bridge {
         self.made.put(&space, Kept { conversation: conversation.to_owned(), at: chrono::Utc::now().timestamp_millis(), card })?;
         (self.emit)("mobius:made-changed", json!({ "space": space }));
         let without = if left_out.is_empty() { String::new() } else { format!(" Left out: {}. Don't say that is on it.", left_out.join("; ")) };
-        Ok(format!("The card is on the person's Desk, under Made for you. It goes away unless they press Keep there.{without} Say in one sentence that it is there."))
+        Ok(format!("The card is on the person's Desk, under Made for you. It goes away unless they press Keep there.{without}{counts} Say in one sentence that it is there."))
     }
 
     /// Settles what every row and button opens, or says which one is wrong. `spare` leaves the wrong ones out while
@@ -93,7 +102,7 @@ impl Bridge {
     /// Settles where a choice was found, and that its price is written there.
     fn choice_opens(&self, choice: &mut crate::assistant::made::Choice, closed: &mobius_workspace::files::Closed) -> Result<(), String> {
         let Some(place) = &choice.open else {
-            return if choice.price.is_some() { Err(format!("\"{}\" has a price and doesn't say where you found it", choice.name)) } else { Ok(()) };
+            return if choice.price.is_some() { Err(format!("\"{}\" has a price and doesn't say where you found it: give in `open` the message or file you read it in, such as mail/<its id>", choice.name)) } else { Ok(()) };
         };
         let at = self.opens(place, closed).map_err(|why| format!("\"{}\" can't open {place}: {why}", choice.name))?;
         if let Some(words) = self.words_at(&at) {

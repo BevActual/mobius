@@ -9,6 +9,8 @@ pub const CARD: &str = "show.card";
 
 const MOST_ROWS: usize = 6;
 const MOST_BUTTONS: usize = 3;
+/// How many refused cards in a row end the trying.
+const TRIES: u32 = 3;
 const CHOICES: std::ops::RangeInclusive<usize> = 2..=4;
 /// What a card in the Desk's spot takes at most, all spaces together.
 const MOST_KEPT: usize = 200;
@@ -179,12 +181,11 @@ fn priced(words: &str) -> bool {
     bare.windows(2).any(|w| ("$€£¥".contains(w[0]) && w[1].is_ascii_digit()) || (w[0].is_ascii_digit() && "€£¥".contains(w[1])))
 }
 
-/// What is wrong with counting down to a day that is over, with the next one like it: a model may write last year's.
-pub fn gone_by(day: &str, today: chrono::NaiveDate) -> Option<String> {
+/// The next day like one that is over, to count down to: a model may write last year's.
+pub fn next_like(day: &str, today: chrono::NaiveDate) -> Option<String> {
     use chrono::Datelike;
     let day = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").ok().filter(|d| *d < today)?;
-    let next = (today.year()..=today.year() + 8).filter_map(|y| day.with_year(y)).find(|d| *d >= today)?;
-    Some(format!("Nothing was shown: until is {day}, which is over; today is {today}. If they mean the next one, give {next}."))
+    (today.year()..=today.year() + 8).filter_map(|y| day.with_year(y)).find(|d| *d >= today).map(|d| d.to_string())
 }
 
 /// Whether a number is written in the words: "1,200.00" is 1200, and the 84 in 1984 is not 84.
@@ -264,7 +265,7 @@ pub fn read(args: &Value) -> Result<Card, String> {
     }
     // A price in the words is one nothing looks up and no slider counts with.
     if let Some(c) = card.choices.iter().find(|c| c.price.is_none() && c.note.as_deref().is_some_and(priced)) {
-        return Err(format!("\"{}\" has its price in the note. Give each choice its price in `price`, for one and as it is written where you found it, and how many in `count`; the card works out the totals.", c.name));
+        return Err(format!("\"{}\" has its price in the note. Give each choice its price in `price`, for one and as it is written where you found it, and how many in `count`, and keep its `open`; the card works out the totals.", c.name));
     }
     if card.buttons.len() > MOST_BUTTONS {
         return Err(format!("Give at most {MOST_BUTTONS} buttons, the likeliest first."));
@@ -351,16 +352,31 @@ pub struct Kept {
 pub struct Made {
     file: PathBuf,
     spots: Mutex<BTreeMap<String, Kept>>,
+    /// How many cards in a row were refused in a thread, with nothing looked up between them.
+    refused: Mutex<BTreeMap<String, u32>>,
 }
 
 impl Made {
     pub fn open(file: PathBuf) -> Made {
         let spots = mobius_save::read_json(&file).unwrap_or_default();
-        Made { file, spots: Mutex::new(spots) }
+        Made { file, spots: Mutex::new(spots), refused: Mutex::default() }
     }
 
     fn spots(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Kept>> {
         self.spots.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Counts a refused card, and says when to stop: a small model gave the same one seven times and then said nothing.
+    pub fn refuse(&self, conversation: &str, why: String) -> String {
+        let mut refused = self.refused.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let times = refused.entry(conversation.to_owned()).or_default();
+        *times += 1;
+        if *times < TRIES { why } else { "Nothing was shown, and the card is not to be tried again. Answer now in words, with what you found.".into() }
+    }
+
+    /// A card was shown or something was looked up, so the next one is a new try.
+    pub fn new_try(&self, conversation: &str) {
+        self.refused.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(conversation);
     }
 
     pub fn list(&self) -> Value {
