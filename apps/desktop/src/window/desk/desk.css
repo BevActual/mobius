@@ -33,6 +33,8 @@
 .dk-none { margin: 14px 0 0; color: var(--muted); }
 
 .dk-rows { margin-top: 6px !important; }
+/* All of a long list scrolls in its own panel, so what is under it stays in sight. */
+.dk-rows[data-all] { max-height: min(420px, 48vh); overflow-y: auto; }
 .dk-needs .dk-rows > li + li { box-shadow: inset 0 1px 0 var(--line-soft); }
 .dk-need { display: flex; align-items: center; gap: 6px; }
 .dk-need-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 0; border: 0; border-radius: 8px; background: none; }
@@ -116,6 +118,7 @@ div.dk-doing { position: relative; min-width: 0; }
 .dk-words { display: flex; flex-direction: column; gap: 5px; height: 100%; box-sizing: border-box; padding: 18px 20px; font-size: 14.5px; line-height: 21px; white-space: normal; }
 .dk-words b { font-size: 16px; font-weight: 600; line-height: 22px; }
 .dk-words span { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.dk-words span[data-lines="2"] { -webkit-line-clamp: 2; }
 .dk-web { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; height: 100%; color: var(--muted); }
 .dk-web img { width: 40px; height: 40px; border-radius: 10px; }
 
@@ -213,6 +216,8 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
   .dk { --dk-edge: 20px; --dk-gap: 16px; }
   .dk-scroll { padding-bottom: 188px; }
   .dk-bar { left: 16px; right: 16px; bottom: 16px; flex-direction: column; align-items: center; gap: 10px; }
+  /* Two rows high here: what passes under them fades out, so no line shows between the two. */
+  .dk:not([data-empty]) .dk-bar::before { content: ""; position: absolute; z-index: -1; inset: -32px -16px -16px; background: linear-gradient(transparent, var(--frame) 64px); }
   .dk-field { flex: none; width: 100%; }
   .dk-field .launcher .launcher-search, .dk-find { height: 56px; }
   .dk-dock { height: 60px; }
@@ -287,3 +292,5 @@ html .app .dk .dk-thread .chat.full :is(.chat-scroll, .composer, .review-strip, 
 html .dk-thread-bar .convo-menu { width: min(380px, calc(100vw - 24px)); }
 html .convo-menu[data-threads] { padding: 10px; border-radius: var(--radius-float); }
 .convo-menu[data-threads] .convo-item { align-items: center; min-height: 36px; }
+/* What Mobius says in passing stands over the field and the row of apps, not on them. */
+.dk ~ .toast { bottom: 112px; }

@@ -10,7 +10,7 @@ export function modelsCalls(): ModelsBridge {
       discover: (query) => call('models', 'discover', [query], () => ({ ok: false, error: refused.error }) as never),
       download: (repo, file) => call('models', 'download', [repo, file], () => ({ ok: false, error: refused.error }) as never),
       cancelDownload: () => call('models', 'cancelDownload', [], () => undefined).then(() => undefined),
-      start: (id, context) => call('models', 'start', [id, context ?? null], () => ({ ok: false, error: refused.error }) as never),
+      start: (id, context, standIn) => call('models', 'start', [id, context ?? null, standIn === true], () => ({ ok: false, error: refused.error }) as never),
       stop: () => call('models', 'stop', [], () => ({ ok: false, error: refused.error }) as never),
       engine: () => call('models', 'engine', [], () => null),
       installEngine: () => call('models', 'installEngine', [], () => ({ ok: false as const, error: refused.error })),

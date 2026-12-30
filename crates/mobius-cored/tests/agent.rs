@@ -392,6 +392,28 @@ fn a_second_message_while_busy_is_refused() {
 }
 
 #[test]
+fn a_question_is_kept_when_the_daemon_is_closed_or_killed_right_after_it_is_asked() {
+    for killed in [false, true] {
+        let dir = temp_dir("cut-off");
+        let path = dir.join("conversations.db");
+        let path = path.to_str().unwrap();
+        let server = fake(vec![says(&["a", "b", "c", "d"], 500)]);
+        let mut d = Daemon::start(&["--conversations", path]);
+        configure(&mut d, &server);
+        d.call(2, "agent.send", json!({ "conversation": "trip", "text": "Plan a trip" }));
+        if killed { drop(d) } else { assert!(d.close_and_wait().success()) }
+
+        let mut d = Daemon::start(&["--conversations", path]);
+        let list = d.call(1, "agent.conversations", json!({}));
+        let trip = &list["result"][0];
+        assert_eq!((&trip["id"], &trip["title"], &trip["activity"], &trip["retry"]), (&json!("trip"), &json!("Plan a trip"), &json!("failed"), &json!("Plan a trip")), "killed: {killed}, {list}");
+        assert!(trip["why"].as_str().unwrap().starts_with("Mobius was closed before this was finished."), "{list}");
+        assert!(d.close_and_wait().success());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+#[test]
 fn the_daemon_leaves_when_its_input_closes_even_mid_reply() {
     let server = fake(vec![says(&["a", "b", "c", "d", "e", "f"], 500)]);
     let mut d = Daemon::start(&[]);

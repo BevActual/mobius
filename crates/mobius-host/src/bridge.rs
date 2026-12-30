@@ -925,6 +925,8 @@ pub struct Bridge {
     preferences: Mutex<Settings>,
     /// The person's rule that only models on this computer are asked.
     only_here: crate::model::only_here::OnlyHere,
+    /// Held while local-model.json is changed.
+    local_model_file: Mutex<()>,
     bots: Mutex<Bots>,
     history: Arc<Mutex<History>>,
     bookmarks: Arc<Mutex<Bookmarks>>,
@@ -1132,6 +1134,7 @@ impl Bridge {
             place_watcher: Mutex::new(None),
             code_watcher: Mutex::new(None),
             code_linked_watchers: Mutex::new(std::collections::BTreeMap::new()),
+            local_model_file: Mutex::new(()),
             only_here: {
                 let rule = crate::model::only_here::OnlyHere::open(data_dir.join("only-here.json"));
                 agent.keep_to(rule.shared());

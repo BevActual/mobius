@@ -23,6 +23,29 @@ describe('panels', () => {
     expect(html).not.toContain('data-dock="right"');
   });
 
+  it('leave one that opens over the page out of its dock until it is asked for, and put it there once kept open', () => {
+    const was = (globalThis as { window?: unknown }).window;
+    const draw = (kept: string | null) => {
+      (globalThis as { window?: unknown }).window = { localStorage: { getItem: () => kept } };
+      return renderToStaticMarkup(
+        <PanelLayout app="docs" panels={[{ id: 'list', name: 'All documents', dock: 'left', shown: true, over: 'Documents/Brief.md', render: () => <nav>Every document</nav> }]}>
+          <p>Content</p>
+        </PanelLayout>,
+      );
+    };
+    try {
+      // Neither shown from the start nor by what was said about it as a side panel before.
+      expect(draw(null)).not.toContain('Every document');
+      expect(draw(JSON.stringify({ shown: { list: true } }))).not.toContain('Every document');
+      const html = draw(JSON.stringify({ kept: { list: true } }));
+      expect(html).toContain('data-dock="left"');
+      expect(html).toContain('Every document');
+      expect(html).toContain('aria-label="Hide All documents"');
+    } finally {
+      (globalThis as { window?: unknown }).window = was;
+    }
+  });
+
   it('always draw a fixed panel, even when a layout kept from before hid it, with no button to hide it', () => {
     const was = (globalThis as { window?: unknown }).window;
     (globalThis as { window?: unknown }).window = { localStorage: { getItem: () => JSON.stringify({ shown: { list: false } }) } };

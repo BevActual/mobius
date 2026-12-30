@@ -1,4 +1,5 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
+import type { MailMessage } from '@mobius/shared';
 import { Menu } from '../../ui';
 import { foldWhile } from '../../common/basics/app-motion';
 import { aheadLabel, eventWhen, upcoming, whenLabel } from '../../common/time/home-view';
@@ -43,13 +44,21 @@ const pageId = (thing: DeskThing): string => (thing.app === 'browser' && thing.r
 /** What the answer over the Desk is about: those cards stay clear while the rest steps back. */
 export const AboutContext = createContext<ReadonlySet<string>>(new Set());
 
+const NONE: readonly MailMessage[] = [];
+/** Unread mail from people, newest first: what Mail's card is about. */
+const newMail = (all: readonly MailMessage[]) => all.filter((m) => m.box === 'inbox' && !m.seen && !m.archived && !m.trashed && !m.laterMs && m.category === 'primary').sort((a, b) => b.dateMs - a.dateMs);
+const MailNews = ({ mail }: { mail: readonly MailMessage[] }) => (
+  <span className="dk-words"><b>{mail.length} unread</b>{mail.slice(0, 2).map((m) => <span key={m.id} data-lines="2">{m.from.name || m.from.email}: {m.subject || 'No subject'}</span>)}</span>
+);
+
 /** A card that shows a thing and its name: the same one in both views. */
 export function ThingCard({ thing, w, open, mark, children }: { thing: DeskThing; w: DeskWindow; open: () => void; mark?: ReactNode; children?: ReactNode }) {
   const about = useContext(AboutContext);
   const chat = thing.conversation ? w.conversation.list.find((c) => c.id === thing.conversation) : undefined;
+  const unread = thing.app === 'mail' && !thing.ref ? newMail(w.inbox) : NONE;
   return (
     <div className="dk-thing" data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
-      <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}><DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} /></button>
+      <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 ? <MailNews mail={unread} /> : <DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} />}</button>
       <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{mark}{children}</div>
     </div>
   );

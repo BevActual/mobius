@@ -90,7 +90,7 @@ export function DeskBar({ w, name, field, onAsk, onBack }: { w: DeskWindow; name
                 onKeyDown={(e) => { if (e.key === 'Enter' && apps[0]) { e.preventDefault(); openApp(apps[0]); } else if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); grid.current?.querySelector('button')?.focus(); } }} />
             </label>
           ) : (
-            <Launcher inline fieldAlone open={typing} tabs={w.browser.tabs} onNewTab={w.newTab}
+            <Launcher inline fieldAlone asksFirst open={typing} tabs={w.browser.tabs} onNewTab={w.newTab}
               floating={{ mark: <LivingTrefoil className="dk-field-mark" mode="rest" />, actions: (typed) => typed.trim() ? <button type="button" className="dk-send" aria-label="Ask Mobius" title="Ask Mobius" onClick={() => onAsk(typed)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4.500M5 9.500l5-5 5 5" /></svg></button> : null }}
               onClose={() => { if (leave.current) { leave.current = false; if (onBack()) return; } setTyping(false); (document.activeElement as HTMLElement | null)?.blur(); }}
               onActivateTab={launch.activateTab} onOpenApp={launch.openApp} pinned={appearance.value.sidebarApps} waiting={waiting}

@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { commandStarts, rankApps, sectionsOf, settingNamed } from './Launcher';
+import { commandStarts, isMeant, rankApps, sectionsOf, settingNamed } from './Launcher';
 
 describe('launcher', () => {
+  it('where asking comes first, opens only what the words name', () => {
+    const row = (kind: LauncherItem['kind'], label: string, id = label) => ({ id, kind, label });
+    expect(isMeant(row('app', 'Money'), 'budget')).toBe(false);
+    expect(isMeant(row('app', 'Calendar'), 'cal')).toBe(true);
+    expect(isMeant(row('place', 'Plan limits', 'set-1'), 'PLAN L')).toBe(false);
+    expect(isMeant(row('place', 'Plan limits', 'set-1'), 'plan limits')).toBe(true);
+    expect(isMeant(row('item', 'Plan the launch'), 'plan the')).toBe(true);
+    expect(isMeant(row('item', 'What is due first'), 'what is due')).toBe(false);
+    expect(isMeant(row('command', 'Juniper Law', 'cmd-space-1'), 'juniper')).toBe(true);
+    expect(isMeant(row('answer', '48'), '12*4')).toBe(true);
+  });
   it('offers the apps used last first, and names that start with what was typed before others', () => {
     const apps = [{ id: 'browser', name: 'Browser' }, { id: 'notes', name: 'Notes' }, { id: 'reader', name: 'Reader' }, { id: 'research', name: 'Research' }] as const;
     expect(rankApps(apps, '', ['research', 'notes']).map((a) => a.id)).toEqual(['research', 'notes', 'browser', 'reader']);

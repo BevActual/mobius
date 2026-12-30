@@ -86,6 +86,30 @@ export type TurnSeen = Pick<ConversationState, 'conversation' | 'busy' | 'over'>
 /** Whether a turn was running then, or has come and gone since. Another conversation's turns don't count. */
 export const ranSince = (seen: TurnSeen, now: TurnSeen): boolean => seen.busy || (seen.conversation === now.conversation && (now.over ?? 0) > (seen.over ?? 0));
 
+/**
+ * Which answers to "what chats are there?" still hold. One asked for before a turn ended can arrive, or be acted on,
+ * after the news that it did, still calling that chat working: the chat was busy again for a moment, and the voice reading
+ * its reply stopped before it began. Another is always asked for when a turn ends, so the old one is dropped.
+ */
+export function listOrder(): { ask(): number; ended(): void; mayShow(asked: number): boolean; holds(): boolean } {
+  let last = 0;
+  let old = 0;
+  let holds = true;
+  return {
+    ask: () => ++last,
+    ended: () => { old = last; holds = false; },
+    mayShow: (asked) => {
+      // Asked for before a turn ended, or before the one that is shown.
+      if (asked <= old) return false;
+      old = asked;
+      holds = true;
+      return true;
+    },
+    /** Whether the list shown was asked for after the last turn that ended. */
+    holds: () => holds,
+  };
+}
+
 export const initialConversation = (conversation: string): ConversationState => ({ conversation, items: [], busy: false, turn: null, nextId: 1 });
 
 const withItem = (state: ConversationState, make: (id: string) => Item): ConversationState => ({

@@ -778,7 +778,10 @@ impl Accounts {
             } else {
                 self.sync_subscription(&mut account)
             };
-            account.problem = result.err();
+            // An account refused, or let in again, is news too.
+            let problem = result.err();
+            changed |= account.problem != problem;
+            account.problem = problem;
             account.last_sync_ms = now_ms();
             changed |= (&account.calendars, &account.task_lists) != (&before.0, &before.1);
             let mut all = self.lock();

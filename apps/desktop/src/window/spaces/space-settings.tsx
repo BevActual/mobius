@@ -20,7 +20,7 @@ export function NewSpace({ open, onClose, onCreate }: { open: boolean; onClose: 
     void onCreate(to).then((ok) => { setBusy(false); if (ok) onClose(); });
   };
   return (
-    <Dialog open={open} onOpenChange={(on) => { if (!on) onClose(); }} title="New space" description="A space keeps the tabs, documents and chats of one piece of work together."
+    <Dialog open={open} onOpenChange={(on) => { if (!on) onClose(); }} title="New space" description="A space keeps the tabs, documents and threads of one piece of work together."
       actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!name.trim() || busy} onClick={() => make()}>Create</Button></>}>
       <form onSubmit={make}>
         <input className="space-name-field" autoFocus aria-label="Space name" placeholder="Space name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />

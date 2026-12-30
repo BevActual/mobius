@@ -7,6 +7,7 @@ import { ContextMenu } from '../../common/basics/ContextMenu';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import type { CellChange, RuleTone, SheetChart, SheetLost, SheetName, SheetStyles, SheetView } from '@mobius/shared';
+import { useWideWindow } from '../../common/basics/wide-window';
 import { onCommand } from '../../common/basics/commands';
 import { SHOW_COMMENTED } from '../../common/pages/Comments';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
@@ -38,7 +39,7 @@ import { SideNew, type Start } from '../../common/library/SideNew';
 import { FromMobius } from '../../common/between/FromMobius';
 import { useOnlySpace, type ListSpace } from '../../common/library/NotesSidebar';
 import { onFindKey } from '../../ui/find-box';
-import { Button, Chart, Dialog, Menu, PanelTab, PointMenu, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useToolbarTabs, UndoToast, type MenuEntry } from '../../ui';
+import { Button, Chart, Dialog, Menu, PanelTab, PointMenu, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, ONE_BAR, useContextualTab, useNoSide, useOneBar, useToolbarTabs, UndoToast, type MenuEntry } from '../../ui';
 import { SheetsBar, type CellStyles } from './SheetsBar';
 import { AppGlance, useGlanceSlot } from '../../common/basics/PanelSlots';
 import { afterPaint } from '../../ui/frame';
@@ -318,6 +319,11 @@ const NO_SHARE: readonly MenuEntry[] = [];
 /** The open sheet: a grid of cells, the formula bar above it, and its sheets as tabs below. */
 export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_SHARE }: { sheets: SheetsState; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; /** Ask Mobius about the chosen cells, in the card by them (as Ctrl+Shift+J). */ onAsk?: () => void; /** Sending the workbook out: the one-row bar's Share. */ share?: readonly MenuEntry[] }) {
   const one = useOneBar();
+  // With no side bar (docs/design/desk.md) the grid fills the window: the cell and what is in it stand in the bar where
+  // there is room, and the sheets and the sums float over the grid's foot.
+  const noSide = useNoSide() && one;
+  const fieldInBar = useWideWindow(1160) && noSide;
+  const inTheBar = (field: ReactNode) => (fieldInBar ? <ToolbarControls label="Cell" tab={ONE_BAR}><div className="one-bar-field">{field}</div></ToolbarControls> : field);
   const data = sheets.data;
   const [anchor, setAnchor] = useState<Pos>({ r: 0, c: 0 });
   const [focus, setFocus] = useState<Pos>({ r: 0, c: 0 });
@@ -671,7 +677,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   if (!data) {
     return (
       <section className="sheet-page empty" aria-label="Sheet">
-        <EmptyState app="sheets" label="No workbook open" title={sheets.workbooks.length ? 'No workbook open' : 'No workbooks yet'} line="Choose one on the left, or start a new one." action={{ label: 'New workbook', run: () => void sheets.createWorkbook('Workbook') }}
+        <EmptyState app="sheets" label="No workbook open" title={sheets.workbooks.length ? 'No workbook open' : 'No workbooks yet'} line={noSide && sheets.workbooks.length ? `All workbooks is under the name at the top left (${typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}\\), or start a new one.` : 'Choose one on the left, or start a new one.'} action={{ label: 'New workbook', run: () => void sheets.createWorkbook('Workbook') }}
           starts={SHEET_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <SheetPreview cells={s.cells} />, run: () => void sheets.startWorkbook(s) }))} />
       </section>
     );
@@ -1287,7 +1293,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const oneCell = oneBlock !== undefined && oneBlock.r0 === sel.r0 && oneBlock.c0 === sel.c0 && oneBlock.r1 === sel.r1 && oneBlock.c1 === sel.c1;
   const showBar = multi && !oneCell && !chosenChart && !edit && !finding && !menu && !colMenu && !filterPop && !fillTo;
   return (
-    <section className="sheet-page" aria-label={`Sheet: ${data.sheet}`}>
+    <section className="sheet-page" data-no-side={noSide || undefined} aria-label={`Sheet: ${data.sheet}`}>
       {printing && createPortal(
         <div className="sheets-print" role="presentation">
           <h1>{data.sheet}</h1>
@@ -1434,7 +1440,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
         </>
       )}
       </>}
-      <div className="sheet-formula-row">
+      {inTheBar(<div className="sheet-formula-row" data-in-bar={fieldInBar || undefined}>
         {nameBox !== null ? (
           <input className="sheet-address sheet-name-box" aria-label="Name box" value={nameBox} autoFocus spellCheck={false} list="sheet-names"
             onChange={(e) => setNameBox(e.target.value)} onBlur={() => setNameBox(null)}
@@ -1462,7 +1468,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
           onKeyDown={onEditorKey}
           onBlur={(e) => { if (edit?.where === 'bar' && e.relatedTarget !== cellInput.current) commit(null); }}
         />
-      </div>
+      </div>)}
       {finding && (
         <div className="sheet-find" role="search" aria-label="Find in sheet">
           <svg className="sheet-find-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 3.5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM12.2 12.2 16.5 16.5" /></svg>

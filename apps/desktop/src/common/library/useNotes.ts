@@ -494,6 +494,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     if (n === trashReads.current && got && !isNotesFailure(got)) setTrashed(got);
   }, [api]);
   /** Closes the open page when `gone` says it is going, so nothing of it is saved or shown while it moves. */
+  const startClear = useRef(false);
   const closeIf = useCallback(async (gone: (path: string) => boolean): Promise<boolean> => {
     const p = live.current.page;
     if (!p || !gone(p.path)) return false;
@@ -585,6 +586,8 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
 
   /** The page at `path` put away here, its typing written: it is in a window of its own now. */
   const putAway = useCallback((path: string) => closeIf((open) => open === path), [closeIf]);
+  /** Nothing open, also when this is before the first look, which then opens nothing by itself. True when the open page could not be left. */
+  const clear = useCallback(() => { startClear.current = true; return closeIf(() => true); }, [closeIf]);
 
   const search = useCallback(async (query: string): Promise<NoteHit[]> => {
     const hits = await api?.search(query);
@@ -604,7 +607,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
       const pages = list?.flatMap((nb) => nb.pages) ?? [];
       const found = (last ? pages.find((pg) => pg.path === last) : undefined) ?? (OPENS_NEWEST.has(kind) ? newestPage(pages) : undefined);
       // One on its way counts as opened: it is not to be replaced by the last one a moment later.
-      if (found && !live.current.page && loading.current === 0) await load(found.path, found.title);
+      if (found && !startClear.current && !live.current.page && loading.current === 0) await load(found.path, found.title);
     }).finally(() => setArrived(true));
     return api?.onChanged((change) => {
       const before = shown.current;
@@ -731,7 +734,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   }, [api, notebooks, createPage, lock]);
   const flush = useCallback((): Promise<boolean> => (live.current.status === 'unsaved' || live.current.status === 'error' ? save() : saving.current), [save]);
 
-  return { kind, refresh, follow, openIfIdle, flush, putAway, available: api !== undefined, loaded, arrived, notebooks, page, text, textNow, asRead, status, message, reloads, sameAgain, news, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
+  return { kind, refresh, follow, openIfIdle, flush, putAway, clear, available: api !== undefined, loaded, arrived, notebooks, page, text, textNow, asRead, status, message, reloads, sameAgain, news, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
     lock, unlock, lockPage, unlockPage, lockAll,
     // Notes' notebooks and Trash; absent (undefined) where the app's pages are not kept that way.
     trashed, justTrashed, clearJustTrashed: () => setJustTrashed(null), trash: api?.trash ? trash : undefined, trashNotebook: api?.trashNotebook ? trashNotebook : undefined,

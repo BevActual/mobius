@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkItem } from '../work-tabs';
 const kept = new Map<string, string>();
 vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), clear: () => kept.clear() });
-import { alsoIn, countsOf, dockRoom, keepRows, keepView, needWords, openIn, placed, readRows, readView, thingOf } from './desk-view';
+import { alsoIn, byUse, isBlank, countsOf, dockRoom, keepRows, keepView, needWords, openIn, placed, readRows, readView, thingOf } from './desk-view';
 
 const doc = (path: string) => JSON.stringify({ app: 'docs', path, title: path });
 const tab = (id: string, over: Partial<WorkItem> = {}): WorkItem => ({ id, app: 'docs', ref: doc(`${id}.md`), label: id, at: 1, ...over } as WorkItem);
@@ -63,5 +63,14 @@ describe('what the Desk shows', () => {
     expect(placed(['a', 'b', 'c'], 'a', 2)).toEqual(['b', 'a', 'c']);
     expect(placed(['a', 'b', 'c'], 'c', 0)).toEqual(['c', 'a', 'b']);
     expect(placed(['a', 'b'], 'x', 1)).toEqual(['a', 'x', 'b']);
+  });
+
+  it('puts what was worked in last first, and the rest as they were', () => {
+    expect(byUse([{ key: 'a' }, { key: 'b' }, { key: 'c' }, { key: 'd' }], ['c', 'x', 'b']).map((t) => t.key)).toEqual(['c', 'b', 'a', 'd']);
+  });
+
+  it('names Mail by itself wherever it was left, and leaves out a browser with no page', () => {
+    expect(thingOf({ app: 'mail', ref: '', label: 'Important' }).label).toBe('Mail');
+    expect([{ app: 'browser', ref: '' }, { app: 'browser', ref: '{"url":"https://axion.example/"}' }, { app: 'docs', ref: '' }].map(isBlank)).toEqual([true, false, false]);
   });
 });

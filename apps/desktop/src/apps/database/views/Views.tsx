@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ContextMenu, type ContextMenuItem } from '../../../common/basics/ContextMenu';
-import { BAR_ICONS, Button, Dialog, OneBarTools, useOneBar, ToolbarUndoFrom, type BarTool, type MenuEntry, UndoToast } from '../../../ui';
+import { BAR_ICONS, Button, Dialog, OneBarTools, useListPlace, useOneBar, ToolbarUndoFrom, type BarTool, type MenuEntry, UndoToast } from '../../../ui';
 import { EmptyState } from '../../../common/basics/EmptyState';
 import { newItemIn, type SidebarWords } from '../../../common/library/NotesSidebar';
 import { ReviewActions, WhyThis } from '../../../review/ReviewBar';
@@ -194,12 +194,13 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
   const proposed = useMemo(() => (view && beforeView !== undefined ? changedTiles(beforeView, view) : new Set<string>()), [view, beforeView]);
   const gone = useMemo(() => (view && beforeView !== undefined ? removedTiles(beforeView, view) : []), [view, beforeView]);
 
+  const listPlace = useListPlace();
   if (!views.page) {
     if (!views.loaded) return <section className="views-page" aria-label="Dashboards"><div className="views-scroll"><Placeholder /></div></section>;
     const none = views.notebooks.every((nb) => nb.pages.length === 0);
     return (
       <section className="views-page" aria-label="Dashboards">
-        <EmptyState app="views" title={none ? 'No dashboards yet' : 'Choose a dashboard on the left'} line={none ? 'A dashboard puts your tasks, calendar, notes and tables on one page.' : undefined} action={{ label: 'New dashboard', run: () => newView(views) }} />
+        <EmptyState app="views" title={none ? 'No dashboards yet' : `Choose a dashboard ${listPlace}`} line={none ? 'A dashboard puts your tasks, calendar, notes and tables on one page.' : undefined} action={{ label: 'New dashboard', run: () => newView(views) }} />
       </section>
     );
   }

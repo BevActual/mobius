@@ -4,7 +4,7 @@ import { filterOf, lookOf, MAX_SNAPSHOTS, unedited, isFound, MAX_IMAGES, BLEND_N
 import { photoName, flippedCrop, exportWords, HANDLES, groupChanged, resetGroup, ASPECTS, photoFile } from './photo-view';
 import type { PhotosState } from './usePhotos';
 import { WhyThis, ReviewActions } from '../../review/ReviewBar';
-import { type MenuEntry, ToolbarUndoFrom, AppMenu, ToolbarControls, ToolbarItem, HoldButton, BeforeAfter, PointMenu, PanelTab, Menu, Select, TextField, type PanelSpec, useOneBar, PanelLayout } from '../../ui';
+import { type MenuEntry, ToolbarUndoFrom, AppMenu, ToolbarControls, ToolbarItem, HoldButton, BeforeAfter, PointMenu, PanelTab, Menu, Select, TextField, type PanelSpec, useNoSide, useOneBar, PanelLayout } from '../../ui';
 import { ExportDialog } from './PhotoExport';
 import { EMAIL_NEEDS_ACCOUNT } from '../../common/between/email-file';
 import { PhotoEditBar, PhotoOver } from './PhotoBar';
@@ -57,11 +57,12 @@ export function PhotoEditor({ photos, review, working = false, changed, listPane
     if (files.length) void (album ? photos.addFiles(album, files) : addToFirstAlbum(photos, files));
   };
   const one = useOneBar();
+  const noSide = useNoSide();
   if (!photos.available) return <PanelLayout app="photo" panels={listPanels}><section className="photo-page empty" aria-label="Photo"><EmptyState app="photo" title="Photo is not available here" /></section></PanelLayout>;
   if (photos.maker.open) return <PanelLayout app="photo" panels={listPanels}><PhotoMakePage photos={photos} onServices={onServices} /></PanelLayout>;
   if (photos.browsing || !photos.open) return <PanelLayout app="photo" panels={listPanels}><PhotoGrid photos={photos} canEmail={canEmail} onDrop={onDrop} changed={changed} /></PanelLayout>;
   // Filmstrip (bottom dock, shown): the album's photos in a row under the open one, to step through them.
-  const filmstrip: PanelSpec = { id: 'filmstrip', name: 'Filmstrip', dock: 'bottom', shown: true, size: 112, render: () => <Filmstrip photos={photos} changed={changed} /> };
+  const filmstrip: PanelSpec = { id: 'filmstrip', name: 'Filmstrip', dock: 'bottom', shown: true, size: noSide ? 88 : 112, render: () => <Filmstrip photos={photos} changed={changed} /> };
   // One photo open is Photo's studio layout (docs/design/layout-families.md): the album list steps aside so the
   // picture has the room, and comes back with the album. Shown again here, it stays shown for editing.
   // In the new look the left panel is there anyway, with what is open, so the albums stay in it.

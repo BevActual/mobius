@@ -103,7 +103,7 @@ pub enum ProviderError {
 
 fn not_there(model: &str, address: &str, here: bool) -> String {
     if here {
-        format!("{model} isn't answering: nothing is running at {address} on this computer. Start the program that runs it and try again, or choose another model in Settings, AI model.")
+        format!("{model} isn't answering: nothing is running at {address} on this computer, so nothing was sent. If Mobius runs it, start it in Settings, AI model, Models on this computer; if another program does, start that program. Then try again, or choose another model in Settings, AI model.")
     } else {
         format!("{model} isn't answering: {address} can't be reached. Check your connection and try again, or choose another model in Settings, AI model.")
     }

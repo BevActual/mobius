@@ -75,10 +75,10 @@
 .photo-page .photo-stage { container-type: size; position: relative; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: var(--sp-4) var(--sp-4) calc(var(--row-h) + var(--sp-6)); background: var(--photo-stage); }
 /* The stage is a neutral grey with no tint, as a darkroom wall is: colour and brightness are judged against it, not
    against the theme's paper (docs/design/layout-families.md, studio). The step buttons keep room at the sides. */
-.photo-page { --photo-stage: #d4d4d4; }
-@media (prefers-color-scheme: dark) { .photo-page { --photo-stage: #262626; --hist-r: #7d2f2b; --hist-g: #2d6b2f; --hist-b: #2b4c91; --hist-mix: screen; } }
-:root[data-theme="mid"] .photo-page { --photo-stage: #b4b4b4; --hist-r: #f3a9a2; --hist-g: #a8dba4; --hist-b: #a3bff2; --hist-mix: multiply; }
-:root[data-theme="cool"] .photo-page { --photo-stage: #262626; --hist-r: #7d2f2b; --hist-g: #2d6b2f; --hist-b: #2b4c91; --hist-mix: screen; }
+:is(.photo-page, .ui-dock:has(.photo-filmstrip)) { --photo-stage: #d4d4d4; }
+@media (prefers-color-scheme: dark) { :is(.photo-page, .ui-dock:has(.photo-filmstrip)) { --photo-stage: #262626; --hist-r: #7d2f2b; --hist-g: #2d6b2f; --hist-b: #2b4c91; --hist-mix: screen; } }
+:root[data-theme="mid"] :is(.photo-page, .ui-dock:has(.photo-filmstrip)) { --photo-stage: #b4b4b4; --hist-r: #f3a9a2; --hist-g: #a8dba4; --hist-b: #a3bff2; --hist-mix: multiply; }
+:root[data-theme="cool"] :is(.photo-page, .ui-dock:has(.photo-filmstrip)) { --photo-stage: #262626; --hist-r: #7d2f2b; --hist-g: #2d6b2f; --hist-b: #2b4c91; --hist-mix: screen; }
 .photo-page .photo-stage[data-zoomed] { overflow: auto; align-items: flex-start; justify-content: flex-start; }
 .photo-page .photo-stage[data-zoomed] .photo-frame { max-width: none; max-height: none; margin: auto; }
 .photo-page .photo-stage[data-zoomed] .photo-canvas { max-width: none; max-height: none; cursor: zoom-out; }
@@ -542,3 +542,10 @@
 .photo-lift { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: color-mix(in srgb, var(--page) 62%, transparent); animation: app-in var(--dur-med) var(--ease); }
 .photo-lift > img { position: absolute; transform: scale(1.025); filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 5px rgb(255 255 255 / 0.85)) drop-shadow(0 14px 22px rgb(0 0 0 / 0.35)); animation: photo-lift var(--dur-med) var(--ease); }
 @keyframes photo-lift { from { transform: none; filter: drop-shadow(0 0 0 #fff) drop-shadow(0 0 0 rgb(255 255 255 / 0)) drop-shadow(0 0 0 rgb(0 0 0 / 0)); } }
+/* With no side bar (docs/design/desk.md) the album's photos are a strip at the foot, on the photo's own surround and with
+   no head: Filmstrip in the menu under the photo's name hides it. */
+:root .app[data-one][data-no-side] .ui-dock[data-dock="bottom"]:has(.photo-filmstrip) > .ui-panel { background: var(--photo-stage); box-shadow: none; }
+.app[data-no-side] .ui-dock[data-dock="bottom"]:has(.photo-filmstrip) .ui-panel-head { display: none; }
+.app[data-no-side] .photo-filmstrip { padding: var(--sp-2) var(--sp-4) var(--sp-3); }
+.app[data-no-side] .photo-filmstrip > :first-child { margin-left: auto; }
+.app[data-no-side] .photo-filmstrip > :last-child { margin-right: auto; }

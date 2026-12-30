@@ -63,6 +63,8 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
   const browserOpened = useRef(false);
   if (app === 'browser' && preferences.loaded && settings !== null && !setupOpens({ loaded: true, setupDone: preferences.value.setupDone === true }, settings)) browserOpened.current = true;
   const browserIsOpened = browserOpened.current;
+  /** What each app has open, by its file where it has one: a list opened over the page closes once this changes. */
+  const openHere = (filedPage ?? (inDocs ? docs.page : inNotes ? notes.page : inSlides ? slides.page : inDesign ? designs.page : inWhiteboard ? boards.page : inViews ? views.page : inResearch ? research.page : inReader ? reading.page : inMusic ? songs.page : null))?.path ?? (inMail || inCalendar || inPhoto || inTerminal ? '' : workLabel);
   // Documents in windows of their own (docs/design/work-tabs.md): their tabs stay here, marked, until the window closes.
   const windowsGone = useRef(new Set<string>());
   /** Brings forward the window a thing is in, when it is in one of its own. */
@@ -245,7 +247,7 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
   };
   return {
     filed, place, chooseWork, closedWork, goToWork, workInWindow, workToMain, reopenWork, closeWork, closeWorkBut,
-    workKeys, windowForward,
+    workKeys, windowForward, openHere,
   };
 }
 

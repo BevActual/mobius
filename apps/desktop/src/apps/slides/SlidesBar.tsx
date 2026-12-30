@@ -64,7 +64,9 @@ function boxTools(b: BoxTools): BarTool[][] {
   ];
 }
 
-export function SlidesBar({ layouts, boxes, picture, video, background, format, box, onPlay, name, share, tools }: {
+export function SlidesBar({ strip = false, layouts, boxes, picture, video, background, format, box, onPlay, name, share, tools }: {
+  /** The app has no side bar: Play stands out as the one black button. */
+  strip?: boolean;
   /** A new slide, and one of each layout. */
   layouts: readonly MenuEntry[];
   /** Text box, shapes, chart and table, by kind. */
@@ -92,7 +94,7 @@ export function SlidesBar({ layouts, boxes, picture, video, background, format, 
   ];
   const own: ToolList[] = box ? [{ label: 'Box', entries: [...box.own, ...box.arrange] }] : [];
   return <>
-    <OneBarEnd><OneTool tool={{ label: 'Play', title: 'Play (Ctrl+Enter)', icon: ICONS.play, run: onPlay }} /></OneBarEnd>
+    <OneBarEnd>{strip ? <button type="button" className="slides-bar-play" title="Play (Ctrl+Enter)" onClick={onPlay}>{ICONS.play}<span>Play</span></button> : <OneTool tool={{ label: 'Play', title: 'Play (Ctrl+Enter)', icon: ICONS.play, run: onPlay }} />}</OneBarEnd>
     {share.length > 0 && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: export or print', icon: I.share, menu: share }} /></OneBarEnd>}
     <OneBarTools app="slides" add={add} fixed={[{ label: 'Format', title: 'Format: the slide\u2019s style and layout, and the deck\u2019s theme', icon: ICONS.format, pressed: format.open, run: format.toggle }]}
       groups={box ? boxTools(box) : [place]} name={name} tools={[...own, ...tools]} />

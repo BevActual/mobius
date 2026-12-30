@@ -49,8 +49,9 @@ import { useCalendarReview, type CalendarReview } from './useCalendarReview';
 import type { Start } from '../../common/library/SideNew';
 import { CalendarBar, CalendarOver } from './CalendarBar';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
+import { useWideWindow } from '../../common/basics/wide-window';
 import { onPrintKey } from '../../ui/find-box';
-import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, ViewSwitch, ToolbarUndoFrom } from '../../ui';
+import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, ONE_BAR, UndoToast, useNoSide, useOneBar, useToolbarTabs, ViewSwitch, ToolbarUndoFrom } from '../../ui';
 import { GoesWith } from '../../common/between/GoesWith';
 import { taskId } from '../../common/between/goes-with';
 import { guestsOf, prepareWords, type EventFor } from '../../common/time/calendar-view';
@@ -1594,6 +1595,8 @@ let madeFor = 0;
 
 export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, working = false, onMeeting, show = null, me = [], onJoinCall, onOpen, onEmail }: { /** A new event asked for elsewhere: someone to invite, from Contacts, or time for a task. */ meetWith?: EventFor; /** Starts an email to these addresses. */ onEmail?: (to: string) => void; /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Joins an event's team call: opens Messages there. */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; newToken?: number; /** An event to open, by its id and day (from the Inbox's Answer); n changes to open it again. */ show?: { id: string; date: string; n: number } | null; /** The person's own addresses, to answer invitations they are on. */ me?: readonly string[]; /** Record an event's meeting: a note for it, listening. */ onMeeting?: (event: CalendarEvent) => void; /** Mobius's last turn changed these calendars, and it waits to be kept. */ review?: CalendarReview | null; /** Mobius's turn is still running: its changes are drawn as they come, and Keep waits for the end. */ working?: boolean }) {
   const one = useOneBar();
+  // With no side bar (docs/design/desk.md) where you are in time and the views stand in the bar, where there is room.
+  const viewsInBar = useWideWindow(1000) && useNoSide() && one;
   const rooms = useTeamRooms();
   const [editing, setEditing] = useState<Editing | null>(null);
   // Person (right, hidden until someone on an event is picked): who they are, and their coming meetings.
@@ -1851,7 +1854,8 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
             onRecord: onMeeting ? () => onMeeting(pickedEvent) : null, onDelete: () => void removeEvent(pickedEvent),
             call: pickedEvent.meeting && onJoinCall ? { room: roomLabel(rooms, pickedEvent.meeting), run: () => onJoinCall(pickedEvent.meeting!, roomName(rooms, pickedEvent.meeting!)) } : null,
           } : null} />
-          <CalendarOver>{steps}{views}{quickEntry}</CalendarOver>
+          {viewsInBar && <ToolbarControls label="Calendar view" tab={ONE_BAR}><div className="one-bar-field cal-bar" data-least="520">{steps}{views}</div></ToolbarControls>}
+          {(!viewsInBar || quickEntry) && <CalendarOver bare={viewsInBar}>{!viewsInBar && steps}{!viewsInBar && views}{quickEntry}</CalendarOver>}
         </>
       ) : (
         <>

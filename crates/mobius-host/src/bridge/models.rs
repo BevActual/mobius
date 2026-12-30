@@ -66,7 +66,12 @@ impl Bridge {
             };
             let result = bridge.agent.configure(&request);
             (bridge.emit)("mobius:agent-settings", bridge.agent.settings());
-            if result.get("ok") == Some(&Value::Bool(true)) { Ok(()) } else { Err(result.get("error").and_then(Value::as_str).unwrap_or("The agent could not be set up.").to_owned()) }
+            if result.get("ok") == Some(&Value::Bool(true)) {
+                // So the next start knows the chat's model is this one, and not another chosen since.
+                bridge.save_local_model(&[("chat", json!(base_url))]);
+                Ok(())
+            } else { Err(result.get("error").and_then(Value::as_str).unwrap_or("The agent could not be set up.").to_owned())
+            }
         });
         let models = crate::model::models::Models::new(self.core.clone(), events, assistant);
         let memory = Arc::downgrade(&self.model_memory);
@@ -87,6 +92,28 @@ impl Bridge {
         match mobius_save::read_json(&self.data_dir.join("local-model.json")) {
             Some(v @ Value::Object(_)) => v,
             _ => json!({}),
+        }
+    }
+
+    /// Changes parts of what is kept about it, leaving the rest.
+    fn save_local_model(&self, parts: &[(&str, Value)]) -> bool {
+        let _one = lock(&self.local_model_file);
+        let mut saved = self.local_model();
+        for (name, value) in parts {
+            saved[*name] = value.clone();
+        }
+        mobius_save::keep(&self.data_dir.join("local-model.json"), &saved)
+    }
+
+    /// Whether the chat's model is the one Mobius runs here, or none is chosen, so the one here may take its place.
+    fn chat_was_here(&self) -> bool {
+        let chat = self.agent.settings();
+        let address = chat["baseUrl"].as_str().unwrap_or("");
+        match self.local_model()["chat"].as_str() {
+            _ if address.is_empty() => true,
+            Some(last) => last == address,
+            // Kept by a Mobius that did not say: one on this computer is taken to be it, as then.
+            None => chat["chatHere"] == true,
         }
     }
 
@@ -145,9 +172,9 @@ impl Bridge {
         if models.status().pointer("/runtime/modelId") == Some(&id) {
             return;
         }
-        std::thread::spawn(move || {
-            models.start(&id, &context);
-        });
+        // An online model chosen since stays the chat's.
+        let chat = self.chat_was_here();
+        std::thread::spawn(move || if chat { models.start(&id, &context) } else { models.start_for_quick(&id, &context) });
     }
 
     /// The model on this computer chosen for quick jobs, if that is what was chosen.
@@ -243,12 +270,13 @@ impl Bridge {
                 Value::Null
             }
             "start" => {
-                let result = models.start(arg(0), arg(1));
+                // Run from the list of models here (not chosen as the chat's) with only this computer to answer: it stands in
+                // for the online model the chat has, which is there again when the rule is off.
+                let chat = self.agent.settings();
+                let stands_in = arg(2) == &json!(true) && self.only_here.is_on() && chat["baseUrl"] != "" && chat["chatHere"] == false;
+                let result = if stands_in { models.start_for_quick(arg(0), arg(1)) } else { models.start(arg(0), arg(1)) };
                 if result.get("ok") == Some(&Value::Bool(true)) {
-                    let mut saved = self.local_model();
-                    saved["modelId"] = arg(0).clone();
-                    saved["context"] = arg(1).clone();
-                    mobius_save::keep(&self.data_dir.join("local-model.json"), &saved);
+                    self.save_local_model(&[("modelId", arg(0).clone()), ("context", arg(1).clone())]);
                 }
                 result
             }
@@ -258,9 +286,7 @@ impl Bridge {
             }
             "setAutostart" => match arg(0).as_bool() {
                 Some(on) => {
-                    let mut saved = self.local_model();
-                    saved["startWithMobius"] = json!(on);
-                    if mobius_save::keep(&self.data_dir.join("local-model.json"), &saved) { json!({ "ok": true }) } else { failed("That could not be saved.") }
+                    if self.save_local_model(&[("startWithMobius", json!(on))]) { json!({ "ok": true }) } else { failed("That could not be saved.") }
                 }
                 None => failed("That could not be saved."),
             },

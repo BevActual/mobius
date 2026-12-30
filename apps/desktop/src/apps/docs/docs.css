@@ -305,3 +305,23 @@
 .doc-page .doc-math-block .doc-math-edit { width: min(100%, 60ch); resize: vertical; }
 .doc-page .doc-math:not(.doc-math-block) .doc-math-edit { position: absolute; z-index: 3; left: 0; top: 100%; }
 @media print { .doc-page .doc-math-edit { display: none; } }
+
+/* The headings at the page's edge, where there is no side bar (DocTicks.tsx). */
+.doc-body:has(> .doc-ticks) { position: relative; container: doc-body / inline-size; }
+.doc-ticks { position: absolute; z-index: 3; left: 10px; top: 50%; translate: 0 -50%; display: flex; flex-direction: column; max-width: 260px; max-height: calc(100% - 2 * var(--bar-h, 48px)); padding: 6px; border-radius: 14px; overflow: hidden auto; scrollbar-width: none; }
+.doc-ticks button { display: flex; align-items: center; min-width: 32px; min-height: 16px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: default; }
+.doc-ticks i { flex: none; width: 16px; height: 2px; border-radius: 1px; background: color-mix(in srgb, var(--ink) 34%, transparent); }
+.doc-ticks [data-level="3"] i { width: 10px; }
+.doc-ticks [aria-current] i { width: 22px; background: var(--ink); }
+.doc-ticks span { display: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-ticks:is(:hover, :focus-within) { background: var(--raised); box-shadow: var(--shadow-2); }
+.doc-ticks:is(:hover, :focus-within) button { min-height: 28px; padding: 0 10px; }
+.doc-ticks:is(:hover, :focus-within) i { display: none; }
+.doc-ticks:is(:hover, :focus-within) span { display: block; }
+.doc-ticks:is(:hover, :focus-within) [data-level="3"] { padding-left: 22px; }
+.doc-ticks button:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+.doc-ticks button[aria-current] { color: var(--ink); font-weight: var(--fw-semibold); }
+.doc-ticks button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+@container doc-body (max-width: 860px) { .doc-ticks { display: none; } }
+@container doc-body (max-width: 1080px) { .doc-ticks:has(~ .doc-scroll .doc-sheet[data-comments]) { display: none; } }
+@media print { .doc-ticks { display: none; } }

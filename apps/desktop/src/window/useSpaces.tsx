@@ -9,7 +9,9 @@ import { keepSpaces, followSpace, watchSpace } from '../apps/browser/Browser';
 import { type WorkProject, joined as workJoined, projectOf as workProjectOf, spaceTab as workSpaceTab, grouped as workGrouped, pageOf as workPageOf, keepable as workKeepable, keptAs as workKeptAs, inSpace as workInSpace, keptClosed as workKeptClosed, marksOf as workMarksOf } from './work-tabs';
 import { useWays } from './spaces/useWays';
 import { loadBar } from '../ui/toolbarTabs';
-import { MOVED_KEY, SPACE_KEY } from './parts';
+import { MOVED_KEY, SPACE_KEY, WORK_WINDOW } from './parts';
+import { deskOn, useDeskOn } from './desk/desk-on';
+import { thingOf as deskThing } from './desk/desk-view';
 import type { WithHandedWork } from './useHandedWork';
 
 export function useSpaces(w: WithHandedWork) {
@@ -24,11 +26,13 @@ export function useSpaces(w: WithHandedWork) {
   // A space that has gone (its project deleted) is Everything again.
   const space = workProjects.some((p) => p.id === spaceChosen) ? spaceChosen : '';
   // A tab opened while a space shows at the left is the space's. What was open before the space was chosen stays where it was.
-  const knownWork = useRef<Set<string> | null>(null);
+  // So is a new thing in a tab that only held what the app had opened by itself, or nothing.
+  const knownWork = useRef<Map<string, { key: string; loose: boolean }> | null>(null);
   useEffect(() => {
-    const known = knownWork.current, bar = loadBar();
-    knownWork.current = new Set(work.tabs.map((t) => t.id));
-    if (!known || !space || !bar.work || bar.workAt !== 'left') return;
+    const were = knownWork.current, bar = loadBar();
+    knownWork.current = new Map(work.tabs.map((t) => [t.id, { key: deskThing(t).key, loose: !t.ref || !!t.passing }]));
+    if (!were || !space || (!deskOn() && (!bar.work || bar.workAt !== 'left'))) return;
+    const known = new Set(work.tabs.filter((t) => { const was = were.get(t.id); return was && !(deskOn() && t.ref && was.loose && was.key !== deskThing(t).key); }).map((t) => t.id));
     const next = workJoined(work, known, space, workProjects);
     if (next !== work) setWork(next);
   }, [work, space, workProjects]);
@@ -47,6 +51,18 @@ export function useSpaces(w: WithHandedWork) {
     const to = id ? workSpaceTab(work.tabs, workProjects, id, lastInSpace.current[id]) : null;
     if (to && to.id !== work.active) chooseWork(to.id);
   };
+  // With the Desk on, the space goes with the thing: one opened or chosen that another space holds is that space's, so the
+  // way back leads to where it is kept.
+  const deskNow = useDeskOn() && !WORK_WINDOW;
+  const followed = useRef(work.active);
+  useEffect(() => {
+    if (followed.current === work.active) return;
+    followed.current = work.active;
+    const tab = work.tabs.find((t) => t.id === work.active), its = tab && tab.app !== 'agent' ? workProjectOf(tab, workProjects) : null;
+    if (!deskNow || !its || its === space) return;
+    setSpaceChosen(its);
+    try { localStorage.setItem(SPACE_KEY, its); } catch { /* kept while Mobius is open */ }
+  }, [work, deskNow, workProjects, space]); // eslint-disable-line react-hooks/exhaustive-deps
   // The Browser keeps a space of tabs for each of the window's spaces: it follows the window's choice (once the
   // projects are read, so that a start does not take it for Everything), and a space chosen in its own panel is the
   // window's choice too, without leaving the page on screen.
