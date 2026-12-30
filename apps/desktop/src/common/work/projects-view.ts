@@ -2,7 +2,7 @@ import type { CalendarEvent, ConversationInfo, ProjectHealth, ProjectInfo, Proje
 import { relativeTime } from '../time/relative-time';
 import { localDate } from '../time/calendar-view';
 import type { HubTarget } from './search-hub';
-import { pageFolderOf } from '../../things';
+import { placeOf } from '../../things';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -132,14 +132,13 @@ export function spaceOnHome(project: ProjectInfo, conversations: readonly Conver
   };
 }
 
-/** Where a thing kept in a space is in the workspace, from the reference that opens it: null for what is no file there. */
+/** The file a thing kept in a space is drawn from: null for what is no file. Which thing it is, keyOf in things.ts says. */
 export function pathOfRef(ref: string): string | null {
-  try {
-    const r = JSON.parse(ref) as { app?: string; path?: string; workbook?: string; sheet?: string };
-    if (r.app === 'sheets' && r.workbook) return `sheets/${r.workbook}/${r.sheet ?? 'Sheet 1'}.csv`;
-    const folder = r.app ? pageFolderOf(r.app) : undefined;
-    return folder && r.path ? `${folder}/${r.path}` : null;
-  } catch { return null; }
+  const place = placeOf(ref);
+  if (place === null) return null;
+  const { app, sheet } = JSON.parse(ref) as { app: string; sheet?: string };
+  // A workbook is drawn from one of its sheets, and a list of tasks not from its file.
+  return app === 'sheets' ? `${place}/${sheet ?? 'Sheet 1'}.csv` : app === 'tasks' ? null : place;
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { ConversationInfo } from '@mobius/shared';
 import { pathOfRef } from '../../common/work/projects-view';
 import { appName } from '../../apps';
+import { keyOf } from '../../things';
 import { projectOf, keptClosed, pageOf, type WorkItem, type WorkProject } from '../work-tabs';
 
 /** What the Desk shows, worked out from what is open and what is kept (docs/design/desk.md). The Desk itself is the space `''`. */
@@ -59,11 +60,11 @@ const refOf = (ref: string): Record<string, unknown> => { try { return ref ? JSO
 /** The same thing has the same key wherever it is listed, so its card can be followed from one view to the other. */
 export function thingOf(item: { app: string; ref: string; label: string }): DeskThing {
   const r = refOf(item.ref);
-  const path = pathOfRef(item.ref) ?? (item.app === 'photo' && typeof r.path === 'string' ? `photos/${r.path}` : item.app === 'canvas' && typeof r.path === 'string' ? `canvas/${r.path}` : null);
+  const path = pathOfRef(item.ref);
   const conversation = item.app === 'agent' && typeof r.conversation === 'string' ? r.conversation : undefined;
   const url = item.app === 'browser' && typeof r.url === 'string' ? r.url : undefined;
   return {
-    key: path ?? (conversation ? `chat:${conversation}` : url !== undefined ? `page:${pageOf(item) ?? url}` : `${item.app}:${item.ref}`),
+    key: keyOf(item.ref) || `app:${item.app}`,
     // Mail as it stands is Mail, whichever folder it was left in.
     app: item.app, ref: item.ref, label: item.app === 'mail' && !item.ref ? 'Mail' : item.label, path, ...(conversation ? { conversation } : {}), ...(url !== undefined ? { url } : {}),
   };

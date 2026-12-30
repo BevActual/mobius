@@ -1,0 +1,16 @@
+{
+  "id": "type",
+  "name": "Type",
+  "group": "Design and art",
+  "modeOf": "design",
+  "also": "Fonts Font editor Typeface Typography Glyphs Lettering Kerning TrueType TTF OTF UFO Glyphs app FontLab FontForge RoboFont",
+  "things": [
+    { "kind": "typeface", "label": "Typeface", "one": "typeface", "many": "typefaces", "folder": "type", "ends": [".json"], "page": true, "calls": "type", "tells": "path", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "type/*" }],
+    "change": [{ "can": "files.write", "in": "type/*" }],
+    "tools": { "own": [], "with": [] },
+    "checksNone": "Nothing looks over it yet"
+  }
+}

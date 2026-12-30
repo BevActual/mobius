@@ -19,6 +19,7 @@ import { DeskThread, ThreadBar } from './DeskThread';
 import { cameFrom, growInto, moveOn, placesOf, type Places } from './desk-motion';
 import { alsoIn, byUse, isBlank, keepRows, keepView, needWords, noteUsed, openIn, readRows, readUsed, readView, thingOf, withReply, type DeskThing, type DeskView } from './desk-view';
 import { useInbox } from './useInbox';
+import { keyOfFile } from '../../things';
 import { useDeskNeeds } from './useDeskNeeds';
 import type { DeskThreadState } from './useDeskThread';
 import './desk.css';
@@ -89,7 +90,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   const list = spaceInfo?.list ? `tasks/${spaceInfo.list}.md` : null;
   const all: DeskThing[] = [];
   for (const t of spaceInfo
-    ? [...(spaceInfo.items ?? []).map(thingOf), ...(made ?? []).filter((m) => m.path !== list).map((m): DeskThing => ({ key: m.path, app: m.app, ref: JSON.stringify(changeTarget(m.path)), label: madeTitle(m.path), path: m.path }))]
+    ? [...(spaceInfo.items ?? []).map(thingOf), ...(made ?? []).filter((m) => m.path !== list).map((m): DeskThing => ({ key: keyOfFile(m.path), app: m.app, ref: JSON.stringify(changeTarget(m.path)), label: madeTitle(m.path), path: m.path }))]
     : recent.filter((r) => r.app !== 'agent' && !isBlank(r)).map(thingOf)) {
     // The open one with the same key stands for it, so its card is the same in both views.
     if (!all.some((c) => c.key === t.key)) all.push(things.find((o) => o.key === t.key) ?? t);

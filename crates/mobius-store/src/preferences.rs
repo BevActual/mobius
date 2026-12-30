@@ -16,9 +16,8 @@ pub fn is_model_name(v: &Value) -> bool {
 }
 
 /// The apps without a card yet (docs/design/app-cards.md) whose access the person can set.
-const APPS_BY_HAND: [&str; 33] = ["browser", "notes", "docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media", "recorder", "messages", "canvas"];
-/// The apps whose access the person can set: those above, and every app whose card says what Mobius may do there.
-pub static APP_ACCESS_APPS: LazyLock<Vec<&'static str>> = LazyLock::new(|| APPS_BY_HAND.into_iter().chain(mobius_apps::cards().iter().filter(|c| c.mobius.is_some()).map(|c| c.id.as_str())).collect());
+/// The apps whose access the person can set: every app whose card says what Mobius may do there.
+pub static APP_ACCESS_APPS: LazyLock<Vec<&'static str>> = LazyLock::new(|| mobius_apps::cards().iter().filter(|c| c.mobius.is_some()).map(|c| c.id.as_str()).collect());
 /// The apps every saved setting has. Any other came later: one saved before it leaves it out, and it follows the mode.
 const FIRST_APPS: [&str; 3] = ["browser", "notes", "tasks"];
 /// Per app: `follow` the approval mode, `always` ask, or `off`. The four levels from before the three modes are still

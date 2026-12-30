@@ -1213,7 +1213,7 @@ impl Workspace {
             "notes.search" => {
                 let most = args.get("most").and_then(Value::as_u64).map_or(8, |n| n as usize);
                 let notes = crate::notes::Notes::new(&self.root, self.checkpoints.store());
-                notes.find(text_arg(args, "query")?, most).map(|v| v.to_string())
+                notes.find_in(text_arg(args, "query")?, most, closed).map(|v| v.to_string())
             }
             "search.similar" => crate::similar::run(&self.index(), &self.root, args, closed),
             "search.everything" => {
@@ -1295,7 +1295,7 @@ impl Workspace {
                         let Ok(meta) = fs::symlink_metadata(entry.path()) else { continue };
                         if meta.is_dir() {
                             stack.push(entry.path());
-                        } else if meta.is_file() && meta.len() <= MAX_SEARCH_FILE {
+                        } else if meta.is_file() && meta.len() <= MAX_SEARCH_FILE && !closed.from_search(&self.relative(&entry.path())) {
                             let Ok(text) = Self::read_text(&entry.path()) else { continue };
                             for (i, line) in text.lines().enumerate() {
                                 if line.to_lowercase().contains(&query) && found.len() < MAX_MATCHES {
@@ -1409,7 +1409,7 @@ impl Workspace {
                         return Err(format!("{from} to {to}: name a file or folder inside {folder}, not a hidden one"));
                     }
                     // Moves in the whole workspace name no app's folder, so none was asked about.
-                    if let Some(shut) = [&from_rel, &to_rel].into_iter().find(|p| folder.is_empty() && closed.from_search(p)) {
+                    if let Some(shut) = [&from_rel, &to_rel].into_iter().find(|p| folder.is_empty() && closed.from_folders(p)) {
                         let app = shut.split('/').next().unwrap_or_default();
                         return Err(format!("the person set {app}/ to Off or Always ask, so nothing is moved into or out of it from here; for moves inside it, give {app} as the folder"));
                     }

@@ -37,7 +37,9 @@ test('the page stays glued to the slot when the window resizes and the panel tog
   await resizeWindow(mobius.app, 1000, 700);
   await expect.poll(async () => {
     const slot = (await mobius.shell.getByTestId('surface-slot').boundingBox())!;
-    const view = (await views(mobius.app)).find((v) => v.visible)!;
+    const view = (await views(mobius.app)).find((v) => v.visible);
+    // Between two sizes no page is shown for a moment: that is not there yet, so it is asked again.
+    if (!view) return Infinity;
     return Math.max(...(['x', 'y', 'width', 'height'] as const).map((key) => Math.abs(view.bounds[key] - slot[key])));
   }).toBeLessThanOrEqual(2);
   await expect(mobius.shell.getByRole('complementary', { name: 'Tabs' })).toHaveCount(0);
