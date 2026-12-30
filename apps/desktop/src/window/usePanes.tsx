@@ -185,10 +185,15 @@ export function usePanes(w: WithAppData) {
   const shows = (id: AppId) => app === id || other === id;
   // Apps the agent (or another app) changed while you were elsewhere: a dot on them in the launcher until opened.
   const [changed, setChanged] = useState<ReadonlySet<AppId>>(new Set());
+  /** Those of them that Mobius changed, not new mail or a file saved elsewhere: Home and the Desk say so in words. */
+  const [mobiusChanged, setMobiusChanged] = useState<ReadonlySet<AppId>>(new Set());
   const here = useRef({ app, other, narrow });
   here.current = { app, other, narrow };
-  useEffect(() => { setChanged((s) => { if (!s.has(app)) return s; const n = new Set(s); n.delete(app); return n; }); }, [app]);
-  useEffect(() => { if (other) setChanged((s) => { if (!s.has(other)) return s; const n = new Set(s); n.delete(other); return n; }); }, [other]);
+  useEffect(() => {
+    const seen = (s: ReadonlySet<AppId>) => (s.has(app) || (other && s.has(other)) ? new Set([...s].filter((id) => id !== app && id !== other)) : s);
+    setChanged(seen);
+    setMobiusChanged(seen);
+  }, [app, other]);
   /**
    * The agent made or changed something while you talk to it in the Agent app: show it in the second pane, beside the
    * conversation, without taking focus away from it. A pane you chose for something else is never replaced.
@@ -215,7 +220,7 @@ export function usePanes(w: WithAppData) {
     inSheets, inMail, inMessages, inCode, inDesign, inWhiteboard, inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits,
     inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch, inReader, inWiki, inDatabase, inTerminal,
     inFiles, inPhoto, inPaint, inMusic, inVideo, inSkills, extPlace, setExtPlace, storeItemOpen, inTasks, inCalendar,
-    shows, changed, setChanged, here, showBeside,
+    shows, changed, setChanged, mobiusChanged, setMobiusChanged, here, showBeside,
   };
 }
 

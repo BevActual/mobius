@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { startMailServers } from '../mail-fixture';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
 import { callsTool, says, startModel, type ModelFixture } from '../model-fixture';
 
@@ -45,6 +46,11 @@ test('the first morning is a greeting, the field and the apps; what is asked is 
   // As for someone new, no page is open: on Windows the other tests begin with one, and that is something to show.
   await start('about:blank');
   await expect(desk().getByRole('heading', { level: 1 })).toHaveText(/^Good /);
+  // The choice is on the disk at once, and the page's own copy, lost when Mobius ends all at once, is not needed.
+  await expect.poll(() => (JSON.parse(fs.readFileSync(path.join(userData, 'preferences.json'), 'utf8')) as { desk?: string }).desk).toBe('on');
+  await shell().evaluate(() => localStorage.removeItem('mobius.desk'));
+  await shell().reload();
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await expect(field()).toBeFocused();
   await expect(row().getByRole('button', { name: 'Docs' })).toBeVisible();
@@ -415,6 +421,7 @@ test('No other app has a side bar, and each one’s list opens from the keys and
       await expect(list).toHaveCount(0);
       await shell().keyboard.press('Control+\\');
       await expect(list).toBeVisible();
+      if (app === 'Passwords') await expect(list).toContainText('No vaults yet.');
       await shot(`list-${app.toLowerCase()}`);
       await shell().keyboard.press('Escape');
       await expect(list).toHaveCount(0);
@@ -557,6 +564,9 @@ test('Enter asks unless a name is typed, a thread that fails waits on the Desk, 
   const needs = desk().getByRole('region', { name: 'Needs you' });
   await expect(needs.getByText('Sort the invoices')).toBeVisible();
   await expect(needs.getByRole('button', { name: /^Try again/ })).toBeVisible();
+  // The rest of what the row can do, Put away among it, shows without pointing at it.
+  await field().hover();
+  await expect(needs.locator('.dk-need .dk-dots').first()).toHaveCSS('opacity', '1');
   await shot('failed');
 });
 
@@ -618,4 +628,95 @@ test('an app opened in a space shows that space’s own things, and what is made
   expect((await held('Kestrel Bikes'))[1]).toMatch(/^Kestrel Bikes\//);
   expect(fs.readdirSync(path.join(userData, 'workspace/docs/Juniper Law')).filter((f) => f.endsWith('.md'))).toEqual(['Juniper contract.md']);
   expect(await held('Juniper Law')).toHaveLength(1);
+});
+
+test('in a space, an event made from an email is coming up, a reply being written has a card, and words from a title find it', async () => {
+  put('docs/Documents/Alder Cafe second quote.md', '# Alder Cafe second quote\n\nTwelve brackets.\n');
+  const now = new Date(), day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3).toLocaleDateString('en-US', { weekday: 'long' });
+  const raw = `From: Sam Okafor <sam@example.com>\r\nTo: Ada <ada@example.com>\r\nSubject: Motor call\r\nMessage-ID: <m1@example.com>\r\nDate: ${now.toUTCString()}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nAxion can do ${day} at 10:00-10:30.\r\n\r\nSam\r\n`;
+  const servers = await startMailServers('app-pass', [{ uid: 7, flags: '', raw }]);
+  try {
+    await start();
+    await shell().evaluate(async ({ imap, smtp }) => {
+      const done = await window.mobius.mail!.connect({ preset: 'other', email: 'ada@example.com', password: 'app-pass', imapHost: '127.0.0.1', imapPort: imap, smtpHost: '127.0.0.1', smtpPort: smtp });
+      if ('ok' in done && done.ok === false) throw new Error(JSON.stringify(done));
+      await window.mobius.projects!.create('Alder Cafe');
+    }, { imap: servers.imapPort, smtp: servers.smtpPort });
+    await shell().reload();
+    await expect(desk()).toBeVisible({ timeout: 15_000 });
+    await desk().getByRole('button', { name: /^Space: / }).click();
+    await shell().getByRole('menu', { name: 'Spaces' }).getByText('Alder Cafe').click();
+    await expect(desk().getByRole('button', { name: 'Space: Alder Cafe' })).toBeVisible();
+    await row().getByRole('button', { name: 'Mail' }).click();
+    await shell().getByRole('option', { name: /Motor call/ }).click();
+    await shell().getByRole('article').getByRole('button', { name: `${day} at 10:00-10:30` }).click();
+    const glance = shell().getByRole('dialog');
+    await glance.getByRole('button', { name: 'Add to Calendar' }).click();
+    await expect(glance.getByRole('status')).toHaveText('Added');
+    await shell().keyboard.press('Escape');
+    await expect(glance).toHaveCount(0);
+    await shell().getByRole('button', { name: /^Reply/ }).first().click();
+    await shell().getByRole('textbox', { name: 'Message' }).click();
+    await shell().keyboard.type('That suits us.');
+    await shell().keyboard.press('Alt+Home');
+    await expect(desk().getByRole('button', { name: 'Space: Alder Cafe' })).toBeVisible();
+    // The reply is something to go back to here.
+    await expect(desk().locator('.dk-thing', { hasText: 'Re: Motor call' })).toContainText('That suits us.');
+    await shot('reply-card');
+    await desk().getByRole('radio', { name: 'Overview' }).click();
+    await expect(desk().getByRole('region', { name: 'Coming up' })).toContainText('Motor call with Sam');
+    await expect(desk().getByRole('region', { name: 'Carry on' })).not.toContainText('Motor call with Sam');
+    await shot('event-in-space');
+    // Words from the middle of a title name it, so Enter opens it.
+    await field().fill('second quote');
+    await expect(shell().getByRole('option', { name: /^Alder Cafe second quote/ })).toBeVisible();
+    await shell().keyboard.press('Enter');
+    await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Twelve brackets.');
+  } finally { await servers.close(); }
+});
+
+test('a mail account that is no longer let in waits under Needs you while Mobius runs', async () => {
+  const servers = await startMailServers('app-pass', []);
+  try {
+    await start();
+    await shell().evaluate(async ({ imap, smtp }) => {
+      const done = await window.mobius.mail!.connect({ preset: 'other', email: 'ada@example.com', password: 'app-pass', imapHost: '127.0.0.1', imapPort: imap, smtpHost: '127.0.0.1', smtpPort: smtp });
+      if ('ok' in done && done.ok === false) throw new Error(JSON.stringify(done));
+    }, { imap: servers.imapPort, smtp: servers.smtpPort });
+    await expect.poll(() => servers.commands.includes('IDLE'), { timeout: 20_000 }).toBe(true);
+    servers.newPassword('another');
+    const needs = desk().getByRole('region', { name: 'Needs you' });
+    await expect(needs).toContainText('ada@example.com', { timeout: 20_000 });
+    // The account was read, by no work of Mobius's.
+    await expect(needs).not.toContainText('Changed by Mobius');
+    // It is told once, and the server is not asked over and over with a password it does not take.
+    const tried = () => servers.commands.filter((c) => c.startsWith('LOGIN')).length;
+    const then = tried();
+    await shell().waitForTimeout(12_000);
+    expect(tried()).toBe(then);
+    // In a small window what scrolls away is out of sight before it reaches the window's buttons.
+    await resizeWindow(mobius!.app, 560, 480);
+    await desk().locator('.dk-scroll').evaluate((el) => { el.scrollTop = 140; });
+    await shot('needs-narrow');
+  } finally { await servers.close(); }
+});
+
+test('Alt+Home goes to the Desk from every app, wherever the keys are in it', async () => {
+  test.setTimeout(240_000);
+  put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
+  await start();
+  for (const app of ['Files', 'Settings', 'Mail', 'Calendar', 'Messages', 'Passwords', 'Music', 'Contacts', 'Notes', 'Docs', 'Photo', 'Media', 'Store', 'Code', 'Rooms', 'Tasks', 'Sheets']) {
+    await test.step(app, async () => {
+      await shell().keyboard.press('Control+k');
+      await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+      await shell().getByRole('option', { name: new RegExp(`^${app}`) }).first().click();
+      await expect(desk()).toHaveCount(0);
+      await shell().waitForTimeout(400);
+      // A list takes Home for its first row: it must not take this. In Files the first row has the keys.
+      if (app === 'Files') await expect(shell().locator('.files-row').first()).toBeFocused();
+      else await shell().locator(':is([role="option"], [role="row"], [role="treeitem"], [role="tab"]):visible').first().focus({ timeout: 500 }).catch(() => undefined);
+      await shell().keyboard.press('Alt+Home');
+      await expect(desk()).toBeVisible();
+    });
+  }
 });

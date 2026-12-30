@@ -1,5 +1,5 @@
 // The main window, part 11: the keyboard shortcuts, the address, and what New makes in each app.
-import { shellStandsDown } from '../ui/keyboardClaim';
+import { keyboardClaimed, shellStandsDown } from '../ui/keyboardClaim';
 import { useCallback, useEffect, useRef, type FormEvent } from 'react';
 import { sendCommand } from '../common/basics/commands';
 import { EMAIL_NEEDS_ACCOUNT, emailFile } from '../common/between/email-file';
@@ -138,19 +138,20 @@ export function useShortcuts(w: WithOpening) {
       else if (action === null && (press.ctrl || press.meta) && !press.alt && !press.shift && press.code === 'Period' && conversation.state.busy) { claim(); void conversation.stop(); }
     };
     const onKey = (event: KeyboardEvent) => { if (!event.defaultPrevented && !shellStandsDown(event)) answer(pressOf(event), () => event.preventDefault()); };
-    // A menu takes Home for its first row, and holds the keys a moment after it closes; the key to the Desk is heard before
-    // it. One that has only just opened does not have the keys yet, and is closed too.
-    const overMenu = (event: KeyboardEvent) => {
+    // Lists and menus take Home for their first row, with Alt held too, so the key to the Desk is heard before them. A menu
+    // is closed on the way: it holds the keys a moment after it closes, and one that has only just opened does not have
+    // them yet. Settings has the keys to itself while a shortcut is being chosen there.
+    const toDesk = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || keyboardClaimed() || actionForPress(bindings, pressOf(event)) !== 'desk') return;
       const menu = event.target instanceof Element ? event.target.closest('[role="menu"]') ?? document.querySelector('[role="menu"]:not([data-closed], [inert], [aria-hidden])') : null;
-      if (!menu || !event.altKey || actionForPress(bindings, pressOf(event)) !== 'desk') return;
       event.preventDefault(); event.stopImmediatePropagation();
-      (menu.contains(event.target as Node) ? event.target! : menu).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+      if (menu) (menu.contains(event.target as Node) ? event.target! : menu).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
       stepDesk();
     };
-    window.addEventListener('keydown', overMenu, true);
+    window.addEventListener('keydown', toDesk, true);
     window.addEventListener('keydown', onKey);
     for (const press of takeEarlyKeys(performance.now())) answer(press, () => undefined);
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keydown', overMenu, true); };
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keydown', toDesk, true); };
   }, [keysReady, bindings, openLauncher, openSettings, openFind, app, anyNewTab, active, toggleSplit, toggleMini, conversation, appearance.value.sidebarApps, closeSettings, openApp]);
 
   const submit = async (event: FormEvent) => {
