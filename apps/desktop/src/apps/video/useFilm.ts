@@ -6,7 +6,10 @@ import type { FilmMeans } from './film-plan';
 /** The film Mobius planned for a project (film-plan.ts), and whether it is being made now, here or in another window. */
 export function useFilm(project: string | null) {
   const api = window.mobius.video;
-  const [plan, setPlan] = useState<FilmPlan | null>(null);
+  const [plan, show] = useState<FilmPlan | null>(null);
+  // The plan with the last choice in it, for another made before the window has drawn that one.
+  const latest = useRef<FilmPlan | null>(null);
+  const setPlan = useCallback((next: FilmPlan | null) => { latest.current = next; show(next); }, []);
   const [making, setMaking] = useState(false);
   // Plans are read again and again while choices are made. One asked for before the last choice was saved, or before the
   // one shown, is old: taken, it would undo the choice, and Make it would make, and pay for, what was just left out.
@@ -20,7 +23,7 @@ export function useFilm(project: string | null) {
       setPlan(got && !isNotesFailure(got) ? got.plan : null);
     }
     setMaking(busy);
-  }, [api, project]);
+  }, [api, project, setPlan]);
   useEffect(() => {
     let live = true;
     void load();
@@ -44,11 +47,17 @@ export function useFilm(project: string | null) {
       at.old = at.asked;
       if (at.saving === 0) void load();
     });
-  }, [project, load]);
+  }, [project, load, setPlan]);
   const change = useCallback((id: string, to: Partial<FilmPart>) => {
-    if (plan) save({ ...plan, parts: plan.parts.map((p) => (p.id === id ? { ...p, ...to } : p)) });
-  }, [plan, save]);
-  return { plan, making, change, save, load };
+    const now = latest.current;
+    if (now) save({ ...now, parts: now.parts.map((p) => (p.id === id ? { ...p, ...to } : p)) });
+  }, [save]);
+  /** Leaves parts out, or puts them back. */
+  const without = useCallback((ids: string[], out: boolean) => {
+    const now = latest.current;
+    if (now) save({ ...now, parts: now.parts.map((p) => (ids.includes(p.id) ? { ...p, out } : p)) });
+  }, [save]);
+  return { plan, making, change, save, without, load };
 }
 export type FilmState = ReturnType<typeof useFilm>;
 

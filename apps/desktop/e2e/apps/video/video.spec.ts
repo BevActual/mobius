@@ -1298,7 +1298,14 @@ test('a whole film from one ask: the plan with its prices, nothing made before M
     await row('Your words, read').getByRole('button').first().click();
     await expect(card).toContainText('“We drove south until the road ran out.”');
 
-    await card.getByRole('button', { name: 'Make it', exact: true }).click();
+    // Put back and made in one go, before the window has drawn the choice: what is made is what was chosen.
+    await card.getByRole('button', { name: 'Skip the new shot' }).click();
+    await expect(card.locator('.film-total')).toHaveText('AboutFree');
+    await card.evaluate((el) => {
+      const press = (name: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === name)!.click();
+      press('Put the paid ones back');
+      press('Make it');
+    });
     await expect(card).toContainText('The film is made. It cost $0.40.', { timeout: 90_000 });
     // The shot started on the last picture before it and ended on the first after.
     expect(services.shots).toHaveLength(1);
