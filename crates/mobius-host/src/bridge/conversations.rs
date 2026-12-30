@@ -175,17 +175,19 @@ impl Bridge {
                     };
                     let done = self.after_turn(conversation, &t.start).and_then(|changes| {
                         let now = self.workspace.versions_now(&changes.files())?;
-                        let (back, kept) = hands::put_back(&self.workspace, changes.wrote.iter().filter(|w| w.stands()))?;
-                        self.workspace.move_back(&changes.moved)?;
+                        let moves = self.moves_after(conversation, &t.start, &changes);
+                        let done = going_back::put_back(&self.workspace, &changes.wrote, &moves, &changes.moved, &|_| true)?;
                         // To undo it: from how it left each file to how the file was.
-                        let wrote = changes.wrote.into_iter().filter(|w| back.contains(&w.path)).map(|w| Wrote { was: now.get(&w.path).cloned(), left: w.was, path: w.path, ..Wrote::default() }).collect();
-                        Ok((wrote, changes.moved.into_iter().map(|(from, to)| (to, from)).collect(), kept))
+                        let left = self.workspace.versions_now(&done.back)?;
+                        let wrote = done.back.iter().map(|path| Wrote { was: now.get(path).cloned(), left: left.get(path).cloned(), path: path.clone(), ..Wrote::default() }).collect();
+                        self.follow_back(&done.moved);
+                        Ok((wrote, changes.moved.into_iter().map(|(from, to)| (to, from)).collect(), moves.turned(), done.kept))
                     });
                     match done {
-                        Ok((wrote, moved, kept)) => {
+                        Ok((wrote, moved, moves, kept)) => {
                             let later = self.turn_history.drop_after(conversation, &t.start).unwrap_or_default();
                             let count = later.len();
-                            *lock(&self.rewound) = Some(Rewound { conversation: conversation.to_owned(), before: before.clone(), later, wrote, moved });
+                            *lock(&self.rewound) = Some(Rewound { conversation: conversation.to_owned(), before: before.clone(), later, wrote, moved, moves });
                             self.reload_after_undo(None);
                             json!({ "ok": true, "undo": before, "later": count, "kept": kept })
                         }
@@ -198,8 +200,10 @@ impl Bridge {
             "undoRewind" => {
                 let mut held = lock(&self.rewound);
                 match held.take_if(|r| r.conversation == conversation && Some(r.before.as_str()) == text(1)) {
-                    Some(r) => match hands::put_back(&self.workspace, &r.wrote).and_then(|done| self.workspace.move_back(&r.moved).map(|()| done)) {
-                        Ok((_, kept)) => {
+                    Some(r) => match going_back::put_back(&self.workspace, &r.wrote, &r.moves, &r.moved, &|_| true) {
+                        Ok(done) => {
+                            let kept = done.kept;
+                            self.follow_back(&done.moved);
                             self.turn_history.put_back(conversation, r.later);
                             self.reload_after_undo(None);
                             json!({ "ok": true, "kept": kept })

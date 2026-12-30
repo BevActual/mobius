@@ -797,7 +797,7 @@ pub(crate) fn edits_along(from: &Path, to: &Path) -> Res<()> {
     let mut moved = Vec::new();
     for n in &copies {
         let target = edits_at(to, *n);
-        if target.exists() {
+        if target.exists() && !crate::files::same_thing(&edits_at(from, *n), &target) {
             let free = (2..100).find(|k| !copies.contains(&Some(*k)) && !edits_at(to, Some(*k)).exists()).ok_or("it has too many copies")?;
             fs::rename(&target, edits_at(to, Some(free))).map_err(|e| e.to_string())?;
         }

@@ -19,17 +19,38 @@ pub(super) fn is_beside(path: &str) -> bool {
     thing_at(path).is_some_and(|(t, inner)| t.beside.iter().any(|end| inner.ends_with(end.as_str())))
 }
 
+/// Whether two names that differ in capitals alone name one thing, as on Windows and most Macs: then `to` is not taken.
+pub fn same_thing(from: &Path, to: &Path) -> bool {
+    if from == to || from.to_string_lossy().to_lowercase() != to.to_string_lossy().to_lowercase() {
+        return from == to;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        matches!((fs::symlink_metadata(from), fs::symlink_metadata(to)), (Ok(a), Ok(b)) if a.dev() == b.dev() && a.ino() == b.ino())
+    }
+    #[cfg(not(unix))]
+    matches!((fs::canonicalize(from), fs::canonicalize(to)), (Ok(a), Ok(b)) if a == b)
+}
+
+/// Whether what was at `from` is at `to` now, by the name it has there: with only its capitals changed, both find it.
+pub fn has_gone(from: &Path, to: &Path) -> bool {
+    let named = |path: &Path| path.parent().and_then(|dir| fs::read_dir(dir).ok()).is_some_and(|all| all.flatten().any(|e| Some(e.file_name().as_os_str()) == path.file_name()));
+    to.exists() && (!from.exists() || (same_thing(from, to) && named(to)))
+}
+
 /// Moves what is there to where nothing is, and what a folder holds into a folder already there; what can't move stays,
 /// as the file itself has gone already.
 fn take(from: &Path, to: &Path) {
-    if from.is_dir() && to.is_dir() {
+    let same = same_thing(from, to);
+    if from.is_dir() && to.is_dir() && !same {
         for inner in fs::read_dir(from).into_iter().flatten().flatten() {
             take(&inner.path(), &to.join(inner.file_name()));
         }
         let _ = fs::remove_dir(from);
         return;
     }
-    if from.exists() && !to.exists() && to.parent().is_none_or(|p| fs::create_dir_all(p).is_ok()) {
+    if from.exists() && from != to && (same || !to.exists()) && to.parent().is_none_or(|p| fs::create_dir_all(p).is_ok()) {
         let _ = move_soon(from, to);
     }
 }
@@ -64,6 +85,27 @@ pub fn pictures_of(page: &str) -> Option<String> {
     let (thing, inner) = thing_at(page).filter(|(t, _)| t.page)?;
     let (book, stem) = ends(thing, inner)?.split_once('/')?;
     Some(format!("{}/{book}/{}/", thing.folder, crate::notes::files_folder_name(stem)))
+}
+
+/// Whether the file at `path` is kept by its app for the one at `main`: a page's pictures and comments, a photo's edits,
+/// what a database keeps beside it.
+pub fn belongs(main: &str, path: &str) -> bool {
+    let Some((thing, inner)) = thing_at(main) else { return false };
+    if main == path || !path.starts_with(&format!("{}/", thing.folder)) {
+        return false;
+    }
+    if thing.folder == crate::photos::FOLDER {
+        let copy = path.strip_prefix(main).and_then(|rest| rest.strip_suffix(".edits.json"));
+        // What its edits lay over it is in the album's own folder, for all its photos.
+        let layers = main.rsplit_once('/').map(|(album, _)| format!("{album}/{}/", crate::photos::LAYERS));
+        return copy.is_some_and(|c| c.is_empty() || c.starts_with('~')) || layers.is_some_and(|l| path.starts_with(&l));
+    }
+    let Some(stem) = ends(thing, inner) else { return false };
+    if thing.beside.iter().any(|end| path == format!("{}/{stem}{end}", thing.folder)) {
+        return true;
+    }
+    let (true, Some((book, stem))) = (thing.page, stem.split_once('/')) else { return false };
+    pictures_of(main).is_some_and(|folder| path.starts_with(&folder)) || path == format!("{}/{book}/.comments/{stem}.json", thing.folder) || path == format!("{}/.comments/{book}/{stem}.json", thing.folder)
 }
 
 /// Whether a file that went from `from` to `to` did only that: the same words, but for a page's links to its pictures.
@@ -174,6 +216,29 @@ mod tests {
         ws.move_to("notes/Work/Sail.md", "notes/Home").unwrap();
         assert_eq!(said("notes/Home/Sail.md"), "![x](Sail%20files/a.png) and My trip files/ as words\n");
         assert_eq!((said("notes/Home/Sail files/a.png"), said("notes/Home/.comments/Sail.json"), said("notes/.versions/Home/Sail/5.md")), ("p".into(), "[1]".into(), "old".into()));
+    }
+
+    /// On Windows and most Macs both names find the file; this must hold there and where they are two.
+    #[test]
+    fn new_capitals_alone_take_everything_along() {
+        let (dir, ws) = workspace(&[("photos/Boat/a cap.png", "p"), ("photos/Boat/a cap.png.edits.json", "{\"rating\":4}"), ("photos/Boat/a cap.png~2.edits.json", "{}"), ("notes/Work/trip.md", "![x](trip%20files/a.png)\n"), ("notes/Work/trip files/a.png", "p"), ("notes/Work/.comments/trip.json", "[1]"), ("notes/.versions/Work/trip/5.md", "old")]);
+        let names = |p: &str| { let mut all: Vec<String> = fs::read_dir(dir.path().join("w").join(p)).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect(); all.sort(); all };
+        ws.rename("photos/Boat/a cap.png", "A Cap.png").unwrap();
+        assert_eq!(names("photos/Boat"), ["A Cap.png", "A Cap.png.edits.json", "A Cap.png~2.edits.json"]);
+        ws.run("files.move", &json!({ "folder": "photos/Boat", "moves": [{ "from": "A Cap.png", "to": "A CAP.png" }] })).unwrap();
+        assert_eq!(names("photos/Boat"), ["A CAP.png", "A CAP.png.edits.json", "A CAP.png~2.edits.json"]);
+        ws.run("files.move", &json!({ "folder": "notes/Work", "moves": [{ "from": "trip.md", "to": "Trip.md" }] })).unwrap();
+        assert_eq!((names("notes/Work"), names("notes/Work/.comments"), names("notes/.versions/Work")), (vec![".comments".into(), "Trip files".into(), "Trip.md".into()], vec!["Trip.json".into()], vec!["Trip".into()]));
+        assert_eq!(fs::read_to_string(dir.path().join("w/notes/Work/Trip.md")).unwrap(), "![x](Trip%20files/a.png)\n");
+        ws.rename("notes/Work", "WORK").unwrap();
+        assert_eq!((names("notes"), names("notes/.versions")), (vec![".versions".into(), "WORK".into()], vec!["WORK".into()]));
+        // The name it has already is still no move, and another file that differs in capitals is not written over.
+        assert!(ws.run("files.move", &json!({ "folder": "notes/WORK", "moves": [{ "from": "Trip.md", "to": "Trip.md" }] })).is_err());
+        fs::write(dir.path().join("w/notes/WORK/TRIP.md"), "two").unwrap();
+        if names("notes/WORK").contains(&"Trip.md".to_owned()) && names("notes/WORK").contains(&"TRIP.md".to_owned()) {
+            assert!(ws.rename("notes/WORK/Trip.md", "TRIP.md").is_err());
+            assert!(ws.run("files.move", &json!({ "folder": "notes/WORK", "moves": [{ "from": "Trip.md", "to": "TRIP.md" }] })).is_err());
+        }
     }
 
     #[test]

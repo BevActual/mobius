@@ -42,6 +42,7 @@ use mobius_store::settings::Settings;
 use mobius_store::{appearance, preferences};
 use serde_json::{Value, json};
 
+use crate::assistant::going_back;
 use crate::assistant::hands::{self, Hands, Wrote};
 use crate::assistant::agent::{self, AgentService, QuickModel, is_conversation_id, is_model_name};
 use crate::process::{CoreProcess, Status};
@@ -441,11 +442,12 @@ impl crate::sync::server_sync::Host for SyncHost {
             return workspace.restore_paths(checkpoint, &job.changed);
         };
         let changes = hands::changes_of(&workspace, &turn)?;
-        let (back, kept) = hands::put_back(&workspace, changes.wrote.iter().filter(|w| w.stands()))?;
-        if back.is_empty() && !kept.is_empty() {
+        let moves = going_back::moves_of(&workspace, &turn, &changes);
+        let done = going_back::put_back(&workspace, &changes.wrote, &moves, &changes.moved, &|_| true)?;
+        if done.back.is_empty() && !done.kept.is_empty() {
             return Err("what it changed was changed again since".into());
         }
-        workspace.move_back(&changes.moved)
+        Ok(())
     }
 }
 
@@ -468,6 +470,7 @@ struct Rewound {
     /// The files it put back, the other way round.
     wrote: Vec<Wrote>,
     moved: Vec<(String, String)>,
+    moves: going_back::Moves,
 }
 
 /// A step of a turn that has begun: its place among those at work, the turn (its start) and the checkpoint before it.

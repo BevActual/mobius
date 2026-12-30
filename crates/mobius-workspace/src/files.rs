@@ -90,7 +90,7 @@ pub fn is_file_tool(name: &str) -> bool {
 }
 
 mod along;
-pub use along::{only_moved, pictures_of};
+pub use along::{belongs, has_gone, same_thing, only_moved, pictures_of};
 mod closed;
 mod spelling;
 pub use closed::Closed;
@@ -487,6 +487,17 @@ impl Workspace {
         self.checkpoints.left_out_moves(&root, from, to, counted).map_err(|e| e.to_string())
     }
 
+    /// The files and folders tools moved between two checkpoints (or until now), each `(old, new)`, in the order they went.
+    pub fn noted_moves(&self, from: &str, to: Option<&str>) -> Res<Vec<(String, String)>> {
+        let root = self.real_root()?;
+        self.checkpoints.noted_moves(&root, from, to).map_err(|e| e.to_string())
+    }
+
+    /// The files in a folder of the workspace, by their paths in it; a file itself is one with an empty path.
+    pub fn files_in_folder(&self, path: &str) -> Vec<String> {
+        crate::checkpoints::files_under(&self.root().join(path)).into_iter().map(|(rest, _)| rest.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")).collect()
+    }
+
     /// Puts files `left_out_moves` gave back where they were, unless something is there now.
     pub fn move_back(&self, pairs: &[(String, String)]) -> Res<()> {
         let root = self.real_root()?;
@@ -686,7 +697,7 @@ impl Workspace {
         let to_relative = if parent.is_empty() { name.to_owned() } else { format!("{parent}/{name}") };
         let to = self.inside(&to_relative)?;
         // Only a change of case may land on what is already there (Windows sees the same file).
-        if to.exists() && !to_relative.eq_ignore_ascii_case(relative) {
+        if to.exists() && !same_thing(&from, &to) {
             return Err(format!("there is already something called {name} here"));
         }
         fs::rename(&from, &to).map_err(|e| e.to_string())?;
@@ -1433,7 +1444,7 @@ impl Workspace {
                     if !source.exists() {
                         return Err(format!("{from} is not there"));
                     }
-                    if target.exists() || planned.iter().any(|(_, t, _, _)| *t == to_rel) {
+                    if (target.exists() && (from_rel == to_rel || !same_thing(&source, &target))) || planned.iter().any(|(_, t, _, _)| *t == to_rel) {
                         return Err(format!("something is already at {to}; nothing was moved"));
                     }
                     if target.starts_with(&source) {
@@ -1456,7 +1467,8 @@ impl Workspace {
                 let mut pairs = Vec::new();
                 let mut failed = None;
                 for (from_rel, to_rel, source, target) in &planned {
-                    let moved = target.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::rename(source, target));
+                    // One moved before it may have taken the name, where capitals don't tell two names apart.
+                    let moved = if target.exists() && !same_thing(source, target) { Err(std::io::Error::other("something is there already")) } else { target.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::rename(source, target)) };
                     if let Err(e) = moved {
                         failed = Some(format!("moved {} of {}, then {from_rel} could not be moved ({e}); undo puts the rest back", done.len(), planned.len()));
                         break;
