@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ToolbarControls, ToolbarMode, useOneBarShell } from './AppFrame';
 import { Menu, type MenuEntry } from './Menu';
-import { DOCK_KEYS, usePanelEntries } from './PanelLayout';
+import { DOCK_KEYS, LIST_KEY, usePanelEntries } from './PanelLayout';
 import { BAR_ICONS } from './bar-icons';
 import { Popover } from './Popover';
 import { dropBar, foldFrom, onceEach, setBar, withWindowRow, type ToolList } from './one-bar';
@@ -67,8 +67,8 @@ const folded = (t: BarTool): MenuEntry[] => t.menu
   ? t.menu.map((e, i) => ({ ...e, separated: i === 0 || e.separated === true }))
   : [{ label: t.name ?? t.label, icon: t.icon, run: t.run ?? (() => undefined), ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }];
 
-/** "mod+\\" as it is shown: Ctrl+\\, or ⌘\\ on a Mac. */
-const describeKeys = (keys: string) => keys.replace('mod+', typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+');
+/** The key of the app's list as it is shown: ⌘\\ on a Mac, Alt+L elsewhere. */
+const listKey = () => (typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? DOCK_KEYS.left.replace('mod+', '⌘') : LIST_KEY.replace(/^a|l$/g, (c) => c.toUpperCase()));
 /** The least room a field in the bar has (`.one-bar-field`: Sheets' cell and what is in it), before tools fold for it; `data-least` says another. */
 const leastOf = (field: HTMLElement | null) => (field ? Number(field.dataset.least) || 260 : 0);
 /** About how wide the ways of working are as one button. */
@@ -171,7 +171,7 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
     const listed = new Set(file.map((e) => e.label));
     // In Settings the panels are those of the app underneath, out of sight until it closes.
     const show = panels.length > 1 && app !== 'settings' ? panels.filter((e) => !listed.has(e.label) && !omit.includes(e.label)).map((e, i) => ({ ...e, separated: i === 0 })) : [];
-    const open = app === 'settings' ? [] : lists.map((p): MenuEntry => ({ label: `${p.name}…`, icon: BAR_ICONS.folder, keys: describeKeys(DOCK_KEYS.left), run: () => shell.panels!.toggle(p.id) }));
+    const open = app === 'settings' ? [] : lists.map((p): MenuEntry => ({ label: `${p.name}…`, icon: BAR_ICONS.folder, keys: listKey(), run: () => shell.panels!.toggle(p.id) }));
     const rows = [...file, ...show].map((e, i) => (i === 0 && open.length ? { ...e, separated: true } : e));
     setBar(id, { app, name: [...open, ...rows], tools: onceEach(open.length ? [{ label: 'File', entries: open }, ...own] : own, [...(show.length ? [{ label: 'Panels', entries: show }] : []), ...shell.more]) }, bare);
   });

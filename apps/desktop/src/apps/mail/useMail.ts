@@ -236,7 +236,17 @@ export function useMail() {
   // both in Mail and in its piece beside): the second waits for the first and saves over the draft it made, so one
   // Close never leaves two drafts.
   const firstSaves = useRef(new Map<string, Promise<MailDraft | null>>());
-  const saveDraft = useCallback(async (draft: Partial<MailDraft>) => {
+  // Saves, Send and Delete reach the host one after another, in the order they were asked for: an older save never lands
+  // on a newer one. A draft being sent, or deleted, takes no more saves: one still on its way would bring it back.
+  const line = useRef<Promise<unknown>>(Promise.resolve());
+  const inLine = useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
+    const next = line.current.then(run, run);
+    line.current = next.catch(() => undefined);
+    return next;
+  }, []);
+  const gone = useRef(new Set<string>());
+  /** `typing`: a save while the person goes on writing, which the rest of Mobius need not hear of. */
+  const saveDraft = useCallback(async (draft: Partial<MailDraft>, typing = false) => {
     // A forward is its own new draft, not the one just closed.
     const fresh = draft.id ? null : firstKey(draft);
     const first = fresh ? firstSaves.current.get(fresh) : undefined;
@@ -244,25 +254,27 @@ export function useMail() {
       const made = await first;
       if (made) draft = { ...draft, id: made.id, account: draft.account || made.account };
     }
-    const run = (async () => {
-      const got = await api?.saveDraft(draft);
+    const run = inLine(async () => {
+      if (draft.id && gone.current.has(draft.id)) return null;
+      const got = await api?.saveDraft(draft, typing);
       if (!got) return null;
       if (isNotesFailure(got)) { setMessage(got.message); return null; }
       setDrafts((cur) => [got, ...cur.filter((d) => d.id !== got.id)]);
       return got;
-    })();
+    });
     if (fresh && !draft.id) {
       firstSaves.current.set(fresh, run);
       void run.finally(() => window.setTimeout(() => { if (firstSaves.current.get(fresh) === run) firstSaves.current.delete(fresh); }, 1000));
     }
     return run;
-  }, [api]);
+  }, [api, inLine]);
 
   const deleteDraft = useCallback(async (id: string) => {
-    await api?.deleteDraft(id);
+    gone.current.add(id);
+    await inLine(async () => api?.deleteDraft(id));
     setDrafts((cur) => cur.filter((d) => d.id !== id));
     setEditing((cur) => (cur?.id === id ? null : cur));
-  }, [api]);
+  }, [api, inLine]);
 
   /**
    * Sends, only when the person presses Send, and only after the undo-send wait (UNDO_SEND_MS unless changed): until then Undo takes it back and opens it
@@ -274,8 +286,9 @@ export function useMail() {
     // A field that lost focus as Send was pressed may still be saving this message for the first time: sent as that
     // draft, or the one it makes would stay behind as a second copy.
     const made = draft.id ? null : await firstSaves.current.get(firstKey(draft));
-    const saved = await api.saveDraft(made ? { ...draft, id: made.id, account: draft.account || made.account } : draft);
+    const saved = await inLine(() => api.saveDraft(made ? { ...draft, id: made.id, account: draft.account || made.account } : draft));
     if (isNotesFailure(saved)) return saved.message;
+    gone.current.add(saved.id);
     setEditing(null);
     const hold = (on: boolean) => setHolding((cur) => { const next = new Set(cur); if (on) next.add(saved.id); else next.delete(saved.id); return next; });
     hold(true);
@@ -287,13 +300,13 @@ export function useMail() {
       setUndo((cur) => (cur?.text.startsWith('Sending') && cur.text.includes(label) ? null : cur));
       void api.send(saved.id).then(async (done) => {
         hold(false);
-        if (isNotesFailure(done)) { setMessage(`${label} wasn't sent: ${done.message} It's in Drafts.`); return; }
+        if (isNotesFailure(done)) { gone.current.delete(saved.id); setMessage(`${label} wasn't sent: ${done.message} It's in Drafts.`); return; }
         await refresh();
       });
     }, wait);
-    setUndo({ text: `Sending ${label}`, until: Date.now() + wait, run: async () => { undone = true; clearTimeout(timer); setUndo(null); hold(false); setEditing(saved); } });
+    setUndo({ text: `Sending ${label}`, until: Date.now() + wait, run: async () => { undone = true; clearTimeout(timer); setUndo(null); hold(false); gone.current.delete(saved.id); setEditing(saved); } });
     return null;
-  }, [api, refresh]);
+  }, [api, refresh, inLine]);
 
   /** The list as conversations, as Gmail and Superhuman show it: one row for each, its latest message on top. */
   const rows = useMemo(() => threads(messages), [messages]);

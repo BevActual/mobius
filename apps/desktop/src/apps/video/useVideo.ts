@@ -136,11 +136,22 @@ export function useVideo(active = true) {
   }, [project, change]);
   useEffect(() => (active ? api?.onPlan?.((c) => { const now = live.current; if (c.project === now.project && now.saved) void loadCut(c.project, true); void refresh(); }) : undefined), [active, api, loadCut, refresh]);
 
+  /** No project open, also when this is before the first look, which then opens none by itself. */
+  const startClear = useRef(false);
+  const clear = useCallback(async () => {
+    startClear.current = true;
+    if (!live.current.saved) await save();
+    live.current = { ...live.current, project: null };
+    setProject(null);
+    setMessage('');
+    return false;
+  }, [save]);
+
   useEffect(() => {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
     if (!active) return undefined;
     void refresh().then((list) => {
-      if (live.current.project) return;
+      if (live.current.project || startClear.current) return;
       let last: string | null = null;
       try { last = window.localStorage.getItem(LAST_KEY); } catch { /* None. */ }
       const first = list.find((p) => p.name === last)?.name ?? list[0]?.name;
@@ -215,6 +226,6 @@ export function useVideo(active = true) {
   }, [api, refresh]);
 
   const lengthOf = useCallback((clip: string) => (paintOf(clip) ? animations.find((a) => paintClip(a.name) === clip)?.animation : project ? lengths[`${project}/${clip}`] : undefined), [project, lengths, animations]);
-  return { drawnAs, animations, place, playhead, available: api !== undefined, projects, project, clips, cut, base, change, saved, message, setMessage, open, refresh, reload: () => (project ? loadCut(project) : Promise.resolve()), createProject, addFiles, url, playable, lengthOf, showFolder: () => (project ? api?.showFolder(project) : undefined), saveExport: (name: string, data: string) => (project && api ? api.saveExport(project, name, data) : Promise.resolve(undefined)), showExports: () => (project ? api?.showExports(project) : undefined) };
+  return { drawnAs, animations, place, playhead, available: api !== undefined, projects, project, clips, cut, base, change, saved, message, setMessage, open, clear, refresh, reload: () => (project ? loadCut(project) : Promise.resolve()), createProject, addFiles, url, playable, lengthOf, showFolder: () => (project ? api?.showFolder(project) : undefined), saveExport: (name: string, data: string) => (project && api ? api.saveExport(project, name, data) : Promise.resolve(undefined)), showExports: () => (project ? api?.showExports(project) : undefined) };
 }
 export type VideoState = ReturnType<typeof useVideo>;

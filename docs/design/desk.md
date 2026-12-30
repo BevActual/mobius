@@ -35,6 +35,11 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
 - **An app opened in a space shows that space's own.** Pressing Docs opens the document last used there, never another
   space's. With none there yet it opens with nothing in it. What is made there is the space's, in the folder its others
   are in, or in one with the space's name.
+  This holds for every app that keeps files: a photo, a picture, a film, a song, a workbook, a database, a code project.
+  An app that opens something by itself (the newest design, the last song) opens nothing from outside the space, and
+  what it shows with nothing open is the space's own ("Boards in Alder Cafe"). Everything else is one press away, in the
+  list under the name. A photo looked at is not the space's until it is changed, pinned or put there, as with a note.
+  A thing given another name or moved stays in its spaces.
   An event made there from words in an email or a note is in the space's Coming up, whichever calendar it went in.
 - **Overview and Open**, top right: two views of the same space. The Desk starts on Overview and a space on Open, and
   each remembers the one it was left in. Going between them, a card that is in both goes from one place to the other.
@@ -64,13 +69,16 @@ In a window under about 1,100 px the Overview has two columns, and under about 7
 
 - **Alt+Home** goes to the Desk from anywhere, a web page too, and from the Desk back to where you were: the same tab,
   the same thread beside it, the same space. It can be changed in Settings › Keyboard and shortcuts, and works as going
-  Home while the Desk is off. Ctrl+K stays find, everywhere.
+  Home while the Desk is off. Ctrl+K stays find, everywhere. From Settings it leads back to the page of Settings left.
+- **The keys go back where they were**, so the arrows go on from the same cell or row without a click first.
 - **Esc** on the Desk with nothing typed or open goes back too.
 - **The button** at the top left of every app has the space's name, with a dot when something needs you. The arrow on it
   always shows, and lists what is open in the space, so nothing depends on pointing. While the list at the left is there
   the button leaves the name out, since the list has it.
-- **The real thing moves.** An app shrinks into its card and the rest of the Desk fades in; a card opened grows into its
-  app and fades as the app shows. When the thing has no card in view, the Desk only fades in.
+- **The real thing moves.** An app shrinks into its card and the rest of the Desk fades in; a card opened fades while it is
+  small and the page itself comes up from its place. When the thing has no card in view, the Desk only fades in.
+- **From answer to page to panel** it is one thread. The answer lies above the field; opened as a page, what it used goes
+  from the Desk to beside it; a thing opened from there grows out of its card, and the thread goes to the panel at the right.
 - **What was being typed stays.** A cell, a reply or a message half written is there again on coming back.
 - **It appears at once.** `desk.spec.ts` prints how long the Desk takes from the press to its first picture.
 
@@ -81,6 +89,9 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
 - **Asked on the Desk, answered on the Desk.** The field becomes the thread, over a Desk that steps back; what the
   answer is about stays clear. The arrows open it as a page. Esc, the cross or a press on the Desk puts it away. One
   still working goes on, and is under Needs you when it is done.
+- **A card pressed under an answer** opens, with the thread beside it. A press anywhere else there puts the answer away.
+- **Mobius never splits the Desk.** What it writes meanwhile is marked, and stands beside the thread's page as a card. A split
+  the Desk was opened from comes back with either of its apps.
 - **As a page** it has the space's button, its name, and a new one at the right. Beside the messages stand up to six
   things it looked at or changed, what it changed first; under about 1,100 px they are left out.
 - **Its name lists every thread** by space, this space's first, with a field to find one. Beside a document that has a
@@ -113,7 +124,7 @@ Every app (`NO_SIDE_APPS`). Taking an app's name out of that list gives it its s
 bar is gone.
 
 - **What is open** is the arrow beside the space's name.
-- **The app's list** (All documents, All workbooks, All decks; a list of places keeps its name: Mailboxes, Places) is the first row under the file's name, and Ctrl+\\. It
+- **The app's list** (All documents, All workbooks, All decks; a list of places keeps its name: Mailboxes, Places) is the first row under the file's name, and Alt+L or Ctrl+\\. It
   opens over the page with its search ready, and goes when something is chosen, on Esc or on a press elsewhere. Its pin
   keeps it open at the side, in that app, until it is hidden (`over` in `PanelLayout`).
 - **The tools stay in the bar**, in the same order in every app: back, name, Undo and Redo, Add, the app's tools, and at

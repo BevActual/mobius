@@ -445,10 +445,9 @@ impl Host {
 
     /// Something the person should know about a turn that is running, for example that a second model took over.
     pub fn notice(&mut self, turn_id: u64, kind: &str, model: &str, why: &str) -> Vec<Out> {
-        match self.active.get(&turn_id) {
-            Some(active) => vec![notification("agent.notice", serde_json::json!({ "conversation": active.conversation, "turn": turn_id, "kind": kind, "model": model, "why": why }))],
-            None => Vec::new(),
-        }
+        let Some(active) = self.active.get_mut(&turn_id) else { return Vec::new() };
+        active.turn.note_stood_in(model, why);
+        vec![notification("agent.notice", serde_json::json!({ "conversation": active.conversation, "turn": turn_id, "kind": kind, "model": model, "why": why }))]
     }
 
     pub fn model_result(&mut self, core: &mut Core, turn_id: u64, result: Result<Completion, ProviderError>) -> Vec<Out> {

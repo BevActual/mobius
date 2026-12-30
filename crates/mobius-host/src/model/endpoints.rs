@@ -109,6 +109,19 @@ impl Endpoints {
         Ok(id)
     }
 
+    /// Keeps a server that is about to be replaced, under its model's name, and says its id. One already saved with this
+    /// address and model is brought up to date.
+    pub fn keep(&mut self, base_url: &str, model: &str, key: Option<&str>) -> Result<String, String> {
+        if let Some(e) = self.items.iter().find(|e| e.base_url == base_url && e.model == model).cloned() {
+            // A key saved with it stays when the chat has none.
+            return if key.is_none() { Ok(e.id) } else { self.save(&e.name, base_url, model, key) };
+        }
+        let short: String = model.trim().chars().take(MAX_NAME - 4).collect();
+        let free = |name: &String| !self.items.iter().any(|e| e.name.eq_ignore_ascii_case(name));
+        let name = std::iter::once(short.clone()).chain((2..=MAX_ENDPOINTS + 1).map(|n| format!("{short} {n}"))).find(free).unwrap_or(short);
+        self.save(&name, base_url, model, key)
+    }
+
     pub fn choose(&self, id: &str) -> Option<Chosen> {
         let e = self.items.iter().find(|e| e.id == id)?;
         Some(Chosen { base_url: e.base_url.clone(), model: e.model.clone(), key: e.has_key.then(|| self.secrets.get(&secret_name(id))).flatten() })
@@ -181,6 +194,19 @@ mod tests {
         }
         assert!(e.save("one more", "http://a/v1", "m", None).is_err());
         assert!(e.save("s3", "http://b/v1", "m", None).is_ok(), "replacing one is still allowed when full");
+    }
+
+    #[test]
+    fn a_server_about_to_be_replaced_is_kept_once_with_its_key() {
+        let (mut e, _s, _d) = endpoints();
+        assert_eq!(e.keep("http://a/v1", "big", Some("ka")).unwrap(), "e-1");
+        assert_eq!(e.keep("http://a/v1", "big", None).unwrap(), "e-1");
+        assert_eq!(e.choose("e-1").unwrap().key.as_deref(), Some("ka"), "its saved key stays");
+        assert_eq!(e.keep("http://a/v1", "big", Some("newer")).unwrap(), "e-1");
+        assert_eq!(e.choose("e-1").unwrap().key.as_deref(), Some("newer"));
+        assert_eq!(e.keep("http://b/v1", "big", Some("kb")).unwrap(), "e-2");
+        assert_eq!((&e.list()[0]["name"], &e.list()[1]["name"]), (&json!("big"), &json!("big 2")));
+        assert_eq!(e.choose("e-1").unwrap().key.as_deref(), Some("newer"), "another server's key does not replace it");
     }
 
     #[test]

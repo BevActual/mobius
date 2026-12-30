@@ -153,11 +153,24 @@ export function usePhotos(active = true) {
     await load(path);
   }, [load, save, leaveMaking]);
 
+  /** No photo open, the albums showing, also when this is before the first look, which then opens none by itself. */
+  const startClear = useRef(false);
+  const clear = useCallback(async () => {
+    startClear.current = true;
+    leaveMaking(false);
+    if (!live.current.saved) await save();
+    live.current = { ...live.current, open: null };
+    setOpen(null);
+    setAlbum(ALL_PHOTOS);
+    setBrowsing(true);
+    return false;
+  }, [save, leaveMaking]);
+
   useEffect(() => {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
     if (!active) return undefined;
     void refresh().then((list) => {
-      if (live.current.open) return;
+      if (live.current.open || startClear.current) return;
       let last: string | null = null;
       try { last = window.localStorage.getItem(LAST_KEY); } catch { /* None. */ }
       const all = list.flatMap((a) => a.photos.map((p) => p.path));
@@ -453,6 +466,6 @@ export function usePhotos(active = true) {
     }
     return sortPhotos(albums.find((a) => a.name === name)?.photos ?? [], sort);
   }, [albums, sort, smart]);
-  return { maker, firstTab, setFirstTab, smart, saveSmart, info, sort, setSort, photosIn, copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string, small = false) => api?.read(path, small), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, exportFolder, chooseExportFolder, exportOut, fill, addLayer, deleteLayer, findFaces, findSubject, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, duplicatePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
+  return { maker, firstTab, setFirstTab, smart, saveSmart, info, sort, setSort, photosIn, copied, setCopied, paste, available: api !== undefined, albums, album: album ?? albums[0]?.name ?? null, browsing, showAlbum, setBrowsing, clear, undo: () => step(true), redo: () => step(false), canUndo: (here?.past.length ?? 0) > 0, canRedo: (here?.future.length ?? 0) > 0, read: (path: string, small = false) => api?.read(path, small), open, edits, change, saved, message, setMessage, selected, setSelected, described, setDescribed, openPhoto, reload: () => (live.current.open ? load(live.current.open.path, true) : Promise.resolve(false)), createAlbum, addFiles, exportPicture, exportFolder, chooseExportFolder, exportOut, fill, addLayer, deleteLayer, findFaces, findSubject, looks, saveLook, removeLook, refresh, deleted, refreshDeleted, readDeleted, renamePhoto, movePhoto, duplicatePhoto, deletePhoto, recoverPhoto, emptyDeleted, renameAlbum, deleteAlbum, mark };
 }
 export type PhotosState = ReturnType<typeof usePhotos>;

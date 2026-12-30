@@ -1,4 +1,5 @@
 import { freeName, type SheetStart, startCell } from '../../common/library/starts';
+import { mayOpen } from '../../common/library/own-work';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type NameChange, type SheetData, type SheetLost, type SheetsChanged, type WorkbookInfo, type SheetStyles, type SheetView } from '@mobius/shared';
 import { saveTypedOnHandBack } from '../../common/basics/saveBeforeQuit';
@@ -61,13 +62,19 @@ export function useSheets(active = true) {
   const loading = useRef(0);
   const open = useCallback(async (workbook: string, sheet: string) => {
     loading.current++;
-    const got = await api?.read(workbook, sheet).finally(() => { loading.current--; });
+    const got = await (async () => {
+      const read = await api?.read(workbook, sheet);
+      if (!read || !isNotesFailure(read)) return read;
+      // Asked for by the workbook alone (its folder, found by its name): its first sheet.
+      const list = await api?.list(), first = list && !isNotesFailure(list) ? list.find((w) => w.name === workbook)?.sheets : undefined;
+      return first?.[0] && !first.includes(sheet) ? api?.read(workbook, first[0]) : read;
+    })().finally(() => { loading.current--; });
     if (!got) return false;
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
     live.current = got;
     setData(got);
     setMessage('');
-    try { window.localStorage.setItem(LAST_KEY, JSON.stringify({ workbook, sheet })); } catch { /* Not kept. */ }
+    try { window.localStorage.setItem(LAST_KEY, JSON.stringify({ workbook: got.workbook, sheet: got.sheet })); } catch { /* Not kept. */ }
     return true;
   }, [api]);
 
@@ -402,7 +409,7 @@ export function useSheets(active = true) {
 
   /** Opens a workbook only when none is open or on its way: for one Mobius changed, offered on arrival. */
   const openIfIdle = useCallback((workbook: string, sheet: string) => {
-    if (live.current || loading.current > 0) return;
+    if (live.current || loading.current > 0 || !mayOpen('sheets', workbook)) return;
     void open(workbook, sheet);
   }, [open]);
 

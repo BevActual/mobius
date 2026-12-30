@@ -485,6 +485,16 @@ export function usePaint(active = true) {
     return true;
   }, [api, save, start]);
 
+  /** No picture open, also when this is before Paint was first opened, which then opens none by itself. */
+  const clear = useCallback(async () => {
+    tried.current = true;
+    if (!live.current.saved && !(await save())) return true;
+    playhead.stop(); endBetween();
+    past.current = []; future.current = [];
+    setOpen(null); setLayersState([]); setCurrent(null); setSelection(null); setEditMask(false); setSaved(true);
+    return false;
+  }, [save, playhead, endBetween]);
+
   // The picture open last time comes back when Paint opens.
   useEffect(() => {
     if (!active || tried.current || open || list.length === 0) return;
@@ -1234,7 +1244,7 @@ export function usePaint(active = true) {
     selection, setSelection, editMask, setEditMask, addMask, deleteMask, resizePicture,
     playhead, goTo, play, addDrawing, layerToPaint, startAnimation, stopAnimation, revealTimeline, setAnimation, exportAnimation, changeLayers, stampOf, heardSounds, changeSounds, addSound, pickSound, hearing,
     available: api !== undefined, list, refresh, open, layers, current, setCurrent: mark, version, touched, message, setMessage, saved, save,
-    openPicture, create, createFrom, createFromLayers, saveBack, rename, remove, exportPicture, exportPsd,
+    openPicture, clear, create, createFrom, createFromLayers, saveBack, rename, remove, exportPicture, exportPsd,
     between: betweenNow, startBetween, setBetween, bendBetween, keepBetween, discardBetween,
     poseLayer, isDrawn, drawPose, setSaid, followVoice, makeOwn, mouthsPanel, showMouths,
     addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, placeInStack, groupLayer, setGroup, ungroup, moveGroup, setReference, setLayer, recordPixels,

@@ -12,6 +12,14 @@ pub struct ToolCall {
     pub arguments: Value,
 }
 
+/// A model that answered in the place of the one chosen for the chat.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StoodIn {
+    pub model: String,
+    pub why: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "role", rename_all = "snake_case")]
 #[ts(export)]
@@ -26,6 +34,10 @@ pub enum Message {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(type = "number", optional)]
         at_ms: Option<u64>,
+        /// The model that answered it in the chat model's place, and why, so the chat still says so when it is opened again.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        stood_in: Option<StoodIn>,
     },
     Assistant { text: String, tool_calls: Vec<ToolCall> },
     /// The result of one tool call. Every call in an assistant message gets exactly one of these.
@@ -35,6 +47,6 @@ pub enum Message {
 impl Message {
     /// A message from the person with no pictures.
     pub fn user(text: impl Into<String>) -> Message {
-        Message::User { text: text.into(), images: Vec::new(), at_ms: None }
+        Message::User { text: text.into(), images: Vec::new(), at_ms: None, stood_in: None }
     }
 }

@@ -31,6 +31,9 @@ export type HubTarget =
   | { app: 'database'; name: string }
   | { app: 'studio'; path: string; title: string }
   | { app: 'photo'; path: string }
+  /** A picture in Paint, by its file in the folder. */
+  | { app: 'canvas'; path: string }
+  | { app: 'views'; path: string; title: string }
   | { app: 'video'; project: string }
   | { app: 'recorder'; name: string }
   | { app: 'code'; project: string }
@@ -221,11 +224,11 @@ export function targetApp(target: HubTarget): AppId | null {
 export function targetLabel(target: HubTarget): string {
   const last = (path: string) => (path.split('/').pop() ?? path).replace(/\.[a-z0-9]+$/i, '');
   switch (target.app) {
-    case 'notes': case 'docs': case 'slides': case 'design': case 'board': case 'research': case 'reader': case 'studio': return target.title || last(target.path);
+    case 'notes': case 'docs': case 'slides': case 'design': case 'board': case 'research': case 'reader': case 'studio': case 'views': return target.title || last(target.path);
     case 'sheets': return target.workbook;
     case 'tasks': return target.list;
     case 'database': return target.name;
-    case 'photo': return last(target.path);
+    case 'photo': case 'canvas': return last(target.path);
     case 'video': case 'code': return target.project;
     case 'browser': return host(target.url);
     default: return '';

@@ -28,6 +28,7 @@ export type { RegisterExternalParams } from './RegisterExternalParams';
 export type { ResolveParams } from './ResolveParams';
 export type { RevokeParams } from './RevokeParams';
 export type { State } from './State';
+export type { StoodIn } from './StoodIn';
 export type { TodoItem } from './TodoItem';
 export type { ToolCall } from './ToolCall';
 export type { ToolSpec } from './ToolSpec';

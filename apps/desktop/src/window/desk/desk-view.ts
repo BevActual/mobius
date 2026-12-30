@@ -78,7 +78,7 @@ export const isBlank = (r: { app: string; ref: string }): boolean => { if (r.app
 /** Apps that are something to go back to with nothing chosen in them. */
 const WHOLE: ReadonlySet<string> = new Set(['mail', 'messages', 'terminal']);
 /** Apps whose place with nothing chosen has a name of its own (Today, Workspace), which is no thing either. */
-const PLACES: ReadonlySet<string> = new Set(['tasks', 'files', 'calendar']);
+const PLACES: ReadonlySet<string> = new Set(['tasks', 'files', 'calendar', 'photo']);
 /** An app that was only looked in: nothing of the person's is open in it, so it has no card. */
 const onlyLooked = (t: WorkItem): boolean => !t.ref && !t.pinned && !WHOLE.has(t.app) && (!t.label || t.label === appName(t.app) || PLACES.has(t.app));
 

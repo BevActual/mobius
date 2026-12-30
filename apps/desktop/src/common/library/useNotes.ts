@@ -1,6 +1,7 @@
 import { changeOnce } from '../work/change-once';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type DeletedNote, type NoteHit, type Notebook, type WayHere } from '@mobius/shared';
+import { mayOpen } from './own-work';
 import { copyTitle, liveTitle, nearestPage, onPageChanged, retitled, type SaveStatus } from './notes-state';
 import { NOTE_ADDED_EVENT } from '../between/pieces';
 import { saveBeforeQuit, saveTypedOnHandBack } from '../basics/saveBeforeQuit';
@@ -631,7 +632,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
             const next = nearestPage(before, list, p.path);
             if (remembered() === p.path) remember(null);
             setPage(null); setText(''); setStatus('saved');
-            if (next) await load(next.path, next.title);
+            if (next && mayOpen(kind, next.path)) await load(next.path, next.title);
             return;
           }
           if (action === 'reload') {
@@ -684,7 +685,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
       if (list.some((nb) => nb.pages.some((pg) => pg.path === p.path))) { await load(p.path, p.title, true); return; }
       const next = nearestPage(before, list, p.path);
       setPage(null); setText('');
-      if (next) await load(next.path, next.title);
+      if (next && mayOpen(kind, next.path)) await load(next.path, next.title);
     })(); });
   }, [active, kind, refresh, load, setPage, setText]);
 
@@ -705,9 +706,9 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
 
   /** Opens `path` only when no page is open or on its way: for something Mobius changed, offered on arrival. */
   const openIfIdle = useCallback((path: string, title = '') => {
-    if (live.current.page || loading.current > 0) return;
+    if (live.current.page || loading.current > 0 || !mayOpen(kind, path)) return;
     void load(path, title);
-  }, [load]);
+  }, [load, kind]);
 
   /** What was typed, written now (Design names the design as it is: the file must hold it first). */
   /** A copy of a page in its own notebook, titled "<title> copy", opened. Pictures it shows stay shared with it. */

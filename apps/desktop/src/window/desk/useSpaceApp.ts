@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { AppId } from '../../apps';
 import { ownFolder, setOwnFolder } from '../../common/library/own-folder';
+import { setOwnWork } from '../../common/library/own-work';
 import type { NotesState } from '../../common/library/useNotes';
 import { targetOfRef } from '../../common/work/search-hub';
 import { thingOf as kindOf } from '../../things';
@@ -15,9 +16,9 @@ import { projectOf } from '../work-tabs';
  * another space's thing, and what is made there is kept in the space's own folder.
  */
 export function useSpaceApp(w: WithOpening) {
-  const { space, spaceInfo, workProjects, work, docs, notes, slides, designs, boards, filed, sheets, app, openApp, openTarget, chooseWork } = w;
+  const { space, spaceInfo, workProjects, work, docs, notes, slides, designs, boards, filed, sheets, songs, research, reading, views, photos, paint, video, databases, code, recorder, app, openApp, openTarget, chooseWork } = w;
   const on = useDeskOn() && !WORK_WINDOW && space !== '' && spaceInfo !== null;
-  const stores: Partial<Record<string, { clear: () => Promise<boolean> }>> = { docs, notes, slides, design: designs, board: boards, ...filed, sheets };
+  const stores: Partial<Record<string, { clear: () => Promise<boolean> }>> = { docs, notes, slides, design: designs, board: boards, ...filed, sheets, studio: songs, research, reader: reading, views, photo: photos, canvas: paint, video, database: databases, code, recorder: { clear: async () => { recorder.openRecording(null); return false; } } };
 
   /** What the space last had in this app, open or kept. */
   const last = (id: AppId): DeskThing | null => {
@@ -47,6 +48,15 @@ export function useSpaceApp(w: WithOpening) {
     return mine.filter((name) => folders.includes(name)).at(-1) ?? spaceInfo.name;
   };
   useEffect(() => { setOwnFolder(on ? (kind, folders) => folder.current?.(kind, folders) ?? null : null); return () => setOwnFolder(null); }, [on]);
+  // With nothing open, an app shows the space's own work, and opens nothing else by itself.
+  const items = on ? spaceInfo.items : undefined, name = on ? spaceInfo.name : '';
+  useEffect(() => {
+    setOwnWork(on ? { name, holds: (kind, path) => {
+      const id = kind === 'songs' ? 'studio' : kindOf(kind)?.app;
+      return (items ?? []).some((i) => { const t = i.app === id ? targetOfRef(i.ref) : null; return !!t && ('path' in t ? t.path : 'workbook' in t ? t.workbook : null) === path; });
+    } } : null);
+    return () => setOwnWork(null);
+  }, [on, name, items]);
   /** Makes a new page of a kind, opening its app. */
   const makeIn = (id: AppId, store: NotesState, first: string, title?: string): void => {
     void (async () => {

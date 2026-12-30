@@ -14,7 +14,17 @@ impl Bridge {
 
     /// What is added to the agent's instructions every turn: what it remembers, and the skills it may follow.
     pub(super) fn instructions(&self) -> String {
-        [self.memory.instructions(), self.skills.summary(), crate::assistant::workspace_guide::GUIDE.to_owned()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")
+        [self.memory.instructions(), self.skills.summary(), crate::assistant::workspace_guide::GUIDE.to_owned(), self.no_pictures()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")
+    }
+
+    /// Said while no picture can be made: a model that finds out by trying looks for other ways, for minutes on end.
+    fn no_pictures(&self) -> String {
+        let here = lock(&self.preferences).get()["imageModel"].as_str().is_some_and(|m| m.split_once('|').is_some_and(|(id, _)| id == crate::making::on_card::HERE));
+        // Asking for the one here would load it.
+        let problem = if here && self.device_pictures.makes() { None } else { self.image_model().err() };
+        problem.map_or_else(String::new, |why| {
+            format!("Pictures cannot be made now. {why} Asked for a new picture, image or illustration, say so in your first answer, with what the person can do about it, and do not look for another way to make it. You can offer a simple drawing in Paint, and make that if they want it.")
+        })
     }
 
     /// The instructions for one conversation: the usual ones, and in a project's thread, which project it is and what

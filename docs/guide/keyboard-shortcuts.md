@@ -31,7 +31,8 @@ see every shortcut it has.
 
 Mobius keeps a few keys for itself, the same in every app; no shortcut can take them, and Settings › Keyboard and shortcuts lists
 them: Ctrl+Shift+M shows and hides Mobius beside the work, Ctrl+\\, Ctrl+Alt+\\ and Ctrl+J show and hide the panels on
-the left, right and bottom, and Ctrl+N makes something new in the open app.
+the left, right and bottom, and Ctrl+N makes something new in the open app. Alt+L does the same as the first of those, for
+when another program has taken it, as 1Password does.
 
 **Mobius from anywhere** (Ctrl+Space) opens one field at the top of the screen, over whatever app you are in. Pick
 something and Mobius comes forward with it open. Ask something and the field grows into the answer, where you can go on

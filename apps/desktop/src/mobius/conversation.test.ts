@@ -582,3 +582,11 @@ it('a list of chats asked for before a turn ended, or older than the one shown, 
   expect(lists.mayShow(after)).toBe(true);
   expect(lists.holds()).toBe(true);
 });
+
+it('a chat opened again still says which model answered in the chat model\'s place', () => {
+  const s = run({ type: 'loaded', messages: [
+    { role: 'user', text: 'hello', stood_in: { model: 'small', why: 'only models on this computer may answer' } },
+    { role: 'assistant', text: 'hi', tool_calls: [] },
+  ] });
+  expect(s.items.map((i) => ('text' in i ? i.text : i.kind))).toEqual(['hello', 'Switched to small because only models on this computer may answer.', 'hi']);
+});
