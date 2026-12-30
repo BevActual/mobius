@@ -4,7 +4,7 @@ const kept = new Map<string, string>();
 const session = new Map<string, string>();
 vi.stubGlobal('sessionStorage', { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => void session.set(k, v) });
 vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), clear: () => kept.clear() });
-import { alsoIn, byUse, isBlank, countsOf, dockRoom, keepRows, keepView, needWords, openIn, placed, readRows, readView, noteReply, thingOf, withReply } from './desk-view';
+import { alsoIn, byUse, isBlank, countsOf, keepRows, keepView, needWords, openIn, readRows, readView, noteReply, thingOf, withReply } from './desk-view';
 
 const doc = (path: string) => JSON.stringify({ app: 'docs', path, title: path });
 const tab = (id: string, over: Partial<WorkItem> = {}): WorkItem => ({ id, app: 'docs', ref: doc(`${id}.md`), label: id, at: 1, ...over } as WorkItem);
@@ -65,17 +65,6 @@ describe('what the Desk shows', () => {
   });
 
   it('says how many wait in plain words', () => expect([0, 1, 3].map(needWords)).toEqual(['', '1 needs you', '3 need you']));
-
-  it('keeps the row to what fits, never fewer than three', () => {
-    expect(dockRoom(1440)).toBeGreaterThan(dockRoom(1000));
-    expect(dockRoom(300)).toBe(3);
-  });
-
-  it('moves an app along the row, or puts a new one in', () => {
-    expect(placed(['a', 'b', 'c'], 'a', 2)).toEqual(['b', 'a', 'c']);
-    expect(placed(['a', 'b', 'c'], 'c', 0)).toEqual(['c', 'a', 'b']);
-    expect(placed(['a', 'b'], 'x', 1)).toEqual(['a', 'x', 'b']);
-  });
 
   it('puts what was worked in last first, and the rest as they were', () => {
     expect(byUse([{ key: 'a' }, { key: 'b' }, { key: 'c' }, { key: 'd' }], ['c', 'x', 'b']).map((t) => t.key)).toEqual(['c', 'b', 'a', 'd']);

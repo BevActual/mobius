@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { MadeCard } from '@mobius/shared';
 import { useSchedules } from '../../apps/home/home-state';
 import { TILES_EVENT, setWidgetsPath, useTileTables } from '../../apps/database/views/Views';
@@ -7,7 +7,6 @@ import { changeTile, moveTile, parseView, removeTile, tileTitle, writeView, type
 import { MadeBody } from '../../common/made/MadeParts';
 import { partApp, ticked } from '../../common/made/made-format';
 import { Menu, type MenuEntry } from '../../ui';
-import { moveWidgets } from './desk-motion';
 import { DeskIcon, Dots } from './DeskParts';
 import type { DeskNeeds } from './useDeskNeeds';
 import type { DeskWindow } from './DeskLayer';
@@ -62,8 +61,6 @@ export function DeskWidgets({ w, space, widgets, room, needs, onSay, now }: { w:
   const { tiles, path } = widgets;
   const sources: ViewSources = { ...w.viewApps, schedules: useSchedules(), tables: useTileTables(tiles) };
   const [all, setAll] = useState(false);
-  const row = useRef<HTMLUListElement>(null), places = useRef<Map<string, DOMRect>>(new Map());
-  useLayoutEffect(() => { places.current = moveWidgets(row.current, places.current); }, [tiles, all, room]);
   if (!path || tiles.length === 0) return null;
   const title = path.split('/').pop()!.replace(/\.json$/, '');
   const open = w.openViewTarget;
@@ -82,7 +79,7 @@ export function DeskWidgets({ w, space, widgets, room, needs, onSay, now }: { w:
   const shown = all || fits < 0 ? tiles : tiles.slice(0, fits);
   return (
     <section className="dk-widgets" data-fades data-room={room} aria-label="Widgets">
-      <header>
+      <header data-glide="widgets">
         <h2>Widgets</h2>
         <Menu label="More for the widgets" entries={[
           { label: 'Open as a dashboard', run: () => { w.openApp('views'); void w.views.open(path, title); } },
@@ -90,11 +87,11 @@ export function DeskWidgets({ w, space, widgets, room, needs, onSay, now }: { w:
         ]} trigger={<button type="button" className="dk-dots" aria-label="More for the widgets"><Dots /></button>} />
         {fits > 0 && <button type="button" className="dk-quiet" aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? 'Show fewer' : `Show all ${tiles.length}`}</button>}
       </header>
-      <ul ref={row}>
+      <ul>
         {shown.map((tile, i) => {
           const { card } = tile, name = tileTitle(tile), content = tileContent(tile, sources, now);
           return (
-            <li key={tile.id} className="dk-panel dk-widget" data-widget={tile.id} data-size={tile.size} aria-label={tileSummary(name, content)}>
+            <li key={tile.id} className="dk-panel dk-widget" data-glide={`widget:${tile.id}`} data-size={tile.size} aria-label={tileSummary(name, content)}>
               <h3>
                 {card ? <span>{name}</span> : <button type="button" onClick={() => open(content.target)}>{name}</button>}
                 <Menu label={`More for ${name}`} align="end" entries={more(tile, i)} trigger={<button type="button" className="dk-dots" aria-label={`More for ${name}`}><Dots /></button>} />

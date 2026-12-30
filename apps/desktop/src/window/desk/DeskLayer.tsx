@@ -16,6 +16,7 @@ import { splitBody } from '../../apps/mail/mail-body';
 import { AboutContext, DeskOverview } from './DeskOverview';
 import { DeskReady } from './DeskReady';
 import { DeskThread, ThreadBar } from './DeskThread';
+import { barArrived, barLeaving } from './desk-glide';
 import { cameFrom, growInto, handLeaving, moveOn, placesOf, type Places } from './desk-motion';
 import { alsoIn, byUse, isBlank, keepRows, keepView, needWords, noteUsed, openIn, readRows, readUsed, readView, thingOf, withReply, type DeskThing, type DeskView } from './desk-view';
 import { useInbox } from './useInbox';
@@ -82,13 +83,16 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   if (spaceWas.current !== space) { spaceWas.current = space; from.current = new Map(); setView(readView(space)); setRows(readRows(space)); }
   // Back from a thread's page, as from an app; an answer put away leaves the Desk as it was under it.
   const shapeWas = useRef(shape), toPage = useRef<Places | null>(null);
-  if (shapeWas.current !== shape) { 
+  const desk = useRef<HTMLDivElement>(null);
+  if (shapeWas.current !== shape) {
+    barLeaving(desk.current, shapeWas.current);
     // What the thread was about goes between the Desk and its place beside the thread.
     const beside = shapeWas.current === 'page' ? placesOf(document.querySelector('.dk-beside')) : null;
     if (beside && shape === 'none') from.current = new Map([...cameFrom(), ...beside]);
     if (shapeWas.current === 'card' && shape === 'page') toPage.current = placesOf(page.current);
     shapeWas.current = shape;
   }
+  useLayoutEffect(() => { barArrived(desk.current, shape); }, [shape]);
   useLayoutEffect(() => { if (from.current) moveOn(page.current, from.current); from.current = null; }, [view, space, rows, shape]);
 
   // ---- What there is.
@@ -188,7 +192,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   const about = new Set(shape === 'card' ? thread.things.map((t) => t.thing.key) : []);
   const empty = !space && !card.spot && !widgets && workProjects.length === 0 && carry.length === 0 && things.length === 0 && needs.due.length === 0 && !needs.brief && needs.needs.every((n) => n.setup) && !conversation.list.some((c) => c.activity === 'working');
   return (
-    <div className="dk" data-empty={(empty && shape === 'none') || undefined} data-hand={shape === 'none' ? undefined : shape} role="region" aria-label="The Desk" onWheel={onWheel}>
+    <div ref={desk} className="dk" data-empty={(empty && shape === 'none') || undefined} data-hand={shape === 'none' ? undefined : shape} role="region" aria-label="The Desk" onWheel={onWheel}>
       <div className="dk-top" data-tauri-drag-region>
         {shape === 'page' && <ThreadBar w={w} thread={thread} back={back} />}
         <UpdateNotice />

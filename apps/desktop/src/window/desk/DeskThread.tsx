@@ -3,6 +3,7 @@ import { ConversationMenu } from '../../mobius/ConversationMenu';
 import type { MenuEntry } from '../../ui';
 import { DeskBack } from './DeskBack';
 import { ThingCard } from './DeskOverview';
+import { useGrowing } from './desk-glide';
 import { growFrom, moveOn, type Places } from './desk-motion';
 import type { DeskThing } from './desk-view';
 import type { DeskWindow } from './DeskLayer';
@@ -35,6 +36,7 @@ export function DeskThread({ w, thread, panel, open, from }: { w: DeskWindow; th
     from.current = null;
     was.current = { shape, at: null };
   }, [shape, from]);
+  useGrowing(box, shape === 'card');
   // Its name once it has one of its own: until then it is the question right under it.
   const name = w.conversation.list.find((c) => c.id === w.conversation.id)?.title ?? '';
   return (

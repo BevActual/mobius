@@ -14,6 +14,7 @@ import { BriefPlay } from '../../apps/home/Home';
 import { comingUp } from '../../common/work/projects-view';
 import { DeskJobs, type DeskJob } from './DeskJobs';
 import { Few } from './DeskFew';
+import { useGlide } from './desk-glide';
 import { DeskIcon, DeskLook, Dots, hostOf, thingName } from './DeskParts';
 import type { DeskThing } from './desk-view';
 import type { DeskNeeds, Need } from './useDeskNeeds';
@@ -61,14 +62,14 @@ export function ThingCard({ thing, w, open, small, mark, children }: { thing: De
   if (small) {
     const where = thing.url !== undefined ? hostOf(thing.url) || appName(thing.app) : thing.conversation ? 'Thread' : appName(thing.app);
     return (
-      <div className="dk-thing" data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
+      <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
         <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{thing.path ? <DeskLook thing={thing} /> : <span className="dk-web"><DeskIcon app={thing.app} size={28} /></span>}</button>
         <span className="dk-two"><b title={thing.label}>{thing.label || where}</b>{thing.label !== where && <span>{where}</span>}</span>
       </div>
     );
   }
   return (
-    <div className="dk-thing" data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
+    <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
       <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} news={unread.length} />}</button>
       <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{mark}{children}</div>
     </div>
@@ -95,6 +96,7 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSa
   const { calendar, tasks, conversation, ahead, openTarget, spaceInfo, taskProgress, activity, openSettingsAt } = w;
   const [aside, setAside] = useState(false);
   const page = useRef<HTMLDivElement>(null);
+  useGlide(page, space);
   // The row that was acted on has gone: the keys go on from the first that waits.
   const next = () => setTimeout(() => { if (document.activeElement === document.body) (page.current?.querySelector<HTMLElement>('.dk-need-open') ?? document.querySelector<HTMLElement>('.dk-field input'))?.focus(); }, 0);
 
@@ -135,29 +137,29 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSa
   const kept = useWidgets(widgets), line = kept.loading || kept.tiles.length > 0;
   const carryOn = carry.length > 0 && (
       <section className="dk-carry" data-wide={!spot || line || undefined} data-line={line || undefined} aria-label="Carry on">
-        <h2>Carry on</h2>
+        <h2 data-glide="carry">Carry on</h2>
         <div className="dk-carry-cards">{carry.slice(0, spot && !line ? 3 : 4).map((t) => <ThingCard key={t.key} thing={t} w={w} small={line} open={() => open(t)} />)}</div>
       </section>
     );
   return (
     <div className="dk-overview" ref={page}>
-      <section className="dk-panel dk-needs" data-fades aria-label="Needs you">
+      <section className="dk-panel dk-needs" data-glide="needs" data-fades aria-label="Needs you">
         <h2>Needs you</h2>
         {needs.needs.length > 0 ? <Few label="Needs you" rows={needs.needs.map((n) => <NeedRow key={n.key} need={n} needs={needs} done={next} />)} /> : <p className="dk-none">Nothing is waiting for you.</p>}
         {needs.aways.length > 0 && <button type="button" className="dk-quiet" aria-expanded={aside} onClick={() => setAside((v) => !v)}>{aside ? 'Hide what is set aside' : `${needs.aways.length} set aside for later`}</button>}
         {aside && needs.aways.length > 0 && <ul className="dk-rows" aria-label="Set aside for later">{needs.aways.map((n) => <NeedRow key={n.key} need={n} needs={needs} done={next} />)}</ul>}
       </section>
-      <section className="dk-panel dk-day" data-fades data-wide={!mobius || undefined} aria-label={space ? 'Coming up' : 'Today'}>
+      <section className="dk-panel dk-day" data-glide="day" data-fades data-wide={!mobius || undefined} aria-label={space ? 'Coming up' : 'Today'}>
         <h2>{space ? 'Coming up' : 'Today'}</h2>
         {day.length > 0 ? <Few label={space ? 'Coming up' : 'Today'} rows={day} /> : <p className="dk-none">{space ? 'Nothing is planned.' : 'Nothing more today.'}</p>}
       </section>
-      {jobs.length > 0 ? <DeskJobs w={w} jobs={jobs} later={later} /> : later.length > 0 && <section className="dk-panel dk-doing" data-fades aria-label="Mobius does next"><h2>Mobius does next</h2><Few label="Mobius does next" rows={later} /></section>}
+      {jobs.length > 0 ? <DeskJobs w={w} jobs={jobs} later={later} /> : later.length > 0 && <section className="dk-panel dk-doing" data-glide="doing" data-fades aria-label="Mobius does next"><h2>Mobius does next</h2><Few label="Mobius does next" rows={later} /></section>}
       {line && <DeskWidgets w={w} space={space} widgets={kept} room={spot ? 3 : 4} needs={needs} onSay={onSay} now={now} />}
       {!line && carryOn}
       {spot && (
         <section className="dk-made" data-fades aria-label="Made for you">
-          <h2>Made for you</h2>
-          {brief && <div className="dk-panel">
+          <h2 data-glide="made-head">Made for you</h2>
+          {brief && <div className="dk-panel" data-glide="brief">
             <h3><button type="button" onClick={() => needs.openRun(brief)}>{BRIEF_TITLE}</button></h3>
             <ul>{briefLines(brief.text!, 5).map((line, i) => <li key={i}>{line}</li>)}</ul>
             <div className="dk-made-foot"><BriefPlay id={`brief:${brief.conversation}`} text={brief.text!} /><button type="button" className="dk-pill" aria-label={`Done with ${BRIEF_TITLE}`} onClick={() => w.handoffs.drop(brief.conversation)}>Done</button></div>

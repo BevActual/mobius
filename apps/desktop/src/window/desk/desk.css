@@ -18,7 +18,10 @@
 .dk-views .ui-segment { justify-content: center; width: 98px; height: 34px; border-radius: 17px; font-size: var(--fs-md); font-weight: 500; }
 .dk .dk-views .ui-segment[aria-checked="true"] { background: color-mix(in srgb, var(--raised) 88%, var(--dk-lift)); box-shadow: 0 1px 4px rgb(40 34 20 / 0.14); }
 
-.dk-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--dk-gap); align-items: stretch; }
+/* What has just gone, on its way out (desk-glide.ts). */
+.dk-ghost { position: absolute; z-index: 3; box-sizing: border-box; pointer-events: none; }
+.dk-ghost > * { width: 100%; height: 100%; margin: 0; }
+.dk-overview { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--dk-gap); align-items: stretch; }
 .dk-panel { box-sizing: border-box; min-width: 0; padding: 18px 20px 14px; border-radius: 14px; background: var(--raised); box-shadow: var(--dk-card); }
 :is(.dk-needs, .dk-day, .dk-doing) { min-height: 262px; }
 .dk-needs, .dk-day[data-wide] { grid-column: span 2; }
@@ -172,16 +175,14 @@ div.dk-doing { position: relative; min-width: 0; }
 /* The bar at the foot, over whatever scrolls under it. */
 .dk-bar { position: absolute; z-index: 4; left: 48px; right: 48px; bottom: 36px; display: flex; align-items: flex-end; justify-content: center; gap: 14px; pointer-events: none; }
 .dk-bar > * { pointer-events: auto; }
-.dk-field, .dk-dock, .dk-all { background: color-mix(in srgb, var(--raised) 94%, transparent); -webkit-backdrop-filter: var(--float-blur); backdrop-filter: var(--float-blur); box-shadow: var(--dk-float); }
+.dk-field, .dk-apps, .dk-all { background: color-mix(in srgb, var(--raised) 94%, transparent); -webkit-backdrop-filter: var(--float-blur); backdrop-filter: var(--float-blur); box-shadow: var(--dk-float); }
 .dk-field { flex: 0 1 520px; min-width: 0; border-radius: 32px; overflow: hidden; }
-.dk-dock { flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 12px 0 16px; border-radius: 32px; }
-.dk .dk-app { position: relative; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 11px; background: none; touch-action: none; }
-.dk-app:last-child { border-radius: 50%; }
-.dk-app:last-child:is(:hover, [aria-expanded="true"]) { background: var(--fill); }
-.dk-app[data-carried] { opacity: 0.25; }
-.dk-all-mark { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.dk .dk-apps { flex: none; position: relative; display: grid; place-items: center; width: 64px; height: 64px; padding: 0; border: 0; border-radius: 50%; }
+.dk-apps:is(:hover, [aria-expanded="true"]) { background: var(--raised); }
+.dk-apps:is(:hover, [aria-expanded="true"]) .dk-all-mark { transform: scale(1.1); }
+.dk-apps .dk-dot { top: 4px; right: 4px; }
+.dk-all-mark { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.4; transition: transform var(--dur-med) var(--ease); }
 .dk-dot { position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--raised); }
-.dk-carrying { position: fixed; z-index: 6; translate: -50% -50%; pointer-events: none; filter: drop-shadow(0 8px 14px rgb(40 34 20 / 0.25)); }
 /* What is found opens upward out of the field: the launcher's own list, with the field at its foot. */
 html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: flex; flex-direction: column; gap: 0; width: 100%; height: auto; max-height: min(560px, calc(100vh - 120px)); border: 0; border-radius: 0; overflow: hidden; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 .dk-field .launcher .launcher-search { order: 3; flex: none; gap: 12px; height: 64px; padding: 0 14px 0 22px; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
@@ -199,10 +200,10 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
 .dk-find input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; box-shadow: none; color: var(--ink); font: inherit; font-size: 16.5px; }
 .dk .dk-find input:focus-visible { outline: 0; }
 .dk-find input::placeholder { color: var(--muted); }
-.dk-all { position: absolute; z-index: 5; left: 50%; bottom: 114px; translate: -50% 0; box-sizing: border-box; display: flex; flex-direction: column; width: min(970px, calc(100% - 32px)); max-height: calc(100% - 170px); padding: 30px 28px 18px; border-radius: 32px; animation: dk-rise var(--dur-med) var(--ease); }
-@keyframes dk-rise { from { opacity: 0; transform: translateY(16px); } }
+.dk-all { position: absolute; z-index: 5; left: 50%; bottom: 114px; translate: -50% 0; box-sizing: border-box; display: flex; flex-direction: column; width: min(970px, calc(100% - 32px)); max-height: calc(100% - 170px); padding: 30px 28px 18px; border-radius: 32px; transform-origin: calc(50% + 280px) 100%; animation: dk-rise var(--dur-glide) var(--ease); }
+@keyframes dk-rise { from { opacity: 0; transform: translateY(20px) scale(0.9); } }
 .dk-all-grid { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); row-gap: 14px; overflow: auto; }
-.dk .dk-all-grid button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 8px 2px; border: 0; border-radius: 14px; background: none; font-size: 13.5px; text-align: center; touch-action: none; }
+.dk .dk-all-grid button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 8px 2px; border: 0; border-radius: 14px; background: none; font-size: 13.5px; text-align: center; }
 .dk-all-grid button:is(:hover, :focus-visible) { background: var(--fill); }
 .dk-all-grid button > span:not(.dk-dot) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-all-grid .dk-dot { top: 5px; right: calc(50% - 30px); }
@@ -243,15 +244,12 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
 @media (max-width: 1100px) { .dk { --dk-edge: 40px; --dk-gap: 20px; } }
 @media (max-width: 760px) {
   .dk { --dk-edge: 20px; --dk-gap: 16px; }
-  .dk-scroll { padding-bottom: 188px; }
-  .dk-bar { left: 16px; right: 16px; bottom: 16px; flex-direction: column; align-items: center; gap: 10px; }
-  /* Two rows high here: what passes under them fades out, so no line shows between the two. */
-  .dk:not([data-empty]) .dk-bar::before { content: ""; position: absolute; z-index: -1; inset: -32px -16px -16px; background: linear-gradient(transparent, var(--frame) 64px); }
-  .dk-field { flex: none; width: 100%; }
+  .dk-bar { left: 16px; right: 16px; bottom: 16px; gap: 10px; }
+  .dk-field { flex: 1; }
   .dk-field .launcher .launcher-search, .dk-find { height: 56px; }
-  .dk-dock { height: 60px; }
+  .dk .dk-apps { width: 56px; height: 56px; }
   .dk-views .ui-segment { width: 82px; }
-  .dk-all { bottom: 152px; padding: 20px 14px 14px; }
+  .dk-all { bottom: 86px; padding: 20px 14px 14px; }
   .dk-all-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
   .dk-all-foot { flex-wrap: wrap; gap: 4px 18px; }
   .dk-all-foot > span { flex: 1 0 100%; }
@@ -276,14 +274,15 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
 .dk-back button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .dk-back svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { :is(.dk-field, .dk-dock, .dk-all) { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; } }
-@media (forced-colors: active) { :is(.dk-panel, .dk-card, .dk-field, .dk-dock, .dk-all) { border: 1px solid CanvasText; } }
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { :is(.dk-field, .dk-apps, .dk-all) { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (forced-colors: active) { :is(.dk-panel, .dk-card, .dk-field, .dk-apps, .dk-all) { border: 1px solid CanvasText; } }
 /* The spaces in the name's list are few and pressed often, so its rows are taller than an ordinary menu's. */
 .ui-menu[aria-label="Spaces"] { min-width: 300px; padding: 8px; border-radius: 24px; }
 .ui-menu[aria-label="Spaces"] [role^="menuitem"] { min-height: 40px; padding-inline: 14px; border-radius: 16px; font-size: var(--fs-md); }
 
 /* A thread over the Desk where it was asked, or as a page of it. */
-.dk[data-hand="card"] .dk-page :is(.dk-head, .dk-panel, h2, .dk-thing:not([data-about]), .dk-line, .dk-also) { opacity: 0.4; transition: opacity var(--dur-med) var(--ease); }
+.dk-page :is(.dk-head, .dk-panel, h2, .dk-thing, .dk-line, .dk-also) { transition: opacity var(--dur-glide) var(--ease); }
+.dk[data-hand="card"] .dk-page :is(.dk-head, .dk-panel, h2, .dk-thing:not([data-about]), .dk-line, .dk-also) { opacity: 0.4; }
 .dk-page [data-about] .dk-card { outline: 2px solid var(--ink); outline-offset: -1px; }
 .dk-under { position: absolute; z-index: 3; inset: 0; }
 .dk-hand { min-height: 0; }
@@ -298,7 +297,7 @@ html .app .dk .dk-thread .chat.full :is(.chat-scroll, .composer, .review-strip, 
 
 .dk-hand[data-shape="card"] { position: absolute; z-index: 4; left: 16px; right: 16px; bottom: 36px; display: flex; justify-content: center; pointer-events: none; }
 /* The answer lies above the message box, which stays where the Desk's field was. */
-.dk-hand[data-shape="card"] .dk-thread { position: relative; box-sizing: border-box; width: min(680px, 100%); max-height: min(660px, calc(100vh - 120px)); pointer-events: auto; animation: dk-rise var(--dur-med) var(--ease); }
+.dk-hand[data-shape="card"] .dk-thread { position: relative; box-sizing: border-box; width: min(680px, 100%); max-height: min(660px, calc(100vh - 120px)); pointer-events: auto; }
 .dk-hand[data-shape="card"] .dk-thread-head { position: absolute; z-index: 5; left: 0; right: 0; top: 0; padding: 10px 14px 4px 24px; border-radius: 28px 28px 0 0; background: var(--raised); }
 .dk-thread-head { flex: none; display: flex; align-items: center; gap: 4px; min-height: 36px; }
 .dk-thread-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }

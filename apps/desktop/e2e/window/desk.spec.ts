@@ -27,7 +27,8 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 const desk = () => shell().getByRole('region', { name: 'The Desk' });
 const field = () => desk().getByRole('combobox', { name: 'Find apps, pages and commands' });
-const row = () => desk().getByRole('toolbar', { name: 'Your apps' });
+/** Opens an app from All apps, the one button beside the field. */
+const launchApp = async (name: string) => { await desk().getByRole('button', { name: 'All apps' }).click(); await desk().getByRole('dialog', { name: 'All apps' }).getByRole('button', { name }).click(); };
 const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `desk-${name}.png`) }); } };
 
 /** Mobius as it is today, then the Desk chosen from the launcher. */
@@ -55,7 +56,7 @@ test('the first morning is a greeting, the field and the apps; what is asked is 
   await expect(desk()).toBeVisible({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await expect(field()).toBeFocused();
-  await expect(row().getByRole('button', { name: 'Docs' })).toBeVisible();
+  await expect(desk().getByRole('button', { name: 'All apps' })).toBeVisible();
   await shot('first');
   await field().fill('What is due first?');
   await shell().keyboard.press('Enter');
@@ -91,25 +92,6 @@ test('a document opened from All apps is on Open and under Carry on, and closes 
   await expect(open.getByRole('button', { name: 'Build brief, in Docs', exact: true })).toHaveCount(0);
 });
 
-test('an app is dragged down into the row and taken out again, and the row is kept', async () => {
-  await start();
-  await desk().getByRole('button', { name: 'All apps' }).click();
-  const from = (await desk().getByRole('dialog', { name: 'All apps' }).getByRole('button', { name: 'Circuits' }).boundingBox())!;
-  const to = (await row().getByRole('button', { name: 'Docs' }).boundingBox())!;
-  await shell().mouse.move(from.x + from.width / 2, from.y + 30);
-  await shell().mouse.down();
-  await shell().mouse.move(from.x + from.width / 2 + 20, from.y + 80, { steps: 4 });
-  await shell().mouse.move(to.x + 4, to.y + 20, { steps: 8 });
-  await shell().mouse.up();
-  const circuits = row().getByRole('button', { name: 'Circuits' });
-  await expect(circuits).toBeVisible();
-  await shell().keyboard.press('Escape');
-  await expect(desk().getByRole('dialog', { name: 'All apps' })).toHaveCount(0);
-  await circuits.click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Take out of the row' }).click();
-  await expect(circuits).toHaveCount(0);
-});
-
 test('a space made from the name’s list has its own Desk, and what opens there is kept in it', async () => {
   put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
   await start();
@@ -124,11 +106,11 @@ test('a space made from the name’s list has its own Desk, and what opens there
   await expect(desk().getByRole('radio', { name: 'Open' })).toBeChecked();
   await expect(desk().getByText('Nothing is open in Kestrel.')).toBeVisible();
   // An app only looked in has no card; what is made in it has.
-  await row().getByRole('button', { name: 'Notes' }).click();
+  await launchApp('Notes');
   await expect(desk()).toHaveCount(0);
   await shell().keyboard.press('Control+t');
   await expect(desk().getByText('Nothing is open in Kestrel.')).toBeVisible();
-  await row().getByRole('button', { name: 'Notes' }).click();
+  await launchApp('Notes');
   await expect(desk()).toHaveCount(0);
   await shell().keyboard.press('Control+n');
   await expect(shell().getByRole('textbox', { name: 'Note text' })).toBeVisible();
@@ -140,7 +122,7 @@ test('a space made from the name’s list has its own Desk, and what opens there
 test('stepping back to the Desk and forward again, by key, by Esc and by the button, and Open as a compact list', async () => {
   put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
   await start();
-  await row().getByRole('button', { name: 'Docs' }).click();
+  await launchApp('Docs');
   const brief = shell().getByRole('textbox', { name: 'Document text' });
   // Docs opens on the one document there is; the cursor goes in it.
   await expect(brief).toContainText('Deposit due');
@@ -604,18 +586,18 @@ test('an app opened in a space shows that space’s own things, and what is made
   }, space);
   // Juniper's contract is the last document used.
   await go('Juniper Law');
-  await row().getByRole('button', { name: 'Docs' }).click();
+  await launchApp('Docs');
   await expect(page).toContainText('For Juniper only.');
   await back();
   // In Alder Cafe the same button opens Alder's own.
   await go('Alder Cafe');
-  await row().getByRole('button', { name: 'Docs' }).click();
+  await launchApp('Docs');
   await expect(page).toContainText('Nine brackets.');
   await back();
   await expect(desk().getByRole('button', { name: 'Space: Alder Cafe' })).toBeVisible();
   // Kestrel Bikes has none: nothing of the others shows, and a new one is Kestrel's.
   await go('Kestrel Bikes');
-  await row().getByRole('button', { name: 'Docs' }).click();
+  await launchApp('Docs');
   await expect(shell().getByRole('button', { name: /^Back to Kestrel Bikes/ })).toBeVisible();
   await expect(shell().getByRole('button', { name: 'New document' }).last()).toBeVisible();
   await expect(page).toHaveCount(0);
@@ -627,7 +609,7 @@ test('an app opened in a space shows that space’s own things, and what is made
   await back();
   await expect(desk().getByRole('button', { name: 'Space: Kestrel Bikes' })).toBeVisible();
   // A note likewise, though the only one there is lies in another folder.
-  await row().getByRole('button', { name: 'Notes' }).click();
+  await launchApp('Notes');
   await expect(shell().getByRole('button', { name: /^Back to Kestrel Bikes/ })).toBeVisible();
   await shell().keyboard.press('Control+n');
   await expect(shell().getByRole('textbox', { name: 'Note text' })).toBeVisible();
@@ -656,7 +638,7 @@ test('in a space, an event made from an email is coming up, a reply being writte
     await desk().getByRole('button', { name: /^Space: / }).click();
     await shell().getByRole('menu', { name: 'Spaces' }).getByText('Alder Cafe').click();
     await expect(desk().getByRole('button', { name: 'Space: Alder Cafe' })).toBeVisible();
-    await row().getByRole('button', { name: 'Mail' }).click();
+    await launchApp('Mail');
     await shell().getByRole('option', { name: /Motor call/ }).click();
     await shell().getByRole('article').getByRole('button', { name: `${day} at 10:00-10:30` }).click();
     const glance = shell().getByRole('dialog');
@@ -842,7 +824,7 @@ test('a note Mobius writes from the Desk leaves the Desk as it is, a card presse
   const split = shell().getByRole('separator', { name: /split/i });
   const answer = desk().getByRole('region', { name: 'Your answer' });
   // Docs has been used, so its document is under Carry on.
-  await row().getByRole('button', { name: 'Docs' }).click();
+  await launchApp('Docs');
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Deposit due');
   await shell().keyboard.press('Alt+Home');
   await field().fill('Write down what the tent needs');

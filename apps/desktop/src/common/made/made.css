@@ -6,23 +6,23 @@
 .made-rows > li { position: relative; display: flex; align-items: center; gap: 12px; min-height: 30px; }
 .made-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 30px; padding: 0; border: 0; border-radius: var(--radius-control); background: none; }
 .made-row > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.made-row b { flex: 1 1 auto; font-weight: 550; }
+.made-row b { flex: 1 1 auto; font-weight: 550; transition: color var(--dur-med) var(--ease); }
 button.made-row:hover b { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
 .made-note { flex: 0 1 auto; max-width: 60%; color: var(--muted); text-align: right; }
 .made-time { flex: none; width: 64px; color: var(--muted); font-variant-numeric: tabular-nums; }
 li[data-done] .made-row b { color: var(--muted); font-weight: 400; }
 .made-icon { box-sizing: border-box; flex: none; width: 20px; height: 20px; padding: 3.6px; border-radius: 26%; background: var(--app-tile, var(--muted)); color: #fff; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
-.made-rows .made-tick { flex: none; position: relative; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 1.5px solid var(--faint); border-radius: 50%; background: none; }
+.made-rows .made-tick { flex: none; position: relative; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 1.5px solid var(--faint); border-radius: 50%; background: none; transition: background var(--dur-med) var(--ease), border-color var(--dur-med) var(--ease); }
 .made-tick::after { content: ''; position: absolute; inset: -6px; }
-.made-tick svg { width: 14px; height: 14px; fill: none; stroke: var(--on-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.made-tick svg { width: 14px; height: 14px; fill: none; stroke: var(--on-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset var(--dur-med) var(--ease); }
 .made-tick:hover { border-color: var(--ink); }
 .made-rows .made-tick[aria-checked="true"] { border-color: var(--ink); background: var(--ink); }
-.made-tick[aria-checked="true"] svg { opacity: 1; }
+.made-tick[aria-checked="true"] svg { stroke-dashoffset: 0; }
 .made-until { margin: 0 0 4px; color: var(--muted); line-height: 34px; }
 .made-until b { margin-right: 4px; color: var(--ink); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
 .made-progress { display: flex; align-items: center; gap: 12px; min-height: 28px; color: var(--muted); }
 .made-bar { flex: 1; height: 4px; border-radius: 2px; background: var(--fill); }
-.made-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--ink); }
+.made-bar > span { display: block; height: 100%; border-radius: 2px; background: var(--ink); transition: width var(--dur-glide) var(--ease); }
 .made-line { margin: 8px 0 0; color: var(--muted); }
 .made .made-more { align-self: flex-start; height: 28px; padding: 0; border: 0; background: none; color: var(--muted); }
 .made-more:hover { color: var(--ink); }

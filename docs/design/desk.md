@@ -57,19 +57,18 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   of small pictures under them.
 - **Open**: what is open in the space, pinned things first, then one line that counts the rest of what it holds. A
   card's menu, or a right click, pins it, puts it in a space or closes it. Delete closes the card the keys are on.
-  An app that was only looked in has no card, since the row of apps at the foot opens it just as well.
+  An app that was only looked in has no card, since All apps opens it just as well.
   A message being written has one in the space it is written in, though Mail itself is in none.
   The button beside the switch makes Open a compact list, a line a thing; each space remembers which it was.
 - **The field**, at the foot: the launcher's own list, opening upward. It finds, opens, does and asks. Typing anywhere
   on the Desk goes to it, and so does Ctrl+K.
-- **Your apps**, beside the field: the same row the launcher has. Drag one along it, or down into it from All apps; a
-  right click has the same for the keyboard. What doesn't fit in the window is in All apps.
-- **All apps**, the button at the row's end: every app by name, with the field finding among them, and Activity,
+- **All apps**, the one button beside the field (Andrew, 30 December 2026: "just one button would do"; there was a row of
+  the person's apps before): every app by name, with the field finding among them, and Activity,
   Changes, the Store and Settings at its foot. An app opened from a space opens in that space.
-- **The first morning** has nothing to show, so there is a greeting, the field in the middle, your apps, and what is
+- **The first morning** has nothing to show, so there is a greeting, the field in the middle, All apps, and what is
   left to set up.
 
-In a window under about 1,100 px the Overview has two columns, and under about 760 px the field has a line of its own.
+In a window under about 1,100 px the Overview has two columns, and under about 760 px the field takes the whole width.
 
 ## Stepping back and forward
 
