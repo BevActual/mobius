@@ -89,6 +89,7 @@ pub fn is_file_tool(name: &str) -> bool {
     tool_descriptions().iter().any(|d| d["name"] == name)
 }
 
+mod along;
 mod closed;
 mod spelling;
 pub use closed::Closed;
@@ -573,6 +574,11 @@ impl Workspace {
             })
             .collect();
         entries.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.to_lowercase().cmp(&b.0.to_lowercase())));
+        // What an app keeps beside a file is not listed by itself; a photo that has edits says so.
+        let within = relative.trim_matches('/').to_owned();
+        let at = |name: &str| if within.is_empty() { name.to_owned() } else { format!("{within}/{name}") };
+        let edited: std::collections::HashSet<String> = entries.iter().filter_map(|e| e.0.strip_suffix(".edits.json").map(str::to_owned)).collect();
+        entries.retain(|e| e.1 || !along::is_beside(&at(&e.0)));
         let truncated = entries.len() > MAX_LIST;
         let items: Vec<Value> = entries
             .into_iter()
@@ -580,10 +586,14 @@ impl Workspace {
             .map(|(n, dir, size, modified)| {
                 if dir {
                     // How many things a folder holds, as Finder's list says it ("12 items"), hidden ones left out.
-                    let items = fs::read_dir(folder.join(&n)).map_or(0, |r| r.filter_map(Result::ok).filter(|e| !e.file_name().to_string_lossy().starts_with('.')).count());
+                    let items = fs::read_dir(folder.join(&n)).map_or(0, |r| r.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|inner| !inner.starts_with('.') && !along::is_beside(&at(&format!("{n}/{inner}")))).count());
                     json!({ "name": n, "type": "folder", "modified": modified, "items": items })
                 } else {
-                    json!({ "name": n, "type": "file", "bytes": size, "modified": modified })
+                    let mut file = json!({ "name": n, "type": "file", "bytes": size, "modified": modified });
+                    if edited.contains(&n) && at(&n).starts_with("photos/") {
+                        file["edited"] = json!(true);
+                    }
+                    file
                 }
             })
             .collect();
@@ -679,6 +689,7 @@ impl Workspace {
             return Err(format!("there is already something called {name} here"));
         }
         fs::rename(&from, &to).map_err(|e| e.to_string())?;
+        along::bring_along(&self.real_root()?, relative, &to_relative);
         Ok(to_relative)
     }
 
@@ -707,7 +718,11 @@ impl Workspace {
         if to.exists() {
             return Err(format!("there is already something called {name} there"));
         }
+        if let Some(why) = along::out_of_reach(&from, relative, &to_relative) {
+            return Err(why);
+        }
         fs::rename(&from, &to).map_err(|e| e.to_string())?;
+        along::bring_along(&self.real_root()?, relative, &to_relative);
         Ok(to_relative)
     }
 
@@ -984,7 +999,7 @@ impl Workspace {
     /// Files changed most lately anywhere in the workspace, newest first, as Finder's Recents and Explorer's Recent.
     pub fn recent(&self, most: usize) -> Res<Value> {
         let (mut all, _) = self.walk(MAX_WALK)?;
-        all.retain(|e| !e.1);
+        all.retain(|e| !e.1 && !along::is_beside(&e.0));
         all.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| a.0.cmp(&b.0)));
         Ok(json!({ "entries": all.iter().take(most.min(MAX_LIST)).map(|e| self.titled_json(e)).collect::<Vec<_>>() }))
     }
@@ -998,7 +1013,7 @@ impl Workspace {
         let (all, _) = self.walk(MAX_WALK)?;
         let mut found: Vec<&(String, bool, u64, u64)> = all.iter().filter(|e| {
             let name = e.0.rsplit('/').next().unwrap_or(&e.0).to_lowercase();
-            words.iter().all(|w| name.contains(w.as_str()))
+            words.iter().all(|w| name.contains(w.as_str())) && (e.1 || !along::is_beside(&e.0))
         }).collect();
         found.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
         let most = most.min(MAX_LIST);
@@ -1426,6 +1441,9 @@ impl Workspace {
                     if planned.iter().any(|(f, _, _, _)| *f == from_rel || from_rel.starts_with(&format!("{f}/"))) {
                         return Err(format!("{from} is moved twice"));
                     }
+                    if let Some(why) = along::out_of_reach(&source, &from_rel, &to_rel) {
+                        return Err(why);
+                    }
                     planned.push((from_rel, to_rel, source, target));
                 }
                 // A checkpoint of its own, even when nothing it keeps changed since the last: the moves are counted from it.
@@ -1444,6 +1462,12 @@ impl Workspace {
                     }
                     done.push(json!({ "from": from_rel, "to": to_rel }));
                     pairs.push((from_rel.clone(), to_rel.clone()));
+                }
+                // Once all have moved, so one that was named itself is where it was asked to be.
+                if let Some(root) = root.as_deref() {
+                    for (from, to) in &pairs {
+                        along::bring_along(root, from, to);
+                    }
                 }
                 // Checkpoints leave archives and videos out; noting the moves lets undo bring those back as well.
                 if let (Some(root), Some(before)) = (root.as_deref(), before.as_deref()) {

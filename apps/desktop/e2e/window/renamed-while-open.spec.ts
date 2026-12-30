@@ -262,3 +262,13 @@ test('Mobius moves an open document and an open workbook with its own tool, and 
   await settled();
   expect(fs.existsSync(at('sheets/Costs'))).toBe(false);
 });
+
+test('a photo that is not open keeps its edits and its stars when it is renamed in Files, which lists the photo alone', async () => {
+  put('photos/Lisbon/coast.png', PNG);
+  put('photos/Lisbon/coast.png.edits.json', JSON.stringify({ version: 1, rating: 4, adjustments: [{ id: 'a1', name: 'Warm', warmth: 40 }] }));
+  await start('Files');
+  await rename('photos/Lisbon/coast.png', 'shore.png');
+  expect(JSON.parse(has('photos/Lisbon/shore.png.edits.json'))).toMatchObject({ rating: 4, adjustments: [{ warmth: 40 }] });
+  expect(fs.readdirSync(at('photos/Lisbon')).filter((f) => !f.startsWith('.')).sort()).toEqual(['shore.png', 'shore.png.edits.json']);
+  expect(await shell().evaluate(() => window.mobius.files!.list('photos/Lisbon'))).toMatchObject({ entries: [{ name: 'shore.png', edited: true }] });
+});

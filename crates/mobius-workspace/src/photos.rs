@@ -779,17 +779,36 @@ fn free_name(dir: &Path, name: &str) -> String {
 /// Moves a photo and its edits (when it has them) to `to`, with its copies.
 fn move_with_edits(from: &Path, to: &Path) -> Res<()> {
     fs::rename(from, to).map_err(|e| e.to_string())?;
-    let edits = PathBuf::from(format!("{}{EDITS_SUFFIX}", from.display()));
-    if edits.is_file() {
-        fs::rename(&edits, format!("{}{EDITS_SUFFIX}", to.display())).map_err(|e| e.to_string())?;
-    }
-    let (Some(dir), Some(old)) = (from.parent(), from.file_name().map(|n| n.to_string_lossy().into_owned())) else { return Ok(()) };
-    for f in fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+    edits_along(from, to)
+}
+
+/// The edits of a photo that went from `from` to `to`, and those of its copies, go with it. Edits a photo of the new name
+/// left there are kept as one more copy when this one has its own.
+pub(crate) fn edits_along(from: &Path, to: &Path) -> Res<()> {
+    let edits_at = |photo: &Path, copy: Option<u32>| PathBuf::from(format!("{}{}{EDITS_SUFFIX}", photo.display(), copy.map(|n| format!("~{n}")).unwrap_or_default()));
+    let (Some(dir), Some(to_dir), Some(old)) = (from.parent(), to.parent(), from.file_name().map(|n| n.to_string_lossy().into_owned())) else { return Ok(()) };
+    let mut copies: Vec<Option<u32>> = fs::read_dir(dir).map_err(|e| e.to_string())?.flatten().filter_map(|f| {
         let name = f.file_name().to_string_lossy().into_owned();
-        if let Some((base, Some(n))) = name.strip_suffix(EDITS_SUFFIX).map(split_copy) {
-            if base == old {
-                fs::rename(f.path(), format!("{}~{n}{EDITS_SUFFIX}", to.display())).map_err(|e| e.to_string())?;
-            }
+        let (base, n) = split_copy(name.strip_suffix(EDITS_SUFFIX)?);
+        (base == old).then_some(n)
+    }).collect();
+    copies.sort_unstable();
+    let mut brought = std::collections::HashMap::new();
+    let mut moved = Vec::new();
+    for n in &copies {
+        let target = edits_at(to, *n);
+        if target.exists() {
+            let free = (2..100).find(|k| !copies.contains(&Some(*k)) && !edits_at(to, Some(*k)).exists()).ok_or("it has too many copies")?;
+            fs::rename(&target, edits_at(to, Some(free))).map_err(|e| e.to_string())?;
+        }
+        fs::rename(edits_at(from, *n), &target).map_err(|e| e.to_string())?;
+        moved.push(target);
+    }
+    // The pictures its edits place over it (a fill, a logo) are in the album it came from: copies of them come along
+    // into this album's layers, so it looks the same here (another photo there may still use them).
+    if dir != to_dir {
+        for edits in moved {
+            bring_layers(&edits, dir, to_dir, &mut brought)?;
         }
     }
     Ok(())
@@ -905,16 +924,6 @@ impl Photos {
         let dir = self.album_dir(album)?;
         let chosen = free_name(&dir, name);
         move_with_edits(&file, &dir.join(&chosen))?;
-        // The pictures its edits place over it (a fill, a logo) are in the album it came from: copies of them come
-        // along into this album's layers, so it looks the same here (another photo there may still use them).
-        let from_dir = self.root.join(from);
-        let mut brought = std::collections::HashMap::new();
-        for f in fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
-            let n = f.file_name().to_string_lossy().into_owned();
-            if n.strip_suffix(EDITS_SUFFIX).is_some_and(|b| split_copy(b).0 == chosen) {
-                bring_layers(&f.path(), &from_dir, &dir, &mut brought)?;
-            }
-        }
         Ok(json!({ "path": format!("{album}/{chosen}"), "from": path }))
     }
 

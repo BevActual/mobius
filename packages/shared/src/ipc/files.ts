@@ -47,7 +47,7 @@ export interface SyncPair { id: string; folder: string; drive: string; remote: s
 export interface SyncChanged { pair: string; status: SyncStatus }
 
 /** Settings > Advanced > Other apps. */
-export interface FileEntry { name: string; type: 'file' | 'folder'; bytes?: number; /** When it last changed, ms since 1970 (Files only). */ modified?: number; /** A folder: how many things it holds (Files only). */ items?: number }
+export interface FileEntry { name: string; type: 'file' | 'folder'; bytes?: number; /** When it last changed, ms since 1970 (Files only). */ modified?: number; /** A folder: how many things it holds (Files only). */ items?: number; /** A photo with edits kept beside it, which are not listed by themselves (Files only). */ edited?: boolean }
 /** Something found anywhere in the workspace (Recents, Search everywhere): a FileEntry with its whole path. */
 export interface FoundEntry extends FileEntry { path: string; /** A document, a note or a person's card: its title or name, which its file name may not say. */ title?: string }
 export type FilesActionResult = { ok: true; path: string } | { ok: false; error: string };

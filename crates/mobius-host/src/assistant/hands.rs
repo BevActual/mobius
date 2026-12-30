@@ -105,8 +105,12 @@ pub fn listed(workspace: &Workspace, turn: &Turn, changes: &Changes) -> (Vec<Str
     if changes.wrote.iter().any(|w| w.left.is_none()) && changes.wrote.iter().any(|w| w.was.is_none())
         && let Ok(diff) = workspace.turn_diff(&turn.start, turn.end.as_deref())
     {
-        moves = diff.moves;
+        // What a tool noted it moved comes first. The diff pairs files by how alike they are, which misses a short page
+        // whose links changed with its name, and mixes up files that say the same.
+        moves = workspace.left_out_moves(&turn.start, turn.end.as_deref(), &[]).unwrap_or_default();
         moves.retain(|(from, to)| files.contains(from) && files.contains(to));
+        let noted: std::collections::HashSet<String> = moves.iter().flat_map(|(from, to)| [from.clone(), to.clone()]).collect();
+        moves.extend(diff.moves.into_iter().filter(|(from, to)| files.contains(from) && files.contains(to) && !noted.contains(from) && !noted.contains(to)));
     }
     for (from, to) in &changes.moved {
         files.extend([from.clone(), to.clone()]);

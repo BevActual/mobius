@@ -393,6 +393,30 @@ fn a_save_to_a_path_that_moved_goes_where_it_moved() {
     old("sheets/Costs");
 }
 
+/// What belongs to a page or a photo goes with it when Mobius renames it, and comes back with Discard.
+#[test]
+fn what_lies_beside_a_file_goes_with_it_and_comes_back() {
+    let t = Together::new();
+    let all = ["notes/Work/Trip.md", "notes/Work/Trip files/a.png", "notes/Work/.comments/Trip.json", "notes/.versions/Work/Trip/5.md", "photos/Boat/a.png", "photos/Boat/a.png.edits.json"];
+    for path in all {
+        std::fs::create_dir_all(t.ws.join(path).parent().unwrap()).unwrap();
+        t.save(path, if path.ends_with("Trip.md") { "![x](Trip%20files/a.png)\n" } else { "{}" });
+    }
+    t.ask("c-1");
+    t.tool("c-1", "a1", "files.move", json!({ "folder": "notes/Work", "moves": [{ "from": "Trip.md", "to": "Sail.md" }] })).unwrap();
+    t.tool("c-1", "a2", "files.move", json!({ "folder": "photos/Boat", "moves": [{ "from": "a.png", "to": "b.png" }] })).unwrap();
+    for path in all {
+        let now = path.replace("Trip", "Sail").replace("Boat/a.png", "Boat/b.png");
+        assert!(t.ws.join(&now).exists() && !t.ws.join(path).exists(), "{path} to {now}");
+    }
+    assert_eq!(std::fs::read_to_string(t.ws.join("notes/Work/Sail.md")).unwrap(), "![x](Sail%20files/a.png)\n");
+    t.done("c-1");
+    assert_eq!(t.changes("undo", json!(["c-1"]))["ok"], true);
+    for path in all { assert!(t.ws.join(path).exists(), "{path} came back"); }
+    assert_eq!(std::fs::read_to_string(t.ws.join("notes/Work/Trip.md")).unwrap(), "![x](Trip%20files/a.png)\n");
+    assert!(!t.ws.join("photos/Boat/b.png.edits.json").exists() && !t.ws.join("notes/Work/Sail files").exists());
+}
+
 /// "Only what I bring in": a chat in one space reads what another space has only once the person attached or opened it there.
 #[test]
 fn a_chat_in_one_space_reads_anothers_things_only_when_they_are_brought_in() {
