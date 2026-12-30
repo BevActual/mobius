@@ -342,3 +342,38 @@ test('a step whose page can not have its old name back says why, in its row', as
   expect(has('notes/Work/Holiday.md')).toContain('Pack');
   expect(has('notes/Work/Trip.md')).toContain('Another one');
 });
+
+test('a photo found by its name stays open when Files, in the same place, renames it, and its tab has the new name', async () => {
+  for (const name of ['aaa.png', 'Zq open e.png', 'zed.png']) put(`photos/Made-up trip/${name}`, PNG);
+  put('photos/Porto/river.png', PNG);
+  await start('Mail');
+  const keys = shell().keyboard;
+  const go = async (words: string, row: RegExp) => {
+    await keys.press('Control+k');
+    await keys.type(words);
+    await expect(shell().getByRole('option', { name: row }).first()).toHaveAttribute('aria-selected', 'true');
+    await keys.press('Enter');
+  };
+  const photo = shell().getByRole('img', { name: 'The photo with edits' });
+  await go('Zq open', /^Zq open e\.png/);
+  await expect(photo).toBeVisible();
+  await expect(shell().getByRole('tab', { name: 'Photo: Zq open e.png' })).toBeVisible();
+  await go('Files', /^Files/);
+  const page = shell().getByRole('region', { name: 'Files', exact: true });
+  await page.getByRole('row', { name: 'Photo', exact: true }).dblclick();
+  await page.getByRole('row', { name: 'Made-up trip', exact: true }).dblclick();
+  await page.getByRole('row', { name: 'Zq open e.png', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: /^Rename/ }).click();
+  await expect(page.getByRole('textbox', { name: 'New name for Zq open e.png' })).toBeFocused();
+  await keys.press('Control+a');
+  await keys.type('Zq new f.png');
+  await keys.press('Enter');
+  await expect.poll(() => fs.existsSync(at('photos/Made-up trip/Zq new f.png'))).toBe(true);
+  const tab = shell().getByRole('tab', { name: 'Photo: Zq new f.png' });
+  await expect(tab).toBeVisible();
+  await tab.click();
+  await expect(photo).toBeVisible();
+  await settled();
+  await expect(photo).toBeVisible();
+  await expect(tab).toBeVisible();
+});
