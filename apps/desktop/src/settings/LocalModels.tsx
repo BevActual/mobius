@@ -4,6 +4,7 @@ import { usePreferences } from '../common/basics/usePreferences';
 import { Empty, Row } from './primitives';
 import { Select } from '../ui';
 import { compactCount, fitText, formatBytes, hardwareSummary, modelTitle, paramsText, percent } from './models-format';
+import { useAgentSettings } from '../mobius/useAgentSettings';
 
 interface DownloadState {
   repo: string;
@@ -139,6 +140,10 @@ function useModels() {
       off();
     };
   }, [refreshLocal]);
+
+  // How each model fits changes once the engine turns out to find no graphics card.
+  const onProcessor = snapshot.runtime?.onProcessor === true;
+  useEffect(() => { if (onProcessor) void refreshLocal(); }, [onProcessor, refreshLocal]);
 
   const find = useCallback(async (query: string) => {
     setSearch({ state: 'searching' });
@@ -319,6 +324,23 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
     void models.find(query);
   };
 
+  // The server it took over from as the chat's model, to go back to in one press.
+  const [before, setBefore] = useState<{ id: string; model: string } | null>(null);
+  const { settings } = useAgentSettings();
+  const answering = runtime?.usingForAssistant === true && (settings === null || settings.baseUrl === runtime.baseUrl);
+  useEffect(() => {
+    let live = true;
+    if (answering) void window.mobius.models.before().then((b) => { if (live) setBefore(b); });
+    else setBefore(null);
+    return () => { live = false; };
+  }, [answering]);
+  const [backProblem, setBackProblem] = useState<string | null>(null);
+  const goBack = async (to: { id: string }) => {
+    const r = await window.mobius.agent.useServer?.(to.id);
+    setBackProblem(r && !r.ok ? r.error : null);
+    if (r?.ok) setBefore(null);
+  };
+
   const running = snapshot.runtime !== null && snapshot.runtime.state !== 'stopped' && snapshot.runtime.state !== 'failed';
   return (
     <>
@@ -360,7 +382,20 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
               </span>
               <button type="button" className="btn" onClick={() => void models.stop()}>Stop</button>
             </div>
-            {runtime.state === 'ready' && runtime.usingForAssistant && <p className="srow-text">The agent is using this model.</p>}
+            {runtime.state === 'ready' && answering && <p className="srow-text">The agent is using this model.</p>}
+            {runtime.onProcessor && (
+              <p className="srow-text">
+                It runs on the processor, so answers are slow.
+                {models.hardware !== null && models.hardware.vram_total > 0 && ' The engine is not using your graphics card. If this stays, choose Check for an update under Engine.'}
+              </p>
+            )}
+            {before && (
+              <p className="srow-text">
+                It took over from {before.model}, which is kept under Saved servers.{' '}
+                <button type="button" className="link-btn" onClick={() => void goBack(before)}>Use {before.model} again</button>
+              </p>
+            )}
+            {backProblem && <p className="field-error" role="alert">{backProblem}</p>}
             {runtime.state === 'resting' && <p className="srow-text">It isn’t using graphics memory. It loads again when you ask something.</p>}
             {runtime.state === 'ready' && runtime.instead && <p className="srow-text">There is too little memory for it right now, so {runtime.instead} answers in its place.</p>}
             <label className="switch-line">

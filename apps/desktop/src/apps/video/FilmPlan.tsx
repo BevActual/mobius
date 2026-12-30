@@ -58,7 +58,7 @@ export function FilmPlanCard({ project, onOpenItem }: { project: string; onOpenI
   const total = totalOf(plan, means), paid = paidParts(plan, means), rows = rowsOf(plan, means), left = unfinished(plan);
   const skipped = plan.parts.filter((p) => p.out && (quoteOf(p, means).cost ?? 0) > 0);
   const run = (job: Promise<unknown>) => { setProblem(''); void job.catch((e: Error) => setProblem(e.message)).finally(() => void film.load()); };
-  const without = (ids: string[], out: boolean) => film.save({ ...plan, parts: plan.parts.map((p) => (ids.includes(p.id) ? { ...p, out } : p)) });
+  const { without } = film;
   const outNow = (p: FilmPart) => p.out || (set && Boolean(quoteOf(p, means).cannot));
   const spent = plan.parts.reduce((n, p) => n + (p.state === 'made' ? p.cost ?? 0 : 0), 0);
   return (

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { APP_ICONS } from '../basics/Rail';
 import { Starts, type Start } from './StartChoices';
 import { relativeTime } from '../time/relative-time';
+import { useOwnWork } from './own-work';
 import type { NotesState } from './useNotes';
 import { useCover, type CoverKind } from './work-cover';
 import './work-wall.css';
@@ -63,11 +64,14 @@ export function WorkWall({ notes, app, item, items, onNew, onOpen, starts = [], 
   cover: CoverKind | ((file: { path: string; modified: number; way?: string }) => ReactNode);
 }) {
   const now = Date.now();
-  const files = notes.notebooks.flatMap((n) => n.pages).sort((a, b) => b.modified - a.modified).slice(0, MOST);
+  // In a space, its own; every one there is when all were asked for over an open one, and in the app's list.
+  const space = useOwnWork(), own = notes.page ? null : space;
+  const title = own ? `${items[0]!.toUpperCase()}${items.slice(1)} in ${own.name}` : `Your ${items}`;
+  const files = notes.notebooks.flatMap((n) => n.pages).filter((f) => !own || own.holds(notes.kind, f.path)).sort((a, b) => b.modified - a.modified).slice(0, MOST);
   return (
     <div className="wall" data-app={app}>
-      <h2 className="wall-title">{`Your ${items}`}</h2>
-      <div className="wall-grid" role="group" aria-label={`Your ${items}`}>
+      <h2 className="wall-title">{title}</h2>
+      <div className="wall-grid" role="group" aria-label={title}>
         <button type="button" className="wall-tile" onClick={onNew}>
           <span className="wall-cover" data-new="true"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></span>
           <span className="wall-tile-name">{`New ${item}`}</span>

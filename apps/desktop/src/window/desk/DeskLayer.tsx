@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type WheelEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type WheelEvent } from 'react';
 import { recentItems } from '../../apps';
 import { homeGreeting } from '../../common/time/home-view';
 import { targetOfRef } from '../../common/work/search-hub';
@@ -16,7 +16,7 @@ import { splitBody } from '../../apps/mail/mail-body';
 import { AboutContext, DeskOverview } from './DeskOverview';
 import { DeskReady } from './DeskReady';
 import { DeskThread, ThreadBar } from './DeskThread';
-import { cameFrom, growInto, moveOn, placesOf, type Places } from './desk-motion';
+import { cameFrom, growInto, handLeaving, moveOn, placesOf, type Places } from './desk-motion';
 import { alsoIn, byUse, isBlank, keepRows, keepView, needWords, noteUsed, openIn, readRows, readUsed, readView, thingOf, withReply, type DeskThing, type DeskView } from './desk-view';
 import { useInbox } from './useInbox';
 import { keyOfFile } from '../../things';
@@ -33,6 +33,8 @@ const NO_SPACE = { id: '', name: '', threads: [], items: [] } as unknown as Proj
 const MANY = 12;
 /** Whether the keys are writing somewhere already. */
 const typing = (el: Element | null) => el instanceof HTMLElement && (el.isContentEditable || el.matches('input, textarea, select'));
+/** The message box of the thread in hand. */
+const threadBox = () => document.querySelector<HTMLElement>('.dk-thread .composer :is(textarea, [contenteditable="true"])');
 /** How far a sideways swipe goes before the next space comes. */
 const SWIPE = 140;
 
@@ -76,8 +78,14 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   const spaceWas = useRef(space);
   if (spaceWas.current !== space) { spaceWas.current = space; from.current = new Map(); setView(readView(space)); setRows(readRows(space)); }
   // Back from a thread's page, as from an app; an answer put away leaves the Desk as it was under it.
-  const shapeWas = useRef(shape);
-  if (shapeWas.current !== shape) { if (shapeWas.current === 'page' && shape === 'none') from.current = cameFrom(); shapeWas.current = shape; }
+  const shapeWas = useRef(shape), toPage = useRef<Places | null>(null);
+  if (shapeWas.current !== shape) { 
+    // What the thread was about goes between the Desk and its place beside the thread.
+    const beside = shapeWas.current === 'page' ? placesOf(document.querySelector('.dk-beside')) : null;
+    if (beside && shape === 'none') from.current = new Map([...cameFrom(), ...beside]);
+    if (shapeWas.current === 'card' && shape === 'page') toPage.current = placesOf(page.current);
+    shapeWas.current = shape;
+  }
   useLayoutEffect(() => { if (from.current) moveOn(page.current, from.current); from.current = null; }, [view, space, rows, shape]);
 
   // ---- What there is.
@@ -102,10 +110,17 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   // A space's events are under Coming up, and are said once.
   const carry = byUse(spaceInfo ? all.filter((t) => t.app !== 'calendar') : all, readUsed());
   const open = (t: DeskThing) => {
+    if (shape !== 'none') handLeaving();
     growInto(t.key);
     if (t.tab !== undefined) { w.chooseWork(t.tab); return; }
     const target = targetOfRef(t.ref);
     if (target) w.openTarget(target, t.label); else w.goToWork({ app: t.app, ref: t.ref, label: t.label });
+  };
+  /** The card a press under the answer was on: the Desk under it takes no presses itself. */
+  const under = (e: MouseEvent) => {
+    const at = [...placesOf(page.current)].find(([, r]) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)?.[0];
+    const thing = at === undefined ? undefined : [...things, ...carry, ...also].find((t) => t.key === at);
+    if (thing && thing.app !== 'agent') open(thing); else thread.close();
   };
   const ask = (text: string) => {
     if (!text.trim()) return;
@@ -121,7 +136,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   const [next, setNext] = useState<{ text: string; after: string } | null>(null);
   useEffect(() => { if (next && conversation.state.conversation !== next.after) { setNext(null); ask(next.text); } }, [next, conversation.state.conversation]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---- Keys: Ctrl+K and typing anywhere go to the field.
+  // ---- Keys: Ctrl+K and typing anywhere go to the field, or to the thread's message box while one is in hand.
   useEffect(() => { if (shape === 'none') focusField(); }, [shape]);
   useLayoutEffect(() => { if (launcherOpen && shape === 'none') { focusField(); w.opener.current = field.current?.querySelector('input') ?? null; closeLauncher(); } }, [launcherOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const menuOpen = useAnyMenuOpen();
@@ -132,7 +147,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
         if (shape === 'card') { e.preventDefault(); thread.close(); } else if (shape === 'none' && w.stepForward()) e.preventDefault();
         return;
       }
-      if (shape === 'none' && !menuOpen && !typing(document.activeElement) && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) focusField();
+      if (!menuOpen && !typing(document.activeElement) && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { if (shape === 'none') focusField(); else threadBox()?.focus(); }
     };
     window.addEventListener('keydown', typed);
     return () => window.removeEventListener('keydown', typed);
@@ -192,9 +207,9 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
           <AboutContext.Provider value={about}>{empty ? null : view === 'overview' ? <DeskOverview w={w} space={space} needs={needs} carry={carry} open={open} now={now} /> : <DeskOpen w={w} space={space} name={name} things={things} also={also} open={open} rows={rows} />}</AboutContext.Provider>
         </div>
       </div>}
-      {/* A press on the Desk under an answer puts the answer away. */}
-      {shape === 'card' && <div className="dk-under" onClick={thread.close} />}
-      <DeskThread w={w} thread={thread} panel={panel} open={open} />
+      {/* A press on the Desk under an answer puts the answer away; on a card there, it opens and the thread comes along. */}
+      {shape === 'card' && <div className="dk-under" onClick={under} />}
+      <DeskThread w={w} thread={thread} panel={panel} open={open} from={toPage} />
       {shape === 'none' && <DeskBar w={w} name={name} field={field} onAsk={ask} onBack={w.stepForward} />}
       {empty && shape === 'none' && needs.needs.length > 0 && <div className="dk-begin">{needs.needs.map((n) => <button key={n.key} type="button" className="dk-pill" onClick={n.open}>{n.title}</button>)}</div>}
       <DeskReady needs={needs} />

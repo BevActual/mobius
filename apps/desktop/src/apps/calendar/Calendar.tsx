@@ -12,7 +12,7 @@ import { slideIn } from '../../common/basics/app-motion';
 import { formatWith } from '../../common/time/dates';
 import { settleBy, settleGone } from '../../common/pages/settle';
 import { ContactPanel, useAddressSuggestions } from '../../common/people/ContactPanel';
-import { addDays, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, keyOf, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, repeatLabel, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, suggestedId, type CalendarMode } from '../../common/time/calendar-view';
+import { addDays, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, endAfterStart, isoDay, isoTime, keyOf, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, repeatLabel, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, suggestedId, type CalendarMode } from '../../common/time/calendar-view';
 import { DEFAULT_LIST_NAME, parseWhen } from '../../common/time/tasks-view';
 import type { CalendarState, DueTask } from './useCalendar';
 import { landing, newIn, useArrivals } from '../../common/basics/arrive';
@@ -1296,7 +1296,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
           <div className="cal-editor-row">
             <span>Starts</span>
             <DateField label="Start day" hideLabel short quick={DAY_PICKS} value={localDate(startDay)} onChange={(d) => { if (!d) return; const v = isoDay(d); const was = localDate(startDay).getTime(); setStartDay(v); setEndDay(isoDay(new Date(localDate(endDay).getTime() + localDate(v).getTime() - was))); }} />
-            {!allDay && <TimeField label="Start time" hideLabel placeholder="Time" value={minutesOf(startTime)} onChange={(m) => { if (m === null) return; const v = fromMinutes(m % 1440); const length = minutesOf(endTime) - minutesOf(startTime); setStartTime(v); if (startDay === endDay && length > 0) setEndTime(fromMinutes(Math.min(23 * 60 + 59, minutesOf(v) + length))); }} />}
+            {!allDay && <TimeField label="Start time" hideLabel placeholder="Time" value={minutesOf(startTime)} onChange={(m) => { if (m === null) return; const end = endAfterStart({ day: startDay, minutes: minutesOf(startTime) }, { day: endDay, minutes: minutesOf(endTime) }, m % 1440); setStartTime(fromMinutes(m % 1440)); setEndDay(end.day); setEndTime(fromMinutes(end.minutes)); }} />}
           </div>
           <div className="cal-editor-row">
             <span>Ends</span>

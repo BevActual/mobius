@@ -44,12 +44,12 @@ export function opened(s: WorkState, item: { app: string; ref: string; label: st
 }
 
 /**
- * Apps whose documents are looked through more than kept open (Notes): a thing chosen from the app's list opens in one
+ * Apps whose documents are looked through more than kept open (Notes, a photo library, saved articles): a thing chosen from the app's list opens in one
  * temporary tab (`passing`), which the next one chosen takes, as a preview tab does in VS Code. Typing in it or pinning
  * it keeps it (`settled`), and the next thing chosen gets a temporary tab of its own. Clicking through ten notes leaves
  * one tab, not ten. The other document apps give each document chosen a tab of its own.
  */
-export const PREVIEW_APPS: ReadonlySet<string> = new Set(['notes']);
+export const PREVIEW_APPS: ReadonlySet<string> = new Set(['notes', 'photo', 'reader']);
 
 /**
  * What the window shows now: `app`, titled `label`, and when the app can say so the thing itself (`ref`, as `opened`
@@ -57,9 +57,10 @@ export const PREVIEW_APPS: ReadonlySet<string> = new Set(['notes']);
  * Otherwise, where the tab showing is that app's: a document still there keeps its tab and the new one gets its own
  * (`still` says so, for the apps whose things are documents); in any other app the tab takes it (moving about inside
  * a list app stays in its tab, which then goes back to that thing). Otherwise that app's nearest tab comes to the
- * front, or it gets one.
+ * front, or it gets one. `space` is the space showing while the Desk is on: the app as it stands in another space is
+ * that space's, and is left there.
  */
-export function showing(s: WorkState, app: string, label: string, ref?: string, still?: (tab: WorkItem) => boolean, before?: { app: string; ref?: string | undefined }): WorkState {
+export function showing(s: WorkState, app: string, label: string, ref?: string, still?: (tab: WorkItem) => boolean, before?: { app: string; ref?: string | undefined }, space?: string): WorkState {
   const own = tabOf(s, app, ref ?? '');
   if (own?.away) return s;
   if (own) { const next = named(s, own, label); return next.active === own.id ? next : { ...next, active: own.id }; }
@@ -88,14 +89,14 @@ export function showing(s: WorkState, app: string, label: string, ref?: string, 
   const of = s.tabs.filter((t) => t.app === app);
   // The one opened as the app itself first: it is the app as it stands, which is what is showing.
   // An app that says what it shows gets a tab for it, not another thing's tab under the wrong name.
-  const has = of.find((t) => !t.ref) ?? (ref === undefined ? of[0] : undefined);
+  const has = of.find((t) => !t.ref && (space === undefined || ref === undefined || !t.group || t.group === space)) ?? (ref === undefined ? of[0] : undefined);
   if (has) return passed(named({ ...s, active: has.id }, has, ref === undefined ? '' : label, ref ?? has.ref), has.id, !has.ref && !!ref && keyOf(ref) !== '');
   // An app come on screen showing a thing of its own, with no tab for it: the app chose it, not the person.
   const made = added(s, { app, ref: ref ?? '', label });
   return ref && keyOf(ref) ? passed(made, made.active!, true) : made;
 }
 /** The apps that open one document at a time and say which: with none open, their tab stands for nothing. */
-const DOCUMENT_APPS: ReadonlySet<string> = new Set(['docs', 'notes', 'slides', 'sheets', 'design', 'board', 'code', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf']);
+const DOCUMENT_APPS: ReadonlySet<string> = new Set(['docs', 'notes', 'slides', 'sheets', 'design', 'board', 'code', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'canvas', 'video', 'studio', 'database', 'research']);
 /** Such an app looked at and left with nothing open in it is not open work: its tab goes, unless it is pinned or in a space. */
 export function withoutLookedAt(s: WorkState): WorkState {
   const tabs = s.tabs.filter((t) => t.id === s.active || t.ref !== '' || !DOCUMENT_APPS.has(t.app) || !!t.pinned || t.group !== undefined || !!t.away);

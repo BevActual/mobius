@@ -72,6 +72,7 @@ describe('commands by the start of their name', () => {
 describe('the order of the groups', () => {
   it('draws the group of the row Enter opens right after Ask Mobius', () => {
     expect(sectionsOf(['ask', 'command', 'place', 'item'], 'command')).toEqual(['ask', 'command', 'place', 'item']);
+    expect(sectionsOf(['ask', 'command', 'place'], 'command', true)).toEqual(['command', 'ask', 'place']);
     expect(sectionsOf(['ask', 'app', 'place'], 'app')).toEqual(['ask', 'app', 'place']);
     // With no AI chosen there is no Ask row: the group comes first.
     expect(sectionsOf(['app', 'place', 'command'], 'app')).toEqual(['app', 'place', 'command']);

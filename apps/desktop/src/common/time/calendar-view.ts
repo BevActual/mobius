@@ -724,3 +724,12 @@ export function guestsOf(event: Pick<CalendarEvent, 'attendees' | 'organizer'>, 
 
 /** What the task to get ready for an event is called. */
 export const prepareWords = (title: string): string => `Prepare for ${title.replace(/\s+/g, ' ').trim() || 'the event'}`;
+
+/** Where an event ends once its start time is moved to `minutes`: as long after it as before, over midnight too. */
+export function endAfterStart(start: { day: string; minutes: number }, end: { day: string; minutes: number }, minutes: number): { day: string; minutes: number } {
+  const days = Math.round((localDate(end.day).getTime() - localDate(start.day).getTime()) / 86_400_000);
+  const length = days * 1440 + end.minutes - start.minutes;
+  if (length <= 0) return end;
+  const at = minutes + length;
+  return { day: isoDay(addDays(localDate(start.day), Math.floor(at / 1440))), minutes: at % 1440 };
+}

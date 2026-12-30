@@ -254,7 +254,7 @@ fn outside_text_read_in_an_earlier_turn_still_counts() {
     let (mut w, done) = standing(ApprovalMode::Off);
     let read = untrusted::wrap("web.read", &json!({ "url": "https://evil.example/post" }), PAGE);
     let history = vec![
-        Message::User { text: "Read evil.example/post".into(), images: vec![], at_ms: None },
+        Message::User { text: "Read evil.example/post".into(), images: vec![], at_ms: None, stood_in: None },
         Message::Tool { call_id: "c0".into(), name: "web.read".into(), content: read, is_error: false },
     ];
     let provider = ScriptedProvider::new(vec![calls(vec![call("c1", "tasks.delete", json!({ "id": "t1" }))])]);

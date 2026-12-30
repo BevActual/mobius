@@ -17,6 +17,13 @@ As Gmail's conversation view groups them
 - **Done (E) and Later (H) act on the whole conversation** in the list, as Superhuman's do, and Undo puts back all of
   it. The arrows and J and K move from conversation to conversation.
 
+## What is being written
+
+To, Cc, the subject and the message are saved to the draft on this computer 0.6 seconds after the typing stops, and every
+3 seconds while it goes on (`Mail.tsx`, `SAVE_AFTER_MS`), so a crash loses at most a moment. These saves are quiet: lists
+are read again only when a field is left. One message is one draft. Once it is sent or deleted, a save still on its way
+is dropped, so it can't bring the draft back. Drafts stay on this computer; the mail server gets none.
+
 ## Attachments
 
 As Gmail shows them, under the message: a chip for each file with a small mark for its kind (PDF, IMG, XLS, DOC, PPT,

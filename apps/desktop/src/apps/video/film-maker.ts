@@ -66,8 +66,12 @@ function keep(run: Run, plan: FilmPlan): Promise<void> {
 }
 
 /** Puts the plan's film in the project and makes its parts. Resolves once it has begun. */
-export async function makeFilm(project: string, plan: FilmPlan, means: FilmMeans): Promise<void> {
+export async function makeFilm(project: string, shown: FilmPlan, means: FilmMeans): Promise<void> {
   if (await isMaking(project)) return;
+  // The choices as they are kept, not as they were drawn when Make it was pressed: the last one may still be on its way.
+  await keeping;
+  const now = await window.mobius.video?.plan?.(project).catch(() => null);
+  const plan = now && !isNotesFailure(now) && now.plan ? now.plan : shown;
   const parts = willMake(plan, means), left = kept(plan).filter((p) => !parts.includes(p));
   if (!parts.some(isShown)) throw new Error('There is no shot left to make a film of.');
   const was = open?.project === project ? writeCut(open.cut()) : (await need(window.mobius.video?.readCut(project), 'The film could not be read.')).text;

@@ -282,6 +282,9 @@ impl Bridge {
                 if model.len() > 100 || !model.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | ':' | '/')) {
                     return failed("That is not a ChatGPT model.");
                 }
+                if let Err(e) = self.keep_own_server() {
+                    return failed(e);
+                }
                 let result = self.agent.use_endpoint(sub.address, model, None);
                 (self.emit)("mobius:providers-changed", Value::Null);
                 (self.emit)("mobius:agent-settings", self.agent.settings());
@@ -319,6 +322,9 @@ impl Bridge {
             "use" => {
                 if self.antigravity.program().is_none() {
                     return failed(mobius_claude::antigravity::INSTALL_HINT);
+                }
+                if let Err(e) = self.keep_own_server() {
+                    return failed(e);
                 }
                 let result = self.agent.use_endpoint(sub.address, mobius_claude::antigravity::MODELS[0].0, None);
                 (self.emit)("mobius:providers-changed", Value::Null);
@@ -367,6 +373,9 @@ impl Bridge {
                 }
                 if self.copilot.token().is_none() {
                     return failed(mobius_claude::copilot::SIGN_IN_HINT);
+                }
+                if let Err(e) = self.keep_own_server() {
+                    return failed(e);
                 }
                 let result = self.agent.use_endpoint(sub.address, model, None);
                 (self.emit)("mobius:providers-changed", Value::Null);

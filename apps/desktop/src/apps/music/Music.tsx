@@ -155,7 +155,7 @@ export function MusicEditor({ songs, review, working = false, listPanels = [], o
   const [settled, setSettled] = useState(false);
   useEffect(() => { const id = window.setTimeout(() => setSettled(true), 1500); return () => window.clearTimeout(id); }, []);
 
-  if (!songs.page && songs.notebooks.some((n) => n.pages.length) && !settled) {
+  if (!songs.page && songs.notebooks.some((n) => n.pages.length) && !songs.arrived && !settled) {
     // The last song is on its way: placeholder bars the shape of the tracks, not a spinner.
     return (
       <PanelLayout app="studio" panels={listPanels}>

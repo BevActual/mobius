@@ -71,11 +71,13 @@ function Drawn({ kind, path, inside, modified }: { kind: CoverKind | FileCover; 
   return <span ref={ref} className="files-recent-look" data-kind={kind} aria-hidden="true">{url ? <img src={url} alt="" draggable={false} /> : <FileIcon path={path} type="file" />}</span>;
 }
 
+/** What was read last, so a card drawn again somewhere else does not start as an empty one. */
+const lastPeek = new Map<string, FilePeek>();
 /** Read once it is on screen, so a long folder reads only what is looked at. */
 function Peeked({ path, modified, deck }: { path: string; modified: number; deck: boolean }) {
   const box = useRef<HTMLSpanElement>(null);
   const [seen, setSeen] = useState(false);
-  const [peek, setPeek] = useState<FilePeek | null>(null);
+  const [peek, setPeek] = useState<FilePeek | null>(() => lastPeek.get(path) ?? null);
   useEffect(() => {
     if (seen || !box.current) return undefined;
     if (typeof IntersectionObserver === 'undefined') { setSeen(true); return undefined; }
@@ -86,7 +88,12 @@ function Peeked({ path, modified, deck }: { path: string; modified: number; deck
   useEffect(() => {
     if (!seen || deck) return undefined;
     let live = true;
-    void window.mobius.files?.peek?.(path).then((got) => { if (live) setPeek(got); }).catch(() => undefined);
+    void window.mobius.files?.peek?.(path).then((got) => {
+      lastPeek.delete(path);
+      lastPeek.set(path, got);
+      if (lastPeek.size > 60) lastPeek.delete(lastPeek.keys().next().value!);
+      if (live) setPeek(got);
+    }).catch(() => undefined);
     return () => { live = false; };
   }, [path, seen, deck, modified]);
   return <span ref={box} className="files-recent-look" data-kind={deck ? 'deck' : undefined} aria-hidden="true">{deck ? seen && <DeckCover path={path.slice(path.indexOf('/') + 1)} modified={modified} /> : inside(path, peek)}</span>;

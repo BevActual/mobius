@@ -4,17 +4,19 @@ import { agoLabel } from '../time/home-view';
 import { isTemplate } from './docs-view';
 import { isLockedNote } from '../library/note-lock';
 import { Starts, PagePreview, type Start } from '../library/StartChoices';
+import { useOwnWork } from '../library/own-work';
 import type { NotesState } from '../library/useNotes';
 
 const MOST = 6;
 
 /**
  * Docs or Notes with nothing open: the pages last worked on as small pictures, so the next one is a click away and
- * known by its look, then what a new one can start from.
+ * known by its look, then what a new one can start from. In a space, the space's own pages.
  */
 export function CarryOn({ notes, label, action, starts }: { notes: NotesState; /** The region's name: "No note open". */ label: string; action: { label: string; run: () => void }; starts: readonly Start[] }) {
   const { kind, notebooks } = notes;
-  const latest = useMemo(() => notebooks.flatMap((n) => n.pages).filter((p) => !isTemplate(p.path)).sort((a, b) => b.modified - a.modified).slice(0, MOST), [notebooks]);
+  const own = useOwnWork();
+  const latest = useMemo(() => notebooks.flatMap((n) => n.pages).filter((p) => !isTemplate(p.path) && (!own || own.holds(kind, p.path))).sort((a, b) => b.modified - a.modified).slice(0, MOST), [notebooks, own, kind]);
   const [words, setWords] = useState<ReadonlyMap<string, string>>(new Map());
   const key = latest.map((p) => `${p.path}:${p.modified}`).join('\n');
   useEffect(() => {
@@ -31,7 +33,7 @@ export function CarryOn({ notes, label, action, starts }: { notes: NotesState; /
     <section className="carry-on" aria-label={label}>
       <div className="starts" role="group" aria-label="Carry on">
         <div className="carry-on-head">
-          <h2 className="carry-on-title">Carry on</h2>
+          <h2 className="carry-on-title">{latest.length || !own ? 'Carry on' : `No ${kind === 'docs' ? 'documents' : 'notes'} in ${own.name} yet`}</h2>
           <button type="button" className="btn primary" onClick={action.run}>{action.label}</button>
         </div>
         <div className="starts-row">

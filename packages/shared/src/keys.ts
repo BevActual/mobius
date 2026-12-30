@@ -149,6 +149,7 @@ export function isKeyBindings(value: unknown): value is KeyBindings {
 export const FIXED_KEYS: ReadonlyArray<{ binding: string; label: string }> = [
   { binding: 'mod+shift+m', label: 'Show or hide Mobius beside the work' },
   { binding: 'mod+\\', label: 'Show or hide the panels on the left' },
+  { binding: 'alt+l', label: 'The same, where another program has taken that key' },
   { binding: 'mod+alt+\\', label: 'Show or hide the panels on the right' },
   { binding: 'mod+j', label: 'Show or hide the panels at the bottom' },
   { binding: 'mod+n', label: 'New, in the app that is open' },

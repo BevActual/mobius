@@ -139,7 +139,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     } else if (top === 'sheets') openTarget({ app: 'sheets', workbook: rest[0] ?? '', sheet: title });
     else if (top === 'tasks') openTarget({ app: 'tasks', list: title });
     else if (top === 'photos') openTarget({ app: 'photo', path: inner.replace(/\.edits\.json$/i, '') });
-    else if (top === 'canvas') { openApp('canvas'); void paint.openPicture(inner.replace(/\.ora$/i, '')); }
+    else if (top === 'canvas') { openTarget({ app: 'canvas', path: inner }); }
     else if (top === 'recordings') openTarget({ app: 'recorder', name: rest[0] ?? '' });
     else if (top === 'video') openTarget({ app: 'video', project: rest[0] ?? '' });
     else if (top === 'databases') openTarget({ app: 'database', name: title });
@@ -188,6 +188,8 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     else if (target.app === 'research') { setAskingResearch(false); openApp('research'); void research.open(target.path, target.title); }
     else if (target.app === 'studio') { openApp('studio'); void songs.open(target.path, target.title); }
     else if (target.app === 'photo') { openApp('photo'); void photos.openPhoto(target.path); }
+    else if (target.app === 'canvas') { openApp('canvas'); void paint.openPicture(target.path.replace(/\.ora$/i, '')); }
+    else if (target.app === 'views') { openApp('views'); void views.open(target.path, target.title); }
     else if (target.app === 'recorder') { openApp('recorder'); recorder.openRecording(target.name || null); }
     else if (target.app === 'video') { openApp('video'); void video.open(target.project); }
     // Folders open together have one tab, named for the first: it goes back to the one last worked in.

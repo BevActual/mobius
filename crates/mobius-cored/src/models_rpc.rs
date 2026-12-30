@@ -1,5 +1,5 @@
 //! The `models.*` methods: finding models, ranking them for this computer, and running one with llama-server.
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::SyncSender;
@@ -9,7 +9,7 @@ use mobius_core::rpc::{Extension, ExtensionError, params_as};
 use mobius_runtime::discover::discover;
 use mobius_runtime::download::{DownloadError, Options as DownloadOptions, Progress, download};
 use mobius_runtime::engine::{self, EngineError};
-use mobius_runtime::fit::assess;
+use mobius_runtime::fit::{Hardware, assess};
 use mobius_runtime::hardware;
 use mobius_runtime::hub::{HubClient, files_of_model, safe_file_path, valid_repo_id};
 use mobius_runtime::local::{LocalModel, scan};
@@ -84,6 +84,14 @@ struct StartParams {
     id: String,
     #[serde(default)]
     context: Option<u32>,
+}
+
+/// The computer as the engine can use it: with one that finds no graphics card, a model runs on the processor or not at all.
+fn usable(mut hardware: Hardware, local: &LocalServer, program: Option<&Path>) -> Hardware {
+    if program.is_some_and(|p| local.no_card(p)) {
+        (hardware.vram_total, hardware.vram_free) = (0, 0);
+    }
+    hardware
 }
 
 fn runtime_error(error: &RuntimeError) -> ExtensionError {
@@ -245,8 +253,9 @@ impl Models {
         self.next_job += 1;
         self.jobs_running.fetch_add(1, Ordering::SeqCst);
         let (inbox, running, id) = (self.inbox.clone(), self.jobs_running.clone(), job.clone());
+        let (local, program) = (self.local.clone(), self.binary());
         std::thread::spawn(move || {
-            let hardware = hardware::detect();
+            let hardware = usable(hardware::detect(), &local, program.as_deref());
             let result = discover(&client, &query, &hardware, limit).map_err(|e| e.to_string()).and_then(|found| serde_json::to_value(found).map_err(|e| e.to_string()));
             running.fetch_sub(1, Ordering::SeqCst);
             inbox.send(Inbox::Job { job: id, result }).ok();
@@ -351,7 +360,7 @@ impl Extension for Models {
         Some(match method {
             "models.hardware" => serde_json::to_value(hardware::detect()).map_err(|e| ExtensionError::application("internal", &e.to_string())),
             "models.local" => {
-                let hardware = hardware::detect();
+                let hardware = usable(hardware::detect(), &self.local, self.binary().as_deref());
                 Ok(Value::Array(self.local().into_iter().map(|model| json!({ "assessment": assess(model.size, &hardware), "model": model })).collect()))
             }
             "models.discover" => self.discover(params),

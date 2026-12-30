@@ -80,6 +80,8 @@ export interface RuntimeInfo {
   model: string;
   /** The smaller model that answers in its place while the computer has too little memory for it. */
   instead?: string | null;
+  /** It runs on the processor: the engine finds no graphics card it can use, or the card was needed for something else. */
+  onProcessor?: boolean;
   baseUrl: string;
   log: string[];
   /** The agent has been pointed at this server. */
@@ -185,6 +187,8 @@ export interface ModelsBridge {
     /** Install or update Mobius's own llama.cpp. Resolves when done; progress arrives as `engine` events. */
     installEngine(): Promise<{ ok: true; upToDate: boolean } | { ok: false; error: string }>;
     cancelEngine(): Promise<void>;
+    /** Your own server that the model run here took over from as the chat's, kept under Saved servers; null when there is none. */
+    before(): Promise<{ id: string; model: string } | null>;
     /** Whether the model run last time starts again when Mobius opens. */
     autostart(): Promise<{ enabled: boolean; modelId: string | null }>;
     setAutostart(on: boolean): Promise<ModelsResult>;

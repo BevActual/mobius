@@ -1081,6 +1081,9 @@ fn with_only_this_computer_on_a_model_here_answers_checks_and_sorts_in_the_chat_
     assert_eq!(told.len(), 1, "said once a turn: {told:?}");
     assert_eq!((&told[0]["params"]["model"], &told[0]["params"]["why"]), (&json!("small"), &json!("only models on this computer may answer")));
     assert!(!seen.iter().any(|n| n["params"]["event"]["kind"] == "needs_approval"), "the step was checked here too");
+    // Kept with the question, so the chat still says so when it is opened again.
+    let kept = d.call(30, "agent.history", json!({ "conversation": "c1" }));
+    assert_eq!(kept["result"][0]["stood_in"], json!({ "model": "small", "why": "only models on this computer may answer" }), "{kept}");
     d.call(4, "agent.ask_each", json!({ "job": "a", "conversation": "c1", "items": [{ "id": "1", "prompt": "sort this" }] }));
     while here.bodies.lock().unwrap().len() < 4 {
         d.next_line(Duration::from_secs(20)).expect("the sorting within 20s");

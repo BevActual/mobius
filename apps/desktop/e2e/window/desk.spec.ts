@@ -38,7 +38,9 @@ async function start(url = fixture.origin + '/'): Promise<void> {
   await expect(desk()).toHaveCount(0);
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Try the Desk');
-  await shell().getByRole('option', { name: /^Try the Desk/ }).click();
+  // Named in full, it is the first row and what Enter does.
+  await expect(shell().getByRole('option').first()).toHaveAccessibleName(/^Try the Desk/);
+  await shell().keyboard.press('Enter');
   await expect(desk()).toBeVisible();
 }
 
@@ -205,6 +207,13 @@ test('a thread asked on the Desk opens as a page, comes along beside the work un
   await shot('answer');
   await answer.getByRole('button', { name: 'Open as a page' }).click();
   await expect(desk().getByRole('region', { name: 'Thread' }).getByText('The deposit, by Friday.')).toBeVisible();
+  // What is typed next goes into the thread, also after a press beside it has taken the keys away.
+  const box = desk().getByRole('region', { name: 'Thread' }).getByRole('textbox', { name: 'Message Mobius' });
+  await expect(box).toBeFocused();
+  await shell().evaluate(() => (document.activeElement as HTMLElement).blur());
+  await shell().keyboard.type('hello');
+  await expect(box).toHaveText('hello').catch(() => expect(box).toHaveValue('hello'));
+  await box.fill('');
   await shot('thread');
   // Something opened from it: the thread is beside it, in the next app too.
   const open = async (what: string) => { await shell().keyboard.press('Control+k'); await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(what); await shell().getByRole('option', { name: new RegExp(`^${what}`) }).first().click(); };
@@ -292,7 +301,7 @@ test('Docs, Sheets and Slides have no side bar: their list opens from the name a
   await go('Docs');
   await none();
   // The list from the keys, with nothing open yet: choosing puts it away.
-  await shell().keyboard.press('Control+\\');
+  await shell().keyboard.press('Alt+l');
   const list = shell().getByRole('dialog', { name: 'All documents' });
   await expect(list.getByRole('searchbox')).toBeFocused();
   await list.getByRole('button', { name: /^Build brief/ }).click();
@@ -719,4 +728,142 @@ test('Alt+Home goes to the Desk from every app, wherever the keys are in it', as
       await expect(desk()).toBeVisible();
     });
   }
+  // In a sheet's cells too, where Home alone goes to the first column.
+  await test.step('a cell of a sheet', async () => {
+    await shell().evaluate(() => window.mobius.sheets!.createWorkbook('Costs'));
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Costs');
+    await shell().getByRole('option', { name: /^Costs/ }).first().click();
+    const cell = shell().getByRole('gridcell', { name: 'C2', exact: true });
+    await cell.click({ timeout: 10_000 });
+    await shell().keyboard.press('ArrowDown');
+    await shell().keyboard.press('Alt+Home');
+    await expect(desk()).toBeVisible();
+    // Back again, the arrows go on from that cell, also when one was being typed in.
+    await shell().keyboard.press('Alt+Home');
+    await expect(desk()).toHaveCount(0);
+    await expect(shell().getByRole('grid')).toBeFocused();
+    await shell().keyboard.press('ArrowDown');
+    await shell().keyboard.type('Oak');
+    await shell().keyboard.press('Alt+Home');
+    await expect(desk()).toBeVisible();
+    await shell().keyboard.press('Alt+Home');
+    await expect(shell().getByRole('grid')).toBeFocused();
+    await expect(shell().getByRole('gridcell', { name: 'C4', exact: true })).toHaveText('Oak');
+  });
+  // Settings lies over the sheet: the key goes to the Desk and back to Settings, and closing it is back in the sheet.
+  await test.step('Settings and back', async () => {
+    const sections = shell().getByRole('navigation', { name: 'Settings sections' });
+    await shell().keyboard.press('Control+,');
+    await sections.getByRole('button', { name: 'What Mobius can do', exact: true }).click({ timeout: 10_000 });
+    await shell().keyboard.press('Alt+Home');
+    await expect(desk()).toBeVisible();
+    await expect(sections).toHaveCount(0);
+    await shell().keyboard.press('Alt+Home');
+    await expect(sections.getByRole('button', { name: 'What Mobius can do', exact: true })).toHaveAttribute('aria-current', /./);
+    await shell().keyboard.press('Escape');
+    await expect(sections).toHaveCount(0);
+    await expect(shell().getByRole('gridcell', { name: 'C4', exact: true })).toBeVisible();
+  });
+});
+
+test('every app that keeps files opens on the space’s own thing, and on nothing of another space’s', async () => {
+  test.setTimeout(300_000);
+  const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const json = (at: string, what: unknown) => put(at, JSON.stringify(what));
+  for (const name of ['Juniper', 'Maple']) {
+    put(`photos/${name}/${name} photo.png`, '');
+    fs.writeFileSync(path.join(userData, `workspace/photos/${name}/${name} photo.png`), dot);
+    json(`studio/Songs/${name} song.json`, { version: 1, bpm: 96, bars: 4, tracks: [] });
+    json(`cad/Parts/${name} part.json`, { version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 4], at: [0, 0, 0] }] });
+    json(`scene/Scenes/${name} scene.json`, { version: 1, objects: [] });
+    json(`designs/Designs/${name} design.json`, { version: 1, pages: [{ id: 'p1', width: 400, height: 300, items: [] }] });
+    json(`boards/Boards/${name} board.json`, { version: 1, items: [] });
+    json(`views/Views/${name} view.json`, { version: 1, tiles: [] });
+    put(`code/${name} code/readme.md`, `# ${name}\n`);
+  }
+  await start('about:blank');
+  await shell().evaluate(async (picture) => {
+    const api = window.mobius.projects!;
+    for (const name of ['Juniper Law', 'Maple Homes', 'Alder Cafe']) await api.create(name);
+    const listed = await api.list(), all = Array.isArray(listed) ? listed : (listed as { projects: { id: string; name: string }[] }).projects;
+    for (const name of ['Juniper', 'Maple']) {
+      const id = all.find((p) => p.name.startsWith(name))!.id;
+      const add = (app: string, ref: Record<string, string>, label: string) => api.addItem!(id, app, JSON.stringify({ app, ...ref }), label);
+      await window.mobius.video!.createProject(`${name} film`);
+      await window.mobius.databases!.createList!(`${name} list`);
+      await window.mobius.sheets!.createWorkbook(`${name} book`);
+      await window.mobius.paint!.save(`${name} picture`, { width: 8, height: 8, merged: picture, thumbnail: picture, layers: [{ name: 'Layer 1', x: 0, y: 0, opacity: 1, visible: true, locked: false, blend: 'source-over', data: picture }] } as never, null);
+      await add('photo', { path: `${name}/${name} photo.png` }, `${name} photo`);
+      await add('canvas', { path: `${name} picture.ora` }, `${name} picture`);
+      await add('video', { project: `${name} film` }, `${name} film`);
+      await add('database', { name: `${name} list` }, `${name} list`);
+      await add('sheets', { workbook: `${name} book`, sheet: 'Sheet 1' }, `${name} book`);
+      await add('code', { project: `${name} code` }, `${name} code`);
+      for (const [app, folder, one] of [['studio', 'Songs', 'song'], ['cad', 'Parts', 'part'], ['scene', 'Scenes', 'scene'], ['design', 'Designs', 'design'], ['board', 'Boards', 'board'], ['views', 'Views', 'view']] as const) await add(app, { path: `${folder}/${name} ${one}.json`, title: `${name} ${one}` }, `${name} ${one}`);
+    }
+  }, dot.toString('base64'));
+  await shell().reload();
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  const go = async (space: string) => { await desk().getByRole('button', { name: /^Space: / }).click(); await shell().getByRole('menu', { name: 'Spaces' }).getByText(space).click(); await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible(); };
+  const open = async (app: string) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+    await shell().getByRole('option', { name: new RegExp(`^${app}`) }).first().click();
+    await expect(desk()).toHaveCount(0);
+  };
+  for (const [app, one] of [['Photo', 'photo'], ['Paint', 'picture'], ['Video', 'film'], ['Database', 'list'], ['Sheets', 'book'], ['Code', 'code'], ['Music', 'song'], ['CAD', 'part'], ['3D', 'scene'], ['Design', 'design'], ['Whiteboard', 'board'], ['Dashboards', 'view']] as const) {
+    await test.step(app, async () => {
+      for (const [space, name] of [['Juniper Law', 'Juniper'], ['Alder Cafe', ''], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper']] as const) {
+        await go(space);
+        await open(app);
+        await shot(`space-${one}-${space.split(' ')[0]}`);
+        // What the space has open, the one showing first and marked; the space with nothing in it shows nothing of the others'.
+        await expect(shell().getByRole('button', { name: `Back to ${space}` })).toBeVisible();
+        await shell().getByRole('button', { name: `Open in ${space}` }).click();
+        const list = shell().getByRole('menu', { name: `Open in ${space}` });
+        await expect(list).toBeFocused();
+        if (name) await expect(list.locator('[aria-checked="true"]')).toHaveText(new RegExp(`^${name} ${one}`)); else await expect(list.getByText(/Juniper|Maple/)).toHaveCount(0);
+        await shell().keyboard.press('Escape');
+        await expect(list).toHaveCount(0);
+        if (!name && one !== 'photo') await expect(shell().getByText(/Juniper|Maple/).filter({ visible: true })).toHaveCount(0);
+        await shell().keyboard.press('Alt+Home');
+        await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible();
+      }
+    });
+  }
+});
+
+test('a note Mobius writes from the Desk leaves the Desk as it is, a card pressed under an answer brings the thread along', async () => {
+  put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
+  await model.close();
+  model = await startModel([callsTool('files-write', { path: 'notes/Notes/Tent list.md', content: '# Tent list\n\nFour pegs.\n' }), says(['The note is made.']), says(['The deposit, by Friday.'])]);
+  await start('about:blank');
+  const split = shell().getByRole('separator', { name: /split/i });
+  const answer = desk().getByRole('region', { name: 'Your answer' });
+  // Docs has been used, so its document is under Carry on.
+  await row().getByRole('button', { name: 'Docs' }).click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Deposit due');
+  await shell().keyboard.press('Alt+Home');
+  await field().fill('Write down what the tent needs');
+  await shell().keyboard.press('Enter');
+  await answer.getByRole('button', { name: 'Allow once' }).click();
+  await expect(answer.getByText('The note is made.')).toBeVisible();
+  expect(fs.existsSync(path.join(userData, 'workspace/notes/Notes/Tent list.md'))).toBe(true);
+  await shell().keyboard.press('Escape');
+  await expect(answer).toHaveCount(0);
+  // The next question is answered on the Desk too.
+  await field().fill('What is due first?');
+  await shell().keyboard.press('Enter');
+  await expect(answer.getByText('The deposit, by Friday.')).toBeVisible();
+  await expect(split).toHaveCount(0);
+  // The document's card still shows beside the answer: pressed, it opens with the thread along.
+  const card = (await desk().locator('[data-thing="docs/Documents/Build brief.md" i]').first().boundingBox())!, over = (await answer.boundingBox())!;
+  const x = card.x + card.width / 2 < over.x || card.x + card.width / 2 > over.x + over.width ? card.x + card.width / 2 : card.x + 8;
+  await shot('under-an-answer');
+  await shell().mouse.click(x, card.y + card.height / 2 > over.y + over.height ? card.y + card.height / 2 : card.y + 12);
+  await expect(desk()).toHaveCount(0);
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Deposit due');
+  await expect(shell().getByRole('complementary', { name: 'Agent' }).getByText('The deposit, by Friday.')).toBeVisible();
+  await shot('came-along');
 });
