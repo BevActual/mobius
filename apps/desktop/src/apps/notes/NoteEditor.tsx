@@ -6,6 +6,7 @@ import { notePlace, placeOf } from '../../common/pages/doc-places';
 import { openWebLink } from '../../common/between/web-link';
 import { newItemIn, startPage } from '../../common/library/NotesSidebar';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from '../../review/ReviewStrip';
+import { turnShown } from '../../review/shown-turn';
 import { readBefore } from '../../review/readBefore';
 import { useLanded } from '../../editor/landed';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -1001,8 +1002,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   const reviewBar = useRef<HTMLDivElement>(null);
   const keepChanges = async () => {
     if (!review) return;
-    const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
-    const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
+    const id = await turnShown(review.conversation, 'notes');
     if (id) keepTurn(id, 'notes');
     setDiff(null);
     setChanges(null);

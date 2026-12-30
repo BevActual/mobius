@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type R
 import { createPortal } from 'react-dom';
 import { onCommand, sendCommand } from '../../common/basics/commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
+import { TURN_SHOWN_EVENT, turnShown } from '../../review/shown-turn';
 import { isNotesFailure, type DbCell, type DbChoice, type DbColumn, type DbResult, type WorkbookInfo } from '@mobius/shared';
 import { ChoiceChip, ChoiceInput, ChoicesDialog, choiceColour } from './DbChoices';
 import { LinkChip, LinkDialog, LinkInput, linkId } from './DbLinks';
@@ -284,12 +285,13 @@ function useDbReview(review: { conversation: string } | null | undefined, name: 
     };
     void check();
     window.addEventListener(KEPT_EVENT, check);
-    return () => { live = false; window.removeEventListener(KEPT_EVENT, check); };
+    // The next turn's changes, with this one's still in front.
+    window.addEventListener(TURN_SHOWN_EVENT, check);
+    return () => { live = false; window.removeEventListener(KEPT_EVENT, check); window.removeEventListener(TURN_SHOWN_EVENT, check); };
   }, [review?.conversation, name]); // eslint-disable-line react-hooks/exhaustive-deps
   const keep = async () => {
     if (!review) return;
-    const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
-    const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
+    const id = await turnShown(review.conversation, 'database');
     if (id) keepTurn(id, 'database');
     setKept(true);
   };

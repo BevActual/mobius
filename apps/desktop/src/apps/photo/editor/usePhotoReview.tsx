@@ -1,6 +1,7 @@
 /** What Mobius changed, waiting to be kept or discarded, and the people and keywords found. */
 import { useState, useEffect, useMemo } from 'react';
 import { turnId, keptTurns, KEPT_EVENT, keepTurn } from '../../../review/ReviewStrip';
+import { turnShown } from '../../../review/shown-turn';
 import { readBefore } from '../../../review/readBefore';
 import { editsPathFor, type PhotoEdits, parseEdits, mergeFaces } from '../photo-edit';
 import { keywordsIn } from '../photo-view';
@@ -75,8 +76,7 @@ export function usePhotoReview(w: WithPhotoDrawing) {
   }, [was, edits]);
   const keep = async () => {
     if (!review) return;
-    const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
-    const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
+    const id = await turnShown(review.conversation, 'photo');
     if (id) keepTurn(id, 'photo');
     setKept(true);
   };
