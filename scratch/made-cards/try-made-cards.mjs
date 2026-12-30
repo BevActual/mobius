@@ -115,7 +115,7 @@ function whatIf(w) {
   if (values < 0) return missing(w.values);
   if (![1, 2, 3].includes(values)) return `the column "${w.values}" has no numbers with a name beside them`;
   if (low(w.change)) { const c = column(w.change); if (c < 0) return missing(w.change); if (values === 3 && ![1, 2].includes(c)) return 'none of its bars has a typed number behind it to change; name the typed column in `change`'; }
-  if (low(w.limit) && !/^d[2-7]$/.test(low(w.limit)) && !['budget', 'total', ...SHEET.slice(1, 5).map((r) => low(r[0]))].some((l) => l.includes(low(w.limit)))) return `there is no number for the limit "${w.limit}"; give its cell, such as B12`;
+  if (low(w.limit) && !/^\$?[0-9][0-9,.]*$/.test(low(w.limit)) && !/^d[2-7]$/.test(low(w.limit)) && !['budget', 'total', ...SHEET.slice(1, 5).map((r) => low(r[0]))].some((l) => l.includes(low(w.limit)))) return `there is no number for the limit "${w.limit}"; give its cell, such as B12`;
   return null;
 }
 
