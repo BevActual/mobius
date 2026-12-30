@@ -342,7 +342,6 @@ impl Bridge {
     pub fn seed_places(&self) {
         self.drives.seed_places(&self.data_dir);
         self.watch_places();
-        self.watch_tasks();
     }
 
     /// Watches the task lists, so a line another program adds to one shows without the window being left and come back
