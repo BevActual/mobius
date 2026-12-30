@@ -21,8 +21,6 @@ mobius-sync = { path = "../mobius-sync" }
 # The switch that keeps a person's computers in step (docs/design/one-switch.md): the server, and the line to it.
 mobius-server = { path = "../mobius-server" }
 mobius-computers = { path = "../mobius-computers" }
-# What this computer is called. Apache-2.0.
-gethostname = "1"
 mobius-phone = { path = "../mobius-phone" }
 mobius-browser = { path = "../mobius-browser" }
 mobius-workspace = { path = "../mobius-workspace" }
@@ -50,10 +48,6 @@ url = "2"
 keepass = { version = "0.18.7", default-features = false, features = ["save_kdbx4", "totp", "_merge"] }
 zeroize = "1"
 uuid = "1"
-# Which names belong to one owner (the public suffix list), for ad blocking. MIT or Apache-2.0.
-psl = "2"
-# Ad and tracker blocking (ad_block.rs): Brave's matching engine, MPL-2.0, used as it is.
-adblock = { version = "0.14", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 ureq.workspace = true
 rusqlite = { workspace = true, features = ["limits", "hooks"] }
 getrandom = "0.3"

@@ -1,6 +1,5 @@
 //! Each app's own part of the engine, in a folder named as its folder in apps/desktop/src/apps.
 
-pub mod browser;
 pub mod cad;
 pub mod calendar;
 pub mod circuits;
@@ -21,6 +20,7 @@ pub mod three_d;
 pub mod video;
 
 // The large ones are crates of their own.
+pub use mobius_browser as browser;
 pub use mobius_code as code;
 pub use mobius_database as database;
 pub use mobius_mail as mail;

@@ -8,6 +8,17 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+mobius-save = { path = "../mobius-save" }
+mobius-store = { path = "../mobius-store" }
+# Ad and tracker blocking (ad_block.rs): Brave's matching engine, MPL-2.0, used as it is.
+adblock = { version = "0.14", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+# Which names belong to one owner (the public suffix list), for ad blocking. MIT or Apache-2.0.
+psl = "2"
+# What this computer is called. Apache-2.0.
+gethostname = "1"
+dirs = "6"
+rusqlite.workspace = true
+ureq.workspace = true
 base64 = "0.22"
 sha2 = "0.11"
 getrandom = "0.3"
