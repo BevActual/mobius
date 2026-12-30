@@ -219,7 +219,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
       {/* A press on the Desk under an answer puts the answer away; on a card there, it opens and the thread comes along. */}
       {shape === 'card' && <div className="dk-under" onClick={under} />}
       <DeskThread w={w} thread={thread} panel={panel} open={open} from={toPage} />
-      {shape === 'none' && <DeskBar w={w} name={name} field={field} onAsk={ask} onBack={w.stepForward} />}
+      {shape === 'none' && <DeskBar w={w} name={name} field={field} open={open} onAsk={ask} onBack={w.stepForward} />}
       {empty && shape === 'none' && needs.needs.length > 0 && <div className="dk-begin">{needs.needs.map((n) => <button key={n.key} type="button" className="dk-pill" onClick={n.open}>{n.title}</button>)}</div>}
       <DeskReady needs={needs} />
       {needs.undo && <UndoToast key={needs.undo.text} text={needs.undo.text} onOpen={needs.undo.open && (() => { const u = needs.undo!; needs.setUndo(null); u.open!(); })} onUndo={() => { const u = needs.undo!; needs.setUndo(null); void u.undo(); }} onDismiss={() => needs.setUndo(null)} />}

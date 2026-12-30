@@ -9,6 +9,8 @@ import { WORK_WINDOW } from '../parts';
 import type { WithOpening } from '../useOpening';
 import { byUse, readUsed, thingOf, type DeskThing } from './desk-view';
 import { useDeskOn } from './desk-on';
+import { hasShelf, lastIn, showShelf } from './desk-shelf';
+import { isTemplate } from '../../common/pages/docs-view';
 import { projectOf } from '../work-tabs';
 
 /**
@@ -16,8 +18,8 @@ import { projectOf } from '../work-tabs';
  * another space's thing, and what is made there is kept in the space's own folder.
  */
 export function useSpaceApp(w: WithOpening) {
-  const { space, spaceInfo, workProjects, work, docs, notes, slides, designs, boards, filed, sheets, songs, research, reading, views, photos, paint, video, databases, code, recorder, app, openApp, openTarget, chooseWork } = w;
-  const on = useDeskOn() && !WORK_WINDOW && space !== '' && spaceInfo !== null;
+  const { space, spaceInfo, workProjects, work, docs, notes, slides, designs, boards, filed, sheets, songs, research, reading, views, photos, paint, video, databases, code, recorder, app, openApp, openTarget, chooseWork, homeTab, split } = w;
+  const desk = useDeskOn() && !WORK_WINDOW, on = desk && space !== '' && spaceInfo !== null;
   const stores: Partial<Record<string, { clear: () => Promise<boolean> }>> = { docs, notes, slides, design: designs, board: boards, ...filed, sheets, studio: songs, research, reader: reading, views, photo: photos, canvas: paint, video, database: databases, code, recorder: { clear: async () => { recorder.openRecording(null); return false; } } };
 
   /** What the space last had in this app, open or kept. */
@@ -28,6 +30,8 @@ export function useSpaceApp(w: WithOpening) {
   };
   /** Opens the app on the space's own; false where that is for the app itself to say. */
   const openInSpace = (id: AppId): boolean => {
+    // An app whose work is started on the Desk, with nothing to open: what it can start from shows there. A split keeps its two sides.
+    if (desk && !split && app !== id && hasShelf(id) && (on ? !last(id) : !lastIn(id) && !work.tabs.some((t) => t.app === id && t.ref))) { showShelf(id); if (app !== 'agent') homeTab.current(); return true; }
     if (!on) return false;
     if (id === 'tasks' && spaceInfo.list) { openTarget({ app: 'tasks', list: spaceInfo.list }); return true; }
     const store = stores[id];
@@ -58,13 +62,13 @@ export function useSpaceApp(w: WithOpening) {
     return () => setOwnWork(null);
   }, [on, name, items]);
   /** Makes a new page of a kind, opening its app. */
-  const makeIn = (id: AppId, store: NotesState, first: string, title?: string): void => {
+  const makeIn = (id: AppId, store: NotesState, first: string, title?: string, content?: string): void => {
     void (async () => {
       // Not over another space's page, which would take the window there.
       if (on && app !== id) await store.clear();
       openApp(id);
-      const into = (on ? await ownFolder(store) : null) ?? store.page?.path.split('/')[0] ?? store.notebooks[0]?.name ?? (await store.createNotebook(first));
-      if (into) await store.createPage(into, title);
+      const into = (on ? await ownFolder(store) : null) ?? store.page?.path.split('/')[0] ?? store.notebooks.find((n) => !isTemplate(`${n.name}/`))?.name ?? (await store.createNotebook(first));
+      if (into) await store.createPage(into, title, content);
     })();
   };
   return { openInSpace, makeIn };

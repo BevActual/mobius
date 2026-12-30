@@ -40,6 +40,9 @@ import { cameFrom, carriedAll } from '../../editor/live-text';
 
 export const SLIDES_WORDS: SidebarWords = { app: 'Slides', group: 'folder', groups: 'Folders', item: 'deck', items: 'decks', about: 'Decks are kept as Markdown files in your workspace, a slide between each line of ---, so other apps and the agent can open them too.', defaultGroup: 'Presentations' };
 
+/** The first slide of what a deck can start from, small. */
+export const DeckStart = ({ content }: { content: string }) => <ThemeVars.Provider value={themeVars(parseTheme(content))}><SlideFace slide={parseDeck(fillTemplate(content, new Date()))[0]!} /></ThemeVars.Provider>;
+
 export function SlidesSidebar(props: { /** The space the window is in: the list can be narrowed to its decks. */ space?: import('../../common/library/NotesSidebar').ListSpace | null; slides: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { slides, ...rest } = props;
   return <NotesSidebar notes={slides} words={SLIDES_WORDS} {...rest} />;
@@ -1295,7 +1298,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   // With no deck open, or All decks chosen at the left, the page is the decks themselves.
   if (!deck.page || (one && showingDecks)) {
     const starts: Start[] = DECK_STARTS.map((s) => ({ id: s.id, name: s.name, run: () => void startPage(deck, s, SLIDES_WORDS.defaultGroup ?? 'Presentations'),
-      preview: <ThemeVars.Provider value={themeVars(parseTheme(s.content))}><SlideFace slide={parseDeck(fillTemplate(s.content, new Date()))[0]!} /></ThemeVars.Provider> }));
+      preview: <DeckStart content={s.content} /> }));
     const startNew = () => newItemIn(deck, null, SLIDES_WORDS.defaultGroup);
     const made = deck.notebooks.some((n) => n.pages.length);
     // The list stays on the left with its New row, as every app's does when nothing is open.
