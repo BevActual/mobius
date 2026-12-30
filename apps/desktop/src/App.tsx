@@ -5,6 +5,8 @@ import { SceneLooks } from './apps/3d/SceneLooks';
 import { describeCombo, isNotesFailure, MAIN_BOT_ID, FIXED_KEYS } from '@mobius/shared';
 import { noteForSource, citeWhenOpen, pageForSource, listForSource } from './apps/notes/note-sources';
 import { ClaimSources } from './mobius/RichText';
+import { MadeWorldContext, type MadeWorld } from './common/made/made-data';
+import { madeItem } from './common/made/made-format';
 import { appName, homeApp, COMPACT_APPS, type AppId, recentItems } from './apps';
 import { MadeTasksToast } from './window/MadeTasksToast';
 import { isoDay, planDay } from './common/time/tasks-view';
@@ -280,7 +282,11 @@ export function App() {
     : ALONE ? { label: 'Move to main window', icon: BAR_ICONS.ownWindow, run: () => workToMain(work.active!) }
       : WORK_WINDOW ? undefined : { label: 'Open in new window', icon: BAR_ICONS.ownWindow, run: () => workInWindow(work.active!) };
 
+  // What the cards Mobius makes read and press, wherever one shows.
+  const madeWorld: MadeWorld = { tasks: tasks.all, events: calendar.events, tick: (list, task, done) => tasks.change(list, task, { done }), open: openTarget, say: (words, card) => { if (!shows('agent')) setChatOpen(true); sendAsked(words, [madeItem(card)]); } };
+
   return (
+    <MadeWorldContext.Provider value={madeWorld}>
     <TryAnotherContext.Provider value={tryAnother}>
     <ClaimSources.Provider value={claimSource}>
     <AppFrame
@@ -609,5 +615,6 @@ export function App() {
     </AppFrame>
     </ClaimSources.Provider>
     </TryAnotherContext.Provider>
+    </MadeWorldContext.Provider>
   );
 }

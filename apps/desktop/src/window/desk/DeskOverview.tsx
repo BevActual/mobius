@@ -1,5 +1,5 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
-import type { MailMessage } from '@mobius/shared';
+import type { MadeCard, MailMessage } from '@mobius/shared';
 import { Menu } from '../../ui';
 import { foldWhile } from '../../common/basics/app-motion';
 import { aheadLabel, eventWhen, upcoming, whenLabel } from '../../common/time/home-view';
@@ -8,6 +8,8 @@ import { restOfToday } from '../../apps/home/home-apps';
 import { useSchedules } from '../../apps/home/home-state';
 import { BRIEF_TITLE, briefLines } from '../../apps/home/brief';
 import { PinnedView } from '../../apps/database/views/Views';
+import type { useMadeSpot } from '../../common/made/useMadeSpot';
+import { DeskMade } from './DeskMade';
 import { BriefPlay } from '../../apps/home/Home';
 import { comingUp } from '../../common/work/projects-view';
 import { DeskJobs, type DeskJob } from './DeskJobs';
@@ -80,7 +82,7 @@ export function ThingRow({ thing, w, open, mark, children }: { thing: DeskThing;
 }
 
 /** The Overview: what needs the person, what is ahead, what Mobius is doing, what to go on with, and the one thing Mobius made for them. */
-export function DeskOverview({ w, space, needs, carry, open, now }: { w: DeskWindow; space: string; needs: DeskNeeds; carry: readonly DeskThing[]; open: (t: DeskThing) => void; now: Date }) {
+export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSay, now }: { w: DeskWindow; space: string; needs: DeskNeeds; carry: readonly DeskThing[]; /** The card Mobius made, waiting in the spot. */ made: ReturnType<typeof useMadeSpot>; /** The view with this space's widgets. */ widgets: string | null; open: (t: DeskThing) => void; /** Asks here with a made card's button, the card going along. */ onSay: (words: string, card: MadeCard) => void; now: Date }) {
   const { calendar, tasks, conversation, ahead, openTarget, spaceInfo, taskProgress, activity, openSettingsAt } = w;
   const [aside, setAside] = useState(false);
   const page = useRef<HTMLDivElement>(null);
@@ -119,6 +121,7 @@ export function DeskOverview({ w, space, needs, carry, open, now }: { w: DeskWin
   ));
   const mobius = jobs.length > 0 || later.length > 0;
   const { brief } = needs;
+  const spot = !!brief || !!made.spot;
   return (
     <div className="dk-overview" ref={page}>
       <section className="dk-panel dk-needs" data-fades aria-label="Needs you">
@@ -133,22 +136,23 @@ export function DeskOverview({ w, space, needs, carry, open, now }: { w: DeskWin
       </section>
       {jobs.length > 0 ? <DeskJobs w={w} jobs={jobs} later={later} /> : later.length > 0 && <section className="dk-panel dk-doing" data-fades aria-label="Mobius does next"><h2>Mobius does next</h2><Few label="Mobius does next" rows={later} /></section>}
       {carry.length > 0 && (
-        <section className="dk-carry" data-wide={!brief || undefined} aria-label="Carry on">
+        <section className="dk-carry" data-wide={!spot || undefined} aria-label="Carry on">
           <h2>Carry on</h2>
-          <div className="dk-carry-cards">{carry.slice(0, brief ? 3 : 4).map((t) => <ThingCard key={t.key} thing={t} w={w} open={() => open(t)} />)}</div>
+          <div className="dk-carry-cards">{carry.slice(0, spot ? 3 : 4).map((t) => <ThingCard key={t.key} thing={t} w={w} open={() => open(t)} />)}</div>
         </section>
       )}
-      {brief && (
+      {spot && (
         <section className="dk-made" data-fades aria-label="Made for you">
           <h2>Made for you</h2>
-          <div className="dk-panel">
+          {brief && <div className="dk-panel">
             <h3><button type="button" onClick={() => needs.openRun(brief)}>{BRIEF_TITLE}</button></h3>
             <ul>{briefLines(brief.text!, 5).map((line, i) => <li key={i}>{line}</li>)}</ul>
             <div className="dk-made-foot"><BriefPlay id={`brief:${brief.conversation}`} text={brief.text!} /><button type="button" className="dk-pill" aria-label={`Done with ${BRIEF_TITLE}`} onClick={() => w.handoffs.drop(brief.conversation)}>Done</button></div>
-          </div>
+          </div>}
+          <DeskMade made={made} name={spaceInfo?.name ?? 'Widgets'} needs={needs} onSay={onSay} onProblem={w.setToast} />
         </section>
       )}
-      {!space && w.homeView && <section className="dk-pinned" data-fades aria-label="Pinned view"><PinnedView path={w.homeView} apps={w.viewApps} onOpen={w.openViewTarget} onOpenView={(path, title) => { w.openApp('views'); void w.views.open(path, title); }} /></section>}
+      {widgets && <section className="dk-pinned" data-fades aria-label="Pinned view"><PinnedView path={widgets} space={space} apps={w.viewApps} onOpen={w.openViewTarget} onSay={onSay} onOpenView={(path, title) => { w.openApp('views'); void w.views.open(path, title); }} /></section>}
     </div>
   );
 }

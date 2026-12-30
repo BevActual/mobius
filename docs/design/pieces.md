@@ -17,7 +17,9 @@ you're working".
 - **You can bring up pieces too.** Ctrl+K › "Show here", or Show beside from an item's menu. A project can open with
   its pieces already arranged.
 - **Mobius only shows pieces Mobius already has.** It picks from a fixed catalogue of pieces built for each app. It
-  never draws a new interface of its own. That keeps every piece as polished, fast and safe as the app it comes from.
+  never draws an interface of its own. It may choose which of these to put together for what is in hand, name them in the
+  person's words and say what they are of ([Made for you](made-for-you.md)). That keeps every piece as polished, fast
+  and safe as the app it comes from.
 - **Motion makes it feel calm, not busy.**
   - A piece arrives from the side it will sit on and leaves the same way.
   - What you are working on never moves and never loses the keyboard.

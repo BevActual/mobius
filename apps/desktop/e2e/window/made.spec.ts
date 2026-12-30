@@ -1,0 +1,138 @@
+import { expect, test } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
+import { callsTool, says, startModel, type ModelFixture } from '../model-fixture';
+
+/** Cards Mobius makes of the person's own things (docs/design/made-for-you.md): in the Desk's spot and under an answer. */
+let fixture: Fixture;
+let mobius: Launched | undefined;
+let model: ModelFixture;
+let userData: string;
+const at = (p: string) => path.join(userData, 'workspace', p);
+const put = (p: string, text: string) => { fs.mkdirSync(path.dirname(at(p)), { recursive: true }); fs.writeFileSync(at(p), text); };
+test.beforeEach(async () => {
+  fixture = await startFixture();
+  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-made-'));
+  put('tasks/Launch.md', '# Launch\n\n- [x] Stand and signs\n- [ ] Film cut\n- [ ] Dock 2 deposit\n');
+  put('docs/Work/Build brief.md', '# Build brief\n\nThe packs come at 8:40.\n');
+});
+test.afterEach(async () => {
+  await mobius?.close();
+  mobius = undefined;
+  await model.close();
+  await fixture.close();
+  removeTestData(userData);
+});
+const shell = () => mobius!.shell;
+const desk = () => shell().getByRole('region', { name: 'The Desk' });
+const shot = async (name: string) => {
+  if (!process.env.MOBIUS_SCREENS) return;
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await shell().emulateMedia({ colorScheme });
+    await shell().waitForTimeout(600);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `made-${name}-${colorScheme}.png`) });
+  }
+  await shell().emulateMedia({ colorScheme: null });
+};
+const ask = async (text: string) => { await desk().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(text); await shell().keyboard.press('Enter'); };
+const day = (days: number) => { const d = new Date(Date.now() + days * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+async function start(replies: Parameters<typeof startModel>[0]): Promise<void> {
+  model = await startModel(replies);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Try the Desk');
+  await shell().getByRole('option', { name: /^Try the Desk/ }).click();
+  await expect(desk()).toBeVisible();
+}
+
+test('a card asked for on the Desk is used there, kept as a widget, and is there after a restart', async () => {
+  await start([
+    // The list does not exist: nothing is shown, and Mobius is told what to put right.
+    callsTool('show-card', { title: 'Kestrel launch', on: 'desk', shows: { from: 'tasks/list', of: 'Lunch' } }),
+    callsTool('show-card', { title: 'Kestrel launch', on: 'desk', until: day(9), shows: { from: 'tasks/list', of: 'launch' }, rows: [{ text: 'Build brief', note: 'Packs at 8:40', open: 'docs/Work/Build brief.md', done: false }], buttons: [] }),
+    says(['It is on your Desk.']),
+  ]);
+  await ask('Keep an eye on the launch for me on my Desk');
+  await expect(desk().getByText('It is on your Desk.')).toBeVisible({ timeout: 20_000 });
+  expect(JSON.stringify(model.requests[1])).toContain('there is no list of that name');
+  await shell().keyboard.press('Escape');
+  const spot = desk().getByRole('region', { name: 'Made for you' });
+  await expect(spot.getByRole('heading', { name: 'Kestrel launch' })).toBeVisible();
+  await expect(spot.getByText('days left')).toHaveText('9 days left');
+  await expect(spot.getByText('1 of 3 done')).toBeVisible();
+  await shot('desk');
+  // A task ticked here is ticked in its list, and the tick comes back off.
+  const film = spot.getByRole('checkbox', { name: 'Film cut' });
+  await film.click();
+  await expect(film).toBeChecked();
+  await expect(spot.getByText('2 of 3 done')).toBeVisible();
+  await expect.poll(() => fs.readFileSync(at('tasks/Launch.md'), 'utf8')).toContain('- [x] Film cut');
+  await film.click();
+  await expect.poll(() => fs.readFileSync(at('tasks/Launch.md'), 'utf8')).toContain('- [ ] Film cut');
+  // A row that is no task keeps its own tick.
+  await spot.getByRole('checkbox', { name: 'Build brief' }).click();
+  await expect(spot.getByRole('checkbox', { name: 'Build brief' })).toBeChecked();
+  // Its words open the real thing.
+  await spot.getByRole('button', { name: 'Build brief' }).click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('The packs come at 8:40');
+  await shell().keyboard.press('Control+t');
+  // Kept, it leaves the spot and is a widget; Undo puts it back as it was, ticks and all.
+  await spot.getByRole('button', { name: 'Keep Kestrel launch' }).click();
+  await expect(spot).toHaveCount(0);
+  await shell().getByRole('button', { name: 'Undo' }).click();
+  await expect(spot.getByRole('checkbox', { name: 'Build brief' })).toBeChecked();
+  await expect(desk().getByRole('region', { name: 'Pinned view' }).getByRole('checkbox', { name: 'Dock 2 deposit' })).toHaveCount(0);
+  await spot.getByRole('button', { name: 'Keep Kestrel launch' }).click();
+  await expect(spot).toHaveCount(0);
+  const widgets = desk().getByRole('region', { name: 'Pinned view' });
+  await expect(widgets.getByRole('checkbox', { name: 'Dock 2 deposit' })).toBeVisible();
+  await expect(widgets.getByRole('checkbox', { name: 'Build brief' })).toBeChecked();
+  await shot('widget');
+  await shell().reload();
+  await expect(widgets.getByRole('checkbox', { name: 'Dock 2 deposit' })).toBeVisible({ timeout: 15_000 });
+  await widgets.getByRole('checkbox', { name: 'Dock 2 deposit' }).click();
+  await expect.poll(() => fs.readFileSync(at('tasks/Launch.md'), 'utf8')).toContain('- [x] Dock 2 deposit');
+  await widgets.getByRole('checkbox', { name: 'Build brief' }).click();
+  await expect.poll(() => fs.readFileSync(at('views/Desk/Widgets.json'), 'utf8')).toContain('"done":false');
+});
+
+test('an answer carries rows that open the real thing and buttons that say the next step', async () => {
+  await start([
+    callsTool('show-card', { title: 'Before Thursday’s crash test', rows: [{ text: 'Build brief', note: 'Packs at 8:40', open: 'docs/Work/Build brief.md' }, { text: 'Dock 2 deposit', note: 'Not paid yet', open: 'tasks/Launch/dock 2' }, { text: 'Priya', note: 'Needs a yes' }], buttons: [{ label: 'Call Sam' }, { label: 'Open the brief', open: 'docs/Work/Build brief.md' }] }),
+    says(['Two things are left before Thursday.']),
+    says(['Sam is on 555 0100.']),
+    callsTool('show-card', { title: 'Kestrel launch', on: 'desk', rows: ['Priya'], buttons: ['Call Priya'] }),
+    says(['It is on your Desk.']),
+    says(['Calling comes next.']),
+  ]);
+  await ask('What is left before Thursday?');
+  const answer = desk().getByRole('region', { name: 'Before Thursday’s crash test' });
+  await expect(answer.getByRole('button', { name: /^Build brief/ })).toBeVisible({ timeout: 20_000 });
+  await shot('answer');
+  // A row that is a task is ticked right there.
+  await answer.getByRole('checkbox', { name: 'Dock 2 deposit' }).click();
+  await expect.poll(() => fs.readFileSync(at('tasks/Launch.md'), 'utf8')).toContain('- [x] Dock 2 deposit');
+  // A button says exactly its own words, as the person.
+  await answer.getByRole('button', { name: 'Call Sam' }).click();
+  await expect(desk().getByText('Sam is on 555 0100.')).toBeVisible({ timeout: 20_000 });
+  expect((model.requests.at(-1)!.messages as { role: string; content: unknown }[]).findLast((m) => m.role === 'user')?.content).toContain('Call Sam');
+  // Its answer is still there with its card, and the button that opens something does that.
+  await answer.getByRole('button', { name: 'Open the brief' }).click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('The packs come at 8:40');
+  // A button on the Desk's card asks in a new thread, with the card along.
+  await shell().keyboard.press('Control+t');
+  await ask('Put Priya on my Desk');
+  await expect(desk().getByText('It is on your Desk.')).toBeVisible({ timeout: 20_000 });
+  await shell().keyboard.press('Escape');
+  await desk().getByRole('region', { name: 'Made for you' }).getByRole('button', { name: 'Call Priya' }).click();
+  await expect(desk().getByText('Calling comes next.')).toBeVisible({ timeout: 20_000 });
+  expect(JSON.stringify(model.requests.at(-1))).toContain('Kestrel launch');
+  await shell().keyboard.press('Escape');
+  await desk().getByRole('button', { name: 'Not now: Kestrel launch' }).click();
+  await expect(desk().getByRole('region', { name: 'Made for you' })).toHaveCount(0);
+});

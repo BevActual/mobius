@@ -6,7 +6,7 @@ import { madeTitle, useMade } from '../../common/work/Projects';
 import { changeTarget } from '../../common/work/actions';
 import { useAnyMenuOpen, Menu, Segmented, UndoToast, WindowButtons, type MenuEntry } from '../../ui';
 import { UpdateNotice } from '../../settings/UpdateNotice';
-import type { MailMessage, ProjectInfo } from '@mobius/shared';
+import type { MailMessage, ProjectInfo, MadeCard } from '@mobius/shared';
 import { grouped, pageOf, pinned } from '../work-tabs';
 import { CORE_LABEL, SPACE_KEY } from '../parts';
 import type { WithRequests } from '../useRequests';
@@ -20,6 +20,9 @@ import { cameFrom, growInto, handLeaving, moveOn, placesOf, type Places } from '
 import { alsoIn, byUse, isBlank, keepRows, keepView, needWords, noteUsed, openIn, readRows, readUsed, readView, thingOf, withReply, type DeskThing, type DeskView } from './desk-view';
 import { useInbox } from './useInbox';
 import { keyOfFile } from '../../things';
+import { madeItem } from '../../common/made/made-format';
+import { useMadeSpot } from '../../common/made/useMadeSpot';
+import { usePinnedView } from '../../apps/database/views/Views';
 import { useDeskNeeds } from './useDeskNeeds';
 import type { DeskThreadState } from './useDeskThread';
 import './desk.css';
@@ -122,19 +125,19 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
     const thing = at === undefined ? undefined : [...things, ...carry, ...also].find((t) => t.key === at);
     if (thing && thing.app !== 'agent') open(thing); else thread.close();
   };
-  const ask = (text: string) => {
+  const ask = (text: string, about?: MadeCard) => {
     if (!text.trim()) return;
     if (settings?.configured !== true) { setSetup('open'); return; }
     // The thread in hand still works, though nothing of it shows (begun elsewhere, or before Mobius was opened again): this
     // is a new one, and the other goes on.
-    if (conversation.state.busy || conversation.list.some((c) => c.id === conversation.id && c.activity === 'working')) { setNext({ text, after: conversation.id }); conversation.startFresh(); return; }
+    if (conversation.state.busy || conversation.list.some((c) => c.id === conversation.id && c.activity === 'working')) { setNext({ text, after: conversation.id, ...(about ? { about } : {}) }); conversation.startFresh(); return; }
     thread.askHere();
-    sendAsked(text.trim(), []);
+    sendAsked(text.trim(), about ? [madeItem(about)] : []);
     w.setFocusToken((n) => n + 1);
   };
 
-  const [next, setNext] = useState<{ text: string; after: string } | null>(null);
-  useEffect(() => { if (next && conversation.state.conversation !== next.after) { setNext(null); ask(next.text); } }, [next, conversation.state.conversation]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [next, setNext] = useState<{ text: string; after: string; about?: MadeCard } | null>(null);
+  useEffect(() => { if (next && conversation.state.conversation !== next.after) { setNext(null); ask(next.text, next.about); } }, [next, conversation.state.conversation]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Keys: Ctrl+K and typing anywhere go to the field, or to the thread's message box while one is in hand.
   useEffect(() => { if (shape === 'none') focusField(); }, [shape]);
@@ -181,8 +184,9 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
       { label: 'Show the folder in Files', run: () => { w.files.setPlace({ kind: 'folder', path: `projects/${spaceInfo.name}` }); w.openApp('files'); } },
     ] : []),
   ];
+  const card = useMadeSpot(space), widgets = usePinnedView(space);
   const about = new Set(shape === 'card' ? thread.things.map((t) => t.thing.key) : []);
-  const empty = !space && workProjects.length === 0 && carry.length === 0 && things.length === 0 && needs.due.length === 0 && !needs.brief && needs.needs.every((n) => n.setup) && !conversation.list.some((c) => c.activity === 'working');
+  const empty = !space && !card.spot && !widgets && workProjects.length === 0 && carry.length === 0 && things.length === 0 && needs.due.length === 0 && !needs.brief && needs.needs.every((n) => n.setup) && !conversation.list.some((c) => c.activity === 'working');
   return (
     <div className="dk" data-empty={(empty && shape === 'none') || undefined} data-hand={shape === 'none' ? undefined : shape} role="region" aria-label="The Desk" onWheel={onWheel}>
       <div className="dk-top" data-tauri-drag-region>
@@ -204,7 +208,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
             )}
             {!empty && <Segmented label="View" className="dk-views" choices={[{ value: 'overview', label: 'Overview' }, { value: 'open', label: 'Open' }]} value={view} onChange={choose} />}
           </header>
-          <AboutContext.Provider value={about}>{empty ? null : view === 'overview' ? <DeskOverview w={w} space={space} needs={needs} carry={carry} open={open} now={now} /> : <DeskOpen w={w} space={space} name={name} things={things} also={also} open={open} rows={rows} />}</AboutContext.Provider>
+          <AboutContext.Provider value={about}>{empty ? null : view === 'overview' ? <DeskOverview w={w} space={space} needs={needs} carry={carry} made={card} widgets={widgets} open={open} onSay={ask} now={now} /> : <DeskOpen w={w} space={space} name={name} things={things} also={also} open={open} rows={rows} />}</AboutContext.Provider>
         </div>
       </div>}
       {/* A press on the Desk under an answer puts the answer away; on a card there, it opens and the thread comes along. */}

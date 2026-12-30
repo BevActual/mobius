@@ -51,6 +51,8 @@ export interface AppCard {
   /** Other words it is found by. */
   also?: string;
   things: AppThing[];
+  /** What it can keep current inside a card Mobius makes (docs/design/made-for-you.md): asked for as `<app>/<id>`. */
+  shows?: { id: string; can: string; takes: string }[];
   mobius?: {
     read: { can: string; in?: string }[];
     change: { can: string; in?: string }[];

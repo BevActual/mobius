@@ -1,0 +1,14 @@
+import type { MadeBridge } from '@mobius/shared';
+import { call, on } from './calls';
+
+export function madeCalls(): MadeBridge {
+  return {
+    made: {
+      list: () => call('made', 'list', [], () => []),
+      drop: (space, at) => call('made', 'drop', [space, at], () => ({ ok: false })),
+      restore: (space, at, conversation, card) => call('made', 'restore', [space, at, conversation, card], () => ({ ok: false })),
+      tick: (space, at, row, done) => call('made', 'tick', [space, at, row, done], () => ({ ok: false })),
+      onChanged: (listener) => on('mobius:made-changed', listener),
+    },
+  };
+}

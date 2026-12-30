@@ -23,6 +23,8 @@ import { inQuietHours, speakNow, useMeetingRecording } from './speak-when';
 import { isSpeaking, readAloudNow, speakableUpTo } from './speech';
 import { EMPTY_QUEUE, afterTurn, clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type MessageQueue, type Queued } from './message-queue';
 import { endedWithReply, isReadTool, lastModelOf, proposedPlan, ranSince, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type TurnSeen, type findToolResult } from './conversation';
+import { MadeAnswer } from '../common/made/MadeParts';
+import { madeIn, shownCard } from './made-in';
 import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
 import { activityOf, sayOfTurn, sayWhileWaiting } from './activity';
@@ -1013,6 +1015,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                   <ClaimChecks.Provider value={{ checked: checkedClaims[item.id] ?? new Set(), check: (key) => setCheckedClaims((cur) => ({ ...cur, [item.id]: new Set([...(cur[item.id] ?? []), key]) })) }}>
                     <div className="msg assistant" data-streaming={item.streaming}><RichText text={withoutToolTags(item.text)} /></div>
                   </ClaimChecks.Provider>
+                  {!item.streaming && madeIn(state.items, index).map((card, i) => <MadeAnswer key={i} card={card} onSay={(words) => onSend(words, [])} />)}
                   {!item.streaming && item.text !== '' && (() => { const from = replySources(state.items, index); return from.length > 0 ? <p className="msg-sources" title="The apps Mobius used for this reply">Based on <AppLinks names={from} onOpenItem={onOpenItem} /></p> : null; })()}
                   {!item.streaming && item.text !== '' && onOpenMail && !state.busy && index === state.items.findLastIndex((i) => i.kind === 'assistant') && replySources(state.items, index).includes('Mail') && <MailSources conversation={state.conversation} version={state.items.length} onOpen={onOpenMail} />}
                   {!item.streaming && item.text !== '' && (
@@ -1063,7 +1066,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                 </Fragment>
               ) : runs.has(index) ? (
                 <ToolGroup key={item.id} items={state.items.slice(index, index + runs.get(index)!) as Extract<Item, { kind: 'tool' }>[]} onAnswer={onAnswer} onDetails={onDetails} onOpenItem={onOpenItem} />
-              ) : inRun.has(index) ? null : (
+              ) : inRun.has(index) || shownCard(item) ? null : (
                 <Fragment key={item.id}>
                   <ToolRow item={item} onAnswer={onAnswer} onDetails={onDetails} onOpenItem={onOpenItem} />
                   {films.has(index) && <FilmPlanCard project={films.get(index)!} onOpenItem={onOpenItem} />}

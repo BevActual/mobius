@@ -44,7 +44,8 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
 - **Overview and Open**, top right: two views of the same space. The Desk starts on Overview and a space on Open, and
   each remembers the one it was left in. Going between them, a card that is in both goes from one place to the other.
 - **Overview**: Needs you (with the one button that answers each row, and the rest behind its menu), Today, or Coming
-  up in a space, what Mobius is working on, or does next, Carry on, and Made for you. Three rows show, and the rest on
+  up in a space, what Mobius is working on, or does next, Carry on, and Made for you (the morning brief, and a card Mobius made:
+  [Made for you](made-for-you.md)). Three rows show, and the rest on
   asking. A pinned view is under Carry on. What Mobius has got ready before being asked is a row of Needs you: it opens
   to be read and changed, then kept or discarded. Carry on starts with what was used last. Mail's card says what is new
   in the inbox, whichever folder Mail was left in. A thread that stopped without an answer waits under Needs you, to be

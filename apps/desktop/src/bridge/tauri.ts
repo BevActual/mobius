@@ -21,6 +21,7 @@ import { followCalls } from './tauri/follow';
 import { foresightCalls } from './tauri/foresight';
 import { phoneCalls } from './tauri/phone';
 import { waysCalls } from './tauri/ways';
+import { madeCalls } from './tauri/made';
 
 /**
  * The interface's side of the Tauri shell. Every call goes through the one Rust command, `bridge`, which decides what
@@ -51,6 +52,7 @@ export function createTauriBridge(): MobiusBridge {
     ...foresightCalls(),
     ...phoneCalls(),
     ...waysCalls(),
+    ...madeCalls(),
   };
 }
 

@@ -24,6 +24,9 @@ pub struct Card {
     #[serde(default)]
     pub also: Option<String>,
     pub things: Vec<Thing>,
+    /// What it can keep current inside a card Mobius makes (docs/design/made-for-you.md).
+    #[serde(default)]
+    pub shows: Vec<Shows>,
     #[serde(default)]
     pub mobius: Option<Mobius>,
     /// Why Mobius has nothing to do in the app, for one with no `mobius`.
@@ -61,6 +64,26 @@ pub struct Thing {
     #[serde(default)]
     pub tells_of: TellsOf,
     pub sync: bool,
+}
+
+/// A live part an app has for a card Mobius makes: Mobius asks for it as `<app>/<id>` and the window draws it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shows {
+    pub id: String,
+    /// What Mobius must be allowed to read to ask for it.
+    pub can: String,
+    pub takes: Takes,
+}
+
+/// What a live part is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Takes {
+    /// One of the app's things, by its name.
+    List,
+    /// A day.
+    Day,
 }
 
 /// What the event names.

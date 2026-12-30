@@ -1,0 +1,44 @@
+import { createContext, useContext, useEffect, useState } from 'react';
+import type { CalendarEvent, MadeCard, TaskItem } from '@mobius/shared';
+import { addDays, isoDay } from '../time/calendar-view';
+import type { HubTarget } from '../work/search-hub';
+
+/** What cards read and press: the person's own things as the window has them, so a tick shows everywhere at once. */
+export interface MadeWorld {
+  tasks: Readonly<Record<string, readonly TaskItem[]>>;
+  /** The events the calendar has at hand: when they change, a day shown is read again. */
+  events: readonly CalendarEvent[];
+  tick: (list: string, task: TaskItem, done: boolean) => Promise<boolean>;
+  open: (target: HubTarget) => void;
+  /** Asks Mobius with a button's own words, the card going along as what they are about. */
+  say: (words: string, card: MadeCard) => void;
+}
+
+const NOTHING: MadeWorld = { tasks: {}, events: [], tick: () => Promise.resolve(false), open: () => undefined, say: () => undefined };
+export const MadeWorldContext = createContext<MadeWorld>(NOTHING);
+export const useMadeWorld = (): MadeWorld => useContext(MadeWorldContext);
+
+/** The events of a day (YYYY-MM-DD, or "today"), live. Null until they are read. */
+export function useDay(day: string): readonly CalendarEvent[] | null {
+  const { events } = useMadeWorld();
+  const [got, setGot] = useState<{ at: string; events: readonly CalendarEvent[] } | null>(null);
+  const at = day === 'today' ? isoDay(new Date()) : day;
+  useEffect(() => {
+    const api = window.mobius.calendar;
+    if (!api) return undefined;
+    let live = true;
+    const load = () => void api.events(at, at).then((now) => { if (live && Array.isArray(now)) setGot({ at, events: now }); }).catch(() => undefined);
+    load();
+    const off = api.onChanged(load);
+    return () => { live = false; off(); };
+  }, [at, events]);
+  return got?.at === at ? got.events : null;
+}
+
+/** The day an event with this id is on next, when a card names only the id. */
+export async function dayOfEvent(id: string): Promise<string | undefined> {
+  const today = new Date();
+  const got = await window.mobius.calendar?.events(isoDay(addDays(today, -60)), isoDay(addDays(today, 330))).catch(() => null);
+  const starts = Array.isArray(got) ? got.filter((e) => e.id === id).map((e) => e.start.slice(0, 10)) : [];
+  return starts.find((s) => s >= isoDay(today)) ?? starts.at(-1);
+}

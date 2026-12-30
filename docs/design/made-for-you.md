@@ -1,0 +1,61 @@
+# Made for you: cards Mobius makes
+
+Status: being built since 30 December 2026. In: a card in the Desk's spot, a kept card as a widget, and an answer with
+rows and buttons. Not yet: [what comes next](#not-yet).
+
+Asked "What are your thoughts on generative ui", Andrew wanted Mobius to make small interfaces for what is in hand.
+Mobius does not draw them. It fills in a form, and the window draws every card the same way from a few pieces.
+
+## The rules
+
+- **Mobius fills one spot on the Desk, Made for you**, one card a space. Everything else there is the person's and
+  never moves by itself. A card goes unless it is kept; kept, it is a widget among the space's own.
+- **Everything on it is real.** A row opens the thing it names. A task on it is the task: ticked here, it is ticked in
+  its list, and a second press takes the tick back.
+- **A button says exactly its own words to Mobius**, as if the person had typed them, so nothing is hidden behind one
+  and what it starts asks first as it always does. Pressed on the Desk, it starts a thread with the card along. A button
+  with something to open opens it instead. None opens a web address.
+- **Mobius chooses what and never how it looks**: the order, sizes and colors are the same for every card.
+
+## The form
+
+`show.card` (`crates/mobius-host/src/assistant/made.rs`). The window reads the same (`common/made/made-format.ts`).
+
+| Part | What it is |
+| --- | --- |
+| `title` | What it is, in a few words |
+| `on` | `answer`, under the reply (as it is when left out), or `desk` |
+| `until` | A day counted down to: "9 days left" |
+| `shows` | One live part from an app: `{ "from": "tasks/list", "of": "Launch" }` |
+| `rows` | Up to six: `text`, `note`, `open`, and `done` for something to tick that is no task |
+| `note` | One line under the rows |
+| `buttons` | Up to three: `label`, and `open` for one that opens something |
+
+`open` is a file's path in the workspace, `mail/<id>`, `calendar/<id>` or `tasks/<list>/<the task's words>`. Words alone
+are taken where a row or a button goes, as a small model may give them.
+
+## What is checked
+
+A card holds things from several apps, so each row is looked at by itself (`bridge/made.rs`): the thing is there, its app
+is not set to Off, and it is not kept in another space than the thread's. When one is wrong nothing is shown, and the answer
+names it, so the model puts that one right. What it says tells nothing of what is in there. Asking for a card needs no yes,
+as it changes nothing.
+
+## Live parts
+
+An app says on its card what it can keep current (`shows` in `packages/shared/apps/<id>.json`): the part's `id`, what
+Mobius must be allowed to read, and what it `takes` (one of the app's things, or a day). The drawing is in
+`common/made/MadeParts.tsx`, and a test holds the two together. Tasks has `list` and Calendar has `day`.
+
+## Where it is kept
+
+- In a thread: nowhere of its own. It is drawn from the call, so it is there after a restart.
+- In the Desk's spot: `made.json` in the data folder, until it is kept, put away or another is made.
+- Kept: a tile of kind `card` in the space's view (`views/Desk/`), with the whole card in it.
+
+## Not yet
+
+- A card Mobius offers without being asked.
+- Charts, sliders and choices as parts, and live parts from more apps. Sliders start in Photo
+  ([app cards](app-cards.md), `controls`).
+- Mobius Live's working card, made from the same pieces.
