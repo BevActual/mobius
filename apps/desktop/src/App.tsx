@@ -144,6 +144,7 @@ export function App() {
     systemSearch, findTool, launcherScope, launcherRecentIn, launcherMakeIn, allCommands, setup, finishSetup, quitAsk,
     workingTitles, setQuitAsk, spaceSheet, makeSpace, ways,
   } = w;
+  const spaceHeld = spaceNow?.items?.map((i) => i.ref);
   // Set aside time, from a task's menu: a new event with the task in it, on the day it is planned for if that is to come.
   tasks.setAside.current = (list, task) => {
     const day = planDay(task);
@@ -503,8 +504,8 @@ export function App() {
           {/* An alert, unless the meeting's own nudge is already saying it is starting. */}
           {reminding && !alerting && <UndoToast text={`${reminderSaid(reminding).title}, due now`} undoLabel="Open" onUndo={() => { const r = reminding; setReminding(null); closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: r.list }); tasks.pick({ list: r.list, text: r.task.text }); }} onDismiss={() => setReminding(null)} />}
           {alerting && !(starting && meetingKey(starting) === meetingKey(alerting.event)) && <UndoToast text={alerting.said} undoLabel="Open" onUndo={() => { const day = new Date(`${alerting.event.start.slice(0, 10)}T12:00:00`); setAlerting(null); closeSettings(); openApp('calendar'); if (!Number.isNaN(day.getTime())) calendar.setAnchor(day); }} onDismiss={() => setAlerting(null)} />}
-          <PickFromMobiusHost />
-          <UseInHost onOpen={(target) => { closeSettings(); openTarget(target); }} />
+          <PickFromMobiusHost space={spaceHeld} />
+          <UseInHost space={spaceHeld} onOpen={(target) => { closeSettings(); openTarget(target); }} />
           <DiscardWhy />
           <ChangeOnce here={pageHere} onOpen={(target) => { closeSettings(); openTarget(target); }} onOpenDraft={showDraft}
             onDraftChanged={async (id, write) => { const open = mail.editing?.id === id; if (open) mail.setEditing(null); await write(); if (open) await showDraft(id); }} />
