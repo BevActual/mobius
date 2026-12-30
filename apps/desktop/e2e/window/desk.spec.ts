@@ -421,6 +421,7 @@ test('No other app has a side bar, and each one’s list opens from the keys and
       await expect(list).toHaveCount(0);
       await shell().keyboard.press('Control+\\');
       await expect(list).toBeVisible();
+      if (app === 'Passwords') await expect(list).toContainText('No vaults yet.');
       await shot(`list-${app.toLowerCase()}`);
       await shell().keyboard.press('Escape');
       await expect(list).toHaveCount(0);
@@ -698,4 +699,24 @@ test('a mail account that is no longer let in waits under Needs you while Mobius
     await desk().locator('.dk-scroll').evaluate((el) => { el.scrollTop = 140; });
     await shot('needs-narrow');
   } finally { await servers.close(); }
+});
+
+test('Alt+Home goes to the Desk from every app, wherever the keys are in it', async () => {
+  test.setTimeout(240_000);
+  put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
+  await start();
+  for (const app of ['Files', 'Settings', 'Mail', 'Calendar', 'Messages', 'Passwords', 'Music', 'Contacts', 'Notes', 'Docs', 'Photo', 'Media', 'Store', 'Code', 'Rooms', 'Tasks', 'Sheets']) {
+    await test.step(app, async () => {
+      await shell().keyboard.press('Control+k');
+      await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+      await shell().getByRole('option', { name: new RegExp(`^${app}`) }).first().click();
+      await expect(desk()).toHaveCount(0);
+      await shell().waitForTimeout(400);
+      // A list takes Home for its first row: it must not take this. In Files the first row has the keys.
+      if (app === 'Files') await expect(shell().locator('.files-row').first()).toBeFocused();
+      else await shell().locator(':is([role="option"], [role="row"], [role="treeitem"], [role="tab"]):visible').first().focus({ timeout: 500 }).catch(() => undefined);
+      await shell().keyboard.press('Alt+Home');
+      await expect(desk()).toBeVisible();
+    });
+  }
 });

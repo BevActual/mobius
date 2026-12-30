@@ -53,6 +53,7 @@ export function PasswordsSidebar({ pw }: { pw: PasswordsState }) {
           <SidebarRow label="Recycle bin" count={pw.binned.length} current={pw.place === 'bin'} onSelect={() => pw.setPlace('bin')} />
         </SidebarSection>
       )}
+      {v && !v.vaults.length && <p className="side-empty">No vaults yet.</p>}
       {!!v?.vaults.length && <SidebarSection title="Vaults">
         {v.vaults.map((vault, i) => (
           <SidebarRow key={vault.path} label={vault.name} sub={`${!vault.there ? 'Not there now' : v.open === i ? 'Open' : 'Locked'}${vault.synced ? ' · Synced' : ''}`} title={vault.path} current={v.open === i} onSelect={() => {}} onContextMenu={vaultMenu(i, vault.name)} />
