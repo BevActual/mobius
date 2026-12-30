@@ -1,3 +1,4 @@
+import { useHanded } from '../../common/between/useHanded';
 import { CarryOn } from '../../common/pages/CarryOn';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { PagePreview } from '../../common/library/StartChoices';
@@ -829,18 +830,18 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   const recordedFor = useRef(0);
   /** A block of Markdown put in where the cursor is. `forPage`: the page it was started on, when it arrives later
    *  (dictation, a clip); if another page is open by then, it is copied instead of going into the wrong one. */
-  const put = (text: string, forPage?: string | null) => {
+  const put = (text: string, forPage?: string | null, atEnd = false) => {
     if (forPage !== undefined && pathNow.current !== forPage) {
       void navigator.clipboard?.writeText(text).catch(() => undefined);
       setInsertProblem('Another note was open by the time it was ready, so it was copied instead. Paste it where it belongs.');
       return;
     }
     if (!sourceNow.current && editor && !editor.isDestroyed) {
-      editor.chain().focus().insertContent(text, { contentType: 'markdown' }).run();
+      editor.chain().focus(atEnd ? 'end' : undefined).insertContent(text, { contentType: 'markdown' }).run();
       return;
     }
     const field = area.current;
-    const at = field && document.activeElement === field ? field.selectionStart : caret.current ?? textNow.current.length;
+    const at = atEnd ? textNow.current.length : field && document.activeElement === field ? field.selectionStart : caret.current ?? textNow.current.length;
     const done = insertBlock(textNow.current, at, text);
     notes.edit(done.page);
     caret.current = done.cursor;
@@ -849,7 +850,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   // Files added to the page: kept beside it, then put in where the cursor is.
   const picker = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(0);
-  const addFiles = async (files: File[]) => {
+  const addFiles = async (files: File[], atEnd = false) => {
     const page = pathNow.current;
     const attach = window.mobius.notes?.attach;
     if (!page || !attach || !files.length) return;
@@ -868,9 +869,10 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
         setAdding((n) => n - 1);
       }
     }
-    if (added.length && pathNow.current === page) put(added.join('\n\n'));
+    if (added.length && pathNow.current === page) put(added.join('\n\n'), undefined, atEnd);
   };
   filesIn.current = (files) => void addFiles(files);
+  useHanded('notes', path, !!editor, (files) => void addFiles(files, true));
   // The page dictation started on: its words go there, or are copied if another page is open when they come back.
   const dictatingFor = useRef<string | null>(null);
   const recording = useDictation((words) => put(recordingBlock(words, recordedFor.current), dictatingFor.current), NOTE_RECORDING_SECONDS);
