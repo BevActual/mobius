@@ -174,6 +174,8 @@ export function tileContent(tile: Tile, src: ViewSources, now: Date): TileConten
         empty: 'No rows.',
       };
     }
+    // What is on a kept card is drawn by the card itself (common/made/).
+    case 'card': return { app, more: 0, count: null, rows: [], empty: '', target: { kind: 'app', app: 'agent' } };
     case 'next': {
       const next = upcoming(src.schedules, now, ROWS[tile.size]);
       return {
@@ -190,6 +192,7 @@ export const countText = (count: NonNullable<TileContent['count']>): string => c
 
 /** The one line a tile reads out to a screen reader: its name and what it holds. */
 export function tileSummary(title: string, content: TileContent): string {
+  if (!content.empty && content.rows.length === 0) return title;
   if (content.count) return `${title}: ${countText(content.count)} ${content.count.label}`;
   return content.rows.length === 0 ? `${title}: ${content.empty}` : `${title}: ${plural(content.rows.length + content.more, 'item')}`;
 }

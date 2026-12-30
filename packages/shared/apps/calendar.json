@@ -5,6 +5,7 @@
   "things": [
     { "kind": "calendar", "label": "Calendar", "one": "calendar", "many": "calendars", "folder": "calendar", "ends": [".ics"], "page": false, "calls": "calendar", "tells": "calendar", "sync": true }
   ],
+  "shows": [{ "id": "day", "can": "calendar.read", "takes": "day" }],
   "mobius": {
     "read": [{ "can": "calendar.read" }, { "can": "files.read", "in": "calendar/*" }],
     "change": [{ "can": "calendar.write" }, { "can": "files.write", "in": "calendar/*" }],

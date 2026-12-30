@@ -185,6 +185,8 @@ interface Props {
 
 /** The start (Ask, Pinned, Recent, places), or every app as a grid. */
 export type LauncherView = 'start' | 'apps';
+/** How long Enter waits for what is typed to be looked up. */
+const ENTER_WAIT_MS = 400;
 /** All apps is a grid this many tiles across. */
 export const GRID_COLS = 7;
 
@@ -196,6 +198,8 @@ const isNamed = (item: Pick<LauncherItem, 'id' | 'kind' | 'label'>, q: string): 
   const label = item.label.toLowerCase();
   return item.kind === 'command' && item.id.startsWith('cmd-') && (label === q || (q.includes(' ') && q.length >= 6 && label.startsWith(q)));
 };
+/** One's own thing whose whole name is typed: shown before Ask, as Enter opens it. A name that reads as a question is asked again. */
+const isThing = (item: Pick<LauncherItem, 'kind' | 'label'>, q: string): boolean => ['item', 'recent', 'tab'].includes(item.kind) && q.length > 1 && item.label.trim().toLowerCase() === q && !isQuestion(q);
 /** Whether what is typed names this row, so Enter opens it where asking comes first: its whole name, or for one's own things and places also how it begins. */
 export function isMeant(item: Pick<LauncherItem, 'id' | 'kind' | 'label'>, typed: string): boolean {
   if (['answer', 'clip', 'alias', 'about'].includes(item.kind) || /^(ql-|make-kept)/.test(item.id)) return true;
@@ -207,7 +211,7 @@ export function isMeant(item: Pick<LauncherItem, 'id' | 'kind' | 'label'>, typed
   const words = label.split(/[^\p{L}\p{N}]+/u);
   return label.startsWith(q) || (item.kind !== 'app' && item.kind !== 'place' && q.length > 3 && q.split(/\s+/).every((word) => words.includes(word)));
 }
-/** The groups in the order they are drawn. Typed, the group of the row Enter opens (`first`) comes right after Ask Mobius, so the highlighted row is never below others; a command named in full (`ahead`) comes before Ask itself. */
+/** The groups in the order they are drawn. Typed, the group of the row Enter opens (`first`) comes right after Ask Mobius, so the highlighted row is never below others; a command or a thing named in full (`ahead`) comes before Ask itself. */
 export function sectionsOf(kinds: readonly LauncherItem['kind'][], first: LauncherItem['kind'] | null, ahead = false): LauncherItem['kind'][] {
   const all = (Object.keys(SECTION) as LauncherItem['kind'][]).filter((kind) => kinds.includes(kind));
   if (!first || first === 'ask') return all;
@@ -837,9 +841,10 @@ export function Launcher({
     const hit = !actionsFor && !naming && !scope && view === 'start' ? aliasHit(shortcuts, text) : null;
     const row = hit ? resolveShortcut(hit) : null;
     if (!row) {
-      // A command named so stands before Ask, so it is seen to be what Enter does.
-      const q = text.trim().toLowerCase(), named = list.find((item) => isNamed(item, q));
-      return named && list[0]?.kind === 'ask' ? [named, ...list.filter((item) => item !== named)] : list;
+      // A command or a thing named so stands before Ask, so it is seen to be what Enter does. An app or place of that
+      // name is what Enter opens, as before.
+      const q = text.trim().toLowerCase(), named = list.find((item) => isNamed(item, q) || (!item.disabled && item.kind !== 'ask' && item.label.trim().toLowerCase() === q));
+      return named && (isNamed(named, q) || (!scope && view === 'start' && isThing(named, q))) && list[0]?.id === 'ask' ? [named, ...list.filter((item) => item !== named)] : list;
     }
     const rest = list.filter((item) => { const t = targetOf(item.id); return !t || t.type !== hit!.target.type || t.ref !== hit!.target.ref; });
     const at = rest.findIndex((item) => item.kind !== 'ask');
@@ -875,8 +880,19 @@ export function Launcher({
   const picked = chosenId === null ? -1 : items.findIndex((item) => item.id === chosenId);
   const selected = picked >= 0 ? picked : Math.max(0, found > 0 ? found : 0);
   const current = items[selected];
+  // Enter pressed before the words were looked up everywhere: it waits a moment for them, so a thing of that name opens
+  // however fast it was typed. Other words, a closed launcher or a slow source end the wait.
+  const [entered, setEntered] = useState<string | null>(null);
+  const activateRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (entered === null) return;
+    if (!open || entered !== query || !finding) { setEntered(null); if (open && entered === query) activateRef.current(); return; }
+    const late = setTimeout(() => { setEntered(null); activateRef.current(); }, ENTER_WAIT_MS);
+    return () => clearTimeout(late);
+  }, [entered, open, query, finding]);
   const setSelected = (index: number) => setChosenId(items[index]?.id ?? null);
 
+  activateRef.current = () => activate(items[selected]);
   const activate = (item: LauncherItem | undefined) => {
     if (!item || item.disabled || dragged.current) return;
     // All apps is a view of the launcher, not somewhere to go: it stays open.
@@ -1012,14 +1028,15 @@ export function Launcher({
       // What is in the field now, even if the list has not been drawn for it yet: a quick Enter right after
       // typing opens what was typed, never what was first in the list before.
       const typed = event.currentTarget.value;
-      if (typed === query) activate(items[selected]);
+      if (typed.trim() && onAsk && !asksHere && !aboutNow && !scope && !actionsFor && !naming && view === 'start' && (typed === query ? finding && picked < 0 && current?.id === 'ask' : Boolean(find) && !isQuestion(typed))) setEntered(typed);
+      else if (typed === query) activate(items[selected]);
       else { const list = listRanked(typed); const first = list.findIndex((item) => item.kind !== 'ask' && !item.disabled); activate(list[first > 0 ? first : 0]); }
       return;
     } else if (k === 'Escape') { event.preventDefault(); onClose(); }
   };
 
   const activeId = current ? `launcher-option-${current.id}` : undefined;
-  const sections = sectionsOf(items.map((item) => item.kind), query.trim() ? items[found]?.kind ?? null : null, found === 0 && items[0]?.kind === 'command');
+  const sections = sectionsOf(items.map((item) => item.kind), query.trim() ? items[found]?.kind ?? null : null, found === 0 && items[1]?.kind === 'ask');
 
   const option = (item: LauncherItem, index: number) => {
     const across = ACROSS.has(item.kind) && !(item.kind === 'place' && query.trim());

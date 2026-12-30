@@ -93,6 +93,7 @@ export function describeAction(name: string, args: unknown): string | null {
   switch (name) {
     case 'clock.now': return 'check the time';
     // Other programs on this computer (docs/design/computer-control.md), named by their app.
+    case 'show.card': return `make a card${s('title') ? ` called ${quote(s('title'), 40)}` : ''}`;
     case 'show.point': return s('what') ? `point at ${quote(s('what'), 40)} on the screen` : 'point at something on the screen';
     case 'computer.windows': return 'see which windows are open on this computer';
     case 'computer.read': return `read the ${programName(s('app'))} window`;

@@ -45,6 +45,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Launcher](launcher.md) | Ctrl+K: go, open, do and ask | In |
 | [Settings and launcher round](settings-launcher-round.md) | December's changes to both | Partly |
 | [Settings: Accounts](settings-accounts.md) | The Accounts page, and Back and Forward | In |
+| [Made for you](made-for-you.md) | Small cards Mobius makes of the person's own things, on the Desk and in answers | Partly |
 | [Pieces](pieces.md) | Parts of an app shown beside other work | Partly |
 
 ## Mobius, the agent

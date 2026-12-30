@@ -1,0 +1,205 @@
+//! Making a card for the person (assistant/made.rs): what each row opens is looked at here, one by one, as a card can
+//! hold things of several apps and each app has a level of its own.
+use super::*;
+use crate::assistant::made::{Card, Kept, Part, Row, part, read};
+
+/// How far back and ahead an event is looked for by its id.
+const DAYS_BACK: i64 = 60;
+const DAYS_AHEAD: i64 = 330;
+
+impl Bridge {
+    pub(super) fn make_card(&self, args: &Value, conversation: &str) -> Result<String, String> {
+        let mut card = read(args)?;
+        let desk = args["on"].as_str().is_some_and(|on| on.trim().eq_ignore_ascii_case("desk"));
+        // The Desk draws what is kept here, so a card there can go without a row that is wrong. An answer is drawn from the
+        // call itself, so there everything has to be right.
+        let left_out = self.card_opens(&mut card, conversation, desk)?;
+        if !desk {
+            return Ok("The card is under your answer. Now say in one or two sentences what matters, without repeating its rows.".into());
+        }
+        let space = self.projects.project_of(conversation).unwrap_or_default();
+        self.made.put(&space, Kept { conversation: conversation.to_owned(), at: chrono::Utc::now().timestamp_millis(), card })?;
+        (self.emit)("mobius:made-changed", json!({ "space": space }));
+        let without = if left_out.is_empty() { String::new() } else { format!(" Left out: {}. Don't say that is on it.", left_out.join("; ")) };
+        Ok(format!("The card is on the person's Desk, under Made for you. It goes away unless they press Keep there.{without} Say in one sentence that it is there."))
+    }
+
+    /// Settles what every row and button opens, or says which one is wrong. `spare` leaves the wrong ones out while
+    /// something right is left, and gives back what they were.
+    fn card_opens(&self, card: &mut Card, conversation: &str, spare: bool) -> Result<Vec<String>, String> {
+        let closed = self.closed_in(conversation);
+        let (mut wrong, mut real): (Vec<String>, Vec<String>) = Default::default();
+        card.rows.retain_mut(|r| {
+            // What Mobius says about the person's things comes from the things: a row with nowhere to look is a guess.
+            // A task's own words are enough, as a small model often copies a list with no more than those.
+            let place = r.open.clone().or_else(|| self.task_called(&r.text, &closed));
+            let settled = match &place {
+                None if r.done.is_some() => Ok(None),
+                None => Err(format!("\"{}\" doesn't say where you found it", r.text)),
+                Some(place) => match self.opens(place, &closed) {
+                    Ok(at) if self.nothing_on(&at) => Err(format!("\"{}\" can't open {place}: nothing is in the calendar that day", r.text)),
+                    Ok(at) => Ok(Some(at)),
+                    Err(why) => Err(format!("\"{}\" can't open {place}: {why}", r.text)),
+                },
+            };
+            match settled {
+                Ok(at) => { r.open = at; real.push(format!("\"{}\"", r.text)); true }
+                Err(why) => { wrong.push(why); false }
+            }
+        });
+        // A task list alone on a card is that list, live, and no row that only leads to it.
+        if let ([Row { open: Some(at), .. }], None) = (card.rows.as_slice(), &card.shows) && let Some(list) = at.strip_prefix("tasks/").and_then(|l| l.strip_suffix(".md")) {
+            card.shows = Some(Part { from: "tasks/list".into(), of: list.to_owned() });
+            card.rows.clear();
+        }
+        card.buttons.retain_mut(|b| {
+            let Some(place) = &b.open else { return true };
+            match self.opens(place, &closed) {
+                Ok(at) => { b.open = Some(at); true }
+                Err(why) => { wrong.push(format!("the button \"{}\" can't open {place}: {why}", b.label)); false }
+            }
+        });
+        if let Some(p) = &mut card.shows {
+            match self.live_part(&p.from, &p.of, &closed) {
+                Ok(of) => p.of = of,
+                Err(why) => { wrong.push(format!("the live part {} of \"{}\": {why}", p.from, p.of)); card.shows = None; }
+            }
+        }
+        if wrong.is_empty() || (spare && (!card.rows.is_empty() || card.shows.is_some())) { return Ok(wrong); }
+        // The way out is said last and by name, or a small model gives the same row again and again.
+        let rest = if real.is_empty() { "leave it out".to_owned() } else { format!("call it again with only these rows: {}", real.join(", ")) };
+        Err(format!("Nothing was shown: {}. Look for it once (tasks.list, calendar.list, mail.search, files.search) and say in `open` where it is, or {rest}.", wrong.join("; ")))
+    }
+
+    /// The task whose words these are exactly, in any list the thread may read.
+    fn task_called(&self, words: &str, closed: &mobius_workspace::files::Closed) -> Option<String> {
+        self.app_is_open("tasks").ok()?;
+        let lists = self.tasks.lists().ok()?;
+        lists.as_array()?.iter().filter_map(|l| l["name"].as_str()).filter(|l| not_elsewhere(closed, &format!("tasks/{l}.md")).is_ok()).find_map(|list| {
+            let read = self.tasks.read(list).ok()?;
+            let task = read["tasks"].as_array()?.iter().filter_map(|t| t["text"].as_str()).find(|t| t.eq_ignore_ascii_case(words))?;
+            Some(format!("tasks/{list}/{task}"))
+        })
+    }
+
+    /// Whether the person lets Mobius near an app at all. What it says tells nothing of what is in there.
+    fn app_is_open(&self, app: &str) -> Result<(), String> {
+        if self.preference("appAccess")[app].as_str() == Some("off") {
+            return Err(format!("the person set {app} to Off"));
+        }
+        Ok(())
+    }
+
+    fn live_part(&self, from: &str, of: &str, closed: &mobius_workspace::files::Closed) -> Result<String, String> {
+        let (app, takes) = part(from).ok_or("there is no such part")?;
+        self.app_is_open(app)?;
+        match takes {
+            mobius_apps::Takes::Day => crate::assistant::show::day(of).ok_or_else(|| "give \"today\" or a day written YYYY-MM-DD".into()),
+            mobius_apps::Takes::List => self.list_named(of, closed),
+        }
+    }
+
+    /// A task list by its name, whatever the letters' case.
+    fn list_named(&self, name: &str, closed: &mobius_workspace::files::Closed) -> Result<String, String> {
+        let name = name.trim().trim_end_matches(".md");
+        let lists = self.tasks.lists()?;
+        let found = lists.as_array().into_iter().flatten().filter_map(|l| l["name"].as_str()).find(|n| n.eq_ignore_ascii_case(name)).ok_or("there is no list of that name; tasks.list gives their names")?;
+        not_elsewhere(closed, &format!("tasks/{found}.md"))?;
+        Ok(found.to_owned())
+    }
+
+    /// Where a row leads, written the one way the window reads it. What is no file is named by its app and its id.
+    fn opens(&self, place: &str, closed: &mobius_workspace::files::Closed) -> Result<String, String> {
+        if place.contains("://") {
+            return Err("only the person's own things open from a card; put a web address in your reply".into());
+        }
+        let place = mobius_core::core::tidy_path(place);
+        // A live part's name in front of what it is of (tasks/list/Launch) names that thing, as a small model mixes the two.
+        let place = part_named(&place).unwrap_or(place);
+        let (first, rest) = place.split_once('/').ok_or("give the whole path, with its folder")?;
+        match first {
+            "mail" => {
+                self.app_is_open("mail")?;
+                self.mail.read(rest, false).map_err(|_| "there is no message with that id; mail.list gives them")?;
+                return Ok(format!("mail/{rest}"));
+            }
+            "calendar" if !rest.ends_with(".ics") => {
+                self.app_is_open("calendar")?;
+                return self.event_or_day(rest);
+            }
+            "tasks" if !rest.ends_with(".md") => {
+                self.app_is_open("tasks")?;
+                let Some((list, words)) = rest.split_once('/') else { return Ok(format!("tasks/{}.md", self.list_named(rest, closed)?)) };
+                let list = self.list_named(list, closed)?;
+                let read = self.tasks.read(&list)?;
+                let asked = words.trim().to_lowercase();
+                let all: Vec<&str> = read["tasks"].as_array().into_iter().flatten().filter_map(|t| t["text"].as_str()).collect();
+                let task = all.iter().find(|t| t.to_lowercase() == asked).or_else(|| all.iter().find(|t| t.to_lowercase().contains(&asked))).ok_or("there is no such task in that list; tasks.list gives them")?;
+                return Ok(format!("tasks/{list}/{task}"));
+            }
+            _ => {}
+        }
+        let app = mobius_apps::cards().iter().find(|c| c.things.iter().any(|t| t.holds(&place))).ok_or("no app opens that; give a file an app keeps, as files.list has it")?;
+        self.app_is_open(&app.id)?;
+        not_elsewhere(closed, &crate::spaces::apart::key_of(&place))?;
+        self.workspace.opens(&place)?;
+        if !self.data_dir.join("workspace").join(&place).exists() {
+            return Err("there is no such file; files.list gives their paths".into());
+        }
+        Ok(place)
+    }
+
+    fn nothing_on(&self, place: &str) -> bool {
+        let Some(day) = place.strip_prefix("calendar/").and_then(crate::assistant::show::day) else { return false };
+        let day = if day == "today" { chrono::Local::now().format("%Y-%m-%d").to_string() } else { day };
+        self.calendar.events(&day, &day).is_ok_and(|e| e.as_array().is_none_or(Vec::is_empty))
+    }
+
+    /// `calendar/<day>` or `calendar/<event id>`, which becomes `calendar/<day>/<event id>`: the next time it happens.
+    fn event_or_day(&self, rest: &str) -> Result<String, String> {
+        if let Some(day) = crate::assistant::show::day(rest) {
+            return Ok(format!("calendar/{day}"));
+        }
+        let today = chrono::Local::now().date_naive();
+        let day = |days| (today + chrono::Duration::days(days)).format("%Y-%m-%d").to_string();
+        let (id, said) = rest.split_once('/').filter(|(d, _)| crate::assistant::show::day(d).is_some()).map_or((rest, None), |(d, id)| (id, Some(d)));
+        let events = self.calendar.events(&day(-DAYS_BACK), &day(DAYS_AHEAD))?;
+        let starts: Vec<&str> = events.as_array().into_iter().flatten().filter(|e| e["id"] == id).filter_map(|e| e["start"].as_str()?.get(..10)).collect();
+        let on = said.filter(|d| starts.contains(d)).or_else(|| starts.iter().copied().find(|s| *s >= day(0).as_str())).or_else(|| starts.last().copied());
+        on.map(|on| format!("calendar/{on}/{id}")).ok_or_else(|| "there is no event with that id; calendar.list gives them".into())
+    }
+
+    pub(super) fn made_call(&self, method: &str, args: &[Value]) -> Out {
+        let (space, at) = (args.first().and_then(Value::as_str).unwrap_or(""), args.get(1).and_then(Value::as_i64).unwrap_or(0));
+        let done = match method {
+            "list" => return Ok(self.made.list()),
+            "drop" => self.made.drop(space, at),
+            // Undo of Keep and of Not now: the same card again, unless another has come since.
+            "restore" => read(args.get(3).unwrap_or(&Value::Null)).and_then(|card| self.made.restore(space, Kept { conversation: args.get(2).and_then(Value::as_str).unwrap_or("").to_owned(), at, card })),
+            "tick" => self.made.tick(space, at, args.get(2).and_then(Value::as_u64).and_then(|r| usize::try_from(r).ok()).unwrap_or(usize::MAX), args.get(3) == Some(&Value::Bool(true))),
+            _ => return not_listed("made", method),
+        };
+        Ok(match done {
+            Ok(changed) => {
+                if changed { (self.emit)("mobius:made-changed", json!({ "space": space })); }
+                json!({ "ok": changed })
+            }
+            Err(e) => failed(e),
+        })
+    }
+}
+
+/// Refuses what is kept in another space, as `in_this_space` does for a tool that names one thing.
+fn not_elsewhere(closed: &mobius_workspace::files::Closed, path: &str) -> Result<(), String> {
+    match closed.space_of(&crate::spaces::apart::key_of(path)) {
+        Some(space) => Err(format!("it is kept in the person's space \"{}\", and this chat is in another", crate::spaces::projects::fenced(space))),
+        None => Ok(()),
+    }
+}
+
+/// `tasks/Launch` for `tasks/list/Launch`, `calendar/<day>` for `calendar/day/<day>`.
+fn part_named(place: &str) -> Option<String> {
+    let (app, rest) = place.split_once('/')?;
+    let (id, of) = rest.split_once('/')?;
+    part(&format!("{app}/{id}")).map(|_| format!("{app}/{of}"))
+}

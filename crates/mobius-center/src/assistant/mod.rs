@@ -7,6 +7,7 @@ pub mod context;
 pub mod context_file;
 pub mod going_back;
 pub mod hands;
+pub mod made;
 pub mod mcp;
 pub mod mcp_server;
 pub mod mcp_sign_in;

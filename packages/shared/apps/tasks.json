@@ -5,6 +5,7 @@
   "things": [
     { "kind": "list", "label": "Tasks", "one": "task list", "many": "task lists", "folder": "tasks", "ends": [".md"], "page": false, "calls": "tasks", "tells": "list", "sync": true }
   ],
+  "shows": [{ "id": "list", "can": "tasks.read", "takes": "list" }],
   "mobius": {
     "read": [{ "can": "tasks.read" }, { "can": "files.read", "in": "tasks/*" }],
     "change": [{ "can": "tasks.write" }, { "can": "files.write", "in": "tasks/*" }],
