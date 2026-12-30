@@ -105,13 +105,7 @@ impl Bridge {
         let first = args.first().and_then(Value::as_str).unwrap_or("");
         let place = |p: &str| format!("{folder}/{p}");
         let Some(way) = self.showing() else {
-            let done = self.notes_call(real, event, method, args);
-            if matches!(method, "move" | "renameNotebook")
-                && let Some(to) = done.get("path").or_else(|| done.get("name")).and_then(Value::as_str)
-            {
-                let _ = self.ways.moved(&place(first), &place(to));
-            }
-            return done;
+            return self.notes_call(real, event, method, args);
         };
         let held = self.ways.holds(&way.id, &place(first));
         match method {
@@ -142,13 +136,7 @@ impl Bridge {
     pub(super) fn task_lists_call(&self, method: &str, args: &[Value]) -> Value {
         let text = |i: usize| args.get(i).and_then(Value::as_str).unwrap_or("");
         let Some(way) = self.showing() else {
-            let done = self.tasks_call(&self.tasks, method, args);
-            if method == "renameList"
-                && let Some(to) = done["name"].as_str()
-            {
-                let _ = self.ways.moved(&list_file(text(0)), &list_file(to));
-            }
-            return done;
+            return self.tasks_call(&self.tasks, method, args);
         };
         if method == "lists" {
             let list = self.tasks_call(&self.tasks, method, args);
@@ -170,32 +158,30 @@ impl Bridge {
         self.showing().filter(|w| self.ways.holds(&w.id, &format!("designs/{design}"))).map(|w| json!({ "ok": false, "message": format!("Switch to {} at the left to save this as a website.", w.other) }))
     }
 
+    fn sheets_app<'a>(&'a self, sheets: &'a Sheets) -> crate::apps::sheets::Sheets<'a> {
+        crate::apps::sheets::Sheets { sheets, emit: &self.emit }
+    }
+
     pub(super) fn workbooks_call(&self, method: &str, args: &[Value]) -> Value {
         let first = args.first().and_then(Value::as_str).unwrap_or("");
         let Some(way) = self.showing() else {
-            let done = self.sheets_call(&self.sheets, method, args);
-            if method == "renameWorkbook"
-                && let Some(to) = done.get("name").or_else(|| done.get("workbook")).and_then(Value::as_str)
-            {
-                let _ = self.ways.moved(&format!("sheets/{first}"), &format!("sheets/{to}"));
-            }
-            return done;
+            return self.sheets_app(&self.sheets).call(method, args);
         };
         if method == "list" {
-            let list = self.sheets_call(&self.sheets, method, args);
+            let list = self.sheets_app(&self.sheets).call(method, args);
             return self.ways.overlaid(&way.id, "sheets", list.clone()).unwrap_or(list);
         }
         if !matches!(method, "createWorkbook" | "importXlsx") && self.ways.holds(&way.id, &format!("sheets/{first}")) {
             if method == "renameWorkbook" {
                 return self.not_here(&way);
             }
-            let mut done = self.sheets_call(&self.sheets_of_way(&way.id), method, args);
+            let mut done = self.sheets_app(&self.sheets_of_way(&way.id)).call(method, args);
             if done["cells"].is_array() {
                 done["way"] = json!({ "id": way.id, "name": way.name });
             }
             return done;
         }
-        self.sheets_call(&self.sheets, method, args)
+        self.sheets_app(&self.sheets).call(method, args)
     }
 
     fn not_here(&self, way: &Way) -> Value {
@@ -313,7 +299,6 @@ impl Bridge {
                 }
                 let mut args = args.clone();
                 args["path"] = json!(path);
-                let drawn = path.starts_with("slides/") || path.starts_with("designs/");
                 let before = std::fs::read_to_string(workspace.root().join(&path)).ok();
                 let mut done = workspace.run(tool, &args);
                 if let Ok(said) = done.as_mut() {
@@ -323,8 +308,9 @@ impl Bridge {
                     {
                         said.push_str(&wrong);
                     }
-                    if drawn && let Some(seen) = look::after_change(workspace.root(), &path, before.as_deref(), look::text::shared()) {
-                        said.push_str(&seen);
+                    let now = std::fs::read_to_string(workspace.root().join(&path)).unwrap_or_default();
+                    for check in crate::apps::checks_after(tool, &path) {
+                        said.push_str(&check(&crate::apps::Changed { root: workspace.root(), path: &path, before: before.as_deref(), now: &now }).unwrap_or_default());
                     }
                     self.changed_here(&thing);
                 }

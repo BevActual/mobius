@@ -1,0 +1,15 @@
+{
+  "id": "sheets",
+  "name": "Sheets",
+  "group": "Business",
+  "things": [
+    { "kind": "workbook", "label": "Sheet", "one": "workbook", "many": "workbooks", "folder": "sheets", "isFolder": true, "ends": [".csv"], "page": false, "calls": "sheets", "tells": "workbook", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "sheets.read" }, { "can": "files.read", "in": "sheets/*" }],
+    "change": [{ "can": "sheets.write" }, { "can": "files.write", "in": "sheets/*" }],
+    "guideNone": "Its tools say all there is to know",
+    "tools": { "own": ["sheets"], "with": [] },
+    "checksNone": "sheets.write looks at the cells it changed and says itself what is wrong with them"
+  }
+}

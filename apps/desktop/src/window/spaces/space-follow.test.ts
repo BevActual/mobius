@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { followed } from './space-follow';
+import { followed, moved } from './space-follow';
 
 const item = (id: string, app: string, path: string, label: string) => ({ id, app, ref: JSON.stringify({ app, path, title: label }), label });
 
@@ -17,13 +17,15 @@ describe('a space’s things follow their documents', () => {
       { path: 'Work/Budget notes.md', title: 'Budget notes' },
       { path: 'Trips/Venue.md', title: 'Venue' },
     ];
-    const got = followed(items, 'docs', pages, [{ from: 'Old', to: 'Trips' }]);
-    expect(got).toEqual([
+    expect(followed(items, 'docs', pages)).toEqual([
       { id: 'a', ref: JSON.stringify({ app: 'docs', path: 'Work/Offsite plan.md', title: 'Lisbon offsite plan' }), label: 'Lisbon offsite plan' },
+    ]);
+    expect(moved(items, [{ from: 'docs/Old', to: 'docs/Trips' }])).toEqual([
       { id: 'c', ref: JSON.stringify({ app: 'docs', path: 'Trips/Venue.md', title: 'Venue' }), label: 'Venue' },
     ]);
-    // A page moved on its own, before it is listed at its new place, keeps its name.
-    expect(followed([item('b', 'docs', 'Work/Budget notes.md', 'Budget notes')], 'docs', [], [{ from: 'Work/Budget notes.md', to: 'Money/Budget notes.md' }]))
-      .toEqual([{ id: 'b', ref: JSON.stringify({ app: 'docs', path: 'Money/Budget notes.md', title: 'Budget notes' }), label: 'Budget notes' }]);
+    // Two moves one after the other, and a workbook, which has a name and no path.
+    const more = [item('b', 'docs', 'Work/Budget notes.md', 'Budget notes'), { id: 's', app: 'sheets', ref: JSON.stringify({ app: 'sheets', workbook: 'Costs' }), label: 'Costs' }];
+    expect(moved(more, [{ from: 'docs/Work/Budget notes.md', to: 'docs/Money/Budget notes.md' }, { from: 'docs/Money', to: 'docs/Funds' }, { from: 'sheets/Costs', to: 'sheets/Spending' }]).map((i) => i.ref))
+      .toEqual([JSON.stringify({ app: 'docs', path: 'Funds/Budget notes.md', title: 'Budget notes' }), JSON.stringify({ app: 'sheets', workbook: 'Spending' })]);
   });
 });

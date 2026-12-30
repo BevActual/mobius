@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, withoutLookedAt, sentAway, backHome, awayShows, awayTab, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, withoutUnused, pagesKept, settled, showing, stepped } from './work-tabs';
+import { MAX_WORK_TABS, withoutLookedAt, sentAway, backHome, awayShows, awayTab, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, followed, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, withoutUnused, pagesKept, settled, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
 describe('work tabs', () => {
+  it('goes with its document when that is renamed or moved, and is still its tab', () => {
+    const plan = '{"app":"docs","path":"Work/Plan.md"}', costs = '{"app":"sheets","workbook":"Costs","sheet":"Rent"}';
+    let s = opened(opened(NO_WORK, { app: 'docs', ref: plan, label: 'Plan' }), { app: 'sheets', ref: costs, label: 'Costs' });
+    s = followed(followed(s, 'docs/Work', 'docs/Office'), 'sheets/Costs', 'sheets/Budget');
+    expect(s.tabs.map((t) => JSON.parse(t.ref))).toEqual([{ app: 'docs', path: 'Office/Plan.md' }, { app: 'sheets', workbook: 'Budget', sheet: 'Rent' }]);
+    expect(opened(s, { app: 'sheets', ref: '{"app":"sheets","workbook":"Budget","sheet":"Food"}', label: 'Budget' }).tabs).toHaveLength(2);
+    expect(followed(s, 'notes/Work', 'notes/Office')).toBe(s);
+  });
+
   it('gives the app showing a tab, and moving about inside it stays in that tab', () => {
     let s = showing(NO_WORK, 'agent', 'Home');
     s = showing(s, 'docs', 'Docs');

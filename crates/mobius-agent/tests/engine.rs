@@ -1243,7 +1243,7 @@ fn homes_tools_do_for_questions_in_the_everyday_apps_but_not_in_the_ones_with_to
     for app in ["mail", "calendar", "tasks", "sheets", "search", "notes", "docs", "slides"] {
         assert!(w.engine.home_covers(app), "{app}");
     }
-    for app in ["music", "photo", "code", "database", "browser"] {
+    for app in ["studio", "cad", "photo", "code", "database", "browser"] {
         assert!(!w.engine.home_covers(app), "{app}");
     }
     w.engine.set_context_window(Some(8_192));

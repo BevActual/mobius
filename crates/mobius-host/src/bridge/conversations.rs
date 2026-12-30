@@ -229,6 +229,7 @@ impl Bridge {
                 }
                 let mut request = json!({ "conversation": arg(0), "text": arg(1) });
                 if !arg(2).is_null() {
+                    self.brought.sent(arg(0).as_str().unwrap_or_default(), arg(2));
                     request["context"] = arg(2).clone();
                 }
                 // The fourth argument is options: { plan: true } asks for a plan only.

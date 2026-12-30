@@ -334,8 +334,14 @@ export interface AgentBridge {
     /** What this chat's later turns changed goes back, and those turns go. `undo` names the rewind for undoRewind. */
     rewind?(conversation: string, start: string): Promise<{ ok: true; undo: string; later: number; kept?: string[] } | AgentFailure>;
     undoRewind?(conversation: string, undo: string): Promise<{ ok: true } | AgentFailure>;
-    /** The person kept a turn (`start` names it): all of it, or one app's folder such as `tasks/`. Sync sends it then. */
+    /** The person kept a turn (`start` names it): all of it, one app's folder such as `tasks/`, or one file. Sync sends it then. */
     kept?(conversation: string, start: string, folder?: string): Promise<{ ok: true } | AgentFailure>;
+    /** The newest turns something was kept of, and what: '' for all of it, a folder, or a file. */
+    keptTurns?(): Promise<{ ok: true; turns: { conversation: string; start: string; kept: string[] }[] } | AgentFailure>;
+    /** Something was kept, in this window or another. */
+    onKept?(listener: (kept: { conversation: string; start: string; kept: string }) => void): () => void;
+    /** What waits for Keep, by file, newest first: of each conversation's last turn, if it began at or after `since` (ms). */
+    waiting?(since?: number): Promise<{ ok: true; waiting: { path: string; conversation: string; start: string; when: number }[] } | AgentFailure>;
   };
   schedules?: {
     list(): Promise<ScheduleInfo[]>;

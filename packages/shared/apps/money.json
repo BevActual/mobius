@@ -1,0 +1,15 @@
+{
+  "id": "money",
+  "name": "Money",
+  "group": "Business",
+  "also": "Budget Budgeting Finance Spending Bank Transactions Subscriptions YNAB Mint Quicken Actual Firefly Accounts",
+  "things": [
+    { "kind": "book", "label": "Book", "one": "money book", "many": "money books", "folder": "money", "ends": [".json", ".csv"], "page": true, "calls": "money", "tells": "path", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "money/*" }],
+    "change": [{ "can": "files.write", "in": "money/*" }],
+    "tools": { "own": [], "with": [] },
+    "checksNone": "Nothing looks over it yet"
+  }
+}

@@ -45,12 +45,6 @@ export function newestPage<T extends { modified: number }>(pages: readonly T[]):
 }
 
 export type NotesKind = 'notes' | 'docs' | 'slides' | 'designs' | 'songs' | 'boards' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebooks' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'research' | 'reading' | 'wiki' | 'views';
-/** Said on the window when the person moves a page or renames a folder of pages, so what holds them by path (a
- * space's things, docs/design/spaces.md) can follow. `from` and `to` are page paths, or folder names. */
-export const PAGES_MOVED = 'mobius-pages-moved';
-export interface PagesMoved { kind: NotesKind; from: string; to: string }
-const sayMoved = (detail: PagesMoved) => window.dispatchEvent(new CustomEvent<PagesMoved>(PAGES_MOVED, { detail }));
-
 /** Said on the window when the person closes the tab of a page, by its app and path. */
 const WORK_GONE = 'mobius-work-gone';
 interface WorkGone { app: string; path: string }
@@ -545,7 +539,6 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     const done = await api.renameNotebook(from, to.trim());
     if (!done || await failed(done)) return false;
     const name = (done as { name: string }).name;
-    sayMoved({ kind, from, to: name });
     await refresh();
     const p = live.current.page;
     if (p?.path.startsWith(`${from}/`)) await reopenAt(p.path, `${name}/${p.path.slice(from.length + 1)}`);
@@ -560,7 +553,6 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     if (live.current.page?.path === path && !(await leave())) return;
     const done = await api.move(path, notebook);
     if (!done || await failed(done)) return;
-    sayMoved({ kind, from: path, to: (done as { path: string }).path });
     await refresh();
     await reopenAt(path, (done as { path: string }).path);
   }, [api, leave, failed, refresh, reopenAt]);

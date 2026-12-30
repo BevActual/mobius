@@ -1,0 +1,15 @@
+{
+  "id": "studio",
+  "name": "Music",
+  "group": "Film and music",
+  "also": "Studio songs",
+  "things": [
+    { "kind": "song", "label": "Song", "one": "song", "many": "songs", "folder": "studio", "ends": [".json"], "page": true, "calls": "songs", "tells": "path", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "studio/*" }],
+    "change": [{ "can": "files.write", "in": "studio/*" }],
+    "tools": { "own": ["music", "studio", "audio"], "with": [] },
+    "checksNone": "Nothing looks over it yet"
+  }
+}

@@ -1,4 +1,5 @@
 import { APP_CARDS } from '@mobius/shared';
+import { keyOf, refAfter, type Move } from './things';
 
 export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'recorder' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'views' | 'messages';
 
@@ -11,52 +12,52 @@ export interface AppInfo { id: AppId; name: string; available: boolean; group: A
 /** An app's line in the list, from its card (docs/design/app-cards.md). */
 const onCard = (id: AppId): AppInfo => {
   const card = APP_CARDS.find((c) => c.id === id)!;
-  return { id, name: card.name, available: true, group: card.group as AppGroup, ...(card.also ? { also: card.also } : {}) };
+  return { id, name: card.name, available: true, group: card.group as AppGroup, ...(card.own ? { own: true } : {}), ...(card.modeOf ? { modeOf: card.modeOf as AppId } : {}), ...(card.also ? { also: card.also } : {}) };
 };
 
 /** Every application Mobius will have. Only the ones marked available can be opened. */
 export const APPS: readonly AppInfo[] = [
   { id: 'agent', name: 'Agent', available: true, group: 'Assistant' },
-  { id: 'skills', name: 'Store', available: true, group: 'Assistant', own: true, also: 'Abilities Extensions Add apps Skills Connectors Plugins Catalog Updates MCP Tools' },
+  onCard('skills'),
   { id: 'mail', name: 'Mail', available: true, group: 'Communication' },
   { id: 'calendar', name: 'Calendar', available: true, group: 'Communication' },
-  { id: 'messages', name: 'Messages', available: true, group: 'Communication', also: 'Chat Slack Matrix Teams Telegram Channels' },
-  { id: 'contacts', name: 'Contacts', available: true, group: 'Communication', also: 'People Address book Phone book vCard VCF CardDAV Birthdays Friends Family Groups Duplicates Merge Rolodex' },
+  onCard('messages'),
+  onCard('contacts'),
   onCard('tasks'),
-  { id: 'notes', name: 'Notes', available: true, group: 'Essentials' },
-  { id: 'cards', name: 'Cards', available: true, group: 'Essentials', modeOf: 'notes', also: 'Flashcards Flash cards Spaced repetition Anki Quizlet RemNote Study Learn Memorise Memorize Cloze Revision FSRS' },
-  { id: 'wiki', name: 'Knowledge', available: true, group: 'Essentials', modeOf: 'notes', also: 'Wiki Pages Graph Links Encyclopedia' },
+  onCard('notes'),
+  onCard('cards'),
+  onCard('wiki'),
   { id: 'files', name: 'Files', available: true, group: 'Essentials', also: 'Drive Made by Mobius Artifacts' },
-  { id: 'browser', name: 'Browser', available: true, group: 'Essentials' },
-  { id: 'reader', name: 'Reader', available: true, group: 'Essentials', modeOf: 'browser', also: 'Read later Reading list Articles' },
+  onCard('browser'),
+  onCard('reader'),
   { id: 'passwords', name: 'Passwords', available: true, group: 'Essentials', also: 'Password manager Vault Logins Keychain KeePass KeePassXC 1Password Bitwarden LastPass Dashlane Two-factor 2FA TOTP One-time codes Authenticator Secrets' },
-  { id: 'media', name: 'Media', available: true, group: 'Essentials', also: 'Films Movies TV Shows Music Songs Albums Podcasts Audiobooks Player Library Plex Jellyfin Kodi VLC iTunes Apple Music Spotify Pocket Casts Overcast Audible Playlists Watch Listen' },
-  { id: 'docs', name: 'Docs', available: true, group: 'Business' },
-  { id: 'research', name: 'Research', available: true, group: 'Business', modeOf: 'docs', also: 'Deep research Reports Sources' },
-  { id: 'pdf', name: 'PDF', available: true, group: 'Business', modeOf: 'docs', also: 'PDFs Acrobat Adobe Reader Preview Sign Signature Fill form Forms Annotate Highlight Merge Combine Pages Rotate Extract Foxit' },
-  { id: 'publish', name: 'Page layout', available: true, group: 'Business', modeOf: 'docs', also: 'Publish Layout InDesign Publisher Brochure Flyer Zine Magazine Newsletter Booklet Poster Print PDF' },
-  { id: 'sheets', name: 'Sheets', available: true, group: 'Business' },
-  { id: 'slides', name: 'Slides', available: true, group: 'Business' },
-  { id: 'board', name: 'Whiteboard', available: true, group: 'Business', also: 'Board Boards Stickies Sticky notes Diagram Mind map' },
-  { id: 'money', name: 'Money', available: true, group: 'Business', also: 'Budget Budgeting Finance Spending Bank Transactions Subscriptions YNAB Mint Quicken Actual Firefly Accounts' },
-  { id: 'cad', name: 'CAD', available: true, group: 'Engineering and architecture', also: 'Model 3D CAD Part Parts Solid Print 3D print STL 3MF OBJ Fusion SolidWorks OpenSCAD Tinkercad Mesh' },
+  onCard('media'),
+  onCard('docs'),
+  onCard('research'),
+  onCard('pdf'),
+  onCard('publish'),
+  onCard('sheets'),
+  onCard('slides'),
+  onCard('board'),
+  onCard('money'),
+  onCard('cad'),
   onCard('circuits'),
-  { id: 'rooms', name: 'Rooms', available: true, group: 'Engineering and architecture', also: 'Home House Flat Apartment Floor plan Plan Interior Rooms Walls Doors Windows Architecture SketchUp Planner 5D Sweet Home 3D' },
-  { id: 'code', name: 'Code', available: true, group: 'Software and data' },
-  { id: 'notebook', name: 'Notebook', available: true, group: 'Software and data', modeOf: 'code', also: 'Jupyter Notebooks ipynb Python JavaScript SQL Data Analysis Charts Pandas Hex Observable Deepnote Colab' },
+  onCard('rooms'),
+  onCard('code'),
+  onCard('notebook'),
   { id: 'terminal', name: 'Terminal', available: true, group: 'Software and data', modeOf: 'code', also: 'Shell Command line Console' },
-  { id: 'database', name: 'Database', available: true, group: 'Software and data' },
-  { id: 'forms', name: 'Forms', available: true, group: 'Software and data', modeOf: 'database', also: 'Survey Surveys Questionnaire Quiz Sign-up Signup Checklist Inspection Intake Poll Google Forms Typeform Microsoft Forms Jotform' },
-  { id: 'views', name: 'Dashboards', available: true, group: 'Software and data', modeOf: 'database', also: 'Dashboard Views Live view Overview Widgets Tiles' },
-  { id: 'design', name: 'Design', available: true, group: 'Design and art' },
-  { id: 'type', name: 'Type', available: true, group: 'Design and art', modeOf: 'design', also: 'Fonts Font editor Typeface Typography Glyphs Lettering Kerning TrueType TTF OTF UFO Glyphs app FontLab FontForge RoboFont' },
-  { id: 'photo', name: 'Photo', available: true, group: 'Design and art' },
-  { id: 'canvas', name: 'Paint', available: true, group: 'Design and art', also: 'Canvas Draw Drawing Painting Sketch Brushes Layers Pixels Retouch Photoshop Procreate' },
-  { id: 'scene', name: '3D', available: true, group: 'Design and art', also: 'Scene Blender Render Objects Materials Lights Camera glTF GLB Mesh Sculpt Animation Maya Cinema 4D' },
-  { id: 'video', name: 'Video', available: true, group: 'Film and music' },
-  { id: 'motion', name: 'Motion', available: true, group: 'Film and music', modeOf: 'video', also: 'Animation Animate Motion graphics After Effects Keyframes Timeline Titles Lottie Logo sting Explainer' },
-  { id: 'studio', name: 'Music', available: true, group: 'Film and music', also: 'Studio songs' },
-  { id: 'recorder', name: 'Recorder', available: true, group: 'Film and music', also: 'Record Screen recording Screen recorder Screenshot Screenshots Capture Snip Webcam Camera Voice memo Voice recorder Dictaphone Markup Annotate Loom Shottr Screen Studio CleanShot OBS Snipping Tool ShareX' },
+  onCard('database'),
+  onCard('forms'),
+  onCard('views'),
+  onCard('design'),
+  onCard('type'),
+  onCard('photo'),
+  onCard('canvas'),
+  onCard('scene'),
+  onCard('video'),
+  onCard('motion'),
+  onCard('studio'),
+  onCard('recorder'),
 ];
 
 /**
@@ -145,11 +146,18 @@ export function recentItems(limit = 8): RecentItem[] {
     return [];
   }
 }
+/** What moved in the workspace is opened from its new place. */
+export function recentMoved(moves: readonly Move[]): void {
+  try {
+    const kept = recentItems(40), now = kept.map((r) => ({ ...r, ref: refAfter(r.ref, moves) }));
+    if (now.some((r, i) => r.ref !== kept[i]!.ref)) window.localStorage.setItem(RECENT_ITEMS_KEY, JSON.stringify(now));
+  } catch { /* Not kept. */ }
+}
 /** Note that `ref` was opened in `app` (call it when a note, thread, file or song opens). */
 export function noteRecentItem(item: Omit<RecentItem, 'at'>, at = Date.now()): void {
   if (!item.label.trim()) return;
   try {
-    const rest = recentItems(40).filter((r) => !(r.app === item.app && r.ref === item.ref));
+    const rest = recentItems(40).filter((r) => !(r.app === item.app && keyOf(r.ref) === keyOf(item.ref)));
     window.localStorage.setItem(RECENT_ITEMS_KEY, JSON.stringify([{ ...item, at }, ...rest].slice(0, 40)));
   } catch { /* Not kept. */ }
 }

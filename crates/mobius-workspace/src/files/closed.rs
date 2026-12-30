@@ -9,6 +9,9 @@ pub struct Closed {
     pub unread: Vec<String>,
     /// Off: these are not listed either.
     pub unseen: Vec<String>,
+    /// Things kept in another space, by their path in small letters, each with that space's name: what is in them is
+    /// not searched. A folder on it holds all that is inside, but for what is on it with no name.
+    pub apart: std::collections::BTreeMap<String, String>,
 }
 
 impl Closed {
@@ -16,9 +19,24 @@ impl Closed {
         let top = path.trim_matches('/').split('/').next().unwrap_or_default();
         folders.iter().any(|f| f == top)
     }
+    /// Whether what is in it is left out of a search.
     #[must_use]
     pub fn from_search(&self, path: &str) -> bool {
+        self.from_folders(path) || self.space_of(path).is_some()
+    }
+    /// Whether it is in a folder at Off or Always ask.
+    #[must_use]
+    pub fn from_folders(&self, path: &str) -> bool {
         Closed::holds(&self.unread, path)
+    }
+    /// The other space that has it, or a folder it is in.
+    #[must_use]
+    pub fn space_of(&self, path: &str) -> Option<&str> {
+        if self.apart.is_empty() {
+            return None;
+        }
+        let path = path.trim_matches('/').to_lowercase();
+        std::iter::successors(Some(path.as_str()), |p| p.rsplit_once('/').map(|(up, _)| up)).find_map(|p| self.apart.get(p)).map(String::as_str).filter(|space| !space.is_empty())
     }
     #[must_use]
     pub fn from_lists(&self, path: &str) -> bool {
@@ -28,6 +46,9 @@ impl Closed {
     pub(super) fn told(&self, mut found: Value) -> Value {
         if !self.unread.is_empty() && found.is_object() {
             found["notSearched"] = json!(format!("{}: the person set these to Off or Always ask. files.read asks them for a file there, or is refused.", self.unread.iter().map(|f| format!("{f}/")).collect::<Vec<_>>().join(", ")));
+        }
+        if !self.apart.is_empty() && found.is_object() {
+            found["otherSpaces"] = json!("What is kept in the person's other spaces was not looked through. To read something there, they attach or open it in this chat.");
         }
         found
     }
@@ -48,7 +69,7 @@ mod tests {
             fs::write(at, text).unwrap();
         }
         let ws = Workspace::new(dir.path().join("workspace"), dir.path().join("checkpoints"));
-        let closed = Closed { unread: vec!["notes".into(), "docs".into()], unseen: vec!["notes".into()] };
+        let closed = Closed { unread: vec!["notes".into(), "docs".into()], unseen: vec!["notes".into()], ..Default::default() };
         let ask = |tool: &str, args: Value| ws.run_closed(tool, &args, &closed);
         for (tool, args) in [("files.search", json!({ "query": "harbour" })), ("files.search", json!({ "query": "harbour", "path": "notes/Home" })), ("search.everything", json!({ "query": "harbour" }))] {
             let said = ask(tool, args).unwrap();

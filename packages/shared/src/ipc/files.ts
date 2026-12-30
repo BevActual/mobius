@@ -89,6 +89,8 @@ export interface FilesBridge {
      * Word, a workbook as Excel, a deck as PowerPoint (`deck` is the JSON deckForPowerPoint makes), anything else as it
      * is. One over `most` bytes is refused. Use `workspaceFile` (file-out.ts), which draws the deck.
      */
+    /** Something in the workspace is at another path now, whichever app or tool moved or renamed it. */
+    onMoved?(listener: (moves: { from: string; to: string }[]) => void): () => void;
     copyOut?(path: string, most: number, deck?: string): Promise<{ ok: true; name: string; base64: string } | { ok: false; error: string }>;
     /** Files and folders packed into one .zip in `folder`: "Name.zip" for one, "Archive.zip" for several. */
     compress?(paths: string[], folder: string): Promise<FilesActionResult>;

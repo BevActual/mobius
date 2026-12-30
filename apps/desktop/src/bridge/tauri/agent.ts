@@ -28,6 +28,9 @@ export function agentCalls(): AgentBridge {
       rewind: (conversation, start) => call('changes', 'rewind', [conversation, start], () => refused),
       undoRewind: (conversation, undo) => call('changes', 'undoRewind', [conversation, undo], () => refused),
       kept: (conversation, start, folder) => call('changes', 'kept', [conversation, start, folder ?? ''], () => refused),
+      keptTurns: () => call('changes', 'keptTurns', [], () => refused),
+      onKept: (listener) => on('mobius:kept', listener),
+      waiting: (since = 0) => call('changes', 'waiting', [since], () => refused),
     },
     schedules: {
       list: () => call('schedules', 'list', [], () => []),

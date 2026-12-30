@@ -6,62 +6,21 @@
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
-
 /// The apps a level can be set for.
 pub use mobius_store::preferences::APP_ACCESS_APPS as APPS;
 
 /// A capability and, for file capabilities, the paths it covers.
 pub(crate) type Grants = &'static [(&'static str, Option<&'static str>)];
 
-/// What the cards say, in the form of the list below.
+/// What the cards say.
 static ON_CARDS: LazyLock<Vec<(&str, Vec<(&str, Option<&str>)>, Vec<(&str, Option<&str>)>)>> = LazyLock::new(|| {
     let grants = |list: &'static [mobius_apps::Grant]| list.iter().map(|g| (g.can.as_str(), g.within.as_deref())).collect();
     mobius_apps::cards().iter().filter_map(|c| c.mobius.as_ref().map(|m| (c.id.as_str(), grants(&m.read), grants(&m.change)))).collect()
 });
 
-/// What each app reads with and changes with: from its card, or from the list here until it has one.
-
+/// What each app reads with and changes with, from its card.
 pub(crate) fn capabilities(app: &str) -> (Grants, Grants) {
-    if let Some((_, read, change)) = ON_CARDS.iter().find(|(id, ..)| *id == app) {
-        return (read, change);
-    }
-    match app {
-        "browser" => (&[("browser.list", None), ("browser.read", None), ("web.search", None), ("web.read", None)], &[("browser.navigate", None), ("browser.interact", None)]),
-        "notes" => (&[("files.read", Some("notes/*")), ("notes.read", None)], &[("files.write", Some("notes/*"))]),
-        "docs" => (&[("files.read", Some("docs/*"))], &[("files.write", Some("docs/*"))]),
-        "slides" => (&[("files.read", Some("slides/*"))], &[("files.write", Some("slides/*"))]),
-        "sheets" => (&[("sheets.read", None), ("files.read", Some("sheets/*"))], &[("sheets.write", None), ("files.write", Some("sheets/*"))]),
-        "mail" => (&[("mail.read", None)], &[]),
-        // Mobius reads the channels and suggests; only the person sends.
-        "messages" => (&[("messages.read", None)], &[]),
-        "canvas" => (&[("files.read", Some("canvas/*"))], &[("files.write", Some("canvas/*"))]),
-        "design" => (&[("files.read", Some("designs/*"))], &[("files.write", Some("designs/*"))]),
-        "research" => (&[("files.read", Some("research/*"))], &[("files.write", Some("research/*"))]),
-        "reader" => (&[("files.read", Some("reading/*"))], &[("files.write", Some("reading/*"))]),
-        "database" => (&[("db.read", None), ("files.read", Some("databases/*"))], &[("db.write", None), ("files.write", Some("databases/*"))]),
-        "board" => (&[("files.read", Some("boards/*"))], &[("files.write", Some("boards/*"))]),
-        "publish" => (&[("files.read", Some("publish/*"))], &[("files.write", Some("publish/*"))]),
-        "motion" => (&[("files.read", Some("motion/*"))], &[("files.write", Some("motion/*"))]),
-        "cad" => (&[("files.read", Some("cad/*"))], &[("files.write", Some("cad/*"))]),
-        "scene" => (&[("files.read", Some("scene/*"))], &[("files.write", Some("scene/*"))]),
-        "rooms" => (&[("files.read", Some("rooms/*"))], &[("files.write", Some("rooms/*"))]),
-        "notebook" => (&[("files.read", Some("notebooks/*")), ("db.read", None)], &[("files.write", Some("notebooks/*"))]),
-        "money" => (&[("files.read", Some("money/*"))], &[("files.write", Some("money/*"))]),
-        "forms" => (&[("files.read", Some("forms/*"))], &[("files.write", Some("forms/*"))]),
-        "cards" => (&[("files.read", Some("cards/*"))], &[("files.write", Some("cards/*"))]),
-        "type" => (&[("files.read", Some("type/*"))], &[("files.write", Some("type/*"))]),
-        "pdf" => (&[("files.read", Some("pdf/*"))], &[]),
-        "contacts" => (&[("contacts.read", None), ("files.read", Some("contacts/*"))], &[("contacts.write", None), ("files.write", Some("contacts/*"))]),
-        "media" => (&[("files.read", Some("media/*"))], &[("files.write", Some("media/*"))]),
-        "photo" => (&[("files.read", Some("photos/*"))], &[("files.write", Some("photos/*"))]),
-        "studio" => (&[("files.read", Some("studio/*"))], &[("files.write", Some("studio/*"))]),
-        "recorder" => (&[("files.read", Some("recordings/*"))], &[("files.write", Some("recordings/*"))]),
-        "video" => (&[("files.read", Some("video/*"))], &[("files.write", Some("video/*"))]),
-        "skills" => (&[("skills.read", None), ("files.read", Some("skills/*"))], &[("files.write", Some("skills/*"))]),
-        "code" => (&[("files.read", Some("code/*"))], &[("files.write", Some("code/*"))]),
-        "calendar" => (&[("calendar.read", None), ("files.read", Some("calendar/*"))], &[("calendar.write", None), ("files.write", Some("calendar/*"))]),
-        _ => (&[], &[]),
-    }
+    ON_CARDS.iter().find(|(id, ..)| *id == app).map_or((&[], &[]), |(_, read, change)| (read, change))
 }
 
 /// The workspace folders a search or a list leaves out, as those tools name no file the core's rules could match. `space`
@@ -74,7 +33,7 @@ pub fn closed(access: &Value, space: &std::collections::BTreeMap<String, String>
             .filter_map(|(_, folder)| folder.and_then(|f| f.strip_suffix("/*")).map(str::to_owned))
             .collect()
     };
-    mobius_workspace::files::Closed { unread: folders(&["always", "off"]), unseen: folders(&["off"]) }
+    mobius_workspace::files::Closed { unread: folders(&["always", "off"]), unseen: folders(&["off"]), ..Default::default() }
 }
 
 /// The rules for the core. Anything not understood counts as `ask`, which adds no rule.
@@ -87,19 +46,10 @@ pub fn rules(access: &Value) -> Value {
             Some(r) => json!({ "capability": capability, "resource": r, "effect": effect }),
             None => json!({ "capability": capability, "effect": effect }),
         };
-        // A suggestion changes nothing until the person takes it (adds the event, sends the draft), so it needs no
-        // asking; with the app off, it is blocked.
-        let suggest: &[&str] = match app {
-            "calendar" => &["calendar.suggest"],
-            "mail" => &["mail.draft"],
-            // Running the tests runs only the command the person chose; reading or stopping a running command
-            // changes nothing it did not already do, nor does looking at the preview or searching. Starting a command is
-            // process.exec, asked every time. Reading what the terminal (Code's Terminal panel) printed is the same:
-            // read only, and its text is untrusted; nothing writes into a terminal.
-            "code" => &["code.test", "code.output", "code.preview", "code.search", "terminal.read"],
-            _ => &[],
-        };
-        for capability in suggest {
+        // Never asked about: a suggestion changes nothing until the person takes it, running the tests runs only the
+        // command the person chose, and reading what a command or the terminal printed changes nothing. Starting a
+        // command is process.exec, asked every time.
+        for capability in mobius_apps::card(app).and_then(|c| c.mobius.as_ref()).iter().flat_map(|m| &m.free) {
             out.push(json!({ "capability": capability, "effect": if level == "off" { "deny" } else { "allow" } }));
         }
         match level {
@@ -147,28 +97,29 @@ mod tests {
 
     #[test]
     fn each_level_becomes_the_rules_it_says() {
-        assert_eq!(rules(&mobius_store::preferences::app_access_default()), json!({ "rules": [{ "capability": "calendar.suggest", "effect": "allow" }, { "capability": "mail.draft", "effect": "allow" }, { "capability": "code.test", "effect": "allow" }, { "capability": "code.output", "effect": "allow" }, { "capability": "code.preview", "effect": "allow" }, { "capability": "code.search", "effect": "allow" }, { "capability": "terminal.read", "effect": "allow" }] }));
+        let sorted = |all: &Value| { let mut all: Vec<String> = all["rules"].as_array().unwrap().iter().map(Value::to_string).collect(); all.sort(); all };
+        assert_eq!(sorted(&rules(&mobius_store::preferences::app_access_default())), sorted(&json!({ "rules": [{ "capability": "code.test", "effect": "allow" }, { "capability": "code.output", "effect": "allow" }, { "capability": "code.preview", "effect": "allow" }, { "capability": "code.search", "effect": "allow" }, { "capability": "terminal.read", "effect": "allow" }, { "capability": "calendar.suggest", "effect": "allow" }, { "capability": "mail.draft", "effect": "allow" }] })));
         let r = rules(&json!({ "browser": "follow", "notes": "always", "tasks": "off" }));
         // The core counts every rule that matches, so their order says nothing.
-        assert_eq!(r["rules"], json!([
-            { "capability": "files.read", "resource": "notes/*", "effect": "ask" },
-            { "capability": "notes.read", "effect": "ask" },
-            { "capability": "files.write", "resource": "notes/*", "effect": "ask" },
-            { "capability": "calendar.suggest", "effect": "allow" },
-            { "capability": "mail.draft", "effect": "allow" },
+        assert_eq!(sorted(&r), sorted(&json!({ "rules": [
             { "capability": "code.test", "effect": "allow" },
             { "capability": "code.output", "effect": "allow" },
             { "capability": "code.preview", "effect": "allow" },
             { "capability": "code.search", "effect": "allow" },
             { "capability": "terminal.read", "effect": "allow" },
+            { "capability": "calendar.suggest", "effect": "allow" },
+            { "capability": "mail.draft", "effect": "allow" },
+            { "capability": "files.read", "resource": "notes/*", "effect": "ask" },
+            { "capability": "notes.read", "effect": "ask" },
+            { "capability": "files.write", "resource": "notes/*", "effect": "ask" },
             { "capability": "tasks.read", "effect": "deny" },
             { "capability": "files.read", "resource": "tasks/*", "effect": "deny" },
             { "capability": "tasks.write", "effect": "deny" },
             { "capability": "files.write", "resource": "tasks/*", "effect": "deny" },
-        ]));
+        ] })));
         let closed = closed(&json!({ "browser": "off", "notes": "always", "tasks": "off", "docs": "follow" }), &std::collections::BTreeMap::from([("docs".to_owned(), "ask".to_owned()), ("sheets".to_owned(), "act".to_owned())]));
-        assert_eq!((closed.unread, closed.unseen), (vec!["notes".to_owned(), "docs".to_owned(), "tasks".to_owned()], vec!["tasks".to_owned()]));
+        assert_eq!((closed.unread, closed.unseen), (vec!["docs".to_owned(), "notes".to_owned(), "tasks".to_owned()], vec!["tasks".to_owned()]));
         let off = rules(&json!({ "browser": "follow", "notes": "follow", "tasks": "follow", "calendar": "off" }));
-        assert_eq!(off["rules"][0], json!({ "capability": "calendar.suggest", "effect": "deny" }));
+        assert!(off["rules"].as_array().is_some_and(|all| all.contains(&json!({ "capability": "calendar.suggest", "effect": "deny" }))));
     }
 }

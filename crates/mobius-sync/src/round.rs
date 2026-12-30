@@ -24,13 +24,9 @@ use crate::{Res, seal};
 
 /// The folders synced, inside the workspace: every app's own folder (stage 2). Left out: Code (repositories, with
 /// their own sync) and the terminal's.
-const FOLDERS_BY_HAND: [&str; 34] = [
-    "boards", "browser", "cad", "calendar", "canvas", "cards", "contacts", "databases", "designs", "docs", "forms", "media", "money", "motion", "notebooks",
-    "notes", "passwords", "pdf", "photos", "projects", "publish", "reading", "recordings", "research", "rooms", "scene", "sheets", "skills", "slides", "studio", "type", "video",
-    "views", "wiki",
-];
-/// Those above, for the apps without a card yet, and what the cards say syncs.
-pub static FOLDERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| FOLDERS_BY_HAND.into_iter().chain(mobius_apps::things().filter(|t| t.sync).map(|t| t.folder.as_str())).collect());
+const FOLDERS_OF_NO_APP: [&str; 3] = ["browser", "passwords", "projects"];
+/// Those above, and what the cards say syncs.
+pub static FOLDERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| FOLDERS_OF_NO_APP.into_iter().chain(mobius_apps::things().filter(|t| t.sync).map(|t| t.folder.as_str())).collect());
 /// What a file being written is called until it is whole; never synced.
 const TMP: &str = ".mobius-tmp";
 /// A document gets a snapshot once it has this many changes on the server, or this many bytes of them.

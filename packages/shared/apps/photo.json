@@ -1,0 +1,14 @@
+{
+  "id": "photo",
+  "name": "Photo",
+  "group": "Design and art",
+  "things": [
+    { "kind": "photo", "label": "Photo", "one": "photo", "many": "photos", "folder": "photos", "ends": [".edits.json"], "beside": [".edits.json"], "page": false, "calls": "photos", "tells": "path", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "photos/*" }],
+    "change": [{ "can": "files.write", "in": "photos/*" }],
+    "tools": { "own": ["photos"], "with": ["images"] },
+    "checksNone": "Nothing looks over it yet"
+  }
+}

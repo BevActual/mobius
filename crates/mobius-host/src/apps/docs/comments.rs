@@ -2,6 +2,8 @@
 //! page (`docs/<notebook>/.comments/<page>.json`); these tools reach them by the page's workspace path, so the Notes
 //! and Docs rules in Settings (files.read and files.write on `notes/*` and `docs/*`) decide what Mobius may do.
 
+use crate::bridge::Emit;
+use mobius_workspace::notes::Notes;
 use serde_json::{Value, json};
 
 /// The apps whose pages have comments, by the folder their pages are in.
@@ -32,6 +34,50 @@ pub fn split(page: &str) -> Result<(&'static str, &str), String> {
         .iter()
         .find_map(|f| page.strip_prefix(f).and_then(|rest| rest.strip_prefix('/')).map(|rest| (*f, rest)))
         .ok_or_else(|| "comments are on pages in Notes (notes/…) and Docs (docs/…)".to_owned())
+}
+
+/// What the comment tools are given of Mobius: the pages that have comments, and a way to tell the window.
+pub struct Commented<'a> {
+    pub notes: &'a Notes,
+    pub docs: &'a Notes,
+    pub emit: &'a Emit,
+}
+
+impl Commented<'_> {
+    /// Mobius reading, answering or resolving the comments on a note or document.
+    pub fn tool(&self, tool: &str, args: &Value) -> Result<Value, String> {
+        let notes_of = |folder: &str| if folder == "notes" { self.notes } else { self.docs };
+        let page = args.get("page").and_then(Value::as_str).map(str::trim).filter(|p| !p.is_empty());
+        let id = || args.get("id").and_then(Value::as_str).map(str::trim).filter(|i| !i.is_empty()).ok_or("id must be a comment's id");
+        if tool == "comments.list" {
+            let Some(page) = page else {
+                let mut all = Vec::new();
+                for folder in FOLDERS {
+                    for mut one in notes_of(folder).all_comments()?.as_array().cloned().unwrap_or_default() {
+                        one["page"] = json!(format!("{folder}/{}", one["page"].as_str().unwrap_or("")));
+                        all.push(one);
+                    }
+                }
+                return Ok(Value::String(if all.is_empty() { "No page in Notes or Docs has comments.".to_owned() } else { Value::Array(all).to_string() }));
+            };
+            let (folder, path) = split(page)?;
+            return notes_of(folder).comments(path).map(|c| Value::String(c.to_string()));
+        }
+        let page = page.ok_or("page must be a page's path")?;
+        let (folder, path) = split(page)?;
+        let result = if tool == "comments.reply" {
+            let words = args.get("text").and_then(Value::as_str).filter(|t| t.len() <= 4000).ok_or("text must be the reply")?;
+            notes_of(folder).reply_to_comment(path, id()?, words, "Mobius", u64::try_from(crate::bridge::now_ms()).unwrap_or(0))?
+        } else {
+            notes_of(folder).resolve_comment(path, id()?, args.get("resolved").and_then(Value::as_bool).unwrap_or(true))?
+        };
+        (self.emit)(if folder == "notes" { "mobius:notes-changed" } else { "mobius:docs-changed" }, json!({ "path": path, "by": "assistant" }));
+        Ok(Value::String(match tool {
+            "comments.reply" => format!("Replied under the comment on {page}."),
+            _ if result["resolved"] == true => format!("Resolved the comment on {page}."),
+            _ => format!("Opened the comment on {page} again."),
+        }))
+    }
 }
 
 #[cfg(test)]
