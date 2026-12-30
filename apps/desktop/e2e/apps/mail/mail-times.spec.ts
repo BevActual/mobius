@@ -185,6 +185,16 @@ test('an event is made from the email’s menu or the list’s, and no day is gu
   await glance.getByRole('button', { name: 'Add to Calendar' }).click();
   await expect(glance.getByRole('status')).toHaveText('Added');
   expect((await events()).map((e) => e.start)).toContain(`${iso(DAY)}T09:00`);
+  await shell().keyboard.press('Escape');
+  await expect(glance).toHaveCount(0);
+
+  // With a forward of it being written over it, the email comes back, and the form with it.
+  await shell().keyboard.press('f');
+  await expect(page().getByRole('textbox', { name: 'Subject' })).toBeVisible();
+  await page().getByRole('option', { name: /Hello from Ola/ }).first().click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Make an event…' }).click();
+  await expect(page().getByRole('article')).toContainText('see you around');
+  await expect(glance.getByRole('button', { name: /Add to Calendar|Show in Calendar/ })).toBeVisible();
 });
 
 test('a message the server won’t take says so in whatever app is open, and leads to its draft', async () => {

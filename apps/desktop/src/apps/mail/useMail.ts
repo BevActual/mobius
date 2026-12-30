@@ -191,17 +191,19 @@ export function useMail() {
   // Counts Flag and Mark as unread / Read. A message opening shows as read only if neither came while it opened:
   // Mark as unread pressed then is the person's last word, and the open must not paint it read again.
   const marking = useRef(0);
-  const read = useCallback(async (id: string) => {
+  /** Opens a message; says whether it is the one showing now. */
+  const read = useCallback(async (id: string): Promise<boolean> => {
     const before = marking.current;
     const mine = ++opens.current;
     const got = await api?.read(id);
-    if (!got) return;
-    if (isNotesFailure(got)) { setMessage(got.message); return; }
-    if (mine !== opens.current) return;
+    if (!got) return false;
+    if (isNotesFailure(got)) { setMessage(got.message); return false; }
+    if (mine !== opens.current) return false;
     setShown(got);
     setEditing(null);
     if (marking.current === before) setMessages((cur) => cur.map((m) => (m.id === id ? { ...m, seen: true } : m)));
     void api?.counts().then((c) => { if (!isNotesFailure(c)) setCounts(c); });
+    return true;
   }, [api]);
 
   const connect = useCallback(async (account: Parameters<NonNullable<typeof api>['connect']>[0]): Promise<string | null> => {
@@ -301,7 +303,14 @@ export function useMail() {
       setUndo((cur) => (cur?.text.startsWith('Sending') && cur.text.includes(label) ? null : cur));
       void api.send(saved.id).then(async (done) => {
         hold(false);
-        if (isNotesFailure(done)) { gone.current.delete(saved.id); sayMail({ id: saved.id, subject: saved.subject, problem: done.message }); return; }
+        if (isNotesFailure(done)) {
+          // Deleted, or sent another way, just before its turn: there is nothing in Drafts to lead to.
+          const kept = await api.drafts();
+          if (!isNotesFailure(kept) && !kept.some((d) => d.id === saved.id)) { await refresh(); return; }
+          gone.current.delete(saved.id);
+          sayMail({ id: saved.id, subject: saved.subject, problem: done.message });
+          return;
+        }
         // Said once the server has taken it, which can be a while after Undo is gone.
         sayMail({ id: saved.id, subject: saved.subject });
         await refresh();

@@ -2259,10 +2259,10 @@ impl Mail {
                 Ok(_) => gone.push(json!({ "id": id, "subject": subject })),
                 Err(e) => {
                     let mut saved = self.lock();
-                    if let Some(d) = saved.drafts.iter_mut().find(|d| d.id == id) {
-                        d.send_at_ms = None;
-                        d.why = format!("Not sent at the time you chose: {e}");
-                    }
+                    // Deleted, or sent by hand, just before its turn: there is nothing to say of it.
+                    let Some(d) = saved.drafts.iter_mut().find(|d| d.id == id) else { continue };
+                    d.send_at_ms = None;
+                    d.why = format!("Not sent at the time you chose: {e}");
                     self.save(&saved);
                     gone.push(json!({ "id": id, "subject": subject, "problem": e }));
                 }

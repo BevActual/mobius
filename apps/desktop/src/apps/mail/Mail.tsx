@@ -1573,7 +1573,11 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
         {/* Not under the Undo toast: both sit at the foot of the message. */}
         {!one && mail.open && !mail.editing && !mail.undo && <KeyHintBar id="mail" label="Mail keys" hints={MAIL_KEYS} />}
       </div>
-      {rowMenu && <PointMenu x={rowMenu.x} y={rowMenu.y} label={`${rowMenu.m.subject || 'Message'} menu`} onClose={() => setRowMenu(null)} entries={rowItems(mail, rowMenu.m, setLaterFor, (id) => { setEventFor(id); if (mail.open?.id !== id) void mail.read(id); }, (start) => setRules({ start }))} />}
+      {rowMenu && <PointMenu x={rowMenu.x} y={rowMenu.y} label={`${rowMenu.m.subject || 'Message'} menu`} onClose={() => setRowMenu(null)} entries={rowItems(mail, rowMenu.m, setLaterFor, (id) => {
+        setEventFor(id);
+        // Not opened after all: the form doesn't wait for the next time it is.
+        if (mail.open?.id !== id || mail.editing) void mail.read(id).then((shown) => { if (!shown) setEventFor((cur) => (cur === id ? null : cur)); });
+      }, (start) => setRules({ start }))} />}
       {waitMenu && <PointMenu x={waitMenu.x} y={waitMenu.y} label={`${waitMenu.f.subject || 'Message'} menu`} onClose={() => setWaitMenu(null)} entries={[
         ...(waitMenu.f.sentId ? [{ label: 'Open', run: () => void mail.read(waitMenu.f.sentId!) }] : []),
         { label: 'Stop waiting for a reply', separated: Boolean(waitMenu.f.sentId), run: () => void follow.set(waitMenu.f.messageId, null) },
