@@ -684,14 +684,13 @@ pub fn fenced(text: &str) -> String {
 fn thing_line(i: &Item) -> String {
     let r: Value = serde_json::from_str(&i.reference).unwrap_or(Value::Null);
     let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|s| !s.is_empty() && !s.contains("..")).map(str::to_owned);
-    // The workspace folder each app keeps its files in. A design is a .json file under designs/.
-    let folder = match i.app.as_str() { "docs" => Some("docs"), "notes" => Some("notes"), "slides" => Some("slides"), "design" => Some("designs"), "board" => Some("boards"), _ => None };
-    let at = match (folder, text("path"), text("workbook"), text("list"), text("url")) {
-        (Some(f @ ("designs" | "boards")), Some(path), _, _, _) => format!(" (file {f}/{}.json)", path.trim_end_matches(".json")),
-        (Some(f), Some(path), _, _, _) => format!(" (file {f}/{path})"),
-        (_, _, Some(book), _, _) if i.app == "sheets" => format!(" (workbook \"{book}\")"),
-        (_, _, _, Some(list), _) if i.app == "tasks" => format!(" (Tasks list \"{list}\")"),
-        (_, _, _, _, Some(url)) => format!(" ({url})"),
+    let at = match (text("path").and_then(|_| super::apart::place_of(&i.app, &i.reference)), text("workbook"), text("list"), text("url")) {
+        // A design and a board are .json files, whether or not the reference says so.
+        (Some(path), ..) if matches!(i.app.as_str(), "design" | "board") => format!(" (file {}.json)", path.trim_end_matches(".json")),
+        (Some(path), ..) => format!(" (file {path})"),
+        (_, Some(book), ..) if i.app == "sheets" => format!(" (workbook \"{book}\")"),
+        (_, _, Some(list), _) if i.app == "tasks" => format!(" (Tasks list \"{list}\")"),
+        (.., Some(url)) => format!(" ({url})"),
         _ => String::new(),
     };
     let label = if i.label.trim().is_empty() { "Untitled" } else { i.label.trim() };

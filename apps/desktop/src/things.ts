@@ -7,45 +7,7 @@ import type { AppId } from './apps';
  */
 export interface Thing extends Pick<AppThing, 'label' | 'one' | 'folder' | 'ends' | 'page'> { app: AppId }
 
-const thing = (app: AppId, folder: string, label: string, one: string, ends: string, page = false): Thing => ({ app, folder, label, one, ends: ends.split(' ').filter(Boolean), page });
-
-/** The apps without a card yet (docs/design/app-cards.md). A line goes when the app gets its card. */
-const BY_HAND: readonly Thing[] = [
-  thing('notes', 'notes', 'Note', 'note', '.md', true),
-  thing('docs', 'docs', 'Doc', 'document', '.md', true),
-  thing('slides', 'slides', 'Deck', 'deck', '.md', true),
-  thing('sheets', 'sheets', 'Sheet', 'sheet', '.csv'),
-  thing('calendar', 'calendar', 'Calendar', 'calendar', '.ics'),
-  thing('code', 'code', 'Code', 'file', ''),
-  thing('design', 'designs', 'Design', 'design', '.json', true),
-  thing('board', 'boards', 'Board', 'board', '.json', true),
-  thing('publish', 'publish', 'Publication', 'publication', '.json', true),
-  thing('motion', 'motion', 'Animation', 'animation', '.json', true),
-  thing('cad', 'cad', 'Part', 'part', '.json', true),
-  thing('scene', 'scene', 'Scene', 'scene', '.json', true),
-  thing('rooms', 'rooms', 'Home', 'home', '.json', true),
-  thing('notebook', 'notebooks', 'Notebook', 'notebook', '.ipynb', true),
-  thing('money', 'money', 'Book', 'money book', '.json .csv', true),
-  thing('forms', 'forms', 'Form', 'form', '.json .csv', true),
-  thing('cards', 'cards', 'Deck', 'deck', '.json .csv', true),
-  thing('type', 'type', 'Typeface', 'typeface', '.json', true),
-  thing('pdf', 'pdf', 'PDF', 'PDF', '.pdf', true),
-  thing('contacts', 'contacts', 'Contact', 'contact', '.vcf'),
-  thing('media', 'media', 'Library', 'media library', '.json'),
-  thing('recorder', 'recordings', 'Recording', 'recording', ''),
-  thing('views', 'views', 'Dashboard', 'dashboard', '.json'),
-  thing('research', 'research', 'Report', 'report', '.md', true),
-  thing('reader', 'reading', 'Article', 'article', '.md', true),
-  thing('database', 'databases', 'Database', 'database', '.sqlite .list.json'),
-  thing('photo', 'photos', 'Photo', 'photo', '.edits.json'),
-  thing('canvas', 'canvas', 'Picture', 'picture', '.ora'),
-  thing('studio', 'studio', 'Song', 'song', '.json', true),
-  thing('video', 'video', 'Cut', 'cut', ''),
-  thing('skills', 'skills', 'Skill', 'skill', ''),
-  thing('wiki', 'wiki', 'Page', 'page', '.md'),
-];
-
-export const THINGS: readonly Thing[] = [...BY_HAND, ...APP_CARDS.flatMap((c) => c.things.map((t) => ({ ...t, app: c.id as AppId })))];
+export const THINGS: readonly Thing[] = APP_CARDS.flatMap((c) => c.things.map((t) => ({ ...t, app: c.id as AppId })));
 
 const BY_FOLDER = new Map(THINGS.map((t) => [t.folder, t]));
 const BY_APP = new Map(THINGS.map((t) => [t.app, t]));
@@ -56,12 +18,71 @@ export const thingOf = (path: string): Thing | null => BY_FOLDER.get(path.replac
 export const appOf = (path: string): AppId | null => thingOf(path)?.app ?? null;
 /** The folder an app keeps its own in. */
 export const folderOf = (app: string): string | undefined => BY_APP.get(app as AppId)?.folder;
-/** The same, for the apps that open one page of theirs by its path in the folder. */
-export const pageFolderOf = (app: string): string | undefined => { const t = BY_APP.get(app as AppId); return t?.page ? t.folder : undefined; };
 
 /** A file's name in its app, without the folder and the ending: "circuits/Bench/Lamp.json" is "Bench/Lamp". */
 export function nameIn(t: Pick<Thing, 'folder' | 'ends'>, path: string): string {
   const inner = path.slice(t.folder.length + 1);
   const end = t.ends.find((e) => inner.toLowerCase().endsWith(e));
   return end ? inner.slice(0, -end.length) : inner;
+}
+
+/* Which thing it is: the one answer for tabs, the Desk, spaces and what waits for Keep. */
+
+const read = (ref: string): Record<string, unknown> | null => { try { const r: unknown = JSON.parse(ref); return r && typeof r === 'object' ? r as Record<string, unknown> : null; } catch { return null; } };
+const CARD_THINGS = new Map(APP_CARDS.flatMap((c) => c.things.slice(0, 1).map((t) => [c.id, t] as const)));
+
+/** The part of a reference that names its file: under which word, what comes before it in the path, and after it. */
+function named(ref: Record<string, unknown>): { word: string; before: string; after: string } | null {
+  const t = CARD_THINGS.get(String(ref.app ?? ''));
+  return t ? { word: t.tells, before: `${t.folder}/`, after: t.isFolder || t.tells === 'path' ? '' : t.ends[0] ?? '' } : null;
+}
+
+/** Where a thing is in the workspace, from the reference that opens it: a workbook is its folder. Null for what is no file. */
+export function placeOf(ref: string): string | null {
+  const r = read(ref), n = r && named(r), name = n && r[n.word];
+  return typeof name === 'string' && name ? `${n!.before}${name}${n!.after}` : null;
+}
+
+/** Said of a thing in its reference, and no part of which thing it is: its title, and where in it one is. */
+const WHERE: ReadonlySet<string> = new Set(['title', 'task', 'sheet']);
+
+/**
+ * Which thing a reference opens. Two references with the same key are one thing, wherever they are kept. A thing with a
+ * file is its path, small and capital letters alike, as Windows has it; what has none is its kind and its id.
+ */
+export function keyOf(ref: string): string {
+  if (!ref) return '';
+  const r = read(ref);
+  if (!r) return ref;
+  const place = placeOf(ref);
+  if (place !== null) return place.toLowerCase();
+  // A page in the Browser is its tab there, whatever address it has gone on to.
+  if (r.app === 'browser' && typeof (r.tab ?? r.url) === 'string') return `page:${String(r.tab ?? r.url)}`;
+  if (r.app === 'agent' && typeof r.conversation === 'string') return `thread:${r.conversation}`;
+  return `${String(r.app ?? '')}:${JSON.stringify(Object.keys(r).filter((k) => k !== 'app' && !WHERE.has(k)).sort().map((k) => [k, r[k]]))}`;
+}
+
+/** Which thing a workspace file is, or is part of: a sheet's file is its workbook, a photo's edits are the photo. */
+export function keyOfFile(path: string): string {
+  const clean = path.replace(/\\/g, '/'), t = CARD_THINGS.get(thingOf(clean)?.app ?? '');
+  if (t?.isFolder) return clean.split('/').slice(0, 2).join('/').toLowerCase();
+  const end = t?.tells === 'path' ? t.beside?.find((e) => clean.endsWith(e)) : undefined;
+  return (end ? clean.slice(0, -end.length) : clean).toLowerCase();
+}
+
+/** The reference of a thing after what was at `from` went to `to` (it, or a folder it is in). Null when it stays as it is. */
+export function refMoved(ref: string, from: string, to: string): string | null {
+  const place = placeOf(ref), r = place === null ? null : read(ref);
+  if (!r || place === null) return null;
+  const n = named(r)!, low = place.toLowerCase(), was = from.toLowerCase();
+  const now = low === was ? to : low.startsWith(`${was}/`) ? to + place.slice(from.length) : null;
+  // Out of its app's folder it is no longer a thing of that app.
+  if (now === null || now === place || !now.startsWith(n.before) || !now.endsWith(n.after)) return null;
+  return JSON.stringify({ ...r, [n.word]: now.slice(n.before.length, now.length - n.after.length) });
+}
+
+export interface Move { from: string; to: string }
+/** The same after several moves, one after the other. */
+export function refAfter(ref: string, moves: readonly Move[]): string {
+  return moves.reduce((now, m) => refMoved(now, m.from, m.to) ?? now, ref);
 }

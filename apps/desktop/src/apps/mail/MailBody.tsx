@@ -3,6 +3,7 @@ import { EditorContent } from '@tiptap/react';
 import { useSteadyEditor } from '../../editor/editor-steady';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
+import { PageOrderedList } from '../../common/pages/list-read';
 import { Placeholder } from '@tiptap/extensions';
 import { swapWords } from '../../mobius/second-look-edit';
 import { ownMarked } from '../../common/library/note-files';
@@ -65,7 +66,8 @@ export function MailBody({ value, onChange, onBlur, onSnippets, onSend, onMarks,
     // closed and put back when the next one opened, and each time the whole window was styled again (editor-base.css).
     injectCSS: false,
     extensions: [
-      StarterKit.configure({ link: { openOnClick: false, autolink: true, protocols: ['mailto'] } }),
+      StarterKit.configure({ orderedList: false, link: { openOnClick: false, autolink: true, protocols: ['mailto'] } }),
+      PageOrderedList,
       Markdown.configure({ marked: ownMarked() }),
       Placeholder.configure({ placeholder: 'Write your message' }),
     ],

@@ -1,6 +1,7 @@
 import { Extension } from '@tiptap/core';
 import { OrderedList } from '@tiptap/extension-list';
 import type { JSONContent, MarkdownToken } from '@tiptap/core';
+import { numberedTokenizer } from '../../common/pages/list-read';
 
 /**
  * A numbered list's own counting from Word (docx.rs `ListLabel`), kept on a comment line above it in the page, one
@@ -47,6 +48,7 @@ export const DocOrderedList = OrderedList.extend({
       },
     };
   },
+  markdownTokenizer: numberedTokenizer,
   renderMarkdown: (node, h, ctx) => {
     const text = base(node, h, ctx);
     const look = node.attrs?.look;

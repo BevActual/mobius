@@ -5,18 +5,19 @@ use super::*;
 struct Together {
     b: Bridge,
     ws: std::path::PathBuf,
+    events: Events,
     _dir: tempfile::TempDir,
     _core: Arc<CoreProcess>,
 }
 
 impl Together {
     fn new() -> Together {
-        let (b, core, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+        let (b, core, events, dir) = bridge_in(tempfile::tempdir().unwrap());
         let ws = dir.path().join("workspace");
         for folder in ["notes/Work", "docs/Work"] {
             std::fs::create_dir_all(ws.join(folder)).unwrap();
         }
-        Together { b, ws, _dir: dir, _core: core }
+        Together { b, ws, events, _dir: dir, _core: core }
     }
 
     fn turns(&self, c: &str) -> Vec<serde_json::Value> {
@@ -276,4 +277,123 @@ fn a_page_that_changed_since_it_was_read_is_not_written_over() {
     cells("c-2", "s5", json!({ "B1": "y", "C1": "z" })).unwrap();
     t.tool("c-2", "s6", "sheets.read", json!({ "workbook": "Trip" })).unwrap();
     cells("c-2", "s7", json!({ "A1": "9" })).unwrap();
+}
+
+/// What is kept was once in one window's own storage: another window offered it again, and nothing could say what waits.
+#[test]
+fn what_waits_for_keep_is_known_by_file_in_every_window() {
+    let t = Together::new();
+    for (chat, page, list) in [("waits00001", "notes/Work/A.md", "tasks/Home.md"), ("waits00002", "docs/Work/B.md", "tasks/Shop.md")] {
+        t.ask(chat);
+        t.write(chat, "w1", page, "one\n");
+        t.write(chat, "w2", list, "- [ ] Milk\n");
+        t.done(chat);
+    }
+    let waiting = || {
+        let got = t.changes("waiting", json!([0]));
+        got["waiting"].as_array().unwrap().iter().map(|w| format!("{} {}", w["conversation"].as_str().unwrap(), w["path"].as_str().unwrap())).collect::<std::collections::BTreeSet<_>>()
+    };
+    let set = |all: &[&str]| all.iter().map(|s| (*s).to_owned()).collect::<std::collections::BTreeSet<_>>();
+    let start = |c: &str| t.turns(c)[0]["start"].as_str().unwrap().to_owned();
+    assert!(waiting().is_superset(&set(&["waits00001 notes/Work/A.md", "waits00002 docs/Work/B.md", "waits00002 tasks/Shop.md"])));
+    // One file, then an app's part, then all of a turn.
+    assert_eq!(t.changes("kept", json!(["waits00002", start("waits00002"), "docs/Work/B.md"]))["ok"], true);
+    assert!(!waiting().contains("waits00002 docs/Work/B.md") && waiting().contains("waits00002 tasks/Shop.md"));
+    assert_eq!(t.changes("kept", json!(["waits00002", start("waits00002"), "tasks/"]))["ok"], true);
+    assert!(waiting().iter().all(|w| w.starts_with("waits00001 ")));
+    let kept = t.changes("keptTurns", json!([]));
+    assert_eq!(kept["turns"], json!([{ "conversation": "waits00002", "start": start("waits00002"), "kept": ["docs/Work/B.md", "tasks/"] }]));
+    // What went back waits no more, and a path out of the workspace is refused.
+    assert_eq!(t.changes("undo", json!(["waits00001"]))["ok"], true);
+    assert_eq!(waiting(), set(&[]));
+    assert_eq!(t.changes("kept", json!(["waits00001", start("waits00001"), "../x"]))["ok"], false);
+}
+
+/// Whatever is renamed or moved is told once, with both paths, whichever app or tool did it: tabs, spaces and recent work follow.
+#[test]
+fn what_moves_is_told_with_both_paths() {
+    let t = Together::new();
+    let told = || -> Vec<serde_json::Value> {
+        std::mem::take(&mut *t.events.lock().unwrap()).into_iter().filter(|(name, _)| name == "mobius:moved").flat_map(|(_, v)| v["moves"].as_array().cloned().unwrap()).collect()
+    };
+    let one = |from: &str, to: &str| vec![json!({ "from": from, "to": to })];
+    for (path, text) in [("docs/Work/Plan.md", "# Plan\n"), ("notes/Work/A.md", "# A\n")] { t.save(path, text); }
+    std::fs::create_dir_all(t.ws.join("sheets/Costs")).unwrap();
+    t.save("sheets/Costs/Sheet 1.csv", "Rent,900\n");
+    assert_eq!(call(&t.b, "docs", "createNotebook", json!(["Home"]))["name"], "Home");
+    told();
+    call(&t.b, "docs", "move", json!(["Work/Plan.md", "Home"]));
+    assert_eq!(told(), one("docs/Work/Plan.md", "docs/Home/Plan.md"));
+    call(&t.b, "docs", "renameNotebook", json!(["Home", "House"]));
+    assert_eq!(told(), one("docs/Home", "docs/House"));
+    call(&t.b, "sheets", "renameWorkbook", json!(["Costs", "Budget"]));
+    assert_eq!(told(), one("sheets/Costs", "sheets/Budget"));
+    call(&t.b, "tasks", "createList", json!(["Boat"]));
+    call(&t.b, "tasks", "renameList", json!(["Boat", "Ship"]));
+    assert_eq!(told(), one("tasks/Boat.md", "tasks/Ship.md"));
+    call(&t.b, "files", "rename", json!(["notes/Work/A.md", "B.md"]));
+    assert_eq!(told(), one("notes/Work/A.md", "notes/Work/B.md"));
+    // One that could not be done tells nothing.
+    call(&t.b, "docs", "move", json!(["Work/Gone.md", "House"]));
+    assert!(told().is_empty());
+    // Mobius's own, and back again with Discard.
+    t.ask("c-1");
+    t.tool("c-1", "a1", "files.move", json!({ "folder": "docs", "moves": [{ "from": "House/Plan.md", "to": "Work/Plan.md" }] })).unwrap();
+    assert_eq!(told(), one("docs/House/Plan.md", "docs/Work/Plan.md"));
+    t.done("c-1");
+    assert_eq!(t.changes("undo", json!(["c-1"]))["ok"], true);
+    assert_eq!(told(), one("docs/Work/Plan.md", "docs/House/Plan.md"));
+}
+
+/// "Only what I bring in": a chat in one space reads what another space has only once the person attached or opened it there.
+#[test]
+fn a_chat_in_one_space_reads_anothers_things_only_when_they_are_brought_in() {
+    let t = Together::new();
+    let space = |name: &str| call(&t.b, "projects", "create", json!([name]))["id"].as_str().unwrap().to_owned();
+    let (boat, house) = (space("Boat"), space("House"));
+    for folder in ["sheets/Costs", "designs/App", "projects/Boat"] { std::fs::create_dir_all(t.ws.join(folder)).unwrap(); }
+    for (path, text) in [("docs/Work/Hull.md", "# Hull\nzebrawood planks\n"), ("notes/Work/Keel.md", "# Keel\nzebrawood too\n"), ("docs/Work/Free.md", "# Free\nzebrawood, in no space\n"), ("projects/Boat/log.md", "zebrawood log\n"), ("designs/App/Sail.json", "{}")] { t.save(path, text); }
+    t.save("sheets/Costs/Sheet 1.csv", "Mast,900\n");
+    let put = |id: &str, app: &str, r: serde_json::Value, label: &str| { let got = call(&t.b, "projects", "addItem", json!([id, app, r.to_string(), label])); assert!(got["items"].is_array(), "{got}"); };
+    put(&boat, "docs", json!({ "app": "docs", "path": "Work/Hull.md" }), "Hull");
+    put(&boat, "notes", json!({ "app": "notes", "path": "Work/Keel.md" }), "Keel");
+    put(&boat, "sheets", json!({ "app": "sheets", "workbook": "Costs" }), "Costs");
+    put(&boat, "design", json!({ "app": "design", "path": "App/Sail.json" }), "Sail");
+    call(&t.b, "tasks", "createList", json!(["Rigging"]));
+    call(&t.b, "projects", "setDetails", json!([boat, { "list": "Rigging" }]));
+    call(&t.b, "projects", "addThread", json!([boat, "main-boat"]));
+    call(&t.b, "projects", "addThread", json!([house, "main-house"]));
+
+    let said = |c: &str, tool: &str, args: serde_json::Value| t.tool(c, "x", tool, args).map(|v| v.as_str().unwrap_or_default().to_owned());
+    let tries = [("files.read", json!({ "path": "docs/Work/Hull.md" })), ("files.read", json!({ "path": "docs/work/hull.md" })), ("files.read", json!({ "path": "projects/Boat/log.md" })),
+        ("files.write", json!({ "path": "notes/Work/Keel.md", "content": "gone" })), ("sheets.read", json!({ "workbook": "Costs" })), ("tasks.list", json!({ "list": "Rigging" })), ("design.edit", json!({ "design": "App/Sail" })),
+        ("comments.list", json!({ "page": "docs/Work/Hull.md" })), ("facts.check", json!({ "path": "docs/Work/Hull.md" }))];
+    for (tool, args) in &tries {
+        let refused = said("main-house", tool, args.clone()).unwrap_err();
+        assert!(refused.contains("Boat") && refused.contains("attaches or opens it"), "{tool} {args}: {refused}");
+        for c in ["main-boat", "main-free"] {
+            assert!(said(c, tool, args.clone()).err().is_none_or(|e| !e.contains("attaches or opens it")), "{tool} in {c}");
+        }
+    }
+    t.save("notes/Work/Keel.md", "# Keel\nzebrawood too\n");
+    // What is in no space is read as before, and what looks through everything leaves the other space's out and says so.
+    assert!(said("main-house", "files.read", json!({ "path": "docs/Work/Free.md" })).unwrap().contains("zebrawood"));
+    for tool in ["files.search", "notes.search", "search.everything"] {
+        let found = said("main-house", tool, json!({ "query": "zebrawood" })).unwrap_or_default();
+        assert!(!found.contains("Hull") && !found.contains("Keel") && !found.contains("log.md"), "{tool}: {found}");
+        assert!(said("main-boat", tool, json!({ "query": "zebrawood" })).unwrap().contains("Keel"), "{tool}");
+    }
+    let found = said("main-house", "search.everything", json!({ "query": "zebrawood" })).unwrap();
+    assert!(found.contains("Free") && found.contains("other spaces"), "{found}");
+    let lists = |c: &str| said(c, "tasks.list", json!({})).unwrap();
+    assert!(!lists("main-house").contains("Rigging") && lists("main-house").contains("Inbox") && lists("main-boat").contains("Rigging"));
+
+    // Attached, or open beside the message, it is read there from then on, and only there; the rest stays closed.
+    call(&t.b, "projects", "addThread", json!([house, "main-other"]));
+    assert_eq!(call(&t.b, "agent", "send", json!(["main-house", "Look at this", [{ "kind": "file", "title": "Hull", "source": "docs/Work/Hull.md", "text": "# Hull" }]]))["ok"], true);
+    assert!(said("main-house", "files.read", json!({ "path": "docs/Work/Hull.md" })).unwrap().contains("planks"));
+    assert!(said("main-house", "files.read", json!({ "path": "notes/Work/Keel.md" })).is_err());
+    assert!(said("main-other", "files.read", json!({ "path": "docs/Work/Hull.md" })).is_err());
+    call(&t.b, "files", "rename", json!(["docs/Work/Hull.md", "Body.md"]));
+    assert!(said("main-house", "files.read", json!({ "path": "docs/Work/Body.md" })).unwrap().contains("planks"));
 }

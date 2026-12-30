@@ -1,0 +1,15 @@
+{
+  "id": "database",
+  "name": "Database",
+  "group": "Software and data",
+  "things": [
+    { "kind": "database", "label": "Database", "one": "database", "many": "databases", "folder": "databases", "ends": [".sqlite", ".list.json"], "beside": [".sqlite-wal", ".sqlite-shm", ".sqlite-journal", ".choices.json", ".links.json", ".works.json", ".views.json"], "page": false, "calls": "databases", "tells": "name", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "databases/*" }, { "can": "db.read" }],
+    "change": [{ "can": "files.write", "in": "databases/*" }, { "can": "db.write" }],
+    "guideNone": "Its tools say all there is to know",
+    "tools": { "own": ["db"], "with": [] },
+    "checksNone": "SQLite takes only what the tables allow, and says what it did not take"
+  }
+}

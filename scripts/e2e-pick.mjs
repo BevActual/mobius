@@ -61,7 +61,7 @@ export const OWNERS = [
   [/^apps\/desktop\/src\/bridge\/tauri\/(projects|ways)\.ts$/, () => ['spaces']],
   [/^packages\/shared\/src\/ipc\/(calendar|code|files|mail|media|messages|notes|recorder|sheets)\.ts$/, (m) => [m[1]]],
   // An app's card: what it keeps and what Mobius may do there show in the window's lists and Settings too.
-  [/^packages\/shared\/apps\/([^/]+)\.json$/, (m) => [homeOf({ id: m[1] }), 'window', 'mobius', 'spaces']],
+  [/^packages\/shared\/apps\/([^/]+)\.json$/, (m) => [homeOf(cards().find((c) => c.id === m[1]) ?? { id: m[1] }), 'window', 'mobius', 'spaces']],
   // The engine's side.
   [/^crates\/mobius-host\/src\/apps\/(?!mod\.rs)([^/]+?)(\.rs)?(\/|$)/, (m) => engineUsersOf(m[1])],
   [/^crates\/mobius-host\/src\/bridge\/calls\/(browser|cad|circuits|design|files|money|music|three_d)\.rs$/, (m) => [folder(m[1])]],
@@ -91,6 +91,9 @@ const under = (dir) => fs.readdirSync(path.join(ROOT, dir), { recursive: true })
 const once = (work) => { let made; return () => (made ??= work()); };
 const folder = (name) => (name === 'three_d' ? '3d' : name);
 
+/** The apps' cards. */
+const cards = once(() => fs.readdirSync(path.join(ROOT, 'packages/shared/apps')).map((file) => JSON.parse(read(`packages/shared/apps/${file}`))));
+
 /** The folder an app is in. */
 const homeOf = (a) => FOLDER_OF[a.modeOf ?? a.id] ?? a.modeOf ?? a.id;
 
@@ -98,7 +101,7 @@ const homeOf = (a) => FOLDER_OF[a.modeOf ?? a.id] ?? a.modeOf ?? a.id;
 export const apps = once(() => {
   const all = [...read(`${SRC}/apps.ts`).matchAll(/\{ id: '([^']+)', name: '([^']+)'(.*)\}/g)].map(([, id, name, rest]) => ({ id, name, modeOf: /modeOf: '([^']+)'/.exec(rest)?.[1] }));
   // The apps with a card have their name there.
-  for (const file of fs.readdirSync(path.join(ROOT, 'packages/shared/apps'))) { const { id, name } = JSON.parse(read(`packages/shared/apps/${file}`)); all.push({ id, name }); }
+  all.push(...cards());
   const out = Object.fromEntries(fs.readdirSync(path.join(ROOT, SRC, 'apps'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => [d.name, [d.name, ...(ALSO[d.name] ?? [])]]));
   for (const a of all) {
     const home = homeOf(a);

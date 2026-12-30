@@ -1,0 +1,14 @@
+{
+  "id": "messages",
+  "name": "Messages",
+  "group": "Communication",
+  "also": "Chat Slack Matrix Teams Telegram Channels",
+  "things": [],
+  "mobius": {
+    "read": [{ "can": "messages.read" }],
+    "change": [],
+    "guideNone": "Its tools say all there is to know, and a chat is no file",
+    "tools": { "own": ["messages"], "with": ["contacts"] },
+    "checksNone": "It only suggests: the person reads and sends every message"
+  }
+}

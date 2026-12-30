@@ -110,12 +110,13 @@ fn shown(p: &Project, full: bool) -> Value {
 
 /// Runs projects.list or projects.update. Changes are saved one by one, as the person's own edits are: a milestone that
 /// cannot be changed stops there, and what came before it stays.
-pub fn run(projects: &Projects, tool: &str, args: &Value) -> Result<Value, String> {
+pub fn run(projects: &Projects, tool: &str, args: &Value, here: Option<&str>) -> Result<Value, String> {
     let text = |key: &str| args.get(key).and_then(Value::as_str);
     let all = projects.list();
     if tool == LIST {
         return Ok(match text("project").filter(|p| !p.trim().is_empty()) {
-            Some(name) => json!({ "project": shown(find(&all, name)?, true) }),
+            // A chat in one space hears of another only what the list says of it: what is written there is that space's own.
+            Some(name) => { let p = find(&all, name)?; json!({ "project": shown(p, here.is_none_or(|id| id == p.id)) }) }
             None => json!({ "projects": all.iter().map(|p| shown(p, false)).collect::<Vec<_>>() }),
         });
     }
@@ -202,40 +203,43 @@ mod tests {
     #[test]
     fn lists_where_each_project_stands_and_one_in_full() {
         let (_dir, p) = store();
-        let all = run(&p, LIST, &json!({})).unwrap();
+        let all = run(&p, LIST, &json!({}), None).unwrap();
         assert_eq!(all["projects"][0]["name"], "Team offsite");
         assert_eq!(all["projects"][0]["status"], "none");
         assert_eq!(all["projects"][0]["milestones"][0], json!({ "name": "Venue booked", "target": "2026-12-10", "done": false }));
         assert!(all["projects"][0].get("id").is_none(), "no ids or rules");
-        let one = run(&p, LIST, &json!({ "project": "offsite" })).unwrap();
+        // A chat in another space hears what the list says of it, and nothing of what is written there.
+        let from_another = run(&p, LIST, &json!({ "project": "offsite" }), Some("p-other")).unwrap();
+        assert!(from_another["project"]["about"].is_null() && from_another["project"]["updates"].is_null() && from_another["project"]["name"] == "Team offsite");
+        let one = run(&p, LIST, &json!({ "project": "offsite" }), None).unwrap();
         assert_eq!(one["project"]["name"], "Team offsite");
-        assert!(run(&p, LIST, &json!({ "project": "Garden" })).unwrap_err().contains("\"Team offsite\", \"Website\""));
+        assert!(run(&p, LIST, &json!({ "project": "Garden" }), None).unwrap_err().contains("\"Team offsite\", \"Website\""));
     }
 
     #[test]
     fn changes_status_days_and_milestones_by_name() {
         let (_dir, p) = store();
         let out = run(&p, UPDATE, &json!({ "project": "team offsite", "status": "in progress", "target": "2026-12-20",
-            "milestones": [{ "name": "venue booked", "done": true }, { "name": "Agenda sent", "target": "2026-12-15" }] })).unwrap();
+            "milestones": [{ "name": "venue booked", "done": true }, { "name": "Agenda sent", "target": "2026-12-15" }] }), None).unwrap();
         assert_eq!(out["project"]["status"], "started");
         assert_eq!(out["project"]["target"], "2026-12-20");
         assert_eq!(out["project"]["milestones"][0]["done"], true);
         assert_eq!(out["project"]["milestones"][1], json!({ "name": "Agenda sent", "target": "2026-12-15", "done": false }));
         assert_eq!(out["changed"], json!(["status started", "target 2026-12-20", "milestone \"venue booked\": reached", "milestone \"Agenda sent\" added"]));
         // Renamed, then removed; a day that is not one is refused and nothing after it is done.
-        run(&p, UPDATE, &json!({ "project": "Team offsite", "milestones": [{ "name": "Agenda sent", "rename": "Agenda out" }] })).unwrap();
-        let gone = run(&p, UPDATE, &json!({ "project": "Team offsite", "milestones": [{ "name": "Agenda out", "remove": true }] })).unwrap();
+        run(&p, UPDATE, &json!({ "project": "Team offsite", "milestones": [{ "name": "Agenda sent", "rename": "Agenda out" }] }), None).unwrap();
+        let gone = run(&p, UPDATE, &json!({ "project": "Team offsite", "milestones": [{ "name": "Agenda out", "remove": true }] }), None).unwrap();
         assert_eq!(gone["project"]["milestones"].as_array().unwrap().len(), 1);
-        assert!(run(&p, UPDATE, &json!({ "project": "Team offsite", "target": "next week" })).is_err());
-        assert!(run(&p, UPDATE, &json!({ "project": "Team offsite", "status": "someday" })).unwrap_err().contains("not a status"));
-        assert!(run(&p, UPDATE, &json!({ "project": "Team offsite" })).unwrap_err().contains("Nothing to change"));
+        assert!(run(&p, UPDATE, &json!({ "project": "Team offsite", "target": "next week" }), None).is_err());
+        assert!(run(&p, UPDATE, &json!({ "project": "Team offsite", "status": "someday" }), None).unwrap_err().contains("not a status"));
+        assert!(run(&p, UPDATE, &json!({ "project": "Team offsite" }), None).unwrap_err().contains("Nothing to change"));
         // Cleared with an empty string.
-        let cleared = run(&p, UPDATE, &json!({ "project": "Team offsite", "target": "" })).unwrap();
+        let cleared = run(&p, UPDATE, &json!({ "project": "Team offsite", "target": "" }), None).unwrap();
         assert!(cleared["project"].get("target").is_none());
         // A priority is cleared with "none", the choice the tool offers for it.
-        let high = run(&p, UPDATE, &json!({ "project": "Team offsite", "priority": "high" })).unwrap();
+        let high = run(&p, UPDATE, &json!({ "project": "Team offsite", "priority": "high" }), None).unwrap();
         assert_eq!(high["project"]["priority"], "high");
-        let none = run(&p, UPDATE, &json!({ "project": "Team offsite", "priority": "none" })).unwrap();
+        let none = run(&p, UPDATE, &json!({ "project": "Team offsite", "priority": "none" }), None).unwrap();
         assert!(none["project"].get("priority").is_none(), "{none}");
         assert_eq!(none["changed"], json!(["priority cleared"]));
     }

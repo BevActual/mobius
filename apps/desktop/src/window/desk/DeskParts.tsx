@@ -24,8 +24,9 @@ function LastWords({ id, title, moved }: { id: string; title: string; moved: num
 export const hostOf = (url: string): string => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
 
 /** What is inside a thing, on its card: the page, the picture, the last answer, or its app's icon. */
-export function DeskLook({ thing, moved = 0, icon }: { thing: DeskThing; /** When its chat last moved. */ moved?: number; /** A page's own icon. */ icon?: string | undefined }) {
+export function DeskLook({ thing, moved = 0, icon, news = 0 }: { thing: DeskThing; /** When its chat last moved. */ moved?: number; /** A page's own icon. */ icon?: string | undefined; /** Unread mail, beside a message being written. */ news?: number }) {
   if (thing.conversation) return <LastWords id={thing.conversation} title={thing.label} moved={moved} />;
+  if (thing.writing !== undefined) return <span className="dk-words"><b>{thing.label}</b><span>{thing.writing || 'Nothing written yet'}</span>{news > 0 && <span>{news} unread</span>}</span>;
   if (thing.path) return <Look path={thing.path} />;
   if (thing.app === 'browser') {
     const host = hostOf(thing.url ?? '');

@@ -2,34 +2,8 @@
 //! tools"). A tool's kind is the part of its name before the dot.
 use serde_json::Value;
 
-/// Apps by their id, and the kinds of tools that are theirs.
-const APPS: &[(&str, &[&str])] = &[
-    ("browser", &["browser", "web"]),
-    ("board", &[]),
-    ("cad", &["cad"]),
-    ("calendar", &["calendar"]),
-    ("canvas", &["canvas"]),
-    ("circuits", &["circuit"]),
-    ("code", &["code", "terminal"]),
-    ("contacts", &["contacts"]),
-    ("database", &["db"]),
-    ("design", &["design"]),
-    ("docs", &["comments", "papers"]),
-    ("files", &["drives"]),
-    ("mail", &["mail"]),
-    ("messages", &["messages"]),
-    ("motion", &["motion"]),
-    ("notes", &["notes"]),
-    ("pdf", &["pdf"]),
-    ("photo", &["photos"]),
-    ("publish", &["publish"]),
-    ("reader", &[]),
-    ("scene", &["scene"]),
-    ("sheets", &["sheets"]),
-    ("studio", &["music", "studio", "audio"]),
-    ("tasks", &["tasks"]),
-    ("video", &["video"]),
-];
+/// The app without a card that has tools of its own.
+const NO_CARD: &[(&str, &[&str])] = &[("files", &["drives"])];
 /// What every app uses.
 const CENTER: &[&str] = &["facts", "files", "images", "look", "memory", "projects", "schedules", "search", "settings", "show", "skills", "ways"];
 
@@ -44,22 +18,29 @@ const NO_FOLDER: &[(&str, &str)] = &[
     ("papers.add", "adds to the library of papers, which is no app's folder"),
 ];
 
+/// Every app and its kinds: from its card, but for Files.
+fn apps() -> Vec<(&'static str, Vec<&'static str>)> {
+    let cards = mobius_apps::cards().iter().map(|c| (c.id.as_str(), c.mobius.iter().flat_map(|m| &m.tools.own).map(String::as_str).collect()));
+    NO_CARD.iter().map(|(id, kinds)| (*id, kinds.to_vec())).chain(cards).collect()
+}
+
 fn kind(tool: &Value) -> &str {
     tool["name"].as_str().unwrap().split('.').next().unwrap()
 }
 
 #[test]
 fn every_tool_has_one_owner() {
+    let apps = apps();
     let mut nobody: Vec<&str> = Vec::new();
     let tools: Vec<Value> = super::host_tools().collect();
     for tool in &tools {
-        let owners = APPS.iter().filter(|(_, kinds)| kinds.contains(&kind(tool))).count() + usize::from(CENTER.contains(&kind(tool)));
+        let owners = apps.iter().filter(|(_, kinds)| kinds.contains(&kind(tool))).count() + usize::from(CENTER.contains(&kind(tool)));
         assert!(owners < 2, "{} has {owners} owners", tool["name"]);
         if owners == 0 { nobody.push(tool["name"].as_str().unwrap()); }
     }
     assert!(nobody.is_empty(), "say whose these are, an app's or the center's: {nobody:?}");
     let kinds: Vec<&str> = tools.iter().map(kind).collect();
-    let gone: Vec<&&str> = APPS.iter().flat_map(|(_, k)| *k).chain(CENTER).filter(|k| !kinds.contains(k)).collect();
+    let gone: Vec<&&str> = apps.iter().flat_map(|(_, k)| k).chain(CENTER).filter(|k| !kinds.contains(k)).collect();
     assert!(gone.is_empty(), "no tool is of these kinds any more: {gone:?}");
 }
 

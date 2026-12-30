@@ -4,7 +4,7 @@ One place to start from, and to come back to. It takes over from Home, from the 
 the launcher's window, which each did a part of the same job. The Desk is also the name of what is in no space yet,
 which was called Everything.
 
-**State: being built, and off.** Ctrl+K, "Try the Desk" turns it on for this device; "Go back to the old Home" turns it
+**State: being built, and off.** Ctrl+K, "Try the Desk" turns it on, and it stays on after a restart; "Go back to the old Home" turns it
 off. Until step 7 below, [Home](home.md), [the launcher](launcher.md), [spaces](spaces.md) and
 [work tabs](work-tabs.md) stay the rules for everyone else. The code is in `apps/desktop/src/window/desk`.
 
@@ -35,6 +35,7 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
 - **An app opened in a space shows that space's own.** Pressing Docs opens the document last used there, never another
   space's. With none there yet it opens with nothing in it. What is made there is the space's, in the folder its others
   are in, or in one with the space's name.
+  An event made there from words in an email or a note is in the space's Coming up, whichever calendar it went in.
 - **Overview and Open**, top right: two views of the same space. The Desk starts on Overview and a space on Open, and
   each remembers the one it was left in. Going between them, a card that is in both goes from one place to the other.
 - **Overview**: Needs you (with the one button that answers each row, and the rest behind its menu), Today, or Coming
@@ -46,6 +47,7 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
 - **Open**: what is open in the space, pinned things first, then one line that counts the rest of what it holds. A
   card's menu, or a right click, pins it, puts it in a space or closes it. Delete closes the card the keys are on.
   An app that was only looked in has no card, since the row of apps at the foot opens it just as well.
+  A message being written has one in the space it is written in, though Mail itself is in none.
   The button beside the switch makes Open a compact list, a line a thing; each space remembers which it was.
 - **The field**, at the foot: the launcher's own list, opening upward. It finds, opens, does and asks. Typing anywhere
   on the Desk goes to it, and so does Ctrl+K.

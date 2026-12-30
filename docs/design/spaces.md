@@ -79,13 +79,30 @@ Only names and places, at most 40 things and 40 links: Mobius reads a thing when
 there before asking which document the person means. Everything in it is wrapped as data, not instructions, as the
 memory page is, and `<<<` or `>>>` inside a title or the page is broken up (`fenced`) so it cannot close that wrapping.
 
+## What a chat reads of other spaces
+
+"Only what I bring in" (Andrew, 29 December 2026). A chat in one space reads a thing that only another space has once the
+person attached it in that chat, or sent a message there with it open. From then on it is open to that chat, and to no
+other. What is in no space, or in the chat's own as well, is read as before, and so is everything by a chat in no space.
+
+The engine holds this, not the prompt (`crates/mobius-host/src/spaces/apart.rs`). What a space has is what it holds, its
+Tasks list, its folder in `projects/` and its memory page. For a chat in another space:
+
+- a tool that reads or changes one of these is refused, with the space's name and what the person can do;
+- searches, the list of all tasks and the list of all comments leave them out, and a search says that it did;
+- of another space itself Mobius hears its name and where it stands, not its description or updates.
+
+What a message brought in is kept in `brought.json` in the data folder, and follows a rename or a move.
+
+Not held: names in a folder's listing; Plan my day, which goes through all of the person's tasks; mail, calendars,
+contacts and messages, which belong to no space; and a command Mobius runs with the person's approval, which can open any file.
+
 ## A space's things follow their documents
 
-A space holds a document by its place (its path). When the person moves the document to another folder, renames its
-folder, or its title changes, the space's item is changed in place (`editItem`, keeping its id and its place in the
-list): Docs, Notes, Slides, Design, Board and Publish say each move on the window (`PAGES_MOVED` in `useNotes.ts`) and
-`followed` in `space-follow.ts` works out the new place and name. A document deleted, or not listed yet, is left as it
-is. Not yet: a workbook renamed in Sheets, and a move made by Mobius rather than the person.
+A space holds a thing by its place. When something is renamed or moved, in any app, in Files or by Mobius, the engine tells it
+once with both paths (`mobius:moved`, see [App cards](app-cards.md), "Which thing it is"), and the space's item is changed
+in place (`editItem`, keeping its id and its place in the list; `moved` in `space-follow.ts`). A document whose title changes is
+listed under the new one (`followed`). One deleted, or not listed yet, is left as it is.
 
 ## Order
 

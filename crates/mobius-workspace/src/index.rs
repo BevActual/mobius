@@ -387,7 +387,7 @@ mod tests {
         let (_dir, index) = index();
         write(&index.root.clone(), "tasks/Errands.md", "# Errands\n\n- [ ] Planning the move\n");
         assert_eq!(index.search("plan", 8, &[], None, &crate::files::Closed::default()).unwrap()["results"][0]["source"], "Tasks · Errands");
-        let off = crate::files::Closed { unread: vec!["tasks".to_owned()], unseen: Vec::new() };
+        let off = crate::files::Closed { unread: vec!["tasks".to_owned()], ..Default::default() };
         assert_eq!(index.search("plan", 8, &[], None, &off).unwrap()["results"], json!([]), "Tasks at Off is not searched");
         assert!(index.search("\"*", 8, &[], None, &crate::files::Closed::default()).is_err());
     }
