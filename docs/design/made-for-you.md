@@ -40,9 +40,10 @@ names the same thing, and a task list alone on a card is made its live part.
 ## What is checked
 
 A card holds things from several apps, so each row is looked at by itself (`bridge/made.rs`): the thing is there, its
-app is not set to Off, and it is not kept in another space than the thread's. When one is wrong nothing is shown, and
-the answer names it and, last, the rows that were right: told only what was wrong, a small model gave the same row
-again. What it says tells nothing of what is in there. Asking for a card needs no yes, as it changes nothing.
+app is not set to Off, and it is not kept in another space than the thread's. On the Desk a wrong row is left out, and
+Mobius is told which. In an answer, which the window draws from the call itself, nothing is shown until every row is
+right, and Mobius is told which were: a small model gave the same wrong row again and again. What it says tells nothing
+of what is in there. Asking for a card needs no yes, as it changes nothing.
 
 ## Live parts
 

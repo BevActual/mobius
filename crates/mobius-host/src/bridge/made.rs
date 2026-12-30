@@ -10,21 +10,26 @@ const DAYS_AHEAD: i64 = 330;
 impl Bridge {
     pub(super) fn make_card(&self, args: &Value, conversation: &str) -> Result<String, String> {
         let mut card = read(args)?;
-        self.card_opens(&mut card, conversation)?;
-        if !args["on"].as_str().is_some_and(|on| on.trim().eq_ignore_ascii_case("desk")) {
+        let desk = args["on"].as_str().is_some_and(|on| on.trim().eq_ignore_ascii_case("desk"));
+        // The Desk draws what is kept here, so a card there can go without a row that is wrong. An answer is drawn from the
+        // call itself, so there everything has to be right.
+        let left_out = self.card_opens(&mut card, conversation, desk)?;
+        if !desk {
             return Ok("The card is under your answer. Now say in one or two sentences what matters, without repeating its rows.".into());
         }
         let space = self.projects.project_of(conversation).unwrap_or_default();
         self.made.put(&space, Kept { conversation: conversation.to_owned(), at: chrono::Utc::now().timestamp_millis(), card })?;
         (self.emit)("mobius:made-changed", json!({ "space": space }));
-        Ok("The card is on the person's Desk, under Made for you. It goes away unless they press Keep there. Say in one sentence that it is there.".into())
+        let without = if left_out.is_empty() { String::new() } else { format!(" Left out: {}. Don't say that is on it.", left_out.join("; ")) };
+        Ok(format!("The card is on the person's Desk, under Made for you. It goes away unless they press Keep there.{without} Say in one sentence that it is there."))
     }
 
-    /// Settles what every row and button opens, or says which one is wrong.
-    fn card_opens(&self, card: &mut Card, conversation: &str) -> Result<(), String> {
+    /// Settles what every row and button opens, or says which one is wrong. `spare` leaves the wrong ones out while
+    /// something right is left, and gives back what they were.
+    fn card_opens(&self, card: &mut Card, conversation: &str, spare: bool) -> Result<Vec<String>, String> {
         let closed = self.closed_in(conversation);
         let (mut wrong, mut real): (Vec<String>, Vec<String>) = Default::default();
-        for r in &mut card.rows {
+        card.rows.retain_mut(|r| {
             // What Mobius says about the person's things comes from the things: a row with nowhere to look is a guess.
             // A task's own words are enough, as a small model often copies a list with no more than those.
             let place = r.open.clone().or_else(|| self.task_called(&r.text, &closed));
@@ -38,29 +43,29 @@ impl Bridge {
                 },
             };
             match settled {
-                Ok(at) => { r.open = at; real.push(format!("\"{}\"", r.text)); }
-                Err(why) => wrong.push(why),
+                Ok(at) => { r.open = at; real.push(format!("\"{}\"", r.text)); true }
+                Err(why) => { wrong.push(why); false }
             }
-        }
+        });
         // A task list alone on a card is that list, live, and no row that only leads to it.
         if let ([Row { open: Some(at), .. }], None) = (card.rows.as_slice(), &card.shows) && let Some(list) = at.strip_prefix("tasks/").and_then(|l| l.strip_suffix(".md")) {
             card.shows = Some(Part { from: "tasks/list".into(), of: list.to_owned() });
             card.rows.clear();
         }
-        for b in &mut card.buttons {
-            let Some(place) = &b.open else { continue };
+        card.buttons.retain_mut(|b| {
+            let Some(place) = &b.open else { return true };
             match self.opens(place, &closed) {
-                Ok(at) => b.open = Some(at),
-                Err(why) => wrong.push(format!("the button \"{}\" can't open {place}: {why}", b.label)),
+                Ok(at) => { b.open = Some(at); true }
+                Err(why) => { wrong.push(format!("the button \"{}\" can't open {place}: {why}", b.label)); false }
             }
-        }
+        });
         if let Some(p) = &mut card.shows {
             match self.live_part(&p.from, &p.of, &closed) {
                 Ok(of) => p.of = of,
-                Err(why) => wrong.push(format!("the live part {} of \"{}\": {why}", p.from, p.of)),
+                Err(why) => { wrong.push(format!("the live part {} of \"{}\": {why}", p.from, p.of)); card.shows = None; }
             }
         }
-        if wrong.is_empty() { return Ok(()); }
+        if wrong.is_empty() || (spare && (!card.rows.is_empty() || card.shows.is_some())) { return Ok(wrong); }
         // The way out is said last and by name, or a small model gives the same row again and again.
         let rest = if real.is_empty() { "leave it out".to_owned() } else { format!("call it again with only these rows: {}", real.join(", ")) };
         Err(format!("Nothing was shown: {}. Look for it once (tasks.list, calendar.list, mail.search, files.search) and say in `open` where it is, or {rest}.", wrong.join("; ")))
