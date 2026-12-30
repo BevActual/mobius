@@ -5,7 +5,7 @@ import { grewFrom } from './desk-motion';
 import type { DeskWindow } from './DeskLayer';
 
 /** One piece of work Mobius has in hand. Today each is a thread; a job shared between helpers is one too, with its parts as the steps. */
-export interface DeskJob { id: string; title: string; progress: TaskProgress | undefined }
+export interface DeskJob { id: string; title: string; /** The space it is in, said on the Desk only. */ space?: string | undefined; progress: TaskProgress | undefined }
 
 const StepMark = ({ status }: { status: string }) => (
   <svg viewBox="0 0 16 16" aria-hidden="true">{status === 'done' ? <path d="m3.500 8.500 3 3 6-7" /> : status === 'in_progress' ? <circle cx="8" cy="8" r="4" data-now /> : <circle cx="8" cy="8" r="4" />}</svg>
@@ -82,6 +82,7 @@ export function DeskJobs({ w, jobs, later }: { w: DeskWindow; jobs: readonly Des
     return (
       <li key={j.id} className="dk-work" data-open={on || undefined}>
         <button type="button" className="dk-work-open" aria-expanded={on} onClick={() => show(on ? null : j.id)}><b title={j.title}>{j.title}</b><span role="status">{p ? progressText(p) : 'Working'}</span></button>
+        {!on && j.space && <span className="dk-from" title={j.space}>{j.space}</span>}
         {!on && <button type="button" className="dk-dots dk-stop" aria-label={`Stop ${j.title}`} title="Stop" onClick={() => void agent.cancel(j.id)}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1.5" /></svg></button>}
         {step && <span className="dk-done" data-paused={isPaused(j) || undefined} aria-hidden="true"><span style={{ width: `${Math.round((step.done / Math.max(1, step.total)) * 100)}%` }} /></span>}
         {on && (

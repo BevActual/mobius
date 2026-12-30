@@ -117,6 +117,11 @@ test('a space made from the name’s list has its own Desk, and what opens there
   await shell().keyboard.press('Control+t');
   await expect(desk().getByRole('heading', { level: 1 })).toHaveText('Kestrel');
   await expect(desk().getByRole('list', { name: 'Open in Kestrel' }).getByRole('button', { name: /in Notes$/ }).first()).toBeVisible();
+  // The Desk shows every space's things, so there the card says whose it is.
+  await desk().getByRole('button', { name: 'Space: Kestrel' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Desk', { exact: true }).click();
+  await expect(desk().getByRole('button', { name: /in Notes, from Kestrel$/ }).first()).toBeVisible();
+  await shot('card-says-its-space');
 });
 
 test('stepping back to the Desk and forward again, by key, by Esc and by the button, and Open as a compact list', async () => {

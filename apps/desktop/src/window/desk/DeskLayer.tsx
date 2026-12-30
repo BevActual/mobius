@@ -18,7 +18,7 @@ import { DeskReady } from './DeskReady';
 import { DeskThread, ThreadBar } from './DeskThread';
 import { barArrived, barLeaving } from './desk-glide';
 import { cameFrom, growInto, handLeaving, moveOn, placesOf, type Places } from './desk-motion';
-import { alsoIn, byUse, isBlank, keepRows, keepView, needWords, noteUsed, openIn, readRows, readUsed, readView, thingOf, withReply, type DeskThing, type DeskView } from './desk-view';
+import { alsoIn, byUse, isBlank, keepRows, keepView, needWords, noteUsed, openIn, readRows, readUsed, readView, thingOf, withReply, withSpaces, type DeskThing, type DeskView } from './desk-view';
 import { useInbox } from './useInbox';
 import { keyOfFile } from '../../things';
 import { madeItem } from '../../common/made/made-format';
@@ -116,7 +116,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   // The Desk has all of them, so what is open in the spaces is there to go on with too.
   if (!spaceInfo) for (const p of workProjects) all.push(...openIn(work.tabs, workProjects, p.id).filter((t) => t.app !== 'agent' && !all.some((c) => c.key === t.key)));
   // A space's events are under Coming up, and are said once.
-  const carry = byUse(spaceInfo ? all.filter((t) => t.app !== 'calendar') : all, readUsed());
+  const carry = byUse(spaceInfo ? all.filter((t) => t.app !== 'calendar') : withSpaces(all, work.tabs, workProjects), readUsed());
   const open = (t: DeskThing) => {
     if (shape !== 'none') handLeaving();
     growInto(t.key);

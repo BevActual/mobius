@@ -4,7 +4,7 @@ const kept = new Map<string, string>();
 const session = new Map<string, string>();
 vi.stubGlobal('sessionStorage', { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => void session.set(k, v) });
 vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), clear: () => kept.clear() });
-import { alsoIn, byUse, isBlank, countsOf, keepRows, keepView, needWords, openIn, readRows, readView, noteReply, thingOf, withReply } from './desk-view';
+import { alsoIn, byUse, isBlank, countsOf, keepRows, keepView, needWords, openIn, readRows, readView, noteReply, thingOf, withReply, withSpaces } from './desk-view';
 
 const doc = (path: string) => JSON.stringify({ app: 'docs', path, title: path });
 const tab = (id: string, over: Partial<WorkItem> = {}): WorkItem => ({ id, app: 'docs', ref: doc(`${id}.md`), label: id, at: 1, ...over } as WorkItem);
@@ -12,6 +12,12 @@ const kestrel = { id: 'k', name: 'Kestrel', threads: ['c1'], items: [] };
 
 describe('what the Desk shows', () => {
   beforeEach(() => localStorage.clear());
+
+  it('says which space a card is kept in, and nothing for one in no space', () => {
+    const held = { ...kestrel, items: [{ app: 'docs', ref: doc('a.md'), label: 'a' }] } as never;
+    const cards = withSpaces([thingOf(tab('a')), thingOf(tab('b'))], [tab('a'), tab('b')], [held]);
+    expect(cards.map((c) => c.space)).toEqual(['Kestrel', undefined]);
+  });
 
   it('starts on Overview, a space on Open, and each remembers its own view', () => {
     expect([readView(''), readView('k')]).toEqual(['overview', 'open']);
