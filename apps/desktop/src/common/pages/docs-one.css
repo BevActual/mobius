@@ -79,7 +79,22 @@
 .doc-style-back { justify-content: flex-start; gap: 6px; padding-left: 4px; font-weight: var(--fw-semibold) !important; }
 .doc-style-colors { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px; }
 .doc-style-colors button { display: grid; place-items: center; min-width: 26px; height: 26px; }
-.doc-style-lists { display: grid; gap: 4px; }
+.doc-style-colors i { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent); }
+.doc-style h3 { margin: 6px 0 2px; padding: 0 8px; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.doc-style-lists { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 4px; }
+.doc-style-lists [role="group"] > div { display: grid; max-height: 216px; overflow-y: auto; }
+.doc-style-lists button { height: 30px; padding: 0 8px; text-align: left; white-space: nowrap; }
+/* Kept open at the side: one column with all of it, and no panel of its own around it. */
+.doc-style[data-kept] { min-width: 0; padding: 10px 12px 20px; }
+.doc-style[data-kept] h3 { margin-top: 12px; padding: 0 2px; }
+.doc-style[data-kept] .doc-style-colors { padding-inline: 0; }
+.doc-style-type { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 8px; margin: 8px 0; }
+.doc-style[data-kept] .doc-setup { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.doc-style[data-kept] .ui-segmented { width: 100%; }
+.one-side { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; margin-top: 4px; padding: 0 10px; border: 0; border-top: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); text-align: left; }
+.one-side:hover { color: var(--ink); }
+.one-side:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
+.one-side svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
 /* ---- The Ask box */
 .ask-box { width: 380px; padding: 10px; border-radius: 18px; }

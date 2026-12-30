@@ -41,7 +41,7 @@ import { FromMobius } from '../../common/between/FromMobius';
 import { useOnlySpace, type ListSpace } from '../../common/library/NotesSidebar';
 import { onFindKey } from '../../ui/find-box';
 import { Button, Chart, Dialog, Menu, PanelTab, PointMenu, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, ONE_BAR, useContextualTab, useNoSide, useOneBar, useToolbarTabs, UndoToast, type MenuEntry, useListPlace } from '../../ui';
-import { SheetsBar, type CellStyles } from './SheetsBar';
+import { SheetsBar, StylePanel, type CellStyles } from './SheetsBar';
 import { AppGlance, useGlanceSlot } from '../../common/basics/PanelSlots';
 import { afterPaint } from '../../ui/frame';
 import { saveToPdfs } from '../../common/pages/save-pdf';
@@ -1809,8 +1809,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
       <SheetTabs sheets={sheets} status={stats && <SelectionStat stats={stats} />} />
       {/* Format (the inspector's right panel, hidden until asked for): how the picked columns show their numbers, and
           whether the first row is a header. The same choices are in a column's menu. */}
-      <PanelTab id="format" name="Format" shown={false}>
-        <div className="sheet-format">
+      <PanelTab id="format" name={noSide ? 'Style' : 'Format'} shown={false}>
+        {noSide && cellStyles && <StylePanel s={cellStyles} close={() => undefined} kept />}
+        <div className="sheet-format" onMouseDown={(e) => { if (noSide) e.preventDefault(); /* The keys stay in the grid. */ }}>
           <h3 className="sheet-format-head">{sel.c0 === sel.c1 ? `Column ${columnName(sel.c0)}` : `Columns ${columnName(sel.c0)} to ${columnName(sel.c1)}`}</h3>
           <div role="radiogroup" aria-label="Number format" className="sheet-format-list">
             {NUMBER_FORMATS.map((f) => (

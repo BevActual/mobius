@@ -348,3 +348,55 @@ test('apps bring their own widgets: one added on the Desk, a checklist kept from
   await expect(widgets.getByRole('table')).toContainText('Total1,280');
   await shot('kept');
 });
+
+test('Style stays open at the side in Docs and in Sheets: choice after choice, the words and cells staying chosen, and put away from its own tool', async () => {
+  put('sheets/Costs/Sheet 1.csv', 'Item,Cost\nVan,1200\nFuel,80\n');
+  await start([says(['Hello.'])]);
+  shell().setDefaultTimeout(8000);
+  const find = async (words: string) => { await desk().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(words); await shell().getByRole('option', { name: new RegExp(`^${words}`) }).first().click(); };
+  const style = shell().getByRole('button', { name: 'Style', exact: true }), side = shell().getByRole('complementary', { name: 'Inspector' });
+  await find('Build brief');
+  const page = shell().getByRole('textbox', { name: 'Document text' });
+  await page.getByText('The packs come').click({ clickCount: 3 });
+  await style.click();
+  await shell().getByRole('button', { name: 'Font, size and color' }).click();
+  await shot('style-more');
+  await shell().getByRole('button', { name: 'Style', exact: true }).last().click();
+  await shell().getByRole('button', { name: 'Keep open at the side' }).click();
+  await expect(style).toHaveAttribute('aria-pressed', 'true');
+  await side.getByRole('button', { name: 'Bold', exact: true }).click();
+  await side.getByRole('button', { name: 'Italic', exact: true }).click();
+  await side.getByRole('combobox', { name: 'Size' }).click();
+  await shell().getByRole('option', { name: '18', exact: true }).click();
+  await expect(side.getByRole('button', { name: 'Bold', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(side.getByRole('combobox', { name: 'Size' })).toContainText('18');
+  await expect.poll(() => fs.readFileSync(at('docs/Work/Build brief.md'), 'utf8')).toMatch(/\*{3}|\*\*.*\*/);
+  // Other words are chosen while it is there, and it says how they look.
+  await page.getByRole('heading', { name: 'Build brief' }).click({ clickCount: 3 });
+  await expect(side.getByRole('button', { name: 'Italic', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await side.getByRole('button', { name: 'Italic', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(at('docs/Work/Build brief.md'), 'utf8')).toContain('# *Build brief*');
+  await side.getByRole('button', { name: 'Red', exact: true }).click();
+  // Its name is its words, without the marks for how they look.
+  await expect(shell().getByRole('button', { name: 'File: Build brief' })).toBeVisible();
+  await expect(side.getByRole('radiogroup', { name: 'Paper' }).or(side.getByRole('group', { name: 'Paper' })).first()).toBeVisible();
+  await shot('style-docs');
+  await style.click();
+  await expect(side).toBeHidden();
+
+  await shell().keyboard.press('Alt+Home');
+  await find('Costs');
+  const cell = (name: string) => shell().getByRole('grid').getByRole('gridcell', { name, exact: true });
+  await cell('B2').click();
+  await style.click();
+  await shell().getByRole('button', { name: 'Keep open at the side' }).click();
+  await side.getByRole('button', { name: 'Bold', exact: true }).click();
+  await side.getByRole('button', { name: 'Center' }).click();
+  await side.getByRole('radio', { name: /^Currency/ }).click();
+  await expect(cell('B2')).toContainText('$1,200.00');
+  await shell().keyboard.press('ArrowDown');
+  await expect(side.getByRole('button', { name: 'Bold', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await shot('style-sheets');
+  await style.click();
+  await expect(side).toBeHidden();
+});

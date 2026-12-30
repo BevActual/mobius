@@ -32,6 +32,12 @@ made in `startFrom` (`useShortcuts.tsx`), and a row in `desk.spec.ts`.
   Mobius made. No app adds one by itself, and none moves by itself.
 - **Each thing is said once.** What waits for an answer is in Needs you, and what is next is in Today, so a widget is not a
   second copy of those until the person wants one.
+- **Add a widget** is in the space's menu and at the end of the row of widgets. It offers what each app can show, then which
+  one: which list, whose mail, which day. A widget's menu changes that later, and its name opens the real place.
+- **Kept from inside an app**, where the thing is: "Keep its checklist on the Desk" under a document's name, "Keep on the
+  Desk" on chosen cells in a sheet. It follows its file when that is renamed or moved, and its cells when rows or columns
+  come or go. A tick or a number changed on either side shows on the other. These need a place, so a model can't ask for
+  them (`"by": "person"`); it has its own cards.
 - **An app says what it can show** on its card, `shows` in `packages/shared/apps/<id>.json`; it is drawn in
   `common/made/MadeParts.tsx`. The same parts serve a widget and a card Mobius makes ([Made for you](made-for-you.md)).
 
@@ -45,7 +51,10 @@ the same space, with Undo.
 
 - **The bar has what is used all day**, as icons, in the one order ([Apps without a side bar](desk.md#apps-without-a-side-bar)).
 - **What fits the thing picked stands beside it** and goes with it: words, a picture, a table, a cell, a slide's box.
-- **The full set is one press away and can stay open** at the side for heavy work. The app remembers that.
+- **The full set is one press away and can stay open** at the side for heavy work. The app remembers that. A tool's small
+  panel says "Keep open at the side" (`side` on a `BarTool`): there it is one column with everything the panel had
+  behind a second step, it stays through any number of choices, and the keys stay in the page or the cells. The same tool
+  puts it away.
 - **What is done to the whole thing is under its name**: other things of the kind, earlier versions, page, other formats.
 
 ## Where each app is
@@ -53,7 +62,7 @@ the same space, with Undo.
 | App | Opening | Cards | Tools |
 | --- | --- | --- | --- |
 | Docs | Shelf | A document's list to tick | Style can stay open at the side |
-| Sheets | Shelf | Chosen cells | Not yet |
+| Sheets | Shelf | Chosen cells | Style can stay open at the side |
 | Slides | Shelf | The deck itself | Format can stay open at the side |
 | Mail | On its list | Mail to answer | As before |
 | Calendar | On its days | A day, the next seven days | As before |
