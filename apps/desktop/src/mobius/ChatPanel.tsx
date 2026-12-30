@@ -21,7 +21,8 @@ import { stampLabel, startsGroup } from './time-stamps';
 import { useSpeech } from './useSpeech';
 import { inQuietHours, speakNow, useMeetingRecording } from './speak-when';
 import { isSpeaking, readAloudNow, speakableUpTo } from './speech';
-import { EMPTY_QUEUE, afterTurn, clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type MessageQueue, type Queued } from './message-queue';
+import { clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type MessageQueue, type Queued } from './message-queue';
+import { bringAlong, lookedAt, nextToSend, useMessageBox } from './message-box';
 import { STOPPED_NOTE, endedWithReply, isReadTool, lastModelOf, proposedPlan, ranSince, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type TurnSeen, type findToolResult } from './conversation';
 import { MadeAnswer } from '../common/made/MadeParts';
 import { madeIn, shownCard } from './made-in';
@@ -630,8 +631,13 @@ function InsertRow({ onInsert }: { onInsert: () => Promise<string | null> }) {
 
 export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, mark, onInsert, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, home, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint, threads, onExpand }: ChatPanelProps) {
   useListeningSlow();
-  const [context, setContext] = useState<ContextItem[]>([]);
-  const [draft, setDraft] = useState('');
+  const { draft, context, pictures, queue, setDraft, setContext, setPictures, setQueue } = useMessageBox(state.conversation);
+  const shownThread = useRef({ id: state.conversation, begun: true });
+  useLayoutEffect(() => {
+    const was = shownThread.current;
+    if (was.id !== state.conversation && !was.begun) bringAlong(was.id, state.conversation);
+    shownThread.current = { id: state.conversation, begun: state.items.length > 0 || conversations.some((c) => c.id === state.conversation) };
+  }, [state.conversation, state.items.length, conversations]);
   const [actionProblem, setActionProblem] = useState<string | null>(null);
   const preferences = usePreferences();
   const one = useOneBar();
@@ -639,7 +645,6 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   // Reading replies aloud: a Speak button on each, and, when chosen in Settings, Voice, each new reply by itself.
   const { speech, speak, stream: speakStream, stop: stopSpeaking, dismiss: dismissSpeech } = useSpeech();
   // Messages written while Mobius works: kept above the box and sent in order as each turn ends. Stop keeps them, paused.
-  const [queue, setQueue] = useState<MessageQueue>(EMPTY_QUEUE);
   // Stop goes away with the work it stopped: the keyboard goes to the message box, not to nothing.
   const stopHere = useCallback(() => {
     const from = document.activeElement;
@@ -655,19 +660,16 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
     };
     window.setTimeout(settle, 0);
   }, [onStop]);
-  const queueSaw = useRef<TurnSeen>(state);
+  const queueAt = useRef<string | null>(null);
   const sendQueued = useRef<(item: Queued) => void>(() => undefined);
   sendQueued.current = (item) => onSend(item.text, item.context, item.options);
   useEffect(() => {
-    const before = ranSince(queueSaw.current, state);
-    queueSaw.current = state;
-    const step = afterTurn(queue, before, state.busy, state.ended);
-    if (step.queue !== queue) setQueue(step.queue);
-    if (step.send) sendQueued.current(step.send);
+    const arriving = queueAt.current !== state.conversation;
+    queueAt.current = state.conversation;
+    const next = nextToSend(state.conversation, state, ranSince(lookedAt(state.conversation, state), state), arriving);
+    if (next) sendQueued.current(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.busy, state.ended, state.over]);
-  // A queue belongs to its conversation: another one starts without it.
-  useEffect(() => { setQueue((q) => clearQueue(q)); }, [state.conversation]);
+  }, [state.conversation, state.busy, state.ended, state.over]);
   const sendNextQueued = () => {
     const step = resumeQueue(queue, state.busy);
     setQueue(step.queue);
@@ -1141,6 +1143,8 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             onDraft={setDraft}
             context={context}
             onContext={setContext}
+            pictures={pictures}
+            onPictures={setPictures}
             canType={canType}
             busy={state.busy}
             configured={configured}
