@@ -1038,8 +1038,8 @@ test('a card and its app are one thing on the way in: they start and land in the
     w.apart = [];
     const look = () => {
       const card = document.querySelector('.dk-grown'), app = document.querySelector('.stage');
-      // Before it is set off, the app stands in its place for the length of this function, not of a frame.
-      if (card && app?.getAnimations().some((a) => !(a instanceof CSSAnimation))) { const a = card.getBoundingClientRect(), b = app.getBoundingClientRect(); w.apart.push(Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width))); }
+      // Set off together: before that, neither has been drawn in its place.
+      if (card?.getAnimations().length && app) { const a = card.getBoundingClientRect(), b = app.getBoundingClientRect(); w.apart.push(Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width))); }
       requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
