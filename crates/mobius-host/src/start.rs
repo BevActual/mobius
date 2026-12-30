@@ -4,12 +4,22 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::{Bridge, CoreProcess, Status};
 
+/// No copy could be made this time.
+static UNCOPIED: AtomicBool = AtomicBool::new(false);
+
+/// Whether this start opened what another version kept without a copy of it, for the window to say.
+#[must_use]
+pub fn opened_uncopied() -> bool {
+    UNCOPIED.load(Ordering::Relaxed)
+}
+
 /// Before anything in the data folder is opened: a copy of what another version kept there (docs/developers/saving.md).
 /// Whether another version had it last, for `Bridge::after_update`. Mobius starts all the same when the copy can't be
-/// made, and tries again the next time.
+/// made, tells the person (`app.about`), and tries again the next time.
 #[must_use]
 pub fn look_after_update(data_dir: &Path, version: &str) -> bool {
     match mobius_save::before_update::look(data_dir, version) {
@@ -17,9 +27,15 @@ pub fn look_after_update(data_dir: &Path, version: &str) -> bool {
             eprintln!("[update] {version} opens what another version kept; a copy is in {}", mobius_save::before_update::FOLDER);
             true
         }
+        // The documents had their checkpoint when it first opened them.
+        Ok(mobius_save::before_update::Found::Late(_)) => {
+            eprintln!("[update] a copy could be made now, after {version} had opened it");
+            false
+        }
         Ok(mobius_save::before_update::Found::Nothing) => false,
         Err(e) => {
             eprintln!("[update] no copy was made before {version}: {e}");
+            UNCOPIED.store(true, Ordering::Relaxed);
             true
         }
     }
