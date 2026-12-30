@@ -145,6 +145,12 @@ impl TurnHistory {
         }
     }
 
+    /// Each conversation's newest turn that never ended, with its start.
+    pub fn unfinished(&self) -> Vec<(String, String)> {
+        let Ok(all) = self.all.lock() else { return Vec::new() };
+        all.iter().filter_map(|(c, turns)| turns.last().filter(|t| t.end.is_none() && t.wrote.is_some()).map(|t| (c.clone(), t.start.clone()))).collect()
+    }
+
     /// The turn that started at `start`, in whichever conversation it was.
     pub fn from(&self, start: &str) -> Option<Turn> {
         self.all.lock().ok()?.values().flatten().find(|t| t.start == start).cloned()
@@ -204,7 +210,8 @@ impl TurnHistory {
     pub fn put_back(&self, conversation: &str, later: Vec<Turn>) {
         let Ok(mut all) = self.all.lock() else { return };
         let turns = all.entry(conversation.to_owned()).or_default();
-        turns.extend(later);
+        let there: Vec<String> = turns.iter().map(|t| t.start.clone()).collect();
+        turns.extend(later.into_iter().filter(|t| !there.contains(&t.start)));
         let extra = turns.len().saturating_sub(PER_CONVERSATION);
         turns.drain(..extra);
         self.save(&all);

@@ -17,5 +17,6 @@ pub mod show;
 pub mod skills_found;
 pub mod skills_repo;
 pub mod turn_history;
+pub mod under_way;
 pub mod web;
 pub mod workspace_guide;

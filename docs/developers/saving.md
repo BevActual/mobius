@@ -57,6 +57,13 @@ they were, so they come back only when a photo of that name does.
 - **SQLite**: every step of an upgrade in one transaction, with `user_version` set in the same one.
 - **Documents**: never rewritten because the version changed, only when the person or Mobius changes them.
 
+## Work in the middle
+
+What writes many files at once can be cut off half way by a power cut. `under-way.json` (`assistant/under_way.rs`) says
+what has begun: each step of a turn, until what it wrote is on the turn's list, and an Undo, Discard or Rewind, until all
+of it is back. The next start (`Bridge::finish_cut_off`) ends the turns that never ended, with their changes offered to
+keep or discard, and finishes what was being put back.
+
 ## Before a new version
 
 `mobius_save::before_update::look` runs at start, before anything is opened. When another version had the data folder
