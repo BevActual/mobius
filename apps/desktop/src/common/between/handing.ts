@@ -1,6 +1,7 @@
 import { APP_CARDS, type HandForm } from '@mobius/shared';
 import type { AppId } from '../../apps';
 import { folderOf, thingOf } from '../../things';
+import { withoutMark } from '../time/said-tasks';
 import type { MenuEntry } from '../../ui';
 
 /**
@@ -12,8 +13,22 @@ export interface Parcel {
   /** What it is of: its name, and its path in the workspace when it is a file there. */
   from: { title: string; path?: string };
   /** Made only once it is wanted. An Error says why it can't be, in words to show. */
-  picture: () => Promise<File>;
+  picture?: () => Promise<File>;
+  /** Separate short lines, without a list's marks (`linesOf`): lines picked in a note, notes on a board, a message. */
+  lines?: readonly string[];
 }
+/** The form these parcels all have, lines first. */
+export const formOf = (parcels: readonly Parcel[]): HandForm => (parcels.every((p) => p.lines?.length) ? 'lines' : 'picture');
+
+/** The most lines that go at once; no more is ever picked by hand, and a board has no room for more. */
+const MOST_LINES = 200;
+/** The lines of some words that have any, without what marks a list. */
+export const linesOf = (text: string): string[] => text.split(/\r\n|[\r\n\u2028\u2029]/).map(withoutMark).filter((l) => /[\p{L}\p{N}]/u.test(l)).slice(0, MOST_LINES);
+/** Lines as a list in Markdown, each saying what it says: a star in one is a star. */
+export const listOf = (lines: readonly string[]): string => lines.map((l) => `- ${l.replace(/[\\`*[\]<>~]|(?<!\w)_|_(?!\w)/g, '\\$&')}`).join('\n');
+
+/** What an app is given: files, or lines with the name of what they are from. */
+export interface Handed { files: readonly File[]; lines: readonly string[]; title: string }
 
 /** What an app can be given, from its card. */
 export interface Takes { app: AppId; form: HandForm; as: string; fresh: string }
@@ -53,21 +68,21 @@ export async function pictureFile(from: Blob | string | HTMLCanvasElement, title
 
 /* What waits for the thing it was sent to, until that is open. */
 
-let waiting: { place: string; files: readonly File[]; until: number } | null = null;
+let waiting: { place: string; what: Handed; until: number } | null = null;
 const WAITING_EVENT = 'mobius:handed';
 /** How long a thing has to open before what was meant for it is let go: it must not turn up there the next day. */
 const WAIT = 30_000;
-/** Leaves files for the thing at `path` in the workspace, which takes them as soon as it is open. */
-export function handTo(path: string, files: readonly File[], now = Date.now()): void {
-  waiting = { place: path.toLowerCase(), files, until: now + WAIT };
+/** Leaves them for the thing at `path` in the workspace, which takes them in as soon as it is open. */
+export function handTo(path: string, what: Handed, now = Date.now()): void {
+  waiting = { place: path.toLowerCase(), what, until: now + WAIT };
   window.dispatchEvent(new Event(WAITING_EVENT));
 }
 /** What waits for a thing of `app`, by its path in the app's folder. Given once. */
-export function takeFor(app: AppId, path: string, now = Date.now()): readonly File[] | null {
+export function takeFor(app: AppId, path: string, now = Date.now()): Handed | null {
   if (!waiting || waiting.place !== `${folderOf(app)}/${path}`.toLowerCase()) return null;
-  const { files, until } = waiting;
+  const { what, until } = waiting;
   waiting = null;
-  return now <= until ? files : null;
+  return now <= until ? what : null;
 }
 export const onHanded = (run: () => void): (() => void) => {
   window.addEventListener(WAITING_EVENT, run);

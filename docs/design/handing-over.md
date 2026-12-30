@@ -2,7 +2,8 @@
 
 Step 3 of the plan in [app-cards.md](app-cards.md). Andrew agreed to the step on 30 December 2026; the choices are the builder's, with the Desk's.
 
-**Built:** `picture`, from Photo, CAD, Circuits, Design, 3D, Paint and Whiteboard into Docs, Slides, Notes and Whiteboard, in a list or from a card on the
+**Built:** `lines`, picked in a note, on a whiteboard or as a message, into Docs, Slides, Notes and Whiteboard. Mail does not give them yet, and lines become tasks
+with the "Make a task" those apps have. `picture`, from Photo, CAD, Circuits, Design, 3D, Paint and Whiteboard into Docs, Slides, Notes and Whiteboard, in a list or from a card on the
 Desk. **Not yet:** the other forms, a drag from card to card, and remembering where a copy came from.
 
 ## What there is today
@@ -36,11 +37,13 @@ A person or a time is not a form at first: Contacts and Calendar have their own 
 **On the card**: `"gives": ["picture", "file"]` and `"takes": [{ "form": "picture", "as": "On a new slide", "new": "A new deck" }]`.
 A test holds that each form named has code, and that an app that gives and takes nothing says why.
 
+A card's `gives` is what a whole thing gives, as from its card on the Desk. What is picked in a thing is given by that app's own menu.
+
 **In the code**, all in `apps/desktop/src/common/between/`:
 - `handing.ts`: the parcel, `useIn(parcels)` that asks where, `useInEntry` for an app's Share, and `givesOf`, `takersOf` and `fits`, which answer from the cards.
 - `work-picture.ts`: anything kept in the workspace as a parcel, by its path. An app that has something nearer to hand (the view as it is turned, the
   frame that is picked) makes its own parcel.
-- `useHanded.ts`: what an app that takes calls. The thing opens first, then its app is given the files and puts them in as it would a chosen one, so
+- `useHanded.ts`: what an app that takes calls. The thing opens first, then its app is given the files or the lines and puts them in as it would its own, so
   its own Ctrl+Z takes them out. What was meant for a thing that did not open is let go after half a minute.
 
 **What the person sees**: one entry, **Use in…**, in the thing's menu, in the bar's Share, and in the menu of what is picked. It lists the

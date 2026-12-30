@@ -1082,6 +1082,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     } catch { setPictureProblem(`${file.name} could not be read.`); }
     finally { setAddingVideo(false); }
   };
+  const MOST_BULLETS = 7;
   /** Pictures from another app ("Use in…"), each as big as it can be on a slide of its own after the one shown, or on that one while it is empty. */
   const takePictures = async (files: readonly File[]) => {
     const attach = window.mobius.slides?.attach;
@@ -1106,7 +1107,13 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     save([...slides.slice(0, empty ? at : at + 1), ...made, ...slides.slice(at + 1)]);
     setAt(empty ? at : at + 1);
   };
-  useHanded('slides', path, true, (files) => void takePictures(files));
+  useHanded('slides', path, true, ({ files, lines, title }) => {
+    if (files.length) void takePictures(files);
+    // As many to a slide as can be read on one.
+    const made: Slide[] = [];
+    for (let i = 0; i < lines.length; i += MOST_BULLETS) made.push({ ...blankSlide(), style: current.style, title, bullets: lines.slice(i, i + MOST_BULLETS) });
+    if (made.length) takenIn.current(made);
+  });
   // The deck may have changed while the person was picking (Mobius at work on it), so it is added by what is here then.
   const addNow = useRef(addPicture); addNow.current = addPicture;
   const pictureFrom = (what: string, place: PicturePlace): MenuEntry[] => [

@@ -105,3 +105,44 @@ test('a photo goes from its card on the Desk', async () => {
   await where().getByRole('button', { name: /^Report/ }).click();
   await expect.poll(() => read('docs/Work/Report.md')).toMatch(/Red\.(png|jpg)\)/);
 });
+
+test('lines picked in a note become a list, bullets on a slide and notes on a board, each with one step of undo', async () => {
+  put('notes/Work/Trip.md', '# Trip\n\n- [ ] Call Ruth\n- [x] Buy 2 * 3 pegs\n- Pack the tent\n');
+  await start();
+  const pick = async () => {
+    await openFound('Trip', 'Notes');
+    const page = shell().getByRole('textbox', { name: 'Note text' });
+    await expect(page).toContainText('Pack the tent');
+    await page.getByText('Call Ruth', { exact: true }).click();
+    await shell().keyboard.press('Home');
+    const end = (await page.getByText('Pack the tent', { exact: true }).boundingBox())!;
+    await shell().keyboard.down('Shift');
+    await shell().mouse.click(end.x + end.width - 1, end.y + end.height / 2);
+    await shell().keyboard.up('Shift');
+    await shell().getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: 'Use in…' }).click();
+    await expect(shell().getByRole('dialog', { name: 'Use 3 lines in' })).toBeVisible();
+  };
+  await pick();
+  await shot('lines-where');
+  await where().getByRole('button', { name: /^Report/ }).click();
+  const doc = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(doc.locator('li')).toHaveText(['Call Ruth', 'Buy 2 * 3 pegs', 'Pack the tent']);
+  await expect.poll(() => read('docs/Work/Report.md')).toMatch(/^It works\.\n\n- Call Ruth\n/);
+  await doc.press('Control+z');
+  await expect(doc.locator('li')).toHaveCount(0);
+  await expect(doc).toContainText('It works.');
+  await pick();
+  await where().getByRole('button', { name: /^Review/ }).click();
+  await expect.poll(() => read('slides/Work/Review.md')).toMatch(/Review\n[\s\S]*---[\s\S]*Trip\n[\s\S]*- Call Ruth\n- Buy 2 \* 3 pegs\n- Pack the tent/);
+  await shot('lines-slide');
+  await pick();
+  await where().getByRole('button', { name: /^Ideas/ }).click();
+  const texts = () => (JSON.parse(read('boards/Work/Ideas.json') || '{}') as { items?: { type: string; text?: string }[] }).items?.map((i) => `${i.type} ${i.text}`);
+  await expect.poll(texts).toEqual(['sticky Call Ruth', 'sticky Buy 2 * 3 pegs', 'sticky Pack the tent']);
+  await shot('lines-board');
+  // They are chosen on the board: from there into a new note, named after the board.
+  await shell().getByRole('group', { name: /Call Ruth/ }).or(shell().getByText('Call Ruth')).first().click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+  await where().getByRole('button', { name: 'A new note' }).click();
+  await expect.poll(() => read('notes/Work/Ideas.md')).toContain('- Call Ruth');
+});

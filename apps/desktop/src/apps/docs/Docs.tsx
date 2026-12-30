@@ -1,3 +1,4 @@
+import { listOf } from '../../common/between/handing';
 import { useHanded } from '../../common/between/useHanded';
 import { settleGone, settleIn, settleKept } from '../../common/pages/settle';
 import { notePlace, placeOf } from '../../common/pages/doc-places';
@@ -1330,7 +1331,10 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     if (added.length && pathNow.current === page && editor && !editor.isDestroyed) editor.chain().focus(atEnd ? 'end' : undefined).insertContent(added.join('\n\n'), { contentType: 'markdown' }).run();
   };
   filesIn.current = (files) => void addFiles(files);
-  useHanded('docs', own ? path : null, !!editor, (files) => void addFiles(files, true));
+  useHanded('docs', own ? path : null, !!editor, ({ files, lines }) => {
+    if (files.length) void addFiles([...files], true);
+    if (lines.length && editor && !editor.isDestroyed) editor.chain().focus('end').insertContent(listOf(lines), { contentType: 'markdown' }).run();
+  });
 
   // Earlier versions: the page slid back through time, or every version in a list; and the last restore, which can be undone.
   const [history, setHistory] = useState<false | 'time' | 'list'>(false);
