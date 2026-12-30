@@ -287,13 +287,14 @@ test('a widget follows a file that is renamed, says when it is gone, and shows a
 });
 
 test('apps bring their own widgets: one added on the Desk, a checklist kept from Docs and ticked there, and cells kept from Sheets that stay the same cells', async () => {
-  put('docs/Work/Move.md', '# Move\n\nIn two weeks.\n\n- [ ] Book the **van**\n- [x] Tell Priya\n- [ ] Pack the kitchen\n');
+  put('docs/Work/Moving house.md', '# Moving house\n\nIn two weeks.\n\n- [ ] Book the **van**\n- [x] Tell Priya\n- [ ] Pack the kitchen\n');
   put('sheets/Costs/Sheet 1.csv', 'Item,Cost\nVan,1200\nFuel,80\nTotal,=SUM(B2:B3)\n');
   await start([says(['Hello.'])]);
   const find = async (words: string, row: RegExp) => { await desk().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(words); await shell().getByRole('option', { name: row }).first().click(); };
-  await find('Move', /^Move/);
+  await find('Moving house', /^Moving house/);
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('In two weeks.');
   await shell().keyboard.press('Alt+Home');
+  shell().setDefaultTimeout(8000);
   // From the space's name while there is no widget yet; from the plus beside Widgets after that.
   await desk().getByRole('button', { name: /^Space:/ }).click();
   await shell().getByRole('menuitem', { name: 'Add a widget…' }).click();
@@ -308,35 +309,35 @@ test('apps bring their own widgets: one added on the Desk, a checklist kept from
   await shell().getByRole('button', { name: 'Undo' }).click();
   await expect.poll(names).toEqual(['Tasks']);
 
-  await find('Move', /^Move/);
+  await find('Moving house', /^Moving house/);
   const page = shell().getByRole('textbox', { name: 'Document text' });
   await expect(page).toContainText('In two weeks.');
-  await shell().getByRole('button', { name: /^Move/ }).first().click();
+  await shell().getByRole('button', { name: 'File: Moving house' }).click();
   await shell().getByRole('menuitem', { name: 'Keep its checklist on the Desk' }).click();
-  await expect(shell().getByText('“Move” is on the Desk', { exact: true })).toBeVisible();
+  await expect(shell().getByText('“Moving house” is on the Desk', { exact: true })).toBeVisible();
   await shell().getByRole('button', { name: 'Open', exact: true }).click();
-  await expect.poll(names).toEqual(['Tasks', 'Move']);
+  await expect.poll(names).toEqual(['Tasks', 'Moving house']);
   await expect(widgets.getByText('1 of 3 done')).toBeVisible();
   await widgets.getByRole('checkbox', { name: 'Book the van' }).click();
-  await expect.poll(() => fs.readFileSync(at('docs/Work/Move.md'), 'utf8')).toContain('- [x] Book the **van**\n- [x] Tell Priya\n- [ ] Pack');
+  await expect.poll(() => fs.readFileSync(at('docs/Work/Moving house.md'), 'utf8')).toContain('- [x] Book the **van**\n- [x] Tell Priya\n- [ ] Pack');
   await expect(widgets.getByText('2 of 3 done')).toBeVisible();
   // The document was open: it shows the tick too, and what is typed after it is kept with it.
-  await widgets.getByRole('heading', { name: 'Move' }).getByRole('button', { name: 'Move', exact: true }).click();
+  await widgets.getByRole('heading', { name: 'Moving house' }).getByRole('button', { name: 'Moving house', exact: true }).click();
   await expect(page.getByRole('checkbox').first()).toBeChecked();
   await page.getByText('In two weeks.').click();
   await shell().keyboard.press('End');
   await shell().keyboard.type(' Or three.');
-  await expect.poll(() => fs.readFileSync(at('docs/Work/Move.md'), 'utf8')).toMatch(/Or three\.[\s\S]*- \[x\] Book the/);
+  await expect.poll(() => fs.readFileSync(at('docs/Work/Moving house.md'), 'utf8')).toMatch(/Or three\.[\s\S]*- \[x\] Book the/);
 
   await shell().keyboard.press('Alt+Home');
   await find('Costs', /^Costs/);
   const grid = shell().getByRole('grid');
-  await grid.getByRole('gridcell', { name: 'Item' }).first().click();
+  await grid.getByRole('gridcell', { name: 'A1', exact: true }).first().click();
   for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight']) await shell().keyboard.press(`Shift+${key}`);
-  const keep = async (cell: string) => { await grid.getByRole('gridcell', { name: cell }).first().click({ button: 'right' }); await shell().getByRole('menuitem', { name: 'Keep on the Desk' }).click(); };
-  await keep('Van');
+  const keep = async (cell: string) => { await grid.getByRole('gridcell', { name: cell, exact: true }).first().click({ button: 'right' }); await shell().getByRole('menuitem', { name: 'Keep on the Desk' }).click(); };
+  await keep('A2');
   await expect(shell().getByText('“Costs” is on the Desk', { exact: true })).toBeVisible();
-  await keep('Van');
+  await keep('A2');
   await expect(shell().getByText('“Costs” is on the Desk already')).toBeVisible();
   // A row put in above: the widget still shows the same cells.
   const kept = () => (JSON.parse(fs.readFileSync(at('views/Desk/Widgets.json'), 'utf8')) as { tiles: { card?: { shows: { of: string } } }[] }).tiles.at(-1)!.card!.shows.of;
