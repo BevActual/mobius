@@ -8,14 +8,17 @@ export function useFilm(project: string | null) {
   const api = window.mobius.video;
   const [plan, setPlan] = useState<FilmPlan | null>(null);
   const [making, setMaking] = useState(false);
-  // How many choices were made here, and how many are still being saved. A plan read before the last of them is older than
-  // what is shown: taken, it would undo the choice, and Make it would make, and pay for, what was just left out.
-  const choices = useRef({ made: 0, saving: 0 });
+  // Plans are read again and again while choices are made. One asked for before the last choice was saved, or before the
+  // one shown, is old: taken, it would undo the choice, and Make it would make, and pay for, what was just left out.
+  const reads = useRef({ asked: 0, old: 0, saving: 0 });
   const load = useCallback(async () => {
-    const from = choices.current.made;
+    const at = reads.current, asked = ++at.asked;
     const got = project ? await api?.plan?.(project).catch(() => null) : null;
     const busy = project ? await isMaking(project) : false;
-    if (choices.current.made === from && choices.current.saving === 0) setPlan(got && !isNotesFailure(got) ? got.plan : null);
+    if (asked > at.old && at.saving === 0) {
+      at.old = asked;
+      setPlan(got && !isNotesFailure(got) ? got.plan : null);
+    }
     setMaking(busy);
   }, [api, project]);
   useEffect(() => {
@@ -34,10 +37,13 @@ export function useFilm(project: string | null) {
   const save = useCallback((next: FilmPlan) => {
     setPlan(next);
     if (!project) return;
-    const at = choices.current;
-    at.made += 1;
+    const at = reads.current;
     at.saving += 1;
-    void keepPlan(project, next).then(() => { at.saving -= 1; if (at.saving === 0) void load(); });
+    void keepPlan(project, next).then(() => {
+      at.saving -= 1;
+      at.old = at.asked;
+      if (at.saving === 0) void load();
+    });
   }, [project, load]);
   const change = useCallback((id: string, to: Partial<FilmPart>) => {
     if (plan) save({ ...plan, parts: plan.parts.map((p) => (p.id === id ? { ...p, ...to } : p)) });
