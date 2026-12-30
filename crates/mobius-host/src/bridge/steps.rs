@@ -388,10 +388,9 @@ impl Bridge {
                 if step.undone {
                     return Ok(failed("That step was put back already."));
                 }
-                let mut moves = hands::listed(&self.workspace, &turn, &changes).1;
-                moves.retain(|(from, to)| [from, to].iter().all(|p| step.wrote.iter().any(|w| w.path == **p)));
-                let (back, kept) = match self.put_back_named(&step.wrote, &moves, &|_| true) {
-                    Ok(done) => done,
+                let moves = going_back::moves_between(&self.workspace, &[(turn.start.clone(), turn.end.clone())], &step.wrote, true);
+                let (back, kept, moved) = match going_back::put_back(&self.workspace, &step.wrote, &moves, &[], &|_| true) {
+                    Ok(done) => (done.back, done.kept, done.moved),
                     Err(e) => return Ok(failed(e)),
                 };
                 if back.is_empty() {
@@ -410,7 +409,7 @@ impl Bridge {
                         }
                     }
                 });
-                self.follow_back(moves);
+                self.follow_back(&moved);
                 self.reload_after_undo(None);
                 json!({ "ok": true, "files": back, "kept": kept })
             }
@@ -453,89 +452,52 @@ impl Bridge {
     /// Puts a turn's files back, all of them or the ones `asked` for, all at once: one by one, each took a checkpoint of
     /// its own, and a tidy of a hundred files took most of a minute to undo.
     fn put_turn_back(&self, conversation: &str, turn: &Turn, changes: &hands::Changes, asked: Option<&[String]>) -> Value {
-        let wanted = |path: &String| asked.is_none_or(|a| a.contains(path));
-        let moves = hands::listed(&self.workspace, turn, changes).1;
-        let done = self.put_back_named(&changes.wrote, &moves, &wanted).and_then(|(back, kept)| {
-            // A move of a file checkpoints leave out goes back by its own paths when only it was asked for; when the
-            // whole turn goes back, they all do.
-            let rest: Vec<Wrote> = changes.wrote.iter().filter(|w| w.stands() && !wanted(&w.path) && !w.path.starts_with(".comments/")).cloned().collect();
-            let whole = asked.is_none() || self.still_free(&rest)?.0.is_empty();
+        let wanted = |path: &str| asked.is_none_or(|a| a.iter().any(|p| p == path));
+        let moves = going_back::moves_of(&self.workspace, turn, changes);
+        // A move of a file checkpoints leave out goes back by its own paths when only it was asked for; when the whole
+        // turn goes back, they all do.
+        let rest: Vec<Wrote> = changes.wrote.iter().filter(|w| w.stands() && !wanted(&w.path) && !w.path.starts_with(".comments/")).cloned().collect();
+        let done = self.still_free(&rest).and_then(|(free, _)| {
+            let whole = asked.is_none() || free.is_empty();
             let moved: Vec<(String, String)> = changes.moved.iter().filter(|(from, to)| whole || (wanted(from) && wanted(to))).cloned().collect();
-            self.workspace.move_back(&moved)?;
-            Ok((back, kept))
+            going_back::put_back(&self.workspace, &changes.wrote, &moves, &moved, &wanted)
         });
         match done {
-            Ok((back, kept)) => {
-                self.went_back(conversation, turn, &back);
-                self.follow_back(moves);
+            Ok(done) => {
+                self.went_back(conversation, turn, &done.back);
+                self.follow_back(&done.moved);
                 self.reload_after_undo(None);
-                json!({ "ok": true, "kept": kept })
+                json!({ "ok": true, "kept": done.kept })
             }
             Err(e) => failed(e),
         }
     }
 
-    /// Puts the `wanted` files of these changes back (`hands::put_back`), with a file only renamed or moved by one of `moves`
-    /// and written on since back at its old name with its newer words. Says which went back and which stay.
-    fn put_back_named(&self, wrote: &[Wrote], moves: &[(String, String)], wanted: &dyn Fn(&String) -> bool) -> Result<(Vec<String>, Vec<String>), String> {
-        let (mut renamed, stays) = self.renamed_and_written_on(wrote, moves)?;
-        renamed.retain(|(from, to)| wanted(from) || wanted(to));
-        // A page that stays under its new name, beside the old one, keeps its pictures there.
-        let pictures: Vec<String> = stays.iter().filter_map(|page| mobius_workspace::files::pictures_of(page)).collect();
-        let apart = |path: &String| renamed.iter().any(|(from, to)| from == path || to == path) || pictures.iter().any(|folder| path.starts_with(folder.as_str()));
-        let (mut back, kept) = hands::put_back(&self.workspace, wrote.iter().filter(|w| w.stands() && wanted(&w.path) && !apart(&w.path)))?;
-        self.workspace.move_back(&renamed)?;
-        back.extend(renamed.into_iter().flat_map(|(from, to)| [from, to]));
-        Ok((back, kept))
-    }
-
-    /// What went back to its old place is followed there, and what belongs to it goes with it.
-    fn follow_back(&self, moves: Vec<(String, String)>) {
-        let root = self.workspace.root();
-        let back_at = moves.into_iter().filter(|(from, to)| root.join(from).exists() && !root.join(to).exists()).map(|(from, to)| (to, from)).collect::<Vec<_>>();
-        for (from, to) in &back_at {
-            self.workspace.brought_back(from, to);
-        }
-        self.remember_moved(&back_at);
-        self.moved(&back_at);
-    }
-
-    /// The files a turn only renamed or moved that were changed since, each `(old, new)`: a new name and newer words don't
-    /// clash, so such a file gets its old name back with the words it has now. Put back like the rest, the old one would
-    /// be made again beside it. Then the new paths of those that were changed in other ways too, which stay.
-    fn renamed_and_written_on(&self, wrote: &[Wrote], moves: &[(String, String)]) -> Result<(Vec<(String, String)>, Vec<String>), String> {
-        let find = |path: &String| wrote.iter().find(|w| w.path == *path && w.stands());
-        let pairs: Vec<(&Wrote, &Wrote)> = moves.iter().filter_map(|(from, to)| Some((find(from)?, find(to)?))).filter(|(old, new)| old.left.is_none() && new.was.is_none()).collect();
-        if pairs.is_empty() {
-            return Ok(Default::default());
-        }
-        let now = self.workspace.versions_now(&pairs.iter().flat_map(|(old, new)| [old.path.clone(), new.path.clone()]).collect::<Vec<_>>())?;
-        let changed = pairs.into_iter().filter(|(_, new)| now.get(&new.path).is_some_and(|there| !new.free(Some(there))));
-        let (renamed, stays): (Vec<_>, Vec<_>) = changed.partition(|(old, new)| {
-            let text = |v: &Option<String>| v.as_deref().and_then(|v| self.workspace.read_version(v).ok().flatten());
-            !now.contains_key(&old.path)
-                && (old.was == new.left || matches!((text(&old.was), text(&new.left)), (Some(was), Some(left)) if mobius_workspace::files::only_moved(&old.path, &new.path, &was, &left)))
-        });
-        Ok((renamed.into_iter().map(|(old, new)| (old.path.clone(), new.path.clone())).collect(), stays.into_iter().map(|(_, new)| new.path.clone()).collect()))
+    /// What went back to its old place is followed there.
+    pub(super) fn follow_back(&self, moved: &[(String, String)]) {
+        self.remember_moved(moved);
+        self.moved(moved);
     }
 
     /// Puts one file of a turn back. One changed again since only when the person says so (`force`), once they know.
     pub(super) fn put_file_back(&self, conversation: &str, turn: &Turn, path: &str, force: bool) -> Value {
-        let mut moves = Vec::new();
+        let mut moved = Vec::new();
         let done = hands::changes_of(&self.workspace, turn).and_then(|changes| {
             // A file the turn renamed or moved is one file, by either of its names: both go back together, or its new
             // name would go and the old one not come back.
-            moves = hands::listed(&self.workspace, turn, &changes).1;
-            moves.retain(|(from, to)| (from == path || to == path) && [from, to].iter().all(|p| changes.wrote.iter().any(|w| w.path == **p)));
-            if let Some((from, to)) = moves.first() {
-                let both: Vec<Wrote> = changes.wrote.iter().filter(|w| w.path == *from || w.path == *to).cloned().collect();
-                if !self.renamed_and_written_on(&both, &moves)?.0.is_empty() || self.still_free(&both)?.1.is_empty() {
-                    return Ok(self.put_back_named(&both, &moves, &|_| true)?.0);
-                }
-                // Changed in other ways too: asked for on its own, only that name goes back; otherwise neither does.
-                if !force {
-                    return Ok(Vec::new());
-                }
+            let moves = going_back::moves_of(&self.workspace, turn, &changes);
+            if let Some((from, _)) = moves.files.iter().find(|(from, to)| (from == path || to == path) && !changes.moved.iter().any(|m| m.0 == *from)) {
+                let old = changes.wrote.iter().find(|w| w.path == *from);
+                return match going_back::way_back(&self.workspace, &changes.wrote, &moves, from)? {
+                    going_back::Way::Free => {
+                        let done = going_back::put_back(&self.workspace, &changes.wrote, &moves, &[], &|p| p == path)?;
+                        moved = done.moved;
+                        Ok(done.back)
+                    }
+                    // Asked for even so, the old one comes back; the new one is never taken away for it.
+                    going_back::Way::Beside if force => self.workspace.put_versions(&[(from.clone(), old.and_then(|w| w.was.clone()))]).map(|()| vec![from.clone()]),
+                    _ => Ok(Vec::new()),
+                };
             }
             let one = vec![path.to_owned()];
             let Some(w) = changes.wrote.iter().find(|w| w.path == path).cloned() else {
@@ -552,7 +514,7 @@ impl Bridge {
         match done {
             Ok(back) if !back.is_empty() => {
                 self.went_back(conversation, turn, &back);
-                self.follow_back(moves);
+                self.follow_back(&moved);
                 self.reload_after_undo(Some(path));
                 json!({ "ok": true })
             }
@@ -587,6 +549,14 @@ impl Bridge {
             all.moved.extend(changes.moved);
         }
         Ok(all)
+    }
+
+    /// What those turns moved, from the first to the last.
+    pub(super) fn moves_after(&self, conversation: &str, start: &str, changes: &hands::Changes) -> going_back::Moves {
+        let turns = self.turn_history.turns(conversation);
+        let mut spans: Vec<_> = turns.iter().take_while(|t| t.start != start).map(|t| (t.start.clone(), t.end.clone())).collect();
+        spans.reverse();
+        going_back::moves_between(&self.workspace, &spans, &changes.wrote, false)
     }
 }
 
