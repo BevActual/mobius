@@ -10,6 +10,7 @@ import { KeptSteps } from '../../review/kept-steps';
 import { mediaUrl } from '../../common/media/cut-format';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
+import { turnShown } from '../../review/shown-turn';
 import { listBack } from '../../review/put-back';
 import { readAfter, readBefore } from '../../review/readBefore';
 import { NotesSidebar, newItemIn, startPage, type SidebarWords } from '../../common/library/NotesSidebar';
@@ -1128,8 +1129,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   }, [review?.conversation, kept, path, deck.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const keepAll = async () => {
     if (!review) return;
-    const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
-    const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
+    const id = await turnShown(review.conversation, 'slides');
     if (id) keepTurn(id, 'slides');
     setKept(true);
   };
