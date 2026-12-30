@@ -166,7 +166,7 @@ test('an event is made from the email’s menu or the list’s, and no day is gu
   const glance = shell().getByRole('dialog');
   await expect(glance.getByRole('textbox', { name: 'Event name' })).toHaveValue('Motor call with Sam');
   await expect(glance.getByRole('status')).toHaveText('You’re free');
-  if (process.env['MOBIUS_SCREENS']) await shell().screenshot({ path: path.join(process.env['MOBIUS_SCREENS'], 'event-from-more.png') });
+  if (process.env['MOBIUS_SCREENS']) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env['MOBIUS_SCREENS'], 'event-from-more.png') }); }
   await glance.getByRole('button', { name: 'Add to Calendar' }).click();
   await expect(glance.getByRole('status')).toHaveText('Added');
   expect(await events()).toEqual([expect.objectContaining({ title: 'Motor call with Sam', start: `${iso(DAY)}T10:00`, end: `${iso(DAY)}T10:30` })]);
@@ -178,7 +178,7 @@ test('an event is made from the email’s menu or the list’s, and no day is gu
   await shell().getByRole('menuitem', { name: 'Make an event…' }).click();
   await expect(page().getByRole('article')).toContainText('see you around');
   await expect(glance.getByRole('button', { name: 'Add to Calendar' })).toBeDisabled();
-  if (process.env['MOBIUS_SCREENS']) await shell().screenshot({ path: path.join(process.env['MOBIUS_SCREENS'], 'event-no-day.png') });
+  if (process.env['MOBIUS_SCREENS']) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env['MOBIUS_SCREENS'], 'event-no-day.png') }); }
   await glance.getByRole('button', { name: /When|Choose a day/ }).click();
   await shell().getByRole('textbox', { name: 'Type a date' }).fill(iso(DAY));
   await shell().keyboard.press('Enter');
@@ -205,7 +205,7 @@ test('a message the server won’t take says so in whatever app is open, and lea
   const said = shell().locator('.ui-undo');
   await expect(said).toContainText('“Ten packs” wasn’t sent: ', { timeout: 130_000 });
   await expect(said).toContainText('It’s in Drafts.');
-  if (process.env['MOBIUS_SCREENS']) await shell().screenshot({ path: path.join(process.env['MOBIUS_SCREENS'], 'not-sent.png') });
+  if (process.env['MOBIUS_SCREENS']) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env['MOBIUS_SCREENS'], 'not-sent.png') }); }
   await said.getByRole('button', { name: 'Open draft' }).click();
   await expectOnApp(shell(), 'Mail');
   await expect(page().getByRole('textbox', { name: 'Subject' })).toHaveValue('Ten packs');
