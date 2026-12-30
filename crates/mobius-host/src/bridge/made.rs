@@ -1,7 +1,7 @@
 //! Making a card for the person (assistant/made.rs): what each row opens is looked at here, one by one, as a card can
 //! hold things of several apps and each app has a level of its own.
 use super::*;
-use crate::assistant::made::{Card, Kept, part, read};
+use crate::assistant::made::{Card, Kept, Part, Row, part, read};
 
 /// How far back and ahead an event is looked for by its id.
 const DAYS_BACK: i64 = 60;
@@ -41,6 +41,11 @@ impl Bridge {
                 Ok(at) => { r.open = at; real.push(format!("\"{}\"", r.text)); }
                 Err(why) => wrong.push(why),
             }
+        }
+        // A task list alone on a card is that list, live, and no row that only leads to it.
+        if let ([Row { open: Some(at), .. }], None) = (card.rows.as_slice(), &card.shows) && let Some(list) = at.strip_prefix("tasks/").and_then(|l| l.strip_suffix(".md")) {
+            card.shows = Some(Part { from: "tasks/list".into(), of: list.to_owned() });
+            card.rows.clear();
         }
         for b in &mut card.buttons {
             let Some(place) = &b.open else { continue };
@@ -104,6 +109,8 @@ impl Bridge {
             return Err("only the person's own things open from a card; put a web address in your reply".into());
         }
         let place = mobius_core::core::tidy_path(place);
+        // A live part's name in front of what it is of (tasks/list/Launch) names that thing, as a small model mixes the two.
+        let place = part_named(&place).unwrap_or(place);
         let (first, rest) = place.split_once('/').ok_or("give the whole path, with its folder")?;
         match first {
             "mail" => {
@@ -183,4 +190,11 @@ fn not_elsewhere(closed: &mobius_workspace::files::Closed, path: &str) -> Result
         Some(space) => Err(format!("it is kept in the person's space \"{}\", and this chat is in another", crate::spaces::projects::fenced(space))),
         None => Ok(()),
     }
+}
+
+/// `tasks/Launch` for `tasks/list/Launch`, `calendar/<day>` for `calendar/day/<day>`.
+fn part_named(place: &str) -> Option<String> {
+    let (app, rest) = place.split_once('/')?;
+    let (id, of) = rest.split_once('/')?;
+    part(&format!("{app}/{id}")).map(|_| format!("{app}/{of}"))
 }

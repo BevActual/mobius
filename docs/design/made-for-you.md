@@ -33,8 +33,9 @@ Mobius does not draw them. It fills in a form, and the window draws every card t
 | `note` | One line under the rows |
 | `buttons` | Up to three: `label`, and `open` for one that opens something |
 
-`open` is a file's path in the workspace, `mail/<id>`, `calendar/<id>` or `tasks/<list>/<the task's words>`. Words alone
-are taken where a button goes, as a small model may give them.
+`open` is a file's path in the workspace, `mail/<id>`, `calendar/<id>` or `tasks/<list>/<the task's words>`. Words
+alone are taken where a button goes, as a small model may give them. A live part's name in front (`tasks/list/Launch`)
+names the same thing, and a task list alone on a card is made its live part.
 
 ## What is checked
 

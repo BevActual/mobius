@@ -32,6 +32,11 @@ describe('a card Mobius made', () => {
     expect(madeItem(ticked(card, 0, true)).text).toContain('- [done] Reply (mail/m1)');
   });
 
+  it('takes a live part’s name in front of what it is of', () => {
+    expect(openOf('tasks/list/Launch')).toEqual(openOf('tasks/Launch'));
+    expect(openOf('calendar/day/2027-01-08')).toEqual(openOf('calendar/2027-01-08'));
+  });
+
   it('finds the task a row stands for, its own words before ones that hold them', () => {
     const tasks = [{ text: 'Call Sam about the sled' }, { text: 'Call Sam' }];
     expect(taskNamed(tasks, 'call sam')).toBe(tasks[1]);

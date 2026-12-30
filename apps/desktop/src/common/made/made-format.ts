@@ -1,4 +1,4 @@
-import type { ContextItem, MadeCard, MadeRow } from '@mobius/shared';
+import { APP_CARDS, type ContextItem, type MadeCard, type MadeRow } from '@mobius/shared';
 import type { AppId } from '../../apps';
 import { nameIn, thingOf } from '../../things';
 import type { HubTarget } from '../work/search-hub';
@@ -37,10 +37,13 @@ export function parseMade(raw: unknown): MadeCard | null {
 /** What a row or a button opens: a task by its words, or anything else by the reference that opens it. */
 export type MadeOpen = { app: AppId; task: { list: string; words: string } } | { app: AppId; event: string } | { app: AppId; target: HubTarget };
 
+/** The live parts' names, which a small model may put in front of what they are of: `tasks/list/Launch` for `tasks/Launch`. */
+const PART_NAMES = APP_CARDS.flatMap((c) => (c.shows ?? []).map((s) => `${c.id}/${s.id}/`));
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export function openOf(place: string): MadeOpen | null {
-  const path = place.replace(/\\/g, '/').replace(/^(\.?\/)+/, '').replace(/\/+$/, '');
+  const asked = place.replace(/\\/g, '/').replace(/^(\.?\/)+/, '').replace(/\/+$/, '');
+  const part = PART_NAMES.find((p) => asked.startsWith(p)), path = part ? `${part.split('/')[0]}/${asked.slice(part.length)}` : asked;
   const cut = path.indexOf('/');
   if (cut < 1) return null;
   const first = path.slice(0, cut), rest = path.slice(cut + 1);
