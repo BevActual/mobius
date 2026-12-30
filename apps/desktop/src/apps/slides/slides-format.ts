@@ -64,6 +64,13 @@ export function readTable(raw: unknown): TableData | null {
   if (rows.length === 0 || width === 0) return null;
   return { rows: rows.map((row) => [...row, ...Array<string>(width - row.length).fill('')]), header: r.header !== false };
 }
+/** A table under a slide's title, its words as big as it has room for: read across a room when it is small, all of it in view when it is not. */
+export function tableBox(table: TableData): Box {
+  const longest = Math.max(1, ...table.rows.flatMap((r) => r.map((c) => c.length))), cols = Math.max(1, ...table.rows.map((r) => r.length));
+  // At size 1 a row is about 5.3% of the slide's height, and a letter 1.15% of its width.
+  const size = Math.max(0.6, Math.min(1.8, 66 / (5.3 * table.rows.length), (84 / cols - 2) / (1.15 * longest)));
+  return { kind: 'table', x: 8, y: 26, w: 84, h: Math.round(Math.min(68, 5.5 * size * table.rows.length)), size: Math.round(size * 100) / 100, table };
+}
 /** A table as text to edit: a row a line, cells tab-separated. */
 export const tableText = (t: TableData): string => t.rows.map((row) => row.map((c) => c.replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
 /** Text typed or pasted (from Sheets, Excel, or comma-separated) as a table's cells; null when there are none. */

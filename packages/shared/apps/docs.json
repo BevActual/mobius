@@ -8,7 +8,8 @@
   "takes": [
     { "form": "picture", "as": "At the end", "new": "A new document" },
     { "form": "lines", "as": "As a list", "new": "A new document" },
-    { "form": "words", "as": "At the end", "new": "A new document" }
+    { "form": "words", "as": "At the end", "new": "A new document" },
+    { "form": "table", "as": "At the end", "new": "A new document" }
   ],
   "mobius": {
     "read": [{ "can": "files.read", "in": "docs/*" }],

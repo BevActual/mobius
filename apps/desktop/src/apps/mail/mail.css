@@ -134,6 +134,7 @@
 /* A reply the person kept, under the message it answers: theirs now, so a plain edge, with Send right there. */
 .mail-kept { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-4) var(--sp-5); border-radius: var(--radius-panel); border: var(--hairline-w) solid var(--line); background: var(--paper); }
 .mail-kept .mail-suggested-body { padding: 0; border: 0; }
+.mail-kept .mail-tail { padding: 0; }
 .mail-kept-head { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
 .mail-kept-problem { margin: 0; font-size: var(--fs-sm); color: var(--red); }
 

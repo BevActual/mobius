@@ -46,6 +46,9 @@ start 2.2 to 3.5 s, a 2,000-page notebook 0.25 to 0.35 s, a switch 145 ms at the
 slowest tenth (Notes and Calendar are the slowest to switch to, at 0.23 and 0.19 s), interface heap 25 MB growing
 11 MB over the 120 switches, 3,900 DOM nodes growing 860, core 12 MB.
 
+The main program's memory has a budget since 30 December 2026. Three runs on Windows came to 167 MB each, growing 0.7,
+1.8 and 1.9 MB over the 120 switches; the budgets are 230 MB, and 10 MB of growth as the core has.
+
 On 21 November 2026, after #711 and #709, the slowest app's median was 89 to 136 ms (Notes, then Calendar) and the
 slowest app got a budget of its own, 150 ms. Scaled by start time, the runs so far came to 97 to 127 ms on both the
 fast and the slow machines.
