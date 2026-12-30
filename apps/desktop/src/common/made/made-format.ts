@@ -82,6 +82,13 @@ export function taskNamed<T extends { text: string }>(tasks: readonly T[], asked
   return tasks.find((t) => t.text.toLowerCase() === low) ?? tasks.find((t) => t.text.toLowerCase().includes(low));
 }
 
+/** Where a row that doesn't say leads: the task whose words it has exactly (as the engine reads it, bridge/made.rs). */
+export function taskCalled(lists: Readonly<Record<string, readonly { text: string }[]>>, words: string): string | null {
+  const low = words.toLowerCase();
+  for (const [list, tasks] of Object.entries(lists)) { const task = tasks.find((t) => t.text.toLowerCase() === low); if (task) return `tasks/${list}/${task.text}`; }
+  return null;
+}
+
 /** The card with one of its own rows ticked, or not. */
 export const ticked = (card: MadeCard, row: number, done: boolean): MadeCard => ({ ...card, rows: (card.rows ?? []).map((r, i) => (i === row ? { ...r, done } : r)) });
 

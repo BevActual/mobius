@@ -5,7 +5,7 @@ import { appName } from '../../apps';
 import { APP_ICONS } from '../basics/Rail';
 import { clock } from '../time/calendar-view';
 import { dayOfEvent, useDay, useMadeWorld } from './made-data';
-import { openOf, taskNamed, untilWords, type MadeOpen } from './made-format';
+import { openOf, taskCalled, taskNamed, untilWords, type MadeOpen } from './made-format';
 import './made.css';
 
 /**
@@ -36,7 +36,7 @@ function useOpen(): (to: MadeOpen) => void {
 /** One row: what it is, what matters about it, and the real thing a press away. */
 function Row({ row, onTick }: { row: MadeRow; /** Keeps the tick of a row that is no task; without it only tasks are ticked. */ onTick?: ((done: boolean) => void) | undefined }) {
   const world = useMadeWorld(), openIt = useOpen();
-  const to = row.open ? openOf(row.open) : null;
+  const place = row.open ?? taskCalled(world.tasks, row.text), to = place ? openOf(place) : null;
   const task = to && 'task' in to ? taskNamed(world.tasks[to.task.list] ?? [], to.task.words) : undefined;
   const tick = task && to && 'task' in to ? { done: task.done, set: (done: boolean) => void world.tick(to.task.list, task, done) } : onTick && row.done !== undefined ? { done: row.done, set: onTick } : null;
   const words = <><b>{row.text}</b>{row.note && <span className="made-note">{row.note}</span>}</>;

@@ -23,15 +23,30 @@ impl Bridge {
     /// Settles what every row and button opens, or says which one is wrong.
     fn card_opens(&self, card: &mut Card, conversation: &str) -> Result<(), String> {
         let closed = self.closed_in(conversation);
-        let mut wrong: Vec<String> = Vec::new();
-        let opens = card.rows.iter_mut().map(|r| (&r.text, &mut r.open, true)).chain(card.buttons.iter_mut().map(|b| (&b.label, &mut b.open, false)));
-        for (text, open, row) in opens {
-            let Some(place) = open.as_deref() else { continue };
+        let (mut wrong, mut real): (Vec<String>, Vec<String>) = Default::default();
+        for r in &mut card.rows {
+            // What Mobius says about the person's things comes from the things: a row with nowhere to look is a guess.
+            // A task's own words are enough, as a small model often copies a list with no more than those.
+            let place = r.open.clone().or_else(|| self.task_called(&r.text, &closed));
+            let settled = match &place {
+                None if r.done.is_some() => Ok(None),
+                None => Err(format!("\"{}\" doesn't say where you found it", r.text)),
+                Some(place) => match self.opens(place, &closed) {
+                    Ok(at) if self.nothing_on(&at) => Err(format!("\"{}\" can't open {place}: nothing is in the calendar that day", r.text)),
+                    Ok(at) => Ok(Some(at)),
+                    Err(why) => Err(format!("\"{}\" can't open {place}: {why}", r.text)),
+                },
+            };
+            match settled {
+                Ok(at) => { r.open = at; real.push(format!("\"{}\"", r.text)); }
+                Err(why) => wrong.push(why),
+            }
+        }
+        for b in &mut card.buttons {
+            let Some(place) = &b.open else { continue };
             match self.opens(place, &closed) {
-                // A row is about something: a day with nothing on it is a guess at when it is.
-                Ok(settled) if row && self.nothing_on(&settled) => wrong.push(format!("\"{text}\" can't open {place}: nothing is in the calendar that day")),
-                Ok(settled) => *open = Some(settled),
-                Err(why) => wrong.push(format!("\"{text}\" can't open {place}: {why}")),
+                Ok(at) => b.open = Some(at),
+                Err(why) => wrong.push(format!("the button \"{}\" can't open {place}: {why}", b.label)),
             }
         }
         if let Some(p) = &mut card.shows {
@@ -40,7 +55,21 @@ impl Bridge {
                 Err(why) => wrong.push(format!("the live part {} of \"{}\": {why}", p.from, p.of)),
             }
         }
-        if wrong.is_empty() { Ok(()) } else { Err(format!("Nothing was shown: {}. {} Leave out what you can't find.", wrong.join("; "), crate::assistant::made::LOOK)) }
+        if wrong.is_empty() { return Ok(()); }
+        // The way out is said last and by name, or a small model gives the same row again and again.
+        let rest = if real.is_empty() { "leave it out".to_owned() } else { format!("call it again with only these rows: {}", real.join(", ")) };
+        Err(format!("Nothing was shown: {}. Look for it once (tasks.list, calendar.list, mail.search, files.search) and say in `open` where it is, or {rest}.", wrong.join("; ")))
+    }
+
+    /// The task whose words these are exactly, in any list the thread may read.
+    fn task_called(&self, words: &str, closed: &mobius_workspace::files::Closed) -> Option<String> {
+        self.app_is_open("tasks").ok()?;
+        let lists = self.tasks.lists().ok()?;
+        lists.as_array()?.iter().filter_map(|l| l["name"].as_str()).filter(|l| not_elsewhere(closed, &format!("tasks/{l}.md")).is_ok()).find_map(|list| {
+            let read = self.tasks.read(list).ok()?;
+            let task = read["tasks"].as_array()?.iter().filter_map(|t| t["text"].as_str()).find(|t| t.eq_ignore_ascii_case(words))?;
+            Some(format!("tasks/{list}/{task}"))
+        })
     }
 
     /// Whether the person lets Mobius near an app at all. What it says tells nothing of what is in there.

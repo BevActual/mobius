@@ -3230,7 +3230,7 @@ fn a_made_card_is_of_real_things_or_is_not_shown() {
     let card = |rows: serde_json::Value| b.host_request("host.tool", &json!({ "conversation": "c1", "tool": "show.card", "arguments": { "title": "Launch", "on": "desk", "rows": rows } })).map(|v| v.as_str().unwrap().to_owned());
     for (rows, says) in [
         (json!([{ "text": "Checklist", "note": "In progress" }]), "where you found it"),
-        (json!([{ "text": "Film cut", "open": "tasks/Launch/film" }, { "text": "Van", "open": "tasks/Launch/van" }]), "\"Van\" can't open"),
+        (json!([{ "text": "Film cut", "open": "tasks/Launch/film" }, { "text": "Van", "open": "tasks/Launch/van" }]), "or call it again with only these rows: \"Film cut\"."),
         (json!([{ "text": "Crash test", "open": "calendar/2031-01-08" }]), "nothing is in the calendar"),
         (json!([{ "text": "Plan", "open": "docs/Work/Plan.md" }]), "no such file"),
     ] {
@@ -3238,8 +3238,10 @@ fn a_made_card_is_of_real_things_or_is_not_shown() {
         assert!(said.contains(says), "{rows}: {said}");
     }
     assert_eq!(call(&b, "made", "list", json!([])), json!([]));
-    assert!(card(json!([{ "text": "Film cut", "open": "tasks/Launch/film" }])).unwrap().contains("Desk"));
-    assert_eq!(call(&b, "made", "list", json!([]))[0]["card"]["rows"][0]["text"], "Film cut");
+    // A task's own words are the task, and something new to tick off is in no app.
+    assert!(card(json!([{ "text": "film cut", "done": false }, { "text": "Pack the van", "done": false }])).unwrap().contains("Desk"));
+    let rows = call(&b, "made", "list", json!([]))[0]["card"]["rows"].clone();
+    assert_eq!((&rows[0]["open"], &rows[1]["open"]), (&json!("tasks/Launch/Film cut"), &json!(null)));
 }
 
 /// Try it both ways: a space's document and workbook are changed in a chat of the space, seen both ways in the window,

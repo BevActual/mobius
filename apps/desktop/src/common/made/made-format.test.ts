@@ -1,7 +1,7 @@
 import { APP_CARDS } from '@mobius/shared';
 import { describe, expect, it } from 'vitest';
 import { THINGS } from '../../things';
-import { madeItem, openOf, parseMade, taskNamed, ticked, untilWords } from './made-format';
+import { madeItem, openOf, parseMade, taskCalled, taskNamed, ticked, untilWords } from './made-format';
 import { PARTS } from './MadeParts';
 
 describe('a card Mobius made', () => {
@@ -37,6 +37,8 @@ describe('a card Mobius made', () => {
     expect(taskNamed(tasks, 'call sam')).toBe(tasks[1]);
     expect(taskNamed(tasks, 'the sled')).toBe(tasks[0]);
     expect(taskNamed(tasks, 'pay')).toBeUndefined();
+    expect(taskCalled({ Home: [], Launch: tasks }, 'call sam')).toBe('tasks/Launch/Call Sam');
+    expect(taskCalled({ Launch: tasks }, 'the sled')).toBeNull();
   });
 
   it('draws every live part an app says it has, and no other', () => {
