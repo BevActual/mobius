@@ -296,3 +296,27 @@ test('Discard of a rename gives a page written on since its old name back, with 
   await settled();
   expect(fs.readdirSync(at('notes/Work')).filter((f) => f.endsWith('.md'))).toEqual(['Trip.md']);
 });
+
+test('a photo open in Photo is still open there after Files renamed it', async () => {
+  put('photos/Lisbon/coast.png', PNG);
+  await start('Photo');
+  const photo = shell().getByRole('img', { name: 'The photo with edits' });
+  const go = async (app: string) => { await shell().keyboard.press('Control+k'); await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app); await shell().keyboard.press('Enter'); };
+  await expect(photo).toBeVisible();
+  await go('Files');
+  await expect(photo).toBeHidden();
+  const page = shell().getByRole('region', { name: 'Files', exact: true });
+  await page.getByRole('row', { name: 'Photo', exact: true }).or(page.getByRole('row', { name: 'Photos', exact: true })).first().dblclick();
+  await page.getByRole('row', { name: 'Lisbon', exact: true }).dblclick();
+  const row = page.getByRole('row', { name: 'coast.png', exact: true });
+  await row.click();
+  await row.press('F2');
+  const naming = page.getByRole('textbox', { name: 'New name for coast.png' });
+  await naming.fill('shore.png');
+  await naming.press('Enter');
+  await expect.poll(() => fs.existsSync(at('photos/Lisbon/shore.png'))).toBe(true);
+  await settled();
+  await go('Photo');
+  await settled();
+  await expect(photo).toBeVisible();
+});

@@ -463,6 +463,7 @@ impl Bridge {
             going_back::put_back(&self.workspace, &changes.wrote, &moves, &moved, &wanted)
         });
         match done {
+            Ok(done) if done.back.is_empty() && done.kept.is_empty() && all_back_already(changes) => failed("That was put back already."),
             Ok(done) => {
                 self.went_back(conversation, turn, &done.back);
                 self.follow_back(&done.moved);
@@ -558,6 +559,11 @@ impl Bridge {
         spans.reverse();
         going_back::moves_between(&self.workspace, &spans, &changes.wrote, false)
     }
+}
+
+/// Whether a turn changed something, all of which went back before.
+fn all_back_already(changes: &hands::Changes) -> bool {
+    changes.wrote.iter().any(|w| w.back) && !changes.wrote.iter().any(Wrote::stands) && changes.moved.is_empty()
 }
 
 const CHANGED_LATER: &str = "This changed again after that turn. Putting it back would lose those changes too.";

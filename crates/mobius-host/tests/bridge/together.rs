@@ -477,6 +477,9 @@ fn new_capitals_come_back_with_discard() {
     assert_eq!(done["ok"], true, "{done}");
     assert_eq!((names("notes/Work"), names("photos/Boat")), (vec!["trip files".into(), "trip.md".into()], vec!["a.png".into(), "a.png.edits.json".into()]));
     assert_eq!(std::fs::read_to_string(t.ws.join("notes/Work/trip.md")).unwrap(), "# Trip\n![x](trip%20files/a.png)\nA page with some words on it.\n");
+    // Asked again, there is nothing left of it, and that is said.
+    let again = t.changes("undo", json!(["c-1"]));
+    assert!(again["ok"] == false && again["error"].as_str().is_some_and(|e| e.contains("already")), "{again}");
 }
 
 /// Every file of the workspace with its words, but for the checkpoints' own.
