@@ -61,10 +61,12 @@ export const PREVIEW_APPS: ReadonlySet<string> = new Set(['notes', 'photo', 'rea
  * that space's, and is left there.
  */
 export function showing(s: WorkState, app: string, label: string, ref?: string, still?: (tab: WorkItem) => boolean, before?: { app: string; ref?: string | undefined }, space?: string): WorkState {
-  const own = tabOf(s, app, ref ?? '');
+  const own = tabOf(s, app, ref ?? ''), now = activeOf(s);
   if (own?.away) return s;
+  // Gone to one thing's tab, its app comes on screen still showing the one it had for a moment, which may be another
+  // space's: it is on its way, and nobody chose the other one.
+  if (own && now && own.id !== now.id && now.app === app && keyOf(now.ref) !== '' && before !== undefined && before.app !== app && still?.(now) === true) return s;
   if (own) { const next = named(s, own, label); return next.active === own.id ? next : { ...next, active: own.id }; }
-  const now = activeOf(s);
   // A page in the Browser keeps its tab: another page showing gets a tab of its own beside it, not this one renamed.
   if (now?.app === app && pageOf(now) !== null) return ref && pageOf({ app, ref }) !== null ? added(s, { app, ref, label }) : s;
   const another = now?.app === app && !!ref && keyOf(ref) !== '' && keyOf(now.ref) !== '' && keyOf(ref) !== keyOf(now.ref) && still?.(now) === true;

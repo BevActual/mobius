@@ -834,6 +834,69 @@ test('every app that keeps files opens on the space’s own thing, and on nothin
   }
 });
 
+test('a thing opened from Ctrl+K leaves the space as it is, also where its app last showed another space’s', async () => {
+  test.setTimeout(300_000);
+  const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const json = (at: string, what: unknown) => put(at, JSON.stringify(what));
+  for (const name of ['Juniper', 'Maple']) {
+    put(`photos/${name}/${name} photo.png`, '');
+    fs.writeFileSync(path.join(userData, `workspace/photos/${name}/${name} photo.png`), dot);
+    json(`studio/Songs/${name} song.json`, { version: 1, bpm: 96, bars: 4, tracks: [] });
+    json(`cad/Parts/${name} part.json`, { version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 4], at: [0, 0, 0] }] });
+    json(`scene/Scenes/${name} scene.json`, { version: 1, objects: [] });
+    json(`designs/Designs/${name} design.json`, { version: 1, pages: [{ id: 'p1', width: 400, height: 300, items: [] }] });
+    json(`boards/Boards/${name} board.json`, { version: 1, items: [] });
+    json(`views/Views/${name} view.json`, { version: 1, tiles: [] });
+    put(`code/${name} code/readme.md`, `# ${name}\n`);
+  }
+  await start('about:blank');
+  await shell().evaluate(async (picture) => {
+    const api = window.mobius.projects!;
+    for (const name of ['Juniper Law', 'Maple Homes', 'Alder Cafe']) await api.create(name);
+    for (const name of ['Juniper', 'Maple']) {
+      await window.mobius.video!.createProject(`${name} film`);
+      await window.mobius.databases!.createList!(`${name} list`);
+      await window.mobius.sheets!.createWorkbook(`${name} book`);
+      await window.mobius.paint!.save(`${name} picture`, { width: 8, height: 8, merged: picture, thumbnail: picture, layers: [{ name: 'Layer 1', x: 0, y: 0, opacity: 1, visible: true, locked: false, blend: 'source-over', data: picture }] } as never, null);
+    }
+  }, dot.toString('base64'));
+  await shell().reload();
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  const go = async (space: string) => { await desk().getByRole('button', { name: /^Space: / }).click(); await shell().getByRole('menu', { name: 'Spaces' }).getByText(space).click(); await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible(); };
+  const open = async (app: string) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+    await shell().getByRole('option', { name: new RegExp(`^${app}`) }).first().click();
+    await expect(desk()).toHaveCount(0);
+  };
+  const openThing = async (what: string) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(what);
+    await shell().getByRole('option', { name: new RegExp(`^${what}`) }).first().click();
+    await expect(desk()).toHaveCount(0);
+  };
+  // Each app is used once outside any space first, and opens one of its things by itself.
+  for (const app of ['Photo', 'Paint', 'Video', 'Database', 'Code', 'Music']) { await open(app); await shell().waitForTimeout(400); await shell().keyboard.press('Alt+Home'); await expect(desk()).toBeVisible(); }
+  const held = () => shell().evaluate(async () => { const l = await window.mobius.projects!.list(), all = Array.isArray(l) ? l : (l as { projects: { name: string; items?: { label: string }[] }[] }).projects; return Object.fromEntries(all.map((p) => [p.name, (p.items ?? []).map((i) => i.label).sort()])); });
+  for (const one of ['photo', 'picture', 'film', 'list', 'code', 'song', 'part', 'book', 'design', 'board']) {
+    await test.step(one, async () => {
+      for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple']] as const) {
+        await go(space);
+        await openThing(`${name} ${one}`);
+        // The app comes on screen with what it showed last, then goes to the one chosen.
+        await expect.poll(() => shell().evaluate(() => { const w = JSON.parse(localStorage.getItem('mobius.work.tabs')!) as { tabs: { label: string }[]; active: number }; return w.tabs[w.active]?.label ?? ''; })).toContain(`${name} ${one}`);
+        await shell().waitForTimeout(500);
+        await expect(shell().locator('.dk-back-to')).toHaveAccessibleName(`Back to ${space}`);
+        await shell().keyboard.press('Alt+Home');
+        await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible();
+      }
+      const now = await held();
+      expect(now['Juniper Law']!.filter((l) => l.startsWith('Maple'))).toEqual([]);
+      expect(now['Maple Homes']!.filter((l) => l.startsWith('Juniper'))).toEqual([]);
+    });
+  }
+});
+
 test('a note Mobius writes from the Desk leaves the Desk as it is, a card pressed under an answer brings the thread along', async () => {
   put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
   await model.close();
@@ -866,4 +929,45 @@ test('a note Mobius writes from the Desk leaves the Desk as it is, a card presse
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Deposit due');
   await expect(shell().getByRole('complementary', { name: 'Agent' }).getByText('The deposit, by Friday.')).toBeVisible();
   await shot('came-along');
+});
+
+test('what is typed and attached in a thread goes with it to an app, back to its page and past the Desk, and into no other thread', async () => {
+  await model.close();
+  model = await startModel([callsTool('files-write', { path: 'notes/Notes/Tent list.md', content: '# Tent list\n\nFour pegs.\n' }), says(['The note is made.']), says(['The deposit, by Friday.'])]);
+  await start('about:blank');
+  const answer = desk().getByRole('region', { name: 'Your answer' });
+  await field().fill('Write down what the tent needs');
+  await shell().keyboard.press('Enter');
+  await answer.getByRole('button', { name: 'Allow once' }).click();
+  await expect(answer.getByText('The note is made.')).toBeVisible();
+  await answer.getByRole('button', { name: 'Open as a page' }).click();
+  const page = desk().getByRole('region', { name: 'Thread' }), beside = shell().getByRole('complementary', { name: 'Agent' });
+  const boxIn = (where: typeof page) => where.getByRole('textbox', { name: 'Message Mobius' });
+  const picture = { name: 'tent.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
+  await expect(boxIn(page)).toBeFocused();
+  await shell().keyboard.type('zq');
+  await page.getByLabel('Choose pictures').setInputFiles(picture);
+  await expect(page.getByRole('button', { name: 'Remove picture 1' })).toBeVisible();
+  // From the page to beside the note.
+  await desk().getByRole('complementary', { name: 'In this thread' }).getByRole('button', { name: /^Tent list/ }).first().click();
+  await expect(desk()).toHaveCount(0);
+  await expect(boxIn(beside)).toHaveValue('zq');
+  await expect(beside.getByRole('button', { name: 'Remove picture 1' })).toBeVisible();
+  await expect(beside.getByRole('button', { name: 'Remove picture 2' })).toHaveCount(0);
+  // To its page again.
+  await boxIn(beside).fill('zq and pegs');
+  await beside.getByRole('button', { name: 'Open as a page' }).click();
+  await expect(boxIn(page)).toHaveValue('zq and pegs');
+  await expect(page.getByRole('button', { name: 'Remove picture 1' })).toBeVisible();
+  // Another thread has a box of its own.
+  await desk().getByRole('button', { name: 'New thread' }).click();
+  await field().fill('What is due first?');
+  await shell().keyboard.press('Enter');
+  await expect(answer.getByText('The deposit, by Friday.')).toBeVisible();
+  await expect(boxIn(answer)).toHaveValue('');
+  await expect(answer.getByRole('button', { name: 'Remove picture 1' })).toHaveCount(0);
+  await answer.getByRole('button', { name: 'Open as a page' }).click();
+  await desk().getByRole('button', { name: /: all threads$/ }).click();
+  await shell().getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: /^Write down what/ }).click();
+  await expect(boxIn(page)).toHaveValue('zq and pegs');
 });

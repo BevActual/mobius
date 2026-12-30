@@ -1,3 +1,4 @@
+import { saveBeforeQuit, saveTypedOnHandBack } from '../../common/basics/saveBeforeQuit';
 import { RowMark } from '../../common/library/RowMark';
 import { noteView, viewOf } from '../../common/pages/doc-places';
 import { EmptyState } from '../../common/basics/EmptyState';
@@ -32,7 +33,7 @@ import './sheets.css';
 import { onSheetWritten, type SheetsState } from './useSheets';
 import { arrive } from '../../common/basics/arrive';
 import { rowsOf, useRowsToDraw } from './sheets-rows';
-import { FILTERS_KEY, readKept, useFiltered, writeKept } from './sheets-filtered';
+import { FILTERS_KEY, readKept, TYPING_KEY, useFiltered, writeKept } from './sheets-filtered';
 import { COL_W, textWidth, useSheetSums } from './sheets-sums';
 import { ChangeBar, WhyThis } from '../../review/ReviewBar';
 import { SideNew, type Start } from '../../common/library/SideNew';
@@ -327,6 +328,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const [edit, setEdit] = useState<Edit | null>(null);
   /** The edit already put in the cell or given up, so losing the focus does not put it in again. */
   const ended = useRef<Edit | null>(null);
+  /** Puts what is being typed in its cell as the sheet goes, as this drawing of the grid has it. */
+  const leavingNow = useRef<(() => Promise<void>) | null>(null);
   // Enter after Tabs goes to the next row's cell under the one the Tabs began in, as in Excel, so a table is typed row
   // by row. It holds only while the Tabs follow one another: `at` is the cell the last one led to.
   const tabs = useRef<{ from: number; at: Pos } | null>(null);
@@ -522,6 +525,14 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const height = Math.max(40, used.rows + 20, focus.r + 10, fillTo ? fillTo.r + 5 : 0);
   // The header stays put at the top, and the chosen cell and the one being typed in are there wherever the view is.
   const rows = useRowsToDraw(gridEl, height, heights, hidden, [...(headerOn ? [0] : []), focus.r, sel.r1, ...(edit ? [edit.at.r] : [])], merges);
+  // Words still being typed go in their cell on every way out: another app, sheet or workbook, the tab closed, Mobius
+  // quitting. The grid is then taken away without its editor losing the focus first, so nothing else would commit them.
+  const leave = useRef<(() => Promise<void>) | null>(null);
+  leavingNow.current = null;
+  useLayoutEffect(() => { leave.current = leavingNow.current; });
+  useLayoutEffect(() => () => { if (sheets.nowAt(place) === place) void leave.current?.(); }, [place]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => saveBeforeQuit(async () => { await leave.current?.(); }), []);
+  useEffect(() => saveTypedOnHandBack(async () => { await leave.current?.(); }), []);
   // Another sheet opens on its first cell; this one with another name stays where it is, with what is being typed in it.
   const shownPlace = useRef(place);
   useEffect(() => {
@@ -530,6 +541,15 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     if (was && was !== place && sheets.nowAt(was) === place) return;
     select({ r: 0, c: 0 }); setEdit(null); setPick(null); setFinding((f) => (f ? { ...f, at: 0 } : f));
   }, [place]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Words that couldn't be put in their cell are there again, still being typed.
+  const [notPutIn, setNotPutIn] = useState(0);
+  useEffect(() => {
+    const kept = place && !edit ? readKept<Edit>(TYPING_KEY)[place] : undefined;
+    if (!kept) return;
+    writeKept(TYPING_KEY, place, undefined);
+    select(kept.at);
+    setEdit({ ...kept, where: 'cell' });
+  }, [place, notPutIn, edit === null]); // eslint-disable-line react-hooks/exhaustive-deps
   // A workbook just made takes the keyboard, once the menu or button it was made from has let go of it.
   useEffect(() => {
     if (!data || sheets.justMade.current !== data.workbook) return undefined;
@@ -710,16 +730,20 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     return true;
   };
   const cellsOf = (changes: readonly Change[]) => changes.map((ch) => ({ r: ch.row, c: ch.col }));
-  const apply = async (changes: Change[], record = true) => {
+  /** Makes the changes; false when they couldn't be made. */
+  const apply = async (changes: Change[], record = true): Promise<boolean> => {
     const real = changes.filter((ch) => ch.text !== raw(ch.row, ch.col));
-    if (locked(cellsOf(real))) return;
-    if (real.length === 0) return;
+    if (locked(cellsOf(real))) return false;
+    if (real.length === 0) return true;
+    const step: Step = { kind: 'cells', before: real.map((ch) => ({ ...ch, text: raw(ch.row, ch.col) })), after: real };
     if (record) {
-      steps.undo.push({ kind: 'cells', before: real.map((ch) => ({ ...ch, text: raw(ch.row, ch.col) })), after: real });
+      steps.undo.push(step);
       steps.redo = [];
       setTick((t) => t + 1);
     }
-    await sheets.set(real);
+    const made = await sheets.set(real, place).catch(() => false);
+    if (!made && record && steps.undo.includes(step)) { steps.undo.splice(steps.undo.indexOf(step), 1); setTick((t) => t + 1); }
+    return made;
   };
   // Merged blocks, row heights and column widths move with the rows and columns around them.
   const shiftView = (what: 'row' | 'column', at: number, insert: boolean) => {
@@ -825,16 +849,31 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     tabs.current = null;
     return was && was.at.r === at.r && was.at.c === at.c ? was.from : at.c;
   };
+  /** Puts what was typed in its cell; what couldn't be written is kept, to be typed on. */
+  const putIn = async (typing: Edit) => {
+    if (await apply([{ row: typing.at.r, col: typing.at.c, text: closeFormula(typing.text) }])) return;
+    writeKept(TYPING_KEY, sheets.nowAt(place), typing);
+    setNotPutIn((n) => n + 1);
+  };
+  /** The sheet was protected while this was typed: it can't go in, and stays being typed. */
+  const refused = ({ at, text }: Edit) => closeFormula(text) !== raw(at.r, at.c) && !isOpen(at.r, at.c);
   // Going back to the grid takes the focus from the editor, whose blur would commit the same edit a second time.
   const commit = (then: Pos | null) => {
     if (!edit || ended.current === edit) return;
+    if (refused(edit)) { locked([edit.at]); return; }
     ended.current = edit;
-    const { at, text } = edit;
     setEdit(null);
     setPick(null);
-    void apply([{ row: at.r, col: at.c, text: closeFormula(text) }]);
+    void putIn(edit);
     if (then) select(then);
     grid.current?.focus();
+  };
+  leavingNow.current = async () => {
+    if (!edit || ended.current === edit) return;
+    ended.current = edit;
+    setEdit(null);
+    setPick(null);
+    await putIn(edit);
   };
   const cancel = () => { ended.current = edit; setEdit(null); setPick(null); grid.current?.focus(); };
   const typed = (text: string, caret: number) => { setEdit((e) => (e ? { ...e, text, caret } : e)); setPick(null); setSuggest(0); };
@@ -861,6 +900,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   };
   const canPick = () => edit !== null && (wantsRef(edit.text, edit.caret) || (pick !== null && edit.caret === pick.end));
   const onEditorKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Ctrl+Tab is the next tab's, as everywhere in Mobius.
+    if (e.key === 'Tab' && (e.ctrlKey || e.metaKey)) return;
     if (fnMatches.length) {
       if (e.key === 'ArrowDown') { setSuggest((i) => (i + 1) % fnMatches.length); e.preventDefault(); return; }
       if (e.key === 'ArrowUp') { setSuggest((i) => (i - 1 + fnMatches.length) % fnMatches.length); e.preventDefault(); return; }
@@ -992,7 +1033,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     if (hide.length === 0) delete next[c]; else next[c] = hide;
     keepFilters(next);
   };
-  const toggleProtect = () => { setProtect(!protect); setEdit(null); keepView({ protect: !protect || undefined }); setNotice(protect ? 'Unprotected: its cells can be changed again.' : nextOpen(data.styles, focus) ? 'Protected: only the cells left open can be changed. Tab goes from one to the next.' : 'Protected: its cells can’t be changed until you unprotect it.'); };
+  const toggleProtect = () => { if (!protect) commit(null); setProtect(!protect); keepView({ protect: !protect || undefined }); setNotice(protect ? 'Unprotected: its cells can be changed again.' : nextOpen(data.styles, focus) ? 'Protected: only the cells left open can be changed. Tab goes from one to the next.' : 'Protected: its cells can’t be changed until you unprotect it.'); };
   const toggleFreeze = () => { setFreeze(!freeze); writeKept(FREEZE_KEY, place, freeze ? undefined : true); keepView({ freeze: !freeze }); };
   const setWidth = (c: number, w: number | undefined) => {
     setWidths((cur) => {
@@ -1112,7 +1153,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
       // A merged block is one cell to the arrows: they go past its far edge.
       const byBlock = blockAt.has(`${focus.r}:${focus.c}`) || blockAt.has(`${focus.r + dr}:${focus.c + dc}`);
       go(mod ? jump(data.cells, focus.r, focus.c, dr, dc, Math.max(height, used.rows + 1), width - 1) : byBlock ? stepFrom(focus, dr, dc, blockAt) : { r: dr ? nextShownRow(focus.r, dr, hidden, height + 200) : focus.r, c: focus.c + dc });
-    } else if (k === 'Tab') { const to = (protect && nextOpen(data.styles, focus, e.shiftKey)) || stepFrom(focus, 0, e.shiftKey ? -1 : 1, blockAt); select(tabbed(focus, { r: to.r, c: Math.max(0, to.c) }, e.shiftKey)); } else if (k === 'Home') { go(mod ? { r: 0, c: 0 } : { r: focus.r, c: 0 }); } else if (k === 'End') { go(mod ? dataEnd() : { r: focus.r, c: Math.max(0, (data.cells[focus.r]?.length ?? 1) - 1) }); } else if (k === 'PageDown' || k === 'PageUp') { go({ r: focus.r + (k === 'PageDown' ? 20 : -20), c: focus.c }); } else if (k === 'Enter' || k === 'F2') { startEdit(raw(focus.r, focus.c)); } else if (k === 'Delete' || k === 'Backspace') { clearRange(sel); } else if (k === 'Escape') { select(focus); } else if (mod && k.toLowerCase() === 'a') { select({ r: 0, c: 0 }, dataEnd()); } else if (mod && k.toLowerCase() === 'z') { void (e.shiftKey ? redo() : undo()); } else if (mod && k.toLowerCase() === 'y') { void redo(); } else if (mod && k.toLowerCase() === 'd') { fillOver('down'); } else if (mod && k.toLowerCase() === 'r') { fillOver('right'); } else if (e.shiftKey && k === ' ') { select({ r: sel.r0, c: 0 }, { r: sel.r1, c: Math.max(width - 1, used.cols - 1) }); } else if (mod && k === ' ') { select({ r: 0, c: sel.c0 }, { r: Math.max(used.rows - 1, height - 1), c: sel.c1 }); } else if (k.length === 1 && !mod && !e.altKey) {
+    } else if (k === 'Tab' && !mod) { const to = (protect && nextOpen(data.styles, focus, e.shiftKey)) || stepFrom(focus, 0, e.shiftKey ? -1 : 1, blockAt); select(tabbed(focus, { r: to.r, c: Math.max(0, to.c) }, e.shiftKey)); } else if (k === 'Home') { go(mod ? { r: 0, c: 0 } : { r: focus.r, c: 0 }); } else if (k === 'End') { go(mod ? dataEnd() : { r: focus.r, c: Math.max(0, (data.cells[focus.r]?.length ?? 1) - 1) }); } else if (k === 'PageDown' || k === 'PageUp') { go({ r: focus.r + (k === 'PageDown' ? 20 : -20), c: focus.c }); } else if (k === 'Enter' || k === 'F2') { startEdit(raw(focus.r, focus.c)); } else if (k === 'Delete' || k === 'Backspace') { clearRange(sel); } else if (k === 'Escape') { select(focus); } else if (mod && k.toLowerCase() === 'a') { select({ r: 0, c: 0 }, dataEnd()); } else if (mod && k.toLowerCase() === 'z') { void (e.shiftKey ? redo() : undo()); } else if (mod && k.toLowerCase() === 'y') { void redo(); } else if (mod && k.toLowerCase() === 'd') { fillOver('down'); } else if (mod && k.toLowerCase() === 'r') { fillOver('right'); } else if (e.shiftKey && k === ' ') { select({ r: sel.r0, c: 0 }, { r: sel.r1, c: Math.max(width - 1, used.cols - 1) }); } else if (mod && k === ' ') { select({ r: 0, c: sel.c0 }, { r: Math.max(used.rows - 1, height - 1), c: sel.c1 }); } else if (k.length === 1 && !mod && !e.altKey) {
       // Typing over a cell starts a new value, as in any spreadsheet.
       startEdit(k);
     } else return;

@@ -393,6 +393,185 @@ fn a_save_to_a_path_that_moved_goes_where_it_moved() {
     old("sheets/Costs");
 }
 
+/// What belongs to a page or a photo goes with it when Mobius renames it, and comes back with Discard.
+#[test]
+fn what_lies_beside_a_file_goes_with_it_and_comes_back() {
+    let t = Together::new();
+    let all = ["notes/Work/Trip.md", "notes/Work/Trip files/a.png", "notes/Work/.comments/Trip.json", "notes/.versions/Work/Trip/5.md", "photos/Boat/a.png", "photos/Boat/a.png.edits.json"];
+    for path in all {
+        std::fs::create_dir_all(t.ws.join(path).parent().unwrap()).unwrap();
+        t.save(path, if path.ends_with("Trip.md") { "![x](Trip%20files/a.png)\n" } else { "{}" });
+    }
+    t.ask("c-1");
+    t.tool("c-1", "a1", "files.move", json!({ "folder": "notes/Work", "moves": [{ "from": "Trip.md", "to": "Sail.md" }] })).unwrap();
+    t.tool("c-1", "a2", "files.move", json!({ "folder": "photos/Boat", "moves": [{ "from": "a.png", "to": "b.png" }] })).unwrap();
+    for path in all {
+        let now = path.replace("Trip", "Sail").replace("Boat/a.png", "Boat/b.png");
+        assert!(t.ws.join(&now).exists() && !t.ws.join(path).exists(), "{path} to {now}");
+    }
+    assert_eq!(std::fs::read_to_string(t.ws.join("notes/Work/Sail.md")).unwrap(), "![x](Sail%20files/a.png)\n");
+    t.done("c-1");
+    assert_eq!(t.changes("undo", json!(["c-1"]))["ok"], true);
+    for path in all { assert!(t.ws.join(path).exists(), "{path} came back"); }
+    assert_eq!(std::fs::read_to_string(t.ws.join("notes/Work/Trip.md")).unwrap(), "![x](Trip%20files/a.png)\n");
+    assert!(!t.ws.join("photos/Boat/b.png.edits.json").exists() && !t.ws.join("notes/Work/Sail files").exists());
+}
+
+/// Written on after Mobius renamed it: Discard gives the page its old name with the newer words, and its new comment and
+/// picture, and leaves no second page. One Mobius wrote in as well keeps both, as nothing says which words to take.
+#[test]
+fn a_renamed_page_written_on_gets_its_old_name_back_with_the_newer_words() {
+    for (wrote_too, how) in [(false, "undo"), (false, "undoFiles"), (false, "undoStep"), (false, "undoFile"), (true, "undo"), (true, "undoFile")] {
+        let t = Together::new();
+        for folder in ["notes/Work/Trip files", "notes/Work/.comments"] { std::fs::create_dir_all(t.ws.join(folder)).unwrap(); }
+        t.save("notes/Work/Trip.md", "# Trip\n![x](Trip%20files/a.png)\n");
+        t.save("notes/Work/Trip files/a.png", "a picture");
+        t.save("notes/Work/.comments/Trip.json", "[\"one comment\"]");
+        t.ask("c-1");
+        if wrote_too { t.tool("c-1", "a0", "files.write", json!({ "path": "notes/Work/Trip.md", "content": "# Mobius's own\n" })).unwrap(); }
+        t.tool("c-1", "a1", "files.move", json!({ "folder": "notes/Work", "moves": [{ "from": "Trip.md", "to": "Sail.md" }] })).unwrap();
+        t.done("c-1");
+        t.save("notes/Work/Sail.md", "# Trip\n![x](Sail%20files/a.png)\nPack ![y](Sail%20files/b.png)\n");
+        t.save("notes/Work/Sail files/b.png", "another");
+        t.save("notes/Work/.comments/Sail.json", "[\"one comment\",\"two\"]");
+        let files = t.changes("lastTurn", json!(["c-1"]))["files"].clone();
+        let args = match how { "undo" => json!(["c-1"]), "undoFiles" => json!(["c-1", files]), "undoFile" => json!(["c-1", "notes/Work/Sail.md"]), _ => json!(["c-1", "a1", "files.move", 0]) };
+        let done = t.changes(how, args);
+        if wrote_too && how == "undoFile" {
+            assert_eq!(done["later"], true, "{done}");
+            assert!(!t.ws.join("notes/Work/Trip.md").exists(), "refused, so nothing went back");
+            continue;
+        }
+        assert_eq!(done["ok"], true, "{how}: {done}");
+        if !wrote_too && (how == "undoFiles" || how == "undoStep") { assert_eq!(done["kept"], json!([]), "{how}"); }
+        let said = |p: &str| std::fs::read_to_string(t.ws.join(p)).unwrap_or_default();
+        assert_eq!(t.ws.join("notes/Work/Sail.md").exists(), wrote_too);
+        if wrote_too {
+            assert!(said("notes/Work/Sail.md").contains("Pack"));
+            assert_eq!((said("notes/Work/Sail files/a.png"), said("notes/Work/Trip files/a.png")), ("a picture".into(), "a picture".into()));
+            continue;
+        }
+        assert_eq!(said("notes/Work/Trip.md"), "# Trip\n![x](Trip%20files/a.png)\nPack ![y](Trip%20files/b.png)\n");
+        assert_eq!((said("notes/Work/Trip files/a.png"), said("notes/Work/Trip files/b.png")), ("a picture".into(), "another".into()));
+        assert_eq!(said("notes/Work/.comments/Trip.json"), "[\"one comment\",\"two\"]");
+        assert!(!t.ws.join("notes/Work/Sail files").exists() && !t.ws.join("notes/Work/.comments/Sail.json").exists());
+    }
+}
+
+/// New capitals alone, by Mobius: Discard gives the old ones back, to what lies beside the file too.
+#[test]
+fn new_capitals_come_back_with_discard() {
+    let t = Together::new();
+    for folder in ["notes/Work/trip files", "photos/Boat"] { std::fs::create_dir_all(t.ws.join(folder)).unwrap(); }
+    t.save("notes/Work/trip.md", "# Trip\n![x](trip%20files/a.png)\nA page with some words on it.\n");
+    t.save("notes/Work/trip files/a.png", "a picture");
+    t.save("photos/Boat/a.png", "a photo");
+    t.save("photos/Boat/a.png.edits.json", "{\"rating\":4}");
+    let names = |p: &str| { let mut all: Vec<String> = std::fs::read_dir(t.ws.join(p)).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect(); all.sort(); all };
+    t.ask("c-1");
+    t.tool("c-1", "a1", "files.move", json!({ "folder": "notes/Work", "moves": [{ "from": "trip.md", "to": "Trip.md" }] })).unwrap();
+    t.tool("c-1", "a2", "files.move", json!({ "folder": "photos/Boat", "moves": [{ "from": "a.png", "to": "A.png" }] })).unwrap();
+    t.done("c-1");
+    assert_eq!((names("notes/Work"), names("photos/Boat")), (vec!["Trip files".into(), "Trip.md".into()], vec!["A.png".into(), "A.png.edits.json".into()]));
+    let done = t.changes("undo", json!(["c-1"]));
+    assert_eq!(done["ok"], true, "{done}");
+    assert_eq!((names("notes/Work"), names("photos/Boat")), (vec!["trip files".into(), "trip.md".into()], vec!["a.png".into(), "a.png.edits.json".into()]));
+    assert_eq!(std::fs::read_to_string(t.ws.join("notes/Work/trip.md")).unwrap(), "# Trip\n![x](trip%20files/a.png)\nA page with some words on it.\n");
+}
+
+/// Every file of the workspace with its words, but for the checkpoints' own.
+fn all_of(t: &Together) -> std::collections::BTreeMap<String, String> {
+    fn walk(dir: &std::path::Path, top: &std::path::Path, out: &mut std::collections::BTreeMap<String, String>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            if e.path().is_dir() { walk(&e.path(), top, out) } else {
+                out.insert(e.path().strip_prefix(top).unwrap().to_string_lossy().replace('\\', "/"), std::fs::read_to_string(e.path()).unwrap());
+            }
+        }
+    }
+    let mut out = Default::default();
+    walk(&t.ws, &t.ws, &mut out);
+    out
+}
+
+/// Renamed or moved by Mobius, and something else has the old name since: whatever is asked to go back, the thing stays
+/// where it is with all that belongs to it, no words are lost, and it is said.
+#[test]
+fn what_was_moved_stays_whole_when_its_old_name_is_taken() {
+    // The files, the move (in its folder), and what takes the old name.
+    let cases: &[(&str, &[&str], (&str, &str, &str), &str)] = &[
+        ("a note", &["notes/Work/Trip.md", "notes/Work/Trip files/a.png", "notes/Work/.comments/Trip.json", "notes/.versions/Work/Trip/5.md"], ("notes/Work", "Trip.md", "Trip R.md"), "notes/Work/Trip.md"),
+        ("a note to another notebook", &["notes/Work/Trip.md", "notes/Work/Trip files/a.png", "notes/Work/.comments/Trip.json", "notes/.versions/Work/Trip/5.md", "notes/Home/x.md"], ("notes", "Work/Trip.md", "Home/Trip.md"), "notes/Work/Trip.md"),
+        ("a photo", &["photos/Boat/a.png", "photos/Boat/a.png.edits.json", "photos/Boat/a.png~2.edits.json"], ("photos", "Boat/a.png", "Sea/a.png"), "photos/Boat/a.png"),
+        ("a database", &["databases/Shop.sqlite", "databases/Shop.choices.json"], ("databases", "Shop.sqlite", "Store.sqlite"), "databases/Shop.sqlite"),
+        ("a workbook", &["sheets/Costs/Year.csv", "sheets/Costs/Rent.csv"], ("sheets", "Costs", "Budget"), "sheets/Costs/New.csv"),
+        ("a notebook", &["notes/Work/Trip.md", "notes/Work/Trip files/a.png", "notes/.versions/Work/Trip/5.md", "notes/Work/B.md"], ("notes", "Work", "Job"), "notes/Work/Other.md"),
+        ("a film", &["video/a.mp4"], ("video", "a.mp4", "b.mp4"), "video/a.mp4"),
+    ];
+    for (what, files, (folder, from, to), taken) in cases {
+        for how in ["undo", "undoFiles", "undoStep", "undoFile", "undoTurnFile", "rewind"] {
+            let t = Together::new();
+            for f in *files {
+                std::fs::create_dir_all(t.ws.join(f).parent().unwrap()).unwrap();
+                t.save(f, &if f.ends_with("Trip.md") { "# Trip\n![x](Trip%20files/a.png)\n".to_owned() } else { format!("the words of {f}\n") });
+            }
+            t.ask("c-1");
+            t.done("c-1");
+            t.ask("c-1");
+            t.tool("c-1", "a1", "files.move", json!({ "folder": folder, "moves": [{ "from": from, "to": to }] })).unwrap();
+            t.done("c-1");
+            let said = t.changes("lastTurn", json!(["c-1"]));
+            assert!(!t.ws.join(taken).exists(), "{what}: gone from there");
+            std::fs::create_dir_all(t.ws.join(taken).parent().unwrap()).unwrap();
+            t.save(taken, "someone's new words\n");
+            let before = all_of(&t);
+            let one = said["files"][0].clone();
+            let turns = t.changes("turns", json!(["c-1"]))["turns"].clone();
+            let done = match how {
+                "undo" => t.changes("undo", json!(["c-1"])),
+                "undoFiles" => t.changes("undoFiles", json!(["c-1", said["files"]])),
+                "undoStep" => t.changes("undoStep", json!(["c-1", "a1", "files.move", 0])),
+                "undoFile" => t.changes("undoFile", json!(["c-1", one])),
+                "undoTurnFile" => t.changes("undoTurnFile", json!(["c-1", turns[0]["start"], one, true])),
+                _ => t.changes("rewind", json!(["c-1", turns[1]["start"]])),
+            };
+            assert_eq!(all_of(&t), before, "{what}, {how}: {done}");
+            if *what != "a film" {
+                assert!(done["later"] == true || done["kept"].as_array().is_some_and(|k| !k.is_empty()), "{what}, {how}: it says so: {done}");
+            }
+        }
+    }
+}
+
+/// A rewind of a rename, undone after the old name's page was renamed on: nothing is lost either way.
+#[test]
+fn a_rewind_and_its_undo_lose_no_words() {
+    let t = Together::new();
+    for folder in ["notes/Work", "photos/Boat"] { std::fs::create_dir_all(t.ws.join(folder)).unwrap(); }
+    t.save("notes/Work/Trip.md", "# Trip\n");
+    t.save("photos/Boat/a.png", "a photo");
+    t.save("photos/Boat/a.png.edits.json", "{}");
+    t.ask("c-1");
+    t.done("c-1");
+    for (call, folder, from, to) in [("a1", "notes/Work", "Trip.md", "Two.md"), ("a2", "notes/Work", "Two.md", "Three.md"), ("a3", "photos/Boat", "a.png", "b.png")] {
+        t.ask("c-1");
+        t.tool("c-1", call, "files.move", json!({ "folder": folder, "moves": [{ "from": from, "to": to }] })).unwrap();
+        t.done("c-1");
+    }
+    t.save("notes/Work/Three.md", "# Trip\nPack\n");
+    let moved = all_of(&t);
+    let first = t.changes("turns", json!(["c-1"]))["turns"][3]["start"].clone();
+    let done = t.changes("rewind", json!(["c-1", first]));
+    assert_eq!((&done["ok"], &done["kept"]), (&json!(true), &json!([])), "{done}");
+    assert_eq!(all_of(&t).into_iter().collect::<Vec<_>>(), [("notes/Work/Trip.md", "# Trip\nPack\n"), ("photos/Boat/a.png", "a photo"), ("photos/Boat/a.png.edits.json", "{}")].map(|(a, b)| (a.to_owned(), b.to_owned())));
+    // Undone with the name it had taken by another: it stays.
+    t.save("notes/Work/Three.md", "someone's\n");
+    let again = t.changes("undoRewind", json!(["c-1", done["undo"]]));
+    assert_eq!(again["ok"], true, "{again}");
+    let now = all_of(&t);
+    assert_eq!((now["notes/Work/Three.md"].as_str(), now["notes/Work/Trip.md"].as_str()), ("someone's\n", "# Trip\nPack\n"));
+    assert_eq!(now["photos/Boat/b.png.edits.json"], moved["photos/Boat/b.png.edits.json"]);
+}
+
 /// "Only what I bring in": a chat in one space reads what another space has only once the person attached or opened it there.
 #[test]
 fn a_chat_in_one_space_reads_anothers_things_only_when_they_are_brought_in() {

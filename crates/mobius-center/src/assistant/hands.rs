@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use super::turn_history::Turn;
 
-type Res<T> = Result<T, String>;
+pub type Res<T> = Result<T, String>;
 
 /// A file a turn changed: its version before the turn first touched it, and the one it left.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,7 +83,7 @@ impl Changes {
 /// What a turn changed. A turn from before Mobius kept this list is read from its two checkpoints, as it was then.
 pub fn changes_of(workspace: &Workspace, turn: &Turn) -> Res<Changes> {
     if let Some(wrote) = &turn.wrote {
-        let there = |(from, to): &&(String, String)| workspace.root().join(to).is_file() && !workspace.root().join(from).exists();
+        let there = |(from, to): &&(String, String)| workspace.root().join(to).is_file() && mobius_workspace::files::has_gone(&workspace.root().join(from), &workspace.root().join(to));
         return Ok(Changes { wrote: wrote.clone(), moved: turn.moved.iter().filter(there).cloned().collect() });
     }
     // Mobius closed before such a turn ended: what came after it is not told apart, so nothing goes back unasked.
@@ -100,14 +100,7 @@ pub fn changes_of(workspace: &Workspace, turn: &Turn) -> Res<Changes> {
 /// The files a turn changed and the ones it moved, for the window: a move is both its paths in `files`, and paired.
 pub fn listed(workspace: &Workspace, turn: &Turn, changes: &Changes) -> (Vec<String>, Vec<(String, String)>) {
     let mut files: Vec<String> = changes.wrote.iter().filter(|w| w.was != w.left).map(|w| w.path.clone()).collect();
-    let mut moves = Vec::new();
-    // A move takes a file away and makes one.
-    if changes.wrote.iter().any(|w| w.left.is_none()) && changes.wrote.iter().any(|w| w.was.is_none())
-        && let Ok(diff) = workspace.turn_diff(&turn.start, turn.end.as_deref())
-    {
-        moves = diff.moves;
-        moves.retain(|(from, to)| files.contains(from) && files.contains(to));
-    }
+    let mut moves = super::going_back::moves_of(workspace, turn, changes).files;
     for (from, to) in &changes.moved {
         files.extend([from.clone(), to.clone()]);
         moves.push((from.clone(), to.clone()));

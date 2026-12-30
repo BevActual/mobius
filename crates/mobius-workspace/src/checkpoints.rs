@@ -534,6 +534,17 @@ impl Checkpoints {
         Ok(out)
     }
 
+    /// The moves noted between two checkpoints (or until now), as the tools made them and in that order.
+    pub fn noted_moves(&self, folder: &Path, checkpoint: &str, until: Option<&str>) -> Result<Vec<(String, String)>, Error> {
+        let _one = one_at_a_time();
+        let (folder, id) = self.prepare(folder)?;
+        let target = self.known(&folder, &id, checkpoint)?;
+        let until = until.map(|u| self.known(&folder, &id, u)).transpose()?;
+        let noted = self.noted_since(&folder, &id, &target, until.as_deref()).0;
+        let pairs = noted.iter().flat_map(|entry| entry["moves"].as_array().into_iter().flatten());
+        Ok(pairs.filter_map(|p| Some((p[0].as_str()?.to_owned(), p[1].as_str()?.to_owned()))).filter(|(a, b)| is_inner_path(a) && is_inner_path(b)).collect())
+    }
+
     /// Puts files that moves left out of the checkpoints back where they were, each `(old, new)` pair as
     /// `left_out_moves` gives it, unless something is at the old path now. Folders left empty are taken away.
     pub fn move_back(&self, folder: &Path, pairs: &[(String, String)]) -> Result<(), Error> {
@@ -545,7 +556,8 @@ impl Checkpoints {
                 continue;
             }
             let (back, at) = (folder.join(old), folder.join(new));
-            if back.exists() || !at.is_file() {
+            // A folder only when its capitals alone go back: any other is its files'.
+            if !(at.is_file() || crate::files::same_thing(&back, &at)) || !crate::files::has_gone(&back, &at) {
                 continue;
             }
             back.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::rename(&at, &back)).map_err(|e| Error::Git(format!("{new}: {e}")))?;
@@ -819,6 +831,12 @@ impl Checkpoints {
         }
         let (folder, id) = self.prepare(folder)?;
         self.snapshot_locked(&folder, &id, &format!("before putting back {} files", files.len()))?;
+        let gone: std::collections::HashSet<String> = files.iter().filter(|(_, version)| version.is_none()).map(|(path, _)| path.to_lowercase()).collect();
+        // What goes back is in place before anything is taken away. Only where something stands in its way (a folder of
+        // that name made since, the same name in other capitals) does that have to go first.
+        let in_the_way = |path: &str| gone.contains(&path.to_lowercase()) || folder.join(path).is_dir() || Path::new(path).ancestors().skip(1).any(|a| !a.as_os_str().is_empty() && folder.join(a).is_file());
+        let (late, first): (Vec<_>, Vec<_>) = files.iter().filter_map(|(path, version)| Some((path.as_str(), version.as_deref()?))).partition(|(path, _)| in_the_way(path));
+        self.write_versions(&folder, &id, &first)?;
         let mut emptied = Vec::new();
         for (path, _) in files.iter().filter(|(_, version)| version.is_none()) {
             let file = folder.join(path);
@@ -829,13 +847,17 @@ impl Checkpoints {
         }
         // Folders first: a file may go back where a folder of that name was made since.
         prune_empty(&folder, emptied);
-        let back: Vec<(&str, &str)> = files.iter().filter_map(|(path, version)| Some((path.as_str(), version.as_deref()?))).collect();
-        if !back.is_empty() {
-            let list: String = back.iter().map(|(path, version)| format!("{version}\t{path}\0")).collect();
-            self.git_at(&folder, &self.store.join("indexes").join(&id), &["update-index", "--add", "--replace", "-z", "--index-info"], Some(list.as_bytes()))?;
-            self.write_from_index(&folder, &id, &back.iter().map(|(path, _)| *path).collect::<Vec<_>>())?;
+        self.write_versions(&folder, &id, &late)
+    }
+
+    /// Writes each file as it was in the version given.
+    fn write_versions(&self, folder: &Path, id: &str, back: &[(&str, &str)]) -> Result<(), Error> {
+        if back.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        let list: String = back.iter().map(|(path, version)| format!("{version}\t{path}\0")).collect();
+        self.git_at(folder, &self.store.join("indexes").join(id), &["update-index", "--add", "--replace", "-z", "--index-info"], Some(list.as_bytes()))?;
+        self.write_from_index(folder, id, &back.iter().map(|(path, _)| *path).collect::<Vec<_>>())
     }
 
     /// The text of one version of a file; `None` when it is not text the store has.
@@ -957,7 +979,7 @@ fn quiet(mut command: Command) -> Command {
 struct OneAtATime(Option<std::sync::MutexGuard<'static, ()>>);
 
 /// Every file at `path` (itself, when it is a file), with its path relative to `path`.
-fn files_under(path: &Path) -> Vec<(PathBuf, PathBuf)> {
+pub(crate) fn files_under(path: &Path) -> Vec<(PathBuf, PathBuf)> {
     let mut out = Vec::new();
     if path.is_file() {
         out.push((PathBuf::new(), path.to_path_buf()));
