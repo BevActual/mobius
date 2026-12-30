@@ -950,12 +950,19 @@ test('names link to the rows they name; Mobius adds a worked-out column when ask
   const works = () => fs.readFileSync(path.join(userData, 'workspace', 'databases', 'Data.works.json'), 'utf8');
   expect(works()).toContain('"Spent"');
   await shot('column-made');
+  // Asked for the next thing straight after Keep, on a computer slow to say what the last turn was: Keep is for the
+  // one that was shown, and what comes next is still to be kept or discarded.
+  await shell.evaluate(() => {
+    const changes = window.mobius.changes, now = changes.lastTurn;
+    changes.lastTurn = async (conversation) => { await new Promise((done) => { setTimeout(done, 700); }); return now(conversation); };
+  });
   await shell.getByRole('button', { name: 'Keep', exact: true }).first().click();
 
   // A second one, discarded: it goes, and the first stays.
   await ask('And how many orders');
   await shell.getByRole('group', { name: 'Approval needed: db.column' }).last().getByRole('button', { name: 'Allow once' }).click();
   await expect(grid.getByRole('columnheader', { name: 'Orders' })).toBeVisible();
+  await expect.poll(() => shell.evaluate(() => window.localStorage.getItem('mobius.keptTurns'))).toContain('|database');
   await shell.locator('.db-review').getByRole('button', { name: 'Discard' }).click();
   await expect(grid.getByRole('columnheader', { name: 'Orders' })).toHaveCount(0);
   await expect(spent).toBeVisible();
