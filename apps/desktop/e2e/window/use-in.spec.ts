@@ -335,3 +335,50 @@ test('a table and lines picked in a document, and what a slide says, go on into 
   await expect.poll(() => read('slides/Work/Launch.md')).toContain('[["Size","Fits"],["Small","4"]]');
   await shot('from-note-slide');
 });
+
+test('words from an email become an event that waits for the person to add it, and an event and an email go into a document', async () => {
+  test.setTimeout(120_000);
+  const day = new Date(Date.now() + 3 * 86_400_000), month = day.toLocaleDateString('en-US', { month: 'long' });
+  const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  const servers = await startMailServers('app-pass', [{ uid: 1, flags: '', raw: `From: Ruth <ruth@example.com>\r\nTo: ana@example.com\r\nSubject: Lamps\r\nDate: ${new Date(Date.now() - 3_600_000).toUTCString()}\r\nMessage-ID: <lamps@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nLunch with Priya ${month} ${day.getDate()} 1pm at Dock 2\r\nBring the samples\r\n` }]);
+  try {
+    await start();
+    await shell().evaluate(async ({ imap, smtp }) => {
+      const done = await window.mobius.mail!.connect({ preset: 'other', email: 'ana@example.com', password: 'app-pass', imapHost: '127.0.0.1', imapPort: imap, smtpHost: '127.0.0.1', smtpPort: smtp });
+      if ('ok' in done && done.ok === false) throw new Error(JSON.stringify(done));
+    }, { imap: servers.imapPort, smtp: servers.smtpPort });
+    await openFound('Mail', '');
+    await shell().getByRole('option', { name: /Lamps/ }).click();
+    const text = shell().locator('.mail-text');
+    await expect(text).toContainText('Bring the samples');
+    await text.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); });
+    await text.dispatchEvent('contextmenu', { clientX: 500, clientY: 300, bubbles: true, cancelable: true });
+    await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+    await shot('event-where');
+    await where().getByRole('button', { name: 'A new event' }).click();
+    const editor = shell().getByRole('dialog', { name: 'New event' });
+    await expect(editor.getByRole('textbox', { name: 'Title' })).toHaveValue('Lunch with Priya');
+    await expect(editor.getByLabel('Place')).toHaveValue('Dock 2');
+    await shot('event-new');
+    const events = () => shell().evaluate(async (on) => { const e = await window.mobius.calendar!.events(on, on); return Array.isArray(e) ? e : []; }, iso);
+    // Nothing is in the calendar before the person adds it.
+    expect(await events()).toHaveLength(0);
+    await editor.getByRole('button', { name: /^(Add|Save)/ }).click();
+    await expect.poll(events).toMatchObject([{ title: 'Lunch with Priya', start: `${iso}T13:00`, location: 'Dock 2', notes: 'Bring the samples', with: [{ kind: 'mail', title: 'Lamps' }] }]);
+    // The event, from its menu, into a document with its facts.
+    await shell().locator('.calendar-page').getByRole('button', { name: /^Lunch with Priya/ }).first().click({ button: 'right' });
+    await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+    await where().getByRole('button', { name: /^Report/ }).click();
+    await expect.poll(() => read('docs/Work/Report.md')).toMatch(/## Lunch with Priya\n\n- \*\*When:\*\* .*1:00.*\n- \*\*Where:\*\* Dock 2\n\nBring the samples/);
+    await shot('event-doc');
+    // The whole email, from its menu, into a note.
+    await openFound('Mail', '');
+    await shell().getByRole('button', { name: 'More for this email' }).click();
+    await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+    await where().getByRole('button', { name: /^Bench log/ }).click();
+    await expect.poll(() => read('notes/Work/Bench log.md')).toMatch(/## Lamps\n\n\*From Ruth, .*\*\n\nLunch with Priya/);
+    expect(servers.sent).toHaveLength(0);
+  } finally {
+    await servers.close();
+  }
+});

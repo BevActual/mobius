@@ -54,6 +54,9 @@ import { onPrintKey } from '../../ui/find-box';
 import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, ONE_BAR, UndoToast, useNoSide, useOneBar, useToolbarTabs, ViewSwitch, ToolbarUndoFrom } from '../../ui';
 import { GoesWith } from '../../common/between/GoesWith';
 import { taskId } from '../../common/between/goes-with';
+import { useIn } from '../../common/between/handing';
+import { useHanded } from '../../common/between/useHanded';
+import { dayOf, eventOf, eventParcel } from './handed-event';
 import { guestsOf, prepareWords, type EventFor } from '../../common/time/calendar-view';
 import { EventCard, type EventField } from './EventCard';
 import type { HubTarget } from '../../common/work/search-hub';
@@ -306,6 +309,8 @@ type Editing = ({ event: CalendarEvent } | { start: string; end?: string; allDay
   title?: string;
   /** What a new event goes with: the task its time is for. */
   goesWith?: CalendarWith[];
+  /** What else words from another app said of it. */
+  where?: string; notes?: string; repeat?: string;
   /** What was already said in the quick event: the form's title reads the time and place out of it, as it does typed there. */
   said?: { title: string; into: string };
   /** Where it was opened from: the editor opens beside it, as Calendar's popover does. Without it, a sheet in the middle. */
@@ -1007,8 +1012,8 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
   const [startTime, setStartTime] = useState(initialAllDay ? '09:00' : startText.slice(11, 16));
   const [endDay, setEndDay] = useState(endText.slice(0, 10));
   const [endTime, setEndTime] = useState(initialAllDay ? '10:00' : endText.slice(11, 16));
-  const [where, setWhere] = useState(original?.location ?? '');
-  const [notes, setNotes] = useState(original?.notes ?? '');
+  const [where, setWhere] = useState(original?.location ?? editing.where ?? '');
+  const [notes, setNotes] = useState(original?.notes ?? editing.notes ?? '');
   // A new event's title can say when, as Quick add does ("Coffee with Ana tomorrow 10-10:30"): the fields below follow it
   // while it is typed, and it is kept without those words. The chip under it leaves the words in the title instead.
   const [asWords, setAsWords] = useState(editing.title !== undefined);
@@ -1026,7 +1031,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
   const othersBusy = useBusy(othersInvited.map((p) => p.id), startDay);
   const [finding, setFinding] = useState(false);
   // A custom repeat is kept as its rule (calendar-rule.ts), so it can be shown and changed here.
-  const initialRepeat = original?.repeat === 'custom' && isRule(original.rule) ? original.rule : original?.repeat ?? (original?.repeats ? 'custom' : '');
+  const initialRepeat = original?.repeat === 'custom' && isRule(original.rule) ? original.rule : original?.repeat ?? (original?.repeats ? 'custom' : editing.repeat ?? '');
   const [customRepeat, setCustomRepeat] = useState(false);
   const [repeat, setRepeat] = useState(initialRepeat);
   useEffect(() => {
@@ -1664,6 +1669,12 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     if (meetWith.day) calendar.setAnchor(on);
     setEditing({ start: newStart(on), allDay: false, ...(meetWith.who ? { invite: meetWith.who } : {}), ...(meetWith.title ? { title: meetWith.title } : {}), ...(meetWith.with ? { goesWith: meetWith.with } : {}) });
   }, [meetWith?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Lines from another app ("Use in…"): a new event with what they say, for the person to look over and add.
+  useHanded('calendar', 'new', calendar.calendars.length > 0, (what) => {
+    const { start, end, ...said } = eventOf(what);
+    if (start) calendar.setAnchor(dayOf(start));
+    setEditing({ start: start ?? newStart(calendar.anchor), ...(start ? { end } : {}), ...said });
+  });
   // Open the event asked for once its day has been read.
   const shownFor = useRef(0);
   useEffect(() => {
@@ -1741,6 +1752,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
         ...(onMeeting ? [{ label: 'Record meeting', run: () => onMeeting(event) }] : []),
         ...(onEmail && guests.length > 0 ? [{ label: guests.length === 1 ? `Email ${guests[0]!.name || guests[0]!.email}` : `Email all ${guests.length} guests`, run: () => onEmail(guests.map((p) => p.email).join(', ')) }] : []),
         ...(window.mobius.tasks && event.start.slice(0, 10) >= isoDay(new Date()) && !event.with?.some((w) => w.kind === 'task' && w.id === taskId(DEFAULT_LIST_NAME, prepareWords(event.title))) ? [{ label: 'Make a task to prepare', run: () => void prepare(event) }] : []),
+        { label: 'Use in…', run: () => useIn([eventParcel(event)]) },
         { label: 'Show day beside', run: () => showPiece('calendar.day', event.start.slice(0, 10) === isoDay(new Date()) ? 'today' : event.start.slice(0, 10)) },
         ...(movable(calendar, event) && !event.repeats
           ? writable.filter((c) => c !== event.calendar).map((c, i) => ({ action: 'move' as const, label: `Move to ${c}`, separated: i === 0, run: () => void moveTo(event, c) }))
@@ -1849,7 +1861,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
       {one ? (
         <>
           <CalendarBar onAdd={() => setQuick(true)} onAddDetails={create} picked={pickedEvent && !pickedEvent.suggestion ? {
-            readOnly: !movable(calendar, pickedEvent), onOpen: () => open(pickedEvent, rectOf(keyOf(pickedEvent)), movable(calendar, pickedEvent)), onDuplicate: () => void duplicate(pickedEvent),
+            readOnly: !movable(calendar, pickedEvent), onOpen: () => open(pickedEvent, rectOf(keyOf(pickedEvent)), movable(calendar, pickedEvent)), onDuplicate: () => void duplicate(pickedEvent), onUse: () => useIn([eventParcel(pickedEvent)]),
             calendars: movable(calendar, pickedEvent) && !pickedEvent.repeats ? writable.filter((c) => c !== pickedEvent.calendar) : [], onMove: (to) => void moveTo(pickedEvent, to),
             onRecord: onMeeting ? () => onMeeting(pickedEvent) : null, onDelete: () => void removeEvent(pickedEvent),
             call: pickedEvent.meeting && onJoinCall ? { room: roomLabel(rooms, pickedEvent.meeting), run: () => onJoinCall(pickedEvent.meeting!, roomName(rooms, pickedEvent.meeting!)) } : null,

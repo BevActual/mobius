@@ -5,7 +5,9 @@ import type { MailMarks } from './MailBody';
 import { REMIND_AFTER, remindAt, useFollowUps } from './mail-follow-ups';
 import type { RuleDraft } from './MailRules';
 import { printMessage } from './mail-print';
+import { useIn } from '../../common/between/handing';
 import { showPiece } from '../../common/between/pieces';
+import { mailParcel } from './mail-lines';
 import { BAR_ICONS as I, Menu, oneBarNow, whenOneBar, ListenButton, useNoSide, useOneBarShell, OneBarEnd, OneBarTools, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 import type { MailState } from './useMail';
 
@@ -97,6 +99,7 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
     { label: 'Mark as unread', icon: I.unread, keys: 'U', run: unread },
     { label: 'Print…', keys: 'Ctrl+P', run: () => printMessage(open) },
     { label: 'Read aloud', run: () => setReading(id) },
+    { label: 'Use in…', run: () => useIn([mailParcel(open)]) },
     { label: 'Show beside other apps', run: () => showPiece('mail.thread', id, 'you', open.subject || '(no subject)') },
     ...line(move), ...line(remind),
     ...line([...(window.mobius.tasks ? [{ label: 'Make a task…', run: onTask }] : []), ...(window.mobius.calendar ? [{ label: 'Make an event…', run: onEvent }] : []), ...(sent ? [] : assignEntries(() => mailAssignment(open), () => rowFor(id)).map(({ separated: _line, ...e }) => e)),

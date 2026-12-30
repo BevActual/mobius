@@ -7,7 +7,10 @@ with the "Make a task" those apps have. `picture`, from Photo, CAD, Circuits, De
 Desk. Pictures and lines go into a new email too: a draft with the picture attached or the lines as a list, which the person sends.
 Mail takes no `words` yet, as its message box has no tables, and Messages nothing, as it sends a file the moment it is attached. `table`, from cells picked in Sheets, a whole sheet or a table of a database, into Docs, Notes, Slides and Sheets: with its
 header, its numbers on the right, and in Sheets on a new sheet as plain numbers. A slide has room for 20 rows; past what a place has room for, it says so and puts nothing in. A table or picked lines go out of Docs (right-click) and Notes (its Table menu) too, and out of
-Slides a slide's words, a table, or a chart's numbers. **Not yet:** the other forms, a drag from card to card, and remembering where a copy came from.
+Slides a slide's words, a table, or a chart's numbers. Calendar takes `lines` as a new event: the line that says
+when is its name, the others its notes, and it waits in its form until the person presses Add. An event and a whole email go out too, as a heading
+with their facts in a page. A parcel can have several forms at once; each app is given the first it takes, `words` before `table`, `lines` and `picture`.
+**Not yet:** the other forms, a drag from card to card, and remembering where a copy came from.
 
 ## What there is today
 Each pair of apps has its own code. Recorder writes a draft in Mail, 3D and Paint write into Video, Rooms makes a 3D scene, the
@@ -35,7 +38,7 @@ An app says once what it can give and what it can take. Every pair that fits the
 | `shape` | a solid or a model | CAD, 3D, Rooms | an object in 3D, a part in Rooms |
 | `file` | the file as other programs take it | all that `goesOut` | attached in Mail or Messages, kept in Files |
 
-A person or a time is not a form at first: Contacts and Calendar have their own ways in, and they work.
+A person is not a form at first: Contacts has its own ways in, and they work. A time is said in `lines`.
 
 **On the card**: `"gives": ["picture", "file"]` and `"takes": [{ "form": "picture", "as": "On a new slide", "new": "A new deck" }]`.
 A test holds that each form named has code, and that an app that gives and takes nothing says why.

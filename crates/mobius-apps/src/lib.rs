@@ -60,6 +60,8 @@ pub enum Form {
     Lines,
     /// Formatted words, in Markdown.
     Words,
+    /// Rows and columns.
+    Table,
 }
 
 /// Something an app's things can be given: how that is said ("On a new slide"), and what a new one for it is called.

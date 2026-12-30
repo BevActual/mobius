@@ -1,4 +1,4 @@
-import { APP_CARDS, type HandForm } from '@mobius/shared';
+import { APP_CARDS, type CalendarWith, type HandForm } from '@mobius/shared';
 import type { AppId } from '../../apps';
 import { folderOf, thingOf } from '../../things';
 import { withoutMark } from '../time/said-tasks';
@@ -12,7 +12,7 @@ import type { MenuEntry } from '../../ui';
  */
 export interface Parcel {
   /** What it is of: its name, and its path in the workspace when it is a file there. */
-  from: { title: string; path?: string };
+  from: { title: string; path?: string; /** What an event made of it goes with, when that is no file: an email. */ with?: CalendarWith; /** When it was written: its "tomorrow" is the day after. */ written?: number };
   /** Made only once it is wanted. An Error says why it can't be, in words to show. */
   picture?: () => Promise<File>;
   /** Separate short lines, without a list's marks (`linesOf`): lines picked in a note, notes on a board, a message. */
@@ -22,21 +22,32 @@ export interface Parcel {
   /** Formatted words in Markdown, with their headings, lists and tables: an answer from Mobius. */
   words?: string;
 }
-/** The form these parcels all have, lines first. */
-export const formOf = (parcels: readonly Parcel[]): HandForm => (parcels.every((p) => p.lines?.length) ? 'lines' : parcels.every((p) => p.words?.trim()) ? 'words' : parcels.every((p) => p.table) ? 'table' : 'picture');
+/** The forms these parcels all have, the one that keeps the most first: an app is given the first it takes. */
+export function formsOf(parcels: readonly Parcel[]): HandForm[] {
+  const all = (has: (p: Parcel) => unknown, form: HandForm): HandForm[] => (parcels.every(has) ? [form] : []);
+  return [...all((p) => p.words?.trim(), 'words'), ...all((p) => p.table, 'table'), ...all((p) => p.lines?.length, 'lines'), ...all((p) => p.picture, 'picture')];
+}
+export const formOf = (parcels: readonly Parcel[]): HandForm => formsOf(parcels)[0] ?? 'picture';
+/** What each app that takes one of these is given, one row an app. */
+export const waysFor = (parcels: readonly Parcel[]): readonly Takes[] => {
+  const forms = formsOf(parcels);
+  return takersOf(forms).filter((t, _i, all) => forms.find((f) => all.some((o) => o.app === t.app && o.form === f)) === t.form);
+};
 
 /** The most lines that go at once; no more is ever picked by hand, and a board has no room for more. */
 const MOST_LINES = 200;
 /** The lines of some words that have any, without what marks a list. */
 export const linesOf = (text: string): string[] => text.split(/\r\n|[\r\n\u2028\u2029]/).map(withoutMark).filter((l) => /[\p{L}\p{N}]/u.test(l)).slice(0, MOST_LINES);
-/** Lines as a list in Markdown, each saying what it says: a star in one is a star. */
-export const listOf = (lines: readonly string[]): string => lines.map((l) => `- ${l.replace(/[\\`*[\]<>~]|(?<!\w)_|_(?!\w)/g, '\\$&')}`).join('\n');
+/** Plain words in Markdown, saying what they say: a star is a star. */
+export const plainly = (text: string): string => text.replace(/[\\`*[\]<>~]|(?<!\w)_|_(?!\w)|^#/gm, '\\$&');
+/** Lines as a list in Markdown. */
+export const listOf = (lines: readonly string[]): string => lines.map((l) => `- ${plainly(l)}`).join('\n');
 
 /** What a new document of an answer is called: its own first heading, or the thread's name. */
 export const answerTitle = (words: string, thread: string): string => (/^#{1,3} +(.+?) *#*$/m.exec(words)?.[1] ?? thread).replace(/[*_`~[\]]/g, '').trim().slice(0, 80);
 
 /** What an app is given: files, lines or words (Markdown), with the name of what they are from. Tables come as `words` too, for a page. */
-export interface Handed { files: readonly File[]; lines: readonly string[]; words: string; title: string; tables?: readonly HandTable[] }
+export interface Handed { files: readonly File[]; lines: readonly string[]; words: string; title: string; tables?: readonly HandTable[]; from?: Parcel['from'] }
 
 /** What an app can be given, from its card. */
 export interface Takes { app: AppId; form: HandForm; as: string; fresh: string }
@@ -64,7 +75,7 @@ export interface Asked { parcels: readonly Parcel[]; into?: string }
  */
 export const useIn = (parcels: readonly Parcel[], { into }: { into?: string } = {}): void => { if (parcels.length) window.dispatchEvent(new CustomEvent<Asked>(ASK_EVENT, { detail: { parcels, ...(into ? { into } : {}) } })); };
 /** Whether the thing at `into` takes these, so a button can say its name before it is pressed. */
-export const goesInto = (parcels: readonly Parcel[], into: string): boolean => { const t = thingOf(into); return !!t && t.ends.some((end) => into.toLowerCase().endsWith(end)) && takersOf([formOf(parcels)]).some((k) => k.app === t.app); };
+export const goesInto = (parcels: readonly Parcel[], into: string): boolean => { const t = thingOf(into); return !!t && t.ends.some((end) => into.toLowerCase().endsWith(end)) && waysFor(parcels).some((k) => k.app === t.app); };
 export function onUseIn(run: (asked: Asked) => void): () => void {
   const on = (e: Event) => run((e as CustomEvent<Asked>).detail);
   window.addEventListener(ASK_EVENT, on);
@@ -83,6 +94,8 @@ export async function pictureFile(from: Blob | string | HTMLCanvasElement, title
 
 /* What waits for the thing it was sent to, until that is open. */
 
+/** Where a new event waits to be written: Calendar has no file for one before it is added. */
+export const NEW_EVENT = 'calendar/new';
 let waiting: { place: string; what: Handed; until: number } | null = null;
 const WAITING_EVENT = 'mobius:handed';
 /** How long a thing has to open before what was meant for it is let go: it must not turn up there the next day. */

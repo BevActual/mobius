@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_CARDS } from '@mobius/shared';
-import { answerTitle, fits, formOf, givesOf, goesInto, handTo, linesOf, listOf, pictureFile, takeFor, takersOf } from './handing';
+import { answerTitle, fits, formOf, givesOf, goesInto, handTo, linesOf, listOf, pictureFile, takeFor, takersOf, waysFor } from './handing';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -19,7 +19,7 @@ describe('what fits is known from the cards', () => {
   it('every app that takes says how, and what a new one is called', () => {
     for (const form of ['picture', 'lines'] as const) {
       const takes = takersOf([form]);
-      expect(takes.map((t) => t.app)).toEqual(['board', 'docs', 'mail', 'notes', 'slides']);
+      expect(takes.map((t) => t.app)).toEqual([...(form === 'lines' ? ['calendar'] : []), 'board', 'docs', 'mail', 'notes', 'slides'].sort((a, b) => APP_CARDS.findIndex((c) => c.id === a) - APP_CARDS.findIndex((c) => c.id === b)));
       for (const t of takes) expect(t.as && t.fresh).toBeTruthy();
     }
     expect(takersOf(['table']).map((t) => t.app)).toEqual(['docs', 'notes', 'sheets', 'slides']);
@@ -43,6 +43,10 @@ describe('lines', () => {
   it('go as lines only when all have them', () => {
     const lines = { from: { title: 'A' }, lines: ['x'] }, picture = { from: { title: 'B' }, picture: () => Promise.reject(new Error('no')) };
     expect([formOf([lines]), formOf([lines, picture]), formOf([picture])]).toEqual(['lines', 'picture', 'picture']);
+  });
+  it('an app is given the first form it takes: an event is a page’s words, and a slide’s lines', () => {
+    const event = [{ from: { title: 'Review' }, words: '## Review', lines: ['When: Friday'] }];
+    expect(waysFor(event).map((t) => `${t.app} ${t.form}`).sort()).toEqual(['board lines', 'calendar lines', 'docs words', 'mail lines', 'notes words', 'slides lines']);
   });
 });
 

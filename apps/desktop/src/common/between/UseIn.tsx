@@ -9,7 +9,7 @@ import type { HubTarget } from '../work/search-hub';
 import { emailFile } from './email-file';
 import { MOST_ATTACHED_TO_PAGE, workbookOf } from './file-out';
 import { markdownTable, noRoom, onNewSheet, type HandTable } from './hand-table';
-import { formOf, goesInto, handTo, onUseIn, takersOf, type Asked, type Handed, type Parcel, type Takes } from './handing';
+import { formOf, goesInto, handTo, NEW_EVENT, onUseIn, waysFor, type Asked, type Handed, type Parcel, type Takes } from './handing';
 import { WorkTiles } from './PickFromMobius';
 import './pick-from-mobius.css';
 
@@ -36,7 +36,7 @@ export function UseInHost({ onOpen }: { onOpen: (target: HubTarget) => void }) {
 /** The pictures of these, made now. */
 async function filesOf(parcels: readonly Parcel[]): Promise<File[]> {
   const files: File[] = [];
-  for (const p of formOf(parcels) === 'picture' ? parcels : []) {
+  for (const p of parcels) {
     const file = await p.picture!();
     if (file.size > MOST_ATTACHED_TO_PAGE) throw new Error(`“${file.name}” is too big to put there (20 MB at most).`);
     files.push(file);
@@ -46,8 +46,9 @@ async function filesOf(parcels: readonly Parcel[]): Promise<File[]> {
 const NAMELESS: Record<HandForm, string> = { lines: 'List', words: 'Notes', picture: 'Picture', table: 'Table' };
 /** All of it, made now for this app. Throws, in words to show, when it can't be or has no room there. */
 async function given(parcels: readonly Parcel[], app: AppId): Promise<Handed> {
-  const said = saidOf(parcels), tables: HandTable[] = [];
-  if (formOf(parcels) !== 'table') return { files: await filesOf(parcels), ...said };
+  const form = waysFor(parcels).find((t) => t.app === app)?.form ?? formOf(parcels);
+  const said = saidOf(parcels, form), tables: HandTable[] = [];
+  if (form !== 'table') return { files: form === 'picture' ? await filesOf(parcels) : [], ...said };
   for (const p of parcels) {
     const t = await p.table!(), problem = noRoom(app, t);
     if (problem) throw new Error(problem);
@@ -57,12 +58,12 @@ async function given(parcels: readonly Parcel[], app: AppId): Promise<Handed> {
   return { ...said, files: [], words: tables.map(markdownTable).join('\n\n'), tables };
 }
 /** What these say, and the name of what they are from. */
-function saidOf(parcels: readonly Parcel[]): Omit<Handed, 'files'> {
-  const form = formOf(parcels);
+function saidOf(parcels: readonly Parcel[], form: HandForm): Omit<Handed, 'files'> {
   return {
     lines: form === 'lines' ? parcels.flatMap((p) => p.lines ?? []) : [],
     words: form === 'words' ? parcels.map((p) => p.words!.trim()).join('\n\n') : '',
     title: parcels[0]!.from.title || NAMELESS[form],
+    from: parcels[0]!.from,
   };
 }
 
@@ -100,8 +101,8 @@ function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClo
   const closed = useRef(false);
   useEffect(() => { closed.current = false; return () => { closed.current = true; }; }, []);
   const form = formOf(parcels);
-  const takers = useMemo(() => takersOf([form]), [form]);
-  const { lines, title } = useMemo(() => saidOf(parcels), [parcels]);
+  const takers = useMemo(() => waysFor(parcels), [parcels]);
+  const { lines, title } = useMemo(() => saidOf(parcels, form), [parcels, form]);
   useEffect(() => {
     void window.mobius.files?.recent?.(500).then((got) => { if (!closed.current) setRecent('entries' in got ? got.entries : []); }).catch(() => setRecent([]));
   }, []);
@@ -118,7 +119,7 @@ function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClo
     const near = (recent ?? []).filter((e) => shownName(e).toLowerCase().includes(q)), had = new Set(near.map((e) => e.path));
     return [...near, ...named.filter((e) => !had.has(e.path))].filter((e) => {
       const t = thingOf(e.path);
-      return e.type === 'file' && !!t && takers.some((k) => k.app === t.app) && t.ends.some((end) => e.path.toLowerCase().endsWith(end)) && !own.has(e.path) && !!changeTarget(e.path);
+      return e.type === 'file' && !!t && t.app !== 'calendar' /* Always an event of its own. */ && takers.some((k) => k.app === t.app) && t.ends.some((end) => e.path.toLowerCase().endsWith(end)) && !own.has(e.path) && !!changeTarget(e.path);
     }).filter((e) => { const book = workbookOf(e.path); if (!book) return true; if (books.has(book)) return false; books.add(book); return true; }).slice(0, SHOWN);
   }, [recent, named, q, takers, parcels]);
 
@@ -131,6 +132,8 @@ function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClo
       if (closed.current) return;
       // An email is no file to open: Mail writes the draft, and the person sends it.
       if (typeof place !== 'string' && place.app === 'mail') { onClose(); emailFile({ file: '', title, handed: { files: what.files, lines: what.lines } }); return; }
+      // Nor is an event: Calendar opens a new one with it, and the person adds it.
+      if (app === 'calendar') { onClose(); onOpen({ app: 'calendar' }); handTo(NEW_EVENT, what); return; }
       // Sheets has nothing to put in: a sheet of its own is made with it, and nothing there is written over.
       const sheets = app === 'sheets' ? what.tables ?? [] : [];
       let path = typeof place === 'string' ? place : app === 'sheets' ? '' : await made(place.app, title, recent ?? []);
