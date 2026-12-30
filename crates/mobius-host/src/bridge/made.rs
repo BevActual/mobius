@@ -24,10 +24,12 @@ impl Bridge {
     fn card_opens(&self, card: &mut Card, conversation: &str) -> Result<(), String> {
         let closed = self.closed_in(conversation);
         let mut wrong: Vec<String> = Vec::new();
-        let opens = card.rows.iter_mut().map(|r| (&r.text, &mut r.open)).chain(card.buttons.iter_mut().map(|b| (&b.label, &mut b.open)));
-        for (text, open) in opens {
+        let opens = card.rows.iter_mut().map(|r| (&r.text, &mut r.open, true)).chain(card.buttons.iter_mut().map(|b| (&b.label, &mut b.open, false)));
+        for (text, open, row) in opens {
             let Some(place) = open.as_deref() else { continue };
             match self.opens(place, &closed) {
+                // A row is about something: a day with nothing on it is a guess at when it is.
+                Ok(settled) if row && self.nothing_on(&settled) => wrong.push(format!("\"{text}\" can't open {place}: nothing is in the calendar that day")),
                 Ok(settled) => *open = Some(settled),
                 Err(why) => wrong.push(format!("\"{text}\" can't open {place}: {why}")),
             }
@@ -104,6 +106,12 @@ impl Bridge {
             return Err("there is no such file; files.list gives their paths".into());
         }
         Ok(place)
+    }
+
+    fn nothing_on(&self, place: &str) -> bool {
+        let Some(day) = place.strip_prefix("calendar/").and_then(crate::assistant::show::day) else { return false };
+        let day = if day == "today" { chrono::Local::now().format("%Y-%m-%d").to_string() } else { day };
+        self.calendar.events(&day, &day).is_ok_and(|e| e.as_array().is_none_or(Vec::is_empty))
     }
 
     /// `calendar/<day>` or `calendar/<event id>`, which becomes `calendar/<day>/<event id>`: the next time it happens.
