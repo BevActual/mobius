@@ -1232,3 +1232,20 @@ test('a file in Downloads opens in the app for its kind, as one copy', async () 
   await expect.poll(() => fs.existsSync(path.join(work, 'photos', 'From Files', 'Site.png'))).toBe(true);
   expect(fs.existsSync(path.join(work, 'Downloads', 'Site.png'))).toBe(true);
 });
+
+test('From Mobius with a lot of work keeps every name to read, and scrolls', async () => {
+  const folder = path.join(userData, 'workspace', 'docs', 'Work');
+  fs.mkdirSync(folder, { recursive: true });
+  for (let i = 1; i <= 45; i++) fs.writeFileSync(path.join(folder, `Report ${i}.md`), `# Report ${i}\n\nLine\n`);
+  await start();
+  await shell().evaluate(() => { window.dispatchEvent(new CustomEvent('mobius:pick-from-mobius', { cancelable: true, detail: { many: true, done: () => undefined } })); });
+  const tiles = shell().getByRole('dialog', { name: 'From Mobius' }).getByRole('option');
+  await expect.poll(() => tiles.count()).toBeGreaterThanOrEqual(45);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(800); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'from-mobius-many.png') }); }
+  // The name is inside its tile, not cut away under it.
+  const cut = await tiles.evaluateAll((all) => all.filter((t) => t.querySelector('.files-recent-name')!.getBoundingClientRect().bottom > t.getBoundingClientRect().bottom).length);
+  expect(cut).toBe(0);
+  await expect(tiles.last()).not.toBeInViewport();
+  await tiles.last().scrollIntoViewIfNeeded();
+  await expect(tiles.last().locator('.files-recent-name')).toBeInViewport({ ratio: 1 });
+});
