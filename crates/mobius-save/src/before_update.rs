@@ -12,10 +12,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const FOLDER: &str = "backups";
 /// Says which version opened the data folder last. Versions up to 0.1.47 wrote none.
 const LAST: &str = "last-version";
+/// Says which version opened the data folder without a copy, as none could be made.
+const UNCOPIED: &str = "opened-uncopied";
 /// So many copies are kept; the oldest goes first.
 const KEPT: usize = 3;
 /// Files of folders in the data folder that are copied beside the data folder's own files.
 const INNER: [&str; 6] = ["mail/mail.json", "ways/ways.json", "code-extensions/installed.json", "server-sync", "drive-sync", "calendar-accounts"];
+/// The search index, made again from the documents: with its journal it can be bigger than all the rest.
+const INDEX: &str = "index.sqlite";
 /// Logs, what is written anew at every start, and the pages a person visited: clearing the history must clear all of it.
 const LEFT_OUT: [&str; 7] = ["history.json", "mobius.log", "mobius.old.log", "turn-timings.jsonl", "turn-timings.old.jsonl", "usage-prices.json", "pages-address.json"];
 
@@ -26,21 +30,42 @@ pub enum Found {
     Nothing,
     /// Another version had it last: a copy of what it kept is in this folder.
     Kept(PathBuf),
+    /// No copy could be made when this version first opened it. There is one now, of what it has changed since.
+    Late(PathBuf),
 }
 
 /// Called with nothing in the data folder open yet, each time Mobius starts. Another version's files are copied first.
 ///
 /// # Errors
-/// When the copy can't be made (a full disk). Mobius starts all the same, and tries again the next time.
+/// When the copy can't be made (a full disk). Mobius starts all the same, says so, and tries again the
+/// next time.
 pub fn look(data: &Path, version: &str) -> io::Result<Found> {
     let file = data.join(LAST);
-    let last = fs::read_to_string(&file).ok().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
+    let read = |file: &Path| fs::read_to_string(file).ok().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
+    let last = read(&file);
     if last.as_deref() == Some(version) {
         return Ok(Found::Nothing);
     }
     let files = what_to_copy(data);
-    let found = if files.is_empty() { Found::Nothing } else { Found::Kept(copy(data, &files, last.as_deref(), version)?) };
+    let marker = data.join(UNCOPIED);
+    // The version that has it now is the one that opened it uncopied, whatever the one before that was.
+    let uncopied = read(&marker);
+    let late = uncopied.as_deref() == Some(version);
+    let found = if files.is_empty() {
+        Found::Nothing
+    } else {
+        match copy(data, &files, uncopied.as_deref().or(last.as_deref()), version, late) {
+            Ok(to) if late => Found::Late(to),
+            Ok(to) => Found::Kept(to),
+            Err(e) => {
+                // As small as it is, it may not fit either: then the next copy is only named less exactly.
+                let _ = crate::whole(&marker, version);
+                return Err(e);
+            }
+        }
+    };
     crate::whole(&file, version)?;
+    let _ = fs::remove_file(&marker);
     Ok(found)
 }
 
@@ -64,12 +89,17 @@ fn what_to_copy(data: &Path) -> Vec<PathBuf> {
 
 fn left_out(file: &Path) -> bool {
     let name = file.file_name().unwrap_or_default().to_string_lossy();
-    LEFT_OUT.contains(&&*name) || name == LAST || name.contains(".unreadable-") || [".tmp", ".part", crate::UNFINISHED].iter().any(|e| name.ends_with(e))
+    LEFT_OUT.contains(&&*name)
+        || name == LAST
+        || name == UNCOPIED
+        || name.starts_with(INDEX)
+        || name.contains(".unreadable-")
+        || [".tmp", ".part", crate::UNFINISHED].iter().any(|e| name.ends_with(e))
 }
 
-fn copy(data: &Path, files: &[PathBuf], last: Option<&str>, version: &str) -> io::Result<PathBuf> {
+fn copy(data: &Path, files: &[PathBuf], last: Option<&str>, version: &str, late: bool) -> io::Result<PathBuf> {
     let backups = data.join(FOLDER);
-    let to = backups.join(format!("{} before {}", stamp(), plain(version)));
+    let to = backups.join(format!("{} {} {}", stamp(), if late { "after opening in" } else { "before" }, plain(version)));
     // Named only once it is whole.
     let part = backups.join(".part");
     let _ = fs::remove_dir_all(&part);
@@ -80,7 +110,9 @@ fn copy(data: &Path, files: &[PathBuf], last: Option<&str>, version: &str) -> io
             fs::create_dir_all(at.parent().unwrap_or(&part))?;
             fs::copy(data.join(file), at).map(|_| ())
         })
-        .and_then(|()| fs::write(part.join("READ ME.txt"), how_to_go_back(data, last, version)))
+        // Put back with the rest, it says which version the files are from, so the next update makes a copy again.
+        .and_then(|()| fs::write(part.join(LAST), if late { version } else { last.unwrap_or_default() }))
+        .and_then(|()| fs::write(part.join("READ ME.txt"), how_to_go_back(data, last, version, late)))
         .and_then(|()| fs::rename(&part, &to));
     if let Err(e) = made {
         let _ = fs::remove_dir_all(&part);
@@ -100,10 +132,18 @@ fn plain(version: &str) -> String {
     version.chars().map(|c| if c.is_ascii_alphanumeric() || ".-+".contains(c) { c } else { '_' }).collect()
 }
 
-fn how_to_go_back(data: &Path, last: Option<&str>, version: &str) -> String {
+fn how_to_go_back(data: &Path, last: Option<&str>, version: &str, late: bool) -> String {
     let from = last.map_or_else(|| "an earlier version".to_owned(), |v| format!("version {v}"));
+    let what = "your settings, accounts, conversations and lists";
+    let made = if late {
+        format!(
+            "No copy could be made when version {version} first opened your things. Mobius made this one the next time it started, so it holds {what} as version {version} had left them by then. An older version may not read all of it."
+        )
+    } else {
+        format!("Mobius made this copy before version {version} first opened what {from} had kept: {what}.")
+    };
     format!(
-        "Mobius made this copy before version {version} first opened what {from} had kept: your settings, accounts, conversations and lists.\r\n\r\n\
+        "{made}\r\n\r\n\
          To go back to it:\r\n\
          1. Quit Mobius.\r\n\
          2. Copy everything in this folder except this note into {}, and replace the files there.\r\n\
@@ -153,6 +193,55 @@ mod tests {
         }
         assert!(fs::read_to_string(to.join("READ ME.txt")).unwrap().contains("an earlier version"));
         assert_eq!(look(data, "0.1.49").unwrap(), Found::Nothing);
+    }
+
+    #[test]
+    fn a_copy_that_could_not_be_made_is_said_and_the_later_one_is_named_for_what_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        put(data, "preferences.json", "old");
+        put(data, LAST, "0.1.49");
+        // A file where the copies go: none can be made.
+        put(data, FOLDER, "in the way");
+        assert!(look(data, "0.1.50").is_err());
+        assert_eq!(fs::read_to_string(data.join(UNCOPIED)).unwrap(), "0.1.50");
+        fs::remove_file(data.join(FOLDER)).unwrap();
+        put(data, "preferences.json", "changed by 0.1.50");
+        let Found::Late(to) = look(data, "0.1.50").unwrap() else { panic!("not said to be late") };
+        assert!(to.to_string_lossy().ends_with("after opening in 0.1.50"), "{to:?}");
+        assert!(fs::read_to_string(to.join("READ ME.txt")).unwrap().starts_with("No copy could be made"));
+        assert!(!data.join(UNCOPIED).exists());
+        assert_eq!(look(data, "0.1.50").unwrap(), Found::Nothing);
+    }
+
+    #[test]
+    fn a_copy_missed_by_one_version_is_made_before_the_next_as_that_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        put(data, "preferences.json", "{}");
+        put(data, LAST, "0.1.49");
+        put(data, UNCOPIED, "0.1.50");
+        let Found::Kept(to) = look(data, "0.1.51").unwrap() else { panic!("nothing was kept") };
+        assert!(fs::read_to_string(to.join("READ ME.txt")).unwrap().contains("version 0.1.50 had kept"));
+    }
+
+    #[test]
+    fn after_going_back_the_next_update_makes_a_copy_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        put(data, "preferences.json", "{}");
+        put(data, LAST, "0.1.49");
+        for file in ["index.sqlite", "index.sqlite-wal", "index.sqlite-shm"] {
+            put(data, file, "made again from the documents");
+        }
+        let Found::Kept(to) = look(data, "0.1.50").unwrap() else { panic!("nothing was kept") };
+        assert!(!to.join("index.sqlite-wal").exists() && !to.join("index.sqlite").exists());
+        // What the note says to do.
+        for file in fs::read_dir(&to).unwrap().flatten().filter(|f| f.file_name() != "READ ME.txt") {
+            fs::copy(file.path(), data.join(file.file_name())).unwrap();
+        }
+        assert_eq!(look(data, "0.1.49").unwrap(), Found::Nothing);
+        assert!(matches!(look(data, "0.1.51").unwrap(), Found::Kept(_)));
     }
 
     #[test]

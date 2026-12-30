@@ -285,6 +285,8 @@ export interface AboutInfo {
   arch: string;
   core: { version: string; protocol: number } | null;
   dataFolder: string;
+  /** This start opened what an earlier version kept, and no copy of it could be made first. */
+  uncopied?: boolean;
 }
 
 const MAX_DIMENSION = 20000;

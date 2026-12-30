@@ -17,7 +17,7 @@ import { HomeBar } from './apps/home/HomeBar';
 import { activitySub } from './apps/home/ActivityApp';
 import { agentWhen } from './apps/home/AgentPage';
 import { GoButton, Launcher } from './launcher/Launcher';
-import { UpdateNotice } from './settings/UpdateNotice';
+import { NoCopyNotice, UpdateNotice } from './settings/UpdateNotice';
 import { CommentButton, CommentLayer } from './common/pages/Comments';
 import { SettingsPage } from './settings/SettingsPage';
 import { TasksGlance } from './apps/tasks/Tasks';
@@ -405,7 +405,7 @@ export function App() {
           dismiss: () => setNotNow(`${barOffer.here}:${barOffer.label}`),
         } : null,
         // Words and icons never share a capsule: the update notice stands on its own, before the icons.
-        status: <><span className="core-status" role="status" data-state={coreStatus}>{CORE_LABEL[coreStatus]}</span><div className="strip-texts"><UpdateNotice /></div></>,
+        status: <><span className="core-status" role="status" data-state={coreStatus}>{CORE_LABEL[coreStatus]}</span><div className="strip-texts"><UpdateNotice /><NoCopyNotice /></div></>,
         // The View tab: the panels, Zoom, Window and the previews (the shell adds the Bar group).
         view: (panels) => <ViewTools panels={panels} shell={shellPanels} c={menuContext} onOpenChange={setMenuOpen} />,
         // The Home tab's end: the app's own menu, with its own commands (AppMenu), until the app has tabs of its own.
