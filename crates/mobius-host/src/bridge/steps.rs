@@ -388,7 +388,7 @@ impl Bridge {
                 if step.undone {
                     return Ok(failed("That step was put back already."));
                 }
-                let moves = going_back::moves_between(&self.workspace, &[(turn.start.clone(), turn.end.clone())], &step.wrote, true);
+                let moves = self.went_on(going_back::moves_between(&self.workspace, &[(turn.start.clone(), turn.end.clone())], &step.wrote, true), &turn.start);
                 let (back, kept, moved, said) = match going_back::put_back(&self.workspace, &step.wrote, &moves, &[], &|_| true) {
                     Ok(done) => (done.back, done.kept, done.moved, done.said),
                     Err(e) => return Ok(failed(e)),
@@ -456,7 +456,7 @@ impl Bridge {
     /// its own, and a tidy of a hundred files took most of a minute to undo.
     fn put_turn_back(&self, conversation: &str, turn: &Turn, changes: &hands::Changes, asked: Option<&[String]>) -> Value {
         let wanted = |path: &str| asked.is_none_or(|a| a.iter().any(|p| p == path));
-        let moves = going_back::moves_of(&self.workspace, turn, changes);
+        let moves = self.went_on(going_back::moves_of(&self.workspace, turn, changes), &turn.start);
         // A move of a file checkpoints leave out goes back by its own paths when only it was asked for; when the whole
         // turn goes back, they all do.
         let rest: Vec<Wrote> = changes.wrote.iter().filter(|w| w.stands() && !wanted(&w.path) && !w.path.starts_with(".comments/")).cloned().collect();
@@ -466,7 +466,7 @@ impl Bridge {
             going_back::put_back(&self.workspace, &changes.wrote, &moves, &moved, &wanted)
         });
         match done {
-            Ok(done) if done.back.is_empty() && done.kept.is_empty() && all_back_already(changes) => failed("That was put back already."),
+            Ok(done) if asked.is_none() && done.back.is_empty() && done.kept.is_empty() && all_back_already(changes) => failed("That was put back already."),
             Ok(done) => {
                 self.went_back(conversation, turn, &done.back);
                 self.follow_back(&done.moved);
@@ -490,9 +490,13 @@ impl Bridge {
         let done = hands::changes_of(&self.workspace, turn).and_then(|changes| {
             // A file the turn renamed or moved is one file, by either of its names: both go back together, or its new
             // name would go and the old one not come back.
-            let moves = going_back::moves_of(&self.workspace, turn, &changes);
+            let moves = self.went_on(going_back::moves_of(&self.workspace, turn, &changes), &turn.start);
             if let Some((from, _)) = moves.files.iter().find(|(from, to)| (from == path || to == path) && !changes.moved.iter().any(|m| m.0 == *from)) {
                 let old = changes.wrote.iter().find(|w| w.path == *from);
+                // Asked for by its other name before: both went back then.
+                if !force && old.is_some_and(|w| w.back) {
+                    return Ok(vec![path.to_owned()]);
+                }
                 return match going_back::way_back(&self.workspace, &changes.wrote, &moves, from)? {
                     // One whose old name is taken stays; asked for even so, too.
                     going_back::Way::Free | going_back::Way::Taken => {
@@ -562,7 +566,7 @@ impl Bridge {
         let turns = self.turn_history.turns(conversation);
         let mut spans: Vec<_> = turns.iter().take_while(|t| t.start != start).map(|t| (t.start.clone(), t.end.clone())).collect();
         spans.reverse();
-        going_back::moves_between(&self.workspace, &spans, &changes.wrote, false)
+        self.went_on(going_back::moves_between(&self.workspace, &spans, &changes.wrote, false), start)
     }
 }
 

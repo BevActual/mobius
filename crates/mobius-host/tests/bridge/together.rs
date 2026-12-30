@@ -551,6 +551,68 @@ fn what_was_moved_stays_whole_when_its_old_name_is_taken() {
     }
 }
 
+/// What one chat renamed and another chat, or the person, renamed on is one thing: undoing the first makes no second one.
+#[test]
+fn what_was_renamed_on_since_stays_one_thing() {
+    for by_person in [false, true] {
+        for (what, folder, from, to, on) in [("a note", "notes/Work", "Trip.md", "R.md", "RR.md"), ("a notebook", "notes", "Work", "R", "RR")] {
+            for how in ["undo", "undoFiles", "undoStep", "undoFile", "undoTurnFile", "rewind"] {
+                let t = Together::new();
+                std::fs::create_dir_all(t.ws.join("notes/Work/Trip files")).unwrap();
+                t.save("notes/Work/Trip.md", "# Trip\n![x](Trip%20files/a.png)\n");
+                t.save("notes/Work/Trip files/a.png", "a picture");
+                t.ask("c-1");
+                t.done("c-1");
+                t.ask("c-1");
+                t.tool("c-1", "a1", "files.move", json!({ "folder": folder, "moves": [{ "from": from, "to": to }] })).unwrap();
+                t.done("c-1");
+                let said = t.changes("lastTurn", json!(["c-1"]));
+                if by_person {
+                    let done = call(&t.b, "files", "rename", json!([format!("{folder}/{to}"), on]));
+                    assert_eq!(done["ok"], true, "{done}");
+                } else {
+                    t.ask("c-2");
+                    t.tool("c-2", "b1", "files.move", json!({ "folder": folder, "moves": [{ "from": to, "to": on }] })).unwrap();
+                    t.done("c-2");
+                }
+                let before = all_of(&t);
+                let one = said["files"].as_array().unwrap().iter().find(|f| f.as_str().unwrap().ends_with(".md")).unwrap().clone();
+                let turns = t.changes("turns", json!(["c-1"]))["turns"].clone();
+                let done = match how {
+                    "undo" => t.changes("undo", json!(["c-1"])),
+                    "undoFiles" => t.changes("undoFiles", json!(["c-1", said["files"]])),
+                    "undoStep" => t.changes("undoStep", json!(["c-1", "a1", "files.move", 0])),
+                    "undoFile" => t.changes("undoFile", json!(["c-1", one])),
+                    "undoTurnFile" => t.changes("undoTurnFile", json!(["c-1", turns[0]["start"], one, true])),
+                    _ => t.changes("rewind", json!(["c-1", turns[1]["start"]])),
+                };
+                assert_eq!(all_of(&t), before, "{what}, {how}, {by_person}: {done}");
+                let said = if done["ok"] == true { &done["said"] } else { &done["error"] };
+                assert_eq!(said, "“RR” stays as it is now, because it was renamed or moved again since.", "{what}, {how}: {done}");
+            }
+        }
+    }
+}
+
+/// A move is one change under two names: put back by either, the other is back too.
+#[test]
+fn both_ends_of_a_move_are_put_back_by_either() {
+    let t = Together::new();
+    std::fs::create_dir_all(t.ws.join("notes/Work")).unwrap();
+    t.save("notes/Work/A.md", "# A\n");
+    t.save("notes/Work/B.md", "# B\n");
+    t.ask("c-1");
+    t.tool("c-1", "a1", "files.move", json!({ "folder": "notes/Work", "moves": [{ "from": "A.md", "to": "A2.md" }, { "from": "B.md", "to": "B2.md" }] })).unwrap();
+    t.done("c-1");
+    for path in ["notes/Work/A.md", "notes/Work/A2.md"] {
+        assert_eq!(t.changes("undoFile", json!(["c-1", path])), json!({ "ok": true }), "{path}");
+    }
+    for path in ["notes/Work/B2.md", "notes/Work/B.md"] {
+        assert_eq!(t.changes("undoFiles", json!(["c-1", [path]]))["ok"], true, "{path}");
+    }
+    assert!(["A.md", "B.md"].iter().all(|f| t.ws.join("notes/Work").join(f).exists()) && !t.ws.join("notes/Work/A2.md").exists() && !t.ws.join("notes/Work/B2.md").exists());
+}
+
 /// A rewind of a rename, undone after the old name's page was renamed on: nothing is lost either way.
 #[test]
 fn a_rewind_and_its_undo_lose_no_words() {

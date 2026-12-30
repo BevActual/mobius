@@ -200,7 +200,7 @@ impl Bridge {
             "undoRewind" => {
                 let mut held = lock(&self.rewound);
                 match held.take_if(|r| r.conversation == conversation && Some(r.before.as_str()) == text(1)) {
-                    Some(r) => match going_back::put_back(&self.workspace, &r.wrote, &r.moves, &r.moved, &|_| true) {
+                    Some(r) => match going_back::put_back(&self.workspace, &r.wrote, &self.went_on(r.moves, &r.before), &r.moved, &|_| true) {
                         Ok(done) => {
                             self.follow_back(&done.moved);
                             self.turn_history.put_back(conversation, r.later);

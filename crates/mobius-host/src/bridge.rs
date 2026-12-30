@@ -442,7 +442,10 @@ impl crate::sync::server_sync::Host for SyncHost {
             return workspace.restore_paths(checkpoint, &job.changed);
         };
         let changes = hands::changes_of(&workspace, &turn)?;
-        let moves = going_back::moves_of(&workspace, &turn, &changes);
+        let mut moves = going_back::moves_of(&workspace, &turn, &changes);
+        if let Some(bridge) = self.runner.get().and_then(std::sync::Weak::upgrade) {
+            moves = bridge.went_on(moves, &turn.start);
+        }
         let done = going_back::put_back(&workspace, &changes.wrote, &moves, &changes.moved, &|_| true)?;
         if done.back.is_empty() && !done.kept.is_empty() {
             return Err(done.said.unwrap_or_else(|| "what it changed was changed again since".into()));

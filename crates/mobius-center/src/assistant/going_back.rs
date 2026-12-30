@@ -14,13 +14,20 @@ type Pair = (String, String);
 pub struct Moves {
     pub files: Vec<Pair>,
     pub folders: Vec<Pair>,
+    /// Where the new place of some of them is empty because it was renamed or moved again since, each `(new, where it is now)`.
+    pub on: Vec<Pair>,
 }
 
 impl Moves {
+    /// Where what this moved to `to` is now, when it went on from there.
+    fn now(&self, to: &str) -> Option<&str> {
+        self.on.iter().find(|(new, _)| new == to).map(|(_, now)| now.as_str())
+    }
+
     /// The same, the other way round.
     pub fn turned(self) -> Self {
         let turn = |l: Vec<Pair>| l.into_iter().map(|(a, b)| (b, a)).collect();
-        Moves { files: turn(self.files), folders: turn(self.folders) }
+        Moves { files: turn(self.files), folders: turn(self.folders), on: Vec::new() }
     }
 }
 
@@ -38,21 +45,32 @@ pub struct Back {
 pub fn why_left_out_stays(workspace: &Workspace, moved: &[Pair]) -> Option<String> {
     let at = |path: &str| workspace.root().join(path);
     let stay: Vec<&Pair> = moved.iter().filter(|(from, to)| at(to).is_file() && at(from).exists() && !same_thing(&at(from), &at(to))).collect();
-    (!stay.is_empty()).then(|| why_it_stays(&stay))
+    (!stay.is_empty()).then(|| why_it_stays(&stay, &Moves::default()))
 }
 
-/// The sentence for things that stay where they went, because something else has their old place now.
-fn why_it_stays(stay: &[&Pair]) -> String {
+/// The sentence for things that stay where they went, because something else has their old place now, or because they went
+/// on from there.
+fn why_it_stays(stay: &[&Pair], moves: &Moves) -> String {
     let name = |path: &str| {
         let name = path.rsplit('/').next().unwrap_or(path);
         [".md", ".json", ".sqlite"].iter().find_map(|end| name.strip_suffix(end)).unwrap_or(name).to_owned()
     };
-    match stay {
+    let (on, stay): (Vec<&Pair>, Vec<&Pair>) = stay.iter().copied().partition(|(_, to)| moves.now(to).is_some());
+    let went_on = match on.as_slice() {
+        [] => None,
+        [(_, to)] => Some(format!("“{}” stays as it is now, because it was renamed or moved again since.", name(moves.now(to).unwrap_or(to)))),
+        many => Some(format!("{} things stay as they are now, because they were renamed or moved again since.", many.len())),
+    };
+    if let (Some(said), true) = (&went_on, stay.is_empty()) {
+        return said.clone();
+    }
+    let taken = match stay.as_slice() {
         [(from, to)] if name(from) != name(to) => format!("“{}” keeps its new name, because something else is called “{}” now.", name(to), name(from)),
         [(_, to)] => format!("“{}” stays where it is now, because something else has its old place.", name(to)),
         [] => "What was renamed or moved stays as it is now, because something else has its old place.".into(),
         many => format!("{} things that were renamed or moved stay as they are now, because something else has their old places.", many.len()),
-    }
+    };
+    went_on.map_or(taken.clone(), |on| format!("{on} {taken}"))
 }
 
 fn within<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
@@ -94,11 +112,14 @@ pub fn moves_between(workspace: &Workspace, spans: &[(String, Option<String>)], 
     let mut moves = Moves::default();
     let mut seen = HashSet::new();
     for (from, to) in noted {
-        let folder = root.join(&to).is_dir();
+        // Gone from there since, what was in it is known by the list alone.
+        let gone = !root.join(&to).exists();
+        let listed: Vec<String> = if gone { files.iter().filter(|f| under(f, &to)).map(|f| within(f, &to).unwrap_or_default().to_owned()).collect() } else { Vec::new() };
+        let folder = if gone { listed.iter().any(|rest| !rest.is_empty()) } else { root.join(&to).is_dir() };
         if folder && files.iter().any(|f| under(f, &to) || under(f, &from)) {
             moves.folders.push((from.clone(), to.clone()));
         }
-        for rest in workspace.files_in_folder(&to) {
+        for rest in if gone { listed } else { workspace.files_in_folder(&to) } {
             let join = |base: &str| if rest.is_empty() { base.to_owned() } else { format!("{base}/{rest}") };
             let pair = (join(&from), join(&to));
             // Where capitals don't tell two names apart, the file may be listed by one of them alone, or not at all.
@@ -144,14 +165,15 @@ fn held(workspace: &Workspace, stands: &[&Wrote], now: &HashMap<String, String>,
             })
     };
     let mut held: HashSet<String> = HashSet::new();
-    let folders: Vec<Pair> = moves.folders.iter().filter(|pair| !same_or_one(workspace, pair) && others(&pair.0)).cloned().collect();
+    let folders: Vec<Pair> = moves.folders.iter().filter(|pair| !same_or_one(workspace, pair) && (others(&pair.0) || moves.now(&pair.1).is_some())).cloned().collect();
     for w in stands {
         if folders.iter().any(|(from, to)| under(&w.path, from) || under(&w.path, to)) || (w.was.is_some() && others(&w.path)) {
             held.insert(w.path.clone());
         }
     }
     for pair in moves.files.iter().filter(|pair| !same_or_one(workspace, pair)) {
-        if find.get(pair.0.as_str()).is_some_and(|old| !old.free(now.get(&pair.0))) {
+        // Its old name is taken, or it went on from its new one: the old one back would make two of it.
+        if moves.now(&pair.1).is_some() || find.get(pair.0.as_str()).is_some_and(|old| !old.free(now.get(&pair.0))) {
             held.extend([pair.0.clone(), pair.1.clone()]);
         }
     }
@@ -188,7 +210,7 @@ pub enum Way {
     Free,
     /// Its old name is free, but it was changed in other ways too: the old one would stand beside it.
     Beside,
-    /// Its old name is taken.
+    /// Its old name is taken, or it went on from its new one.
     Taken,
 }
 
@@ -245,7 +267,7 @@ pub fn put_back(workspace: &Workspace, wrote: &[Wrote], moves: &Moves, left_out:
     let mut stay: Vec<&Pair> = folders.iter().filter(|(a, b)| kept.iter().any(|p| under(p, a) || under(p, b))).collect();
     let asked = |(from, to): &Pair| wanted(from) || kept.iter().any(|p| belongs(from, p) || belongs(to, p));
     stay.extend(moves.files.iter().filter(|pair| held.contains(&pair.0) && asked(pair) && !gone_along(pair)));
-    let mut said = (!stay.is_empty() || kept.iter().any(|p| held.contains(p))).then(|| why_it_stays(&stay));
+    let mut said = (!stay.is_empty() || kept.iter().any(|p| held.contains(p))).then(|| why_it_stays(&stay, moves));
     if let Some(said) = said.as_mut().filter(|_| kept.iter().any(|p| !held.contains(p))) {
         said.push_str(" What was changed again since stays too.");
     }
