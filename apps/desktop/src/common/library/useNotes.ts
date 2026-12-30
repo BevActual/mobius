@@ -12,6 +12,9 @@ import { syncing } from '../basics/apart-id';
 import { flushSync } from 'react-dom';
 import { isLockedNote, makeKey, rememberPassword, seal, sessionPassword, unseal, type NoteKey } from './note-lock';
 import { workWindow } from '../work/work-window';
+import { APP_CARDS } from '@mobius/shared';
+import { Went, nameAfter, onMoved } from './moved';
+import { KeptSteps } from '../../review/kept-steps';
 
 const SAVE_DELAY_MS = 500;
 /** While syncing, someone who keeps typing still saves this often, so the others see it come in. */
@@ -50,6 +53,9 @@ export type NotesKind = 'notes' | 'docs' | 'slides' | 'designs' | 'songs' | 'boa
 const WORK_GONE = 'mobius-work-gone';
 interface WorkGone { app: string; path: string }
 export const sayWorkGone = (detail: WorkGone) => window.dispatchEvent(new CustomEvent<WorkGone>(WORK_GONE, { detail }));
+
+/** The workspace folder a kind's pages are in. */
+const folderOfKind = (kind: NotesKind): string => APP_CARDS.flatMap((c) => c.things).find((t) => t.calls === kind)?.folder ?? kind;
 
 /** This window holds one document: it opens that one, and what was open last is the main window's to remember. */
 const ALONE_HERE = workWindow()?.open?.alone === true;
@@ -105,6 +111,8 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   // The latest values, for the save timer and the change listener (which outlive a render), known the moment they change
   // and not once the page is drawn again: a page read again between a key and its drawing was put over that key.
   const live = useRef({ page, text, status });
+  const activeNow = useRef(active);
+  activeNow.current = active;
   const setPage = useCallback((next: OpenPage | null | ((cur: OpenPage | null) => OpenPage | null)) => {
     const now = typeof next === 'function' ? next(live.current.page) : next;
     live.current = { ...live.current, page: now };
@@ -118,6 +126,10 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   const shown = useRef<Notebook[]>([]);
   shown.current = notebooks;
   const timer = useRef<number | undefined>(undefined);
+  // The open page can get another name or place while a save or a read of it is on its way (files.onMoved below).
+  const went = useRef(new Went());
+  /** Where the page that was open at `path` is now. */
+  const nowAt = useCallback((path: string) => went.current.now(path), []);
 
   // Lists overlap (a change on disk, a delete, a new page each list again); only the newest is shown, so an older
   // answer arriving late cannot bring back a page that was just deleted.
@@ -164,16 +176,18 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     if (lockNow.current?.path === p.path && lockNow.current.state === 'locked') { setStatus('saved'); return true; }
     const words = await written(p.path, sent);
     let result = await api.save(p.path, words, force ? null : p.base);
+    // Renamed or moved while it was written: it is the same page at its new place.
+    const at = () => nowAt(p.path);
     // Changed since it was read, and it can change again between any two of these steps: each time from its newest text.
     for (; tries > 0 && isNotesFailure(result) && result.conflict; tries--) {
-      const there = await api.read(p.path);
+      const there = await api.read(at());
       if (isNotesFailure(there)) break;
       // The page of another way (Try it both ways), not a change of this one: never put together, the person chooses.
       if (there.way?.id !== p.way?.id) break;
-      if (inFile.current?.path === p.path && inFile.current.words === there.content) { result = await api.save(p.path, words, there.modified); continue; }
+      if (inFile.current?.path === at() && inFile.current.words === there.content) { result = await api.save(at(), words, there.modified); continue; }
       await pointerFree();
-      if (live.current.page?.path !== p.path) return true;
-      if (!mergeIn(p.path, there)) break;
+      if (live.current.page?.path !== at()) return true;
+      if (!mergeIn(at(), there)) break;
       return live.current.status === 'saved' || saveNow(false, tries - 1);
     }
     if (isNotesFailure(result)) {
@@ -181,15 +195,16 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
       setMessage(result.conflict ? '' : result.message);
       return false;
     }
-    if (live.current.page?.path === p.path) inFile.current = { path: p.path, words };
-    if (lockNow.current?.path !== p.path && !p.way) changeOnce.saved(`${kind}/${p.path}`, sent);
-    setPage((cur) => (cur && cur.path === p.path ? { ...cur, base: result.modified } : cur));
+    const path = at();
+    if (live.current.page?.path === path) inFile.current = { path, words };
+    if (lockNow.current?.path !== path && !p.way) changeOnce.saved(`${kind}/${path}`, sent);
+    setPage((cur) => (cur && cur.path === path ? { ...cur, base: result.modified } : cur));
     // Typing went on while saving: keep it marked as edited, the next timer saves it.
     setStatus(live.current.text === sent ? 'saved' : 'unsaved');
     // A save that failed before said why in the status line; now that one went through, that is no longer true.
     setMessage('');
     return true;
-  }, [api, kind, mergeIn]);
+  }, [api, kind, mergeIn, nowAt]);
   const save = useCallback((force = false): Promise<boolean> => {
     const next = saving.current.then(() => saveNow(force), () => saveNow(force));
     saving.current = next.catch(() => false);
@@ -223,13 +238,20 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   // Pages asked for one after another (a quick click on one, then another) can be read in either order: only the
   // newest is shown, so the page open is always the one asked for last.
   const asked = useRef(0);
+  /** The page being read, which can move meanwhile. */
+  const coming = useRef<string | null>(null);
   /** Opens a page, or (`reread`) reads the open one again after a change made elsewhere. */
-  const load = useCallback(async (path: string, title = '', reread = false, /** Undo here still takes back only what was done here. */ elsewhere = false) => {
+  const load = useCallback(async (asking: string, title = '', reread = false, /** Undo here still takes back only what was done here. */ elsewhere = false) => {
     if (!api) return;
     const ask = ++asked.current;
     loading.current++;
-    const got = await api.read(path).finally(() => { loading.current--; });
+    if (!reread) went.current.opened(asking);
+    coming.current = asking;
+    const got = await api.read(asking).finally(() => { loading.current--; });
     if (ask !== asked.current) return;
+    coming.current = null;
+    // Asked for by a place it has left: the answer says where it is.
+    const path = nowAt(isNotesFailure(got) ? asking : got.path || asking);
     if (isNotesFailure(got)) {
       // A page that cannot be read (moved or deleted elsewhere) is not stood in for by the one open before: that would
       // show another page under this one's name. The open page is left, unless it has typing still to save.
@@ -269,7 +291,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     setStatus('saved');
     setMessage('');
     remember(path);
-  }, [api, remember, save, kind]);
+  }, [api, remember, save, kind, nowAt]);
 
   /** The open locked note with its password; false when the password is wrong. */
   const unlock = useCallback(async (password: string): Promise<boolean> => {
@@ -451,6 +473,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     }
     await refresh();
     remember(made.path);
+    went.current.opened(made.path);
     setPage({ path: made.path, title, base: modified });
     setText(text);
     setAsRead(text);
@@ -528,12 +551,62 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     await Promise.all([refresh(), readTrash()]);
   }, [api, notebooks, closeIf, failed, refresh, readTrash, remembered, remember]);
 
-  /** The open page, if it was under `was`, opened again where it now is. */
-  const reopenAt = useCallback(async (was: string, now: string) => {
+  /** The open page is at `now` from here on, with what is typed in it, its lock, its undo and the save to come. */
+  const followTo = useCallback((was: string, now: string) => {
+    if (was === now) return;
     if (remembered() === was) remember(now);
+    if (coming.current === was) went.current.went(was, now);
     const p = live.current.page;
-    if (p && p.path === was) await load(now, p.title);
-  }, [load, remembered, remember]);
+    if (p?.path !== was) return;
+    went.current.went(was, now);
+    if (inFile.current?.path === was) inFile.current = { ...inFile.current, path: now };
+    if (following.current === was) following.current = now;
+    const l = lockNow.current;
+    if (l?.path === was) { lockNow.current = { ...l, path: now }; setLock(lockNow.current); }
+    changeOnce.moved(`${kind}/${was}`, `${kind}/${now}`);
+    // The apps that keep whole texts to go back to keep them by the page's path, after their own name for the kind.
+    KeptSteps.moved((key) => {
+      const [scope, path] = key.includes('\u0000') ? key.split('\u0000') as [string, string] : [kind === 'slides' ? kind : '', key];
+      return scope && kind.startsWith(scope) && pathOfKey(path) === was ? key.slice(0, key.length - path.length) + now + path.slice(was.length) : key;
+    });
+    const stem = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
+    setPage({ ...p, path: now, title: p.title === stem(was) ? stem(now) : p.title });
+  }, [kind, remembered, remember, setPage]);
+
+  /** The open page, if it was under `was`, read again where it now is. */
+  const reopenAt = useCallback(async (was: string, now: string) => {
+    followTo(was, now);
+    const p = live.current.page;
+    if (p && p.path === now) await load(now, p.title, true);
+  }, [load, followTo]);
+
+  // Renamed or moved by Mobius, in Files, or in another window: the open page follows, and what is typed goes on in it.
+  useEffect(() => onMoved((moves) => {
+    const folder = folderOfKind(kind);
+    if (!moves.some((m) => m.from === folder || m.from.startsWith(`${folder}/`) || m.to.startsWith(`${folder}/`))) return;
+    const last = remembered();
+    const { page: p, text: mine, status: s } = live.current;
+    const now = p && nameAfter(folder, p.path, moves);
+    const next = coming.current;
+    for (const was of new Set([p?.path, next])) {
+      const to = was && nameAfter(folder, was, moves);
+      if (was && to) followTo(was, to);
+    }
+    const lastNow = last && nameAfter(folder, last, moves);
+    if (last && lastNow !== last) remember(lastNow);
+    if (activeNow.current) void refresh();
+    if (!p || !api || now === p.path) return;
+    if (now === null) {
+      // It is no longer one of this app's: closed here, and what was typed and not saved is kept beside where it was.
+      window.clearTimeout(timer.current);
+      void (s === 'saved' ? Promise.resolve(true) : copyBeside(p, mine)).then((kept) => {
+        if (kept && live.current.page?.path === p.path && live.current.text === mine) { setPage(null); setText(''); setStatus('saved'); }
+      }).catch(() => undefined);
+      return;
+    }
+    // Read again there: links in it to what moved with it may have been written anew.
+    if (s === 'saved' && next === null) void load(now, live.current.page?.title, true);
+  }), [api, kind, remembered, remember, refresh, followTo, copyBeside, load, setPage, setText, setStatus]);
 
   const renameNotebook = useCallback(async (from: string, to: string): Promise<boolean> => {
     if (!api?.renameNotebook || !to.trim() || to.trim() === from) return false;
@@ -543,6 +616,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     const name = (done as { name: string }).name;
     await refresh();
     const p = live.current.page;
+    // Word of the move can come first: then the page is there already.
     if (p?.path.startsWith(`${from}/`)) await reopenAt(p.path, `${name}/${p.path.slice(from.length + 1)}`);
     const last = remembered();
     if (last?.startsWith(`${from}/`)) remember(`${name}/${last.slice(from.length + 1)}`);
@@ -727,7 +801,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   }, [api, notebooks, createPage, lock]);
   const flush = useCallback((): Promise<boolean> => (live.current.status === 'unsaved' || live.current.status === 'error' ? save() : saving.current), [save]);
 
-  return { kind, refresh, follow, openIfIdle, flush, putAway, clear, available: api !== undefined, loaded, arrived, notebooks, page, text, textNow, asRead, status, message, reloads, sameAgain, news, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
+  return { kind, refresh, follow, openIfIdle, flush, putAway, clear, available: api !== undefined, loaded, arrived, notebooks, page, nowAt, text, textNow, asRead, status, message, reloads, sameAgain, news, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
     lock, unlock, lockPage, unlockPage, lockAll,
     // Notes' notebooks and Trash; absent (undefined) where the app's pages are not kept that way.
     trashed, justTrashed, clearJustTrashed: () => setJustTrashed(null), trash: api?.trash ? trash : undefined, trashNotebook: api?.trashNotebook ? trashNotebook : undefined,

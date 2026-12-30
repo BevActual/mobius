@@ -193,15 +193,21 @@ impl Bridge {
             let before = if checked || !checks.is_empty() { std::fs::read_to_string(self.workspace.root().join(&path)).ok() } else { None };
             let conversation = params.get("conversation").and_then(Value::as_str).unwrap_or("");
             let now = || self.workspace.bytes(&path);
+            let mut moved = Vec::new();
             let mut result = {
                 // Held from the look at whether the page changed to the new one in its place.
-                let _turn = (tool == "files.write").then(mobius_workspace::saving::turn);
+                // A move holds it until the move is remembered, so the window's save of the same page comes before or after.
+                let _turn = matches!(tool, "files.write" | "files.move" | "files.rename").then(mobius_workspace::saving::turn);
                 if tool == "files.write" && self.hands.outdated(conversation, &path, now().as_deref()) {
                     return Err(format!("{path} changed since you last read it: the person or another chat changed it. Nothing was written. Read it again with files.read, then make your change to what it says now, with files.edit where you can."));
                 }
                 let result = self.workspace.run_closed(tool, &args, &self.closed_in(conversation));
                 if result.is_ok() && matches!(tool, "files.read" | "files.write") {
                     self.hands.saw(conversation, &path, now().as_deref());
+                }
+                if let Ok(said) = &result {
+                    moved = super::moved::by_tool(tool, said);
+                    self.remember_moved(&moved);
                 }
                 result
             };
@@ -215,11 +221,7 @@ impl Bridge {
                     said.push_str(&check(&crate::apps::Changed { root: self.workspace.root(), path: &path, before: before.as_deref(), now: &now }).unwrap_or_default());
                 }
             }
-            if let Ok(said) = &result && matches!(tool, "files.move" | "files.rename") {
-                let said: Value = serde_json::from_str(said).unwrap_or_default();
-                let pair = |m: &Value| Some((m["from"].as_str()?.to_owned(), m["to"].as_str()?.to_owned()));
-                self.moved(&said["moved"].as_array().into_iter().flatten().filter_map(pair).collect::<Vec<_>>());
-            }
+            self.moved(&moved);
             let result = result.map(Value::String);
             if result.is_ok() && matches!(tool, "files.write" | "files.edit") {
                 // Each app's card says what it keeps and how a change of it is told.

@@ -667,8 +667,9 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!editor || editor.isDestroyed || source) return;
-    // The same words in the other way of this page: nothing to put in, and what is typed next is that way's.
-    if (notes.text === known.current && placed.current && pageNow && placed.current !== pageNow && pathOfKey(placed.current) === path) placed.current = pageNow;
+    // The same words in the other way of this page, or the page has another name now: nothing to put in, and what is
+    // typed next is that way's, or goes to that name.
+    if (notes.text === known.current && placed.current && pageNow && placed.current !== pageNow && notes.nowAt(pathOfKey(placed.current)) === path) placed.current = pageNow;
     if (notes.text === known.current) return;
     // Typed on since this was drawn: the newer text is drawn next, and putting this one in would take those keys away.
     if (notes.text !== notes.textNow()) return;

@@ -892,7 +892,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       </div>) })), ...NOTES_PANEL]
     : [...listPanels.map((p) => ({ ...p, shown: false, reveal: showDecks })), ...NOTES_PANEL]), [strip, one, showingDecks, path, listPanels, NOTES_PANEL, showDecks]);
   useEffect(() => { setDraft(null); }, [at, key]);
-  useEffect(() => setAt(0), [path]);
+  // Another deck opens on its first slide; this one with another name stays where it is.
+  const shownPath = useRef(path);
+  useEffect(() => { const was = shownPath.current; shownPath.current = path; if (was === null || deck.nowAt(was) !== path) setAt(0); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
   // Opened from Ctrl+K on words inside the deck: show the slide that has them, once the deck has been read.
   const [askedFor, setAskedFor] = useState(0);
   useEffect(() => onSlideWanted(() => setAskedFor((n) => n + 1)), []);

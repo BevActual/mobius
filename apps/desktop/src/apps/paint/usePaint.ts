@@ -16,6 +16,7 @@ import { POSES, isPose, laidIn, nearestDrawn, placeFaces, placeMouths, rowNameOf
 import { alphaBounds } from './paint-select';
 import { createSoundPlayer } from './paint-sound-player';
 import { tellPaint } from '../../common/media/paint-link';
+import { Went, nameAfter, onMoved } from '../../common/library/moved';
 import { psdOf, writePsdFile, type Pixels } from './paint-psd';
 import { changeGroup, moveGroup as moveGroupIn, moveInStack, placeGroup, placeLayer, putInNewGroup, shownAs, toggleReference, ungroup as ungroupIn, type PaintGroup } from './paint-groups';
 
@@ -257,6 +258,8 @@ export function usePaint(active = true) {
   const kept = useRef(new WeakMap<HTMLCanvasElement, string>());
   const live = useRef({ open, layers, saved });
   live.current = { open, layers, saved };
+  /** Where the open picture went while a save of it was on its way. */
+  const went = useRef(new Went());
   const layerList = useRef(layers);
   layerList.current = layers;
   const marked = useRef(current);
@@ -407,18 +410,20 @@ export function usePaint(active = true) {
       }),
     };
     const done = await api.save(pic.name, doc, pic.base).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
+    // Renamed while it was written: it is the same picture under its name now.
+    const name = went.current.now(pic.name);
     if (isNotesFailure(done)) {
       // Changed in another app meanwhile: this one is kept beside it rather than over it.
       if ((done as { conflict?: boolean }).conflict) {
         // Mobius added layers to the file meanwhile (canvas.add_layers writes them on top of what was last saved):
         // they come in, dashed, and the picture is saved over it, rather than kept beside it as a copy.
-        if (await takeMobiusLayers(pic.name)) return writeOnce();
-        const other = await api.freshName(`${pic.name} (this copy)`);
+        if (await takeMobiusLayers(name)) return writeOnce();
+        const other = await api.freshName(`${name} (this copy)`);
         if (!isNotesFailure(other)) {
           inFile.current = new Set();
           setOpen({ ...pic, name: other.name, base: null });
           live.current.open = { ...pic, name: other.name, base: null };
-          setMessage(`${pic.name} was changed elsewhere, so this is kept as ${other.name}.`);
+          setMessage(`${name} was changed elsewhere, so this is kept as ${other.name}.`);
           return writeOnce();
         }
       }
@@ -427,11 +432,11 @@ export function usePaint(active = true) {
       setMessage(done.message);
       return false;
     }
-    if (live.current.open?.name === pic.name) inFile.current = new Set(sounds.map((s) => s.id));
+    if (live.current.open?.name === name) inFile.current = new Set(sounds.map((s) => s.id));
     written.current = ls.filter((l) => !l.proposed).map((l) => l.name);
-    tellPaint({ name: pic.name });
-    if (live.current.open?.name === pic.name) {
-      setOpen((o) => (o && o.name === pic.name ? { ...o, base: done.modified } : o));
+    tellPaint({ name });
+    if (live.current.open?.name === name) {
+      setOpen((o) => (o && o.name === name ? { ...o, base: done.modified } : o));
       // The next save checks against what this one wrote, even before the next render.
       live.current.open = { ...live.current.open, base: done.modified };
     }
@@ -465,6 +470,7 @@ export function usePaint(active = true) {
     written.current = ls.filter((l) => !l.proposed).map((l) => l.name);
     seen.current = new Set(ls.flatMap((l) => (l.proposed ? [l.proposed] : [])));
     setOpen(pic); setLayersState(ls); setCurrent(at); setVersion((v) => v + 1); setSaved(true); setMessage(''); setSelection(null); setEditMask(false);
+    went.current.opened(pic.name);
     try { window.localStorage.setItem(LAST_KEY, pic.name); } catch { /* Not kept. */ }
   }, [playhead, api, keepSound, endBetween]);
 
@@ -576,11 +582,27 @@ export function usePaint(active = true) {
     if (open?.name === name && !saved) await save();
     const done = await api.rename(name, to);
     if (isNotesFailure(done)) { setMessage(done.message); return; }
-    if (open?.name === name) setOpen((o) => (o ? { ...o, name: done.name } : o));
+    if (open?.name === name) setOpen((o) => (o?.name === name ? { ...o, name: done.name } : o));
     tellPaint({ name, to: done.name });
     try { if (open?.name === name) window.localStorage.setItem(LAST_KEY, done.name); } catch { /* Not kept. */ }
     await refresh();
   }, [api, open, saved, save, refresh]);
+
+  // Renamed by Mobius, in Files or in another window: the open picture follows, with what is painted and not saved yet.
+  useEffect(() => onMoved((moves) => {
+    if (!moves.some((m) => m.from.startsWith('canvas/'))) return;
+    const after = (name: string) => nameAfter('canvas', name, moves, '.ora') ?? name;
+    try { const last = window.localStorage.getItem(LAST_KEY); if (last && after(last) !== last) window.localStorage.setItem(LAST_KEY, after(last)); } catch { /* Not kept. */ }
+    const pic = live.current.open;
+    const now = pic && after(pic.name);
+    if (pic && now && now !== pic.name) {
+      went.current.went(pic.name, now);
+      live.current = { ...live.current, open: { ...pic, name: now } };
+      setOpen((o) => (o && o.name === pic.name ? { ...o, name: now } : o));
+      tellPaint({ name: pic.name, to: now });
+    }
+    void refresh();
+  }), [refresh]);
 
   const remove = useCallback(async (name: string) => {
     if (!api) return;
