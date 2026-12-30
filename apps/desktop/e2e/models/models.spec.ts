@@ -392,6 +392,49 @@ test('running a model here keeps your own server and its key, and one press brin
   await expect(shell().getByRole('log', { name: 'Conversation' })).toContainText('From far away.', { timeout: 15_000 });
 });
 
+test('after a start without it, a main model from this computer says how to go on: start it, or the server before it', async () => {
+  model = await startModel([says(['From far away.'])]);
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-main-stopped-'));
+  const note = () => page().getByRole('note', { name: 'Your main model' });
+  const running = () => page().getByRole('status').filter({ hasText: 'Tiny-1B-Q8_0' });
+  const again = async () => {
+    await mobius!.close({ keepUserData: true });
+    await hub!.close();
+    await start({ userData });
+    await openLocal();
+    await expect(note()).toContainText('Tiny-1B-Q8_0 is your main model and isn’t running, so Mobius can’t answer.');
+    await expect(note()).toContainText('It took over from big, which is kept under Saved servers.');
+  };
+  try {
+    await start({ userData });
+    expect(await shell().evaluate((baseUrl) => window.mobius.agent.configure({ baseUrl, model: 'big', apiKey: 'sk-mine' }), model.url)).toEqual({ ok: true });
+    await openLocal();
+    await suggest();
+    await results().getByRole('button', { name: 'Download Tiny-1B-Q8_0' }).click();
+    await expect(mine().getByRole('listitem')).toHaveCount(1, { timeout: 20_000 });
+    await expect(note()).toHaveCount(0);
+    await mine().getByRole('button', { name: 'Run Tiny-1B-Q8_0' }).click();
+    await expect(running()).toContainText('The agent is using this model.', { timeout: 20_000 });
+    await expect(note()).toHaveCount(0);
+
+    await again();
+    await note().getByRole('button', { name: 'Start it' }).click();
+    await expect(running()).toContainText('The agent is using this model.', { timeout: 20_000 });
+    await expect(note()).toHaveCount(0);
+    await expect(running().getByRole('button', { name: 'Use big again' })).toBeVisible();
+
+    await again();
+    await note().getByRole('button', { name: 'Use big again' }).click();
+    await expect(note()).toHaveCount(0);
+    const now = await shell().evaluate(() => window.mobius.agent.getSettings());
+    expect([now.model, now.baseUrl]).toEqual(['big', model.url]);
+  } finally {
+    await mobius?.close();
+    mobius = undefined;
+    removeTestData(userData);
+  }
+});
+
 test('Pictures offers nothing until a gateway that makes pictures has a key', async () => {
   await start();
   await openSettings(shell());

@@ -187,8 +187,8 @@ export interface ModelsBridge {
     /** Install or update Mobius's own llama.cpp. Resolves when done; progress arrives as `engine` events. */
     installEngine(): Promise<{ ok: true; upToDate: boolean } | { ok: false; error: string }>;
     cancelEngine(): Promise<void>;
-    /** Your own server that the model run here took over from as the chat's, kept under Saved servers; null when there is none. */
-    before(): Promise<{ id: string; model: string } | null>;
+    /** Null unless your main model is one run here, running or not. `before` is your own server it took over from, kept under Saved servers. */
+    mainHere(): Promise<{ before: { id: string; model: string } | null } | null>;
     /** Whether the model run last time starts again when Mobius opens. */
     autostart(): Promise<{ enabled: boolean; modelId: string | null }>;
     setAutostart(on: boolean): Promise<ModelsResult>;

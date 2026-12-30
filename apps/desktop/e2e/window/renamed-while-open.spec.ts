@@ -262,3 +262,37 @@ test('Mobius moves an open document and an open workbook with its own tool, and 
   await settled();
   expect(fs.existsSync(at('sheets/Costs'))).toBe(false);
 });
+
+test('a photo that is not open keeps its edits and its stars when it is renamed in Files, which lists the photo alone', async () => {
+  put('photos/Lisbon/coast.png', PNG);
+  put('photos/Lisbon/coast.png.edits.json', JSON.stringify({ version: 1, rating: 4, adjustments: [{ id: 'a1', name: 'Warm', warmth: 40 }] }));
+  await start('Files');
+  await rename('photos/Lisbon/coast.png', 'shore.png');
+  expect(JSON.parse(has('photos/Lisbon/shore.png.edits.json'))).toMatchObject({ rating: 4, adjustments: [{ warmth: 40 }] });
+  expect(fs.readdirSync(at('photos/Lisbon')).filter((f) => !f.startsWith('.')).sort()).toEqual(['shore.png', 'shore.png.edits.json']);
+  expect(await shell().evaluate(() => window.mobius.files!.list('photos/Lisbon'))).toMatchObject({ entries: [{ name: 'shore.png', edited: true }] });
+});
+
+test('Discard of a rename gives a page written on since its old name back, with the newer words, and typing goes on in it', async () => {
+  put('notes/Work/Trip.md', '# Trip\n\nPack\n');
+  await start('Notes', [callsTool('files-rename', { folder: 'notes/Work', files: ['Trip.md'], name: 'Holiday' }), says(['Renamed it.'])]);
+  const page = shell().locator('.ProseMirror[contenteditable="true"]').first();
+  await expect(page).toContainText('Pack');
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('Call it Holiday');
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('group', { name: /^Approval needed: files\./ }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(shell().getByText('Renamed it.').first()).toBeVisible();
+  await page.getByText('Pack').click();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type(' boots');
+  await expect.poll(() => has('notes/Work/Holiday.md')).toContain('Pack boots');
+  await shell().getByRole('button', { name: /^Discard/ }).first().click();
+  await expect.poll(() => fs.readdirSync(at('notes/Work')).filter((f) => f.endsWith('.md'))).toEqual(['Trip.md']);
+  expect(has('notes/Work/Trip.md')).toContain('Pack boots');
+  await page.getByText('Pack boots').click();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type(' and maps');
+  await expect.poll(() => has('notes/Work/Trip.md')).toContain('Pack boots and maps');
+  await settled();
+  expect(fs.readdirSync(at('notes/Work')).filter((f) => f.endsWith('.md'))).toEqual(['Trip.md']);
+});

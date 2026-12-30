@@ -5,6 +5,7 @@ pub mod agent;
 pub mod ask_each;
 pub mod context;
 pub mod context_file;
+pub mod going_back;
 pub mod hands;
 pub(crate) mod mcp;
 pub mod mcp_server;
