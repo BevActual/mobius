@@ -26,6 +26,19 @@ old file aside as `<name>.unreadable-<time>`, so nobody's list is lost to one ba
 names the places that may, with why half a file does no harm there: logs, temporary files, checked downloads. The counts
 may only go down.
 
+## A file that is renamed while it is open
+
+What is open goes on in the file where it is now, and the old file is not made again. Two sides see to it:
+
+- The engine remembers what moved while it runs (`bridge/moved.rs`). A save or a read from a window that still names the old
+  path goes to the new one (`follows`), if nothing is at the old path and the thing is at the new one. A save and a move take
+  turns (`saving::turn`), so neither falls between the other's steps.
+- The window hears `files.onMoved` and the open page, sheet, file, database, picture or photo takes its new name in place, with
+  its caret, what is typed and not saved, and its undo (`common/library/moved.ts`, `followTo` in `useNotes.ts`).
+
+An app that keeps something open by its path or name listens to `onMoved`, and is added to `named_by` in `moved.rs` when its
+calls name things in a way of their own. `e2e/window/renamed-while-open.spec.ts` renames in each app while something is open.
+
 ## Changing how something is kept
 
 - **JSON**: read the old shape as well as the new one (`#[serde(default)]`, or an enum of both), and write the new one.

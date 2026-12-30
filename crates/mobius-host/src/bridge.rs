@@ -718,6 +718,8 @@ pub struct Bridge {
     brought: crate::spaces::apart::Brought,
     /// The card Mobius made that waits in each space's spot.
     made: crate::assistant::made::Made,
+    /// What moved lately, for a call that still names it by its old path (bridge/moved.rs).
+    went: Mutex<std::collections::VecDeque<(String, String)>>,
     turn_history: Arc<crate::assistant::turn_history::TurnHistory>,
     /// The last rewind, so it can be undone.
     rewound: Mutex<Option<Rewound>>,
@@ -1148,6 +1150,7 @@ impl Bridge {
             wiki_incoming: crate::apps::notes::wiki::Incoming::new(data_dir.join("wiki-incoming.json")),
             projects: crate::spaces::projects::Projects::new(data_dir.join("projects.json")),
             ways: Bridge::ways_in(&data_dir),
+            went: Mutex::default(),
             way_showing: Mutex::new(None),
             turn_ways: Mutex::new(std::collections::HashMap::new()),
             way_sheets: Mutex::new(None),
@@ -1264,24 +1267,31 @@ impl Bridge {
     }
 
     pub fn call(&self, namespace: &str, method: &str, args: &[Value]) -> Out {
+        if !edits_files(namespace, method) {
+            let followed = method.starts_with("read").then(|| self.follows(namespace, method, args)).flatten();
+            return self.window_call(namespace, method, followed.as_deref().unwrap_or(args));
+        }
         // A turn that just ended is saved first, so this change is the person's and not the turn's. A second or so at
         // most, on Windows; past five the change goes on, as a save must never hang.
-        if edits_files(namespace, method) {
-            let waited = std::time::Instant::now();
-            wait_for_marks_at_most(&self.end_marks, std::time::Duration::from_secs(5));
-            slow("changes", "a change waiting for the turn's end to be saved", waited);
-            // A query asked again to show what changed, as the window does once a chat changes the database, changes nothing.
-            if (namespace, method) == ("databases", "query") && args.get(1).and_then(Value::as_str).is_some_and(|q| q.trim_start().get(..6).is_some_and(|w| w.eq_ignore_ascii_case("select"))) {
-                return self.window_call(namespace, method, args);
-            }
-            // The person's own, for a chat at work at the same moment: it is not counted as the chat's.
-            let id = self.hands.begin(None, &json!(args), hands::area_of(namespace));
-            let out = self.window_call(namespace, method, args);
-            self.hands.end(id);
-            self.tell_moved(namespace, method, args, &out);
-            return out;
+        let waited = std::time::Instant::now();
+        wait_for_marks_at_most(&self.end_marks, std::time::Duration::from_secs(5));
+        slow("changes", "a change waiting for the turn's end to be saved", waited);
+        let turn = Self::takes_a_turn(method).then(mobius_workspace::saving::turn);
+        let followed = self.follows(namespace, method, args);
+        let args = followed.as_deref().unwrap_or(args);
+        // A query asked again to show what changed, as the window does once a chat changes the database, changes nothing.
+        if (namespace, method) == ("databases", "query") && args.get(1).and_then(Value::as_str).is_some_and(|q| q.trim_start().get(..6).is_some_and(|w| w.eq_ignore_ascii_case("select"))) {
+            return self.window_call(namespace, method, args);
         }
-        self.window_call(namespace, method, args)
+        // The person's own, for a chat at work at the same moment: it is not counted as the chat's.
+        let id = self.hands.begin(None, &json!(args), hands::area_of(namespace));
+        let out = self.window_call(namespace, method, args);
+        self.hands.end(id);
+        let moved = moved::told_by(namespace, method, args, &out);
+        self.remember_moved(&moved);
+        drop(turn);
+        self.moved(&moved);
+        out
     }
 
     fn window_call(&self, namespace: &str, method: &str, args: &[Value]) -> Out {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseEditorConfig, styleFor, tidyForSave, type EditorConfig } from './code-editorconfig';
 import { isNotesFailure, type CodeEntry, type CodeFile, type CodeGit, type CodeProcess, type CodeTestRun } from '@mobius/shared';
 import { parentsOf, testLineKind } from './code-view';
+import { Went, nameAfter, onMoved } from '../../common/library/moved';
 import { foldersWith, keepSets, loadSets, withFolder, withoutFolder, workingIn } from './code-folders';
 
 const LAST_KEY = 'mobius.code.last';
@@ -85,6 +86,8 @@ export function useCode(active = true) {
   /** The projects left, by name; `parkedAt` counts their changes, for what is drawn from them. */
   const parked = useRef(new Map<string, Parked>());
   const [parkedAt, setParkedAt] = useState(0);
+  /** Where the open file went while a save of it was on its way. */
+  const went = useRef(new Went());
   const live = useRef({ project, open, draft, tabs, expanded, tests, runs: consoleRuns, names });
   live.current = { project, open, draft, tabs, expanded, tests, runs: consoleRuns, names };
   /** Changes a project's tests or console, whether it is the open one or was left while they ran. */
@@ -162,6 +165,7 @@ export function useCode(active = true) {
     const kept = stash.current.get(path);
     stash.current.delete(path);
     restash();
+    went.current.opened(path);
     show(got, kept);
     setTabs((list) => {
       if (list.includes(path)) return list;
@@ -308,6 +312,40 @@ export function useCode(active = true) {
   /** How the open file is indented and ends, from `.editorconfig` (two spaces when it says nothing). */
   const style = useMemo(() => styleFor(configs, open?.path ?? ''), [configs, open?.path]);
 
+  /** The open file as it was just saved, under the name it has now. */
+  const savedAs = useCallback((file: CodeFile) => setOpen({ ...file, path: went.current.now(file.path) }), []);
+  // Renamed or moved in its project by Mobius, in Files or in another window: its tab, what is typed in it and where the
+  // person comes back to follow. A project renamed is the same project.
+  useEffect(() => onMoved((moves) => {
+    if (!moves.some((m) => m.from.startsWith('code/'))) return;
+    const projectAfter = (name: string) => { const now = nameAfter('code', name, moves); return now && !now.includes('/') ? now : name; };
+    const inside = (name: string) => (path: string) => { const now = nameAfter('code', `${name}/${path}`, moves), start = `${projectAfter(name)}/`; return now?.startsWith(start) ? now.slice(start.length) : path; };
+    const keyed = <T,>(held: ReadonlyMap<string, T>, after: (key: string) => string) => new Map([...held].map(([key, value]) => [after(key), value] as const));
+    const last = remembered();
+    if (last) keep({ project: projectAfter(last.project), path: last.path && inside(last.project)(last.path) });
+    parked.current = new Map([...parked.current].map(([name, p]) => {
+      const after = inside(name);
+      return [projectAfter(name), { ...p, open: p.open && after(p.open), tabs: p.tabs.map(after), expanded: new Set([...p.expanded].map(after)), typed: keyed(p.typed, after) }];
+    }));
+    setParkedAt((n) => n + 1);
+    setSets((was) => was.map((s) => ({ ...s, folders: s.folders.map(projectAfter), ...(s.at ? { at: projectAfter(s.at) } : {}) })));
+    setTrees((was) => keyed(was, projectAfter));
+    const now = live.current;
+    if (now.project) {
+      const name = projectAfter(now.project), after = inside(now.project);
+      const open = now.open && { ...now.open, path: after(now.open.path) };
+      if (now.open && open) went.current.went(now.open.path, open.path);
+      stash.current = keyed(stash.current, after);
+      restash();
+      const tabs = now.tabs.map(after), expanded = new Set([...now.expanded].map(after));
+      live.current = { ...now, project: name, open, tabs, expanded };
+      setProject(name); setOpen(open); setTabs(tabs); setExpanded(expanded);
+      setClash((path) => path && after(path));
+      void loadTree(name);
+    }
+    void refresh();
+  }), [loadTree, refresh]);
+
   const save = useCallback(async (text?: string) => {
     const now = live.current;
     if (!api || !now.project || !now.open || now.open.text === null) return false;
@@ -321,7 +359,7 @@ export function useCode(active = true) {
       setMessage(done.conflict ? 'This file changed on disk since you opened it.' : done.message);
       return false;
     }
-    setOpen({ ...now.open, text: draft, modified: done.modified });
+    savedAs({ ...now.open, text: draft, modified: done.modified });
     setMessage('');
     setClash(null);
     return true;
@@ -342,7 +380,7 @@ export function useCode(active = true) {
     const draft = live.current.draft;
     const done = await api.save(now.project, now.open.path, draft, disk.modified);
     if (isNotesFailure(done)) { setMessage(done.message); return false; }
-    setOpen({ ...now.open, text: draft, modified: done.modified });
+    savedAs({ ...now.open, text: draft, modified: done.modified });
     setClash(null);
     setMessage('');
     return true;
@@ -354,7 +392,7 @@ export function useCode(active = true) {
     if (!api || !now.project || !now.open) return false;
     const done = await api.save(now.project, now.open.path, text, now.open.modified);
     if (isNotesFailure(done)) { setMessage(done.message); return false; }
-    setOpen({ ...now.open, text, modified: done.modified });
+    savedAs({ ...now.open, text, modified: done.modified });
     setDraft(text);
     return true;
   }, [api]);

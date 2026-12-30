@@ -522,7 +522,14 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const height = Math.max(40, used.rows + 20, focus.r + 10, fillTo ? fillTo.r + 5 : 0);
   // The header stays put at the top, and the chosen cell and the one being typed in are there wherever the view is.
   const rows = useRowsToDraw(gridEl, height, heights, hidden, [...(headerOn ? [0] : []), focus.r, sel.r1, ...(edit ? [edit.at.r] : [])], merges);
-  useEffect(() => { select({ r: 0, c: 0 }); setEdit(null); setPick(null); setFinding((f) => (f ? { ...f, at: 0 } : f)); }, [data?.workbook, data?.sheet]);
+  // Another sheet opens on its first cell; this one with another name stays where it is, with what is being typed in it.
+  const shownPlace = useRef(place);
+  useEffect(() => {
+    const was = shownPlace.current;
+    shownPlace.current = place;
+    if (was && was !== place && sheets.nowAt(was) === place) return;
+    select({ r: 0, c: 0 }); setEdit(null); setPick(null); setFinding((f) => (f ? { ...f, at: 0 } : f));
+  }, [place]); // eslint-disable-line react-hooks/exhaustive-deps
   // A workbook just made takes the keyboard, once the menu or button it was made from has let go of it.
   useEffect(() => {
     if (!data || sheets.justMade.current !== data.workbook) return undefined;

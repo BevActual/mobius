@@ -466,7 +466,9 @@ impl Bridge {
                 self.went_back(conversation, turn, &back);
                 // What went back to its old place is followed there.
                 let root = self.workspace.root();
-                self.moved(&moves.into_iter().filter(|(from, to)| root.join(from).exists() && !root.join(to).exists()).map(|(from, to)| (to, from)).collect::<Vec<_>>());
+                let back_at = moves.into_iter().filter(|(from, to)| root.join(from).exists() && !root.join(to).exists()).map(|(from, to)| (to, from)).collect::<Vec<_>>();
+                self.remember_moved(&back_at);
+                self.moved(&back_at);
                 self.reload_after_undo(None);
                 json!({ "ok": true, "kept": kept })
             }

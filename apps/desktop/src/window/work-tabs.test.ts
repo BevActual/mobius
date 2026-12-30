@@ -377,6 +377,11 @@ describe('work tabs', () => {
     // changes for it.
     const going = { ...closed(s, s.tabs[1]!.id).state, active: s.tabs[0]!.id };
     expect(showing(going, 'docs', 'Budget', budget, still, { app: 'tasks', ref: '' })).toBe(going);
+    // The same while Budget has a tab, which may be another space's: Plan's stays the one showing.
+    const both = { ...s, active: s.tabs[0]!.id };
+    expect(showing(both, 'docs', 'Budget', budget, still, { app: 'tasks', ref: '' })).toBe(both);
+    // Chosen in Docs itself, Budget's tab does come to the front.
+    expect(showing(both, 'docs', 'Budget', budget, still, from(plan)).active).toBe(s.tabs[1]!.id);
     // A document renamed or moved is not there any more: its tab follows it.
     here.delete('Work/Budget.md');
     const moved = showing(s, 'docs', 'Budget', JSON.stringify({ app: 'docs', path: 'Old/Budget.md', title: 'Budget' }), still, from(budget));

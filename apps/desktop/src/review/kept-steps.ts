@@ -9,7 +9,18 @@
 export class KeptSteps<S> {
   private readonly steps = new Map<string, S>();
   private readonly seen = new Map<string, string>();
-  constructor(private readonly most = 24, private readonly carry?: (steps: S, was: string, now: string) => S | null) {}
+  private static readonly all = new Set<KeptSteps<unknown>>();
+  constructor(private readonly most = 24, private readonly carry?: (steps: S, was: string, now: string) => S | null) { KeptSteps.all.add(this as KeptSteps<unknown>); }
+
+  /** A document got another name or place: its steps are found by the new one. `moved` gives the key a key becomes. */
+  static moved(moved: (key: string) => string): void {
+    for (const kept of KeptSteps.all) for (const held of [kept.steps, kept.seen] as Map<string, unknown>[]) {
+      for (const [key, value] of [...held]) {
+        const now = moved(key);
+        if (now !== key) { held.delete(key); held.set(now, value); }
+      }
+    }
+  }
 
   /** The steps for `key`, made when there are none. */
   get(key: string, make: () => S): S {

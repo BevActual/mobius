@@ -3,6 +3,7 @@ import { isNotesFailure, type DbCell, type DbChoice, type DbInfo, type DbLinkBac
 import type { DatabaseStart } from '../../common/library/starts';
 import { ownColumns } from './db-works';
 import { choicesFrom, insertRowSql, insertRowsSql, updateCellsSql, keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databasePlaceFor, cleanSavedViews, savedViewOf, dropTableSql, FIRST_BROWSE, pageQuery, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse, type Source } from './db-view';
+import { nameAfter, onMoved } from '../../common/library/moved';
 
 const LAST_KEY = 'mobius.database.last';
 const remembered = (): string | null => { try { return window.localStorage.getItem(LAST_KEY); } catch { return null; } };
@@ -163,6 +164,20 @@ export function useDatabases(active = true) {
       });
     });
   }, [active, api]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Renamed or moved by Mobius, in Files or in another window: the open one follows, on the table and view it shows.
+  useEffect(() => onMoved((moves) => {
+    if (!moves.some((m) => m.from.startsWith('databases/'))) return;
+    const after = (name: string) => [nameAfter('databases', name, moves, '.sqlite'), nameAfter('databases', name, moves, '.list.json')].find((n) => n && n !== name) ?? name;
+    const last = remembered();
+    if (last && after(last) !== last) keep(after(last));
+    const was = live.current.open, now = was && after(was);
+    if (!was || !now || now === was) { if (active) void refresh(); return; }
+    live.current = { ...live.current, open: now };
+    setOpen(now);
+    setUndo((u) => (u && u.db === was ? { ...u, db: now } : u));
+    void refresh().then((known) => look(now, undefined, undefined, known));
+  }), [active, refresh, look]);
 
   const create = useCallback(async (typed: string, list = false) => {
     const name = databasePlaceFor(typed);
