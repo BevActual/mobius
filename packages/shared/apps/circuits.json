@@ -6,6 +6,7 @@
   "things": [
     { "kind": "circuit", "label": "Circuit", "one": "circuit", "many": "circuits", "folder": "circuits", "ends": [".json"], "page": true, "calls": "circuits", "tells": "path", "sync": true }
   ],
+  "gives": ["picture"],
   "mobius": {
     "read": [{ "can": "files.read", "in": "circuits/*" }],
     "change": [{ "can": "files.write", "in": "circuits/*" }],

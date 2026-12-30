@@ -1,3 +1,4 @@
+import { useHanded } from '../../common/between/useHanded';
 import { settleGone, settleIn, settleKept } from '../../common/pages/settle';
 import { notePlace, placeOf } from '../../common/pages/doc-places';
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
@@ -1308,7 +1309,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const [adding, setAdding] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 6000); return () => window.clearTimeout(t); }, [note]);
-  const addFiles = async (files: File[]) => {
+  const addFiles = async (files: File[], atEnd = false) => {
     const page = pathNow.current;
     const attach = own?.attach;
     if (!page || !attach || !files.length) return;
@@ -1326,9 +1327,10 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
         setAdding((n) => n - 1);
       }
     }
-    if (added.length && pathNow.current === page && editor && !editor.isDestroyed) editor.chain().focus().insertContent(added.join('\n\n'), { contentType: 'markdown' }).run();
+    if (added.length && pathNow.current === page && editor && !editor.isDestroyed) editor.chain().focus(atEnd ? 'end' : undefined).insertContent(added.join('\n\n'), { contentType: 'markdown' }).run();
   };
   filesIn.current = (files) => void addFiles(files);
+  useHanded('docs', own ? path : null, !!editor, (files) => void addFiles(files, true));
 
   // Earlier versions: the page slid back through time, or every version in a list; and the last restore, which can be undone.
   const [history, setHistory] = useState<false | 'time' | 'list'>(false);

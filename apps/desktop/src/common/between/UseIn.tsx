@@ -1,0 +1,115 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { isNotesFailure, type FoundEntry } from '@mobius/shared';
+import { appName, type AppId } from '../../apps';
+import { folderOf, thingOf } from '../../things';
+import { Button, Dialog } from '../../ui';
+import { shownName } from '../library/files-view';
+import { changeTarget } from '../work/actions';
+import type { HubTarget } from '../work/search-hub';
+import { MOST_ATTACHED_TO_PAGE } from './file-out';
+import { handTo, onUseIn, takersOf, type Parcel, type Takes } from './handing';
+import { WorkTiles } from './PickFromMobius';
+import './pick-from-mobius.css';
+
+/** Things of the apps that take it, worked on last: past this many, a search finds one sooner. */
+const SHOWN = 24;
+
+/**
+ * "Use in…" (handing.ts): the person picks the thing the parcel goes into, one they have or a new one. It opens, and its
+ * app puts it in. Mounted once, in the main window.
+ */
+export function UseInHost({ onOpen }: { onOpen: (target: HubTarget) => void }) {
+  const [asked, setAsked] = useState<readonly Parcel[] | null>(null);
+  useEffect(() => onUseIn(setAsked), []);
+  if (!asked) return null;
+  return <Where parcels={asked} onClose={() => setAsked(null)} onOpen={onOpen} />;
+}
+
+/** A new thing of the app, named after what goes in it, in the folder its last one is in. Its path in the workspace. */
+async function made(app: AppId, title: string, recent: readonly FoundEntry[]): Promise<string> {
+  const top = folderOf(app)!, api = window.mobius[top as 'docs' | 'slides' | 'notes' | 'boards'];
+  if (!api) throw new Error(`${appName(app)} is not available.`);
+  const last = recent.find((e) => thingOf(e.path)?.app === app)?.path.split('/')[1];
+  let into = last;
+  if (!into) {
+    const folders = await api.list();
+    if (isNotesFailure(folders)) throw new Error(folders.message);
+    into = folders[0]?.name;
+  }
+  if (!into) {
+    const first = await api.createNotebook(appName(app));
+    if (isNotesFailure(first)) throw new Error(first.message);
+    into = first.name;
+  }
+  const page = await api.createPage(into, title);
+  if (isNotesFailure(page)) throw new Error(page.message);
+  return `${top}/${page.path}`;
+}
+
+function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClose: () => void; onOpen: (target: HubTarget) => void }) {
+  const [query, setQuery] = useState('');
+  const [recent, setRecent] = useState<FoundEntry[] | null>(null);
+  const [named, setNamed] = useState<FoundEntry[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const closed = useRef(false);
+  useEffect(() => { closed.current = false; return () => { closed.current = true; }; }, []);
+  const takers = useMemo(() => takersOf(['picture']), []);
+  const title = parcels[0]!.from.title || 'Picture';
+  useEffect(() => {
+    void window.mobius.files?.recent?.(500).then((got) => { if (!closed.current) setRecent('entries' in got ? got.entries : []); }).catch(() => setRecent([]));
+  }, []);
+  const q = query.trim().toLowerCase();
+  useEffect(() => {
+    setNamed([]);
+    if (!q) return undefined;
+    let live = true;
+    const t = window.setTimeout(() => { void window.mobius.files?.find?.(q, 200).then((got) => { if (live && 'entries' in got) setNamed(got.entries); }).catch(() => undefined); }, 180);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [q]);
+  const list = useMemo(() => {
+    const own = new Set(parcels.map((p) => p.from.path));
+    const near = (recent ?? []).filter((e) => shownName(e).toLowerCase().includes(q)), had = new Set(near.map((e) => e.path));
+    return [...near, ...named.filter((e) => !had.has(e.path))].filter((e) => {
+      const t = thingOf(e.path);
+      return e.type === 'file' && !!t && takers.some((k) => k.app === t.app) && t.ends.some((end) => e.path.toLowerCase().endsWith(end)) && !own.has(e.path) && !!changeTarget(e.path);
+    }).slice(0, SHOWN);
+  }, [recent, named, q, takers, parcels]);
+
+  const use = async (place: string | Takes) => {
+    if (busy) return;
+    setBusy(true); setProblem(null);
+    try {
+      const files: File[] = [];
+      for (const p of parcels) {
+        const file = await p.picture();
+        if (file.size > MOST_ATTACHED_TO_PAGE) throw new Error(`“${file.name}” is too big to put there (20 MB at most).`);
+        files.push(file);
+      }
+      if (closed.current) return;
+      const path = typeof place === 'string' ? place : await made(place.app, title, recent ?? []);
+      const target = changeTarget(path);
+      if (!target) throw new Error('That could not be opened.');
+      onClose();
+      onOpen(target);
+      handTo(path, files);
+    } catch (e) {
+      if (!closed.current) { setProblem(e instanceof Error ? e.message : 'That could not be made.'); setBusy(false); }
+    }
+  };
+  return (
+    <Dialog open wide className="pick-mobius" title={parcels.length > 1 ? `Use ${parcels.length} pictures in` : `Use “${title}” in`} initialFocus={field} onOpenChange={(o) => { if (!o) onClose(); }}
+      actions={<Button onClick={onClose}>Cancel</Button>}>
+      <div className="use-in-new" role="group" aria-label="Something new">
+        {takers.map((t) => <Button key={t.app} disabled={busy} onClick={() => void use(t)}>{t.fresh}</Button>)}
+      </div>
+      <input ref={field} type="search" className="side-search" aria-label="Search for where" placeholder="Search documents, decks, notes and whiteboards" value={query} onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && q && list[0]) { e.preventDefault(); void use(list[0].path); } else if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); } }} />
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+      <WorkTiles label={q ? 'Found' : 'Recent work'} list={list} busy={busy} loading={recent === null} field={field} onPress={(path) => void use(path)}
+        about={(e) => takers.find((t) => t.app === thingOf(e.path)?.app)?.as ?? null} />
+      {recent !== null && list.length === 0 && <p className="note-empty">{q ? `Nothing it can go in is called “${query.trim()}”.` : 'Nothing it can go in yet. Start with something new.'}</p>}
+    </Dialog>
+  );
+}

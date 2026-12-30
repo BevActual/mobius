@@ -32,6 +32,12 @@ pub struct Card {
     #[serde(default)]
     pub also: Option<String>,
     pub things: Vec<Thing>,
+    /// What another app can be given of its things, best first (docs/design/handing-over.md). The window's to read.
+    #[serde(default)]
+    pub gives: Vec<Form>,
+    /// What can be put in one of its things.
+    #[serde(default)]
+    pub takes: Vec<Take>,
     #[serde(default)]
     pub mobius: Option<Mobius>,
     /// Why Mobius has nothing to do in the app, for one with no `mobius`.
@@ -40,6 +46,23 @@ pub struct Card {
     /// Mobius's guide to the app's files (docs/agent/), read with `skills.read app:<id>`.
     #[serde(skip)]
     pub guide_text: Option<&'static str>,
+}
+
+/// What work can be on its way from one app to another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Form {
+    Picture,
+}
+
+/// Something an app's things can be given: how that is said ("On a new slide"), and what a new one for it is called.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Take {
+    pub form: Form,
+    #[serde(rename = "as")]
+    pub said: String,
+    pub new: String,
 }
 
 /// Something the app keeps in a workspace folder of its own.

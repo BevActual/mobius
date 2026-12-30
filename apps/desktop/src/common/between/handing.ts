@@ -1,0 +1,75 @@
+import { APP_CARDS, type HandForm } from '@mobius/shared';
+import type { AppId } from '../../apps';
+import { folderOf, thingOf } from '../../things';
+import type { MenuEntry } from '../../ui';
+
+/**
+ * Handing work from one app to another (docs/design/handing-over.md). An app's card says what it can give and take, so
+ * every pair that fits works with no code of its own. What travels is a parcel: where it is from and what it can be. The
+ * person picks where in "Use in…" (UseIn.tsx); that thing opens, and its app puts the parcel in with its own undo.
+ */
+export interface Parcel {
+  /** What it is of: its name, and its path in the workspace when it is a file there. */
+  from: { title: string; path?: string };
+  /** Made only once it is wanted. An Error says why it can't be, in words to show. */
+  picture: () => Promise<File>;
+}
+
+/** What an app can be given, from its card. */
+export interface Takes { app: AppId; form: HandForm; as: string; fresh: string }
+const TAKES: readonly Takes[] = APP_CARDS.flatMap((c) => (c.takes ?? []).map((t) => ({ app: c.id as AppId, form: t.form as HandForm, as: t.as, fresh: t.new })));
+/** The apps that take something in one of these forms. Known from the cards alone: a drag asks while it passes over. */
+export const takersOf = (forms: readonly HandForm[]): readonly Takes[] => TAKES.filter((t) => forms.includes(t.form));
+/** What the app of a workspace file gives. A picture that is no app's own gives itself. */
+export function givesOf(path: string): readonly HandForm[] {
+  const app = thingOf(path)?.app;
+  if (app) return (APP_CARDS.find((c) => c.id === app)?.gives ?? []) as HandForm[];
+  return /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(path) ? ['picture'] : [];
+}
+/** Whether what is at `path` can be used in the thing at `into`, and how that is said: "On a new slide". */
+export function fits(path: string, into: string): string | null {
+  const app = thingOf(into)?.app;
+  return path === into || !app ? null : takersOf(givesOf(path)).find((t) => t.app === app)?.as ?? null;
+}
+
+const ASK_EVENT = 'mobius:use-in';
+/** Asks where to use them. Several go into one thing, in this order. */
+export const useIn = (parcels: readonly Parcel[]): void => { if (parcels.length) window.dispatchEvent(new CustomEvent(ASK_EVENT, { detail: parcels })); };
+export function onUseIn(run: (parcels: readonly Parcel[]) => void): () => void {
+  const on = (e: Event) => run((e as CustomEvent<readonly Parcel[]>).detail);
+  window.addEventListener(ASK_EVENT, on);
+  return () => window.removeEventListener(ASK_EVENT, on);
+}
+/** The row in an app's Share, and on a card. */
+export const useInEntry = (parcel: () => Parcel | null, more: Partial<MenuEntry> = {}): MenuEntry => ({ label: 'Use in…', detail: 'A document, a slide, a note or a whiteboard', run: () => { const p = parcel(); if (p) useIn([p]); }, ...more });
+
+/** A canvas or its data: address as a picture file named after the thing. */
+export async function pictureFile(from: Blob | string | HTMLCanvasElement, title: string): Promise<File> {
+  const url = typeof from === 'object' && 'toDataURL' in from ? from.toDataURL('image/png') : from;
+  const blob = typeof url === 'string' ? new Blob([Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0))], { type: /^data:([^;,]+)/.exec(url)?.[1] ?? 'image/png' }) : url;
+  const ending = { 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'image/gif': 'gif' }[blob.type] ?? 'png';
+  return new File([blob], `${title.replace(/[<>:"/\\|?*\s]+/g, ' ').trim() || 'Picture'}.${ending}`, { type: blob.type });
+}
+
+/* What waits for the thing it was sent to, until that is open. */
+
+let waiting: { place: string; files: readonly File[]; until: number } | null = null;
+const WAITING_EVENT = 'mobius:handed';
+/** How long a thing has to open before what was meant for it is let go: it must not turn up there the next day. */
+const WAIT = 30_000;
+/** Leaves files for the thing at `path` in the workspace, which takes them as soon as it is open. */
+export function handTo(path: string, files: readonly File[], now = Date.now()): void {
+  waiting = { place: path.toLowerCase(), files, until: now + WAIT };
+  window.dispatchEvent(new Event(WAITING_EVENT));
+}
+/** What waits for a thing of `app`, by its path in the app's folder. Given once. */
+export function takeFor(app: AppId, path: string, now = Date.now()): readonly File[] | null {
+  if (!waiting || waiting.place !== `${folderOf(app)}/${path}`.toLowerCase()) return null;
+  const { files, until } = waiting;
+  waiting = null;
+  return now <= until ? files : null;
+}
+export const onHanded = (run: () => void): (() => void) => {
+  window.addEventListener(WAITING_EVENT, run);
+  return () => window.removeEventListener(WAITING_EVENT, run);
+};

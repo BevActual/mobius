@@ -1,3 +1,4 @@
+import { useHanded } from '../../common/between/useHanded';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { onCommand } from '../../common/basics/commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from '../../common/library/NotesSidebar';
@@ -508,6 +509,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     setSelected(ids);
     setTool('select');
   }, [board, boards.page?.path, change]);
+  useHanded('board', boards.page?.path, !!board, (files) => void addPictures(files, centre()));
   // Copy, cut and paste: pictures (a screenshot, an image from a page), things from a board, and words from anywhere,
   // which become notes.
   const clip = useRef((_: ClipboardEvent) => undefined as void);
