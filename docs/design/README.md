@@ -122,7 +122,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Chromium's sandbox](cef-sandbox.md) | Pages run sandboxed | In, on Windows |
 | [Our Chromium build](chromium-patches.md) | The small changes we make, and which we don't | Partly |
 | [App cards](app-cards.md) | Each app says once what it is, and the rest of Mobius reads it | Plan |
-| [Handing work over](handing-over.md) | One menu, "Use in…", for every two apps that fit | Partly built: pictures |
+| [Handing work over](handing-over.md) | One menu, "Use in…", for every two apps that fit | Partly built: pictures, lines, formatted words |
 | [Leaving Tauri](tauri-exit.md) | A thin shell of our own | Plan |
 
 ## Adding a page
