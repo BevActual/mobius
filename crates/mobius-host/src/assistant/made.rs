@@ -21,10 +21,9 @@ pub fn tool_descriptions() -> Vec<Value> {
     let ids: Vec<String> = self::parts().map(|(id, _)| id).collect();
     let open = "Where you found it, which it opens: a file's path in the workspace, mail/<message id>, calendar/<event id>, or tasks/<list>/<the task's words>.";
     vec![json!({ "name": CARD, "capability": "show.card",
-        "description": format!("Give the person a small card they can use, made of their own things: rows that open the real thing, a live part from an app, and buttons for the next step. Use it when an answer is several of their things (what is left before a day, who owes a reply, what to do next), or when they ask for something to keep an eye on. Not for one fact, or for plain talk. Look the things up with their apps' tools first: every row opens the thing it came from, and a card with a made-up row is refused. It changes nothing. on \"answer\" puts it under this reply; on \"desk\" puts it on their Desk, where it stays current and they can keep it. After it, say in one or two sentences what matters, and do not repeat the rows. Live parts: {}.", parts.join(", ")),
+        "description": format!("Give the person a small card they can use, made of their own things: rows that open the real thing, a live part from an app, and buttons for the next step. Use it when an answer is several of their things (what is left before a day, who owes a reply, what to do next), or when they ask for something to keep an eye on. Not for one fact, or for plain talk. Look the things up with their apps' tools first: every row opens the thing it came from, and a card with a made-up row is refused. It changes nothing. It goes under your reply. Only when they ask for it on their Desk, or to keep an eye on something, give on: \"desk\"; there it stays current and they can keep it. After it, say in one or two sentences what matters, and do not repeat the rows. Live parts: {}.", parts.join(", ")),
         "input_schema": { "type": "object", "properties": {
             "title": { "type": "string", "description": "What it is, in a few words: Before Thursday's crash test." },
-            "on": { "type": "string", "enum": ["answer", "desk"], "description": "desk only when they ask for it on their Desk, or to keep an eye on something." },
             "rows": { "type": "array", "description": format!("Up to {MOST_ROWS} things, the most pressing first."), "items": { "type": "object", "properties": {
                 "text": { "type": "string", "description": "The thing's name, short." },
                 "note": { "type": "string", "description": "What matters about it, in a few words: Booked. Needs a yes." },
@@ -36,7 +35,8 @@ pub fn tool_descriptions() -> Vec<Value> {
             "note": { "type": "string", "description": "One line under the rows, when something needs saying about all of them." },
             "buttons": { "type": "array", "description": format!("Up to {MOST_BUTTONS} next steps, the likeliest first."), "items": { "type": "object", "properties": {
                 "label": { "type": "string", "description": "What the person would say to you: Call Sam. Read the reply to Priya. Pressing it says exactly this to you." },
-                "open": { "type": "string", "description": "Only for a button that opens something in place of saying it." } }, "required": ["label"] } } },
+                "open": { "type": "string", "description": "Only for a button that opens something in place of saying it." } }, "required": ["label"] } } ,
+            "on": { "type": "string", "enum": ["answer", "desk"], "description": "Leave it out, unless they named their Desk or asked you to keep an eye on something: then desk." } },
             "required": ["title"] } })]
 }
 

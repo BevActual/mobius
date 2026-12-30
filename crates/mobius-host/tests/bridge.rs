@@ -3187,6 +3187,10 @@ fn a_made_card_is_of_real_things_or_is_not_shown() {
         assert!(said.contains(says), "{rows}: {said}");
     }
     assert_eq!(call(&b, "made", "list", json!([])), json!([]));
+    // A workbook is named by its folder, and the window opens its first sheet.
+    std::fs::create_dir_all(dir.path().join("workspace/sheets/P2 budget")).unwrap();
+    std::fs::write(dir.path().join("workspace/sheets/P2 budget/Costs.csv"), "Item,Cost\n").unwrap();
+    card(json!([{ "text": "Costs", "open": "sheets/P2 budget" }])).unwrap();
     // A task's own words are the task, and something new to tick off is in no app.
     assert!(card(json!([{ "text": "film cut", "done": false }, { "text": "Pack the van", "done": false }])).unwrap().contains("Desk"));
     let rows = call(&b, "made", "list", json!([]))[0]["card"]["rows"].clone();
