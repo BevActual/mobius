@@ -7,7 +7,8 @@ import { shownName } from '../library/files-view';
 import { changeTarget } from '../work/actions';
 import type { HubTarget } from '../work/search-hub';
 import { emailFile } from './email-file';
-import { MOST_ATTACHED_TO_PAGE } from './file-out';
+import { MOST_ATTACHED_TO_PAGE, workbookOf } from './file-out';
+import { markdownTable, noRoom, onNewSheet, type HandTable } from './hand-table';
 import { formOf, goesInto, handTo, onUseIn, takersOf, type Asked, type Handed, type Parcel, type Takes } from './handing';
 import { WorkTiles } from './PickFromMobius';
 import './pick-from-mobius.css';
@@ -26,7 +27,7 @@ export function UseInHost({ onOpen }: { onOpen: (target: HubTarget) => void }) {
   useEffect(() => onUseIn((now) => {
     const { parcels, into } = now, target = into && goesInto(parcels, into) ? changeTarget(into) : null;
     if (!into || !target) { setAsked(now); return; }
-    void filesOf(parcels).then((files) => { open.current(target); handTo(into, { files, ...saidOf(parcels) }); }, () => setAsked(now));
+    void given(parcels, thingOf(into)!.app).then((what) => { open.current(target); handTo(into, what); }, () => setAsked(now));
   }), []);
   if (!asked) return null;
   return <Where parcels={asked.parcels} onClose={() => setAsked(null)} onOpen={onOpen} />;
@@ -42,7 +43,19 @@ async function filesOf(parcels: readonly Parcel[]): Promise<File[]> {
   }
   return files;
 }
-const NAMELESS: Record<HandForm, string> = { lines: 'List', words: 'Notes', picture: 'Picture' };
+const NAMELESS: Record<HandForm, string> = { lines: 'List', words: 'Notes', picture: 'Picture', table: 'Table' };
+/** All of it, made now for this app. Throws, in words to show, when it can't be or has no room there. */
+async function given(parcels: readonly Parcel[], app: AppId): Promise<Handed> {
+  const said = saidOf(parcels), tables: HandTable[] = [];
+  if (formOf(parcels) !== 'table') return { files: await filesOf(parcels), ...said };
+  for (const p of parcels) {
+    const t = await p.table!(), problem = noRoom(app, t);
+    if (problem) throw new Error(problem);
+    if (t.rows.length === 0) throw new Error(`There is nothing in “${p.from.title}” yet.`);
+    tables.push(t);
+  }
+  return { ...said, files: [], words: tables.map(markdownTable).join('\n\n'), tables };
+}
 /** What these say, and the name of what they are from. */
 function saidOf(parcels: readonly Parcel[]): Omit<Handed, 'files'> {
   const form = formOf(parcels);
@@ -88,7 +101,7 @@ function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClo
   useEffect(() => { closed.current = false; return () => { closed.current = true; }; }, []);
   const form = formOf(parcels);
   const takers = useMemo(() => takersOf([form]), [form]);
-  const { lines, words, title } = useMemo(() => saidOf(parcels), [parcels]);
+  const { lines, title } = useMemo(() => saidOf(parcels), [parcels]);
   useEffect(() => {
     void window.mobius.files?.recent?.(500).then((got) => { if (!closed.current) setRecent('entries' in got ? got.entries : []); }).catch(() => setRecent([]));
   }, []);
@@ -101,39 +114,43 @@ function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClo
     return () => { live = false; window.clearTimeout(t); };
   }, [q]);
   const list = useMemo(() => {
-    const own = new Set(parcels.map((p) => p.from.path));
+    const own = new Set(parcels.map((p) => p.from.path)), books = new Set(parcels.map((p) => workbookOf(p.from.path ?? '')));
     const near = (recent ?? []).filter((e) => shownName(e).toLowerCase().includes(q)), had = new Set(near.map((e) => e.path));
     return [...near, ...named.filter((e) => !had.has(e.path))].filter((e) => {
       const t = thingOf(e.path);
       return e.type === 'file' && !!t && takers.some((k) => k.app === t.app) && t.ends.some((end) => e.path.toLowerCase().endsWith(end)) && !own.has(e.path) && !!changeTarget(e.path);
-    }).slice(0, SHOWN);
+    }).filter((e) => { const book = workbookOf(e.path); if (!book) return true; if (books.has(book)) return false; books.add(book); return true; }).slice(0, SHOWN);
   }, [recent, named, q, takers, parcels]);
 
   const use = async (place: string | Takes) => {
     if (busy) return;
     setBusy(true); setProblem(null);
     try {
-      const files = await filesOf(parcels);
+      const app = typeof place === 'string' ? thingOf(place)!.app : place.app;
+      const what = await given(parcels, app);
       if (closed.current) return;
       // An email is no file to open: Mail writes the draft, and the person sends it.
-      if (typeof place !== 'string' && place.app === 'mail') { onClose(); emailFile({ file: '', title, handed: { files, lines } }); return; }
-      const path = typeof place === 'string' ? place : await made(place.app, title, recent ?? []);
+      if (typeof place !== 'string' && place.app === 'mail') { onClose(); emailFile({ file: '', title, handed: { files: what.files, lines: what.lines } }); return; }
+      // Sheets has nothing to put in: a sheet of its own is made with it, and nothing there is written over.
+      const sheets = app === 'sheets' ? what.tables ?? [] : [];
+      let path = typeof place === 'string' ? place : app === 'sheets' ? '' : await made(place.app, title, recent ?? []);
+      for (const [i, t] of sheets.entries()) path = await onNewSheet(t, parcels[i]!.from.title || title, path ? workbookOf(path) ?? undefined : undefined);
       const target = changeTarget(path);
       if (!target) throw new Error('That could not be opened.');
       onClose();
       onOpen(target);
-      handTo(path, { files, lines, words, title });
+      if (app !== 'sheets') handTo(path, what);
     } catch (e) {
       if (!closed.current) { setProblem(e instanceof Error ? e.message : 'That could not be made.'); setBusy(false); }
     }
   };
   return (
-    <Dialog open wide className="pick-mobius" title={form === 'lines' ? (lines.length > 1 ? `Use ${lines.length} lines in` : `Use “${short(lines[0]!)}” in`) : parcels.length > 1 ? `Use ${parcels.length} pictures in` : `Use “${title}” in`} initialFocus={field} onOpenChange={(o) => { if (!o) onClose(); }}
+    <Dialog open wide className="pick-mobius" title={form === 'lines' ? (lines.length > 1 ? `Use ${lines.length} lines in` : `Use “${short(lines[0]!)}” in`) : parcels.length > 1 ? `Use ${parcels.length} ${form === 'table' ? 'tables' : 'pictures'} in` : `Use “${title}” in`} initialFocus={field} onOpenChange={(o) => { if (!o) onClose(); }}
       actions={<Button onClick={onClose}>Cancel</Button>}>
       <div className="use-in-new" role="group" aria-label="Something new">
         {takers.map((t) => <Button key={t.app} disabled={busy} onClick={() => void use(t)}>{t.fresh}</Button>)}
       </div>
-      <input ref={field} type="search" className="side-search" aria-label="Search for where" placeholder={form === 'words' ? 'Search documents and notes' : 'Search documents, decks, notes and whiteboards'} value={query} onChange={(e) => setQuery(e.target.value)}
+      <input ref={field} type="search" className="side-search" aria-label="Search for where" placeholder={form === 'words' ? 'Search documents and notes' : form === 'table' ? 'Search documents, decks, notes and workbooks' : 'Search documents, decks, notes and whiteboards'} value={query} onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && q && list[0]) { e.preventDefault(); void use(list[0].path); } else if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); } }} />
       {problem && <p className="field-error" role="alert">{problem}</p>}
       <WorkTiles label={q ? 'Found' : 'Recent work'} list={list} busy={busy} loading={recent === null} field={field} onPress={(path) => void use(path)}

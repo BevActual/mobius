@@ -2,6 +2,7 @@ import { APP_CARDS, type HandForm } from '@mobius/shared';
 import type { AppId } from '../../apps';
 import { folderOf, thingOf } from '../../things';
 import { withoutMark } from '../time/said-tasks';
+import type { HandTable } from './hand-table';
 import type { MenuEntry } from '../../ui';
 
 /**
@@ -16,11 +17,13 @@ export interface Parcel {
   picture?: () => Promise<File>;
   /** Separate short lines, without a list's marks (`linesOf`): lines picked in a note, notes on a board, a message. */
   lines?: readonly string[];
+  /** Rows and columns, read only once they are wanted: cells picked in a sheet, a table of a database. */
+  table?: () => Promise<HandTable>;
   /** Formatted words in Markdown, with their headings, lists and tables: an answer from Mobius. */
   words?: string;
 }
 /** The form these parcels all have, lines first. */
-export const formOf = (parcels: readonly Parcel[]): HandForm => (parcels.every((p) => p.lines?.length) ? 'lines' : parcels.every((p) => p.words?.trim()) ? 'words' : 'picture');
+export const formOf = (parcels: readonly Parcel[]): HandForm => (parcels.every((p) => p.lines?.length) ? 'lines' : parcels.every((p) => p.words?.trim()) ? 'words' : parcels.every((p) => p.table) ? 'table' : 'picture');
 
 /** The most lines that go at once; no more is ever picked by hand, and a board has no room for more. */
 const MOST_LINES = 200;
@@ -32,8 +35,8 @@ export const listOf = (lines: readonly string[]): string => lines.map((l) => `- 
 /** What a new document of an answer is called: its own first heading, or the thread's name. */
 export const answerTitle = (words: string, thread: string): string => (/^#{1,3} +(.+?) *#*$/m.exec(words)?.[1] ?? thread).replace(/[*_`~[\]]/g, '').trim().slice(0, 80);
 
-/** What an app is given: files, lines or words (Markdown), with the name of what they are from. */
-export interface Handed { files: readonly File[]; lines: readonly string[]; words: string; title: string }
+/** What an app is given: files, lines or words (Markdown), with the name of what they are from. Tables come as `words` too, for a page. */
+export interface Handed { files: readonly File[]; lines: readonly string[]; words: string; title: string; tables?: readonly HandTable[] }
 
 /** What an app can be given, from its card. */
 export interface Takes { app: AppId; form: HandForm; as: string; fresh: string }

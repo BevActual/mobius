@@ -238,3 +238,58 @@ test('a picture and lines go into a new email, a draft that nobody has sent, and
     await servers.close();
   }
 });
+
+test('cells picked in a sheet become a table in a document, on a slide and on a new sheet; a database’s table goes too', async () => {
+  test.setTimeout(120_000);
+  put('sheets/Costs/Sheet 1.csv', 'Part,Price,Note\nLamp,1200,\nWire,4500,red | blue\nSwitch,30,\n');
+  put('sheets/Other/Sheet 1.csv', 'Mine,1\n');
+  await start();
+  await openFound('Costs', 'Sheets');
+  const cell = (name: string) => shell().getByRole('grid').getByRole('gridcell', { name, exact: true });
+  const useCells = async () => {
+    await openFound('Costs', 'Sheets');
+    await cell('A1').click();
+    await cell('B3').click({ modifiers: ['Shift'] });
+    await cell('B2').click({ button: 'right' });
+    await shell().getByRole('menu', { name: 'Cells' }).getByRole('menuitem', { name: 'Use in…' }).click();
+    await expect(where()).toBeVisible();
+  };
+  await useCells();
+  await shot('table-where');
+  await where().getByRole('button', { name: /^Report/ }).click();
+  const doc = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(doc.locator('th')).toHaveText(['Part', 'Price']);
+  await expect(doc.locator('td')).toHaveText(['Lamp', '1,200', 'Wire', '4,500']);
+  await expect(doc.locator('td').nth(1)).toHaveCSS('text-align', 'right');
+  await expect.poll(() => read('docs/Work/Report.md')).toMatch(/\| Lamp +\| +1,200 \|/);
+  await shot('table-doc');
+  await doc.press('Control+z');
+  await expect(doc.locator('table')).toHaveCount(0);
+  await expect(doc).toContainText('It works.');
+  // A slide of its own, and Ctrl+Z takes it back.
+  await useCells();
+  await where().getByRole('button', { name: /^Review/ }).click();
+  await expect.poll(() => read('slides/Work/Review.md')).toContain('[["Part","Price"],["Lamp","1,200"],["Wire","4,500"]]');
+  await shot('table-slide');
+  // A sheet of its own in another workbook, as numbers it can count with; what was there stays.
+  await useCells();
+  await expect(where().getByRole('button', { name: /^Costs/ })).toHaveCount(0);
+  await where().getByRole('button', { name: /^Other/ }).click();
+  await expect.poll(() => read('sheets/Other/Costs.csv')).toBe('Part,Price\nLamp,1200\nWire,4500\n');
+  expect(read('sheets/Other/Sheet 1.csv')).toBe('Mine,1\n');
+  await expect(cell('A3')).toHaveText('Wire');
+  // The whole sheet, from Share.
+  await openFound('Costs', 'Sheets');
+  await cell('A4').click();
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: /^Use in…/ }).click();
+  await where().getByRole('button', { name: 'A new note' }).click();
+  await expect.poll(() => read('notes/Work/Costs.md')).toMatch(/red \\\| blue[\s\S]*Switch/);
+  // A database's table, into a new workbook.
+  await shell().evaluate(async () => { const d = window.mobius.databases!; await d.create('Shop'); await d.importCsv('Shop', 'orders', 'Item,Sum\nLamp,12.5\n=A1,3\n'); });
+  await openFound('Shop', 'Database');
+  await shell().getByRole('list', { name: 'Tables in Shop' }).getByRole('button', { name: /^orders/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+  await where().getByRole('button', { name: 'A new workbook' }).click();
+  await expect.poll(() => read('sheets/orders/Sheet 1.csv')).toContain('Lamp,12.5');
+});

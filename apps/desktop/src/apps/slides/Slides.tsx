@@ -1107,11 +1107,13 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     save([...slides.slice(0, empty ? at : at + 1), ...made, ...slides.slice(at + 1)]);
     setAt(empty ? at : at + 1);
   };
-  useHanded('slides', path, true, ({ files, lines, title }) => {
+  useHanded('slides', path, true, ({ files, lines, title, tables = [] }) => {
     if (files.length) void takePictures(files);
     // As many to a slide as can be read on one.
     const made: Slide[] = [];
     for (let i = 0; i < lines.length; i += MOST_BULLETS) made.push({ ...blankSlide(), style: current.style, title, bullets: lines.slice(i, i + MOST_BULLETS) });
+    // A slide each, as tall as its rows ask for.
+    for (const t of tables) made.push({ ...blankSlide(), style: current.style, title, boxes: [{ kind: 'table', x: 8, y: 26, w: 84, h: Math.min(66, 8 * t.rows.length), table: { header: t.header, rows: t.rows.map((r) => [...r]) } }] });
     if (made.length) takenIn.current(made);
   });
   // The deck may have changed while the person was picking (Mobius at work on it), so it is added by what is here then.

@@ -22,6 +22,7 @@ describe('what fits is known from the cards', () => {
       expect(takes.map((t) => t.app)).toEqual(['board', 'docs', 'mail', 'notes', 'slides']);
       for (const t of takes) expect(t.as && t.fresh).toBeTruthy();
     }
+    expect(takersOf(['table']).map((t) => t.app)).toEqual(['docs', 'notes', 'sheets', 'slides']);
     for (const c of APP_CARDS) if ((c.gives || c.takes) && c.id !== 'mail' /* An email is no file; Mail writes a draft. */) expect(c.things.length, c.id).toBeGreaterThan(0);
   });
 });
