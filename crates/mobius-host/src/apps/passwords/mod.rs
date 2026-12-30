@@ -1,6 +1,5 @@
-//! Passwords, and filling them and sign-in codes into pages.
+//! Passwords, and filling them into pages.
 
-pub mod code_fill;
 pub mod password_check;
 pub mod password_fill;
 pub mod password_import;

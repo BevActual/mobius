@@ -114,6 +114,18 @@ pub fn only_moved(from: &str, to: &str, was: &str, left: &str) -> bool {
     was == left || matches!((stem(from), stem(to)), (Some(a), Some(b)) if links_follow(was, &a, &b) == left)
 }
 
+/// Why a page's own folder of pictures may not go elsewhere by itself: the page finds them by its name.
+pub(super) fn is_a_pages(root: &Path, from: &str) -> Option<String> {
+    let (thing, inner) = thing_at(from).filter(|(t, _)| t.page)?;
+    let (book, name) = inner.split_once('/').filter(|(_, name)| !name.contains('/'))?;
+    let base = root.join(&thing.folder).join(book);
+    if !base.join(name).is_dir() {
+        return None;
+    }
+    let page = fs::read_dir(&base).ok()?.flatten().find_map(|e| ends(thing, &e.file_name().to_string_lossy()).filter(|stem| crate::notes::files_folder_name(stem) == name && e.path().is_file()).map(str::to_owned))?;
+    Some(format!("This folder holds what is on the page “{page}”, which finds it by its name. Rename or move the page, and the folder goes along. Nothing was moved."))
+}
+
 /// The file that was at `from` is at `to` now, both in the workspace at `root`: what belongs to it follows. Between two
 /// apps, or out of them, nothing does: it is no longer that app's, and is whole again when it comes back.
 pub(super) fn bring_along(root: &Path, from: &str, to: &str) {
@@ -249,6 +261,18 @@ mod tests {
         assert!(there(".versions/Job/Trip/5.md") && there(".comments/Job/Trip.json") && !there(".versions/Work") && there(".versions/Works/B/5.md"));
         ws.run("files.move", &json!({ "folder": "notes", "moves": [{ "from": "Job", "to": "Home" }] })).unwrap();
         assert!(there(".versions/Home/Trip/5.md") && !there(".versions/Job"));
+    }
+
+    #[test]
+    fn a_pages_pictures_go_only_with_the_page() {
+        let (_dir, ws) = workspace(&[("notes/Work/Trip.md", "a"), ("notes/Work/Trip files/a.png", "p"), ("notes/Work/Gone files/a.png", "p"), ("notes/Home/B.md", ""), ("Papers/Trip.md", ""), ("Papers/Trip files/a.png", "")]);
+        assert!(ws.rename("notes/Work/Trip files", "Pictures").unwrap_err().contains("“Trip”"));
+        assert!(ws.move_to("notes/Work/Trip files", "notes/Home").is_err());
+        assert!(ws.run("files.move", &json!({ "folder": "notes/Work", "moves": [{ "from": "Trip files", "to": "Pictures" }] })).is_err());
+        // Together with its page it may, and one whose page is gone, or that is no page's, goes anywhere.
+        ws.run("files.move", &json!({ "folder": "notes", "moves": [{ "from": "Work/Trip.md", "to": "Home/Trip.md" }, { "from": "Work/Trip files", "to": "Home/Trip files" }] })).unwrap();
+        ws.rename("notes/Work/Gone files", "Pictures").unwrap();
+        ws.rename("Papers/Trip files", "Pictures").unwrap();
     }
 
     #[test]

@@ -1,3 +1,4 @@
+import { pictureFile, type Parcel } from '../../common/between/handing';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type NotesFailure, type PaintContent, type PaintDoc, type PaintInfo, type PaintLayerData, type PaintSoundData } from '@mobius/shared';
 import { MAX_LAYERS, MAX_PLACES, blendFromFile, blendToFile, freshLayerName, roomIn } from './paint-doc';
@@ -646,6 +647,9 @@ export function usePaint(active = true) {
     return done.path;
   }, [api, open, layers, nowOf]);
 
+  /** The picture flattened, for another app ("Use in…"). */
+  const parcel = useCallback((): Parcel | null => open && { from: { title: open.name, path: `canvas/${open.name}.ora` }, picture: () => pictureFile(composite(nowOf(live.current.layers), open.width, open.height), open.name) }, [open, nowOf]);
+
   /** The picture as a Photoshop file with its layers, groups, masks and styles, in the workspace's Exports. */
   const exportPsd = useCallback(async () => {
     if (!api || !open) return null;
@@ -1266,7 +1270,7 @@ export function usePaint(active = true) {
     selection, setSelection, editMask, setEditMask, addMask, deleteMask, resizePicture,
     playhead, goTo, play, addDrawing, layerToPaint, startAnimation, stopAnimation, revealTimeline, setAnimation, exportAnimation, changeLayers, stampOf, heardSounds, changeSounds, addSound, pickSound, hearing,
     available: api !== undefined, list, refresh, open, layers, current, setCurrent: mark, version, touched, message, setMessage, saved, save,
-    openPicture, clear, create, createFrom, createFromLayers, saveBack, rename, remove, exportPicture, exportPsd,
+    openPicture, clear, create, createFrom, createFromLayers, saveBack, rename, remove, exportPicture, parcel, exportPsd,
     between: betweenNow, startBetween, setBetween, bendBetween, keepBetween, discardBetween,
     poseLayer, isDrawn, drawPose, setSaid, followVoice, makeOwn, mouthsPanel, showMouths,
     addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, placeInStack, groupLayer, setGroup, ungroup, moveGroup, setReference, setLayer, recordPixels,

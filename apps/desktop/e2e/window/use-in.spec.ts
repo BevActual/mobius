@@ -1,0 +1,203 @@
+import { expect, test, type Locator } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { barShare, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
+import { says, startModel, type ModelFixture } from '../model-fixture';
+
+/** "Use in…" (docs/design/handing-over.md): work goes from one app into another through one menu, whichever two they are. */
+let fixture: Fixture;
+let mobius: Launched | undefined;
+let model: ModelFixture;
+let userData: string;
+const DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==';
+const at = (...p: string[]) => path.join(userData, 'workspace', ...p);
+const put = (to: string, what: string | Buffer) => { fs.mkdirSync(path.dirname(at(to)), { recursive: true }); fs.writeFileSync(at(to), what); };
+const read = (file: string) => { try { return fs.readFileSync(at(file), 'utf8'); } catch { return ''; } };
+test.beforeEach(async () => {
+  fixture = await startFixture();
+  model = await startModel([]);
+  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-use-in-'));
+  put('circuits/Bench/Lamp.json', JSON.stringify({ version: 1, parts: [{ id: 'V1', kind: 'supply', at: [4, 8] }, { id: 'R1', kind: 'resistor', at: [10, 4] }], joints: [], wires: [] }));
+  put('docs/Work/Report.md', 'It works.\n');
+  put('slides/Work/Review.md', '# Review\n');
+  put('notes/Work/Bench log.md', '# Bench log\n\nTried it today.\n');
+  put('boards/Work/Ideas.json', JSON.stringify({ version: 1, items: [] }));
+  put('photos/Trip/Red.png', Buffer.from(DOT, 'base64'));
+});
+test.afterEach(async () => {
+  await mobius?.close();
+  mobius = undefined;
+  await model.close();
+  await fixture.close();
+  removeTestData(userData);
+});
+const shell = () => mobius!.shell;
+const where = (): Locator => shell().getByRole('dialog', { name: /^Use / });
+async function start(): Promise<void> {
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
+}
+async function openFound(name: string, app: string): Promise<void> {
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name);
+  await shell().getByRole('option', { name: new RegExp(`^${name}.*${app}`) }).first().click();
+}
+const useLamp = async () => {
+  await openFound('Lamp', 'Circuits');
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: /^Use in…/ }).click();
+  await expect(where()).toBeVisible();
+};
+const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `use-in-${name}.png`) }); } };
+
+test('a circuit’s picture goes at the end of a document, which opens, and Ctrl+Z takes it out', async () => {
+  await start();
+  await useLamp();
+  await shot('where');
+  await where().getByRole('button', { name: /^Report/ }).click();
+  const page = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(page.locator('img')).toHaveCount(1);
+  await expect.poll(() => read('docs/Work/Report.md')).toMatch(/^It works\.\n\n!\[[^\]]*\]\(.*Lamp\.png\)/);
+  await shot('document');
+  await page.press('Control+z');
+  await expect(page.locator('img')).toHaveCount(0);
+  await expect(page).toContainText('It works.');
+});
+
+test('it goes on a slide of its own after the one shown, and on a whiteboard, and at the end of a note', async () => {
+  await start();
+  await useLamp();
+  await where().getByRole('searchbox', { name: 'Search for where' }).fill('revi');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => read('slides/Work/Review.md')).toMatch(/^##? Review\n[\s\S]*---[\s\S]*Lamp\.png/);
+  await shot('slide');
+  await useLamp();
+  await where().getByRole('button', { name: /^Ideas/ }).click();
+  await expect.poll(() => (JSON.parse(read('boards/Work/Ideas.json') || '{}') as { items?: { type: string }[] }).items?.map((i) => i.type)).toEqual(['image']);
+  await useLamp();
+  await where().getByRole('button', { name: /^Bench log/ }).click();
+  await expect.poll(() => read('notes/Work/Bench log.md')).toMatch(/Tried it today\.\n\n!\[[^\]]*\]\(.*Lamp\.png\)/);
+});
+
+test('something new is made for it, named after it', async () => {
+  await start();
+  await useLamp();
+  await where().getByRole('button', { name: 'A new deck' }).click();
+  await expect.poll(() => read('slides/Work/Lamp.md')).toContain('Lamp.png');
+  await useLamp();
+  await where().getByRole('button', { name: 'A new document' }).click();
+  await expect.poll(() => read('docs/Work/Lamp.md')).toContain('Lamp.png');
+  await expect(shell().getByRole('textbox', { name: 'Document text' }).locator('img')).toHaveCount(1);
+});
+
+test('a photo goes from its card on the Desk', async () => {
+  await start();
+  await openFound('Red', 'Photo');
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Try the Desk');
+  await shell().getByRole('option', { name: /^Try the Desk/ }).click();
+  const desk = shell().getByRole('region', { name: 'The Desk' });
+  await desk.getByRole('radio', { name: 'Open' }).click();
+  await desk.getByRole('button', { name: /^More for Red/ }).click();
+  await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+  await where().getByRole('button', { name: /^Report/ }).click();
+  await expect.poll(() => read('docs/Work/Report.md')).toMatch(/Red\.(png|jpg)\)/);
+});
+
+test('lines picked in a note become a list, bullets on a slide and notes on a board, each with one step of undo', async () => {
+  put('notes/Work/Trip.md', '# Trip\n\n- [ ] Call Ruth\n- [x] Buy 2 * 3 pegs\n- Pack the tent\n');
+  await start();
+  const pick = async () => {
+    await openFound('Trip', 'Notes');
+    const page = shell().getByRole('textbox', { name: 'Note text' });
+    await expect(page).toContainText('Pack the tent');
+    await page.getByText('Call Ruth', { exact: true }).click();
+    await shell().keyboard.press('Home');
+    const end = (await page.getByText('Pack the tent', { exact: true }).boundingBox())!;
+    await shell().keyboard.down('Shift');
+    await shell().mouse.click(end.x + end.width - 1, end.y + end.height / 2);
+    await shell().keyboard.up('Shift');
+    await shell().getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: 'Use in…' }).click();
+    await expect(shell().getByRole('dialog', { name: 'Use 3 lines in' })).toBeVisible();
+  };
+  await pick();
+  await shot('lines-where');
+  await where().getByRole('button', { name: /^Report/ }).click();
+  const doc = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(doc.locator('li')).toHaveText(['Call Ruth', 'Buy 2 * 3 pegs', 'Pack the tent']);
+  await expect.poll(() => read('docs/Work/Report.md')).toMatch(/^It works\.\n\n- Call Ruth\n/);
+  await doc.press('Control+z');
+  await expect(doc.locator('li')).toHaveCount(0);
+  await expect(doc).toContainText('It works.');
+  await pick();
+  await where().getByRole('button', { name: /^Review/ }).click();
+  await expect.poll(() => read('slides/Work/Review.md')).toMatch(/Review\n[\s\S]*---[\s\S]*Trip\n[\s\S]*- Call Ruth\n- Buy 2 \* 3 pegs\n- Pack the tent/);
+  await shot('lines-slide');
+  await pick();
+  await where().getByRole('button', { name: /^Ideas/ }).click();
+  const texts = () => (JSON.parse(read('boards/Work/Ideas.json') || '{}') as { items?: { type: string; text?: string }[] }).items?.map((i) => `${i.type} ${i.text}`);
+  await expect.poll(texts).toEqual(['sticky Call Ruth', 'sticky Buy 2 * 3 pegs', 'sticky Pack the tent']);
+  await shot('lines-board');
+  // They are chosen on the board: from there into a new note, named after the board.
+  await shell().getByRole('group', { name: /Call Ruth/ }).or(shell().getByText('Call Ruth')).first().click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+  await where().getByRole('button', { name: 'A new note' }).click();
+  await expect.poll(() => read('notes/Work/Ideas.md')).toContain('- Call Ruth');
+});
+
+test('an answer goes into the document that is open with its headings, list and table, in one step of undo, or where the person picks', async () => {
+  await start();
+  await openFound('Report', 'Docs');
+  const doc = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(doc).toContainText('It works.');
+  // As the button under an answer asks.
+  const words = '## Next steps\n\nWe **should**:\n\n1. Test it\n2. Ship it\n\n| Part | Price |\n| --- | --- |\n| Lamp | 4 |\n';
+  const use = (into?: string) => shell().evaluate(([w, i]) => { window.dispatchEvent(new CustomEvent('mobius:use-in', { detail: { parcels: [{ from: { title: 'Lamp plan' }, words: w }], ...(i ? { into: i } : {}) } })); }, [words, into]);
+  await use('docs/Work/Report.md');
+  await expect(doc.locator('h2')).toHaveText('Next steps');
+  await expect(where()).toHaveCount(0);
+  await expect(doc.locator('ol li')).toHaveText(['Test it', 'Ship it']);
+  await expect(doc.locator('table')).toContainText('Lamp');
+  await expect.poll(() => read('docs/Work/Report.md')).toMatch(/^It works\.\n\n## Next steps\n\nWe \*\*should\*\*:\n\n1\. Test it\n2\. Ship it\n\n\| Part/);
+  await shot('answer-in-doc');
+  await doc.press('Control+z');
+  await expect(doc.locator('h2, ol, table')).toHaveCount(0);
+  await expect(doc).toContainText('It works.');
+  // A whiteboard takes no formatted words: it is asked where, and only what takes them is offered.
+  await use('boards/Work/Ideas.json');
+  await expect(where().getByRole('button', { name: /^A new/ })).toHaveText(['A new document', 'A new note']);
+  await expect(where().getByRole('button', { name: /^Ideas/ })).toHaveCount(0);
+  await where().getByRole('button', { name: 'A new note' }).click();
+  await expect.poll(() => read('notes/Work/Lamp plan.md')).toMatch(/## Next steps[\s\S]*\| Lamp/);
+});
+
+test('the button under an answer names the document open beside it and puts it there; with nothing open it asks where', async () => {
+  await model.close();
+  model = await startModel([says(['## Next steps\n\n1. Test it\n2. Ship it\n']), says(['Two **short** lines.'])]);
+  await start();
+  await openFound('Report', 'Docs');
+  const doc = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(doc).toContainText('It works.');
+  await shell().keyboard.press('Control+j');
+  const field = shell().getByRole('textbox', { name: 'Message Mobius' }).last();
+  await field.fill('What next?');
+  await field.press('Enter');
+  const answer = shell().locator('.msg.assistant').last();
+  await expect(answer).toContainText('Ship it');
+  await answer.hover();
+  await shot('answer-button');
+  await shell().getByRole('button', { name: 'Add to Report' }).click();
+  await expect(doc.locator('h2')).toHaveText('Next steps');
+  await expect(doc.locator('ol li')).toHaveText(['Test it', 'Ship it']);
+  await expect(where()).toHaveCount(0);
+  await shot('answer-added');
+  await expect.poll(() => read('docs/Work/Report.md')).toContain('## Next steps');
+  // In a circuit, which takes no words, it asks.
+  await openFound('Lamp', 'Circuits');
+  await shell().locator('.msg.assistant').last().hover();
+  await shell().getByRole('button', { name: 'Use in…' }).last().click();
+  await where().getByRole('button', { name: 'A new note' }).click();
+  await expect.poll(() => read('notes/Work/Next steps.md')).toContain('1. Test it');
+});

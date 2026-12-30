@@ -20,6 +20,15 @@ impl Together {
         Together { b, ws, events, _dir: dir, _core: core }
     }
 
+    /// The power goes, `left` is what the disk looks like then, and Mobius is started again.
+    fn cut_off(self, left: impl FnOnce(&std::path::Path)) -> Together {
+        let Together { b, ws, _dir: dir, .. } = self;
+        drop(b);
+        left(dir.path());
+        let (b, core, events, dir) = bridge_in(dir);
+        Together { b, ws, events, _dir: dir, _core: core }
+    }
+
     fn turns(&self, c: &str) -> Vec<serde_json::Value> {
         call(&self.b, "changes", "turns", json!([c]))["turns"].as_array().cloned().unwrap_or_default()
     }
@@ -477,6 +486,9 @@ fn new_capitals_come_back_with_discard() {
     assert_eq!(done["ok"], true, "{done}");
     assert_eq!((names("notes/Work"), names("photos/Boat")), (vec!["trip files".into(), "trip.md".into()], vec!["a.png".into(), "a.png.edits.json".into()]));
     assert_eq!(std::fs::read_to_string(t.ws.join("notes/Work/trip.md")).unwrap(), "# Trip\n![x](trip%20files/a.png)\nA page with some words on it.\n");
+    // Asked again, there is nothing left of it, and that is said.
+    let again = t.changes("undo", json!(["c-1"]));
+    assert!(again["ok"] == false && again["error"].as_str().is_some_and(|e| e.contains("already")), "{again}");
 }
 
 /// Every file of the workspace with its words, but for the checkpoints' own.
@@ -535,11 +547,79 @@ fn what_was_moved_stays_whole_when_its_old_name_is_taken() {
                 _ => t.changes("rewind", json!(["c-1", turns[1]["start"]])),
             };
             assert_eq!(all_of(&t), before, "{what}, {how}: {done}");
-            if *what != "a film" {
-                assert!(done["later"] == true || done["kept"].as_array().is_some_and(|k| !k.is_empty()), "{what}, {how}: it says so: {done}");
+            // A film alone is no longer the turn's change once its place is taken: only Undo of it all still answers for it.
+            if *what == "a film" && how != "undo" {
+                continue;
+            }
+            // The same sentence every way, naming the thing itself.
+            let name = |path: &str| { let last = path.rsplit('/').next().unwrap(); last.trim_end_matches(".md").trim_end_matches(".sqlite").to_owned() };
+            let why = if name(from) == name(to) { format!("“{}” stays where it is now, because something else has its old place.", name(to)) } else { format!("“{}” keeps its new name, because something else is called “{}” now.", name(to), name(from)) };
+            let said = if done["ok"] == true { &done["said"] } else { &done["error"] };
+            assert_eq!(said, &json!(why), "{what}, {how}: {done}");
+        }
+    }
+}
+
+/// What one chat renamed and another chat, or the person, renamed on is one thing: undoing the first makes no second one.
+#[test]
+fn what_was_renamed_on_since_stays_one_thing() {
+    for by_person in [false, true] {
+        for (what, folder, from, to, on) in [("a note", "notes/Work", "Trip.md", "R.md", "RR.md"), ("a notebook", "notes", "Work", "R", "RR")] {
+            for how in ["undo", "undoFiles", "undoStep", "undoFile", "undoTurnFile", "rewind"] {
+                let t = Together::new();
+                std::fs::create_dir_all(t.ws.join("notes/Work/Trip files")).unwrap();
+                t.save("notes/Work/Trip.md", "# Trip\n![x](Trip%20files/a.png)\n");
+                t.save("notes/Work/Trip files/a.png", "a picture");
+                t.ask("c-1");
+                t.done("c-1");
+                t.ask("c-1");
+                t.tool("c-1", "a1", "files.move", json!({ "folder": folder, "moves": [{ "from": from, "to": to }] })).unwrap();
+                t.done("c-1");
+                let said = t.changes("lastTurn", json!(["c-1"]));
+                if by_person {
+                    let done = call(&t.b, "files", "rename", json!([format!("{folder}/{to}"), on]));
+                    assert_eq!(done["ok"], true, "{done}");
+                } else {
+                    t.ask("c-2");
+                    t.tool("c-2", "b1", "files.move", json!({ "folder": folder, "moves": [{ "from": to, "to": on }] })).unwrap();
+                    t.done("c-2");
+                }
+                let before = all_of(&t);
+                let one = said["files"].as_array().unwrap().iter().find(|f| f.as_str().unwrap().ends_with(".md")).unwrap().clone();
+                let turns = t.changes("turns", json!(["c-1"]))["turns"].clone();
+                let done = match how {
+                    "undo" => t.changes("undo", json!(["c-1"])),
+                    "undoFiles" => t.changes("undoFiles", json!(["c-1", said["files"]])),
+                    "undoStep" => t.changes("undoStep", json!(["c-1", "a1", "files.move", 0])),
+                    "undoFile" => t.changes("undoFile", json!(["c-1", one])),
+                    "undoTurnFile" => t.changes("undoTurnFile", json!(["c-1", turns[0]["start"], one, true])),
+                    _ => t.changes("rewind", json!(["c-1", turns[1]["start"]])),
+                };
+                assert_eq!(all_of(&t), before, "{what}, {how}, {by_person}: {done}");
+                let said = if done["ok"] == true { &done["said"] } else { &done["error"] };
+                assert_eq!(said, "“RR” stays as it is now, because it was renamed or moved again since.", "{what}, {how}: {done}");
             }
         }
     }
+}
+
+/// A move is one change under two names: put back by either, the other is back too.
+#[test]
+fn both_ends_of_a_move_are_put_back_by_either() {
+    let t = Together::new();
+    std::fs::create_dir_all(t.ws.join("notes/Work")).unwrap();
+    t.save("notes/Work/A.md", "# A\n");
+    t.save("notes/Work/B.md", "# B\n");
+    t.ask("c-1");
+    t.tool("c-1", "a1", "files.move", json!({ "folder": "notes/Work", "moves": [{ "from": "A.md", "to": "A2.md" }, { "from": "B.md", "to": "B2.md" }] })).unwrap();
+    t.done("c-1");
+    for path in ["notes/Work/A.md", "notes/Work/A2.md"] {
+        assert_eq!(t.changes("undoFile", json!(["c-1", path])), json!({ "ok": true }), "{path}");
+    }
+    for path in ["notes/Work/B2.md", "notes/Work/B.md"] {
+        assert_eq!(t.changes("undoFiles", json!(["c-1", [path]]))["ok"], true, "{path}");
+    }
+    assert!(["A.md", "B.md"].iter().all(|f| t.ws.join("notes/Work").join(f).exists()) && !t.ws.join("notes/Work/A2.md").exists() && !t.ws.join("notes/Work/B2.md").exists());
 }
 
 /// A rewind of a rename, undone after the old name's page was renamed on: nothing is lost either way.
@@ -623,4 +703,113 @@ fn a_chat_in_one_space_reads_anothers_things_only_when_they_are_brought_in() {
     assert!(said("main-other", "files.read", json!({ "path": "docs/Work/Hull.md" })).is_err());
     call(&t.b, "files", "rename", json!(["docs/Work/Hull.md", "Body.md"]));
     assert!(said("main-house", "files.read", json!({ "path": "docs/Work/Body.md" })).unwrap().contains("planks"));
+}
+
+/// A step that wrote when the power went, before what it wrote was on the turn's list: it is listed and can be put back.
+#[test]
+fn a_turn_cut_off_at_its_end_is_still_offered() {
+    let t = Together::new();
+    t.save("docs/Work/Old.md", "old\n");
+    t.ask("c-1");
+    t.write("c-1", "a1", "docs/Work/A.md", "one\n");
+    t.write("c-1", "a2", "docs/Work/Old.md", "new\n");
+    t.files("c-1");
+    // Without what the steps' own notes say, as when it goes in the moment after they wrote.
+    let t = t.cut_off(|dir| {
+        let file = dir.join("turn-history.json");
+        let mut turns: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        let turn = &mut turns["c-1"][0];
+        assert!(turn["end"].is_null() && turn["wrote"].as_array().unwrap().len() == 2, "{turn}");
+        turn["wrote"] = json!([]);
+        let note = json!({ "steps": { "7": { "conversation": "c-1", "turn": turn["start"], "before": turn["start"], "began": std::time::SystemTime::now() } } });
+        std::fs::write(&file, turns.to_string()).unwrap();
+        std::fs::write(dir.join("under-way.json"), note.to_string()).unwrap();
+    });
+    let waiting = t.changes("waiting", json!([0]));
+    let mut paths: Vec<&str> = waiting["waiting"].as_array().unwrap().iter().map(|w| w["path"].as_str().unwrap()).collect();
+    paths.sort_unstable();
+    assert_eq!(paths, ["docs/Work/A.md", "docs/Work/Old.md"], "{waiting}");
+    assert_eq!(t.changes("undo", json!(["c-1"])), json!({ "ok": true, "kept": [] }));
+    assert_eq!((t.says("docs/Work/A.md"), t.says("docs/Work/Old.md").as_deref()), (None, Some("old\n")));
+}
+
+/// A turn whose steps were all listed, cut off before its end: listed too, and one that changed nothing is not.
+#[test]
+fn a_turn_that_never_ended_is_over_at_the_next_start() {
+    let t = Together::new();
+    t.ask("c-1");
+    t.write("c-1", "a1", "docs/Work/A.md", "one\n");
+    t.ask("c-2");
+    t.files("c-1");
+    let t = t.cut_off(|_| ());
+    let waiting = t.changes("waiting", json!([0]));
+    assert_eq!(waiting["waiting"].as_array().unwrap().iter().map(|w| w["path"].clone()).collect::<Vec<_>>(), ["docs/Work/A.md"], "{waiting}");
+    // What the person writes from now on is theirs.
+    t.save("docs/Work/Mine.md", "mine\n");
+    assert_eq!(t.changes("undoFiles", json!(["c-1", ["docs/Work/A.md"]]))["ok"], true);
+    assert_eq!((t.says("docs/Work/A.md"), t.says("docs/Work/Mine.md").as_deref()), (None, Some("mine\n")));
+}
+
+/// Rewind, its Undo and Undo itself, cut off with some of the files back: the next start puts back the rest, and nothing else.
+#[test]
+fn what_was_being_put_back_goes_back_whole_at_the_next_start() {
+    for how in ["undo", "rewind", "undoRewind"] {
+        let t = Together::new();
+        let name = |i: u32| format!("docs/Work/{i}.md");
+        for i in 0..6 { t.save(&name(i), "old\n"); }
+        t.ask("c-1");
+        t.done("c-1");
+        t.ask("c-1");
+        for i in 0..6 { t.write("c-1", &format!("a{i}"), &name(i), "new\n"); }
+        t.tool("c-1", "m", "files.move", json!({ "folder": "docs/Work", "moves": [{ "from": "5.md", "to": "Five.md" }] })).unwrap();
+        t.done("c-1");
+        // The person's own, since.
+        t.save(&name(4), "mine\n");
+        let turns = t.changes("turns", json!(["c-1"]))["turns"].clone();
+        let (last, first) = (turns[0]["start"].clone(), turns[1]["start"].clone());
+        let data = t._dir.path().to_path_buf();
+        // What is on disk while it is under way, and which files it had done by then.
+        let (args, half, done) = match how {
+            "undo" => (json!(["c-1"]), "old\n", "old\n"),
+            "rewind" => (json!(["c-1", first]), "old\n", "old\n"),
+            _ => {
+                let undo = t.changes("rewind", json!(["c-1", first]))["undo"].clone();
+                (json!(["c-1", undo]), "new\n", "new\n")
+            }
+        };
+        let mut note = json!({ "method": how, "args": args, "turn": last });
+        if how == "undoRewind" {
+            // As Mobius writes it itself: seen by asking and reading the file at its first note.
+            let seen = std::thread::scope(|s| {
+                let file = data.join("under-way.json");
+                let read = s.spawn(move || {
+                    let start = Instant::now();
+                    while start.elapsed() < Duration::from_secs(10) {
+                        if let Some(v) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).filter(|v| v["back"]["method"] == "undoRewind") {
+                            return Some(v["back"].clone());
+                        }
+                    }
+                    None
+                });
+                assert_eq!(t.changes("undoRewind", args.clone())["ok"], true);
+                read.join().unwrap()
+            });
+            note = seen.expect("it is written down before it begins");
+            assert_eq!(t.says(&name(1)).as_deref(), Some("new\n"));
+        }
+        let t = t.cut_off(|dir| {
+            // Half of it back.
+            for i in 0..3 { std::fs::write(dir.join("workspace").join(name(i)), half).unwrap(); }
+            if how == "undoRewind" {
+                for i in 3..4 { std::fs::write(dir.join("workspace").join(name(i)), "old\n").unwrap(); }
+            }
+            std::fs::write(dir.join("under-way.json"), json!({ "back": note }).to_string()).unwrap();
+        });
+        for i in 0..4 { assert_eq!(t.says(&name(i)).as_deref(), Some(done), "{how}: {i}"); }
+        assert_eq!(t.says(&name(4)).as_deref(), Some("mine\n"), "{how}");
+        let five = if how == "undoRewind" { (None, Some("new\n".to_owned())) } else { (Some("old\n".to_owned()), None) };
+        assert_eq!((t.says(&name(5)), t.says("docs/Work/Five.md")), five, "{how}");
+        assert_eq!(t.turns("c-1").len(), if how == "rewind" { 1 } else { 2 }, "{how}");
+        assert_eq!(std::fs::read_to_string(data.join("under-way.json")).unwrap().contains("method"), false, "{how}: done with");
+    }
 }

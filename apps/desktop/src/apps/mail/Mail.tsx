@@ -42,6 +42,7 @@ import { Face } from '../../common/people/Face';
 import { earlierIn, previewFor, type Thread } from './mail-threads';
 import { hasOwnLook, hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
 import { printMessage } from './mail-print';
+import { useLinesMenu } from './useLinesMenu';
 import { onPrintKey } from '../../ui/find-box';
 import { MailFiles } from './MailFiles';
 import { MailBody, type MailBodyHandle, type MailMarks } from './MailBody';
@@ -1069,6 +1070,7 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAs
   // A deadline in it, or the message itself, offered as a task.
   const [task, setTask] = useState<Omit<PickedDay, 'due'> & { due: string | null } | null>(null);
   useEffect(() => { setPicked(null); setTask(null); }, [content.id]);
+  const lines = useLinesMenu(content);
   const askedBefore = useRef(taskAsked);
   const head = useRef<HTMLElement>(null);
   const atMore = () => (head.current?.querySelector('.mail-email-more') ?? head.current)?.getBoundingClientRect() ?? new DOMRect();
@@ -1136,8 +1138,9 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAs
           </div>
         );
       })()}
-      {content.html && showHtml ? <HtmlBody html={content.html} pictures={pictures} {...(window.mobius.calendar ? { onPage: (d, frame) => underlineTimes(d, frame, content.dateMs, setPicked, setTask) } : {})} />
-        : window.mobius.calendar ? <TimedText text={content.text} sent={content.dateMs} onPick={setPicked} onDay={setTask} /> : <pre className="mail-text">{content.text}</pre>}
+      {content.html && showHtml ? <HtmlBody html={content.html} pictures={pictures} onPage={(d, frame) => { lines.inFrame(d, frame); if (window.mobius.calendar) underlineTimes(d, frame, content.dateMs, setPicked, setTask); }} />
+        : <div onContextMenu={lines.onContextMenu}>{window.mobius.calendar ? <TimedText text={content.text} sent={content.dateMs} onPick={setPicked} onDay={setTask} /> : <pre className="mail-text">{content.text}</pre>}</div>}
+      {lines.menu}
       {picked && <TimeGlance key={`${picked.time.start}${picked.choose ?? ''}`} choose={picked.choose ?? false} picked={picked} source={timeInMail(content, picked)} onClose={() => setPicked(null)} onEvent={onEvent} />}
       {task && <TaskOffer key={`${task.words} ${task.due}`} words={task.words} due={task.due} from={{ kind: 'mail', id: content.id, title: content.subject || '(no subject)' }} where={task.where} onClose={() => setTask(null)} onShow={onOpen} />}
       <MailFiles content={content} />

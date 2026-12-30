@@ -1,4 +1,6 @@
 // The photos of an album as a grid, and smart albums.
+import { useIn } from '../../../common/between/handing';
+import { parcelOf } from '../../../common/between/work-picture';
 import { createPortal } from 'react-dom';
 import { ContextMenu } from '../../../common/basics/ContextMenu';
 import { EmptyState } from '../../../common/basics/EmptyState';
@@ -429,6 +431,7 @@ export function PhotoGrid({ photos, canEmail, onDrop, changed }: { photos: Photo
           { action: 'rename', label: 'Rename', keys: 'F2', disabled: !!menu.copy, run: () => setRenaming(menu.path) },
           { action: 'duplicate', label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(menu.path) },
           { action: 'copy', label: 'Copy photo', keys: 'Ctrl+C', run: () => copyPhoto(menu.path) },
+          { label: 'Use in…', run: () => useIn([parcelOf(`photos/${menu.path}`)]) },
           { label: 'Export', action: 'share', run: () => void exportFrom(menu) },
           canEmail ? { label: 'Email…', run: () => emailPhoto(menu.path) } : EMAIL_NEEDS_ACCOUNT,
           { action: 'copy', label: 'Copy name', run: () => void navigator.clipboard?.writeText(menu.name).catch(() => {}) },

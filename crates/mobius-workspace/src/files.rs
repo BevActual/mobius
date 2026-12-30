@@ -171,7 +171,7 @@ impl Workspace {
             let taken = if always { self.checkpoints.snapshot_always(&folder, reason).map(Some) } else { self.checkpoints.snapshot(&folder, reason) };
             let id = match taken {
                 Ok(Some(c)) => Some(c.id),
-                Ok(None) => self.checkpoints.list(&folder, 1).ok().and_then(|l| l.into_iter().next()).map(|c| c.id),
+                Ok(None) => self.checkpoints.last(&folder).ok().flatten(),
                 // A folder git cannot snapshot (gone, or holding the store) is left out, not the whole turn.
                 Err(_) => None,
             };
@@ -313,7 +313,7 @@ impl Workspace {
         let root = self.real_root()?;
         let id = match self.checkpoints.snapshot(&root, reason).map_err(|e| e.to_string())? {
             Some(checkpoint) => Some(checkpoint.id),
-            None => self.checkpoints.list(&root, 1).map_err(|e| e.to_string())?.into_iter().next().map(|c| c.id),
+            None => self.checkpoints.last(&root).map_err(|e| e.to_string())?,
         };
         match id {
             Some(id) => self.tie_linked(&root, id, reason, false).map(Some),
@@ -700,6 +700,9 @@ impl Workspace {
         if to.exists() && !same_thing(&from, &to) {
             return Err(format!("there is already something called {name} here"));
         }
+        if let Some(why) = along::is_a_pages(&self.real_root()?, relative) {
+            return Err(why);
+        }
         fs::rename(&from, &to).map_err(|e| e.to_string())?;
         along::bring_along(&self.real_root()?, relative, &to_relative);
         Ok(to_relative)
@@ -731,6 +734,9 @@ impl Workspace {
             return Err(format!("there is already something called {name} there"));
         }
         if let Some(why) = along::out_of_reach(&from, relative, &to_relative) {
+            return Err(why);
+        }
+        if let Some(why) = along::is_a_pages(&self.real_root()?, relative) {
             return Err(why);
         }
         fs::rename(&from, &to).map_err(|e| e.to_string())?;
@@ -1457,6 +1463,13 @@ impl Workspace {
                         return Err(why);
                     }
                     planned.push((from_rel, to_rel, source, target));
+                }
+                if let Ok(root) = self.real_root() {
+                    // A page's pictures by themselves; with the page, both are where they belong.
+                    let page_too = |from: &str| planned.iter().any(|(f, _, _, _)| pictures_of(f).is_some_and(|p| p.trim_end_matches('/') == from));
+                    if let Some(why) = planned.iter().filter(|(from, _, _, _)| !page_too(from)).find_map(|(from, _, _, _)| along::is_a_pages(&root, from)) {
+                        return Err(why);
+                    }
                 }
                 // A checkpoint of its own, even when nothing it keeps changed since the last: the moves are counted from it.
                 let reason = format!("before the assistant moved {} in {}", planned.len(), if folder.is_empty() { "the workspace" } else { folder });

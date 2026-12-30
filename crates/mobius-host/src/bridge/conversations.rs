@@ -181,15 +181,15 @@ impl Bridge {
                         let left = self.workspace.versions_now(&done.back)?;
                         let wrote = done.back.iter().map(|path| Wrote { was: now.get(path).cloned(), left: left.get(path).cloned(), path: path.clone(), ..Wrote::default() }).collect();
                         self.follow_back(&done.moved);
-                        Ok((wrote, changes.moved.into_iter().map(|(from, to)| (to, from)).collect(), moves.turned(), done.kept))
+                        Ok((wrote, changes.moved.into_iter().map(|(from, to)| (to, from)).collect(), moves.turned(), done.kept, done.said))
                     });
                     match done {
-                        Ok((wrote, moved, moves, kept)) => {
+                        Ok((wrote, moved, moves, kept, said)) => {
                             let later = self.turn_history.drop_after(conversation, &t.start).unwrap_or_default();
                             let count = later.len();
                             *lock(&self.rewound) = Some(Rewound { conversation: conversation.to_owned(), before: before.clone(), later, wrote, moved, moves });
                             self.reload_after_undo(None);
-                            json!({ "ok": true, "undo": before, "later": count, "kept": kept })
+                            super::steps::with_said(json!({ "ok": true, "undo": before, "later": count, "kept": kept }), said)
                         }
                         Err(e) => failed(e),
                     }
@@ -200,13 +200,12 @@ impl Bridge {
             "undoRewind" => {
                 let mut held = lock(&self.rewound);
                 match held.take_if(|r| r.conversation == conversation && Some(r.before.as_str()) == text(1)) {
-                    Some(r) => match going_back::put_back(&self.workspace, &r.wrote, &r.moves, &r.moved, &|_| true) {
+                    Some(r) => match going_back::put_back(&self.workspace, &r.wrote, &self.went_on(r.moves, &r.before), &r.moved, &|_| true) {
                         Ok(done) => {
-                            let kept = done.kept;
                             self.follow_back(&done.moved);
                             self.turn_history.put_back(conversation, r.later);
                             self.reload_after_undo(None);
-                            json!({ "ok": true, "kept": kept })
+                            super::steps::with_said(json!({ "ok": true, "kept": done.kept }), done.said)
                         }
                         Err(e) => failed(e),
                     },
@@ -317,19 +316,20 @@ impl Bridge {
                         // runs of git, slow on some computers); the turn's tools wait for it (`host_request`).
                         // After the checkpoints asked for before it (the last turn's steps and end), in order.
                         let workspace = mobius_workspace::files::Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
-                        let (marks, history, data_dir) = (Arc::clone(&self.turn_marks), Arc::clone(&self.turn_history), self.data_dir.clone());
+                        let (marks, history, data_dir, hands) = (Arc::clone(&self.turn_marks), Arc::clone(&self.turn_history), self.data_dir.clone(), Arc::clone(&self.hands));
                         let (conversation, text) = (r.conversation.clone(), r.text.clone());
                         // Antigravity works with its own program, which says nothing of each step: all that changes while
                         // it works is its, but for what others do beside it.
                         let mut program = self.goes_to_antigravity(&conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty())).then(|| (Arc::clone(&self.hands), self.hands.begin(Some(&conversation), &Value::Null, None)));
                         self.queue_mark(move || {
                             let started = std::time::Instant::now();
-                            let mut marked = workspace.mark("before the agent's turn");
+                            // The turn's first step starts from this one, unless something changes before it.
+                            let mut marked = hands.mark(&workspace, "before the agent's turn", true);
                             // Nothing changed since this conversation's last turn began (it changed no files): this turn
                             // gets a checkpoint of its own, or it would share that turn's id, and keeping that turn
                             // would hide everything this one changes.
                             if matches!(&marked, Ok(Some(m)) if lock(&marks).get(&conversation) == Some(m)) {
-                                marked = workspace.mark_new("before the agent's turn").map(Some);
+                                marked = hands.mark_new(&workspace, "before the agent's turn").map(Some);
                             }
                             slow("turn", "checkpoint before the turn", started);
                             match marked {
@@ -638,7 +638,9 @@ impl Bridge {
                     let mut turn_changed = Vec::new();
                     if let Some(start) = marks_history.running_start(&marks_conversation) {
                         let started = std::time::Instant::now();
-                        let end = workspace.mark("after the agent's turn");
+                        // Its last step's checkpoint is its end when nothing has changed since. A program left running
+                        // goes on writing, so then every file is looked at.
+                        let end = hands.mark(&workspace, "after the agent's turn", hands.lingers(&marks_conversation));
                         marked(&end_marks);
                         if let Ok(Some(end)) = end {
                             steps::finish_lingering(&hands, &marks_history, &workspace, &marks_conversation, &start, &end, true);

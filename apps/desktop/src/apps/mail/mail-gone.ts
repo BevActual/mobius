@@ -9,6 +9,8 @@ export const mailLabel = (subject: string): string => (subject.trim() ? `“${su
 
 export function goneWords({ subject, problem }: MailGone): string {
   if (!problem) return `Sent ${mailLabel(subject)}`;
-  const label = mailLabel(subject), why = problem.trim().replace(/[.\s]+$/, '');
+  const label = mailLabel(subject), said = problem.replace(/^The mail could not be sent:\s*/i, '').trim().replace(/[.\s]+$/, '');
+  // What the network says of itself is no help to anyone.
+  const why = /os error|connection|timed out|dns|resolve/i.test(said) ? 'The mail server could not be reached' : said;
   return `${label[0]!.toUpperCase()}${label.slice(1)} wasn’t sent: ${why}. It’s in Drafts.`;
 }

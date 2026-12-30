@@ -84,7 +84,7 @@ pub fn system_locale() -> Option<String> {
         .filter(|l| !l.is_empty() && l.len() <= 40 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
 }
 
-pub type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
+pub use mobius_apps::Emit;
 
 type Out = Result<Value, BridgeError>;
 
@@ -443,10 +443,13 @@ impl crate::sync::server_sync::Host for SyncHost {
             return workspace.restore_paths(checkpoint, &job.changed);
         };
         let changes = hands::changes_of(&workspace, &turn)?;
-        let moves = going_back::moves_of(&workspace, &turn, &changes);
+        let mut moves = going_back::moves_of(&workspace, &turn, &changes);
+        if let Some(bridge) = self.runner.get().and_then(std::sync::Weak::upgrade) {
+            moves = bridge.went_on(moves, &turn.start);
+        }
         let done = going_back::put_back(&workspace, &changes.wrote, &moves, &changes.moved, &|_| true)?;
         if done.back.is_empty() && !done.kept.is_empty() {
-            return Err("what it changed was changed again since".into());
+            return Err(done.said.unwrap_or_else(|| "what it changed was changed again since".into()));
         }
         Ok(())
     }
@@ -462,6 +465,7 @@ struct JobTurn {
 }
 
 /// A rewind that can still be undone.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Rewound {
     conversation: String,
     /// The checkpoint before it, which names it.
@@ -479,6 +483,8 @@ struct StepBegun {
     id: u64,
     turn: String,
     before: String,
+    /// On disk until what it wrote is on the turn's list.
+    noted: crate::assistant::under_way::Noted,
 }
 
 /// One step of a turn: the turn it is part of (its start), the call, and what it changed.
@@ -726,6 +732,8 @@ pub struct Bridge {
     turn_history: Arc<crate::assistant::turn_history::TurnHistory>,
     /// The last rewind, so it can be undone.
     rewound: Mutex<Option<Rewound>>,
+    /// What is in the middle of being written or put back, for the next start should this one be cut off.
+    under_way: Arc<crate::assistant::under_way::UnderWay>,
     /// The tabs a running task uses, and the conversation each belongs to.
     tab_drivers: Mutex<std::collections::HashMap<String, String>>,
     /// Tools from other programs the person set up (MCP servers).
@@ -762,9 +770,9 @@ pub struct Bridge {
     /// PDF (Apps lead): PDFs kept as they are in `pdf/<folder>/<file>.pdf`, read and written whole by the window.
     pdfs: mobius_workspace::notes::Notes,
     /// Mobius's answers for PDFs' fields, by the PDF's path in PDF's folder, until the PDF app takes them.
-    pdf_fills: Mutex<std::collections::HashMap<String, serde_json::Map<String, Value>>>,
+    pdf_fills: crate::apps::docs::Fills,
     /// Pictures of scenes Mobius asked for (`scene.look`) that the window is drawing, each with who waits for it.
-    scene_looks: Mutex<std::collections::HashMap<String, std::sync::mpsc::Sender<Value>>>,
+    scene_looks: crate::apps::three_d::Looks,
     /// Media (Apps lead): the person's films, music, podcasts and audiobooks, in folders they added; `media/library.json`.
     media: crate::apps::media::media_lib::MediaLib,
     /// Passwords (Apps lead): KeePass vaults kept outside the workspace; the open one is held here until it locks.
@@ -1057,6 +1065,7 @@ impl Bridge {
             // Kept on disk, so a turn's changes can still be reviewed, kept or put back after a restart.
             turn_history,
             rewound: Mutex::new(None),
+            under_way: crate::assistant::under_way::UnderWay::open(data_dir.join("under-way.json")),
             tab_drivers: Mutex::new(std::collections::HashMap::new()),
             job_turns: Arc::new(Mutex::new(std::collections::HashMap::new())),
             runner,
@@ -1237,6 +1246,7 @@ impl Bridge {
             space_emit("mobius:messages-changed", json!({ "account": account, "channel": null }));
             Ok(())
         }));
+        bridge.finish_cut_off();
         // Before the window lists the notes: pages written beside the notebooks, where Notes does not look.
         let gathered = bridge.notes.gather_loose().len();
         if gathered > 0 {
@@ -1623,6 +1633,7 @@ impl Bridge {
             "arch": std::env::consts::ARCH,
             "core": core,
             "dataFolder": self.data_dir.display().to_string(),
+            "uncopied": crate::start::opened_uncopied(),
         })
     }
 }
@@ -1688,6 +1699,15 @@ fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) 
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
     tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(crate::spaces::ways_tools::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::apps::mail::store::tool_descriptions()).chain(crate::assistant::memory::tool_descriptions()).chain(crate::assistant::schedules::tool_descriptions()).chain(crate::assistant::settings_tools::tool_descriptions()).chain(crate::apps::code::code_tests::tool_descriptions()).chain(crate::apps::code::code_preview::tool_descriptions()).chain(crate::apps::code::code_search::tool_descriptions()).chain(crate::apps::code::code_index::tool_descriptions()).chain(crate::apps::code::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::assistant::web::tool_descriptions()).chain(crate::apps::code::code_processes::tool_descriptions()).chain(crate::assistant::show::tool_descriptions()).chain(crate::apps::database::database::tool_descriptions()).chain(crate::data::data_tools::tool_descriptions()).chain(crate::apps::docs::comments::tool_descriptions()).chain(crate::making::images::tool_descriptions()).chain(crate::making::shots::tool_descriptions()).chain(crate::apps::music::song_make::tool_descriptions()).chain(crate::apps::video::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::apps::files::drives::tool_descriptions()).chain(crate::apps::tasks::day::tool_descriptions()).chain(crate::apps::music::bass::tool_descriptions()).chain(crate::apps::messages::messages_tools::tool_descriptions()).chain(crate::spaces::projects_tools::tool_descriptions()).chain(crate::apps::cad::cad_tools::tool_descriptions()).chain(crate::apps::circuits::circuit_tools::tool_descriptions()).chain(crate::apps::three_d::scene_tools::tool_descriptions()).chain(crate::apps::docs::pdf_tools::tool_descriptions()).chain(crate::apps::docs::papers_web::tool_descriptions()).chain(crate::sound::hearing::tool_descriptions()).chain(crate::apps::docs::publish_tools::tool_descriptions()).chain(crate::apps::video::motion_tools::tool_descriptions()).chain(crate::apps::code::terminal_pty::tool_descriptions()).chain(crate::assistant::made::tool_descriptions())
+}
+
+/// Whether the host has a tool of this name, offered now or not: the computer's are offered only while the person lets
+/// Mobius use it.
+fn is_host_tool(name: &str) -> bool {
+    static NAMES: std::sync::LazyLock<std::collections::HashSet<String>> = std::sync::LazyLock::new(|| {
+        host_tools().chain(crate::computer_use::computer::tool_descriptions()).filter_map(|t| Some(t["name"].as_str()?.to_owned())).collect()
+    });
+    NAMES.contains(name)
 }
 
 #[cfg(test)]

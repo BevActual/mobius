@@ -152,10 +152,18 @@ export function awayShows(s: WorkState, from: string, ref: string, label: string
   const tab = s.tabs.find((t) => t.away === from);
   return tab ? named(s, tab, label, ref || tab.ref) : s;
 }
+/** A tab named as its file is, once the file has another name. A page goes by its own title (it is in the reference). */
+function labelAfter(label: string, was: string, now: string): string {
+  const old = placeOf(was)?.split('/').pop(), name = placeOf(now)?.split('/').pop();
+  if (!old || !name || typeof (JSON.parse(now) as { title?: unknown }).title === 'string') return label;
+  if (label === old) return name;
+  const end = /\.[^.]+$/.exec(old)?.[0] ?? '';
+  return end && label === old.slice(0, -end.length) && name.endsWith(end) ? name.slice(0, -end.length) : label;
+}
 /** What was at `from` in the workspace is at `to` now: the tabs that show it, or something in it, go with it. */
 export function followed(s: WorkState, from: string, to: string): WorkState {
   let any = false;
-  const tabs = s.tabs.map((t) => { const ref = refMoved(t.ref, from, to); if (ref === null) return t; any = true; return { ...t, ref }; });
+  const tabs = s.tabs.map((t) => { const ref = refMoved(t.ref, from, to); if (ref === null) return t; any = true; return { ...t, ref, label: labelAfter(t.label, t.ref, ref) }; });
   return any ? { ...s, tabs } : s;
 }
 /** The tab of this thing, when it is in a window of its own. */

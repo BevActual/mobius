@@ -10,6 +10,12 @@ const MOST_WORDS = 500;
 const MARK = /^(?:>\s*)*(?:(?:[-*+•◦▪‣–—]|\d{1,3}[.)]|[a-z][.)])\s+)?(?:(?:\[([ xX]?)\]|([☐☑☒✓✔✅]))\s*)?/u;
 const DONE = /^[xX☑☒✓✔✅]$/u;
 
+/** A line without what marks it as one of a list: its bullet or number, its box, the quote marks before them. */
+export function withoutMark(line: string): string {
+  const flat = line.replace(/\s+/g, ' ').trim();
+  return flat.slice(MARK.exec(flat)?.[0].length ?? 0).trim();
+}
+
 /**
  * The tasks in some words, one for each line that has any: "- [ ] Call Ruth by January 7" is "Call Ruth", due that day.
  * The marks of a list are left out, and so are lines already ticked. A day, a time and a repeat are read as in Tasks' own

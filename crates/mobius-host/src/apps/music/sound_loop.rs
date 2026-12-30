@@ -94,6 +94,18 @@ pub fn address(preference: &str) -> String {
     std::env::var("MOBIUS_LOOP_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| preference.to_owned()).trim_end_matches('/').to_owned()
 }
 
+/// Where Make sends its loops: the stand-in when one is set (tests), Mobius's own loop server when it's set up,
+/// otherwise the address in Preferences.
+pub fn address_on(device: &crate::sound::sound_local::DeviceSound, preference: &str) -> Result<String, String> {
+    if std::env::var("MOBIUS_LOOP_URL").is_ok_and(|u| !u.is_empty()) {
+        return Ok(address(preference));
+    }
+    match device.url() {
+        Some(url) => url,
+        None => Ok(address(preference)),
+    }
+}
+
 /// Why a step failed: `setup` when no server answered at all, so the window can offer the address.
 pub(crate) struct Failed {
     pub(crate) message: String,

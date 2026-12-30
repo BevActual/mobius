@@ -68,6 +68,12 @@ export function grewFrom(el: HTMLElement | null, was: DOMRect | null): void {
 const STEP_MS = 420;
 /** Where an app is drawn: under the bar, beside the list while there is one. */
 const stage = () => document.querySelector('.stage')?.getBoundingClientRect();
+/** The same in the layout, whatever is moving it just now: an app chosen has begun to come up by itself. */
+function layoutOf(el: HTMLElement): { left: number; top: number; width: number; height: number } {
+  let left = 0, top = 0;
+  for (let at: HTMLElement | null = el; at; at = at.offsetParent as HTMLElement | null) { left += at.offsetLeft; top += at.offsetTop; }
+  return { left, top, width: el.offsetWidth, height: el.offsetHeight };
+}
 let left: { key: string; rect: DOMRect; at: number } | null = null;
 
 /** The app showing `key` is about to give way to the Desk. */
@@ -99,7 +105,7 @@ export function growInto(key: string): void {
   document.body.append(grown);
   // The app is there, and the panel beside it, once this press has been drawn.
   requestAnimationFrame(() => {
-    const page = document.querySelector<HTMLElement>('.stage'), to = page?.getBoundingClientRect();
+    const page = document.querySelector<HTMLElement>('.stage'), to = page && layoutOf(page);
     if (!page || !to?.width) { grown.remove(); return; }
     const scale = from.width / to.width, move = `translate(${from.left - to.left}px, ${from.top - to.top}px)`;
     if (!web) page.animate([

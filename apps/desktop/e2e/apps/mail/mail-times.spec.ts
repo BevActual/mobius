@@ -210,3 +210,44 @@ test('a message the server won’t take says so in whatever app is open, and lea
   await expectOnApp(shell(), 'Mail');
   await expect(page().getByRole('textbox', { name: 'Subject' })).toHaveValue('Ten packs');
 });
+
+test('lines picked in an email go into a document as a list, a line the mail broke whole again', async () => {
+  const where = shell().getByRole('dialog', { name: /^Use .* in$/ });
+  const menu = shell().getByRole('menu', { name: 'Selected words' });
+  await page().getByRole('option', { name: /Terrace lunch/ }).click();
+  const text = page().getByRole('article').locator('.mail-text');
+  // With nothing picked there is no menu of ours.
+  await text.click({ button: 'right', position: { x: 20, y: 10 } });
+  await expect(menu).toHaveCount(0);
+  await page().getByRole('option', { name: /Brackets and boards/ }).click();
+  await expect(text).toContainText('418 Alder Street');
+  const pick = async (el: import('@playwright/test').Locator) => {
+    await el.evaluate((e) => { const r = e.ownerDocument.createRange(); r.selectNodeContents(e); const s = e.ownerDocument.getSelection()!; s.removeAllRanges(); s.addRange(r); });
+    await el.dispatchEvent('contextmenu', { clientX: 30, clientY: 12, bubbles: true, cancelable: true });
+  };
+  await pick(text);
+  await menu.getByRole('menuitem', { name: 'Use in…' }).click();
+  await expect(where).toBeVisible();
+  await where.getByRole('button', { name: 'A new document' }).click();
+  const items = shell().getByRole('textbox', { name: 'Document text' }).locator('li');
+  await expect(items).toHaveText(['Hi Ana,', `Can we also meet at the cafe on ${weekday(DAY)} at 10:00 AM to measure? The address is 418 Alder Street, Seattle.`, 'Thanks,', 'Jonas']);
+});
+
+test('lines picked in an email with its own look open the same menu, and a press in the email closes it', async () => {
+  const menu = shell().getByRole('menu', { name: 'Selected words' });
+  await page().getByRole('option', { name: /Forms/ }).click();
+  const frame = page().frameLocator('iframe.mail-html');
+  const line = frame.getByText(/Please sign the form/);
+  await line.click({ clickCount: 3 });
+  await line.click({ button: 'right' });
+  await expect(menu).toBeVisible();
+  const at = (await menu.boundingBox())!, box = (await line.boundingBox())!;
+  expect(Math.abs(at.x - (box.x + box.width / 2))).toBeLessThan(200);
+  if (process.env['SHOTS']) await shell().screenshot({ path: '/tmp/shots/mail-lines.png' });
+  await line.click({ position: { x: 4, y: 4 } });
+  await expect(menu).toHaveCount(0);
+  await line.click({ clickCount: 3 });
+  await line.click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Use in…' }).click();
+  await expect(shell().getByRole('dialog', { name: /^Use “Hello\. Please sign/ })).toBeVisible();
+});

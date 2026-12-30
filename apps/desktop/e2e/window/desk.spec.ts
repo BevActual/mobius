@@ -1022,3 +1022,33 @@ test('what is typed and attached in a thread goes with it to an app, back to its
   await expect(boxIn(again)).toHaveValue('zq and pegs', { timeout: 15_000 });
   expect(model.requests.length).toBe(asked);
 });
+
+test('a card and its app are one thing on the way in: they start and land in the same place', async () => {
+  put('docs/Work/Report.md', '# Report\n\nIt works.\n');
+  await start('about:blank');
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Report');
+  await shell().getByRole('option', { name: /^Report/ }).first().click();
+  await expect(desk()).toHaveCount(0);
+  await shell().keyboard.press('Alt+Home');
+  await expect(desk()).toBeVisible();
+  await shell().waitForTimeout(700);
+  await shell().evaluate(() => {
+    const w = window as unknown as { apart: number[] };
+    w.apart = [];
+    const look = () => {
+      const card = document.querySelector('.dk-grown'), app = document.querySelector('.stage');
+      // Before it is set off, the app stands in its place for the length of this function, not of a frame.
+      if (card && app?.getAnimations().some((a) => !(a instanceof CSSAnimation))) { const a = card.getBoundingClientRect(), b = app.getBoundingClientRect(); w.apart.push(Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width))); }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await desk().locator('.dk-thing', { hasText: 'Report' }).locator('.dk-card').click();
+  await expect(desk()).toHaveCount(0);
+  await expect(shell().locator('.dk-grown')).toHaveCount(0);
+  const apart = await shell().evaluate(() => (window as unknown as { apart: number[] }).apart);
+  expect(apart.length).toBeGreaterThan(2);
+  expect(Math.max(...apart)).toBeLessThan(2);
+});
+

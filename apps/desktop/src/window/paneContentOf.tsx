@@ -316,6 +316,7 @@ export function paneContentOf(w: WithRequests) {
         return (
           <ChatPanel
             surface={surface}
+            beside={null}
             onOpenItem={openTarget}
             variant="full"
             {...(chatAgent ? { hint: `Message ${chatAgent}` } : spaceChat && spaceInfo ? { hint: ways.open ? 'Ask about the two, or change one' : `Message Mobius in ${spaceInfo.name}` } : {})}

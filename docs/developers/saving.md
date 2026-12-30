@@ -57,14 +57,25 @@ they were, so they come back only when a photo of that name does.
 - **SQLite**: every step of an upgrade in one transaction, with `user_version` set in the same one.
 - **Documents**: never rewritten because the version changed, only when the person or Mobius changes them.
 
+## Work in the middle
+
+What writes many files at once can be cut off half way by a power cut. `under-way.json` (`assistant/under_way.rs`) says
+what has begun: each step of a turn, until what it wrote is on the turn's list, and an Undo, Discard or Rewind, until all
+of it is back. The next start (`Bridge::finish_cut_off`) ends the turns that never ended, with their changes offered to
+keep or discard, and finishes what was being put back.
+
 ## Before a new version
 
 `mobius_save::before_update::look` runs at start, before anything is opened. When another version had the data folder
 last, it copies the settings, accounts, lists and databases into `backups/<time> before <version>`, with a note that says
-how to go back. The last three copies are kept. The workspace gets a checkpoint, "Before Mobius <version>". When the copy
-can't be made (a full disk), Mobius starts all the same and tries again the next time.
+how to go back. The last three copies are kept. The workspace gets a checkpoint, "Before Mobius <version>". The copy holds
+`last-version` as it was, so after going back the next update makes a copy again.
 
-Left out of the copy: documents, models, mail that the server has too, logs, and the pages the person visited, since
+When the copy can't be made (a full disk), Mobius starts all the same, says so at the top of the window, and tries again
+the next time. That later copy holds what the new version has already changed, so it is called `<time> after opening in
+<version>` and its note says so. `opened-uncopied` names the version until there is a copy.
+
+Left out of the copy: documents, the search index (made again from them), models, mail that the server has too, logs, and the pages the person visited, since
 clearing the history must clear all of it. A new file of a person's in a subfolder of the data folder needs a line in
 `INNER` in `before_update.rs`.
 

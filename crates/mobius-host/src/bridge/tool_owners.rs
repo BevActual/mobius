@@ -55,3 +55,12 @@ fn a_tool_that_reaches_files_says_which_so_an_app_s_level_covers_it() {
         .collect();
     assert!(silent.is_empty(), "give these a resource_arg, and a resource_folder if they are one app's: {silent:?}");
 }
+
+/// The computer's tools are not among those every chat is offered, and are run all the same once they are.
+#[test]
+fn a_tool_that_is_offered_can_be_run() {
+    let offered = super::host_tools().chain(crate::computer_use::computer::tool_descriptions());
+    let refused: Vec<String> = offered.map(|t| t["name"].as_str().unwrap().to_owned()).filter(|n| !super::is_host_tool(n)).collect();
+    assert!(refused.is_empty(), "offered to the model, and unknown when it calls them: {refused:?}");
+    assert!(super::is_host_tool("computer.look") && !super::is_host_tool("computer.nothing"));
+}

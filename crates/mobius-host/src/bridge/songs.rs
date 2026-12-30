@@ -49,14 +49,14 @@ impl Bridge {
     /// Where a sound is made from words: on this computer, or the server the person named, if it may be asked.
     pub(super) fn sound_at(&self) -> Result<String, String> {
         let preference = self.preference("soundUrl").as_str().unwrap_or("").to_owned();
-        let url = crate::sound::sound_local::address(&self.device_sound, &preference)?;
+        let url = crate::apps::music::sound_make::address_on(&self.device_sound, &preference)?;
         self.only_here.may_ask(&url, "the sound server at another address").map(|()| url)
     }
 
     /// Where loops and songs are made on the person's side, in the same way.
     pub(super) fn loop_at(&self) -> Result<String, String> {
         let preference = self.preference("loopUrl").as_str().unwrap_or("").to_owned();
-        let url = crate::sound::sound_local::loop_address(&self.device_loop, &preference)?;
+        let url = crate::apps::music::sound_loop::address_on(&self.device_loop, &preference)?;
         self.only_here.may_ask(&url, "the loop server at another address").map(|()| url)
     }
 

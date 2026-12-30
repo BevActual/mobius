@@ -127,7 +127,7 @@ export function TakenCare({ content, onOpen }: { content: MailContent; onOpen: O
     setProblem(null);
     const got = await window.mobius.changes.undo(job).catch(() => ({ ok: false as const, error: 'That could not be put back.' }));
     setUndoing(false);
-    if (got.ok) setJob(item, null); else setProblem(got.error);
+    if (!got.ok) setProblem(got.error); else if (got.said) setProblem(got.said); else setJob(item, null);
   };
   const said = working ? progressText(progress ?? { ...STARTING, label: 'Working on it' }) : failed ? 'This did not finish.' : made.length === 0 ? 'Nothing to add from this email.' : 'Done from this email. Nothing was sent.';
   return (

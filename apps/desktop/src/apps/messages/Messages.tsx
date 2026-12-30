@@ -1,3 +1,4 @@
+import { linesOf, useIn } from '../../common/between/handing';
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { AppSidebar, BAR_ICONS, OneBarEnd, OneBarTools, OneTool, useOneBar, Confirm, Menu, PanelLayout, PointMenu, Popover, UndoToast, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry, type PanelSpec } from '../../ui';
 import { EmptyState } from '../../common/basics/EmptyState';
@@ -235,6 +236,8 @@ export interface MessageActions {
   task?: (m: ChatMessage) => void;
   /** Its words on a page in Notes. */
   note?: (m: ChatMessage) => void;
+  /** Its lines in a document, a slide, a note or a whiteboard. */
+  use?: (m: ChatMessage) => void;
   /** Its words in another conversation's box, for the person to send. */
   forward?: (m: ChatMessage) => void;
   /** The person's own messages only. */
@@ -255,6 +258,7 @@ function moreEntries(m: ChatMessage, actions: MessageActions | undefined, copyLi
   return [
     ...(words && actions?.task ? [{ label: 'Make a task', run: () => actions.task!(m) }] : []),
     ...(words && actions?.note ? [{ label: 'Save to Notes', run: () => actions.note!(m) }] : []),
+    ...(words && actions?.use ? [{ label: 'Use in…', run: () => actions.use!(m) }] : []),
     ...(words && actions?.forward ? [{ label: 'Forward…', run: () => actions.forward!(m) }] : []),
     ...(actions?.link ? [copyLink] : []),
     ...(actions?.unread ? [{ label: 'Mark unread', run: () => actions.unread!(m) }] : []),
@@ -763,6 +767,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
     ...(messages.can.link ? { link: messages.permalink } : {}),
     ...(window.mobius.tasks ? { task: (m: ChatMessage) => void makeTask(m) } : {}),
     ...(window.mobius.notes ? { note: (m: ChatMessage) => void saveNote(m) } : {}),
+    use: (m: ChatMessage) => { const lines = linesOf(wordsOf(m)); if (lines.length) useIn([{ from: { title: `${m.author.name} in ${name}` }, lines }]); },
     ...(messages.channels.some((c) => canForwardTo(c, channel)) ? { forward: setForwarding } : {}),
     ...(messages.can.markUnread ? { unread: (m: ChatMessage) => { void messages.markUnread(m); } } : {}),
     ...(messages.can.edit ? { edit: (m: ChatMessage) => setEditing({ m, inThread: false }) } : {}),

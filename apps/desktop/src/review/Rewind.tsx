@@ -83,6 +83,7 @@ export function Turns({ conversation, busy, version = 0, rewindTo }: {
     const result = await api.rewind!(conversation, turn.start).catch(() => null);
     if (!result || !result.ok) { setProblem(result && !result.ok ? result.error : 'That could not be rewound.'); return; }
     setRewound({ undo: result.undo, ask: turn.ask });
+    setProblem(result.said ?? null);
     await load();
   };
   const undo = async () => {
@@ -91,6 +92,7 @@ export function Turns({ conversation, busy, version = 0, rewindTo }: {
     const result = await api.undoRewind?.(conversation, rewound.undo).catch(() => null);
     setRewound(null);
     if (!result || !result.ok) setProblem(result && !result.ok ? result.error : 'That could not be undone.');
+    else setProblem(result.said ?? null);
     await load();
   };
   return (

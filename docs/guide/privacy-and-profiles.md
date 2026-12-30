@@ -46,7 +46,8 @@ interface cannot get around them. See [Working with Mobius](working-with-mobius.
   `backups` in the [data folder](../getting-started/install.md#where-your-things-are-kept), and keeps the last three
   copies. A note in each says how to go back to it. Your documents get a checkpoint instead. What you delete later, such
   as a conversation, stays in those copies until three newer versions have come, or until you delete them. The list of
-  pages you visited is never copied.
+  pages you visited is never copied. When the copy can't be made, because the disk is full, Mobius says so at the top of
+  the window and tries again the next time it starts.
 - **Settings › Privacy › Remove my data** deletes everything Mobius keeps on this computer, then closes. It asks twice.
 
 ## Profiles

@@ -4,9 +4,10 @@ Every app says once what it is, on a card, and the rest of Mobius reads the card
 2026 ("Yes, all the steps in order"), to be built after the code clean-up. The decision is
 [ADR 0011](../adr/0011-apps-describe-themselves.md).
 
-**State.** Step 1 is built, and of step 2 the cards: every app Mobius can work in has one, and so have Knowledge and Dashboards. The agent,
-Files, Passwords and the Terminal have none, as they keep nothing of their own in the workspace. The tools of Circuits, Tasks, Docs, Sheets,
-Mail and Calendar live in their own folders; the other apps' tools are still run from `run_host_tool`.
+**State.** Steps 1 and 2 are built: every app Mobius can work in has a card, and so have Knowledge and Dashboards. The agent,
+Files, Passwords and the Terminal have none, as they keep nothing of their own in the workspace. Each app's tools run in its own
+part of the engine (`app_tool` in `bridge/tools.rs` hands them what they need), and Code, Database and Mail are crates of their own.
+Still run by the host: the browser's tools, a look at a page Code serves, and Music's songs from a service.
 `apps/desktop/src/app-lists.test.ts` fails when an app is missing from a list.
 
 ## Why
@@ -155,9 +156,10 @@ request. Whoever builds the sliders settles the fields.
 Putting Mobius's tools in order is a goal of this plan of its own (Andrew, 25 December 2026: "So organizing this should be one of
 our goals as well").
 
-**Today.** 118 built-in tools are kept in three places in the host, by hand: one line that joins 48 lists together (`host_tools` in
-`bridge.rs`), one line that asks each of them whether a name is theirs, and about 600 lines that find the one to run (both in
-`run_host_tool`, `bridge/tools.rs`). Nothing says which app a tool belongs to. Music's are under `music`, `studio` and `audio`.
+**Before.** 118 built-in tools were kept in three places in the host, by hand: one line that joined 48 lists together (`host_tools` in
+`bridge.rs`), one line that asked each of them whether a name was theirs, and about 600 lines that found the one to run (both in
+`run_host_tool`, `bridge/tools.rs`). Nothing said which app a tool belonged to. The first line is still there. The second reads the
+first, and the third is a short list of apps (`app_tool`) beside the center's own tools.
 
 **Where it ends up.**
 
@@ -211,7 +213,9 @@ The words that explain each level in Settings stay written by hand, beside the a
    written by hand.
 2. **Every other app**, a few at a time, each by its own thread. A list written by hand goes away when its last app has a card.
 3. **Handing work over**, from `gives` and `takes`.
-4. **The center on its own**, with a build that fails when it names an app.
+4. **The center on its own**, with a build that fails when it names an app. Built in part: `crates/mobius-center` holds the
+   assistant, spaces, models, sound, signing in and the computer, and cannot reach an app. The bridge, which puts the center
+   and the apps together, is still in `crates/mobius-host` and names them.
 
 ## Checks
 
