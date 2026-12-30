@@ -7,7 +7,7 @@ import { shownName } from '../library/files-view';
 import { changeTarget } from '../work/actions';
 import type { HubTarget } from '../work/search-hub';
 import { MOST_ATTACHED_TO_PAGE } from './file-out';
-import { handTo, onUseIn, takersOf, type Parcel, type Takes } from './handing';
+import { formOf, handTo, onUseIn, takersOf, type Parcel, type Takes } from './handing';
 import { WorkTiles } from './PickFromMobius';
 import './pick-from-mobius.css';
 
@@ -46,6 +46,9 @@ async function made(app: AppId, title: string, recent: readonly FoundEntry[]): P
   return `${top}/${page.path}`;
 }
 
+/** A line cut to fit the title. */
+const short = (line: string): string => (line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line);
+
 function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClose: () => void; onOpen: (target: HubTarget) => void }) {
   const [query, setQuery] = useState('');
   const [recent, setRecent] = useState<FoundEntry[] | null>(null);
@@ -55,8 +58,10 @@ function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClo
   const field = useRef<HTMLInputElement>(null);
   const closed = useRef(false);
   useEffect(() => { closed.current = false; return () => { closed.current = true; }; }, []);
-  const takers = useMemo(() => takersOf(['picture']), []);
-  const title = parcels[0]!.from.title || 'Picture';
+  const form = formOf(parcels);
+  const takers = useMemo(() => takersOf([form]), [form]);
+  const lines = form === 'lines' ? parcels.flatMap((p) => p.lines ?? []) : [];
+  const title = parcels[0]!.from.title || (form === 'lines' ? 'List' : 'Picture');
   useEffect(() => {
     void window.mobius.files?.recent?.(500).then((got) => { if (!closed.current) setRecent('entries' in got ? got.entries : []); }).catch(() => setRecent([]));
   }, []);
@@ -82,8 +87,8 @@ function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClo
     setBusy(true); setProblem(null);
     try {
       const files: File[] = [];
-      for (const p of parcels) {
-        const file = await p.picture();
+      for (const p of form === 'picture' ? parcels : []) {
+        const file = await p.picture!();
         if (file.size > MOST_ATTACHED_TO_PAGE) throw new Error(`“${file.name}” is too big to put there (20 MB at most).`);
         files.push(file);
       }
@@ -93,13 +98,13 @@ function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClo
       if (!target) throw new Error('That could not be opened.');
       onClose();
       onOpen(target);
-      handTo(path, files);
+      handTo(path, { files, lines, title });
     } catch (e) {
       if (!closed.current) { setProblem(e instanceof Error ? e.message : 'That could not be made.'); setBusy(false); }
     }
   };
   return (
-    <Dialog open wide className="pick-mobius" title={parcels.length > 1 ? `Use ${parcels.length} pictures in` : `Use “${title}” in`} initialFocus={field} onOpenChange={(o) => { if (!o) onClose(); }}
+    <Dialog open wide className="pick-mobius" title={form === 'lines' ? (lines.length > 1 ? `Use ${lines.length} lines in` : `Use “${short(lines[0]!)}” in`) : parcels.length > 1 ? `Use ${parcels.length} pictures in` : `Use “${title}” in`} initialFocus={field} onOpenChange={(o) => { if (!o) onClose(); }}
       actions={<Button onClick={onClose}>Cancel</Button>}>
       <div className="use-in-new" role="group" aria-label="Something new">
         {takers.map((t) => <Button key={t.app} disabled={busy} onClick={() => void use(t)}>{t.fresh}</Button>)}

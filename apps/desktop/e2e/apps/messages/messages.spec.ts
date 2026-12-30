@@ -664,8 +664,16 @@ test('right-click on a message: make a task of it, save its words to Notes and s
   const said = shell().getByRole('log', { name: '#ops' }).getByText('Can you send me the plate drawing');
   await said.click({ button: 'right' });
   const menu = shell().getByRole('menu', { name: 'Message' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Reply in thread', 'Copy text', 'Make a task', 'Save to Notes', 'Forward…']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Reply in thread', 'Copy text', 'Make a task', 'Save to Notes', 'Use in…', 'Forward…']);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-menu.png') }); }
+
+  // Its words anywhere they fit: here, a new note named after who said them.
+  await menu.getByRole('menuitem', { name: 'Use in…' }).click();
+  await shell().getByRole('dialog', { name: /^Use “Can you send me the plate drawing/ }).getByRole('button', { name: 'A new note' }).click();
+  await expect(shell().getByRole('textbox', { name: 'Note text' }).locator('li')).toHaveText(['Can you send me the plate drawing for the cafe by Tuesday?']);
+  await openMessages();
+  await side.getByRole('button', { name: /^ops/ }).click();
+  await said.click({ button: 'right' });
 
   // Forward: its words wait in the other conversation's box. Nothing is sent until Send.
   await menu.getByRole('menuitem', { name: 'Forward…' }).click();

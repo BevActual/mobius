@@ -1,3 +1,4 @@
+import { linesOf, listOf, useIn } from '../../common/between/handing';
 import { useHanded } from '../../common/between/useHanded';
 import { CarryOn } from '../../common/pages/CarryOn';
 import { EmptyState } from '../../common/basics/EmptyState';
@@ -597,7 +598,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
       if (!box) { setSelection(null); return; }
       const at = e.view.coordsAtPos(from);
       // Above the start of the selection, so the bar never covers what was chosen; kept inside the page.
-      setSelection({ text, top: Math.max(8, at.top - box.top - 44), left: Math.min(Math.max(8, at.left - box.left - 40), Math.max(8, box.width - 340)) });
+      setSelection({ text, top: Math.max(8, at.top - box.top - 44), left: Math.min(Math.max(8, at.left - box.left - 40), Math.max(8, box.width - 650)) });
     },
     onBlur: () => setSelection(null),
     // Clicked into from a text box (Mobius's message box, say), the page has the focus a moment before the browser's
@@ -872,7 +873,10 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     if (added.length && pathNow.current === page) put(added.join('\n\n'), undefined, atEnd);
   };
   filesIn.current = (files) => void addFiles(files);
-  useHanded('notes', path, !!editor, (files) => void addFiles(files, true));
+  useHanded('notes', path, !!editor, ({ files, lines }) => {
+    if (files.length) void addFiles([...files], true);
+    if (lines.length) put(listOf(lines), undefined, true);
+  });
   // The page dictation started on: its words go there, or are copied if another page is open when they come back.
   const dictatingFor = useRef<string | null>(null);
   const recording = useDictation((words) => put(recordingBlock(words, recordedFor.current), dictatingFor.current), NOTE_RECORDING_SECONDS);
@@ -1141,7 +1145,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     const at = pointer.current;
     const highest = at ? Math.min(at.y, pressedAt.current ?? at.y) : null;
     const top = highest !== null ? Math.max(8, highest - box.top - 52) : 8;
-    const left = at ? Math.min(Math.max(8, at.x - box.left - 150), Math.max(8, box.width - 340)) : Math.max(8, box.width - 340);
+    const left = at ? Math.min(Math.max(8, at.x - box.left - 150), Math.max(8, box.width - 420)) : Math.max(8, box.width - 420);
     setSelection({ text, top, left });
   };
 
@@ -1491,6 +1495,11 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
               {action.label}
             </button>
           ))}
+          <button type="button" className="selection-btn" data-action="use" title="Put these lines in a document, a slide, a note or a whiteboard"
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => { const lines = linesOf(editor && !source ? linesToDo(editor.state) || selection.text : selection.text); if (lines.length && notes.page) useIn([{ from: { title: notes.page.title, path: `notes/${notes.page.path}` }, lines }]); setSelection(null); }}>
+            Use in…
+          </button>
         </div>
       )}
       {pickedTime && <TimeGlance key={`${pickedTime.source.with.id} ${pickedTime.picked.time.start}`} picked={pickedTime.picked} source={pickedTime.source} onClose={() => setPickedTime(null)} onEvent={onEvent} />}

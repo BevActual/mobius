@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_CARDS } from '@mobius/shared';
-import { fits, givesOf, handTo, pictureFile, takeFor, takersOf } from './handing';
+import { fits, formOf, givesOf, handTo, linesOf, listOf, pictureFile, takeFor, takersOf } from './handing';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -17,26 +17,41 @@ describe('what fits is known from the cards', () => {
     expect(fits('boards/Work/Ideas.json', 'boards/Work/Ideas.json')).toBeNull();
   });
   it('every app that takes says how, and what a new one is called', () => {
-    const takes = takersOf(['picture']);
-    expect(takes.map((t) => t.app)).toEqual(['board', 'docs', 'notes', 'slides']);
-    for (const t of takes) expect(t.as && t.fresh).toBeTruthy();
+    for (const form of ['picture', 'lines'] as const) {
+      const takes = takersOf([form]);
+      expect(takes.map((t) => t.app)).toEqual(['board', 'docs', 'notes', 'slides']);
+      for (const t of takes) expect(t.as && t.fresh).toBeTruthy();
+    }
     for (const c of APP_CARDS) if (c.gives || c.takes) expect(c.things.length, c.id).toBeGreaterThan(0);
   });
 });
 
+describe('lines', () => {
+  it('lose what marks a list, and a ticked one is still a line', () => {
+    expect(linesOf('- [ ] Call Ruth by Friday\n\n2. Pack\r\n[x] Tent\n---\n• 3 pegs')).toEqual(['Call Ruth by Friday', 'Pack', 'Tent', '3 pegs']);
+  });
+  it('are a list that says what they say', () => {
+    expect(listOf(['2 * 3 [a]', 'my_file _so_', '<b>'])).toBe('- 2 \\* 3 \\[a\\]\n- my_file \\_so\\_\n- \\<b\\>');
+  });
+  it('go as lines only when all have them', () => {
+    const lines = { from: { title: 'A' }, lines: ['x'] }, picture = { from: { title: 'B' }, picture: () => Promise.reject(new Error('no')) };
+    expect([formOf([lines]), formOf([lines, picture]), formOf([picture])]).toEqual(['lines', 'picture', 'picture']);
+  });
+});
+
 describe('what waits for the thing it was sent to', () => {
-  const file = new File(['x'], 'Red.png', { type: 'image/png' });
+  const what = { files: [new File(['x'], 'Red.png', { type: 'image/png' })], lines: [], title: 'Red' };
   it('is given once, to that thing, whatever its capitals', () => {
     vi.stubGlobal('window', new EventTarget());
-    handTo('docs/Trip/Plan.md', [file], 1000);
+    handTo('docs/Trip/Plan.md', what, 1000);
     expect(takeFor('docs', 'Trip/Other.md', 1000)).toBeNull();
     expect(takeFor('notes', 'Trip/Plan.md', 1000)).toBeNull();
-    expect(takeFor('docs', 'trip/plan.md', 1000)).toEqual([file]);
+    expect(takeFor('docs', 'trip/plan.md', 1000)).toEqual(what);
     expect(takeFor('docs', 'Trip/Plan.md', 1000)).toBeNull();
   });
   it('is let go when the thing did not open in time', () => {
     vi.stubGlobal('window', new EventTarget());
-    handTo('docs/Trip/Plan.md', [file], 1000);
+    handTo('docs/Trip/Plan.md', what, 1000);
     expect(takeFor('docs', 'Trip/Plan.md', 60_000)).toBeNull();
   });
 });
