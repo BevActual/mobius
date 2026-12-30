@@ -750,6 +750,47 @@ fn a_turn_that_never_ended_is_over_at_the_next_start() {
     assert_eq!((t.says("docs/Work/A.md"), t.says("docs/Work/Mine.md").as_deref()), (None, Some("mine\n")));
 }
 
+/// Twenty notes, and the power gone right after the last one was on disk: nineteen are on the turn's list, and the last
+/// one is found by the note its step wrote before it began.
+#[test]
+fn the_last_file_of_a_turn_cut_off_is_offered_with_the_rest() {
+    let t = Together::new();
+    let name = |i: u32| format!("notes/Work/{i:02}.md");
+    t.ask("c-1");
+    for i in 1..20 { t.write("c-1", &format!("a{i}"), &name(i), "one\n"); }
+    t.files("c-1");
+    let data = t._dir.path().to_path_buf();
+    let note = std::thread::scope(|s| {
+        let file = data.join("under-way.json");
+        let read = s.spawn(move || {
+            let start = Instant::now();
+            while start.elapsed() < Duration::from_secs(10) {
+                if let Some(v) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).filter(|v| v["steps"].as_object().is_some_and(|m| !m.is_empty())) {
+                    return Some(v);
+                }
+            }
+            None
+        });
+        t.write("c-1", "a20", &name(20), "one\n");
+        read.join().unwrap().expect("a step is written down before it begins")
+    });
+    t.files("c-1");
+    let t = t.cut_off(|dir| {
+        let file = dir.join("turn-history.json");
+        let mut turns: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        turns["c-1"][0]["wrote"].as_array_mut().unwrap().retain(|w| w["path"] != name(20).as_str());
+        assert_eq!(turns["c-1"][0]["wrote"].as_array().unwrap().len(), 19);
+        std::fs::write(&file, turns.to_string()).unwrap();
+        std::fs::write(dir.join("under-way.json"), note.to_string()).unwrap();
+    });
+    let waiting = t.changes("waiting", json!([0]));
+    let mut paths: Vec<&str> = waiting["waiting"].as_array().unwrap().iter().map(|w| w["path"].as_str().unwrap()).collect();
+    paths.sort_unstable();
+    assert_eq!(paths, (1..=20).map(name).collect::<Vec<_>>());
+    assert_eq!(t.changes("undo", json!(["c-1"])), json!({ "ok": true, "kept": [] }));
+    assert!((1..=20).all(|i| t.says(&name(i)).is_none()));
+}
+
 /// Rewind, its Undo and Undo itself, cut off with some of the files back: the next start puts back the rest, and nothing else.
 #[test]
 fn what_was_being_put_back_goes_back_whole_at_the_next_start() {
