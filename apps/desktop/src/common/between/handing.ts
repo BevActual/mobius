@@ -16,9 +16,11 @@ export interface Parcel {
   picture?: () => Promise<File>;
   /** Separate short lines, without a list's marks (`linesOf`): lines picked in a note, notes on a board, a message. */
   lines?: readonly string[];
+  /** Formatted words in Markdown, with their headings, lists and tables: an answer from Mobius. */
+  words?: string;
 }
 /** The form these parcels all have, lines first. */
-export const formOf = (parcels: readonly Parcel[]): HandForm => (parcels.every((p) => p.lines?.length) ? 'lines' : 'picture');
+export const formOf = (parcels: readonly Parcel[]): HandForm => (parcels.every((p) => p.lines?.length) ? 'lines' : parcels.every((p) => p.words?.trim()) ? 'words' : 'picture');
 
 /** The most lines that go at once; no more is ever picked by hand, and a board has no room for more. */
 const MOST_LINES = 200;
@@ -27,8 +29,8 @@ export const linesOf = (text: string): string[] => text.split(/\r\n|[\r\n\u2028\
 /** Lines as a list in Markdown, each saying what it says: a star in one is a star. */
 export const listOf = (lines: readonly string[]): string => lines.map((l) => `- ${l.replace(/[\\`*[\]<>~]|(?<!\w)_|_(?!\w)/g, '\\$&')}`).join('\n');
 
-/** What an app is given: files, or lines with the name of what they are from. */
-export interface Handed { files: readonly File[]; lines: readonly string[]; title: string }
+/** What an app is given: files, lines or words (Markdown), with the name of what they are from. */
+export interface Handed { files: readonly File[]; lines: readonly string[]; words: string; title: string }
 
 /** What an app can be given, from its card. */
 export interface Takes { app: AppId; form: HandForm; as: string; fresh: string }
@@ -48,10 +50,17 @@ export function fits(path: string, into: string): string | null {
 }
 
 const ASK_EVENT = 'mobius:use-in';
-/** Asks where to use them. Several go into one thing, in this order. */
-export const useIn = (parcels: readonly Parcel[]): void => { if (parcels.length) window.dispatchEvent(new CustomEvent(ASK_EVENT, { detail: parcels })); };
-export function onUseIn(run: (parcels: readonly Parcel[]) => void): () => void {
-  const on = (e: Event) => run((e as CustomEvent<readonly Parcel[]>).detail);
+/** What to use, and the thing to use it in when that is known (its path in the workspace, such as `docs/Work/Plan.md`). */
+export interface Asked { parcels: readonly Parcel[]; into?: string }
+/**
+ * Asks where to use them. Several go into one thing, in this order. With `into`, a thing the person has open, they go
+ * straight in there; it is asked all the same when that thing does not take them.
+ */
+export const useIn = (parcels: readonly Parcel[], { into }: { into?: string } = {}): void => { if (parcels.length) window.dispatchEvent(new CustomEvent<Asked>(ASK_EVENT, { detail: { parcels, ...(into ? { into } : {}) } })); };
+/** Whether the thing at `into` takes these, so a button can say its name before it is pressed. */
+export const goesInto = (parcels: readonly Parcel[], into: string): boolean => { const t = thingOf(into); return !!t && t.ends.some((end) => into.toLowerCase().endsWith(end)) && takersOf([formOf(parcels)]).some((k) => k.app === t.app); };
+export function onUseIn(run: (asked: Asked) => void): () => void {
+  const on = (e: Event) => run((e as CustomEvent<Asked>).detail);
   window.addEventListener(ASK_EVENT, on);
   return () => window.removeEventListener(ASK_EVENT, on);
 }
