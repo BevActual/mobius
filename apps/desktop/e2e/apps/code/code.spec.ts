@@ -220,7 +220,8 @@ console.log('PASS tests/report.js', process.argv.slice(2).join(' '))
   const log = shell().getByRole('log', { name: 'Conversation' });
   await expect(log.locator('.msg.user')).toContainText('The tests of the Code project "offsite-planner" fail. Failing:');
   await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
-  await expect(log.locator('.msg.assistant')).toContainText('shares now add back');
+  // It runs the tests twice first, each a program of its own: over 6 s on a slow Windows machine.
+  await expect(log.locator('.msg.assistant')).toContainText('shares now add back', { timeout: 20_000 });
   await expect(tests().getByRole('status')).toContainText('Passed');
   await expect(tests().getByRole('status')).toContainText('run by Mobius');
 

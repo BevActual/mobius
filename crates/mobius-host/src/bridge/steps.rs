@@ -187,7 +187,7 @@ impl Bridge {
             Ok(Some(mark)) => {
                 let mut marks = lock(&self.turn_marks);
                 marks.insert(conversation.to_owned(), mark.clone());
-                mobius_store::file::write_json(&self.data_dir.join("turn-marks.json"), &json!(*marks));
+                mobius_save::keep(&self.data_dir.join("turn-marks.json"), &json!(*marks));
                 self.turn_history.started(conversation, &mark, ask);
             }
             Ok(None) => {}

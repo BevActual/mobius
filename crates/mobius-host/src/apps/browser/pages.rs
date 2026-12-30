@@ -109,7 +109,7 @@ fn start(root: PathBuf, kept: Option<&Path>) -> Result<String, String> {
         None => secret()?,
     };
     if let Some(kept) = kept {
-        let _ = std::fs::write(kept, serde_json::json!({ "port": port, "secret": secret }).to_string());
+        let _ = mobius_save::whole(kept, serde_json::json!({ "port": port, "secret": secret }).to_string());
     }
     let (root, prefix) = (Arc::new(root), Arc::new(format!("/{secret}/")));
     std::thread::Builder::new()

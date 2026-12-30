@@ -153,7 +153,7 @@ pub fn pull(r: &Remote, local: &Path) -> Result<(), String> {
     if !done.status.success() {
         return Err(failed("Unpacking", &done));
     }
-    std::fs::write(local.join(MARKER), format!("{}\n", r.to_json())).map_err(|e| e.to_string())
+    mobius_save::whole(local.join(MARKER), format!("{}\n", r.to_json())).map_err(|e| e.to_string())
 }
 
 /// Writes one file of the project (a path inside it, with `/`) to the remote.

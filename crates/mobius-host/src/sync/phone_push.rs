@@ -59,7 +59,7 @@ impl Push {
     }
 
     fn sending(file: PathBuf, secrets: Arc<dyn Secrets>, post: Post) -> Push {
-        let phones = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let phones = mobius_save::read_json(&file).unwrap_or_default();
         Push { file, secrets, phones: Mutex::new(phones), last: Mutex::new(None), post }
     }
 
@@ -96,9 +96,7 @@ impl Push {
             None if phones.remove(phone).is_none() => return Ok(()),
             None => {}
         }
-        let next = self.file.with_extension("new");
-        let json = serde_json::to_vec(&*phones).map_err(|e| e.to_string())?;
-        std::fs::write(&next, json).and_then(|()| std::fs::rename(&next, &self.file)).map_err(|e| format!("That couldn't be saved: {e}"))
+        mobius_save::json(&self.file, &*phones).map_err(|e| format!("That couldn't be saved: {e}"))
     }
 
     fn auth(&self, origin: &str) -> Res<String> {

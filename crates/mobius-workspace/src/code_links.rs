@@ -28,7 +28,7 @@ fn real(path: &Path) -> Option<PathBuf> {
 }
 
 fn read(file: &Path) -> Map<String, Value> {
-    fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+    mobius_save::read_json::<Value>(&file).and_then(|v| v.as_object().cloned()).unwrap_or_default()
 }
 
 /// The linked projects, by name: each one's folder, when it is still there.
@@ -91,9 +91,7 @@ pub fn unlink(file: &Path, name: &str) -> Res<()> {
 
 fn write(file: &Path, links: &Map<String, Value>) -> Res<()> {
     let text = serde_json::to_string_pretty(&Value::Object(links.clone())).map_err(|e| e.to_string())?;
-    let temp = file.with_extension("json.tmp");
-    fs::write(&temp, text).map_err(|e| e.to_string())?;
-    fs::rename(&temp, file).map_err(|e| e.to_string())
+    mobius_save::whole(file, text).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

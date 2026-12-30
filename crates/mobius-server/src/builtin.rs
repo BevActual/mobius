@@ -325,7 +325,7 @@ fn server_name(dir: &Path, asked: Option<&str>) -> Result<String, String> {
         (Some(kept), _) => Ok(kept),
         (None, asked) => {
             let name = asked.unwrap_or(DEFAULT_NAME).to_owned();
-            std::fs::write(&file, &name).map_err(|e| format!("Could not keep the chat's name: {e}"))?;
+            mobius_save::whole(&file, &name).map_err(|e| format!("Could not keep the chat's name: {e}"))?;
             Ok(name)
         }
     }
@@ -341,7 +341,7 @@ fn secret(file: &Path) -> Result<String, String> {
     let mut bytes = [0u8; 24];
     getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
     let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    std::fs::write(file, &token).map_err(|e| format!("Could not keep {}: {e}", file.display()))?;
+    mobius_save::whole(file, &token).map_err(|e| format!("Could not keep {}: {e}", file.display()))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -364,7 +364,7 @@ fn kept_port(dir: &Path, name: &str, free: impl Fn(u16) -> bool) -> Result<u16, 
         }
     }
     let port = std::net::TcpListener::bind(("127.0.0.1", 0)).and_then(|l| l.local_addr()).map_err(|e| format!("No port was free: {e}"))?.port();
-    std::fs::write(&file, port.to_string()).map_err(|e| format!("Could not keep {}: {e}", file.display()))?;
+    mobius_save::whole(&file, port.to_string()).map_err(|e| format!("Could not keep {}: {e}", file.display()))?;
     Ok(port)
 }
 

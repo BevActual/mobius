@@ -189,8 +189,7 @@ impl List {
     }
 
     fn write(&self, doc: &Value) -> Result<(), String> {
-        let tmp = self.file.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_string(doc).unwrap_or_default()).and_then(|()| std::fs::rename(&tmp, &self.file)).map_err(|e| format!("could not save the list: {e}"))
+        mobius_save::json(&self.file, doc).map_err(|e| format!("could not save the list: {e}"))
     }
 
     fn load_state(&self) -> Option<State> {
@@ -203,7 +202,7 @@ impl List {
     fn save_state(&self, base: &Value, rows: &Rowids) -> Result<(), String> {
         let stamp = stamp_of(&self.file);
         let v = json!({ "size": stamp.0, "time": stamp.1.to_string(), "base": base, "rows": rows });
-        std::fs::write(&self.state, v.to_string()).map_err(|e| format!("could not save the list's state: {e}"))
+        mobius_save::whole(&self.state, v.to_string()).map_err(|e| format!("could not save the list's state: {e}"))
     }
 
     fn connect(&self) -> Result<Connection, String> {
@@ -252,7 +251,7 @@ impl List {
     /// Row ids given while reading (nothing else changed) are kept, with the stamp as it was.
     fn save_state_keeping(&self, state: &State) -> Result<(), String> {
         let v = json!({ "size": state.stamp.0, "time": state.stamp.1.to_string(), "base": state.base, "rows": state.rows });
-        std::fs::write(&self.state, v.to_string()).map_err(|e| format!("could not save the list's state: {e}"))
+        mobius_save::whole(&self.state, v.to_string()).map_err(|e| format!("could not save the list's state: {e}"))
     }
 
     /// A part of the file beside its tables (`choices`, `links` or `views`), set whole. Call it holding `hold()`. The copy's

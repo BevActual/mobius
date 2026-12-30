@@ -127,9 +127,7 @@ impl Bridge {
             ("reading", "setFeeds") => Ok(match args.first().and_then(Value::as_str) {
                 Some(text) if text.len() > 4_000_000 => json!({ "ok": false, "message": "too many feeds to keep" }),
                 Some(text) if serde_json::from_str::<Value>(text).is_ok_and(|v| v.is_object()) => {
-                    let dir = self.data_dir.join("workspace").join("reading");
-                    let tmp = dir.join(".feeds.json.part");
-                    match std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&tmp, text)).and_then(|()| std::fs::rename(&tmp, dir.join("feeds.json"))) {
+                    match mobius_save::whole(self.data_dir.join("workspace").join("reading").join("feeds.json"), text) {
                         Ok(()) => json!({ "ok": true }),
                         Err(e) => json!({ "ok": false, "message": e.to_string() }),
                     }

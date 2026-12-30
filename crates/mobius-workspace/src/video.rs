@@ -157,12 +157,7 @@ fn wav_duration(file: &mut fs::File, len: u64) -> Option<u64> {
 
 /// Puts `text` in place of the file's in one step, so it is never half written.
 fn replace(file: &Path, text: &str) -> Res<()> {
-    let temp = file.with_extension("json.mobius-tmp");
-    fs::write(&temp, text).map_err(|e| e.to_string())?;
-    fs::rename(&temp, file).map_err(|e| {
-        let _ = fs::remove_file(&temp);
-        e.to_string()
-    })
+    mobius_save::whole(file, text).map_err(|e| e.to_string())
 }
 
 /// 1:05, or 1:02:03 for an hour or more.
@@ -457,7 +452,7 @@ impl Video {
             n += 1;
         }
         let file = dir.join(&chosen);
-        fs::write(&file, bytes).map_err(|e| e.to_string())?;
+        mobius_save::whole(&file, bytes).map_err(|e| e.to_string())?;
         if lower.ends_with(".webm") {
             // The window's recorder leaves out how long a film is, so players could not show or move along it.
             let _ = crate::webm::finish_in_place(&file);

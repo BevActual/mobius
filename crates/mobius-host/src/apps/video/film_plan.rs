@@ -203,7 +203,7 @@ pub fn plan(video: &Video, workspace: &Path, args: &Value) -> Result<(String, St
 
 pub fn read(video: &Video, project: &str) -> Result<Option<Value>, String> {
     let file = video.project(project)?.join(FILE);
-    Ok(std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).filter(|p| p["version"] == 1 && p["parts"].is_array()))
+    Ok(mobius_save::read_json::<Value>(&file).filter(|p| p["version"] == 1 && p["parts"].is_array()))
 }
 
 pub fn save(video: &Video, project: &str, plan: &Value) -> Result<(), String> {
@@ -211,8 +211,7 @@ pub fn save(video: &Video, project: &str, plan: &Value) -> Result<(), String> {
         return Err("that is not a plan".into());
     }
     let folder = video.project(project)?;
-    let fresh = folder.join(".film-plan.json.new");
-    std::fs::write(&fresh, plan.to_string()).and_then(|()| std::fs::rename(&fresh, folder.join(FILE))).map_err(|e| format!("The plan could not be kept: {e}"))
+    mobius_save::json(&folder.join(FILE), plan).map_err(|e| format!("The plan could not be kept: {e}"))
 }
 
 #[cfg(test)]

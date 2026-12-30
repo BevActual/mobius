@@ -302,7 +302,7 @@ impl Databases {
         if let Ok(Some(list)) = self.list_of(name) {
             return list.read().ok().and_then(|d| d["works"].as_object().cloned()).unwrap_or_default();
         }
-        std::fs::read_to_string(self.works_path(name)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+        mobius_save::read_json::<Value>(&self.works_path(name)).and_then(|v| v.as_object().cloned()).unwrap_or_default()
     }
     fn keep_works(&self, name: &str, mut all: serde_json::Map<String, Value>) -> Result<(), String> {
         all.retain(|_, t| t.as_array().is_some_and(|a| !a.is_empty()));
@@ -315,7 +315,7 @@ impl Databases {
             let _ = std::fs::remove_file(&path);
             return Ok(());
         }
-        std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(all)).unwrap_or_default()).map_err(|e| e.to_string())
+        mobius_save::whole(&path, serde_json::to_string_pretty(&Value::Object(all)).unwrap_or_default()).map_err(|e| e.to_string())
     }
 
     /// Adds a computed column to a table, changes the one called `was`, or takes that one away (`asked` null). Refused
@@ -407,7 +407,7 @@ impl Databases {
         }
         let dir = folder.map_or_else(|| self.dir.clone(), |f| self.dir.join(f));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        std::fs::write(List::at(&dir, stem).file(), db_lists::empty().to_string()).map_err(|e| e.to_string())?;
+        mobius_save::whole(List::at(&dir, stem).file(), db_lists::empty().to_string()).map_err(|e| e.to_string())?;
         Ok(json!({ "ok": true, "name": name }))
     }
 
@@ -434,7 +434,7 @@ impl Databases {
                 let _ = std::fs::remove_file(self.views_path(name));
                 let _ = std::fs::remove_file(self.choices_path(name));
                 let works = self.works_path(name);
-                if let Some(kept) = std::fs::read_to_string(&works).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).filter(Value::is_object) {
+                if let Some(kept) = mobius_save::read_json::<Value>(&works).filter(Value::is_object) {
                     list.set_part("works", kept)?;
                 }
                 let _ = std::fs::remove_file(works);
@@ -448,11 +448,11 @@ impl Databases {
                 let works = l.read().ok().map(|d| d["works"].clone()).unwrap_or_default();
                 let (choices, links) = l.make_plain(&sqlite)?;
                 if let Some(views) = views {
-                    std::fs::write(self.views_path(name), serde_json::to_string_pretty(&views).unwrap_or_default()).map_err(|e| e.to_string())?;
+                    mobius_save::whole(self.views_path(name), serde_json::to_string_pretty(&views).unwrap_or_default()).map_err(|e| e.to_string())?;
                 }
                 for (path, part) in [(self.choices_path(name), choices), (self.links_path(name), links), (self.works_path(name), works)] {
                     if part.as_object().is_some_and(|o| !o.is_empty()) {
-                        std::fs::write(&path, serde_json::to_string_pretty(&part).unwrap_or_default()).map_err(|e| e.to_string())?;
+                        mobius_save::whole(&path, serde_json::to_string_pretty(&part).unwrap_or_default()).map_err(|e| e.to_string())?;
                     }
                 }
             }
@@ -516,7 +516,7 @@ impl Databases {
         if let Ok(Some(list)) = self.list_of(name) {
             return list.read().ok().and_then(|d| d["choices"].as_object().cloned()).unwrap_or_default();
         }
-        std::fs::read_to_string(self.choices_path(name)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+        mobius_save::read_json::<Value>(&self.choices_path(name)).and_then(|v| v.as_object().cloned()).unwrap_or_default()
     }
 
     /// Makes a column a pick list with these choices (each `{name, colour}`), or a plain column again with none.
@@ -560,7 +560,7 @@ impl Databases {
         if all.is_empty() {
             let _ = std::fs::remove_file(&path);
         } else {
-            std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(all)).unwrap_or_default()).map_err(|e| e.to_string())?;
+            mobius_save::whole(&path, serde_json::to_string_pretty(&Value::Object(all)).unwrap_or_default()).map_err(|e| e.to_string())?;
         }
         Ok(json!({ "ok": true }))
     }
@@ -576,7 +576,7 @@ impl Databases {
             return Ok(list.read()?.get("views").filter(|v| v.is_array()).cloned().unwrap_or_else(|| json!([])));
         }
         self.path(name)?;
-        Ok(std::fs::read_to_string(self.views_path(name)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).filter(Value::is_array).unwrap_or_else(|| json!([])))
+        Ok(mobius_save::read_json::<Value>(&self.views_path(name)).filter(Value::is_array).unwrap_or_else(|| json!([])))
     }
 
     /// Sets the saved views: each an object with its own `id`, a `table` and a `name`; at most MAX_VIEWS, and not
@@ -612,7 +612,7 @@ impl Databases {
         if all.as_array().is_some_and(Vec::is_empty) {
             let _ = std::fs::remove_file(&path);
         } else {
-            std::fs::write(&path, serde_json::to_string_pretty(&all).unwrap_or_default()).map_err(|e| e.to_string())?;
+            mobius_save::whole(&path, serde_json::to_string_pretty(&all).unwrap_or_default()).map_err(|e| e.to_string())?;
         }
         Ok(json!({ "ok": true }))
     }
@@ -626,7 +626,7 @@ impl Databases {
         if let Ok(Some(list)) = self.list_of(name) {
             return list.read().ok().and_then(|d| d["links"].as_object().cloned()).unwrap_or_default();
         }
-        std::fs::read_to_string(self.links_path(name)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+        mobius_save::read_json::<Value>(&self.links_path(name)).and_then(|v| v.as_object().cloned()).unwrap_or_default()
     }
 
     /// Makes a column link to the rows of another table (`to`), or a plain column again with none.
@@ -665,7 +665,7 @@ impl Databases {
         if all.is_empty() {
             let _ = std::fs::remove_file(&path);
         } else {
-            std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(all)).unwrap_or_default()).map_err(|e| e.to_string())?;
+            mobius_save::whole(&path, serde_json::to_string_pretty(&Value::Object(all)).unwrap_or_default()).map_err(|e| e.to_string())?;
         }
         Ok(json!({ "ok": true }))
     }

@@ -135,7 +135,7 @@ pub struct Tools {
 impl Tools {
     pub fn new(file: impl Into<PathBuf>) -> Tools {
         let file = file.into();
-        let list = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let list = mobius_save::read_json(&file).unwrap_or_default();
         Tools { file, list: Mutex::new(list) }
     }
 
@@ -192,7 +192,7 @@ impl Tools {
         if let Some(parent) = self.file.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        std::fs::write(&self.file, serde_json::to_string_pretty(list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        mobius_save::whole(&self.file, serde_json::to_string_pretty(list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
 }
 

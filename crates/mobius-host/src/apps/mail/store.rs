@@ -1056,7 +1056,7 @@ impl Mail {
 
     pub fn with_connector(data_dir: &Path, secrets: Arc<dyn Secrets>, connector: Connector) -> Mail {
         let dir = data_dir.join("mail");
-        let saved = std::fs::read_to_string(dir.join("mail.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let saved = mobius_save::read_json(&dir.join("mail.json")).unwrap_or_default();
         Mail { dir, secrets, state: Mutex::new(saved), connector, sieve: Box::new(Mail::sieve_at), syncing: Mutex::new(()), codes_used: Mutex::new(Vec::new()) }
     }
 
@@ -1122,7 +1122,7 @@ impl Mail {
         if dir.join("mail.json").exists() {
             return Ok(0);
         }
-        let about: Value = std::fs::read_to_string(seed.join("account.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).ok_or("The demo mail needs account.json.")?;
+        let about: Value = mobius_save::read_json(&seed.join("account.json")).ok_or("The demo mail needs account.json.")?;
         let email = about["email"].as_str().filter(|e| e.contains('@')).ok_or("account.json needs an email.")?.to_owned();
         let name = about["name"].as_str().unwrap_or(&email).to_owned();
         let account = Account { id: new_id(), name, email, imap_host: LOCAL_HOST.into(), imap_port: 0, smtp_host: LOCAL_HOST.into(), smtp_port: 0, last_sync_ms: now_ms(), problem: None, validity: BTreeMap::new() };
@@ -1144,14 +1144,14 @@ impl Mail {
             let uid = uids.entry(which).and_modify(|u| *u += 1).or_insert(1);
             let folder = dir.join(&account.id).join(which);
             std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-            std::fs::write(folder.join(format!("{uid}.eml")), &raw).map_err(|e| e.to_string())?;
+            mobius_save::whole(folder.join(format!("{uid}.eml")), &raw).map_err(|e| e.to_string())?;
             let header = |h: &str| MessageParser::default().parse_headers(&raw).and_then(|m| m.header_raw(h).map(|v| v.trim().eq_ignore_ascii_case("yes")));
             let flags: Vec<String> = [("X-Mobius-Seen", "\\Seen"), ("X-Mobius-Flagged", "\\Flagged")].iter().filter(|(h, _)| header(h).unwrap_or(false)).map(|(_, f)| (*f).to_owned()).collect();
             saved.messages.push(Self::index_entry(&account.id, which, *uid, &flags, &raw));
         }
         let count = saved.messages.len();
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        std::fs::write(dir.join("mail.json"), serde_json::to_string(&saved).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        mobius_save::whole(dir.join("mail.json"), serde_json::to_string(&saved).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         Ok(count)
     }
 
@@ -1169,13 +1169,7 @@ impl Mail {
     }
 
     fn save(&self, saved: &Saved) {
-        let _ = std::fs::create_dir_all(&self.dir);
-        if let Ok(text) = serde_json::to_string(saved) {
-            let temp = self.dir.join("mail.json.tmp");
-            if std::fs::write(&temp, text).is_ok() {
-                let _ = std::fs::rename(&temp, self.dir.join("mail.json"));
-            }
-        }
+        mobius_save::keep(&self.dir.join("mail.json"), saved);
     }
 
     /// Reads the short line of every message kept here again, once, after the way of reading them changed. True when any
@@ -1398,7 +1392,7 @@ impl Mail {
                 for f in client.fetch(chunk)? {
                     let folder = self.dir.join(&account.id).join(which);
                     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-                    std::fs::write(folder.join(format!("{}.eml", f.uid)), &f.raw).map_err(|e| e.to_string())?;
+                    mobius_save::whole(folder.join(format!("{}.eml", f.uid)), &f.raw).map_err(|e| e.to_string())?;
                     added.push(Self::index_entry(&account.id, which, f.uid, &f.flags, &f.raw));
                 }
             }
@@ -1872,7 +1866,7 @@ impl Mail {
             let uid = saved.messages.iter().filter(|m| m.account == account.id && m.mailbox == "sent").map(|m| m.uid).max().unwrap_or(0) + 1;
             let folder = self.dir.join(&account.id).join("sent");
             std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-            std::fs::write(folder.join(format!("{uid}.eml")), &raw).map_err(|e| e.to_string())?;
+            mobius_save::whole(folder.join(format!("{uid}.eml")), &raw).map_err(|e| e.to_string())?;
             let entry = Self::index_entry(&account.id, "sent", uid, &[], &raw);
             saved.messages.push(entry);
             self.save(&saved);
@@ -2384,7 +2378,7 @@ impl Mail {
             return Err(format!("That's more than {} MB in all, more than most mail servers take. Share a link to it instead.", MAX_ATTACHED / (1024 * 1024)));
         }
         std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        std::fs::write(folder.join(&name), bytes).map_err(|e| format!("The file could not be kept with the draft: {e}"))?;
+        mobius_save::whole(folder.join(&name), bytes).map_err(|e| format!("The file could not be kept with the draft: {e}"))?;
         d.files.retain(|f| f.name != name);
         d.files.push(DraftFile { name, size });
         d.updated_ms = now_ms();
@@ -2471,7 +2465,7 @@ impl Mail {
             let uid = saved.messages.iter().filter(|m| m.account == account.id && m.mailbox == "sent").map(|m| m.uid).max().unwrap_or(0) + 1;
             let folder = self.dir.join(&account.id).join("sent");
             std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-            std::fs::write(folder.join(format!("{uid}.eml")), &raw).map_err(|e| e.to_string())?;
+            mobius_save::whole(folder.join(format!("{uid}.eml")), &raw).map_err(|e| e.to_string())?;
             let entry = Self::index_entry(&account.id, "sent", uid, &[], &raw);
             saved.messages.push(entry);
             saved.drafts.retain(|d| d.id != id);
@@ -2516,7 +2510,7 @@ impl Mail {
             return;
         }
         let folder = self.copies(&account.id);
-        let _ = std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(folder.join(format!("{}.eml", new_id())), raw));
+        let _ = std::fs::create_dir_all(&folder).and_then(|()| mobius_save::whole(folder.join(format!("{}.eml", new_id())), raw));
     }
 
     /// Puts the waiting copies in the account's Sent mailbox, each only if it is not there already.

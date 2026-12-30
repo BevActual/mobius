@@ -270,7 +270,7 @@ impl Bridge {
     /// opens and shows in its folder as they do.
     pub(super) fn save_download(&self, name: &str, bytes: &[u8]) -> Result<Value, String> {
         let accepted = lock(&self.downloads).accept(name, u64::try_from(bytes.len()).unwrap_or(0)).ok_or_else(|| format!("“{name}” could not be saved in your downloads folder."))?;
-        let written = std::fs::write(&accepted.path, bytes);
+        let written = mobius_save::whole(&accepted.path, bytes);
         if written.is_err() {
             // Part of a file is worse than none.
             let _ = std::fs::remove_file(&accepted.path);

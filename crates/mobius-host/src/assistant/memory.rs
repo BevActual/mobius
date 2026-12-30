@@ -95,7 +95,7 @@ impl Memory {
 
     /// The facts, in the order they were added. Lines the person wrote by hand count too, with or without a dash.
     pub fn items(&self) -> Vec<Item> {
-        let text = std::fs::read_to_string(&self.file).unwrap_or_default();
+        let text = mobius_save::read_text(&self.file).unwrap_or_default();
         text.lines()
             .filter(|l| {
                 let l = l.trim();
@@ -116,7 +116,7 @@ impl Memory {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let body: String = items.iter().map(Item::line).collect();
-        std::fs::write(&self.file, format!("{HEADER}{body}")).map_err(|e| e.to_string())
+        mobius_save::whole(&self.file, format!("{HEADER}{body}")).map_err(|e| e.to_string())
     }
 
     pub fn remember(&self, text: &str) -> Result<String, String> {
