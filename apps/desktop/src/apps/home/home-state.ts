@@ -32,9 +32,13 @@ export function useInboxKept() {
   };
 }
 
+/** What these said last, for the first frame of a Desk or a Home come back to: each reads again at once. */
+const last: { approvals: Record<string, AgentWaiting | null>; schedules: ScheduleInfo[] } = { approvals: {}, schedules: [] };
+
 /** The first thing each waiting conversation asks for, so it can be allowed from the desk. Questions have no approval. */
 export function useFirstApprovals(waiting: readonly ConversationInfo[]): Record<string, AgentWaiting | null> {
-  const [found, setFound] = useState<Record<string, AgentWaiting | null>>({});
+  const [found, setFound] = useState(last.approvals);
+  last.approvals = found;
   const key = waiting.map((c) => `${c.id}:${c.waiting}`).join('|');
   useEffect(() => {
     let live = true;
@@ -47,7 +51,8 @@ export function useFirstApprovals(waiting: readonly ConversationInfo[]): Record<
 }
 
 export function useSchedules(): ScheduleInfo[] {
-  const [list, setList] = useState<ScheduleInfo[]>([]);
+  const [list, setList] = useState(last.schedules);
+  last.schedules = list;
   useEffect(() => {
     const api = window.mobius.schedules;
     if (!api) return undefined;

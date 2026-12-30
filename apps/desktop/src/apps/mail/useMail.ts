@@ -1,3 +1,4 @@
+import { senderMailSoon } from './sender-mail';
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { formatWith } from '../../common/time/dates';
 import { usePreferences } from '../../common/basics/usePreferences';
@@ -123,7 +124,9 @@ export function useMail() {
   // The newest open or close wins: a message that comes back from the host after the person closed it (Mark as
   // Unread closes it) or opened another stays closed.
   const opens = useRef(0);
-  const setOpen = useCallback((next: SetStateAction<MailContent | null>) => { opens.current += 1; setShown(next); }, []);
+  /** A message is on its way: nothing is said of there being none to read. */
+  const [opening, setOpening] = useState(false);
+  const setOpen = useCallback((next: SetStateAction<MailContent | null>) => { opens.current += 1; setOpening(false); setShown(next); }, []);
   const [editing, setEditing] = useState<MailDraft | null>(null);
   /** What has been written of the message in hand, as it was last kept: `editing` stays as it was opened. */
   const [written, wrote] = useState<Pick<MailDraft, 'subject' | 'body'> | null>(null);
@@ -196,7 +199,10 @@ export function useMail() {
   const read = useCallback(async (id: string): Promise<boolean> => {
     const before = marking.current;
     const mine = ++opens.current;
+    setOpening(true);
     const got = await api?.read(id);
+    if (got && !isNotesFailure(got) && mine === opens.current) await senderMailSoon(got.from.email, got.id);
+    if (mine === opens.current) setOpening(false);
     if (!got) return false;
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
     if (mine !== opens.current) return false;
@@ -479,7 +485,7 @@ export function useMail() {
 
   // A message waiting out its Undo seconds is not shown as a draft.
   const shownDrafts = useMemo(() => (holding.size === 0 ? drafts : drafts.filter((d) => !holding.has(d.id))), [drafts, holding]);
-  return { splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, counts, drafts: shownDrafts, open, setOpen, read, editing, setEditing, written, wrote, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, composeWith, composeWithWork, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
+  return { splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, counts, drafts: shownDrafts, open, setOpen, read, opening, editing, setEditing, written, wrote, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, composeWith, composeWithWork, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
 }
 
 export type MailState = ReturnType<typeof useMail>;

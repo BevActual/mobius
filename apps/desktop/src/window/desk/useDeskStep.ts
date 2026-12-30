@@ -4,7 +4,7 @@ import type { WithOpening } from '../useOpening';
 import { settingsAgain } from '../../settings/settings-place';
 import { SPACE_KEY } from '../parts';
 import type { WorkItem } from '../work-tabs';
-import { growInto, leaving } from './desk-motion';
+import { growInto, leaveFor } from './desk-motion';
 import { noteReply, noteUsed, thingOf } from './desk-view';
 
 /** Where the person was before Home: the tab, the chat beside it when one had begun, and the space. */
@@ -71,13 +71,16 @@ export function useDeskStep(w: WithOpening) {
     return () => window.clearTimeout(t);
   }, [home, app, inAgent, settingsOpen, keys]);
 
+  /** On the way to the Desk and not there yet: a second press in that moment stays. */
+  const going = useRef<(() => void) | null>(null);
   const stepBack = () => {
     inSettings.current = settingsOpen;
     const tab = work.tabs.find((t) => t.id === work.active);
-    leaving(tab && !settingsOpen ? thingOf(tab).key : null);
     // What is being typed is taken in first, as it is when the button is pressed instead of the keys.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    homeTab.current();
+    let turned = false;
+    going.current = () => { turned = true; going.current = null; };
+    leaveFor(tab && !settingsOpen ? thingOf(tab).key : null, app === 'browser', () => { if (!turned) { going.current = null; homeTab.current(); } });
   };
   /** Back to where the person was; says whether there was somewhere. */
   const stepForward = (): boolean => {
@@ -102,6 +105,6 @@ export function useDeskStep(w: WithOpening) {
   const now = useRef({ home, stepBack, stepForward });
   now.current = { home, stepBack, stepForward };
   /** The key: to the Desk from anywhere, and from the Desk back again. */
-  const stepDesk = useRef(() => { if (now.current.home) now.current.stepForward(); else now.current.stepBack(); }).current;
+  const stepDesk = useRef(() => { if (going.current) going.current(); else if (now.current.home) now.current.stepForward(); else now.current.stepBack(); }).current;
   return { stepDesk, stepForward };
 }

@@ -1,4 +1,6 @@
+import { flushSync } from 'react-dom';
 import { FADE_MS } from '../../common/basics/motion';
+import { calm, canMove } from './desk-glide';
 
 /** The one curve things on the Desk move on: a spring with no bounce, at rest within half a second. */
 const SPRING = (() => {
@@ -15,9 +17,9 @@ export const placesOf = (root: HTMLElement | null): Places => new Map(root ? car
 
 /**
  * The other view has just been drawn: a card that is in both goes from where it was to where it is, and the rest fade in.
- * With Reduce Motion everything only fades.
+ * With Reduce Motion everything only fades. A Desk just come to (`first`) is all there: only the card come from moves.
  */
-export function moveOn(root: HTMLElement | null, from: Places): void {
+export function moveOn(root: HTMLElement | null, from: Places, first = false): void {
   if (!root || typeof root.animate !== 'function' || document.visibilityState === 'hidden') return;
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // A list that scrolls would cut off what comes from outside it.
@@ -32,6 +34,7 @@ export function moveOn(root: HTMLElement | null, from: Places): void {
     for (const rest of card ? el.querySelectorAll('.dk-name, .dk-web') : []) rest.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: SPRING_MS, easing: 'linear' });
     (card ?? el).animate([{ transformOrigin: '0 0', transform: `translate(${was.left - now.left}px, ${was.top - now.top}px) scale(${was.width / now.width})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: SPRING_MS, easing: SPRING });
   }
+  if (first) return;
   for (const el of root.querySelectorAll<HTMLElement>('[data-thing], [data-fades]')) if (!moved.has(el)) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS * 2, easing: 'linear' });
 }
 
@@ -76,10 +79,44 @@ function layoutOf(el: HTMLElement): { left: number; top: number; width: number; 
 }
 let left: { key: string; rect: DOMRect; at: number } | null = null;
 
-/** The app showing `key` is about to give way to the Desk. */
-export function leaving(key: string | null): void {
-  const rect = stage();
-  left = key && rect ? { key, rect, at: performance.now() } : null;
+/** The picture of the app on its way to its card, from the moment it is taken. */
+let picture: ViewTransition | null = null;
+const PICTURE = '::view-transition-group(dk-app)';
+/** Where that picture is just now. */
+function midWay(): DOMRect | null {
+  if (!picture) return null;
+  const at = getComputedStyle(document.documentElement, PICTURE), m = new DOMMatrixReadOnly(at.transform), wide = parseFloat(at.width);
+  return wide ? new DOMRect(m.e, m.f, wide * m.a, parseFloat(at.height) * m.a) : null;
+}
+
+/**
+ * The app showing `key` gives way to the Desk (`go`): a picture of it as it was goes to its card. A web page is drawn by
+ * the Browser over the window and no picture has it (`web`), so there its card alone comes from the size of the window.
+ */
+export function leaveFor(key: string | null, web: boolean, go: () => void): void {
+  const page = document.querySelector<HTMLElement>('.stage'), rect = stage(), root = document.documentElement;
+  left = null;
+  if (!key || !page || !rect?.width || web || !canMove() || calm() || typeof document.startViewTransition !== 'function') {
+    if (key && rect) left = { key, rect, at: performance.now() };
+    go();
+    return;
+  }
+  picture?.skipTransition();
+  root.dataset.leaving = '';
+  page.style.setProperty('view-transition-name', 'dk-app');
+  const run = document.startViewTransition(() => { page.style.removeProperty('view-transition-name'); flushSync(go); });
+  picture = run;
+  run.ready.then(() => {
+    const card = cards(document.body).find((el) => el.dataset.thing === key)?.querySelector('.dk-card')?.getBoundingClientRect();
+    const seen = card && card.width && card.top < window.innerHeight ? card : null, scale = seen ? seen.width / rect.width : 0.94;
+    const to = seen ? `translate(${seen.left}px, ${seen.top}px) scale(${scale})` : `translate(${rect.left + rect.width * 0.03}px, ${rect.top + rect.height * 0.03}px) scale(${scale})`;
+    root.animate([
+      { transform: `translate(${rect.left}px, ${rect.top}px) scale(1)`, clipPath: 'inset(0 0 0 0 round 0px)' },
+      { transform: to, clipPath: `inset(0 0 ${seen ? Math.max(0, rect.height - seen.height / scale) : 0}px 0 round ${(seen ? 8 : 14) / scale}px)` },
+    ], { duration: STEP_MS, easing: SPRING, fill: 'both', pseudoElement: PICTURE });
+    root.animate([{ opacity: 1 }, { opacity: 1, offset: seen ? 0.5 : 0 }, { opacity: 0 }], { duration: STEP_MS, easing: 'linear', fill: 'both', pseudoElement: PICTURE });
+  }).catch(() => undefined);
+  void run.finished.catch(() => undefined).then(() => { if (picture === run) { picture = null; delete root.dataset.leaving; } });
 }
 /** What the Desk has just come from: its card starts at the size the app had. */
 export function cameFrom(): Places {
@@ -95,13 +132,15 @@ export function cameFrom(): Places {
 export function growInto(key: string): void {
   const card = cards(document.body).find((el) => el.dataset.thing === key)?.querySelector<HTMLElement>('.dk-card');
   if (!card || typeof card.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const from = card.getBoundingClientRect(), web = card.dataset.app === 'browser';
+  const turned = midWay(), from = turned ?? card.getBoundingClientRect(), web = card.dataset.app === 'browser';
+  picture?.skipTransition();
   const grown = document.createElement('div');
   grown.className = 'dk dk-grown';
   grown.setAttribute('aria-hidden', 'true');
   grown.inert = true;
   Object.assign(grown.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
-  grown.append(card.cloneNode(true));
+  // Turned round on its way out, it is still a picture of the app: the card is not put over it.
+  if (!turned) grown.append(card.cloneNode(true));
   document.body.append(grown);
   // The app is there, and the panel beside it, once this press has been drawn.
   requestAnimationFrame(() => {

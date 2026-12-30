@@ -148,7 +148,8 @@ export function useGrowing(box: RefObject<HTMLElement | null>, on: boolean): voi
         if (foot) list.scrollTop = list.scrollHeight;
       }
       holds = list.scrollHeight;
-      if (first) list.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'linear' });
+      // The words come in; what they are on is solid from the start, or the Desk would show through it.
+      if (first) for (const words of list.children) words.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'linear' });
       first = false;
     };
     grow();

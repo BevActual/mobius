@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MAIN_BOT_ID, botOfConversation, type AgentWaiting, type ConversationInfo } from '@mobius/shared';
 import type { AppId } from '../../apps';
 import { appName } from '../../apps';
@@ -46,6 +46,8 @@ const failedKey = (c: ConversationInfo) => `failed:${c.id}:${c.updated_ms}`;
 /** Taken back for a while after it is discarded or kept. */
 export interface DeskUndo { text: string; undo: () => void | Promise<void>; open?: () => void }
 
+const UNDO_MS = 10_000;
+
 /** Everything Home lists under Needs you, Today and Foresight, as rows of the Desk: from every space on the Desk itself, or one space's own. */
 export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const { projects, conversation, tasks, calendar, mail, ahead, wikiIncoming, learnedMemory, myAddresses, handoffs, mobiusChanged, preferences, settings,
@@ -55,6 +57,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const follow = useFollowUps();
   const jobs = useServerJobs();
   const [undo, setUndo] = useState<DeskUndo | null>(null);
+  useEffect(() => { if (!undo) return undefined; const t = window.setTimeout(() => setUndo(null), UNDO_MS); return () => window.clearTimeout(t); }, [undo]);
   const [reading, setReading] = useState<string | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const hold = async (key: string, run: () => Promise<unknown>) => {

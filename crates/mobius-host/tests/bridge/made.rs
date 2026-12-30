@@ -21,6 +21,16 @@ fn a_made_card_is_of_real_things_or_is_not_shown() {
     // On the Desk the right rows are shown and the wrong one is named; with nothing right there is no card.
     card(json!([{ "text": "Van", "open": "tasks/Launch/van" }])).unwrap_err();
     assert_eq!(call(&b, "made", "list", json!([])), json!([]));
+    // What is left when the only real-looking row was wrong is no card: an empty day, a tick of its own, a button.
+    let left = |more: serde_json::Value| {
+        let mut args = json!({ "title": "Launch", "on": "desk", "rows": [{ "text": "Van", "open": "tasks/Launch/van" }] });
+        for (k, v) in more.as_object().unwrap() { args[k] = v.clone(); }
+        b.host_request("host.tool", &json!({ "conversation": "c1", "tool": "show.card", "arguments": args }))
+    };
+    left(json!({ "shows": { "from": "calendar/day", "of": "today" }, "buttons": ["Plan it"] })).unwrap_err();
+    left(json!({ "rows": [{ "text": "Van", "open": "tasks/Launch/van" }, { "text": "Pack", "done": false }] })).unwrap_err();
+    assert_eq!(call(&b, "made", "list", json!([])), json!([]));
+    left(json!({ "shows": { "from": "tasks/list", "of": "Launch" } })).unwrap();
     let said = card(json!([{ "text": "Launch day", "open": "desk" }, { "text": "Film cut", "open": "tasks/Launch/film" }])).unwrap();
     assert!(said.contains("Left out: \"Launch day\""), "{said}");
     assert_eq!(call(&b, "made", "list", json!([]))[0]["card"]["rows"].as_array().unwrap().len(), 1);

@@ -45,7 +45,7 @@ names the same thing, and a task list alone on a card is made its live part.
 
 A card holds things from several apps, so each row is looked at by itself (`bridge/made.rs`): the thing is there, its
 app is not set to Off, and it is not kept in another space than the thread's. On the Desk a wrong row is left out, and
-Mobius is told which. In an answer, which the window draws from the call itself, nothing is shown until every row is
+Mobius is told which; when what remains is an empty day, a tick of its own or a button, there is no card. In an answer, which the window draws from the call itself, nothing is shown until every row is
 right, and Mobius is told which were: a small model gave the same wrong row again and again. What it says tells nothing
 of what is in there. Asking for a card needs no yes, as it changes nothing.
 

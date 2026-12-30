@@ -11,12 +11,18 @@ import { DeskIcon, Dots } from './DeskParts';
 import type { DeskNeeds } from './useDeskNeeds';
 import type { DeskWindow } from './DeskLayer';
 
+interface Read { path: string; view: View | null; modified: number }
+/** As they were when last read: the Desk come back to has them from its first frame, and reads them again. */
+const lastRead = new Map<string, Read>();
+
 /**
  * The view a space (or the Desk) keeps its widgets in, read again whenever it may have changed. A change is saved with the
  * time of the version it was made from, so what Mobius or a dashboard's page wrote meanwhile is never written over.
  */
 export function useWidgets(path: string | null) {
-  const [at, setAt] = useState<{ path: string; view: View | null; modified: number } | null>(null);
+  const [got, setAt] = useState<Read | null>(null);
+  const at = got?.path === path ? got : (path !== null && lastRead.get(path)) || null;
+  if (got) lastRead.set(got.path, got);
   const load = useCallback(async () => {
     const got = path ? await window.mobius.views?.read(path).catch(() => null) : null;
     if (!path) return;
@@ -30,7 +36,7 @@ export function useWidgets(path: string | null) {
     window.addEventListener(TILES_EVENT, again);
     return () => { off?.(); window.removeEventListener(TILES_EVENT, again); };
   }, [load]);
-  const here = at?.path === path ? at : null;
+  const here = at;
   /** Whether the change was saved. */
   const change = async (to: (view: View) => View): Promise<boolean> => {
     if (!here?.view) return false;

@@ -76,7 +76,11 @@ impl Bridge {
                 Err(why) => { wrong.push(format!("the live part {} of \"{}\": {why}", p.from, p.of)); card.shows = None; }
             }
         }
-        if wrong.is_empty() || (spare && (!card.rows.is_empty() || card.shows.is_some() || !card.choices.is_empty() || card.what_if.is_some())) { return Ok(wrong); }
+        // With a row left out, what remains has to be worth a card by itself: a day with nothing on it, a tick the model
+        // thought of or a button alone is not.
+        let live = card.shows.as_ref().is_some_and(|p| part(&p.from).is_some_and(|(app, _)| app != "calendar") || !self.nothing_on(&format!("calendar/{}", p.of)));
+        let worth = live || card.rows.iter().any(|r| r.open.is_some()) || !card.choices.is_empty() || card.what_if.is_some();
+        if wrong.is_empty() || (spare && worth) { return Ok(wrong); }
         // The way out is said last and by name, or a small model gives the same row again and again.
         let rest = if real.is_empty() { "leave it out".to_owned() } else { format!("call it again with only these: {}", real.join(", ")) };
         Err(format!("Nothing was shown: {}. Look for it once (tasks.list, calendar.list, mail.search, files.search) and say in `open` where it is, or {rest}.", wrong.join("; ")))

@@ -85,8 +85,10 @@ In a window under about 1,100 px the Overview has two columns, and under about 7
 - **The button** at the top left of every app has the space's name, with a dot when something needs you. The arrow on it
   always shows, and lists what is open in the space, so nothing depends on pointing. While the list at the left is there
   the button leaves the name out, since the list has it.
-- **The real thing moves.** An app shrinks into its card and the rest of the Desk fades in; a card opened fades while it is
-  small and the page itself comes up from its place. When the thing has no card in view, the Desk only fades in.
+- **The real thing moves.** A picture of the app as it was shrinks into its card, over a Desk that is all there from the
+  first frame: what it said last shows until it is read again. A card opened fades while it is small and the page itself
+  comes up from its place. When the thing has no card in view, its picture fades where it is. With Reduce Motion the Desk is
+  simply there.
 - **From answer to page to panel** it is one thread. The answer lies above the field; opened as a page, what it used goes
   from the Desk to beside it; a thing opened from there grows out of its card, and the thread goes to the panel at the right.
 - **What was being typed stays.** A cell, a reply or a message half written is there again on coming back.
