@@ -19,8 +19,16 @@ pub(super) fn is_beside(path: &str) -> bool {
     thing_at(path).is_some_and(|(t, inner)| t.beside.iter().any(|end| inner.ends_with(end.as_str())))
 }
 
-/// Moves what is there to where nothing is; what can't move stays, as the file itself has gone already.
+/// Moves what is there to where nothing is, and what a folder holds into a folder already there; what can't move stays,
+/// as the file itself has gone already.
 fn take(from: &Path, to: &Path) {
+    if from.is_dir() && to.is_dir() {
+        for inner in fs::read_dir(from).into_iter().flatten().flatten() {
+            take(&inner.path(), &to.join(inner.file_name()));
+        }
+        let _ = fs::remove_dir(from);
+        return;
+    }
     if from.exists() && !to.exists() && to.parent().is_none_or(|p| fs::create_dir_all(p).is_ok()) {
         let _ = move_soon(from, to);
     }
@@ -37,6 +45,31 @@ pub(super) fn out_of_reach(source: &Path, from: &str, to: &str) -> Option<String
     }
     let was_deep = thing_at(from).is_some_and(|(t, i)| t.folder == thing.folder && depth(i) > 1);
     (depth(inner) > 1 && !was_deep).then(|| "Sheets keeps its workbooks side by side, so one can't go in a folder there. Nothing was moved.".to_owned())
+}
+
+/// A page's words with its links to its own pictures following it from one name to another.
+fn links_follow(words: &str, stem: &str, new_stem: &str) -> String {
+    let (a, b) = (crate::notes::files_folder_name(stem), crate::notes::files_folder_name(new_stem));
+    let mut said = words.to_owned();
+    for (a, b) in [(a.replace(' ', "%20"), b.replace(' ', "%20")), (a, b)] {
+        for before in ["](", "](<", "\"", "src='"] {
+            said = said.replace(&format!("{before}{a}/"), &format!("{before}{b}/"));
+        }
+    }
+    said
+}
+
+/// The folder a page keeps its own pictures in, ending in a slash.
+pub fn pictures_of(page: &str) -> Option<String> {
+    let (thing, inner) = thing_at(page).filter(|(t, _)| t.page)?;
+    let (book, stem) = ends(thing, inner)?.split_once('/')?;
+    Some(format!("{}/{book}/{}/", thing.folder, crate::notes::files_folder_name(stem)))
+}
+
+/// Whether a file that went from `from` to `to` did only that: the same words, but for a page's links to its pictures.
+pub fn only_moved(from: &str, to: &str, was: &str, left: &str) -> bool {
+    let stem = |path: &str| thing_at(path).filter(|(t, _)| t.page).and_then(|(t, inner)| ends(t, inner)?.split_once('/').map(|(_, stem)| stem.to_owned()));
+    was == left || matches!((stem(from), stem(to)), (Some(a), Some(b)) if links_follow(was, &a, &b) == left)
 }
 
 /// The file that was at `from` is at `to` now, both in the workspace at `root`: what belongs to it follows. Between two
@@ -65,13 +98,7 @@ pub(super) fn bring_along(root: &Path, from: &str, to: &str) {
     take(&base.join(".versions").join(book).join(stem), &base.join(".versions").join(new_book).join(new_stem));
     // The page names its pictures by their folder, which has the page's name.
     if stem != new_stem && base.join(new_book).join(files(new_stem)).is_dir() && let Ok(words) = fs::read_to_string(root.join(to)) {
-        let (a, b) = (files(stem), files(new_stem));
-        let mut said = words.clone();
-        for (a, b) in [(a.replace(' ', "%20"), b.replace(' ', "%20")), (a, b)] {
-            for before in ["](", "](<", "\"", "src='"] {
-                said = said.replace(&format!("{before}{a}/"), &format!("{before}{b}/"));
-            }
-        }
+        let said = links_follow(&words, stem, new_stem);
         if said != words {
             let _ = mobius_save::whole(root.join(to), said);
         }

@@ -417,6 +417,47 @@ fn what_lies_beside_a_file_goes_with_it_and_comes_back() {
     assert!(!t.ws.join("photos/Boat/b.png.edits.json").exists() && !t.ws.join("notes/Work/Sail files").exists());
 }
 
+/// Written on after Mobius renamed it: Discard gives the page its old name with the newer words, and its new comment and
+/// picture, and leaves no second page. One Mobius wrote in as well keeps both, as nothing says which words to take.
+#[test]
+fn a_renamed_page_written_on_gets_its_old_name_back_with_the_newer_words() {
+    for (wrote_too, how) in [(false, "undo"), (false, "undoFiles"), (false, "undoStep"), (false, "undoFile"), (true, "undo"), (true, "undoFile")] {
+        let t = Together::new();
+        for folder in ["notes/Work/Trip files", "notes/Work/.comments"] { std::fs::create_dir_all(t.ws.join(folder)).unwrap(); }
+        t.save("notes/Work/Trip.md", "# Trip\n![x](Trip%20files/a.png)\n");
+        t.save("notes/Work/Trip files/a.png", "a picture");
+        t.save("notes/Work/.comments/Trip.json", "[\"one comment\"]");
+        t.ask("c-1");
+        if wrote_too { t.tool("c-1", "a0", "files.write", json!({ "path": "notes/Work/Trip.md", "content": "# Mobius's own\n" })).unwrap(); }
+        t.tool("c-1", "a1", "files.move", json!({ "folder": "notes/Work", "moves": [{ "from": "Trip.md", "to": "Sail.md" }] })).unwrap();
+        t.done("c-1");
+        t.save("notes/Work/Sail.md", "# Trip\n![x](Sail%20files/a.png)\nPack ![y](Sail%20files/b.png)\n");
+        t.save("notes/Work/Sail files/b.png", "another");
+        t.save("notes/Work/.comments/Sail.json", "[\"one comment\",\"two\"]");
+        let files = t.changes("lastTurn", json!(["c-1"]))["files"].clone();
+        let args = match how { "undo" => json!(["c-1"]), "undoFiles" => json!(["c-1", files]), "undoFile" => json!(["c-1", "notes/Work/Sail.md"]), _ => json!(["c-1", "a1", "files.move", 0]) };
+        let done = t.changes(how, args);
+        if wrote_too && how == "undoFile" {
+            assert_eq!(done["later"], true, "{done}");
+            assert!(!t.ws.join("notes/Work/Trip.md").exists(), "refused, so nothing went back");
+            continue;
+        }
+        assert_eq!(done["ok"], true, "{how}: {done}");
+        if !wrote_too && (how == "undoFiles" || how == "undoStep") { assert_eq!(done["kept"], json!([]), "{how}"); }
+        let said = |p: &str| std::fs::read_to_string(t.ws.join(p)).unwrap_or_default();
+        assert_eq!(t.ws.join("notes/Work/Sail.md").exists(), wrote_too);
+        if wrote_too {
+            assert!(said("notes/Work/Sail.md").contains("Pack"));
+            assert_eq!((said("notes/Work/Sail files/a.png"), said("notes/Work/Trip files/a.png")), ("a picture".into(), "a picture".into()));
+            continue;
+        }
+        assert_eq!(said("notes/Work/Trip.md"), "# Trip\n![x](Trip%20files/a.png)\nPack ![y](Trip%20files/b.png)\n");
+        assert_eq!((said("notes/Work/Trip files/a.png"), said("notes/Work/Trip files/b.png")), ("a picture".into(), "another".into()));
+        assert_eq!(said("notes/Work/.comments/Trip.json"), "[\"one comment\",\"two\"]");
+        assert!(!t.ws.join("notes/Work/Sail files").exists() && !t.ws.join("notes/Work/.comments/Sail.json").exists());
+    }
+}
+
 /// "Only what I bring in": a chat in one space reads what another space has only once the person attached or opened it there.
 #[test]
 fn a_chat_in_one_space_reads_anothers_things_only_when_they_are_brought_in() {

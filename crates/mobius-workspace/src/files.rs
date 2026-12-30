@@ -90,6 +90,7 @@ pub fn is_file_tool(name: &str) -> bool {
 }
 
 mod along;
+pub use along::{only_moved, pictures_of};
 mod closed;
 mod spelling;
 pub use closed::Closed;
