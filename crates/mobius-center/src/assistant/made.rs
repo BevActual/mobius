@@ -173,6 +173,20 @@ fn said<'de, D: Deserializer<'de>>(from: D) -> Result<Option<String>, D::Error> 
     })
 }
 
+/// Whether words hold an amount of money: a sign with a number beside it.
+fn priced(words: &str) -> bool {
+    let bare: Vec<char> = words.chars().filter(|c| !c.is_whitespace()).collect();
+    bare.windows(2).any(|w| ("$€£¥".contains(w[0]) && w[1].is_ascii_digit()) || (w[0].is_ascii_digit() && "€£¥".contains(w[1])))
+}
+
+/// What is wrong with counting down to a day that is over, with the next one like it: a model may write last year's.
+pub fn gone_by(day: &str, today: chrono::NaiveDate) -> Option<String> {
+    use chrono::Datelike;
+    let day = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").ok().filter(|d| *d < today)?;
+    let next = (today.year()..=today.year() + 8).filter_map(|y| day.with_year(y)).find(|d| *d >= today)?;
+    Some(format!("Nothing was shown: until is {day}, which is over; today is {today}. If they mean the next one, give {next}."))
+}
+
 /// Whether a number is written in the words: "1,200.00" is 1200, and the 84 in 1984 is not 84.
 pub fn written(words: &str, wanted: f64) -> bool {
     words.split(|c: char| !(c.is_ascii_digit() || c == '.' || c == ',')).filter(|t| !t.is_empty()).any(|t| {
@@ -247,6 +261,10 @@ pub fn read(args: &Value) -> Result<Card, String> {
     }
     if !card.choices.is_empty() && card.choices.iter().any(|c| c.price.is_some()) && card.choices.iter().any(|c| c.price.is_none()) {
         return Err("Give every choice its price, or none, so that they can be compared.".into());
+    }
+    // A price in the words is one nothing looks up and no slider counts with.
+    if let Some(c) = card.choices.iter().find(|c| c.price.is_none() && c.note.as_deref().is_some_and(priced)) {
+        return Err(format!("\"{}\" has its price in the note. Give each choice its price in `price`, for one and as it is written where you found it, and how many in `count`; the card works out the totals.", c.name));
     }
     if card.buttons.len() > MOST_BUTTONS {
         return Err(format!("Give at most {MOST_BUTTONS} buttons, the likeliest first."));

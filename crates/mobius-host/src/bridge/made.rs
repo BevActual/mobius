@@ -12,6 +12,10 @@ const MOST_PLACES: usize = 40;
 impl Bridge {
     pub(super) fn make_card(&self, args: &Value, conversation: &str) -> Result<String, String> {
         let mut card = read(args)?;
+        let today = chrono::Local::now().date_naive();
+        if let Some(why) = card.until.as_deref().and_then(|day| crate::assistant::made::gone_by(day, today)) {
+            return Err(why);
+        }
         let desk = args["on"].as_str().is_some_and(|on| on.trim().eq_ignore_ascii_case("desk"));
         // The Desk draws what is kept here, so a card there can go without a row that is wrong. An answer is drawn from the
         // call itself, so there everything has to be right.
@@ -175,7 +179,9 @@ impl Bridge {
     fn list_named(&self, name: &str, closed: &mobius_workspace::files::Closed) -> Result<String, String> {
         let name = name.trim().trim_end_matches(".md");
         let lists = self.tasks.lists()?;
-        let found = lists.as_array().into_iter().flatten().filter_map(|l| l["name"].as_str()).find(|n| n.eq_ignore_ascii_case(name)).ok_or("there is no list of that name; tasks.list gives their names")?;
+        let named = |name: &str| lists.as_array().into_iter().flatten().filter_map(|l| l["name"].as_str()).find(|n| n.eq_ignore_ascii_case(name));
+        // "The Launch list" is the list Launch, unless one has that whole name.
+        let found = named(name).or_else(|| name.rsplit_once(' ').filter(|(_, last)| ["list", "tasks"].iter().any(|w| last.eq_ignore_ascii_case(w))).and_then(|(name, _)| named(name.trim()))).ok_or("there is no list of that name; tasks.list gives their names")?;
         not_elsewhere(closed, &format!("tasks/{found}.md"))?;
         Ok(found.to_owned())
     }
@@ -213,6 +219,10 @@ impl Bridge {
         }
         let app = mobius_apps::cards().iter().find(|c| c.things.iter().any(|t| t.holds(&place))).ok_or("no app opens that; give a file an app keeps, as files.list has it")?;
         self.app_is_open(&app.id)?;
+        // Named without its ending, as a what-if and the apps' own tools name one, it is settled before anything is asked of it.
+        let file = |p: &str| self.data_dir.join("workspace").join(p);
+        let whole = app.things.iter().filter(|t| t.holds(&place)).flat_map(|t| &t.ends).map(|end| format!("{place}{end}")).find(|p| !file(&place).exists() && file(p).is_file());
+        let place = whole.unwrap_or(place);
         not_elsewhere(closed, &crate::spaces::apart::key_of(&place))?;
         self.workspace.opens(&place)?;
         if !self.data_dir.join("workspace").join(&place).exists() {
@@ -299,6 +309,8 @@ impl Bridge {
         };
         if there(&place) { return Some(place); }
         crate::assistant::made::led_to(&place, &self.moves_so_far()).filter(|now| there(now))
+            // Else as `opens` took it when the card was made: a list or a file named nearly.
+            .or_else(|| self.opens(&place, &Default::default()).ok())
     }
 
     pub(super) fn made_call(&self, method: &str, args: &[Value]) -> Out {

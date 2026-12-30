@@ -5,7 +5,7 @@ import { appName } from '../../apps';
 import { APP_ICONS } from '../basics/Rail';
 import { clock } from '../time/calendar-view';
 import { dayOfEvent, useDay, useMadeWorld, usePlace } from './made-data';
-import { dueWords, openOf, soonest, taskCalled, taskNamed, untilWords, type MadeOpen } from './made-format';
+import { dueWords, listNamed, openOf, soonest, taskCalled, taskNamed, untilWords, type MadeOpen } from './made-format';
 import { ChoicesPart } from './MadeChoices';
 import { WhatIfPart } from './MadeWhatIf';
 import './made.css';
@@ -89,7 +89,7 @@ export function CheckList({ rows, where, name, onTick, onOpen }: {
 /** A task list, live: the soonest due first. */
 function ListPart({ of }: { of: string }) {
   const world = useMadeWorld();
-  const list = Object.keys(world.tasks).find((n) => n.toLowerCase() === of.toLowerCase()) ?? of;
+  const list = listNamed(Object.keys(world.tasks), of);
   const tasks = soonest((world.tasks[list] ?? []).filter((t) => t.parent == null));
   if (!world.tasks[list]) return <p className="made-line">The list {of} is not there any more.</p>;
   return <CheckList rows={tasks.map((t) => ({ key: t.text, text: t.text, done: t.done, due: t.due ?? undefined }))} where="tasks" name={list}

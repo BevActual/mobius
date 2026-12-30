@@ -173,6 +173,12 @@ export function stepFor(n: number): number {
   return [1, 2, 5, 10].map((k) => k * ten).find((s) => s >= rough * 0.99)!;
 }
 
+/** A list by its name in any case, or with "list" said after it, as the engine reads it (bridge/made.rs). */
+export function listNamed(lists: readonly string[], asked: string): string {
+  const named = (name: string) => lists.find((n) => n.toLowerCase() === name.toLowerCase());
+  return named(asked) ?? named(asked.replace(/\s+(list|tasks)$/i, '')) ?? asked;
+}
+
 /** The tasks a card shows first: the longest late, the soonest due, then the ones with no day, in the list's order. */
 export const soonest = <T extends { due: string | null }>(tasks: readonly T[]): T[] => [...tasks].sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'));
 

@@ -49,6 +49,12 @@ Mobius is told which; when what remains is an empty day, a tick of its own or a 
 right, and Mobius is told which were: a small model gave the same wrong row again and again. What it says tells nothing
 of what is in there. Asking for a card needs no yes, as it changes nothing.
 
+Small things a model gets nearly right are taken as meant: a file without its ending, a list called "Launch list". Others are
+refused with what to do in place of them: a countdown to a day that is over (Qwen3.5 9B wrote last year's), and a price in
+a choice's note, where nothing would look it up. When an answer should be a card is said in Mobius's instructions too
+(`CARDS` in `crates/mobius-cored/src/agent_rpc.rs`): with the tool alone, that model read three offers and compared them in
+words.
+
 ## Where its things went
 
 A card is kept with the addresses it was made with, so the engine has it follow what is renamed or moved (`cards_follow`, in
