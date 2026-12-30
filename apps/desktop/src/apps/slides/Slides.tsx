@@ -28,6 +28,7 @@ import { onCommand } from '../../common/basics/commands';
 import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useInspector, useNoSide, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from '../../ui';
 import { SlidesBar, type BoxTools } from './SlidesBar';
 import { FindReplaceDialog } from '../../common/pages/FindReplace';
+import { noteView, viewOf } from '../../common/pages/doc-places';
 import { countOnSlide, replaceInSlides } from './slides-find';
 import { onFindKey } from '../../ui/find-box';
 import { CHART_ORDER, chartTicks } from '../../ui/Chart';
@@ -845,6 +846,8 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (['INPUT',
 const NO_LIST: readonly PanelSpec[] = [];
 
 const NO_SHARE: readonly MenuEntry[] = [];
+/** The slide a deck was left on while Mobius is open; its first when it has not been open yet. */
+const slideLeft = (path: string | null): number => (path ? viewOf<number>(`slides:${path}`) ?? 0 : 0);
 export function SlidesEditor({ slides: deck, review, onTool, busy = false, listPanels = NO_LIST, share = NO_SHARE }: { slides: NotesState; review?: { conversation: string } | null; onTool?: (tool: SlidesTool, slide: number) => void; busy?: boolean; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Sending the deck out: the one-row bar's Share. */ share?: readonly MenuEntry[] }) {
   const one = useOneBar();
   // With no side bar (docs/design/desk.md) the slides are a strip at the foot, what to say stands under the slide, and
@@ -859,7 +862,15 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const deckTheme = useMemo(() => parseTheme(deck.text), [deck.text]);
   const vars = useMemo(() => themeVars(deckTheme), [deckTheme]);
   // The slide shown. If the deck is briefly shorter (read again from disk mid-edit), the choice is kept, not moved.
-  const [chosen, setAt] = useState(0);
+  // Coming back to a deck (from the Desk, another app or another deck) shows the slide it was left on; this one with
+  // another name stays where it is.
+  const [chosen, setAt] = useState(() => slideLeft(path));
+  const [chosenIn, setChosenIn] = useState(path);
+  if (chosenIn !== path) {
+    setChosenIn(path);
+    if (chosenIn === null || deck.nowAt(chosenIn) !== path) setAt(slideLeft(path));
+  }
+  useEffect(() => { if (path) noteView(`slides:${path}`, chosen); }, [path, chosen]);
   const at = Math.max(0, Math.min(chosen, slides.length - 1));
   const [playing, setPlaying] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; i: number } | null>(null);
@@ -894,9 +905,6 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       </div>) })), ...NOTES_PANEL]
     : [...listPanels.map((p) => ({ ...p, shown: false, reveal: showDecks })), ...NOTES_PANEL]), [strip, one, showingDecks, path, listPanels, NOTES_PANEL, showDecks]);
   useEffect(() => { setDraft(null); }, [at, key]);
-  // Another deck opens on its first slide; this one with another name stays where it is.
-  const shownPath = useRef(path);
-  useEffect(() => { const was = shownPath.current; shownPath.current = path; if (was === null || deck.nowAt(was) !== path) setAt(0); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
   // Opened from Ctrl+K on words inside the deck: show the slide that has them, once the deck has been read.
   const [askedFor, setAskedFor] = useState(0);
   useEffect(() => onSlideWanted(() => setAskedFor((n) => n + 1)), []);
@@ -1110,8 +1118,10 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   useHanded('slides', path, true, ({ files, lines, title }) => {
     if (files.length) void takePictures(files);
     // As many to a slide as can be read on one.
+    // A note nobody has named yet gives no title: the slide shows where one goes instead.
+    const name = title === 'Untitled' ? '' : title;
     const made: Slide[] = [];
-    for (let i = 0; i < lines.length; i += MOST_BULLETS) made.push({ ...blankSlide(), style: current.style, title, bullets: lines.slice(i, i + MOST_BULLETS) });
+    for (let i = 0; i < lines.length; i += MOST_BULLETS) made.push({ ...blankSlide(), style: current.style, title: name, bullets: lines.slice(i, i + MOST_BULLETS) });
     if (made.length) takenIn.current(made);
   });
   // The deck may have changed while the person was picking (Mobius at work on it), so it is added by what is here then.

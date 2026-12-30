@@ -1497,7 +1497,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
           ))}
           <button type="button" className="selection-btn" data-action="use" title="Put these lines in a document, a slide, a note or a whiteboard"
             onPointerDown={(e) => e.preventDefault()}
-            onClick={() => { const lines = linesOf(editor && !source ? linesToDo(editor.state) || selection.text : selection.text); if (lines.length && notes.page) useIn([{ from: { title: notes.page.title, path: `notes/${notes.page.path}` }, lines }]); setSelection(null); }}>
+            onClick={() => { const lines = linesOf(editor && !source ? linesToDo(editor.state) || selection.text : selection.text); if (lines.length && notes.page) useIn([{ from: { title: pageTitle(), path: `notes/${notes.page.path}` }, lines }]); setSelection(null); }}>
             Use in…
           </button>
         </div>
