@@ -491,7 +491,7 @@ mod tests {
 
     #[test]
     fn pictures_go_as_image_blocks() {
-        let p = prepare(&request(vec![Message::User { text: "what is this?".into(), images: vec!["data:image/png;base64,iVBORw0KGgo=".into()], at_ms: None }]), &NativeTurns::default()).unwrap();
+        let p = prepare(&request(vec![Message::User { text: "what is this?".into(), images: vec!["data:image/png;base64,iVBORw0KGgo=".into()], at_ms: None, stood_in: None }]), &NativeTurns::default()).unwrap();
         assert_eq!(p.frames[0]["message"]["content"][1], json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo=" } }));
     }
 

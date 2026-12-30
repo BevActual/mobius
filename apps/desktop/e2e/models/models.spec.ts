@@ -345,6 +345,8 @@ test('an online main model stays chosen when a model here is run in its place, a
     await expect(running()).toContainText('Ready', { timeout: 30_000 });
     await closeSettings();
     expect(await main()).toBe('big:cloud');
+    // The chat still says who answered then.
+    await expect(log()).toContainText('only models on this computer may answer');
     await composer().fill('and now');
     await composer().press('Enter');
     await expect(log()).toContainText('From far away.', { timeout: 15_000 });
@@ -353,6 +355,29 @@ test('an online main model stays chosen when a model here is run in its place, a
     mobius = undefined;
     removeTestData(userData);
   }
+});
+
+test('running a model here keeps your own server and its key, and one press brings it back', async () => {
+  model = await startModel([says(['From far away.'])]);
+  await start();
+  expect(await shell().evaluate((baseUrl) => window.mobius.agent.configure({ baseUrl, model: 'big', apiKey: 'sk-mine' }), model.url)).toEqual({ ok: true });
+  await openLocal();
+  await suggest();
+  await results().getByRole('button', { name: 'Download Tiny-1B-Q8_0' }).click();
+  await expect(mine().getByRole('listitem')).toHaveCount(1, { timeout: 20_000 });
+  await mine().getByRole('button', { name: 'Run Tiny-1B-Q8_0' }).click();
+  const running = page().getByRole('status').filter({ hasText: 'Tiny-1B-Q8_0' });
+  await expect(running).toContainText('The agent is using this model.', { timeout: 20_000 });
+  await expect(running).toContainText('It took over from big, which is kept under Saved servers.');
+  await running.getByRole('button', { name: 'Use big again' }).click();
+  await expect(running).not.toContainText('The agent is using this model.');
+  await expect(running.getByRole('button', { name: 'Use big again' })).toHaveCount(0);
+  const now = await shell().evaluate(() => window.mobius.agent.getSettings());
+  expect([now.model, now.hasKey]).toEqual(['big', true]);
+  await closeSettings();
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('hello');
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).press('Enter');
+  await expect(shell().getByRole('log', { name: 'Conversation' })).toContainText('From far away.', { timeout: 15_000 });
 });
 
 test('Pictures offers nothing until a gateway that makes pictures has a key', async () => {

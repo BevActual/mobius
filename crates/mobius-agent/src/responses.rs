@@ -397,7 +397,7 @@ mod tests {
     #[test]
     fn pictures_go_as_input_images() {
         let mut r = request();
-        r.messages = vec![Message::User { text: "look".into(), images: vec!["data:image/jpeg;base64,AAAA".into()], at_ms: None }];
+        r.messages = vec![Message::User { text: "look".into(), images: vec!["data:image/jpeg;base64,AAAA".into()], at_ms: None, stood_in: None }];
         let body = build_body(&r);
         assert_eq!(body["input"][0]["content"][1], json!({ "type": "input_image", "image_url": "data:image/jpeg;base64,AAAA" }));
     }

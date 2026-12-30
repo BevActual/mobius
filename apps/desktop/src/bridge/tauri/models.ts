@@ -15,6 +15,7 @@ export function modelsCalls(): ModelsBridge {
       engine: () => call('models', 'engine', [], () => null),
       installEngine: () => call('models', 'installEngine', [], () => ({ ok: false as const, error: refused.error })),
       cancelEngine: () => call('models', 'cancelEngine', [], () => undefined).then(() => undefined),
+      before: () => call('models', 'before', [], () => null),
       autostart: () => call('models', 'autostart', [], () => ({ enabled: false, modelId: null })),
       setAutostart: (on) => call('models', 'setAutostart', [on], () => ({ ok: false as const, error: refused.error })),
       onEvent: (listener) => on<ModelsEvent>('mobius:models-event', listener),
