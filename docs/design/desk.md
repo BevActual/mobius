@@ -60,6 +60,11 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   An app that was only looked in has no card, since All apps opens it just as well.
   A message being written has one in the space it is written in, though Mail itself is in none.
   The button beside the switch makes Open a compact list, a line a thing; each space remembers which it was.
+- **How it moves** (Andrew, 30 December 2026: smoother and more fluid, "futuristic and useful"): everything goes from where
+  it is to where it belongs on one spring (`desk-glide.ts`), whatever rearranged the page, and turns midway without
+  stopping. Nothing appears or goes in a single frame: what is new comes up, what has gone leaves, a kept card travels
+  into the row, and the field becomes an answer's message box. No glow, blur or color bursts. A new part of the
+  Overview gets `data-glide` with a name of its own. With Reduce Motion things only fade.
 - **The field**, at the foot: the launcher's own list, opening upward. It finds, opens, does and asks. Typing anywhere
   on the Desk goes to it, and so does Ctrl+K.
 - **All apps**, the one button beside the field (Andrew, 30 December 2026: "just one button would do"; there was a row of

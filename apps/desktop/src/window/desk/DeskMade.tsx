@@ -17,7 +17,7 @@ export function DeskMade({ made, name, needs, onSay, onProblem }: { made: Return
     const undo = await keepWidget(spot.space, name, card);
     if (!undo) { onProblem(`“${card.title}” could not be kept.`); return; }
     await drop();
-    needs.setUndo({ text: `Kept “${card.title}”`, undo: async () => { passOn(document.querySelector<HTMLElement>('.dk-widget:last-child')?.dataset.glide); await undo(); await restore(spot); } });
+    needs.setUndo({ text: `Kept “${card.title}”`, undo: async () => { passOn(document.querySelector<HTMLElement>('.dk-widget:last-child')?.dataset.glide); await restore(spot); await undo(); } });
   });
   const putAway = async () => { await drop(); needs.setUndo({ text: `Put away “${card.title}”`, undo: () => restore(spot) }); };
   return (

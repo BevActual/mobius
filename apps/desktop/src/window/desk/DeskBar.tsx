@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { APPS, appName, isAvailable, isListed, recentItems, wordsOf, type AppId } from '../../apps';
 import { Launcher, withWaiting } from '../../launcher/Launcher';
 import { LivingTrefoil } from '../../ui';
+import { canMove, leaveBehind } from './desk-glide';
 import { DeskIcon } from './DeskParts';
 import type { DeskWindow } from './DeskLayer';
 
@@ -18,9 +19,15 @@ export function DeskBar({ w, name, field, onAsk, onBack }: { w: DeskWindow; name
   const finder = useRef<HTMLInputElement>(null), grid = useRef<HTMLDivElement>(null), allButton = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
   // Esc pressed with nothing typed.
   const leave = useRef(false);
+  /** Puts All apps away: it goes back down to its button. */
+  const shut = useCallback(() => {
+    const el = panel.current, desk = el?.closest<HTMLElement>('.dk');
+    if (el && desk && canMove()) leaveBehind(el, el.getBoundingClientRect(), { y: 20, scale: 0.94 }, desk, 'dk-ghost-all');
+    setAll(false); setQuery('');
+  }, []);
   const allApps = useCallback(() => { setTyping(false); setAll(true); }, []);
-  const close = (back = true) => { setAll(false); setQuery(''); if (back) allButton.current?.focus(); };
-  const openApp = (app: AppId) => { setAll(false); setQuery(''); launch.openApp(app); };
+  const close = (back = true) => { shut(); if (back) allButton.current?.focus(); };
+  const openApp = (app: AppId) => { shut(); launch.openApp(app); };
   const apps = useMemo(() => {
     const q = query.trim().toLowerCase();
     return APPS.filter((a) => isListed(a) && isAvailable(a.id) && !NOT_LISTED.has(a.id) && (!q || wordsOf(a).toLowerCase().split(/\s+/).some((word) => word.startsWith(q)) || a.name.toLowerCase().includes(q)))
@@ -30,10 +37,10 @@ export function DeskBar({ w, name, field, onAsk, onBack }: { w: DeskWindow; name
   // A press anywhere else puts All apps away.
   useEffect(() => {
     if (!all) return undefined;
-    const away = (e: PointerEvent) => { const t = e.target as HTMLElement; if (!panel.current?.contains(t) && !t.closest?.('.dk-bar, .ui-menu')) { setAll(false); setQuery(''); } };
+    const away = (e: PointerEvent) => { const t = e.target as HTMLElement; if (!panel.current?.contains(t) && !t.closest?.('.dk-bar, .ui-menu')) shut(); };
     window.addEventListener('pointerdown', away);
     return () => window.removeEventListener('pointerdown', away);
-  }, [all]);
+  }, [all, shut]);
   const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
     const by = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: ACROSS, ArrowUp: -ACROSS }[e.key];

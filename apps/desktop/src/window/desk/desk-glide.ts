@@ -35,9 +35,12 @@ export function glideFrom(el: HTMLElement, x: number, y: number, more: { over?: 
   going.get(el)?.run.cancel();
   const frames = Array.from({ length: STEPS + 1 }, (_, i): Keyframe => {
     const t = (i / STEPS) * (REST_MS / 1000), end = i === STEPS;
-    return { transform: end ? 'none' : `translate(${springAt(x, vx, t).x.toFixed(2)}px, ${springAt(y, vy, t).x.toFixed(2)}px)`, ...(more.over ? { zIndex: 2 } : {}) };
+    return { transform: end ? 'none' : `translate(${springAt(x, vx, t).x.toFixed(2)}px, ${springAt(y, vy, t).x.toFixed(2)}px)` };
   });
-  going.set(el, { run: el.animate(frames, { duration: REST_MS, easing: 'linear' }), x, y, vx, vy, at: performance.now() });
+  // On its way from somewhere else it passes over what lies between.
+  const run = el.animate(frames, { duration: REST_MS, easing: 'linear' });
+  if (more.over) { el.dataset.over = ''; run.onfinish = () => { delete el.dataset.over; }; }
+  going.set(el, { run, x, y, vx, vy, at: performance.now() });
 }
 
 /** The spring as an easing, for what only changes size. */
@@ -106,7 +109,7 @@ export function useGlide(root: RefObject<HTMLElement | null>, apart: string): vo
           continue;
         }
         const from = old ?? (handed && handed.key !== key && /^(widget:|made$)/.test(key) ? handed.place ?? before.get(handed.key) : undefined);
-        if (from && !still) { glideFrom(at.el, from.left - at.left, from.top - at.top, { over: true }); continue; }
+        if (from && !still) { glideFrom(at.el, from.left - at.left, from.top - at.top, { over: !old }); continue; }
         if (old) continue;
         at.el.animate(still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(14px) scale(0.97)' }, { opacity: 1, offset: 0.45 }, { opacity: 1, transform: 'none' }], { duration: still ? 150 : REST_MS, easing: still ? 'linear' : EASE_SPRING, delay: Math.min(fresh++, 5) * 28, fill: 'backwards' });
       }
@@ -155,6 +158,15 @@ export function useGrowing(box: RefObject<HTMLElement | null>, on: boolean): voi
   }, [box, on]);
 }
 
+/** A copy of a thing, a thread's messages still in the panel they get their looks from. */
+function pictureOf(el: HTMLElement): HTMLElement {
+  const copy = el.cloneNode(true) as HTMLElement, chat = el.closest<HTMLElement>('.chat');
+  if (!chat) return copy;
+  const panel = chat.cloneNode(false) as HTMLElement;
+  panel.append(copy);
+  return panel;
+}
+
 /** The Desk's field and an answer's message box are one thing in two places: it goes between them, and the apps give way to it. */
 let bar: { rect: DOMRect; at: number } | null = null;
 export function barLeaving(desk: HTMLElement | null, shape: string): void {
@@ -165,7 +177,7 @@ export function barLeaving(desk: HTMLElement | null, shape: string): void {
   bar = { rect, at: performance.now() };
   const gone = desk.querySelector<HTMLElement>(shape === 'none' ? '.dk-apps' : '.dk-thread .chat-scroll'), at = gone?.getBoundingClientRect();
   // Drawn once the new shape is there, so it never stands beside the real one.
-  if (gone && at?.width) { const copy = gone.cloneNode(true) as HTMLElement, top = gone.scrollTop; queueMicrotask(() => { if (!desk.isConnected) return; leaveBehind(copy, at, shape === 'none' ? { x: 36 } : { y: 28 }, desk, shape === 'none' ? '' : 'dk-ghost-answer'); const drawn = desk.querySelector<HTMLElement>('.dk-ghost-answer .chat-scroll'); if (drawn) drawn.scrollTop = top; }); }
+  if (gone && at?.width) { const copy = pictureOf(gone), top = gone.scrollTop; queueMicrotask(() => { if (!desk.isConnected) return; leaveBehind(copy, at, shape === 'none' ? { x: 36 } : { y: 28 }, desk, shape === 'none' ? '' : 'dk-thread dk-ghost-answer'); const drawn = desk.querySelector<HTMLElement>('.dk-ghost-answer .chat-scroll'); if (drawn) drawn.scrollTop = top; }); }
 }
 export function barArrived(desk: HTMLElement | null, shape: string): void {
   const was = bar;

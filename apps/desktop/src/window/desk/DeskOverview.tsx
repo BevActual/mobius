@@ -133,14 +133,29 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSa
   const mobius = jobs.length > 0 || later.length > 0;
   const { brief } = needs;
   const spot = !!brief || !!made.spot;
-  // With widgets, what to go on with is one line of small pictures under them.
-  const kept = useWidgets(widgets), line = kept.loading || kept.tiles.length > 0;
+  // With widgets, what to go on with is one line of small pictures under them. While a space's own are first read there is
+  // the line already; the first one kept in a space brings it once it is there.
+  const kept = useWidgets(widgets), had = useRef({ space, some: widgets !== null });
+  if (had.current.space !== space) had.current = { space, some: widgets !== null };
+  const line = kept.tiles.length > 0 || (kept.loading && had.current.some);
   const carryOn = carry.length > 0 && (
-      <section className="dk-carry" data-wide={!spot || line || undefined} data-line={line || undefined} aria-label="Carry on">
-        <h2 data-glide="carry">Carry on</h2>
-        <div className="dk-carry-cards">{carry.slice(0, spot && !line ? 3 : 4).map((t) => <ThingCard key={t.key} thing={t} w={w} small={line} open={() => open(t)} />)}</div>
+    <section key="carry" className="dk-carry" data-wide={!spot || line || undefined} data-line={line || undefined} aria-label="Carry on">
+      <h2 data-glide="carry">Carry on</h2>
+      <div className="dk-carry-cards">{carry.slice(0, spot && !line ? 3 : 4).map((t) => <ThingCard key={t.key} thing={t} w={w} small={line} open={() => open(t)} />)}</div>
+    </section>
+  );
+  // Named, so each stays the same thing on the page when they change places.
+  const madeHere = spot && (
+    <section key="made" className="dk-made" data-fades aria-label="Made for you">
+        <h2 data-glide="made-head">Made for you</h2>
+        {brief && <div className="dk-panel" data-glide="brief">
+          <h3><button type="button" onClick={() => needs.openRun(brief)}>{BRIEF_TITLE}</button></h3>
+          <ul>{briefLines(brief.text!, 5).map((line, i) => <li key={i}>{line}</li>)}</ul>
+          <div className="dk-made-foot"><BriefPlay id={`brief:${brief.conversation}`} text={brief.text!} /><button type="button" className="dk-pill" aria-label={`Done with ${BRIEF_TITLE}`} onClick={() => w.handoffs.drop(brief.conversation)}>Done</button></div>
+        </div>}
+        <DeskMade made={made} name={spaceInfo?.name ?? 'Widgets'} needs={needs} onSay={onSay} onProblem={w.setToast} />
       </section>
-    );
+  );
   return (
     <div className="dk-overview" ref={page}>
       <section className="dk-panel dk-needs" data-glide="needs" data-fades aria-label="Needs you">
@@ -155,19 +170,7 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSa
       </section>
       {jobs.length > 0 ? <DeskJobs w={w} jobs={jobs} later={later} /> : later.length > 0 && <section className="dk-panel dk-doing" data-glide="doing" data-fades aria-label="Mobius does next"><h2>Mobius does next</h2><Few label="Mobius does next" rows={later} /></section>}
       {line && <DeskWidgets w={w} space={space} widgets={kept} room={spot ? 3 : 4} needs={needs} onSay={onSay} now={now} />}
-      {!line && carryOn}
-      {spot && (
-        <section className="dk-made" data-fades aria-label="Made for you">
-          <h2 data-glide="made-head">Made for you</h2>
-          {brief && <div className="dk-panel" data-glide="brief">
-            <h3><button type="button" onClick={() => needs.openRun(brief)}>{BRIEF_TITLE}</button></h3>
-            <ul>{briefLines(brief.text!, 5).map((line, i) => <li key={i}>{line}</li>)}</ul>
-            <div className="dk-made-foot"><BriefPlay id={`brief:${brief.conversation}`} text={brief.text!} /><button type="button" className="dk-pill" aria-label={`Done with ${BRIEF_TITLE}`} onClick={() => w.handoffs.drop(brief.conversation)}>Done</button></div>
-          </div>}
-          <DeskMade made={made} name={spaceInfo?.name ?? 'Widgets'} needs={needs} onSay={onSay} onProblem={w.setToast} />
-        </section>
-      )}
-      {line && carryOn}
+      {line ? [madeHere, carryOn] : [carryOn, madeHere]}
     </div>
   );
 }

@@ -20,7 +20,12 @@
 
 /* What has just gone, on its way out (desk-glide.ts). */
 .dk-ghost { position: absolute; z-index: 3; box-sizing: border-box; pointer-events: none; }
-.dk-ghost > * { width: 100%; height: 100%; margin: 0; }
+.dk .dk-ghost > * { width: 100%; height: 100%; margin: 0; }
+.dk-ghost-answer { padding: 50px 24px 18px; border-radius: 28px; overflow: hidden; background: var(--raised); box-shadow: var(--dk-float); z-index: 4; }
+.app .dk .dk-ghost-answer .chat.full .chat-scroll { padding: 0; overflow: hidden; background: none; }
+.dk-ghost-all { z-index: 5; transform-origin: calc(50% + 280px) 100%; }
+.dk .dk-ghost-all > .dk-all { position: static; translate: none; max-height: none; animation: none; }
+[data-over] { position: relative; z-index: 4; }
 .dk-overview { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--dk-gap); align-items: stretch; }
 .dk-panel { box-sizing: border-box; min-width: 0; padding: 18px 20px 14px; border-radius: 14px; background: var(--raised); box-shadow: var(--dk-card); }
 :is(.dk-needs, .dk-day, .dk-doing) { min-height: 262px; }
@@ -30,7 +35,7 @@
 :is(.dk-carry, .dk-made) > h2 { margin-bottom: 12px; }
 .dk-carry-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--dk-gap); }
 .dk-carry[data-wide] .dk-carry-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.dk-widgets { grid-column: span 3; min-width: 0; container: dk-widgets / inline-size; }
+.dk-widgets { grid-column: span 3; min-width: 0; }
 .dk-widgets[data-room="4"] { grid-column: 1 / -1; }
 .dk-widgets > header { display: flex; align-items: center; gap: 4px; height: 22px; margin-bottom: 12px; }
 .dk-widgets > header .dk-quiet { margin-left: auto; }
@@ -218,6 +223,7 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
 .dk[data-empty] .dk-page { container-type: normal; }
 /* What was just done says so above the field, not on it. */
 .dk > .ui-undo { bottom: 116px; }
+.dk:has(> .dk-all) > .ui-undo { visibility: hidden; }
 .dk[data-empty] .dk-bar { bottom: auto; top: 42%; }
 .dk-begin { position: absolute; left: 24px; right: 24px; top: calc(42% + 100px); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .dk-ready textarea { box-sizing: border-box; width: 100%; min-height: 240px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); font: inherit; line-height: 1.55; resize: vertical; }
@@ -239,8 +245,8 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
   .dk-from { display: none; }
   .dk-doing > .dk-panel[data-open] { position: static; width: auto; }
 }
-@container dk-widgets (max-width: 760px) { .dk-widgets[data-room] > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container dk-widgets (max-width: 480px) { .dk-widgets[data-room] > ul { grid-template-columns: minmax(0, 1fr); } .dk-widget[data-size="wide"] { grid-column: auto; } }
+@container (max-width: 760px) { .dk-widgets[data-room] > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 480px) { .dk-widgets[data-room] > ul { grid-template-columns: minmax(0, 1fr); } .dk-widget[data-size="wide"] { grid-column: auto; } }
 @media (max-width: 1100px) { .dk { --dk-edge: 40px; --dk-gap: 20px; } }
 @media (max-width: 760px) {
   .dk { --dk-edge: 20px; --dk-gap: 16px; }
@@ -290,7 +296,7 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
 .app[data-one] .stage .dk-thread .chat.full { position: relative; flex: 1 1 auto; min-height: 0; padding: 0; background: none; animation: none; }
 html .app .dk .dk-thread .chat.full :is(.chat-scroll, .composer, .review-strip, .turn-summary, .turn-history) { max-width: none; }
 /* The bar has the thread's name, the Desk itself says what else is running, and an answer over it only what was asked. */
-.dk-thread .chat.full .chat-head, .dk-thread .running-jobs, .dk-hand[data-shape="card"] .turn-history { display: none; }
+.dk-thread .chat.full .chat-head, .dk-thread .running-jobs, .dk-hand[data-shape="card"] :is(.turn-history, .empty-starters) { display: none; }
 .dk .dk-round { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); }
 .dk-round:hover { background: var(--fill); color: var(--ink); }
 .dk-round svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
