@@ -40,7 +40,7 @@ import { SignInForTask } from './SignIn';
 import { FilmPlanCard } from '../apps/video/FilmPlan';
 import { TurnStepsContext, useTurnStep, useTurnSteps } from './useTurnSteps';
 
-/** Why a step's Undo puts nothing back: what it changed was changed again since. The host says the same when pressed. */
+/** Why a step's Undo puts nothing back: what it changed was changed again since. Pressed even so, the host says why. */
 const LATER = 'That changed again after this step. Putting it back would lose those changes too.';
 
 const STATUS_TEXT: Record<ToolStatus, string> = {
@@ -345,7 +345,6 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
   const detailsButton = useRef<HTMLButtonElement>(null);
   const undoStep = async () => {
     if (!step) return;
-    if (step.later) { setUndoProblem(LATER); return; }
     setUndoing(true);
     const problem = await undo(step);
     setUndoProblem(problem);

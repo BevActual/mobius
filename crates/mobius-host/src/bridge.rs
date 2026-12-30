@@ -445,7 +445,7 @@ impl crate::sync::server_sync::Host for SyncHost {
         let moves = going_back::moves_of(&workspace, &turn, &changes);
         let done = going_back::put_back(&workspace, &changes.wrote, &moves, &changes.moved, &|_| true)?;
         if done.back.is_empty() && !done.kept.is_empty() {
-            return Err("what it changed was changed again since".into());
+            return Err(done.said.unwrap_or_else(|| "what it changed was changed again since".into()));
         }
         Ok(())
     }

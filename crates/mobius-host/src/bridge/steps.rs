@@ -389,11 +389,14 @@ impl Bridge {
                     return Ok(failed("That step was put back already."));
                 }
                 let moves = going_back::moves_between(&self.workspace, &[(turn.start.clone(), turn.end.clone())], &step.wrote, true);
-                let (back, kept, moved) = match going_back::put_back(&self.workspace, &step.wrote, &moves, &[], &|_| true) {
-                    Ok(done) => (done.back, done.kept, done.moved),
+                let (back, kept, moved, said) = match going_back::put_back(&self.workspace, &step.wrote, &moves, &[], &|_| true) {
+                    Ok(done) => (done.back, done.kept, done.moved, done.said),
                     Err(e) => return Ok(failed(e)),
                 };
                 if back.is_empty() {
+                    if let Some(said) = said {
+                        return Ok(failed(said));
+                    }
                     return Ok(json!({ "ok": false, "later": true, "error": CHANGED_LATER.replace("that turn", "this step") }));
                 }
                 if let Some(s) = lock(&self.step_marks).get_mut(conversation).and_then(|l| l.iter_mut().find(|s| s.turn == turn.start && s.call == call && s.tool == tool && s.nth == nth)) {
@@ -411,7 +414,7 @@ impl Bridge {
                 });
                 self.follow_back(&moved);
                 self.reload_after_undo(None);
-                json!({ "ok": true, "files": back, "kept": kept })
+                with_said(json!({ "ok": true, "files": back, "kept": kept }), said)
             }
             "undoFile" => match arg(1).as_str() {
                 Some(path) => self.put_file_back(conversation, &turn, path, arg(2).as_bool() == Some(true)),
@@ -468,7 +471,8 @@ impl Bridge {
                 self.went_back(conversation, turn, &done.back);
                 self.follow_back(&done.moved);
                 self.reload_after_undo(None);
-                json!({ "ok": true, "kept": done.kept })
+                let said = done.said.or_else(|| asked.is_none().then(|| going_back::why_left_out_stays(&self.workspace, &turn.moved)).flatten());
+                with_said(json!({ "ok": true, "kept": done.kept }), said)
             }
             Err(e) => failed(e),
         }
@@ -482,7 +486,7 @@ impl Bridge {
 
     /// Puts one file of a turn back. One changed again since only when the person says so (`force`), once they know.
     pub(super) fn put_file_back(&self, conversation: &str, turn: &Turn, path: &str, force: bool) -> Value {
-        let mut moved = Vec::new();
+        let (mut moved, mut said) = (Vec::new(), None);
         let done = hands::changes_of(&self.workspace, turn).and_then(|changes| {
             // A file the turn renamed or moved is one file, by either of its names: both go back together, or its new
             // name would go and the old one not come back.
@@ -490,9 +494,10 @@ impl Bridge {
             if let Some((from, _)) = moves.files.iter().find(|(from, to)| (from == path || to == path) && !changes.moved.iter().any(|m| m.0 == *from)) {
                 let old = changes.wrote.iter().find(|w| w.path == *from);
                 return match going_back::way_back(&self.workspace, &changes.wrote, &moves, from)? {
-                    going_back::Way::Free => {
+                    // One whose old name is taken stays; asked for even so, too.
+                    going_back::Way::Free | going_back::Way::Taken => {
                         let done = going_back::put_back(&self.workspace, &changes.wrote, &moves, &[], &|p| p == path)?;
-                        moved = done.moved;
+                        (moved, said) = (done.moved, done.said);
                         Ok(done.back)
                     }
                     // Asked for even so, the old one comes back; the new one is never taken away for it.
@@ -519,7 +524,7 @@ impl Bridge {
                 self.reload_after_undo(Some(path));
                 json!({ "ok": true })
             }
-            Ok(_) => json!({ "ok": false, "later": true, "error": CHANGED_LATER }),
+            Ok(_) => said.map_or_else(|| json!({ "ok": false, "later": true, "error": CHANGED_LATER }), failed),
             Err(e) => failed(e),
         }
     }
@@ -559,6 +564,14 @@ impl Bridge {
         spans.reverse();
         going_back::moves_between(&self.workspace, &spans, &changes.wrote, false)
     }
+}
+
+/// An answer with the sentence for the person, when there is one: why something renamed stays where it is.
+pub(super) fn with_said(mut answer: Value, said: Option<String>) -> Value {
+    if let Some(said) = said {
+        answer["said"] = said.into();
+    }
+    answer
 }
 
 /// Whether a turn changed something, all of which went back before.

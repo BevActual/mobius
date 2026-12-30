@@ -181,15 +181,15 @@ impl Bridge {
                         let left = self.workspace.versions_now(&done.back)?;
                         let wrote = done.back.iter().map(|path| Wrote { was: now.get(path).cloned(), left: left.get(path).cloned(), path: path.clone(), ..Wrote::default() }).collect();
                         self.follow_back(&done.moved);
-                        Ok((wrote, changes.moved.into_iter().map(|(from, to)| (to, from)).collect(), moves.turned(), done.kept))
+                        Ok((wrote, changes.moved.into_iter().map(|(from, to)| (to, from)).collect(), moves.turned(), done.kept, done.said))
                     });
                     match done {
-                        Ok((wrote, moved, moves, kept)) => {
+                        Ok((wrote, moved, moves, kept, said)) => {
                             let later = self.turn_history.drop_after(conversation, &t.start).unwrap_or_default();
                             let count = later.len();
                             *lock(&self.rewound) = Some(Rewound { conversation: conversation.to_owned(), before: before.clone(), later, wrote, moved, moves });
                             self.reload_after_undo(None);
-                            json!({ "ok": true, "undo": before, "later": count, "kept": kept })
+                            super::steps::with_said(json!({ "ok": true, "undo": before, "later": count, "kept": kept }), said)
                         }
                         Err(e) => failed(e),
                     }
@@ -202,11 +202,10 @@ impl Bridge {
                 match held.take_if(|r| r.conversation == conversation && Some(r.before.as_str()) == text(1)) {
                     Some(r) => match going_back::put_back(&self.workspace, &r.wrote, &r.moves, &r.moved, &|_| true) {
                         Ok(done) => {
-                            let kept = done.kept;
                             self.follow_back(&done.moved);
                             self.turn_history.put_back(conversation, r.later);
                             self.reload_after_undo(None);
-                            json!({ "ok": true, "kept": kept })
+                            super::steps::with_said(json!({ "ok": true, "kept": done.kept }), done.said)
                         }
                         Err(e) => failed(e),
                     },

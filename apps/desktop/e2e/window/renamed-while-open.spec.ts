@@ -320,3 +320,25 @@ test('a photo open in Photo is still open there after Files renamed it', async (
   await settled();
   await expect(photo).toBeVisible();
 });
+
+test('a step whose page can not have its old name back says why, in its row', async () => {
+  put('notes/Work/Trip.md', '# Trip\n\nPack\n');
+  await start('Notes', [
+    callsTool('files-rename', { folder: 'notes/Work', files: ['Trip.md'], name: 'Holiday' }),
+    says(['Renamed it.']),
+  ]);
+  await expect(shell().locator('.ProseMirror[contenteditable="true"]').first()).toContainText('Pack');
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Call it Holiday');
+  await composer.press('Enter');
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await expect(log).toContainText('Renamed it.');
+  await expect.poll(() => has('notes/Work/Holiday.md')).toContain('Pack');
+  put('notes/Work/Trip.md', '# Trip\n\nAnother one\n');
+  await settled();
+  await log.getByRole('button', { name: /^Undo: / }).first().click({ force: true });
+  await expect(log.getByRole('alert')).toHaveText('“Holiday” keeps its new name, because something else is called “Trip” now.');
+  expect(has('notes/Work/Holiday.md')).toContain('Pack');
+  expect(has('notes/Work/Trip.md')).toContain('Another one');
+});

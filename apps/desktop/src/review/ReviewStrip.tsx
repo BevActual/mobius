@@ -451,7 +451,8 @@ export async function undoAt(conversation: string, paths: readonly string[]): Pr
     if (!result.ok) return { ok: false, error: result.error };
     // Changed again since the turn: left as they are, and said, so a Discard never looks done while a change stays.
     const stay = 'kept' in result ? result.kept ?? [] : [];
-    return stay.length === 0 ? { ok: true } : { ok: false, error: stayed(stay.length, paths.length), partly: stay.length < paths.length };
+    const said = 'said' in result ? result.said : undefined;
+    return stay.length === 0 && !said ? { ok: true } : { ok: false, error: said ?? stayed(stay.length, paths.length), partly: stay.length < paths.length };
   }
   for (const path of paths) {
     const result = await window.mobius.changes.undoFile(conversation, path).catch(() => failed);

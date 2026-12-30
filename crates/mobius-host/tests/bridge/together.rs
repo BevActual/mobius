@@ -538,9 +538,15 @@ fn what_was_moved_stays_whole_when_its_old_name_is_taken() {
                 _ => t.changes("rewind", json!(["c-1", turns[1]["start"]])),
             };
             assert_eq!(all_of(&t), before, "{what}, {how}: {done}");
-            if *what != "a film" {
-                assert!(done["later"] == true || done["kept"].as_array().is_some_and(|k| !k.is_empty()), "{what}, {how}: it says so: {done}");
+            // A film alone is no longer the turn's change once its place is taken: only Undo of it all still answers for it.
+            if *what == "a film" && how != "undo" {
+                continue;
             }
+            // The same sentence every way, naming the thing itself.
+            let name = |path: &str| { let last = path.rsplit('/').next().unwrap(); last.trim_end_matches(".md").trim_end_matches(".sqlite").to_owned() };
+            let why = if name(from) == name(to) { format!("“{}” stays where it is now, because something else has its old place.", name(to)) } else { format!("“{}” keeps its new name, because something else is called “{}” now.", name(to), name(from)) };
+            let said = if done["ok"] == true { &done["said"] } else { &done["error"] };
+            assert_eq!(said, &json!(why), "{what}, {how}: {done}");
         }
     }
 }
