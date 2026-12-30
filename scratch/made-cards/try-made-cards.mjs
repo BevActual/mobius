@@ -28,6 +28,8 @@ const FILES = {
 const SHEET = [['Item', 'Count', 'Unit price', 'Cost', 'Paid'], ['Battery packs', '8', '1450', '=B2*C2', 'no'], ['Sled hire', '1', '6500', '=B3*C3', 'yes'], ['Dock 2 deposit', '1', '900', '=B4*C4', 'no'], ['Motor rig', '1', '2100', '=B5*C5', 'no'], ['Total', '', '', '=SUM(D2:D5)', ''], ['Budget', '', '', '24000', '']];
 const WORKED = { '=B2*C2': '11600', '=B3*C3': '6500', '=B4*C4': '900', '=B5*C5': '2100', '=SUM(D2:D5)': '21100' };
 
+/** A list by its name, also with "list" said after it. */
+const listNamed = (name) => [name, String(name ?? '').replace(/\s+(list|tasks)$/i, '')].map((n) => Object.keys(TASKS).find((l) => low(l) === low(n).replace(/\.md$/, ''))).find(Boolean);
 const low = (s) => String(s ?? '').trim().toLowerCase();
 const written = (words, n) => words.split(/[^0-9.,]/).filter(Boolean).some((t) => Math.abs(Number(t.replace(/^[.,]+|[.,]+$/g, '').replace(/,/g, '')) - n) < 0.005);
 const amount = (v) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v.replace(/[^0-9.]/g, '')) : null);
@@ -46,13 +48,14 @@ function opens(asked) {
     return EVENTS.some((e) => e.id === rest.split('/').pop()) ? { at: p } : { why: 'there is no event with that id; calendar.list gives them' };
   }
   if (app === 'tasks') {
-    const [name, ...words] = rest.split('/'), list = Object.keys(TASKS).find((n) => low(n) === low(name.replace(/\.md$/, '')));
+    const [name, ...words] = rest.split('/'), list = listNamed(name);
     if (!list) return { why: 'there is no list of that name; tasks.list gives their names' };
     if (!words.length) return { at: `tasks/${list}.md` };
     return TASKS[list].some(([t]) => low(t).includes(low(words.join('/')))) ? { at: p } : { why: 'there is no such task in that list; tasks.list gives them' };
   }
   if (!['docs', 'notes', 'sheets', 'files'].includes(app)) return { why: 'no app opens that; give a file an app keeps, as files.list has it' };
-  return FILES[p] || p === 'sheets/P2 budget' ? { at: p } : { why: 'there is no such file; files.list gives their paths' };
+  const whole = ['', '.md', '.csv'].map((end) => p + end).find((x) => FILES[x]);
+  return whole || p === 'sheets/P2 budget' ? { at: whole ?? p } : { why: 'there is no such file; files.list gives their paths' };
 }
 
 /** What Mobius would say to the card: { said } or { error }. */
@@ -62,11 +65,14 @@ function card(a) {
   try { rows = each(a.rows, 'text'); choices = each(a.choices, 'name'); buttons = each(a.buttons, 'label'); if (rows.some((r) => !r.text) || choices.some((c) => !c.name) || buttons.some((b) => !b.label)) throw 0; } catch { return { error: 'The card doesn\'t read. rows are {"text", "note", "open"}, buttons are {"label"}.' }; }
   if (!low(a.title)) return { error: 'Give the card a title: what it is, in a few words.' };
   if (a.until && !/^\d{4}-\d\d-\d\d$/.test(a.until)) return { error: 'until must be a day written YYYY-MM-DD' };
+  if (a.until && a.until < TODAY) { const next = [2026, 2027].map((y) => `${y}${a.until.slice(4)}`).find((d) => d >= TODAY); return { error: `Nothing was shown: until is ${a.until}, which is over; today is ${TODAY}. If they mean the next one, give ${next}.` }; }
   if (!rows.length && !a.shows && !buttons.length && !choices.length && !a.what_if) return { error: 'The card is empty. Give it rows, a live part (shows), choices, a what_if or buttons.' };
   if (rows.length > 6) return { error: `${rows.length} rows is too many to take in: give the 6 that matter most, and say in your reply that there are more.` };
   if (choices.length === 1 || choices.length > 4) return { error: 'Choices are 2 to 4: give the ones worth choosing between.' };
   const priced = choices.filter((c) => amount(c.price) !== null).length;
   if (priced && priced < choices.length) return { error: 'Give every choice its price, or none, so that they can be compared.' };
+  const inNote = choices.find((c) => amount(c.price) === null && /[$€£¥]\s*\d|\d\s*[€£¥]/.test(c.note ?? ''));
+  if (inNote) return { error: `"${inNote.name}" has its price in the note. Give each choice its price in \`price\`, for one and as it is written where you found it, and how many in \`count\`; the card works out the totals.` };
   if (buttons.length > 3) return { error: 'Give at most 3 buttons, the likeliest first.' };
   const wrong = [], real = [], desk = low(a.on) === 'desk';
   let kept = 0;
@@ -96,7 +102,7 @@ function card(a) {
   let live = false;
   if (a.shows) {
     const { from, of } = a.shows;
-    if (from === 'tasks/list') { live = Object.keys(TASKS).some((n) => low(n) === low(of).replace(/\.md$/, '')); if (!live) wrong.push(`the live part tasks/list of "${of}": there is no list of that name; tasks.list gives their names`); }
+    if (from === 'tasks/list') { live = !!listNamed(of); if (!live) wrong.push(`the live part tasks/list of "${of}": there is no list of that name; tasks.list gives their names`); }
     else if (from === 'calendar/day') { live = /^(\d{4}-\d\d-\d\d|today)$/.test(low(of)); if (!live) wrong.push(`the live part calendar/day of "${of}": give "today" or a day written YYYY-MM-DD`); }
     else return { error: `There is no live part "${from}". There is: calendar/day, tasks/list.` };
   }
@@ -187,7 +193,8 @@ for (const n of chosen) {
     }
   }
   const shown = cards.findLast((c) => !c.got.startsWith('error'));
-  const right = want === 'none' ? !shown : !!shown && (want === 'desk' ? low(shown.args.on) === 'desk' : low(shown.args.on) !== 'desk' && holds(shown.args).includes(want));
+  const day = n !== 3 || shown?.args.until === '2027-01-08';
+  const right = day && (want === 'none' ? !shown : !!shown && (want === 'desk' ? low(shown.args.on) === 'desk' : low(shown.args.on) !== 'desk' && holds(shown.args).includes(want)));
   if (right) good++;
   const line = { n, want, ask, right, tries: cards.length, seconds: Math.round((Date.now() - began) / 1000), calls, said, cards };
   fs.appendFileSync(outPath, `${JSON.stringify(line)}\n`);
