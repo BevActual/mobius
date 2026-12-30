@@ -48,7 +48,7 @@ export interface DeskUndo { text: string; undo: () => void | Promise<void>; open
 
 /** Everything Home lists under Needs you, Today and Foresight, as rows of the Desk: from every space on the Desk itself, or one space's own. */
 export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
-  const { projects, conversation, tasks, calendar, mail, ahead, wikiIncoming, learnedMemory, myAddresses, handoffs, changed, preferences, settings,
+  const { projects, conversation, tasks, calendar, mail, ahead, wikiIncoming, learnedMemory, myAddresses, handoffs, mobiusChanged, preferences, settings,
     openTarget, openApp, setWikiPlace, openRemembered, chooseSpace, codeReview, bots, botIds, launch, setSetup, openSettingsAt, setFocusToken, setToast, docs } = w;
   const kept = useInboxKept();
   const { ready } = useForesightState();
@@ -178,7 +178,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
       key: `job:${job.id}`, app: job.app && job.app in APP_ICONS ? job.app as AppId : 'agent', title: job.ask, line: jobLine(job), verb: 'Keep', here: true, open: () => launch.places.activity?.(), act: () => jobs.keep(job),
       more: [{ label: 'Discard', run: () => void hold(`job:${job.id}`, () => jobs.discard(job)) }],
     })),
-    ...(space ? [] : [...changed]).map((app): Need => ({ key: `changed:${app}`, app, title: appName(app), line: 'Changed by Mobius while you were away', verb: 'Look', open: () => openApp(app), act: () => openApp(app), more: [] })),
+    ...(space ? [] : [...mobiusChanged]).map((app): Need => ({ key: `changed:${app}`, app, title: appName(app), line: 'Changed by Mobius while you were away', verb: 'Look', open: () => openApp(app), act: () => openApp(app), more: [] })),
     ...(!space && mail.counts.suggested > 0 ? [((open: () => void): Need => ({ key: 'drafted', app: 'mail', title: mail.counts.suggested === 1 ? '1 suggested reply' : `${mail.counts.suggested} suggested replies`, line: 'Drafted by Mobius, not sent', verb: 'Read', open, act: open, more: [] }))(() => { openApp('mail'); mail.setView({ kind: 'drafts', only: 'mobius' }); })] : []),
     ...(space ? [] : follow.due).map((f): Need => {
       const open = () => { if (f.sentId) openTarget({ app: 'mail', id: f.sentId }); };
@@ -196,7 +196,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const all = sortInbox(items, kept.kept, kept.now).shown.filter((i) => i.kind !== 'task' && !drafted.has(i.key));
   const done = handoffs.done.filter((r) => r.kind !== 'brief');
   const count = (id: string) => (id ? conversation.list.filter((c) => c.waiting > 0 && threadIn(c.id) === id).length + failed.filter((c) => threadIn(c.id) === id).length + all.filter((i) => spaceOf(i) === id).length + done.filter((r) => threadIn(r.conversation) === id).length
-    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...changed].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + lockedOut.length + all.length);
+    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...mobiusChanged].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + lockedOut.length + all.length);
 
   return { needs, due, aways, brief, count, busy, hold, undo, setUndo, doKeep, doDiscard, reading: ready.find((r) => r.id === reading) ?? null, setReading, openRun, invited: new Set(shown.filter((i) => i.kind === 'invite').map((i) => i.key)) };
 }

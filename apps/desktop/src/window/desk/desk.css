@@ -3,7 +3,7 @@
 .dk { position: fixed; z-index: 20; inset: 0; display: flex; flex-direction: column; background: var(--frame); color: var(--ink); font-size: var(--fs-md); --dk-edge: 72px; --dk-gap: 32px; --dk-lift: #fff; --dk-card: 0 0 0 0.5px color-mix(in srgb, var(--ink) 14%, transparent), 0 1px 2px rgb(40 34 20 / 0.05), 0 8px 24px rgb(40 34 20 / 0.08); --dk-float: 0 0 0 0.5px color-mix(in srgb, var(--ink) 14%, transparent), 0 14px 40px rgb(40 34 20 / 0.16); }
 .dk button { font: inherit; color: inherit; text-align: left; }
 .dk :is(button, .ui-segment):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.dk-top { position: absolute; z-index: 2; top: 0; left: 0; right: 0; height: 40px; display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-3); }
+.dk-top { position: absolute; z-index: 2; top: 0; left: 0; right: 0; height: 40px; display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-3); background: linear-gradient(var(--frame) 34px, transparent); }
 .dk-core { color: var(--muted); font-size: var(--fs-sm); }
 .dk-scroll { flex: 1; min-height: 0; overflow: auto; padding: 48px var(--dk-edge) 132px; }
 .dk-page { max-width: 1296px; margin: 0 auto; container-type: inline-size; }
@@ -49,8 +49,9 @@
 .dk .dk-dots { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); }
 .dk-dots svg { width: 18px; height: 18px; fill: currentColor; }
 .dk-dots:is(:hover, [aria-expanded="true"]) { background: var(--fill); color: var(--ink); }
-/* The rest of what a row can do comes up with it; it is always there for the keyboard and where nothing hovers. */
-@media (hover: hover) { .dk-dots:not(:focus-visible, [aria-expanded="true"]) { opacity: 0; } :is(.dk-need, .dk-due, .dk-thing, .dk-line, .dk-work):is(:hover, :focus-within) .dk-dots { opacity: 1; } }
+/* The rest of what a row can do comes up with it; it is always there for the keyboard and where nothing hovers. What
+   needs you always shows it, since putting it away is only there. */
+@media (hover: hover) { :not(.dk-need) > .dk-dots:not(:focus-visible, [aria-expanded="true"]) { opacity: 0; } :is(.dk-due, .dk-thing, .dk-line, .dk-work):is(:hover, :focus-within) .dk-dots { opacity: 1; } }
 .dk .dk-quiet { height: 28px; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--fs-md); }
 .dk-quiet:hover { color: var(--ink); }
 
@@ -207,7 +208,7 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
 @container (max-width: 760px) { .dk-lines { grid-template-columns: minmax(0, 1fr); } .dk-grid, .dk-carry .dk-carry-cards, .dk-carry[data-wide] .dk-carry-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (max-width: 560px) {
   .dk-overview { grid-template-columns: minmax(0, 1fr); }
-  :is(.dk-needs, .dk-day, .dk-doing) { grid-column: auto; min-height: 0; }
+  :is(.dk-needs, .dk-day, .dk-day[data-wide], .dk-doing) { grid-column: auto; min-height: 0; }
   .dk-from { display: none; }
   .dk-doing > .dk-panel[data-open] { position: static; width: auto; }
 }

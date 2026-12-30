@@ -563,6 +563,9 @@ test('Enter asks unless a name is typed, a thread that fails waits on the Desk, 
   const needs = desk().getByRole('region', { name: 'Needs you' });
   await expect(needs.getByText('Sort the invoices')).toBeVisible();
   await expect(needs.getByRole('button', { name: /^Try again/ })).toBeVisible();
+  // The rest of what the row can do, Put away among it, shows without pointing at it.
+  await field().hover();
+  await expect(needs.locator('.dk-need .dk-dots').first()).toHaveCSS('opacity', '1');
   await shot('failed');
 });
 
@@ -668,5 +671,31 @@ test('in a space, an event made from an email is coming up, a reply being writte
     await expect(shell().getByRole('option', { name: /^Alder Cafe second quote/ })).toBeVisible();
     await shell().keyboard.press('Enter');
     await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Twelve brackets.');
+  } finally { await servers.close(); }
+});
+
+test('a mail account that is no longer let in waits under Needs you while Mobius runs', async () => {
+  const servers = await startMailServers('app-pass', []);
+  try {
+    await start();
+    await shell().evaluate(async ({ imap, smtp }) => {
+      const done = await window.mobius.mail!.connect({ preset: 'other', email: 'ada@example.com', password: 'app-pass', imapHost: '127.0.0.1', imapPort: imap, smtpHost: '127.0.0.1', smtpPort: smtp });
+      if ('ok' in done && done.ok === false) throw new Error(JSON.stringify(done));
+    }, { imap: servers.imapPort, smtp: servers.smtpPort });
+    await expect.poll(() => servers.commands.includes('IDLE'), { timeout: 20_000 }).toBe(true);
+    servers.newPassword('another');
+    const needs = desk().getByRole('region', { name: 'Needs you' });
+    await expect(needs).toContainText('ada@example.com', { timeout: 20_000 });
+    // The account was read, by no work of Mobius's.
+    await expect(needs).not.toContainText('Changed by Mobius');
+    // It is told once, and the server is not asked over and over with a password it does not take.
+    const tried = () => servers.commands.filter((c) => c.startsWith('LOGIN')).length;
+    const then = tried();
+    await shell().waitForTimeout(12_000);
+    expect(tried()).toBe(then);
+    // In a small window what scrolls away is out of sight before it reaches the window's buttons.
+    await resizeWindow(mobius!.app, 560, 480);
+    await desk().locator('.dk-scroll').evaluate((el) => { el.scrollTop = 140; });
+    await shot('needs-narrow');
   } finally { await servers.close(); }
 });

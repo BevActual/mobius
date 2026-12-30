@@ -65,7 +65,7 @@ export function paneContentOf(w: WithRequests) {
     decks, contacts, setMeetWith, mail, pdfs, setChatOpen, faces, formsList, books, motion, publish, boards, code,
     surface, codeTaskRows, onStartTask, codeTaskWhy, onDraftReply, calendar, chat, clipTarget, sheets, sheetShares, askHereNow,
     eventToken, meetWith, showEvent, myAddresses, joinTeamCall, recordMeeting, inAgents, agentView, botIds, bots,
-    setAgentView, setSideMode, inChanges, review, inActivity, activityFeed, spaceChat, cardsDue, changed, activity,
+    setAgentView, setSideMode, inChanges, review, inActivity, activityFeed, spaceChat, cardsDue, mobiusChanged, activity,
     taskProgress, launch, movedSeen, chooseSpace, seeMoved, goToWork, ahead, threadIn, setSpaceSheet, homeView,
     learnedMemory, openRemembered, handoffs, savingAbility, setToast, codeReview, sendAsked, driveTasks, pieceCards,
     debugTest, inMail, triageMail, handBack, saveSettings, setSetup, focusToken, talkToken, incoming, openSettings,
@@ -327,7 +327,7 @@ export function paneContentOf(w: WithRequests) {
                 rows={homeAppRows({ tabs: browser.tabs, mail: mail.messages, unread: mail.counts.all, dueToday: [], events: calendar.events, notes: notes.notebooks, docs: docs.notebooks, ...(cardsDue ? { cards: cardsDue } : {}) }, new Date())}
                 today={restOfToday(calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), new Date())}
                 onOpenTarget={openTarget}
-                changed={changed}
+                changed={mobiusChanged}
                 activity={activity}
                 progress={Object.fromEntries(Object.entries(taskProgress).filter(([id]) => id !== conversation.state.conversation).map(([id, p]) => [id, progressText(p)]))}
                 conversations={conversation.list}
