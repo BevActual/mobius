@@ -5,6 +5,7 @@ import { freshLookName, lookText, parseEdits, parseLook, pasteEdits, readKeyword
 import { usePhotoMake } from '../../common/media/photo-make';
 import { mergeFile } from '../../common/pages/text-merge';
 import { inSmartAlbum, parseSmartAlbums, writeSmartAlbums, type SmartAlbum, emptyHistory, newestFirst, photoName, recorded, redone, sortPhotos, undone, type History, type PhotoSort } from './photo-view';
+import { Went, nameAfter, onMoved } from '../../common/library/moved';
 
 const LAST_KEY = 'mobius.photos.last';
 const SAVE_DELAY_MS = 400;
@@ -50,6 +51,8 @@ export function usePhotos(active = true) {
   live.current = { open, edits, saved, albums };
   /** The open photo's edits as their file has them: what a change made elsewhere and the one here are both measured from. */
   const inFile = useRef('');
+  /** Where the open photo went while a save of its edits was on its way. */
+  const went = useRef(new Went());
   const timer = useRef<number | undefined>(undefined);
 
   const refresh = useCallback(async () => {
@@ -63,6 +66,7 @@ export function usePhotos(active = true) {
     if (!api) return false;
     const got = await api.read(path);
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
+    went.current.opened(path);
     setOpen({ path, dataUrl: got.dataUrl, base: got.editsModified });
     setInfo(got.info ?? {});
     // Opened from All Photos, it stays there, so the arrows and the way back go through the whole library.
@@ -83,10 +87,12 @@ export function usePhotos(active = true) {
     let { edits: e } = live.current;
     if (!api || !o) return true;
     let done = await api.saveEdits(o.path, writeEdits(e), o.base);
+    // Renamed while they were written: it is the same photo at its new place.
+    const at = () => went.current.now(o.path);
     // Changed elsewhere (another computer, Mobius) since they were read: both are kept.
     for (let tries = 0; tries < 3 && isNotesFailure(done) && done.conflict; tries++) {
-      const there = await api.read(o.path);
-      if (live.current.open?.path !== o.path) return true;
+      const there = await api.read(at());
+      if (live.current.open?.path !== at()) return true;
       if (isNotesFailure(there)) break;
       const theirs = writeEdits(parseEdits(there.edits));
       const both = mergeFile(inFile.current, writeEdits(live.current.edits), theirs);
@@ -94,8 +100,8 @@ export function usePhotos(active = true) {
       e = parseEdits(both);
       inFile.current = theirs;
       const merged = e;
-      flushSync(() => { setEdits(merged); setOpen((cur) => (cur && cur.path === o.path ? { ...cur, base: there.editsModified } : cur)); });
-      done = await api.saveEdits(o.path, writeEdits(e), there.editsModified);
+      flushSync(() => { setEdits(merged); setOpen((cur) => (cur && cur.path === at() ? { ...cur, base: there.editsModified } : cur)); });
+      done = await api.saveEdits(at(), writeEdits(e), there.editsModified);
     }
     if (isNotesFailure(done)) {
       setMessage(done.conflict ? 'These edits changed elsewhere. Open the photo again to see them.' : done.message);
@@ -103,10 +109,10 @@ export function usePhotos(active = true) {
     }
     const kept = done.editsModified;
     inFile.current = writeEdits(e);
-    setOpen((cur) => (cur && cur.path === o.path ? { ...cur, base: kept } : cur));
+    setOpen((cur) => (cur && cur.path === at() ? { ...cur, base: kept } : cur));
     if (live.current.edits === e) setSaved(true);
     // Stars or a flag set on the open photo show on its tile once they are kept.
-    const listed = live.current.albums.flatMap((a) => a.photos).find((p) => p.path === o.path);
+    const listed = live.current.albums.flatMap((a) => a.photos).find((p) => p.path === at());
     if (listed && ((listed.rating ?? 0) !== (e.rating ?? 0) || listed.flag !== e.flag || (listed.keywords ?? []).join('\n') !== (e.keywords ?? []).join('\n'))) void refresh();
     return true;
   }, [api]);
@@ -328,6 +334,30 @@ export function usePhotos(active = true) {
     if (h) { histories.current.set(to, h); histories.current.delete(from); }
     if (live.current.open?.path === from) await load(to, true);
   }, [load]);
+  // Renamed or moved by Mobius, in Files or in another window: the open photo follows. A file moved on its own leaves its
+  // edits behind, so the ones here, saved or not, are kept with it at its new place.
+  useEffect(() => onMoved((moves) => {
+    if (!api || !moves.some((m) => m.from.startsWith('photos/'))) return;
+    const after = (path: string) => nameAfter('photos', path, moves) ?? path;
+    try { const last = window.localStorage.getItem(LAST_KEY); if (last && after(last) !== last) window.localStorage.setItem(LAST_KEY, after(last)); } catch { /* Not kept. */ }
+    for (const [path, h] of [...histories.current]) if (after(path) !== path) { histories.current.delete(path); histories.current.set(after(path), h); }
+    const o = live.current.open, now = o && after(o.path);
+    void refresh();
+    if (!o || !now || now === o.path) return;
+    window.clearTimeout(timer.current);
+    went.current.went(o.path, now);
+    live.current = { ...live.current, open: { ...o, path: now } };
+    setOpen((cur) => (cur && cur.path === o.path ? { ...cur, path: now } : cur));
+    setAlbum((cur) => (cur !== null && cur === o.path.split('/')[0] ? now.split('/')[0]! : cur));
+    void api.read(now).then((got) => {
+      if (isNotesFailure(got) || live.current.open?.path !== now) return;
+      const theirs = writeEdits(parseEdits(got.edits));
+      inFile.current = theirs;
+      live.current = { ...live.current, open: { ...live.current.open, base: got.editsModified } };
+      setOpen((cur) => (cur && cur.path === now ? { ...cur, base: got.editsModified } : cur));
+      if (theirs !== writeEdits(live.current.edits)) schedule(live.current.edits);
+    }).catch(() => undefined);
+  }), [api, refresh, schedule]);
   const settleOpen = useCallback(async (path: string) => {
     if (live.current.open?.path === path && !live.current.saved) await save();
   }, [save]);

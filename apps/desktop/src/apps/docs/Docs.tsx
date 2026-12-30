@@ -1032,8 +1032,9 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(mode !== 'viewing', false); }, [editor, mode]);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    // The same words in the other way of this page: nothing to put in, and what is typed next is that way's.
-    if (docs.text === known.current && placed.current && key && placed.current !== key && pathOfKey(placed.current) === path) placed.current = key;
+    // The same words in the other way of this page, or the page has another name now: nothing to put in, and what is
+    // typed next is that way's, or goes to that name.
+    if (docs.text === known.current && placed.current && key && placed.current !== key && docs.nowAt(pathOfKey(placed.current)) === path) placed.current = key;
     if (docs.text === known.current) return;
     // Typed on since this was drawn: the newer text is drawn next, and putting this one in would take those keys away.
     if (docs.text !== docs.textNow()) return;

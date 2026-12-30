@@ -345,6 +345,54 @@ fn what_moves_is_told_with_both_paths() {
     assert_eq!(told(), one("docs/Work/Plan.md", "docs/House/Plan.md"));
 }
 
+/// A save from a window that still has a thing by its old path goes to the thing where it is now: the old file is not made
+/// again, and the new one has the words.
+#[test]
+fn a_save_to_a_path_that_moved_goes_where_it_moved() {
+    let t = Together::new();
+    let old = |path: &str| assert!(!t.ws.join(path).exists(), "{path} was made again");
+    let said = |path: &str| std::fs::read_to_string(t.ws.join(path)).unwrap();
+    t.save("notes/Work/Trip.md", "# Trip\n");
+    let base = call(&t.b, "notes", "read", json!(["Work/Trip.md"]))["modified"].clone();
+    // Renamed by Mobius while it is open.
+    t.ask("c-1");
+    t.tool("c-1", "a1", "files.rename", json!({ "folder": "notes/Work", "files": ["Trip.md"], "name": "Holiday" })).unwrap();
+    let saved = call(&t.b, "notes", "save", json!(["Work/Trip.md", "# Trip\nPack\n", base]));
+    assert_eq!(saved["path"], "Work/Holiday.md", "{saved}");
+    assert_eq!(said("notes/Work/Holiday.md"), "# Trip\nPack\n");
+    old("notes/Work/Trip.md");
+    // What it changed elsewhere since is still not written over.
+    assert_eq!(call(&t.b, "notes", "save", json!(["Work/Trip.md", "# Other\n", base]))["conflict"], true);
+    // Its folder renamed too, by the person in Files; read under its first name it says where it is.
+    call(&t.b, "files", "rename", json!(["notes/Work", "Job"]));
+    let read = call(&t.b, "notes", "read", json!(["Work/Trip.md"]));
+    assert_eq!((&read["path"], &read["content"]), (&json!("Job/Holiday.md"), &json!("# Trip\nPack\n")));
+    // Another page made since with the old name is that page, and a page that is gone is not followed anywhere.
+    for folder in ["notes/Work", "code/Site"] { std::fs::create_dir_all(t.ws.join(folder)).unwrap(); }
+    t.save("notes/Work/Trip.md", "# Trip, the second\n");
+    assert_eq!(call(&t.b, "notes", "read", json!(["Work/Trip.md"]))["content"], "# Trip, the second\n");
+    std::fs::remove_file(t.ws.join("notes/Work/Trip.md")).unwrap();
+    std::fs::remove_file(t.ws.join("notes/Job/Holiday.md")).unwrap();
+    assert_eq!(call(&t.b, "notes", "read", json!(["Work/Trip.md"]))["ok"], false);
+
+    // A file in a project, a workbook, one of its sheets, and a database, each by its own app's names.
+    t.save("code/Site/index.html", "<p>one</p>");
+    let base = call(&t.b, "code", "read", json!(["Site", "index.html"]))["modified"].clone();
+    call(&t.b, "files", "rename", json!(["code/Site/index.html", "home.html"]));
+    assert_eq!(call(&t.b, "code", "save", json!(["Site", "index.html", "<p>two</p>", base]))["path"], "home.html");
+    assert_eq!(said("code/Site/home.html"), "<p>two</p>");
+    old("code/Site/index.html");
+    std::fs::create_dir_all(t.ws.join("sheets/Costs")).unwrap();
+    t.save("sheets/Costs/Year.csv", "Rent,900\n");
+    let version = call(&t.b, "sheets", "read", json!(["Costs", "Year"]))["version"].clone();
+    call(&t.b, "files", "rename", json!(["sheets/Costs", "Budget"]));
+    call(&t.b, "files", "rename", json!(["sheets/Budget/Year.csv", "2027.csv"]));
+    let set = call(&t.b, "sheets", "set", json!(["Costs", "Year", [{ "row": 0, "col": 1, "text": "950" }], version]));
+    assert_eq!((&set["workbook"], &set["sheet"]), (&json!("Budget"), &json!("2027")), "{set}");
+    assert!(said("sheets/Budget/2027.csv").contains("950"));
+    old("sheets/Costs");
+}
+
 /// "Only what I bring in": a chat in one space reads what another space has only once the person attached or opened it there.
 #[test]
 fn a_chat_in_one_space_reads_anothers_things_only_when_they_are_brought_in() {
