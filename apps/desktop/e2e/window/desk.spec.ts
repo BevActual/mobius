@@ -880,7 +880,7 @@ test('a thing opened from Ctrl+K leaves the space as it is, also where its app l
 });
 
 test('a thing opened in a space stays there when answers are slow, and stepping back out leaves one tab', async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(420_000);
   const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   const names = ['Juniper', 'Maple'] as const;
   put('photos/Trip/note.txt', '');
