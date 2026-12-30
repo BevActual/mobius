@@ -5561,6 +5561,7 @@ dependencies = [
  "hayagriva",
  "kamadak-exif",
  "manifold3d",
+ "mobius-apps",
  "mobius-occt",
  "mobius-save",
  "mobius-stress",

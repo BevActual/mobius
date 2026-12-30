@@ -72,7 +72,7 @@ listening or speaking. It is kept by Mobius's engine, so it holds after a restar
 - Your choices stay as they were, and are used again when you turn it off. **Run** under **Models on this computer** then
   only runs a model to stand in; your online main model stays chosen. With it off, **Run** makes that model your main
   model. A server of your own that it takes over from is kept, with its key, under **Saved servers**, and **Use … again**
-  beside the running model goes back to it. Choosing a gateway or a plan keeps it there too.
+  beside that model goes back to it, also while it is not running. Choosing a gateway or a plan keeps it there too.
 
 A model on another computer in your home counts as not on this computer, and so does an Ollama cloud model. The switch is
 about AI models: web search, web pages, mail, syncing, connected tools and downloads work as before. A program on this computer that

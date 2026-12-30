@@ -137,14 +137,15 @@ impl Bridge {
         }
     }
 
-    /// The server the model run here took over from, while that model is the chat's and the server is still saved.
-    fn chat_before(&self) -> Value {
+    /// Null unless the chat's model is one Mobius runs here, running or not; then with the server it took over from, while
+    /// that is still saved.
+    fn main_here(&self) -> Value {
         let saved = self.local_model();
         let id = saved["before"].as_str().unwrap_or("");
         if !self.chat_is_the_one_run_here() {
             return Value::Null;
         }
-        lock(&self.endpoints).choose(id).map_or(Value::Null, |c| json!({ "id": id, "model": c.model }))
+        json!({ "before": lock(&self.endpoints).choose(id).map(|c| json!({ "id": id, "model": c.model })) })
     }
 
     /// Whether the chat's model is the one Mobius runs here, or none is chosen, so the one here may take its place.
@@ -332,7 +333,7 @@ impl Bridge {
                 }
                 None => failed("That could not be saved."),
             },
-            "before" => self.chat_before(),
+            "mainHere" => self.main_here(),
             "stop" => models.stop(),
             "engine" => models.engine(),
             "installEngine" => models.install_engine(),

@@ -63,6 +63,13 @@ workbook. Filters stay per device: what one person hides should not hide it for 
 Not yet: an agent or host change that puts in or takes out a column does not move the formats and widths along (the
 window does when a person does it).
 
+## Words half typed
+
+What is being typed in a cell goes in it on every way out of the sheet, also when the grid is taken away without its
+editor losing the focus (another tab chosen, the tab closed, Quit from the tray): `leave` in `Sheets.tsx`. It is written
+to the sheet it was typed in, whichever is open when its turn comes. Words that can't go in (the cell was protected
+meanwhile, or the write failed) are kept on this device and are there, still being typed, when the sheet is next shown.
+
 ## A full sheet
 
 Looked at with a household budget (26 lines by 12 months, totals, currency and percent columns, header row and

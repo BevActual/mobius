@@ -39,6 +39,18 @@ What is open goes on in the file where it is now, and the old file is not made a
 An app that keeps something open by its path or name listens to `onMoved`, and is added to `named_by` in `moved.rs` when its
 calls name things in a way of their own. `e2e/window/renamed-while-open.spec.ts` renames in each app while something is open.
 
+## What belongs to a file goes with it
+
+Some apps keep things beside a file, under its name: a photo's edits, a page's pictures, comments and versions, a database's
+choices and links. A file renamed or moved by its path, in Files or with Mobius's file tools, takes them along
+(`files/along.rs`), and Discard brings them back. A file that was only renamed and
+written on since gets its old name back with the newer words. One whose old name is taken stays where it is, with all that belongs
+to it, and the answer names it under `kept` (`assistant/going_back.rs`, which every way of putting back goes through: a turn's Undo, a
+step's, Discard, Rewind and its Undo, a job's). What goes back is written before anything is taken away. What a card names in `beside` follows, is left out of Files' lists, and needs
+nothing more. A workbook moved into a folder of `sheets`, where Sheets would not find it, is refused with a sentence that says
+why. Edits left behind before 0.1.53 stay in the album; nothing says for sure whose
+they were, so they come back only when a photo of that name does.
+
 ## Changing how something is kept
 
 - **JSON**: read the old shape as well as the new one (`#[serde(default)]`, or an enum of both), and write the new one.
