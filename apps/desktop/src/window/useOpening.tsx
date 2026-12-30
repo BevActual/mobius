@@ -31,7 +31,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     code, setExtPlace, skills, conversation, setWork, notes, docs, slides, sheets, mail, tasks, designs, boards,
     publish, motion, cad, scenes, homes, circuits, nbooks, books, formsList, decks, faces, pdfs, databases, reading,
     setAskingResearch, research, songs, photos, paint, video, recorder, calendar, contacts, chat, setShowEvent, turnMarks, liveMarks, app, split, panes,
-    following, setFocused, windowForward, goTo, setToast,
+    following, setFocused, windowForward, setToast,
   } = w;
   // The launcher's key pressed again while it is open switches it between its start and All apps.
   const [launcherAgain, setLauncherAgain] = useState(0);
@@ -161,7 +161,6 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     // In a window of its own already: that window comes forward.
     if (recentApp && windowForward(recentApp, ref)) return;
     // Opened as itself: it has a tab of its own (work tabs).
-    if (recentApp) goTo(recentApp, ref);
     if (recentApp) setWork((w) => workOpened(w, { app: recentApp, ref: JSON.stringify(target), label: name }));
     if (target.app === 'agent') { conversation.select(target.conversation); openApp('agent'); }
     else if (target.app === 'notes') { openApp('notes'); void notes.open(target.path, target.title); }

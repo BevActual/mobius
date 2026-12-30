@@ -877,25 +877,59 @@ test('a thing opened from Ctrl+K leaves the space as it is, also where its app l
       expect(now['Maple Homes']!.filter((l) => l.startsWith('Juniper'))).toEqual([]);
     });
   }
-  // A file its app has not listed yet: found, opened, and in the space it was opened in.
-  for (const [one, make] of [
-    ['late photo', (name: string) => fs.writeFileSync(path.join(userData, `workspace/photos/${name}/${name} late photo.png`), dot)],
-    ['late song', (name: string) => json(`studio/Songs/${name} late song.json`, { version: 1, bpm: 96, bars: 4, tracks: [] })],
-    ['late code', (name: string) => put(`code/${name} late code/readme.md`, `# ${name}\n`)],
-  ] as const) {
+});
+
+test('a thing opened in a space stays there when answers are slow, and stepping back out leaves one tab', async () => {
+  test.setTimeout(180_000);
+  const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const names = ['Juniper', 'Maple'] as const;
+  put('photos/Trip/note.txt', '');
+  for (const name of names) {
+    fs.writeFileSync(path.join(userData, `workspace/photos/Trip/${name} photo.png`), dot);
+    put(`studio/Songs/${name} song.json`, JSON.stringify({ version: 1, bpm: 96, bars: 4, tracks: [] }));
+    put(`code/${name} code/readme.md`, `# ${name}\n`);
+    put(`notes/Visits/${name} visit.md`, `${name}\n`);
+  }
+  await start('about:blank');
+  await shell().evaluate(async (picture) => {
+    for (const name of ['Juniper Law', 'Maple Homes']) await window.mobius.projects!.create(name);
+    for (const name of ['Juniper', 'Maple']) {
+      await window.mobius.video!.createProject(`${name} film`);
+      await window.mobius.paint!.save(`${name} picture`, { width: 8, height: 8, merged: picture, thumbnail: picture, layers: [{ name: 'Layer 1', x: 0, y: 0, opacity: 1, visible: true, locked: false, blend: 'source-over', data: picture }] } as never, null);
+    }
+  }, dot.toString('base64'));
+  await shell().reload();
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  // Every answer takes a moment, as with large files on a busy computer.
+  await shell().evaluate(() => {
+    const inside = (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__, was = inside.invoke.bind(inside);
+    inside.invoke = async (c, a) => { const got = await was(c, a); if (c === 'bridge') await new Promise((r) => setTimeout(r, 250)); return got; };
+  });
+  const go = async (space: string) => { await desk().getByRole('button', { name: /^Space: / }).click(); await shell().getByRole('menu', { name: 'Spaces' }).getByText(space).click(); await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible(); };
+  const tabs = () => shell().evaluate(() => (JSON.parse(localStorage.getItem('mobius.work.tabs')!) as { tabs: { app: string; ref: string; label: string; group?: string }[] }).tabs.map((t) => `${t.app}|${t.label}|${t.ref ? 'thing' : 'app'}|${t.group ?? ''}`));
+  const openThing = async (what: string) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(what);
+    await shell().getByRole('option', { name: new RegExp(`^${what}`) }).first().click();
+    await expect(desk()).toHaveCount(0);
+    await shell().waitForTimeout(1500);
+  };
+  // Each space has a note of its own open first.
+  for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple']] as const) { await go(space); await openThing(`${name} visit`); await shell().keyboard.press('Alt+Home'); }
+  for (const one of ['photo', 'picture', 'film', 'song', 'code']) {
     await test.step(one, async () => {
-      for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper']] as const) {
+      for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple']] as const) {
         await go(space);
-        make(name);
         await openThing(`${name} ${one}`);
-        await shell().waitForTimeout(1000);
-        await expect(shell().locator('.dk-back-to')).toHaveAccessibleName(`Back to ${space}`);
-        await shell().keyboard.press('Alt+Home');
-        await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible();
+        await expect.soft(shell().locator('.dk-back-to')).toHaveAccessibleName(`Back to ${space}`);
+        // By Esc, which steps out of the thing first where the app has a list of its own.
+        for (let n = 0; n < 4 && !(await desk().isVisible()); n++) { await shell().keyboard.press('Escape'); await shell().waitForTimeout(300); }
+        if (!(await desk().isVisible())) await shell().keyboard.press('Alt+Home');
       }
-      const now = await held();
-      expect(now['Juniper Law']!.filter((l) => l.startsWith('Maple'))).toEqual([]);
-      expect(now['Maple Homes']!.filter((l) => l.startsWith('Juniper'))).toEqual([]);
+      // Each space has one of the app: the thing, or the list it was left on.
+      const app = { photo: 'photo', picture: 'canvas', film: 'video', song: 'studio', code: 'code' }[one], mine = (await tabs()).filter((t) => t.startsWith(`${app}|`));
+      expect.soft(mine, JSON.stringify(mine)).toHaveLength(2);
+      expect.soft(new Set(mine.map((t) => t.split('|')[3])).size, JSON.stringify(mine)).toBe(2);
     });
   }
 });

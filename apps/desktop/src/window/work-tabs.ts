@@ -87,6 +87,7 @@ export function showing(s: WorkState, app: string, label: string, ref?: string, 
   // An app that cannot say what it shows leaves the tab the thing it has; one showing nothing of its own clears it.
   // A thing taking the place of the app as it stands is one the app opened on its own: passing, until chosen. In an app
   // with a temporary tab, the thing that takes that tab's place is passing too, until it is typed in or pinned.
+  if (now?.app === app && now.ref && ref === '') return backToList(named(s, now, label, ''), now.id, space);
   if (now?.app === app) return passed(named(s, now, label, ref ?? now.ref), now.id, (!now.ref || (preview && !!now.passing)) && !!ref && keyOf(ref) !== '');
   const of = s.tabs.filter((t) => t.app === app);
   // The one opened as the app itself first: it is the app as it stands, which is what is showing.
@@ -97,18 +98,15 @@ export function showing(s: WorkState, app: string, label: string, ref?: string, 
   const made = added(s, { app, ref: ref ?? '', label });
   return ref && keyOf(ref) ? passed(made, made.active!, true) : made;
 }
-/** A thing on its way to the screen: its tab is there and showing, and its app is still reading it. */
-export interface Going { app: string; ref: string; /** What its app had before, which it can show for a moment. */ had: string | undefined; until: number }
-/** How long an app is given to show what was opened, before its tab takes what it shows instead. */
-export const GOING_MS = 8000;
 /**
- * Whether what the app shows is only on the way to the thing opened: nothing yet, or what it had before, which may be
- * another space's. Nobody chose that, so no tab is touched for it. Anything else it shows is what it came to.
+ * Back from a thing to its app's own list, whose tab is then the app as it stands: another one of those in the same
+ * place goes, so that stepping in and out leaves one tab. Opened in a space, it stays there without the thing that
+ * made it the space's.
  */
-export function onTheWay(going: Going | null, app: string, ref: string | undefined, now: number): boolean {
-  if (!going || going.app !== app || ref === undefined || now >= going.until) return false;
-  const what = keyOf(ref);
-  return what !== keyOf(going.ref) && (what === '' || what === keyOf(going.had ?? ''));
+function backToList(s: WorkState, id: string, space: string | undefined): WorkState {
+  const tab = s.tabs.find((t) => t.id === id)!, group = tab.group ?? (space || undefined);
+  const tabs = s.tabs.flatMap((t) => (t.id === id ? [group === undefined ? t : { ...t, group }] : t.app === tab.app && !t.ref && !t.pinned && !t.away && t.group === group ? [] : [t]));
+  return passed({ ...s, tabs }, id, false);
 }
 /** The apps that open one document at a time and say which: with none open, their tab stands for nothing. */
 const DOCUMENT_APPS: ReadonlySet<string> = new Set(['docs', 'notes', 'slides', 'sheets', 'design', 'board', 'code', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'canvas', 'video', 'studio', 'database', 'research']);

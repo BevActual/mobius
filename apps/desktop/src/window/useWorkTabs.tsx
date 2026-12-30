@@ -10,7 +10,7 @@ import { filesTitle } from '../apps/files/Files';
 import { kindInfo } from '../apps/notes/knowledge/knowledge-page';
 import { albumTitle } from '../apps/photo/usePhotos';
 import { photoName } from '../apps/photo/photo-view';
-import { pageRef as workPageRef, type WorkItem, showing as workShowing, onTheWay as workOnTheWay, GOING_MS, type Going, pagesKept as workPagesKept, withPages as workWithPages, withoutUnused, withoutLookedAt, PREVIEW_APPS as workPreviewApps, settled as workSettled, pageOf as workPageOf, closed as workClosed, closedBut as workClosedBut, inSpace as workInSpace, projectOf as workProjectOf, stepped as workStepped, sentAway as workSentAway, backHome as workBackHome, awayShows as workAwayShows, awayTab as workAwayTab } from './work-tabs';
+import { pageRef as workPageRef, type WorkItem, showing as workShowing, pagesKept as workPagesKept, withPages as workWithPages, withoutUnused, withoutLookedAt, PREVIEW_APPS as workPreviewApps, settled as workSettled, pageOf as workPageOf, closed as workClosed, closedBut as workClosedBut, inSpace as workInSpace, projectOf as workProjectOf, stepped as workStepped, sentAway as workSentAway, backHome as workBackHome, awayShows as workAwayShows, awayTab as workAwayTab } from './work-tabs';
 import { ALONE_APPS } from '../common/work/work-window';
 import { loadBar } from '../ui/toolbarTabs';
 import { channelLabel } from '../apps/messages/messages-view';
@@ -91,21 +91,8 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
     return () => { closed?.(); shows?.(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const lastShown = useRef<{ app: string; ref: string | undefined }>({ app: '', ref: undefined });
-  // A thing opened as itself has its tab at once, while its app reads it.
-  const going = useRef<Going | null>(null);
-  const hadIn = useRef<Record<string, string>>({});
-  const [goingOver, setGoingOver] = useState(0);
-  const goTo = (of: string, ref: string) => { going.current = { app: of, ref, had: hadIn.current[of], until: Date.now() + GOING_MS }; };
   useEffect(() => {
-    if (settingsOpen || (app === 'browser' && !browserIsOpened)) return undefined;
-    const way = going.current;
-    // Still coming: the tab waits for it, and is settled by what is showing once the time is up.
-    if (way && workOnTheWay(way, app, workRef, Date.now())) {
-      const wait = window.setTimeout(() => setGoingOver((n) => n + 1), way.until - Date.now());
-      return () => window.clearTimeout(wait);
-    }
-    if (way && way.app === app) going.current = null;
-    if (workRef) hadIn.current[app] = workRef;
+    if (settingsOpen || (app === 'browser' && !browserIsOpened)) return;
     const before = lastShown.current;
     lastShown.current = { app, ref: workRef };
     setWork((w) => withoutLookedAt(workShowing(w, app, workLabel, workRef, (tab) => workStill.current(tab), before, deskOn() ? later.current.space : undefined)));
@@ -114,8 +101,7 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
       const path = (app === 'docs' ? docs : notes).page?.path;
       if (path) void (app === 'docs' ? docs : notes).putAway(path);
     }
-    return undefined;
-  }, [app, workLabel, workRef, settingsOpen, browserIsOpened, goingOver]);
+  }, [app, workLabel, workRef, settingsOpen, browserIsOpened]);
   // This window holds one document: its tab in the main window follows its name and where it is kept.
   useEffect(() => { if (ALONE && app === ALONE && workRef) void window.mobius.windows?.shows?.({ app, ref: workRef, label: workLabel }).catch(() => undefined); }, [app, workRef, workLabel]);
   // The Browser's pages are work tabs too: each page open has one, named as the page is. The Browser gives its pages
@@ -269,7 +255,7 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
   };
   return {
     filed, place, chooseWork, closedWork, goToWork, workInWindow, workToMain, reopenWork, closeWork, closeWorkBut,
-    workKeys, windowForward, openHere, goTo,
+    workKeys, windowForward, openHere,
   };
 }
 
