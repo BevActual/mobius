@@ -11,7 +11,7 @@ const HEADINGS_IN: usize = 20;
 /// What the column behind a worked-out bar is called when several could be: the price moves, not the count.
 const LIKELY: [&str; 6] = ["price", "cost", "rate", "each", "per", "fee"];
 
-/// What to show: columns by their heading (or letter), the limit by its cell or the words beside it.
+/// What to show: columns by their heading (or letter), the limit as a number, or by its cell or the words beside it.
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 pub struct Asked {
     pub values: String,
@@ -115,12 +115,12 @@ fn work(book: &Book<'_>, names: &Names, sheet: &str, rows: &[Vec<String>], asked
     if bars.is_empty() {
         return Err(format!("the column \"{}\" has no numbers with a name beside them", asked.values.trim()));
     }
-    // A number the person said ("under 2,000") is the limit as it stands; anything else is where it is in the sheet.
-    let mut said = None;
     let limit = match asked.limit.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
         None => None,
-        Some(l) if number(l).is_some() => { said = number(l); None }
-        Some(l) => Some(limit_at(&mut now, sheet, rows, l).ok_or_else(|| format!("there is no number for the limit \"{l}\"; give its cell, such as B12"))?),
+        Some(l) => Some(match number(l) {
+            Some(n) => Limit::Said(n),
+            None => limit_at(&mut now, sheet, rows, l).map(|(name, at)| Limit::At(name, at)).ok_or_else(|| format!("there is no number for the limit \"{l}\"; give the number, or its cell, such as B12"))?,
+        }),
     };
 
     // The same workbook with what is tried typed into it.
@@ -142,7 +142,10 @@ fn work(book: &Book<'_>, names: &Names, sheet: &str, rows: &[Vec<String>], asked
         Some((row, name)) => Some(json!({ "name": name, "value": at((*row, col)) })),
         None => (shown.len() > 1).then(|| json!({ "name": "Total", "value": all })),
     };
-    let limit = limit.map(|(name, cell)| json!({ "name": name, "value": at(cell) })).or_else(|| said.map(|n| json!({ "name": "the limit", "value": n })));
+    let limit = limit.map(|limit| match limit {
+        Limit::Said(n) => json!({ "name": "Limit", "value": n }),
+        Limit::At(name, cell) => json!({ "name": name, "value": at(cell) }),
+    });
     // The largest, in the sheet's order. By what they were, so that no bar comes or goes while another is dragged.
     let rest = (shown.len() > MOST_BARS).then(|| {
         let mut was: Vec<(usize, f64)> = bars.iter().map(|b| (b.row, value(&now.cell(sheet, b.row, col)).unwrap_or(0.0).abs())).collect();
@@ -180,6 +183,9 @@ fn behind(book: &Book<'_>, names: &Names, sheet: &str, rows: &[Vec<String>], hea
         value(&Calc::with_names(&with, names).cell(sheet, row, col)).is_some_and(|v| (v - was).abs() > f64::EPSILON)
     })
 }
+
+/// What the total should stay under: a number the person said, or one in the sheet with what it is called.
+enum Limit { Said(f64), At(String, Cell) }
 
 /// The limit's number: a cell, or the number after the words it is written beside. With what it is called.
 fn limit_at(calc: &mut Calc<'_>, sheet: &str, rows: &[Vec<String>], asked: &str) -> Option<(String, Cell)> {
@@ -226,6 +232,10 @@ mod tests {
         assert_eq!(tried["cells"], json!([{ "row": 3, "col": 2, "text": "$6500", "was": "$6,000" }]));
         assert_eq!(s.read("P2 budget", "Sheet 1").unwrap()["cells"][3][2], "$6,000");
         assert_eq!(tried["version"], s.read("P2 budget", "Sheet 1").unwrap()["version"]);
+        // A limit is also a number as a person says it.
+        for said in ["61,000", "$61000"] {
+            assert_eq!(s.what_if("P2 budget", "Sheet 1", &Asked { limit: Some(said.into()), ..ask("cost") }, &[]).unwrap()["limit"], json!({ "name": "Limit", "value": 61000.0 }));
+        }
         // Asked for by name, the count moves.
         assert_eq!(s.what_if("P2 budget", "Sheet 1", &Asked { change: Some("Count".into()), ..ask("D") }, &[]).unwrap()["rows"][0]["behind"]["name"], "Count");
     }
@@ -234,8 +244,6 @@ mod tests {
     fn what_is_not_there_is_said_with_what_is() {
         let (_d, s) = budget();
         assert!(s.what_if("P2 budget", "Sheet 1", &ask("Weight"), &[]).unwrap_err().contains("Unit price"));
-        let under = s.what_if("P2 budget", "Sheet 1", &Asked { limit: Some("$62,000".into()), ..ask("Cost") }, &[]).unwrap();
-        assert_eq!(under["limit"], json!({ "name": "the limit", "value": 62000.0 }));
         assert!(s.what_if("P2 budget", "Sheet 1", &Asked { limit: Some("Loan".into()), ..ask("Cost") }, &[]).unwrap_err().contains("limit"));
         assert!(s.what_if("P2 budget", "Costs", &ask("Cost"), &[]).is_err());
     }

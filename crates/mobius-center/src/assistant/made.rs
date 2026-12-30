@@ -45,7 +45,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "sheet": { "type": "string", "description": "Its path: sheets/<workbook>/<sheet>" },
                 "values": { "type": "string", "description": "The heading of the column that shows as bars: Cost." },
                 "change": { "type": "string", "description": "The heading of the typed column that dragging changes, when values are formulas: Unit price." },
-                "limit": { "type": "string", "description": "The cell, or the words beside it, of a number the total should stay under: Budget. Or the number itself, when they said one." } }, "required": ["sheet", "values"] },
+                "limit": { "type": "string", "description": "What the total should stay under: the number they said, or the cell or the words beside it in the sheet: Budget." } }, "required": ["sheet", "values"] },
             "until": { "type": "string", "description": "The day, when they ask for a countdown or how long is left, as YYYY-MM-DD. The card counts the days, so it needs no row for that day." },
             "note": { "type": "string", "description": "One line under the rows, when something needs saying about all of them." },
             "buttons": { "type": "array", "description": format!("Up to {MOST_BUTTONS} next steps, the likeliest first."), "items": { "type": "object", "properties": {
@@ -151,17 +151,8 @@ pub struct WhatIf {
     pub values: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change: Option<String>,
-    #[serde(default, deserialize_with = "words_or_number", skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "said", skip_serializing_if = "Option::is_none")]
     pub limit: Option<String>,
-}
-
-/// Words, or a number given as one (a limit of 2000).
-fn words_or_number<'de, D: Deserializer<'de>>(from: D) -> Result<Option<String>, D::Error> {
-    Ok(match Value::deserialize(from)? {
-        Value::Number(n) => Some(n.to_string()),
-        Value::String(s) => Some(s),
-        _ => None,
-    })
 }
 
 /// A price as a number, or as written ("$84").
@@ -171,6 +162,15 @@ fn amount<'de, D: Deserializer<'de>>(from: D) -> Result<Option<f64>, D::Error> {
         Value::String(s) => mobius_workspace::formula::number(&s),
         _ => None,
     }.filter(|n| *n >= 0.0))
+}
+
+/// Words, or a number as the words for it.
+fn said<'de, D: Deserializer<'de>>(from: D) -> Result<Option<String>, D::Error> {
+    Ok(match Value::deserialize(from)? {
+        Value::Number(n) => Some(n.to_string()),
+        Value::String(s) => Some(s),
+        _ => None,
+    })
 }
 
 /// Whether a number is written in the words: "1,200.00" is 1200, and the 84 in 1984 is not 84.

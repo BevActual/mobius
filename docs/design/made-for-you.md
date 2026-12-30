@@ -33,7 +33,7 @@ Mobius does not draw them. It fills in a form, and the window draws every card t
 | `choices` | Two to four to pick from, side by side: `name`, `note`, `open`, and `price` (for one of what is counted) with `once` (paid once on top) |
 | `count` | What the prices are for one of, on a slider: `{ "unit": "days", "start": 3, "to": 14 }` |
 | `money` | The currency's sign, when it is not $ |
-| `what_if` | One column of a workbook as bars to drag: `sheet`, `values`, `change` (the typed column behind them) and `limit` (what the total should stay under) |
+| `what_if` | One column of a workbook as bars to drag: `sheet`, `values`, `change` (the typed column behind them) and `limit` (what the total should stay under: a number, or a cell or its words) |
 | `note` | One line under the rows |
 | `buttons` | Up to three: `label`, and `open` for one that opens something |
 

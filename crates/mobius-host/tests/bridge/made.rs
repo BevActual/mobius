@@ -67,6 +67,10 @@ fn choices_and_a_what_if_are_of_what_the_files_say() {
     assert!(try_it("sheets/P2 budget/Costs", "Weight").unwrap_err().contains("Unit price"));
     assert!(try_it("sheets/P2 budget/March", "Cost").unwrap_err().contains("its sheets are: Costs"));
     try_it("p2 budget", "cost").unwrap();
+    // A limit as the person said it, a number or its words.
+    for limit in [json!(50000), json!("50,000")] {
+        ask(json!({ "title": "Budget", "what_if": { "sheet": "p2 budget", "values": "Cost", "limit": limit } })).unwrap();
+    }
     assert_eq!(call(&b, "made", "list", json!([]))[0]["card"]["what_if"]["sheet"], "sheets/P2 budget/Costs");
     let tried = call(&b, "sheets", "whatIf", json!(["P2 budget", "Costs", { "values": "Cost" }, [[1, 6500]]]));
     assert_eq!((&tried["total"]["value"], &tried["cells"][0]["text"]), (&json!(58500.0), &json!("6500")));
