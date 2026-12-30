@@ -60,6 +60,8 @@ interface NotesBarParts {
   add: readonly MenuEntry[];
   share: readonly MenuEntry[];
   onChecklist: () => void;
+  /** The table the caret is in, for another app. */
+  onUseTable: () => void;
   onListen: () => void;
   /** Showing or typing the Markdown itself. */
   markdown: { on: boolean; toggle: () => void };
@@ -69,7 +71,7 @@ interface NotesBarParts {
   comments: { count: number; open: boolean; toggle: () => void } | null;
 }
 
-function Bar({ words, mod, add, share, onChecklist, onListen, markdown, stops, comments }: NotesBarParts & { words: Words | null }) {
+function Bar({ words, mod, add, share, onChecklist, onUseTable, onListen, markdown, stops, comments }: NotesBarParts & { words: Words | null }) {
   const s = words?.s;
   const checklist: BarTool = { label: 'Checklist', title: `Checklist (${mod}+Shift+9)`, icon: I.task, ...(s ? { pressed: s.task } : {}), run: onChecklist };
   const fixed: BarTool[] = [...(words ? [{ label: 'Style', title: 'Style: headings, marks and lists', icon: I.style, panel: (close: () => void) => <NoteStylePanel words={words} mod={mod} close={close} /> }] : []), checklist];
@@ -78,6 +80,7 @@ function Bar({ words, mod, add, share, onChecklist, onListen, markdown, stops, c
   const table: BarTool[] = s?.table && run ? [{ label: 'Table', title: 'Rows and columns of this table', icon: I.table, menu: [
     { label: 'Add a row above', run: run((c) => c.addRowBefore()) }, { label: 'Add a row below', run: run((c) => c.addRowAfter()) }, { label: 'Delete the row', run: run((c) => c.deleteRow()) },
     { label: 'Add a column before', separated: true, run: run((c) => c.addColumnBefore()) }, { label: 'Add a column after', run: run((c) => c.addColumnAfter()) }, { label: 'Delete the column', run: run((c) => c.deleteColumn()) },
+    { label: 'Use in…', separated: true, run: onUseTable },
     { label: 'Delete the table', separated: true, run: run((c) => c.deleteTable()) },
   ] }] : [];
   const tools: ToolList[] = [

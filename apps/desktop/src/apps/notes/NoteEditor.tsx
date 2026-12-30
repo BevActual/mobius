@@ -77,7 +77,7 @@ import { NoteWhen, eventNameIn, saidAt } from './note-when';
 import { TimeGlance, type PickedTime, type TimeSource } from '../mail/MailTimes';
 import { callThem } from '../../common/people/contacts-logic';
 import { EMAIL_NEEDS_ACCOUNT, emailFile } from '../../common/between/email-file';
-import { linesToDo } from './note-lines';
+import { linesToDo, giveTable } from '../../common/between/from-page';
 import { linkTo, linkedFrom, pageOfLink, pagesMatching } from '../../common/pages/note-links';
 import { afterPaint, askingMobius } from '../../ui/frame';
 
@@ -263,7 +263,7 @@ const barText = (label: string, title: string, onClick: () => void, disabled = f
   <button type="button" className="strip-btn bar-text-btn" title={title} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
 );
 
-function FormatButtons({ editor, onLink, onAttach, table }: { editor: Editor; onLink: () => void; onAttach: (() => void) | null; table: () => void }) {
+function FormatButtons({ editor, onLink, onAttach, table, onUseTable }: { editor: Editor; onLink: () => void; onAttach: (() => void) | null; table: () => void; /** The table the caret is in, for another app. */ onUseTable: () => void }) {
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -324,6 +324,7 @@ function FormatButtons({ editor, onLink, onAttach, table }: { editor: Editor; on
             { label: 'Add a row below', run: run((c) => c.addRowAfter()) },
             { label: 'Add a column before', run: run((c) => c.addColumnBefore()) },
             { label: 'Add a column after', run: run((c) => c.addColumnAfter()) },
+            { label: 'Use in…', run: onUseTable, separated: true },
             { label: 'Delete the row', run: run((c) => c.deleteRow()), separated: true },
             { label: 'Delete the column', run: run((c) => c.deleteColumn()) },
             { label: 'Delete the table', run: run((c) => c.deleteTable()), danger: true },
@@ -1276,6 +1277,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     { label: 'Dictate', separated: true, disabled: listening, run: dictate },
     { label: 'Record a meeting', disabled: listening, run: startMeeting },
   ];
+  const tableOut = () => { if (editor && notes.page) giveTable(editor.state, { title: notes.page.title, path: `notes/${notes.page.path}` }); };
   const checklist = () => { if (source || !editor) put(CHECKLIST); else editor.chain().focus().toggleTaskList().run(); };
   const filePicker = window.mobius.notes?.attach && <input ref={picker} type="file" multiple hidden aria-label="Choose files to add" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void addFiles(files); }} />;
   // While Mobius listens, the way to stop it stays in sight, on Home and Insert alike.
@@ -1335,7 +1337,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
       {history === 'list' && path && <NoteHistory path={path} text={notes.text} onRestore={restore} onClose={() => setHistory(false)} />}
       {one && diff === null && !history && <>
         {filePicker}
-        <NotesBar editor={source ? null : editor} mod={MOD()} add={adds} share={shares} onChecklist={checklist} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
+        <NotesBar editor={source ? null : editor} mod={MOD()} add={adds} share={shares} onChecklist={checklist} onUseTable={tableOut} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
           comments={commentState.available && !source ? { count: openComments, open: inspector.open && inspector.active === 'comments', toggle: () => (inspector.open && inspector.active === 'comments' ? inspector.setOpen(false) : inspector.show('comments')) } : null}
           stops={<>{stops}{reading && <ListenButton id={`note:${path ?? ''}`} className="one-tool one-listen" startNow text={() => notes.text} />}</>} />
       </>}
@@ -1343,7 +1345,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
         // The page's controls sit in the window's toolbar (ui/AppFrame), not in a row of their own above the page.
         <ToolbarControls label="Notes">
         <div className="note-format" role="toolbar" aria-label="Format">
-          {editor && !source && <FormatButtons editor={editor} onLink={() => setLinking('')} onAttach={attach} table={insertTable} />}
+          {editor && !source && <FormatButtons editor={editor} onLink={() => setLinking('')} onAttach={attach} table={insertTable} onUseTable={tableOut} />}
           {source && <button type="button" className="doc-tool text" onPointerDown={keep} onClick={() => put(CHECKLIST)}>Checklist</button>}
           {insertMenu}
           {stops}

@@ -2,7 +2,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import type { MailContent } from '@mobius/shared';
 import { useIn } from '../../common/between/handing';
 import { PointMenu } from '../../ui';
-import { pickedLines } from './mail-lines';
+import { fromMail, pickedLines } from './mail-lines';
 
 interface Picked { x: number; y: number; words: string; page: Document }
 
@@ -33,7 +33,7 @@ export function useLinesMenu(content: MailContent): {
     menu: picked && <PointMenu x={picked.x} y={picked.y} label="Selected words" onClose={() => setPicked(null)} entries={[
       // As Ctrl+C copies them, with their look.
       { label: 'Copy', keys: 'Ctrl+C', run: () => { if (!picked.page.execCommand('copy')) void navigator.clipboard.writeText(picked.words); } },
-      ...(lines.length ? [{ label: 'Use in…', run: () => useIn([{ from: { title: content.subject || 'Message' }, lines }]) }] : []),
+      ...(lines.length ? [{ label: 'Use in…', run: () => useIn([{ from: fromMail(content), lines }]) }] : []),
     ]} />,
   };
 }

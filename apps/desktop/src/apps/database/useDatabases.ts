@@ -519,8 +519,8 @@ export function useDatabases(active = true) {
     if (live.current.open === undo.db && live.current.table === undo.table) await look(undo.db, undo.table, undefined, known);
   }, [api, undo, change, refresh, look]);
 
-  /** Every row of a table as CSV, read a thousand at a time (the most one query gives). */
-  const tableCsv = useCallback(async (name: string, t: string): Promise<string | null> => {
+  /** Every row of a table, or its first `most`, read a thousand at a time (the most one query gives). */
+  const tableRows = useCallback(async (name: string, t: string, most = 1_000_000): Promise<{ columns: string[]; rows: DbCell[][] } | null> => {
     if (!api) return null;
     let columns: string[] = [];
     const all: DbCell[][] = [];
@@ -529,10 +529,14 @@ export function useDatabases(active = true) {
       if (!got.ok) { setMessage(got.message); return null; }
       columns = got.columns;
       all.push(...got.rows);
-      if (got.rows.length < 1000 || offset >= 1_000_000) break;
+      if (got.rows.length < 1000 || offset >= most) break;
     }
-    return toCsv(columns, all);
+    return { columns, rows: all };
   }, [api]);
+  const tableCsv = useCallback(async (name: string, t: string): Promise<string | null> => {
+    const all = await tableRows(name, t);
+    return all && toCsv(all.columns, all.rows);
+  }, [tableRows]);
 
   /** Every row of a table to Exports, as CSV or Excel; the line says where it went. */
   const exportTable = useCallback(async (name: string, t: string, format: 'csv' | 'xlsx') => {
@@ -576,7 +580,7 @@ export function useDatabases(active = true) {
     available: api !== undefined, list, open, table, view, show, browse, setBrowse, rows, total, sql, setSql, result, running, message, setMessage, history,
     editable, undo, setUndo, setCell, deleteRow, addRow, insertRow, pasteCells, undoLast,
     addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), setLink, canLink: Boolean(api?.linkNames), setWork, canWork: Boolean(api?.setWork), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow, views, canSaveViews: Boolean(api?.setViews), saveView, removeView, openView, applied,
-    run, choose, clear, create, setKind, rename, remove, renameTable, dropTable, tableCsv, startDatabase, importFile, refresh,
+    run, choose, clear, create, setKind, rename, remove, renameTable, dropTable, tableCsv, tableRows, startDatabase, importFile, refresh,
   };
 }
 export type DatabasesState = ReturnType<typeof useDatabases>;

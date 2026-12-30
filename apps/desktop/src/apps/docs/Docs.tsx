@@ -1,4 +1,5 @@
 import { listOf } from '../../common/between/handing';
+import { givePicked } from '../../common/between/from-page';
 import { useHanded } from '../../common/between/useHanded';
 import { settleGone, settleIn, settleKept } from '../../common/pages/settle';
 import { notePlace, placeOf } from '../../common/pages/doc-places';
@@ -1227,8 +1228,10 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       items.push({ label: 'Comment', separated: true, run: compose });
     }
     if (words.trim() && mode !== 'viewing') items.push({ label: 'Link…', separated: items.length === 3, run: () => setLinking('') });
-    // A suggestion where the page was right-clicked: accept or reject it there.
     const at = editMenu ? editor.view.posAtCoords({ left: editMenu.x, top: editMenu.y })?.pos : undefined;
+    const out = path ? givePicked(editor.state, { title: docTitle(), path: `docs/${path}` }, at) : null;
+    if (out) items.push({ label: 'Use in…', separated: items.length === 3, run: out });
+    // A suggestion where the page was right-clicked: accept or reject it there.
     const suggestion = at === undefined ? null : suggestionAt(editor.state, at);
     if (suggestion && at !== undefined && mode !== 'viewing') {
       const what = suggestion.kind === 'add' ? 'addition' : 'removal';

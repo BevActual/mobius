@@ -17,6 +17,8 @@ export interface EventPicked {
   readOnly: boolean;
   onOpen: () => void;
   onDuplicate: () => void;
+  /** Into another app. */
+  onUse: () => void;
   /** The other calendars it can go to. */
   calendars: readonly string[];
   onMove: (calendar: string) => void;
@@ -38,7 +40,7 @@ export function CalendarBar({ onAdd, onAddDetails, picked }: { /** In words. */ 
   const entry = (t: BarTool): MenuEntry[] => t.run ? [{ label: t.name ?? t.label, icon: t.icon, run: t.run }] : (t.menu ?? []).map((e) => ({ ...e, label: `Move to ${e.label}` }));
   const join: BarTool[] = picked?.call ? [{ label: 'Join', name: 'Join call', title: `Join the team call in ${picked.call.room}`, icon: I.call, run: picked.call.run }] : [];
   const tools: ToolList[] = [
-    ...(picked ? [{ label: 'Event', entries: [...join, ...act].flatMap(entry) }] : []),
+    ...(picked ? [{ label: 'Event', entries: [...[...join, ...act].flatMap(entry), { label: 'Use in…', run: picked.onUse }] }] : []),
     { label: 'Calendar', entries: [{ label: 'New event', icon: ICONS.add, keys: 'Ctrl+N', run: onAddDetails }, { label: 'Quick event…', keys: 'Q', run: onAdd }] },
   ];
   return <OneBarTools app="calendar" first={add} groups={[join, act]} tools={tools} />;
