@@ -324,22 +324,27 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
     void models.find(query);
   };
 
-  // The server it took over from as the chat's model, to go back to in one press.
-  const [before, setBefore] = useState<{ id: string; model: string } | null>(null);
+  // Whether the main model is one run here, running or not, and the server it took over from, to go back to in one press.
+  const [mainHere, setMainHere] = useState<{ before: { id: string; model: string } | null } | null>(null);
   const { settings } = useAgentSettings();
   const answering = runtime?.usingForAssistant === true && (settings === null || settings.baseUrl === runtime.baseUrl);
+  const mainAddress = settings?.baseUrl;
   useEffect(() => {
     let live = true;
-    if (answering) void window.mobius.models.before().then((b) => { if (live) setBefore(b); });
-    else setBefore(null);
+    void window.mobius.models.mainHere().then((m) => { if (live) setMainHere(m); });
     return () => { live = false; };
-  }, [answering]);
+  }, [answering, mainAddress]);
   const [backProblem, setBackProblem] = useState<string | null>(null);
   const goBack = async (to: { id: string }) => {
     const r = await window.mobius.agent.useServer?.(to.id);
     setBackProblem(r && !r.ok ? r.error : null);
-    if (r?.ok) setBefore(null);
   };
+  const before = mainHere?.before ?? null;
+  const goBackButton = before && <button type="button" className="link-btn" onClick={() => void goBack(before)}>Use {before.model} again</button>;
+  // The main model is one run here and nothing answers for it: how to go on, as the chat can't.
+  const mainStopped = mainHere !== null && settings !== null && runtime?.state !== 'starting'
+    && !(runtime?.baseUrl === settings.baseUrl && ['waking', 'ready', 'resting'].includes(runtime.state));
+  const mainEntry = mainStopped ? models.local.find((entry) => entry.model.file.replace(/\.gguf$/i, '') === settings.model) : undefined;
 
   const running = snapshot.runtime !== null && snapshot.runtime.state !== 'stopped' && snapshot.runtime.state !== 'failed';
   return (
@@ -389,13 +394,7 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
                 {models.hardware !== null && models.hardware.vram_total > 0 && ' The engine is not using your graphics card. If this stays, choose Check for an update under Engine.'}
               </p>
             )}
-            {before && (
-              <p className="srow-text">
-                It took over from {before.model}, which is kept under Saved servers.{' '}
-                <button type="button" className="link-btn" onClick={() => void goBack(before)}>Use {before.model} again</button>
-              </p>
-            )}
-            {backProblem && <p className="field-error" role="alert">{backProblem}</p>}
+            {answering && before && <p className="srow-text">It took over from {before.model}, which is kept under Saved servers. {goBackButton}</p>}
             {runtime.state === 'resting' && <p className="srow-text">It isn’t using graphics memory. It loads again when you ask something.</p>}
             {runtime.state === 'ready' && runtime.instead && <p className="srow-text">There is too little memory for it right now, so {runtime.instead} answers in its place.</p>}
             <label className="switch-line">
@@ -411,6 +410,14 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
             )}
           </div>
         )}
+        {mainStopped && (
+          <p className="srow-text" role="note" aria-label="Your main model">
+            {settings.model} is your main model and isn’t running, so Mobius can’t answer.{' '}
+            {mainEntry && <button type="button" className="link-btn" disabled={snapshot.binary === null} onClick={() => void models.run(mainEntry.model.id, preferences.value.localContext)}>Start it</button>}
+            {before && <>{mainEntry && ' '}It took over from {before.model}, which is kept under Saved servers. {goBackButton}</>}
+          </p>
+        )}
+        {backProblem && <p className="field-error" role="alert">{backProblem}</p>}
         {models.problem && <p className="field-error" role="alert">{models.problem}</p>}
       </Row>
 
