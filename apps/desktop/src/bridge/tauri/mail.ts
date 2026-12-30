@@ -17,7 +17,7 @@ export function mailCalls(): MailBridge {
       flag: (id, which, on) => call('mail', 'flag', [id, which, on], () => ({ ok: false as const, message: 'Mail is not available.' })),
       sort: (id, category) => call('mail', 'sort', [id, category], () => ({ ok: false as const, message: 'Mail is not available.' })),
       drafts: () => call('mail', 'drafts', [], () => []),
-      saveDraft: (draft) => call('mail', 'saveDraft', [draft], () => ({ ok: false as const, message: 'Mail is not available.' })),
+      saveDraft: (draft, typing) => call('mail', 'saveDraft', typing ? [draft, true] : [draft], () => ({ ok: false as const, message: 'Mail is not available.' })),
       deleteDraft: (id) => call('mail', 'deleteDraft', [id], () => ({ ok: false as const, message: 'Mail is not available.' })),
       plan: () => call('mail', 'plan', [], () => ({ ok: false as const, message: 'Not available.' })),
       keepPlan: (plan) => call('mail', 'keepPlan', [plan], () => ({ ok: false as const, message: 'Not available.' })),
