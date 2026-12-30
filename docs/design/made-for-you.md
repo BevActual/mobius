@@ -45,9 +45,17 @@ names the same thing, and a task list alone on a card is made its live part.
 
 A card holds things from several apps, so each row is looked at by itself (`bridge/made.rs`): the thing is there, its
 app is not set to Off, and it is not kept in another space than the thread's. On the Desk a wrong row is left out, and
-Mobius is told which. In an answer, which the window draws from the call itself, nothing is shown until every row is
+Mobius is told which; when what remains is an empty day, a tick of its own or a button, there is no card. In an answer, which the window draws from the call itself, nothing is shown until every row is
 right, and Mobius is told which were: a small model gave the same wrong row again and again. What it says tells nothing
 of what is in there. Asking for a card needs no yes, as it changes nothing.
+
+## Where its things went
+
+A card is kept with the addresses it was made with, so the engine has it follow what is renamed or moved (`cards_follow`, in
+the Desk's spot and in every view), as tabs and a space's things do. An answer keeps its words: where each row leads is
+looked up when it is drawn and again before it opens (`made.places`), by what has moved since Mobius opened. A row whose file
+is nowhere says "No longer there", opens nothing and leaves the space alone. A task list another program saves is read again
+at once (`mobius:tasks-on-disk`).
 
 ## Choices and what-ifs
 

@@ -14,6 +14,7 @@ import { taskAbout } from './mail-days';
 import { TaskOffer } from '../../common/time/TaskOffer';
 import { pickFromMobius } from '../../common/between/PickFromMobius';
 import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useOneBar, useToolbarTabs } from '../../ui';
+import { findSenderMail, senderMailNow, type SenderMail } from './sender-mail';
 import { MailDay } from './MailDay';
 import { EmailMore, MailBar, MailDraftBar } from './MailBar';
 import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
@@ -842,25 +843,15 @@ function MessageTools({ mail, content, onLater }: { mail: MailState; content: Ma
   );
 }
 
-/** What Mail knows around the sender, read from all mail: earlier messages from them, and when you last wrote. */
-function useSenderMail(email: string, id: string): { earlier: number; wrote: number | null } {
-  const [found, setFound] = useState<{ earlier: number; wrote: number | null }>({ earlier: 0, wrote: null });
+/** What Mail knows around the sender, as it is now. */
+function useSenderMail(email: string, id: string): SenderMail {
+  const [found, setFound] = useState<{ of: string; mail: SenderMail } | null>(null);
   useEffect(() => {
-    const api = window.mobius.mail;
-    const who = email.trim().toLowerCase();
-    if (!api || !who) { setFound({ earlier: 0, wrote: null }); return undefined; }
     let live = true;
-    void api.list('all', 'all', who).then((all) => {
-      if (!live || isNotesFailure(all)) return;
-      const self = all.find((m) => m.id === id);
-      const before = (m: MailMessage) => !self || m.dateMs < self.dateMs;
-      const earlier = all.filter((m) => m.id !== id && m.box === 'inbox' && m.from.email.toLowerCase() === who && before(m)).length;
-      const wrote = all.filter((m) => m.box === 'sent' && m.to.some((p) => p.email.toLowerCase() === who)).reduce<number | null>((at, m) => (at === null || m.dateMs > at ? m.dateMs : at), null);
-      setFound({ earlier, wrote });
-    }).catch(() => undefined);
+    void findSenderMail(email, id).then((mail) => { if (live) setFound({ of: `${email} ${id}`, mail }); });
     return () => { live = false; };
   }, [email, id]);
-  return found;
+  return found?.of === `${email} ${id}` ? found.mail : senderMailNow(email, id);
 }
 
 /**
@@ -1560,7 +1551,7 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
             : mail.accounts.length === 0
               ? <AppEmptyState app="mail" title="No account yet" line="Drafts are kept here on this computer. Add an account to send them." action={{ label: 'Add a mail account…', run: () => setAdding(true) }} />
               // Nothing open: the list says where things stand; the reading panel waits quietly with the keys.
-              : one && !mail.query.trim() && onEvent ? <MailDay mail={mail} today={today ?? []} onEvent={onEvent} />
+              : mail.opening ? null : one && !mail.query.trim() && onEvent ? <MailDay mail={mail} today={today ?? []} onEvent={onEvent} />
               : count > 0 && <p className="mail-reading-idle">Choose a message to read it here</p>}
         {laterFor && <LaterPicker onPick={pickLater} onClose={() => {
           // Closed without a choice: the keys go back to the row it was for.

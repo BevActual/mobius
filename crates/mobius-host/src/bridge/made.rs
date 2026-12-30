@@ -6,6 +6,8 @@ use crate::assistant::made::{Card, Kept, Part, Row, part, read};
 /// How far back and ahead an event is looked for by its id.
 const DAYS_BACK: i64 = 60;
 const DAYS_AHEAD: i64 = 330;
+/// How many addresses are looked up at once, more than a card holds.
+const MOST_PLACES: usize = 40;
 
 impl Bridge {
     pub(super) fn make_card(&self, args: &Value, conversation: &str) -> Result<String, String> {
@@ -74,7 +76,11 @@ impl Bridge {
                 Err(why) => { wrong.push(format!("the live part {} of \"{}\": {why}", p.from, p.of)); card.shows = None; }
             }
         }
-        if wrong.is_empty() || (spare && (!card.rows.is_empty() || card.shows.is_some() || !card.choices.is_empty() || card.what_if.is_some())) { return Ok(wrong); }
+        // With a row left out, what remains has to be worth a card by itself: a day with nothing on it, a tick the model
+        // thought of or a button alone is not.
+        let live = card.shows.as_ref().is_some_and(|p| part(&p.from).is_some_and(|(app, _)| app != "calendar") || !self.nothing_on(&format!("calendar/{}", p.of)));
+        let worth = live || card.rows.iter().any(|r| r.open.is_some()) || !card.choices.is_empty() || card.what_if.is_some();
+        if wrong.is_empty() || (spare && worth) { return Ok(wrong); }
         // The way out is said last and by name, or a small model gives the same row again and again.
         let rest = if real.is_empty() { "leave it out".to_owned() } else { format!("call it again with only these: {}", real.join(", ")) };
         Err(format!("Nothing was shown: {}. Look for it once (tasks.list, calendar.list, mail.search, files.search) and say in `open` where it is, or {rest}.", wrong.join("; ")))
@@ -234,10 +240,59 @@ impl Bridge {
         on.map(|on| format!("calendar/{on}/{id}")).ok_or_else(|| "there is no event with that id; calendar.list gives them".into())
     }
 
+    /// The cards in the Desk's spots and the ones kept as widgets lead to where these went (`moved`).
+    pub(super) fn cards_follow(&self, moves: &[(String, String)]) {
+        for space in self.made.moved(moves) {
+            (self.emit)("mobius:made-changed", json!({ "space": space }));
+        }
+        let root = self.workspace.root();
+        let mut folders = vec![root.join("views")];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if entry.file_type().is_ok_and(|t| t.is_dir()) { folders.push(path); continue; }
+                if path.extension().is_none_or(|e| e != "json") { continue; }
+                // Held from the look to the save, as the window's own save of it is.
+                let _turn = mobius_workspace::saving::turn();
+                let Some(mut view) = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
+                let tiles = view.get_mut("tiles").and_then(Value::as_array_mut).into_iter().flatten();
+                let followed = tiles.filter_map(|t| t.get_mut("card")).filter_map(|c| crate::assistant::made::follow(c, moves).then_some(())).count();
+                if followed == 0 { continue; }
+                if let Err(e) = mobius_save::json_pretty(&path, &view) { eprintln!("[made] a widget could not follow what moved: {e}"); continue; }
+                let name = path.strip_prefix(root.join("views")).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+                (self.emit)("mobius:views-changed", json!({ "path": name, "by": "person" }));
+            }
+        }
+    }
+
+    /// Where the thing a card's row names is now: where the row says, or where it went since Mobius opened. None when
+    /// it is a file that is no longer there. What is no file (a message, an event) is left to its app.
+    fn place_now(&self, place: &str) -> Option<String> {
+        let place = mobius_core::core::tidy_path(place);
+        if place.starts_with("mail/") || (place.starts_with("calendar/") && !place.ends_with(".ics")) { return Some(place); }
+        let root = self.workspace.root();
+        let there = |place: &str| {
+            let mut parts = place.split('/');
+            let file = match (parts.next(), parts.next()) {
+                // A task by its words: its list is what can be gone.
+                (Some("tasks"), Some(list)) if !place.ends_with(".md") => format!("tasks/{list}.md"),
+                _ => place.to_owned(),
+            };
+            let inside = !file.split('/').any(|p| p == ".." || p.contains(':'));
+            inside && (root.join(&file).exists() || (file.starts_with("sheets/") && root.join(format!("{file}.csv")).exists()))
+        };
+        if there(&place) { return Some(place); }
+        crate::assistant::made::led_to(&place, &self.moves_so_far()).filter(|now| there(now))
+    }
+
     pub(super) fn made_call(&self, method: &str, args: &[Value]) -> Out {
         let (space, at) = (args.first().and_then(Value::as_str).unwrap_or(""), args.get(1).and_then(Value::as_i64).unwrap_or(0));
         let done = match method {
             "list" => return Ok(self.made.list()),
+            "places" => {
+                let places = args.first().and_then(Value::as_array).into_iter().flatten().take(MOST_PLACES);
+                return Ok(places.map(|p| p.as_str().and_then(|p| self.place_now(p)).map_or(Value::Null, Value::String)).collect());
+            }
             "drop" => self.made.drop(space, at),
             // Undo of Keep and of Not now: the same card again, unless another has come since.
             "restore" => read(args.get(3).unwrap_or(&Value::Null)).and_then(|card| self.made.restore(space, Kept { conversation: args.get(2).and_then(Value::as_str).unwrap_or("").to_owned(), at, card })),

@@ -176,7 +176,7 @@ test('an answer goes into the document that is open with its headings, list and 
 
 test('the button under an answer names the document open beside it and puts it there; with nothing open it asks where', async () => {
   await model.close();
-  model = await startModel([says(['## Next steps\n\n1. Test it\n2. Ship it\n']), says(['Two **short** lines.'])]);
+  model = await startModel([says(['## Next steps\n\n1. Test it\n2. Ship it\n']), says(['## Next steps\n\n1. Test it\n'])]);
   await start();
   await openFound('Report', 'Docs');
   const doc = shell().getByRole('textbox', { name: 'Document text' });
@@ -197,7 +197,12 @@ test('the button under an answer names the document open beside it and puts it t
   await expect.poll(() => read('docs/Work/Report.md')).toContain('## Next steps');
   // In a circuit, which takes no words, it asks.
   await openFound('Lamp', 'Circuits');
-  await shell().locator('.msg.assistant').last().hover();
+  // The circuit has a thread of its own, which comes in place of the report's.
+  await expect(answer).toHaveCount(0);
+  await field.fill('And here?');
+  await field.press('Enter');
+  await expect(answer).toContainText('Test it');
+  await answer.hover();
   await shell().getByRole('button', { name: 'Use in…' }).last().click();
   await where().getByRole('button', { name: 'A new note' }).click();
   await expect.poll(() => read('notes/Work/Next steps.md')).toContain('1. Test it');

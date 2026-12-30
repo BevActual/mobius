@@ -242,3 +242,43 @@ test('the widgets on the Desk are moved, made wider and taken off there, and wha
   await shell().getByRole('button', { name: 'Undo' }).click();
   await expect(widgets).toBeVisible();
 });
+
+test('a widget follows a file that is renamed, says when it is gone, and shows a line another program adds', async () => {
+  put('views/Desk/Widgets.json', JSON.stringify({ version: 1, tiles: [{ id: 't1', kind: 'card', size: 'wide', card: { title: 'Kestrel launch', shows: { from: 'tasks/list', of: 'Launch' }, rows: [{ text: 'Build brief', note: 'Packs at 8:40', open: 'docs/Work/Build brief.md' }] } }] }));
+  await start([
+    callsTool('show-card', { title: 'Brief', rows: [{ text: 'The brief', note: 'As sent', open: 'docs/Work/Build brief.md' }] }),
+    says(['Here it is.']),
+  ]);
+  await shell().evaluate(() => { localStorage.setItem('mobius.home.view', 'Desk/Widgets.json'); });
+  await shell().reload();
+  const widgets = desk().getByRole('region', { name: 'Widgets' });
+  const row = widgets.getByRole('button', { name: /^Build brief/ });
+  await expect(row).toContainText('Packs at 8:40');
+  // Another program saves the list while Mobius stays in front.
+  put('tasks/Launch.md', '# Launch\n\n- [x] Stand and signs\n- [ ] Film cut\n- [ ] Dock 2 deposit\n- [ ] Call the printer\n');
+  await expect(widgets.getByRole('checkbox', { name: 'Call the printer' })).toBeVisible();
+  // Renamed, both the widget and the answer lead to it.
+  await ask('Where is the brief?');
+  const answer = desk().getByRole('region', { name: 'Brief', exact: true });
+  await expect(answer.getByRole('button', { name: /^The brief/ })).toBeVisible({ timeout: 20_000 });
+  await shell().evaluate(() => (window as unknown as { mobius: { files: { rename(p: string, n: string): Promise<unknown> } } }).mobius.files.rename('docs/Work/Build brief.md', 'Moved brief.md'));
+  await expect.poll(() => fs.readFileSync(at('views/Desk/Widgets.json'), 'utf8')).toContain('docs/Work/Moved brief.md');
+  await answer.getByRole('button', { name: /^The brief/ }).click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('The packs come at 8:40');
+  await shell().reload();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toBeVisible({ timeout: 15_000 });
+  await shell().keyboard.press('Control+t');
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('The packs come at 8:40');
+  await shell().keyboard.press('Control+t');
+  // Gone behind its back, a press says so and stays on the Desk.
+  await expect(row).toBeVisible();
+  fs.rmSync(at('docs/Work/Moved brief.md'));
+  // It may have been looked at again already, and be no button any more.
+  await row.click({ timeout: 2000 }).catch(() => undefined);
+  await expect(widgets.getByText('No longer there')).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await expect(desk()).toBeVisible();
+  await shot('gone');
+});

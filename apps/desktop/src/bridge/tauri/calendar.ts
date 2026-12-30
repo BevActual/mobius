@@ -21,6 +21,7 @@ export function calendarCalls(): CalendarBridge {
       restoreList: (list, text) => call('tasks', 'restoreList', [list, text], () => ({ ok: false as const, message: 'Tasks is not available.' })),
       clearDone: (list) => call('tasks', 'clearDone', [list], () => ({ ok: false as const, message: 'Tasks is not available.' })),
       onChanged: (listener) => on<TasksChanged>('mobius:tasks-changed', listener),
+      onDisk: (listener) => on('mobius:tasks-on-disk', () => listener()),
     },
     contacts: {
       books: () => call('contacts', 'books', [], () => []),
