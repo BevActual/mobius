@@ -397,12 +397,16 @@ function MailTail({ tail }: { tail: string }) {
   );
 }
 
+/** What has been written in a draft since it was opened to edit, by the draft it was opened from: going to another app and
+ *  back draws the editor anew, and it goes on from there. */
+const written = new WeakMap<MailDraft, MailDraft>();
+
 function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: MailDraft; inline?: boolean }) {
   const one = useOneBar();
-  const [d, setD] = useState(draft);
+  const [d, setD] = useState(() => written.get(draft) ?? draft);
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  useEffect(() => setD(draft), [draft.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setD(written.get(draft) ?? draft), [draft.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const form = useRef<HTMLFormElement>(null);
   const to = useRef<HTMLInputElement>(null);
   const body = useRef<MailBodyHandle>(null);
@@ -410,6 +414,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
   // The draft as last changed, at once: a snippet put in is kept with it before React has drawn it.
   const latest = useRef(d);
   latest.current = d;
+  if (d !== draft) written.set(draft, d);
   const toPeople = useAddressSuggestions(d.to);
   const ccPeople = useAddressSuggestions(d.cc);
   // Ready to type as it opens, a new reply or a draft opened again with Edit: at the top of the message, or at To.

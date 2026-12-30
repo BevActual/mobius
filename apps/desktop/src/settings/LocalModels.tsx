@@ -155,7 +155,7 @@ function useModels() {
 
   const run = useCallback(async (id: string, context: number) => {
     setProblem(null);
-    const result = await window.mobius.models.start(id, context);
+    const result = await window.mobius.models.start(id, context, true);
     if (live.current && !result.ok) setProblem(result.error);
   }, []);
 
@@ -226,7 +226,7 @@ function useQuickSetup(models: ReturnType<typeof useModels>, engine: ReturnType<
       id = entry.model.id;
     } else id = choice.local.model.id;
     setStep('starting');
-    const started = await window.mobius.models.start(id, context);
+    const started = await window.mobius.models.start(id, context, true);
     if (!started.ok) return fail(started.error);
     void models.refreshLocal();
     setStep('done');

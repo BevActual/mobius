@@ -123,7 +123,7 @@ export function App() {
     place, liveOn, activity, askOffers, askFromBox, homeMenu, menus, setSpaceSheet, nativeMenus, fileMenu, setMenuOpen,
     workingElsewhere, work, workProjects, workListed, workMarks, pageIcons, chooseWork, closeWork, homeTab, setWork,
     closeWorkBut, chooseSpace, setWorkGroup, space, spaceKept, goToWork, spaceNow, closedWork, reopenWork,
-    workInWindow, workToMain, tucked, setListAsked, bindings, inAgents, waitingTotal, launcherOpen, openLauncher, launcherWhole,
+    workInWindow, workToMain, tucked, noSide, setListAsked, bindings, inAgents, waitingTotal, launcherOpen, openLauncher, launcherWhole,
     inFiles, files, inNotes, inCode, settingsTitle, shownAgent, agentSchedulesList, inActivity, activityFeed, inAgent,
     inWiki, wikiPlace, filed, inCards, cardsDue, decks, inMessages, chatSpaceSetup, chat, inSheets, sheets, inCalendar,
     inTasks, inSkills, extPlace, skills, inMusic, songs, inDatabase, databases, inBrowser, barOffer, setTaking,
@@ -317,6 +317,8 @@ export function App() {
             <span>Mobius · {activity.needsYou ? `needs you in ${appName(workingElsewhere)}` : `${activity.label.charAt(0).toLowerCase()}${activity.label.slice(1)} in ${appName(workingElsewhere)}`}</span>
           </button>
         ) : undefined,
+        // Settings, Activity, Changes and Agents keep their own list at the left, and with the Desk on nothing else there.
+        noSide: settingsOpen || (inAgent && !split) ? noSide('docs') : (split ? panes.every((p) => p !== null && noSide(p)) : noSide(app)),
         // A window that holds one document lists no open work.
         work: ALONE ? undefined : {
           tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(homeApp(t.app as AppId)), ...(t.pinned ? { pinned: true } : {}), ...(t.passing && workPreviewApps.has(t.app) ? { preview: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workListed.has(t.id) ? {} : { apart: true }), ...(t.away ? { away: true } : {}), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), tile: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={homeApp(t.app as AppId)}>{APP_ICONS[homeApp(t.app as AppId)]}</svg>, icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),

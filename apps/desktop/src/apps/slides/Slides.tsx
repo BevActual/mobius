@@ -10,6 +10,7 @@ import { KeptSteps } from '../../review/kept-steps';
 import { mediaUrl } from '../../common/media/cut-format';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
+import { turnShown } from '../../review/shown-turn';
 import { listBack } from '../../review/put-back';
 import { readAfter, readBefore } from '../../review/readBefore';
 import { NotesSidebar, newItemIn, startPage, type SidebarWords } from '../../common/library/NotesSidebar';
@@ -23,7 +24,7 @@ import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, c
 import { pageKey, type NotesState } from '../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { onCommand } from '../../common/basics/commands';
-import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useInspector, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from '../../ui';
+import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useInspector, useNoSide, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from '../../ui';
 import { SlidesBar, type BoxTools } from './SlidesBar';
 import { FindReplaceDialog } from '../../common/pages/FindReplace';
 import { countOnSlide, replaceInSlides } from './slides-find';
@@ -844,6 +845,9 @@ const NO_LIST: readonly PanelSpec[] = [];
 const NO_SHARE: readonly MenuEntry[] = [];
 export function SlidesEditor({ slides: deck, review, onTool, busy = false, listPanels = NO_LIST, share = NO_SHARE }: { slides: NotesState; review?: { conversation: string } | null; onTool?: (tool: SlidesTool, slide: number) => void; busy?: boolean; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Sending the deck out: the one-row bar's Share. */ share?: readonly MenuEntry[] }) {
   const one = useOneBar();
+  // With no side bar (docs/design/desk.md) the slides are a strip at the foot, what to say stands under the slide, and
+  // the list of decks opens over the page.
+  const strip = useNoSide() && one;
   const inspector = useInspector();
   const path = deck.page?.path ?? null;
   /** The deck as undo knows it: tried another way (useWays.ts), it is another deck with steps of its own.
@@ -879,14 +883,14 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const navView = useRef<ReactNode>(null);
   const [decksAt, setDecksAt] = useState<string | null>(null);
   const showingDecks = decksAt !== null && decksAt === path;
-  const slidesPanels = useMemo<PanelSpec[]>(() => (one
+  const slidesPanels = useMemo<PanelSpec[]>(() => (strip ? [...listPanels] : one
     ? [...listPanels.map((p): PanelSpec => ({ ...p, name: showingDecks ? p.name : 'Slides', shown: true, render: () => (
       <div className="slides-side">
         <button type="button" className="slides-side-turn" onClick={() => setDecksAt(showingDecks ? null : path)}><Icon d={ICON.chevron} />{showingDecks ? 'Slides of this deck' : 'All decks'}</button>
         {/* The deck already open, picked again, comes back to its slides too. */}
         {showingDecks ? <div onClick={(e) => { if ((e.target as Element).closest('[aria-current]')) setDecksAt(null); }}>{p.render()}</div> : navView.current}
       </div>) })), ...NOTES_PANEL]
-    : [...listPanels.map((p) => ({ ...p, shown: false, reveal: showDecks })), ...NOTES_PANEL]), [one, showingDecks, path, listPanels, NOTES_PANEL, showDecks]);
+    : [...listPanels.map((p) => ({ ...p, shown: false, reveal: showDecks })), ...NOTES_PANEL]), [strip, one, showingDecks, path, listPanels, NOTES_PANEL, showDecks]);
   useEffect(() => { setDraft(null); }, [at, key]);
   useEffect(() => setAt(0), [path]);
   // Opened from Ctrl+K on words inside the deck: show the slide that has them, once the deck has been read.
@@ -1128,8 +1132,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   }, [review?.conversation, kept, path, deck.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const keepAll = async () => {
     if (!review) return;
-    const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
-    const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
+    const id = await turnShown(review.conversation, 'slides');
     if (id) keepTurn(id, 'slides');
     setKept(true);
   };
@@ -1181,15 +1184,15 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   }, [news]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The picked thumbnail stays in view as the selection moves.
-  useEffect(() => { navRef.current?.querySelector<HTMLElement>(`[data-i="${at}"]`)?.scrollIntoView({ block: 'nearest' }); }, [at]);
+  useEffect(() => { navRef.current?.querySelector<HTMLElement>(`[data-i="${at}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [at]);
   const focusThumb = (i: number) => window.setTimeout(() => navRef.current?.querySelector<HTMLElement>(`[data-i="${i}"]`)?.focus(), 0);
 
   const onNavKey = (e: ReactKeyboardEvent) => {
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key;
-    if (k === 'ArrowDown' || k === 'ArrowUp') {
+    if (k === 'ArrowDown' || k === 'ArrowUp' || (strip && (k === 'ArrowRight' || k === 'ArrowLeft'))) {
       e.preventDefault();
-      const by = k === 'ArrowDown' ? 1 : -1;
+      const by = k === 'ArrowDown' || k === 'ArrowRight' ? 1 : -1;
       if (e.altKey) { const to = at + by; if (to >= 0 && to < slides.length) { moveTo(at, by > 0 ? at + 2 : at - 1); focusThumb(to); } return; }
       const to = Math.max(0, Math.min(slides.length - 1, at + by));
       setAt(to); focusThumb(to);
@@ -1249,7 +1252,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     const r = e.currentTarget.getBoundingClientRect();
-    setDropAt(dropIndex(i, e.clientY, r.top, r.height));
+    setDropAt(strip ? dropIndex(i, e.clientX, r.left, r.width) : dropIndex(i, e.clientY, r.top, r.height));
   };
   const endDrag = () => { setDragFrom(null); setDropAt(null); };
 
@@ -1280,7 +1283,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     { action: 'delete', label: 'Delete slide', keys: 'Delete', danger: true, disabled: slides.length <= 1, run: () => remove(i), separated: true },
   ];
   // The presenter notes sit in the bottom detail area under the slide, as in Keynote; the panel draws what is here.
-  notesView.current = <textarea key={`notes ${key}`} className="slides-notes" aria-label="Presenter notes" value={current.notes} placeholder="What to say on this slide" onChange={(e) => change({ notes: e.target.value }, 'notes')} />;
+  notesView.current = <textarea key={`notes ${key}`} className="slides-notes" aria-label="Presenter notes" value={current.notes} placeholder={strip ? 'What you’ll say' : 'What to say on this slide'} rows={strip ? 1 : undefined} onChange={(e) => change({ notes: e.target.value }, 'notes')} />;
 
   // The picked box's tools in the one-row bar (SlidesBar.tsx).
   const pickedTools: BoxTools | null = one && pickedBox !== null && current.boxes[pickedBox] ? (() => {
@@ -1350,8 +1353,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         </div>
       )}
   </>;
+  const newSlides: MenuEntry[] = [{ label: 'New slide', run: () => insert({ ...blankSlide(), style: current.style }) }, ...layoutEntries.map((e, i) => ({ ...e, separated: i === 0 }))];
   const nav = (
-    <nav ref={navRef} className="slides-nav" aria-label="Slides" onKeyDown={onNavKey} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropAt(null); }}>
+    <nav ref={navRef} className="slides-nav" data-strip={strip || undefined} aria-label="Slides" onKeyDown={onNavKey} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropAt(null); }}>
       {slides.map((s, i) => (
         <button key={i} type="button" className="slides-thumb" data-i={i} tabIndex={i === at ? 0 : -1}
           aria-current={i === at ? 'true' : undefined}
@@ -1373,6 +1377,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
           {s.skip && <span className="slides-skipped" title="Skipped in Play" aria-hidden="true"><Icon d={ICON.skipped} /></span>}
         </button>
       ))}
+      {strip && <Menu label="New slide" align="end" side="top" entries={newSlides} trigger={<button type="button" className="slides-strip-add" aria-label="New slide" title="Add a slide after this one"><Icon d={ICON.add} /></button>} />}
     </nav>
   );
   navView.current = nav;
@@ -1396,14 +1401,14 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
           onClose={() => setFinding(false)} />
       )}
       <ToolbarUndoFrom canUndo={can.undo} canRedo={can.redo} />
-      {one && <SlidesBar layouts={[{ label: 'New slide', run: () => insert({ ...blankSlide(), style: current.style }) }, ...layoutEntries.map((e, i) => ({ ...e, separated: i === 0 }))]}
+      {one && <SlidesBar strip={strip} layouts={newSlides}
         boxes={(['text', 'rect', 'ellipse', 'line', 'chart', 'table'] as const).map((k) => ({ kind: k, label: BOX_NAMES[k], run: () => addBox(k) }))}
         picture={canPicture ? [...(current.picture ? pictureFrom('Replace picture', 'replace') : pictureFrom('Picture', 'on')), ...(current.picture ? [{ label: 'Remove the picture', run: () => change({ picture: '' }) }] : [])] : []}
         video={canPicture ? { label: 'Video…', disabled: addingVideo, run: () => { videoFor.current = null; videoPicker.current?.click(); } } : null}
         background={canPicture ? [...pictureFrom('Background', 'behind'), ...(current.background ? [{ label: 'Remove the background', run: () => change({ background: undefined }) }] : [])] : []}
         format={{ open: inspector.open && inspector.active === 'format', toggle: () => (inspector.open && inspector.active === 'format' ? inspector.setOpen(false) : inspector.show('format')) }}
         box={pickedTools} onPlay={() => setPlaying(at)}
-        name={[{ label: 'Play from the start', run: () => setPlaying(0) }]} share={share}
+        name={[{ label: 'Play from the start', run: () => setPlaying(0) }, ...(strip ? [{ label: 'Decks as pictures', run: () => setDecksAt(path) }] : [])]} share={share}
         tools={[
           { label: 'Slide', entries: [...menuFor(at).filter((m) => m.label !== 'New slide').map((m): MenuEntry => ({ label: m.label ?? 'Duplicate slide', disabled: m.disabled ?? false, run: m.run, ...(m.keys ? { keys: m.keys } : {}) })),
             ...SLIDE_STYLES.map((st) => ({ label: `${STYLE_NAMES[st]} style`, checked: current.style === st, run: () => change({ style: st }) })),
@@ -1582,7 +1587,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       <input ref={videoPicker} type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov" hidden aria-label="Video file" onChange={(e) => { void addVideo(e.target.files?.[0]); e.target.value = ''; }} />
       <div className="slides-body">
         <PanelLayout app="slides" mode="edit" panels={slidesPanels}>
-        <div className="slides-work">
+        <div className="slides-work" data-strip={strip || undefined}>
         {!one && nav}
         <main className="slides-main">
           {one && notices}
@@ -1609,10 +1614,12 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
               </SlideFace>
             </div>
           </div>
+          {strip && notesView.current}
+          {strip && nav}
         </main>
         </div>
         </PanelLayout>
-        <PanelTab id="format" name="Format"><SlidesFormat slides={slides} at={at} current={current} change={change} toggleSkip={toggleSkip} adding={adding} replace={pictureFrom('Replace picture', 'replace')} onPlay={setPlaying} onTool={onTool} busy={busy} deckTheme={deckTheme} setTheme={setTheme} /></PanelTab>
+        <PanelTab id="format" name="Format" {...(strip ? { shown: false } : {})}><SlidesFormat slides={slides} at={at} current={current} change={change} toggleSkip={toggleSkip} adding={adding} replace={pictureFrom('Replace picture', 'replace')} onPlay={setPlaying} onTool={onTool} busy={busy} deckTheme={deckTheme} setTheme={setTheme} /></PanelTab>
       </div>
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={`Slide ${menu.i + 1}`} items={menuFor(menu.i)} onClose={() => setMenu(null)} />, document.body)}
       {tablePasting !== null && current.boxes[tablePasting]?.table && (

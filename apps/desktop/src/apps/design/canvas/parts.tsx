@@ -2,6 +2,7 @@
 import { STAR_INNER, polyPoints } from '../design-shapes';
 import { useState, useRef, useEffect, type CSSProperties } from 'react';
 import { turnId, keptTurns, KEPT_EVENT, keepTurn } from '../../../review/ReviewStrip';
+import { turnShown } from '../../../review/shown-turn';
 import { readBefore } from '../../../review/readBefore';
 import { type DesignNode, type DesignDoc, type TextRun, type Decoration, type Shadow, type DesignFrame, parseDesign, type NodeType, type Blend, shadowsOf, resolveColor, typeOf, fontStack, gradientCss } from '../design-format';
 import type { Guide, Handle } from '../design-view';
@@ -128,8 +129,7 @@ export function useDesignReview(review: { conversation: string } | null | undefi
   }, [review?.conversation, kept, file, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const keep = async () => {
     if (!review) return;
-    const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
-    const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
+    const id = await turnShown(review.conversation, 'design');
     if (id) keepTurn(id, 'design');
     setKept(true);
   };

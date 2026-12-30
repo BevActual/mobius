@@ -28,15 +28,24 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
 
 - **The name**, top left: the space you are in. Pressing it lists the Desk and your spaces, how many things need you in
   each, New space, and the space's own settings. The Desk's number is all of them, as its Overview shows all of them.
-  A swipe sideways goes to the space beside it.
+  A swipe sideways goes to the space beside it. Past twelve spaces it lists those last used, and "Find a space" for the
+  rest: Ctrl+K finds each space by its name.
+- **What you look at decides the space.** Opening something that is kept in a space takes the window to that space, so
+  the name at the top left is always the one the thing belongs to.
+- **An app opened in a space shows that space's own.** Pressing Docs opens the document last used there, never another
+  space's. With none there yet it opens with nothing in it. What is made there is the space's, in the folder its others
+  are in, or in one with the space's name.
 - **Overview and Open**, top right: two views of the same space. The Desk starts on Overview and a space on Open, and
   each remembers the one it was left in. Going between them, a card that is in both goes from one place to the other.
 - **Overview**: Needs you (with the one button that answers each row, and the rest behind its menu), Today, or Coming
   up in a space, what Mobius is working on, or does next, Carry on, and Made for you. Three rows show, and the rest on
   asking. A pinned view is under Carry on. What Mobius has got ready before being asked is a row of Needs you: it opens
-  to be read and changed, then kept or discarded.
+  to be read and changed, then kept or discarded. Carry on starts with what was used last. Mail's card says what is new
+  in the inbox, whichever folder Mail was left in. A thread that stopped without an answer waits under Needs you, to be
+  tried again or put away; work that only finished comes after what waits for an answer.
 - **Open**: what is open in the space, pinned things first, then one line that counts the rest of what it holds. A
   card's menu, or a right click, pins it, puts it in a space or closes it. Delete closes the card the keys are on.
+  An app that was only looked in has no card, since the row of apps at the foot opens it just as well.
   The button beside the switch makes Open a compact list, a line a thing; each space remembers which it was.
 - **The field**, at the foot: the launcher's own list, opening upward. It finds, opens, does and asks. Typing anywhere
   on the Desk goes to it, and so does Ctrl+K.
@@ -60,6 +69,7 @@ In a window under about 1,100 px the Overview has two columns, and under about 7
   the button leaves the name out, since the list has it.
 - **The real thing moves.** An app shrinks into its card and the rest of the Desk fades in; a card opened grows into its
   app and fades as the app shows. When the thing has no card in view, the Desk only fades in.
+- **What was being typed stays.** A cell, a reply or a message half written is there again on coming back.
 - **It appears at once.** `desk.spec.ts` prints how long the Desk takes from the press to its first picture.
 
 ## Threads
@@ -95,6 +105,39 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
   job's page, and what is told goes to the whole job; one part is told or stopped only on that page. Pause all pauses
   whole jobs.
 
+## Apps without a side bar
+
+Every app (`NO_SIDE_APPS`). Taking an app's name out of that list gives it its side bar back. Nothing that was in the side
+bar is gone.
+
+- **What is open** is the arrow beside the space's name.
+- **The app's list** (All documents, All workbooks, All decks; a list of places keeps its name: Mailboxes, Places) is the first row under the file's name, and Ctrl+\\. It
+  opens over the page with its search ready, and goes when something is chosen, on Esc or on a press elsewhere. Its pin
+  keeps it open at the side, in that app, until it is hidden (`over` in `PanelLayout`).
+- **The tools stay in the bar**, in the same order in every app: back, name, Undo and Redo, Add, the app's tools, and at
+  the end Comments, Play, Mobius and Share. Nothing a person works with all day is moved behind a menu.
+- **Docs** shows a short line for each heading at the page's left edge. Pointed at, they are the headings by name.
+- **Sheets** has the cell and what is in it in the bar, or on a line over the grid in a window under 1,160 px. The sheets
+  and the sums float over the grid's foot, and the last rows scroll clear of them.
+- **Slides** has its slides in a strip at the foot, what to say in one line under the slide, and Format closed until
+  asked for. The wall of decks is Decks as pictures, under the name.
+- **Mail** keeps its list of mail, since going from one to the next is the work. Folders, labels and accounts open from
+  the name, and Search in the bar opens them with the search ready.
+- **Calendar** has Today, back and forward, and the views in the bar, or over the calendar in a window under 1,000 px.
+  The small month and the calendars open from the name, and stay open while calendars are turned on and off.
+- **Photo** has the album's photos in a strip at the foot, on the same surround as the photo. Albums open from the name;
+  the histogram, layers and settings stay beside the photo.
+- **Messages** keeps its conversations beside the open one, as Mail keeps its mail, until they are hidden.
+- **Contacts and Passwords** keep the list of people or logins; address books, groups and vaults open from the name.
+- **3D, CAD, Music, Video, Paint, Design, Circuits, Rooms, Browser and Code** have the list under the name, and keep the
+  panels they have today (layers, objects, sounds, settings). Which of those float is decided app by app, later.
+- What a drawing shows that Mobius can't do yet is left out: Mail's groups by what needs an answer and a reply written
+  ahead; Calendar's wider today, free time in words and adding by a sentence at the foot; Photo's parts found in the
+  picture, as thumbnails.
+- **Settings, Activity, Changes and Agents** have their own sections or filters at the left, and nothing else there. The
+  Desk's button and Alt+Home lead from them to the Desk, and back.
+- In a split each app keeps the tabs of tools it has there, and its list still opens over the page.
+
 ## Agreed for later
 
 - **Kept cards become widgets** (after step 4), in one row for each space. The plan has both, with drawings.
@@ -107,6 +150,7 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
 4. The shared groundwork, settled with the architecture work: what identifies a thing and draws its live card, what each
    app remembers, the thread that moves, how changes wait for Keep, and what Mobius may read in each space. Then Docs,
    Sheets and Slides without a side bar, and Andrew tries it.
+   Those three are built (this page, Apps without a side bar); the groundwork is under way.
 5. The Desk tried full: many spaces, hundreds of things, several agents. Then the other apps.
 6. Panels from the same parts, floating or docked, one remembered choice for each app: Photo, Paint, Video and Design
    start floating; 3D, CAD, Code and Music start docked.

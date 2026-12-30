@@ -1277,7 +1277,10 @@ impl Mail {
                 None => Err("The password for this account is missing. Remove it and connect it again.".into()),
             };
             account.last_sync_ms = now_ms();
-            account.problem = result.as_ref().err().cloned();
+            // An account refused, or let in again, is news too: the Desk and Mail say so at once.
+            let problem = result.as_ref().err().cloned();
+            changed |= account.problem != problem;
+            account.problem = problem;
             changed |= result.unwrap_or(false);
             let mut saved = self.lock();
             if let Some(slot) = saved.accounts.iter_mut().find(|a| a.id == account.id) {

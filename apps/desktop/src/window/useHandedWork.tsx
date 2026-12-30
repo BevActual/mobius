@@ -1,4 +1,5 @@
 // The main window, part 7: work handed to Mobius (tasks and code tasks), what waits for an answer, and the launcher's home.
+import { deskOn } from './desk/desk-on';
 import { useState, useEffect, useRef, type ReactNode, useCallback } from 'react';
 import { botOfConversation, MAIN_BOT_ID, type UsageRow, type CodeCheck, isNotesFailure } from '@mobius/shared';
 import { keepTurn } from '../review/ReviewStrip';
@@ -111,7 +112,9 @@ export function useHandedWork(w: WithLayout, later: Later) {
     void conversation.assign(ask, [], 'home').then((result) => {
       if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
       handoffs.start(result.id, title);
-      setToast('Started. Its progress is in the launcher, and it will be on Home when done.');
+      // Begun in a space, it is that space's, so what comes of it waits there.
+      if (deskOn() && w.spaceChosen && w.projects.list.some((p) => p.id === w.spaceChosen)) void w.projects.addThread(w.spaceChosen, result.id);
+      setToast(deskOn() ? 'Started. You can follow it on the Desk.' : 'Started. Its progress is in the launcher, and it will be on Home when done.');
     });
   };
   // The Code project a task started now works in: the open one, when it is a git repository and not a task's own worktree.

@@ -8,7 +8,7 @@ export function Few({ label, rows, first = FIRST, keep = -1 }: { label: string; 
   const folds = rows.length > first + 1;
   return (
     <>
-      <ul className="dk-rows">{folds && !all ? rows.filter((_, i) => i < first || i === keep) : rows}</ul>
+      <ul className="dk-rows" data-all={(folds && all) || undefined}>{folds && !all ? rows.filter((_, i) => i < first || i === keep) : rows}</ul>
       {folds && <button type="button" className="dk-quiet" aria-expanded={all} aria-label={all ? `Show fewer in ${label}` : `Show ${rows.length - first - (keep >= first ? 1 : 0)} more in ${label}`} onClick={() => setAll((v) => !v)}>{all ? 'Show fewer' : `Show ${rows.length - first - (keep >= first ? 1 : 0)} more`}</button>}
     </>
   );

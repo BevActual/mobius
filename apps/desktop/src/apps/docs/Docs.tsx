@@ -19,6 +19,7 @@ const DOC_STATES = new KeptStates();
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from '../../review/ReviewStrip';
+import { turnShown } from '../../review/shown-turn';
 import { readBefore } from '../../review/readBefore';
 import { useLanded } from '../../editor/landed';
 import { beforeOf, carryEdits, changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from '../../editor/line-diff';
@@ -59,11 +60,12 @@ import { linkTo, pageOfLink, pagesMatching } from '../../common/pages/note-links
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from '../notes/knowledge/wiki-links';
 import { isTemplate, acceptGroup, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from '../../common/pages/docs-view';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
-import { AppMenu, BAR_ICONS, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from '../../ui';
+import { AppMenu, BAR_ICONS, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useNoSide, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from '../../ui';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { timeLabel } from '../../common/time/dates';
 import { relativeTime } from '../../common/time/relative-time';
 import { publishOutline, toHeading } from '../../common/pages/docs-outline';
+import { DocTicks } from './DocTicks';
 import { DocOutlinePanel } from '../../common/pages/DocOutlinePanel';
 import { docPictures } from './publish/publish-layout';
 import { picturesForOffice } from '../../common/media/drawn-picture';
@@ -1127,7 +1129,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(t); }, []);
   const modified = docs.notebooks.flatMap((nb) => nb.pages).find((pg) => pg.path === path)?.modified ?? 0;
   const edited = relativeTime(modified, Math.max(now, modified));
-  metaNow.current = inFrame && path ? { text: edited ? `Edited ${edited.charAt(0).toLowerCase()}${edited.slice(1)}` : '', count: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onCount: nextCount, ...(goal && count === 'words' ? { goal: goalShare(stats.words, goal) } : {}) } : null;
+  metaNow.current = inFrame && path ? { text: edited ? `Edited ${edited.replace(/^(Just|Yesterday)/, (w) => w.toLowerCase())}` : '', count: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onCount: nextCount, ...(goal && count === 'words' ? { goal: goalShare(stats.words, goal) } : {}) } : null;
   const metaText = metaNow.current ? `${metaNow.current.text}|${metaNow.current.count}|${metaNow.current.goal ?? ''}` : '';
   useEffect(() => { redrawMarks(editor, metaKey); }, [editor, metaText]);
   const outlineFrom = outline.length > 0 && outline[0]!.level === 1 && outline[0]!.pos === 0 ? 1 : 0;
@@ -1179,6 +1181,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   };
   // The one-row bar (Docs in the window): comments stand beside their words, not in a panel (DocMargin.tsx).
   const oneBar = useOneBar() && !!inFrame;
+  const noSide = useNoSide() && oneBar;
   const [activeComment, setActiveComment] = useState<string | null>(null);
   const openThreads = commentState.comments.filter((c) => !c.resolved && !c.replyTo);
   /** The words a comment is about, brought into view without taking the keyboard from where it is. */
@@ -1432,8 +1435,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const reviewBar = useRef<HTMLDivElement>(null);
   const keepAll = async () => {
     if (!review) return;
-    const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
-    const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
+    const id = await turnShown(review.conversation, 'docs');
     if (id) keepTurn(id, 'docs');
     setDiff(null);
     setKept(true);
@@ -1612,6 +1614,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
               ))}
             </nav>
           )}
+          {noSide && !history && <DocTicks />}
           <div className="doc-scroll" ref={setScroller}>
             {review && !kept && !showing && !busy && !history && (
               <div ref={reviewBar} className="note-review doc-review" role="status">

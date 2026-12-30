@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { expect, test, type Locator } from '@playwright/test';
 import { clipboardText, launch, startFixture, type Fixture, type Launched, turnEnded } from '../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
@@ -16,9 +19,9 @@ test.afterEach(async () => {
   await fixture.close();
 });
 
-async function start(replies: ModelReply[]): Promise<Launched> {
+async function start(replies: ModelReply[], env: Record<string, string> = {}): Promise<Launched> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { openMobius: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { openMobius: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   return mobius;
 }
@@ -114,4 +117,30 @@ test('a tool step that failed says so in its details', async () => {
   await expect(log().locator('.msg.assistant')).toHaveText('That did not work.');
   await shell().getByRole('button', { name: /Show details:/ }).click();
   await expect(shell().getByRole('group', { name: /Details:/ })).toContainText('It failed with');
+});
+
+test('a question Mobius was closed on is there at the next start with what was attached, and goes on only when asked to', async () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-closed-'));
+  const file = path.join(work, 'notes.txt');
+  fs.writeFileSync(file, 'the boat leaves at nine');
+  await start([says(['one ', 'two ', 'three ', 'four ', 'five ', 'six'], 700), says(['All of it.'])], { MOBIUS_TEST_PICK_FILE: file });
+  await shell().getByRole('button', { name: 'Add context' }).click();
+  await shell().getByRole('menuitem', { name: /A file/ }).click();
+  await expect(shell().getByRole('list', { name: 'Attached to this message' })).toContainText('notes.txt');
+  await say('When does it leave?');
+  await expect(log().locator('.msg.assistant')).toContainText('one');
+  const userData = mobius!.userData;
+  await mobius!.close({ keepUserData: true });
+
+  const env = { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'fake-model' };
+  mobius = await launch(fixture.origin + '/', { openMobius: true, userData, env });
+  await expect(composer()).toBeEnabled({ timeout: 15_000 });
+  await expect(log().locator('.msg.user')).toContainText('When does it leave?');
+  await expect(log().getByRole('alert')).toContainText('Mobius was closed before this was finished.');
+  expect(model!.requests).toHaveLength(1);
+  await shell().getByRole('button', { name: 'Try again' }).click();
+  await expect(log().locator('.msg.assistant')).toHaveText('All of it.');
+  await expect(log().locator('.msg.user')).toHaveCount(1);
+  expect(JSON.stringify(model!.requests.at(-1))).toContain('the boat leaves at nine');
+  fs.rmSync(work, { recursive: true, force: true });
 });

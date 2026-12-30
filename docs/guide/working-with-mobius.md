@@ -125,6 +125,8 @@ changes with what Mobius is doing.
   which puts back only what that step changed; a file a later step changed again is left as it is.
 - **Failed.** A turn that failed is marked in red until the next one. In [Activity](../apps/assistant.md#activity)
   it is listed with what needs you, with **Try again**, which sends the same request once more.
+  A question Mobius was closed on, or stopped working on, is there the same way at the next start. It never goes on by
+  itself, because some of the work may already be done; the steps it had taken are not shown.
 
 **Send in the background** (Alt+Enter, or the plus menu) hands a message off: the panel steps aside while Mobius
 works, and when it is done the result waits on Home with **Keep all** and **Open**. Text you have selected in

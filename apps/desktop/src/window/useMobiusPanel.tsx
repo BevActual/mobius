@@ -24,9 +24,12 @@ import { MOBIUS_KEYS } from './parts';
 import type { WithSpaces } from './useSpaces';
 import type { Later } from './later';
 
+/** How long a menu waits for the web page's picture before the page goes without one, in ms. */
+const PICTURE_WAIT = 200;
+
 export function useMobiusPanel(w: WithSpaces, later: Later) {
   const {
-    hides, setLearnOpen, setChatOpen, conversation, openApp, docs, setToast, chatBeforeBrowser, work, setWork, inAgent,
+    setSideMode,    hides, setLearnOpen, setChatOpen, conversation, openApp, docs, setToast, chatBeforeBrowser, work, setWork, inAgent,
     handoffs, rightOpen, app, hideRight, skills, spaceInfo, spaceChat, projects, setFocusToken, hasRight, chatOpen,
     inSheets, sheets, inMail, mail, inNotes, notes, inDocs, inTasks, tasks, inCalendar, inBrowser, active, place,
     rightDock, rightFloating, rightWidth, setHovering, setDrag, appearance, shows, drag, hovering, splitDrag,
@@ -116,7 +119,7 @@ export function useMobiusPanel(w: WithSpaces, later: Later) {
     if (spaceInfo && spaceChat && !projects.list.some((p) => p.threads.includes(thread))) void projects.addThread(spaceInfo.id, thread).then(go, go);
     else go();
   };
-  homeTab.current = () => { later.current.closeSettings(); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); };
+  homeTab.current = () => { later.current.closeSettings(); setSideMode('sessions'); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); };
   const toggleMobius = () => { if (rightOpen) { hideRight(); } else { hides.current += 1; setLearnOpen(false); setChatOpen(true); setFocusToken((n) => n + 1); } };
   // Ctrl+Shift+M (Cmd on macOS) shows and hides Mobius beside the work, as its button does.
   const mobiusKey = useRef<(() => void) | null>(null);
@@ -188,19 +191,28 @@ export function useMobiusPanel(w: WithSpaces, later: Later) {
   const [menuOpen, setMenuOpen] = useState(false);
   // Browser: the address bar's suggestions are open, so the page is covered by a picture of it.
   const [addressSuggesting, setAddressSuggesting] = useState(false);
-  // A menu over the page puts the page away at once, not when its picture arrives: a slow picture left a toolbar menu
-  // drawn under the page, cut off at its top edge. Hovers and drags wait for the picture, so the page never flashes.
+  // A menu over the page waits for the page's picture too, but not for long: a slow picture left a toolbar menu drawn
+  // under the page, cut off at its top edge. Put away before its picture was taken, the page gave Windows a black one.
+  // Hovers and drags wait for as long as it takes, so the page never flashes.
   // Any menu (Panels, an app's own, a row's) is open: the page steps aside, as it does for the menu bar.
   const anyMenu = useAnyMenuOpen();
   // A tooltip that falls over the page (one under the top bar): the page's picture stands in for it, as for a hover.
   const tipOverPage = useTipOverPage();
   const needCover = shows('browser') && (floatingShown || drag !== null || hovering || splitDrag !== null || selectionMenu || menuOpen || anyMenu || addressSuggesting || tipOverPage);
   const [cover, setCover] = useState<{ url: string | null } | null>(null);
-  const menuOverPage = shows('browser') && (menuOpen || anyMenu || selectionMenu || addressSuggesting);
+  const menuOver = shows('browser') && (menuOpen || anyMenu || selectionMenu || addressSuggesting);
+  const [menuOverPage, setMenuOverPage] = useState(false);
+  const putAway = useRef(false);
+  putAway.current = menuOverPage;
+  useEffect(() => {
+    if (!menuOver) { setMenuOverPage(false); return undefined; }
+    const wait = window.setTimeout(() => setMenuOverPage(true), PICTURE_WAIT);
+    return () => window.clearTimeout(wait);
+  }, [menuOver]);
   useEffect(() => {
     if (!needCover) { setCover(null); return undefined; }
     let live = true;
-    void window.mobius.browser.snapshot().then((url) => { if (live) setCover({ url }); });
+    void window.mobius.browser.snapshot().then((url) => { if (live) setCover({ url: putAway.current ? null : url }); }, () => { if (live) setCover({ url: null }); });
     return () => { live = false; };
   }, [needCover]);
   const rightAttached = (!rightFloating && rightOpen) || learnOpen;

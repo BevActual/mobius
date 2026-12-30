@@ -310,6 +310,51 @@ test('with Only this computer on, an online model is asked nothing until it is t
   await expect(log).toContainText('From far away.', { timeout: 15_000 });
 });
 
+test('an online main model stays chosen when a model here is run in its place, and when that one starts with Mobius', async () => {
+  model = await startModel([says(['From far away.'])]);
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-main-stays-'));
+  const main = () => shell().evaluate(() => window.mobius.agent.getSettings().then((s) => s.model));
+  const running = () => page().getByRole('status').filter({ hasText: 'Tiny-1B-Q8_0' });
+  try {
+    await start({ userData });
+    expect(await shell().evaluate((baseUrl) => window.mobius.agent.configure({ baseUrl, model: 'big:cloud' }), model.url)).toEqual({ ok: true });
+    expect(await shell().evaluate(() => window.mobius.agent.setOnlyHere!(true))).toEqual({ ok: true });
+    await openLocal();
+    await suggest();
+    await results().getByRole('button', { name: 'Download Tiny-1B-Q8_0' }).click();
+    await expect(mine().getByRole('listitem')).toHaveCount(1, { timeout: 20_000 });
+    await mine().getByRole('button', { name: 'Run Tiny-1B-Q8_0' }).click();
+    await expect(running()).toContainText('Ready', { timeout: 20_000 });
+    await page().getByRole('switch', { name: 'Start it when Mobius opens' }).click();
+    await closeSettings();
+    const composer = () => shell().getByRole('textbox', { name: 'Message Mobius' });
+    await composer().fill('is anyone there');
+    await composer().press('Enter');
+    const log = () => shell().getByRole('log', { name: 'Conversation' });
+    await expect(log().locator('.msg.assistant')).toHaveText('hello', { timeout: 15_000 });
+    await expect(log()).toContainText('only models on this computer may answer');
+    expect(await main()).toBe('big:cloud');
+    expect(model.requests).toHaveLength(0);
+
+    // With the rule off again it is asked, also after a start that runs the one here by itself.
+    expect(await shell().evaluate(() => window.mobius.agent.setOnlyHere!(false))).toEqual({ ok: true });
+    await mobius!.close({ keepUserData: true });
+    await hub!.close();
+    await start({ userData });
+    await openLocal();
+    await expect(running()).toContainText('Ready', { timeout: 30_000 });
+    await closeSettings();
+    expect(await main()).toBe('big:cloud');
+    await composer().fill('and now');
+    await composer().press('Enter');
+    await expect(log()).toContainText('From far away.', { timeout: 15_000 });
+  } finally {
+    await mobius?.close();
+    mobius = undefined;
+    removeTestData(userData);
+  }
+});
+
 test('Pictures offers nothing until a gateway that makes pictures has a key', async () => {
   await start();
   await openSettings(shell());

@@ -47,6 +47,7 @@ export function useSheets(active = true) {
   }, []);
   const live = useRef(data);
   live.current = data;
+  const startClear = useRef(false);
   const known = useRef(workbooks);
   known.current = workbooks;
 
@@ -111,7 +112,7 @@ export function useSheets(active = true) {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
     if (!active) return undefined;
     void refresh().then((list) => {
-      if (live.current) return;
+      if (live.current || startClear.current) return;
       const last = remembered();
       const found = last && list.find((w) => w.name === last.workbook && w.sheets.includes(last.sheet));
       if (found && last) return open(last.workbook, last.sheet);
@@ -390,13 +391,22 @@ export function useSheets(active = true) {
     await reload();
   }, [api, refresh, reload]);
 
+  /** No workbook open, also when this is before the first look, which then opens none by itself. */
+  const clear = useCallback(async () => {
+    startClear.current = true;
+    await chain.current.catch(() => undefined);
+    live.current = null;
+    setData(null);
+    return false;
+  }, []);
+
   /** Opens a workbook only when none is open or on its way: for one Mobius changed, offered on arrival. */
   const openIfIdle = useCallback((workbook: string, sheet: string) => {
     if (live.current || loading.current > 0) return;
     void open(workbook, sheet);
   }, [open]);
 
-  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, news, open, set, shift, justMade, createWorkbook, canRename: Boolean(api?.renameWorkbook), renamingWorkbook, setRenamingWorkbook, renameWorkbook, startWorkbook, trashWorkbook, justTrashed, clearJustTrashed, restoreWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
+  return { available: api !== undefined, settled, openIfIdle, clear, workbooks, data, message, news, open, set, shift, justMade, createWorkbook, canRename: Boolean(api?.renameWorkbook), renamingWorkbook, setRenamingWorkbook, renameWorkbook, startWorkbook, trashWorkbook, justTrashed, clearJustTrashed, restoreWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
 }
 
 export type SheetsState = ReturnType<typeof useSheets>;
