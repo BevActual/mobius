@@ -467,6 +467,9 @@ impl Bridge {
                 // What went back to its old place is followed there.
                 let root = self.workspace.root();
                 let back_at = moves.into_iter().filter(|(from, to)| root.join(from).exists() && !root.join(to).exists()).map(|(from, to)| (to, from)).collect::<Vec<_>>();
+                for (from, to) in &back_at {
+                    self.workspace.brought_back(from, to);
+                }
                 self.remember_moved(&back_at);
                 self.moved(&back_at);
                 self.reload_after_undo(None);

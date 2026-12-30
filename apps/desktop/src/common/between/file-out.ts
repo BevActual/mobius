@@ -72,7 +72,7 @@ export async function workspaceFile(path: string, { most = MOST_BYTES }: { most?
   // A photo's edits are kept beside it: it goes looking as it does in Photo.
   if (appOf(path) === 'photo') {
     const beside = await api.list(path.slice(0, path.lastIndexOf('/'))).catch(() => null);
-    if (beside && 'entries' in beside && beside.entries.some((e) => e.name === `${named}.edits.json`)) {
+    if (beside && 'entries' in beside && beside.entries.some((e) => e.name === named && e.edited)) {
       const { editedPhoto } = await import('../../apps/photo/photo-file');
       const photo = await editedPhoto(path.slice(path.indexOf('/') + 1)).catch((why: unknown) => { throw failed(why instanceof Error ? why.message : 'it could not be drawn'); });
       if (photo.size > most) throw failed(`it is bigger than ${Math.floor(most / (1024 * 1024))} MB`);
