@@ -151,6 +151,11 @@ export function calendarOf(calendar: string, space: string): boolean {
   return a.length > 0 && a.every((word, i) => word === b[i]) && (a.length === b.length || a.length > 1);
 }
 
+/** Told when an event is made from words in a message or a note: the space on screen holds it. */
+export const EVENT_MADE = 'mobius:event-made';
+export const EVENT_GONE = 'mobius:event-gone';
+export const eventTarget = (e: Pick<CalendarEvent, 'id' | 'start'>) => ({ app: 'calendar', date: e.start.slice(0, 10), event: e.id }) as const;
+
 /** Something ahead in a space: an event, a task's day, a milestone's, or the day the whole of it is due. */
 export interface ComingUp { key: string; app: 'calendar' | 'tasks'; name: string; text: string; at: Date; /** Its hour counts, not its day alone. */ timed: boolean; target: HubTarget }
 
@@ -159,10 +164,11 @@ export function comingUp(project: ProjectInfo, tasks: readonly TaskItem[], event
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const out: ComingUp[] = [];
   const seen = new Set<string>();
+  const kept = new Set((project.items ?? []).filter((i) => i.app === 'calendar').map((i) => { try { return (JSON.parse(i.ref) as { event?: string }).event; } catch { return undefined; } }));
   for (const e of [...events].sort((a, b) => localDate(a.start).getTime() - localDate(b.start).getTime())) {
     const at = localDate(e.start);
     // A repeating event is one thing ahead: its next time.
-    if (!calendarOf(e.calendar, project.name) || seen.has(e.id) || (e.allDay ? at < today : at < now)) continue;
+    if (!(calendarOf(e.calendar, project.name) || kept.has(e.id)) || seen.has(e.id) || (e.allDay ? at < today : at < now)) continue;
     seen.add(e.id);
     out.push({ key: `event:${e.id}`, app: 'calendar', name: e.title || 'Event', text: e.location || 'Calendar', at, timed: !e.allDay, target: { app: 'calendar', date: e.start.slice(0, 10), event: e.id } });
   }

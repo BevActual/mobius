@@ -58,7 +58,7 @@ export function ThingCard({ thing, w, open, mark, children }: { thing: DeskThing
   const unread = thing.app === 'mail' && !thing.ref ? newMail(w.inbox) : NONE;
   return (
     <div className="dk-thing" data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
-      <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 ? <MailNews mail={unread} /> : <DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} />}</button>
+      <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} news={unread.length} />}</button>
       <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{mark}{children}</div>
     </div>
   );

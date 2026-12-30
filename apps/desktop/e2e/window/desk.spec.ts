@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { startMailServers } from '../mail-fixture';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
 import { callsTool, says, startModel, type ModelFixture } from '../model-fixture';
 
@@ -45,6 +46,11 @@ test('the first morning is a greeting, the field and the apps; what is asked is 
   // As for someone new, no page is open: on Windows the other tests begin with one, and that is something to show.
   await start('about:blank');
   await expect(desk().getByRole('heading', { level: 1 })).toHaveText(/^Good /);
+  // The choice is on the disk at once, and the page's own copy, lost when Mobius ends all at once, is not needed.
+  await expect.poll(() => (JSON.parse(fs.readFileSync(path.join(userData, 'preferences.json'), 'utf8')) as { desk?: string }).desk).toBe('on');
+  await shell().evaluate(() => localStorage.removeItem('mobius.desk'));
+  await shell().reload();
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await expect(field()).toBeFocused();
   await expect(row().getByRole('button', { name: 'Docs' })).toBeVisible();
@@ -618,4 +624,49 @@ test('an app opened in a space shows that space’s own things, and what is made
   expect((await held('Kestrel Bikes'))[1]).toMatch(/^Kestrel Bikes\//);
   expect(fs.readdirSync(path.join(userData, 'workspace/docs/Juniper Law')).filter((f) => f.endsWith('.md'))).toEqual(['Juniper contract.md']);
   expect(await held('Juniper Law')).toHaveLength(1);
+});
+
+test('in a space, an event made from an email is coming up, a reply being written has a card, and words from a title find it', async () => {
+  put('docs/Documents/Alder Cafe second quote.md', '# Alder Cafe second quote\n\nTwelve brackets.\n');
+  const now = new Date(), day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3).toLocaleDateString('en-US', { weekday: 'long' });
+  const raw = `From: Sam Okafor <sam@example.com>\r\nTo: Ada <ada@example.com>\r\nSubject: Motor call\r\nMessage-ID: <m1@example.com>\r\nDate: ${now.toUTCString()}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nAxion can do ${day} at 10:00-10:30.\r\n\r\nSam\r\n`;
+  const servers = await startMailServers('app-pass', [{ uid: 7, flags: '', raw }]);
+  try {
+    await start();
+    await shell().evaluate(async ({ imap, smtp }) => {
+      const done = await window.mobius.mail!.connect({ preset: 'other', email: 'ada@example.com', password: 'app-pass', imapHost: '127.0.0.1', imapPort: imap, smtpHost: '127.0.0.1', smtpPort: smtp });
+      if ('ok' in done && done.ok === false) throw new Error(JSON.stringify(done));
+      await window.mobius.projects!.create('Alder Cafe');
+    }, { imap: servers.imapPort, smtp: servers.smtpPort });
+    await shell().reload();
+    await expect(desk()).toBeVisible({ timeout: 15_000 });
+    await desk().getByRole('button', { name: /^Space: / }).click();
+    await shell().getByRole('menu', { name: 'Spaces' }).getByText('Alder Cafe').click();
+    await expect(desk().getByRole('button', { name: 'Space: Alder Cafe' })).toBeVisible();
+    await row().getByRole('button', { name: 'Mail' }).click();
+    await shell().getByRole('option', { name: /Motor call/ }).click();
+    await shell().getByRole('article').getByRole('button', { name: `${day} at 10:00-10:30` }).click();
+    const glance = shell().getByRole('dialog');
+    await glance.getByRole('button', { name: 'Add to Calendar' }).click();
+    await expect(glance.getByRole('status')).toHaveText('Added');
+    await shell().keyboard.press('Escape');
+    await expect(glance).toHaveCount(0);
+    await shell().getByRole('button', { name: /^Reply/ }).first().click();
+    await shell().getByRole('textbox', { name: 'Message' }).click();
+    await shell().keyboard.type('That suits us.');
+    await shell().keyboard.press('Alt+Home');
+    await expect(desk().getByRole('button', { name: 'Space: Alder Cafe' })).toBeVisible();
+    // The reply is something to go back to here.
+    await expect(desk().locator('.dk-thing', { hasText: 'Re: Motor call' })).toContainText('That suits us.');
+    await shot('reply-card');
+    await desk().getByRole('radio', { name: 'Overview' }).click();
+    await expect(desk().getByRole('region', { name: 'Coming up' })).toContainText('Motor call with Sam');
+    await expect(desk().getByRole('region', { name: 'Carry on' })).not.toContainText('Motor call with Sam');
+    await shot('event-in-space');
+    // Words from the middle of a title name it, so Enter opens it.
+    await field().fill('second quote');
+    await expect(shell().getByRole('option', { name: /^Alder Cafe second quote/ })).toBeVisible();
+    await shell().keyboard.press('Enter');
+    await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Twelve brackets.');
+  } finally { await servers.close(); }
 });

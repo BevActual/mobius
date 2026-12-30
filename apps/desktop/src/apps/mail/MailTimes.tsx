@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { isNotesFailure, type CalendarEvent, type CalendarSource, type CalendarWith, type MailContent } from '@mobius/shared';
+import { EVENT_GONE, EVENT_MADE } from '../../common/work/projects-view';
 import { calendarColor, clock, eventsOn, isoDay, localDate } from '../../common/time/calendar-view';
 import { DaySlice } from '../../common/time/DaySlice';
 import { formatWith, longDateLabel } from '../../common/time/dates';
@@ -158,6 +159,8 @@ export function TimeGlance({ picked, source, onClose, onEvent }: { picked: Picke
     setBusy(true);
     setProblem(null);
     const made = await api.add(into?.name ?? 'Calendar', { title: name.trim() || 'Meeting', start: time.start, end: time.end, ...(place.trim() ? { location: place.trim() } : {}), ...(invited ? { attendees: [{ ...(offered.name ? { name: offered.name } : {}), email: offered.email }] } : {}), with: [source.with], notes: source.notes }).catch(() => null);
+    // Told also when this was closed meanwhile: the event is there.
+    if (made && !isNotesFailure(made)) window.dispatchEvent(new CustomEvent(EVENT_MADE, { detail: made }));
     if (!live.current) return;
     setBusy(false);
     if (!made || isNotesFailure(made)) { setProblem(made ? made.message : 'The event could not be added.'); return; }
@@ -167,6 +170,7 @@ export function TimeGlance({ picked, source, onClose, onEvent }: { picked: Picke
   const undo = async () => {
     if (!added || !api) return;
     const done = await api.remove(added.calendar, added.id).catch(() => null);
+    if (done && !isNotesFailure(done)) window.dispatchEvent(new CustomEvent(EVENT_GONE, { detail: added }));
     if (!live.current) return;
     if (!done || isNotesFailure(done)) { setProblem('The event could not be taken out.'); return; }
     setAdded(null);

@@ -52,7 +52,7 @@ export function byUse<T extends { key: string }>(things: readonly T[], used: rea
 }
 
 /** One thing on a card: something open (`tab`), or something kept that is not open now. */
-export interface DeskThing { key: string; app: string; ref: string; label: string; tab?: string; pinned?: boolean; path: string | null; conversation?: string; url?: string }
+export interface DeskThing { key: string; app: string; ref: string; label: string; tab?: string; pinned?: boolean; path: string | null; conversation?: string; url?: string; /** A message being written: its words so far. */ writing?: string }
 
 const refOf = (ref: string): Record<string, unknown> => { try { return ref ? JSON.parse(ref) as Record<string, unknown> : {}; } catch { return {}; } };
 
@@ -75,15 +75,29 @@ const blankPage = (t: WorkItem): boolean => { const url = pageOf(t) === null ? n
 export const isBlank = (r: { app: string; ref: string }): boolean => { if (r.app !== 'browser') return false; const url = refOf(r.ref).url; return !url || url === 'about:blank'; };
 
 /** Apps that are something to go back to with nothing chosen in them. */
-const WHOLE: ReadonlySet<string> = new Set(['mail', 'calendar', 'messages', 'tasks', 'files', 'terminal']);
+const WHOLE: ReadonlySet<string> = new Set(['mail', 'messages', 'terminal']);
+/** Apps whose place with nothing chosen has a name of its own (Today, Workspace), which is no thing either. */
+const PLACES: ReadonlySet<string> = new Set(['tasks', 'files', 'calendar']);
 /** An app that was only looked in: nothing of the person's is open in it, so it has no card. */
-const onlyLooked = (t: WorkItem): boolean => !t.ref && !t.pinned && !WHOLE.has(t.app) && (!t.label || t.label === appName(t.app));
+const onlyLooked = (t: WorkItem): boolean => !t.ref && !t.pinned && !WHOLE.has(t.app) && (!t.label || t.label === appName(t.app) || PLACES.has(t.app));
 
 /** What is open in a space, pinned first; on the Desk, what is open and in no space. A Home with nothing begun is no thing, nor is an empty page. */
 export function openIn(tabs: readonly WorkItem[], projects: readonly WorkProject[], space: string): DeskThing[] {
   const real = tabs.filter((t) => !t.away && !(t.app === 'agent' && !t.ref) && !blankPage(t) && !onlyLooked(t));
   const mine = real.filter((t) => (projectOf(t, projects) ?? '') === space);
   return [...mine.filter((t) => t.pinned), ...mine.filter((t) => !t.pinned)].map((t) => ({ ...thingOf(t), tab: t.id, ...(t.pinned ? { pinned: true } : {}) }));
+}
+
+const REPLY_KEY = 'mobius.desk.reply';
+/** The space a message was being written in when Mail was left. */
+export const noteReply = (space: string): void => { try { sessionStorage.setItem(REPLY_KEY, space); } catch { /* the Desk has it */ } };
+/** A message being written is something to go back to in the space it is written in, though Mail itself is in none. */
+export function withReply(things: readonly DeskThing[], tabs: readonly WorkItem[], draft: { subject: string; body: string } | null, space: string): DeskThing[] {
+  let at = '';
+  try { at = sessionStorage.getItem(REPLY_KEY) ?? ''; } catch { /* the Desk */ }
+  const mail = draft && at === space ? tabs.find((t) => t.app === 'mail') : undefined;
+  if (!mail) return [...things];
+  return [{ ...thingOf(mail), label: draft!.subject.trim() || 'New message', tab: mail.id, writing: draft!.body.trim().slice(0, 260) }, ...things.filter((t) => t.tab !== mail.id)];
 }
 
 /** What a space holds that is not open: its things, then its chats, newest first. On the Desk, what was opened lately and its chats, where no space has them. */
@@ -98,7 +112,7 @@ export function alsoIn(open: readonly DeskThing[], projects: readonly WorkProjec
 
 const KINDS: Record<string, [string, string]> = {
   agent: ['thread', 'threads'], browser: ['page', 'pages'], docs: ['document', 'documents'], notes: ['note', 'notes'], sheets: ['workbook', 'workbooks'], slides: ['deck', 'decks'],
-  mail: ['email', 'emails'], files: ['file', 'files'], photo: ['photo', 'photos'], canvas: ['painting', 'paintings'], tasks: ['list', 'lists'], design: ['design', 'designs'],
+  calendar: ['event', 'events'], mail: ['email', 'emails'], files: ['file', 'files'], photo: ['photo', 'photos'], canvas: ['painting', 'paintings'], tasks: ['list', 'lists'], design: ['design', 'designs'],
   board: ['whiteboard', 'whiteboards'], studio: ['song', 'songs'], video: ['video', 'videos'], code: ['project', 'projects'], cards: ['deck of cards', 'decks of cards'],
 };
 /** "5 threads, 6 pages, 3 documents": the rest, counted by what it is, the most first. */
