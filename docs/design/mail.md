@@ -24,6 +24,12 @@ To, Cc, the subject and the message are saved to the draft on this computer 0.6 
 are read again only when a field is left. One message is one draft. Once it is sent or deleted, a save still on its way
 is dropped, so it can't bring the draft back. Drafts stay on this computer; the mail server gets none.
 
+## What became of it
+
+"Sent" is said once the mail server has taken the message, not when Undo goes away, and in whatever app is open by then
+(`window/MailGoneToast.tsx`). One that could not go stays in Drafts, and the line that says why stays until it is closed
+or **Open draft** is pressed. The same goes for Send later, which the engine sends (`mobius:mail-gone`).
+
 ## Attachments
 
 As Gmail shows them, under the message: a chip for each file with a small mark for its kind (PDF, IMG, XLS, DOC, PPT,
@@ -53,6 +59,9 @@ A deadline in an email ("by Wednesday", "due Jan 6") is underlined like a time (
 press offers a task: what the sentence asks for, without the day, and the day as its deadline. Nothing is made until Add, and
 Undo takes it back. The task leads back to the email. **Make a task…** under the ⋯ does the same for the whole email, named
 after its subject.
+
+**Make an event…** stands beside it, and in the list's right-click menu. It opens the form a time in the email opens, on the
+first time still to come, with a day and time to change. An email that names none gets no guess: a day is chosen first.
 
 ## Done and Later on hover
 
