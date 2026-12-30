@@ -6,7 +6,9 @@ use std::time::{Duration, Instant};
 use mobius_host::{Bridge, BridgeError, CoreProcess, Options, Status};
 use serde_json::json;
 
-// Beside this file, not a test program of its own.
+// Beside this file, not test programs of their own.
+#[path = "bridge/drives.rs"]
+mod drives;
 #[path = "bridge/together.rs"]
 mod together;
 
@@ -1153,6 +1155,21 @@ mod browser {
         assert!(is_safe_to_empty(std::path::Path::new("C:/Users/me/AppData/Roaming/mobius")));
         #[cfg(not(windows))]
         assert!(is_safe_to_empty(std::path::Path::new("/home/me/.local/share/mobius")));
+    }
+
+    #[test]
+    fn choosing_a_gateway_keeps_your_own_server_and_its_key() {
+        let (b, _core, _events, _d) = bridge_in(tempfile::tempdir().unwrap());
+        assert_eq!(call(&b, "agent", "configure", json!([{ "baseUrl": "https://mine.example/v1", "model": "big", "apiKey": "sk-mine" }]))["ok"], true);
+        for model in ["gpt-5", "gpt-5-mini"] {
+            assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-other"]))["ok"], true);
+            assert_eq!(call(&b, "providers", "use", json!(["openai", model]))["ok"], true);
+            // The gateway's own key is kept with the gateway, so only the first change keeps a server.
+            assert_eq!(call(&b, "agent", "savedServers", json!([])), json!([{ "id": "e-1", "name": "big", "baseUrl": "https://mine.example/v1", "model": "big", "hasKey": true }]));
+        }
+        assert_eq!(call(&b, "agent", "useServer", json!(["e-1"]))["ok"], true);
+        let settings = call(&b, "agent", "getSettings", json!([]));
+        assert_eq!((settings["model"].clone(), settings["hasKey"].clone()), (json!("big"), json!(true)));
     }
 
     #[test]
@@ -2771,74 +2788,6 @@ fn a_model_calls_tokens_are_counted_for_settings_usage_and_the_window_is_told() 
     assert_eq!(call(&b, "usage", "query", json!([{ "from": "yesterday", "to": "today" }]))["ok"], false);
     call(&b, "usage", "clear", json!([]));
     assert_eq!(call(&b, "usage", "query", json!([{ "from": "2000-01-01", "to": "2999-12-31" }])), json!([]));
-}
-
-#[test]
-fn dropbox_says_it_is_not_set_up_until_mobius_is_registered() {
-    let (b, _c) = bridge();
-    let status = call(&b, "drives", "dropboxStatus", json!([]));
-    assert_eq!((status["setUp"].clone(), status["pending"].clone()), (json!(false), serde_json::Value::Null));
-    let add = call(&b, "drives", "addDropbox", json!([{ "folder": "Notes" }]));
-    assert_eq!((add["ok"].clone(), add["message"].clone()), (json!(false), json!(mobius_host::apps::files::dropbox::NOT_SET_UP)));
-    assert_eq!(call(&b, "drives", "dropboxCancel", json!([]))["ok"], true);
-    assert_eq!(call(&b, "drives", "list", json!([])), json!([]));
-}
-
-#[test]
-fn google_drive_says_it_is_not_set_up_until_mobius_is_registered() {
-    let (b, _c) = bridge();
-    let status = call(&b, "googleDrive", "status", json!([]));
-    assert_eq!((status["setUp"].clone(), status["signedIn"].clone()), (json!(false), json!(false)));
-    let open = call(&b, "googleDrive", "open", json!([]));
-    assert_eq!((open["ok"].clone(), open["message"].clone()), (json!(false), json!(mobius_host::apps::files::google_drive::NOT_SET_UP)));
-    assert_eq!(call(&b, "googleDrive", "links", json!([])), json!([]));
-    assert_eq!(call(&b, "googleDrive", "saveBack", json!(["a.md"]))["ok"], false);
-    assert_eq!(call(&b, "googleDrive", "linkOf", json!(["a.md"])), serde_json::Value::Null);
-}
-
-#[test]
-fn accounts_are_remembered_and_forgotten_and_say_when_a_provider_is_not_set_up() {
-    let (b, _c) = bridge();
-    assert_eq!(call(&b, "accounts", "list", json!([])), json!([]));
-    assert_eq!(call(&b, "accounts", "status", json!([]))["google"]["setUp"], false);
-    let ana = json!([{ "provider": "google", "email": "ana@gmail.com" }]);
-    assert_eq!(call(&b, "accounts", "remember", ana.clone())["ok"], true);
-    assert_eq!(call(&b, "accounts", "list", json!([])), json!([{ "provider": "google", "email": "ana@gmail.com" }]));
-    assert_eq!(call(&b, "accounts", "forget", ana)["ok"], true);
-    assert_eq!(call(&b, "accounts", "list", json!([])), json!([]));
-    let sign_in = call(&b, "accounts", "signIn", json!([{ "provider": "google", "apps": ["calendar", "files"] }]));
-    assert_eq!((sign_in["ok"].clone(), sign_in["message"].clone()), (json!(false), json!(mobius_host::apps::calendar::calendar_sign_in::NOT_SET_UP)));
-    assert_eq!(call(&b, "accounts", "signIn", json!([{ "provider": "yahoo", "apps": ["calendar"] }]))["ok"], false);
-}
-
-#[test]
-fn onedrive_says_it_is_not_set_up_until_mobius_is_registered() {
-    let (b, _c) = bridge();
-    assert_eq!(call(&b, "drives", "onedriveStatus", json!([]))["setUp"], false);
-    let add = call(&b, "drives", "addOnedrive", json!([{ "link": "https://contoso.sharepoint.com/sites/Team" }]));
-    assert_eq!((add["ok"].clone(), add["message"].clone()), (json!(false), json!(mobius_host::apps::files::onedrive::NOT_SET_UP)));
-    assert_eq!(call(&b, "drives", "onedriveCancel", json!([]))["ok"], true);
-}
-
-#[test]
-fn drives_are_listed_and_a_server_that_is_not_there_is_said_plainly() {
-    let (b, _c) = bridge();
-    assert_eq!(call(&b, "drives", "list", json!([])), json!([]));
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    drop(listener);
-    let added = call(&b, "drives", "add", json!([{ "name": "Cloud", "server": address, "username": "ana", "password": "p" }]));
-    assert_eq!(added["ok"], false);
-    assert!(added["message"].as_str().unwrap().starts_with("Could not reach"), "{added}");
-    let missing = call(&b, "drives", "browse", json!(["nope", ""]));
-    assert_eq!((missing["ok"].clone(), missing["message"].clone(), missing["conflict"].clone()), (json!(false), json!("That drive is gone."), json!(false)));
-    assert_eq!(call(&b, "drives", "browse", json!([]))["message"], "A drive is needed.");
-    assert_eq!(call(&b, "drives", "list", json!([])), json!([]));
-    // Sync: nothing is paired until the person pairs a folder, and only with a drive that is there.
-    assert_eq!(call(&b, "drives", "syncPairs", json!([])), json!([]));
-    assert_eq!(call(&b, "drives", "syncAdd", json!(["notes", "nope", "Notes"]))["message"], "That drive is gone.");
-    assert_eq!(call(&b, "drives", "syncNow", json!(["nope"]))["message"], "That folder is not synced any more.");
-    assert_eq!(call(&b, "drives", "signIn", json!(["nope", "p"]))["message"], "That drive is gone.");
 }
 
 #[test]

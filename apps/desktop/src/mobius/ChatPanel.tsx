@@ -22,7 +22,7 @@ import { useSpeech } from './useSpeech';
 import { inQuietHours, speakNow, useMeetingRecording } from './speak-when';
 import { isSpeaking, readAloudNow, speakableUpTo } from './speech';
 import { EMPTY_QUEUE, afterTurn, clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type MessageQueue, type Queued } from './message-queue';
-import { endedWithReply, isReadTool, lastModelOf, proposedPlan, ranSince, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type TurnSeen, type findToolResult } from './conversation';
+import { STOPPED_NOTE, endedWithReply, isReadTool, lastModelOf, proposedPlan, ranSince, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type TurnSeen, type findToolResult } from './conversation';
 import { MadeAnswer } from '../common/made/MadeParts';
 import { madeIn, shownCard } from './made-in';
 import { RestingPanel } from './Resting';
@@ -1029,7 +1029,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                       <button type="button" className="msg-action" aria-busy={(speech.state === 'loading' && speech.id === item.id) || undefined} onClick={() => (isSpeaking(speech, item.id) ? stopSpeaking() : void speak(item.id, withoutMarks(item.text)))}>
                         {speech.state === 'loading' && speech.id === item.id ? 'Getting the voice…' : isSpeaking(speech, item.id) ? 'Stop reading' : 'Read aloud'}
                       </button>
-                      {settled && index === lastAssistant && <button type="button" className="msg-action" aria-label="Try again" onClick={() => void retry()}>Try again</button>}
+                      {settled && index === lastAssistant && index > lastUser && state.items.at(-1)?.kind !== 'error' && <button type="button" className="msg-action" aria-label="Try again" onClick={() => void retry()}>Try again</button>}
                       {/* Honesty: the model that answered, in small grey text (a switch to the second model says so above). */}
                       {(() => { const asked = state.items.slice(0, index).findLast((i) => i.kind === 'user'); return asked?.kind === 'user' && asked.model ? <span className="msg-model" title="The model this was sent to">{asked.model}</span> : null; })()}
                     </div>
@@ -1054,7 +1054,14 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
               ) : item.kind === 'question' ? (
                 <QuestionCard key={item.id} item={item} onReply={onReply} />
               ) : item.kind === 'notice' ? (
-                <div key={item.id} className="msg-notice" role="status">{item.text}</div>
+                <Fragment key={item.id}>
+                  <div className="msg-notice" role="status">{item.text}</div>
+                  {settled && item.text === STOPPED_NOTE && index === state.items.length - 1 && lastUser > lastAssistant && (
+                    <div className="msg-actions assistant">
+                      <button type="button" className="msg-action" aria-label="Try again" onClick={() => void retry()}>Try again</button>
+                    </div>
+                  )}
+                </Fragment>
               ) : item.kind === 'error' ? (
                 <Fragment key={item.id}>
                   <div className="msg error" role="alert" data-failed={item.failed || undefined}><svg className="msg-error-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5 14 13H2z" /><path d="M8 6.5v3M8 11.3v.2" /></svg><span>{item.text}</span></div>

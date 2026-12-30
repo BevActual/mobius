@@ -95,6 +95,7 @@ fn as_runtime(v: &Value) -> Option<Map<String, Value>> {
     m.insert("modelId".into(), json!(model_id));
     m.insert("model".into(), json!(model));
     m.insert("instead".into(), v.get("instead").filter(|n| n.is_string()).cloned().unwrap_or(Value::Null));
+    m.insert("onProcessor".into(), json!(v["on_processor"] == true));
     m.insert("baseUrl".into(), json!(base_url));
     m.insert("log".into(), Value::Array(log[tail..].to_vec()));
     m.insert("usingForAssistant".into(), json!(false));

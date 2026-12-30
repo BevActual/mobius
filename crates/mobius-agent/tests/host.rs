@@ -982,7 +982,7 @@ fn the_pause_names_the_step_of_the_plan() {
 /// The messages without the time each was sent, to compare with plain ones.
 fn untimed(messages: &[Message]) -> Vec<Message> {
     messages.iter().cloned().map(|m| match m {
-        Message::User { text, images, .. } => Message::User { text, images, at_ms: None },
+        Message::User { text, images, .. } => Message::User { text, images, at_ms: None, stood_in: None },
         other => other,
     }).collect()
 }
