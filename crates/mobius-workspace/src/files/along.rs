@@ -76,7 +76,15 @@ pub fn only_moved(from: &str, to: &str, was: &str, left: &str) -> bool {
 /// apps, or out of them, nothing does: it is no longer that app's, and is whole again when it comes back.
 pub(super) fn bring_along(root: &Path, from: &str, to: &str) {
     let (Some((thing, was)), Some((other, now))) = (thing_at(from), thing_at(to)) else { return };
-    if thing.folder != other.folder || !root.join(to).is_file() {
+    if thing.folder != other.folder {
+        return;
+    }
+    if root.join(to).is_dir() {
+        // A whole notebook: what is kept of its pages outside it is under its name too.
+        for side in [".versions", ".comments"].iter().filter(|_| thing.page && !was.contains('/') && !now.contains('/')) {
+            let base = root.join(&thing.folder).join(side);
+            take(&base.join(was), &base.join(now));
+        }
         return;
     }
     if thing.folder == crate::photos::FOLDER {
@@ -166,6 +174,16 @@ mod tests {
         ws.move_to("notes/Work/Sail.md", "notes/Home").unwrap();
         assert_eq!(said("notes/Home/Sail.md"), "![x](Sail%20files/a.png) and My trip files/ as words\n");
         assert_eq!((said("notes/Home/Sail files/a.png"), said("notes/Home/.comments/Sail.json"), said("notes/.versions/Home/Sail/5.md")), ("p".into(), "[1]".into(), "old".into()));
+    }
+
+    #[test]
+    fn a_renamed_notebook_keeps_its_pages_versions_and_comments() {
+        let (dir, ws) = workspace(&[("notes/Work/Trip.md", "a"), ("notes/.versions/Work/Trip/5.md", "old"), ("notes/.comments/Work/Trip.json", "[1]"), ("notes/.versions/Works/B/5.md", "other")]);
+        let there = |p: &str| dir.path().join("w/notes").join(p).exists();
+        ws.rename("notes/Work", "Job").unwrap();
+        assert!(there(".versions/Job/Trip/5.md") && there(".comments/Job/Trip.json") && !there(".versions/Work") && there(".versions/Works/B/5.md"));
+        ws.run("files.move", &json!({ "folder": "notes", "moves": [{ "from": "Job", "to": "Home" }] })).unwrap();
+        assert!(there(".versions/Home/Trip/5.md") && !there(".versions/Job"));
     }
 
     #[test]
