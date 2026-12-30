@@ -156,6 +156,18 @@ test('a downloaded model is run, loaded, used by the agent, and stopped', async 
   await expect(page().getByText('Nothing is running.')).toBeVisible();
 });
 
+test('a model that runs on the processor, though there is a graphics card, says so', async () => {
+  await start({ agent: { FAKE_LLAMA_DEVICES: '' } });
+  await openLocal();
+  await suggest();
+  await results().getByRole('button', { name: 'Download Tiny-1B-Q8_0' }).click();
+  await expect(mine().getByRole('listitem')).toContainText('Fits on your GPU', { timeout: 20_000 });
+  await mine().getByRole('button', { name: 'Run Tiny-1B-Q8_0' }).click();
+  const running = page().getByRole('status').filter({ hasText: 'Tiny-1B-Q8_0' });
+  await expect(running).toContainText('It runs on the processor, so answers are slow. The engine is not using your graphics card.', { timeout: 20_000 });
+  await expect(mine().getByRole('listitem')).toContainText('CPU only: slow');
+});
+
 test('switching to a model on this computer mid-chat keeps the conversation going, and Usage shows it as free', async () => {
   // The demo's Settings moment: the same conversation moves from a hosted model to one on this computer.
   model = await startModel([says(['From the first model.'])]);
@@ -386,6 +398,18 @@ test('Pictures offers nothing until a gateway that makes pictures has a key', as
   await goToSection(shell(), 'AI model');
   await expect(page().getByRole('combobox', { name: 'Image model' })).toHaveText('None');
   await expect(page().getByText(/Add a key for OpenAI, OpenRouter/)).toBeVisible();
+});
+
+test('while no picture can be made, the model is told so before it tries', async () => {
+  model = await startModel([says(['I can\'t make pictures yet.'])]);
+  await start();
+  expect(await shell().evaluate((baseUrl) => window.mobius.agent.configure({ baseUrl, model: 'big' }), model.url)).toEqual({ ok: true });
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('make me a picture of a harbor');
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).press('Enter');
+  await expect(shell().getByRole('log', { name: 'Conversation' })).toContainText('make pictures yet.', { timeout: 15_000 });
+  const sent = JSON.stringify(model.requests[0]);
+  expect(sent).toContain('Pictures cannot be made now. No image model is chosen. The person can choose one in Settings, AI model, Pictures.');
+  expect(sent).toContain('"images-generate"');
 });
 
 test('Hearing can use the model on this computer', async () => {

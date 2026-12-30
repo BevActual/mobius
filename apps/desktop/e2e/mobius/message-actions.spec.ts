@@ -83,6 +83,15 @@ test('only the last exchange can be taken back, and nothing while a reply is bei
   await expect(shell().getByRole('button', { name: 'Copy reply' })).toHaveCount(2);
 });
 
+test('a question that failed after an answered one has the only Try again', async () => {
+  await start([says(['One.'])]);
+  await say('first');
+  await expect(log().locator('.msg.assistant')).toHaveText('One.');
+  await say('second');
+  await expect(log().getByRole('alert')).toBeVisible({ timeout: 20_000 });
+  await expect(shell().getByRole('button', { name: 'Try again' })).toHaveCount(1);
+});
+
 test('the actions work in the Agent app too', async () => {
   await start([says(['In the app.']), says(['Again in the app.'])]);
   await shell().keyboard.press('Control+k');

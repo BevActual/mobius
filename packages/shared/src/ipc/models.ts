@@ -80,6 +80,8 @@ export interface RuntimeInfo {
   model: string;
   /** The smaller model that answers in its place while the computer has too little memory for it. */
   instead?: string | null;
+  /** It runs on the processor: the engine finds no graphics card it can use, or the card was needed for something else. */
+  onProcessor?: boolean;
   baseUrl: string;
   log: string[];
   /** The agent has been pointed at this server. */

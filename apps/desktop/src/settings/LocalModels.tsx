@@ -141,6 +141,10 @@ function useModels() {
     };
   }, [refreshLocal]);
 
+  // How each model fits changes once the engine turns out to find no graphics card.
+  const onProcessor = snapshot.runtime?.onProcessor === true;
+  useEffect(() => { if (onProcessor) void refreshLocal(); }, [onProcessor, refreshLocal]);
+
   const find = useCallback(async (query: string) => {
     setSearch({ state: 'searching' });
     const result = await window.mobius.models.discover(query);
@@ -379,6 +383,12 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
               <button type="button" className="btn" onClick={() => void models.stop()}>Stop</button>
             </div>
             {runtime.state === 'ready' && answering && <p className="srow-text">The agent is using this model.</p>}
+            {runtime.onProcessor && (
+              <p className="srow-text">
+                It runs on the processor, so answers are slow.
+                {models.hardware !== null && models.hardware.vram_total > 0 && ' The engine is not using your graphics card. If this stays, choose Check for an update under Engine.'}
+              </p>
+            )}
             {before && (
               <p className="srow-text">
                 It took over from {before.model}, which is kept under Saved servers.{' '}

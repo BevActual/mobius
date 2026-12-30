@@ -390,6 +390,8 @@ const NAMED_KINDS: &[(&[&str], &str)] = &[
     (&["mail", "email", "emails", "inbox", "reply"], "mail"),
     (&["web", "website", "online", "internet", "http", "https"], "web"),
     (&["photo", "photos", "picture", "pictures"], "photos"),
+    // Making one is another kind of tool than finding one, and a small model does not think of asking for it.
+    (&["picture", "pictures", "image", "images", "illustration", "illustrations", "draw", "drawing", "painting"], "images"),
     (&["contact", "contacts"], "contacts"),
     (&["comment", "comments"], "comments"),
     (&["recording", "recordings", "audio"], "audio"),
