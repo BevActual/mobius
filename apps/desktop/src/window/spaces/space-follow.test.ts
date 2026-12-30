@@ -28,4 +28,13 @@ describe('a space’s things follow their documents', () => {
     expect(moved(more, [{ from: 'docs/Work/Budget notes.md', to: 'docs/Money/Budget notes.md' }, { from: 'docs/Money', to: 'docs/Funds' }, { from: 'sheets/Costs', to: 'sheets/Spending' }]).map((i) => i.ref))
       .toEqual([JSON.stringify({ app: 'docs', path: 'Funds/Budget notes.md', title: 'Budget notes' }), JSON.stringify({ app: 'sheets', workbook: 'Spending' })]);
   });
+  it('and so do a workbook, a photo, a picture and a database that is given another name', () => {
+    const plain = (id: string, ref: Record<string, string>, label: string) => ({ id, app: ref.app!, ref: JSON.stringify(ref), label });
+    const after = (ref: Record<string, string>, label: string, from: string, to: string) => moved([plain('a', ref, label)], [{ from, to }]).map((i) => [JSON.parse(i.ref), i.label]);
+    expect(after({ app: 'sheets', workbook: 'Budget', sheet: 'May' }, 'Budget', 'sheets/Budget', 'sheets/Costs')).toEqual([[{ app: 'sheets', workbook: 'Costs', sheet: 'May' }, 'Costs']]);
+    expect(after({ app: 'photo', path: 'Alps/One.png' }, 'One', 'photos/Alps', 'photos/Mountains')).toEqual([[{ app: 'photo', path: 'Mountains/One.png' }, 'One']]);
+    expect(after({ app: 'canvas', path: 'Sketch.ora' }, 'Sketch', 'canvas/Sketch.ora', 'canvas/Poster.ora')).toEqual([[{ app: 'canvas', path: 'Poster.ora' }, 'Poster']]);
+    expect(after({ app: 'database', name: 'Team/Leads' }, 'Leads', 'databases/Team/Leads.sqlite', 'databases/Team/Clients.sqlite')).toEqual([[{ app: 'database', name: 'Team/Clients' }, 'Clients']]);
+    expect(after({ app: 'sheets', workbook: 'Budget' }, 'What it costs', 'sheets/Budget', 'sheets/Costs')).toEqual([[{ app: 'sheets', workbook: 'Costs' }, 'What it costs']]);
+  });
 });

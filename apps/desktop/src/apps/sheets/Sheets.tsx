@@ -39,7 +39,7 @@ import { SideNew, type Start } from '../../common/library/SideNew';
 import { FromMobius } from '../../common/between/FromMobius';
 import { useOnlySpace, type ListSpace } from '../../common/library/NotesSidebar';
 import { onFindKey } from '../../ui/find-box';
-import { Button, Chart, Dialog, Menu, PanelTab, PointMenu, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, ONE_BAR, useContextualTab, useNoSide, useOneBar, useToolbarTabs, UndoToast, type MenuEntry } from '../../ui';
+import { Button, Chart, Dialog, Menu, PanelTab, PointMenu, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, ONE_BAR, useContextualTab, useNoSide, useOneBar, useToolbarTabs, UndoToast, type MenuEntry, useListPlace } from '../../ui';
 import { SheetsBar, type CellStyles } from './SheetsBar';
 import { AppGlance, useGlanceSlot } from '../../common/basics/PanelSlots';
 import { afterPaint } from '../../ui/frame';
@@ -139,12 +139,8 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = n
       </nav>
       {sheets.justTrashed && createPortal(<UndoToast text={`Moved “${sheets.justTrashed.name}” to the Trash`} onUndo={() => void sheets.restoreWorkbook()} onDismiss={sheets.clearJustTrashed} />, document.body)}
       {sheets.renamingWorkbook && <RenameWorkbook name={sheets.renamingWorkbook} onClose={() => sheets.setRenamingWorkbook(null)} onRename={async (next) => {
-        const was = sheets.renamingWorkbook!;
-        const done = await sheets.renameWorkbook(was, next);
-        if (typeof done === 'string') return done;
-        // The space it was in keeps it under its new name.
-        if (space?.holds(was) && done.name !== was) { space.remove(was); space.add(done.name, done.name); }
-        return null;
+        const done = await sheets.renameWorkbook(sheets.renamingWorkbook!, next);
+        return typeof done === 'string' ? done : null;
       }} />}
       {bookMenu && (
         <ContextMenu x={bookMenu.x} y={bookMenu.y} label={bookMenu.name} onClose={() => setBookMenu(null)} items={[
@@ -322,6 +318,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   // With no side bar (docs/design/desk.md) the grid fills the window: the cell and what is in it stand in the bar where
   // there is room, and the sheets and the sums float over the grid's foot.
   const noSide = useNoSide() && one;
+  const listAt = useListPlace();
   const fieldInBar = useWideWindow(1160) && noSide;
   const inTheBar = (field: ReactNode) => (fieldInBar ? <ToolbarControls label="Cell" tab={ONE_BAR}><div className="one-bar-field">{field}</div></ToolbarControls> : field);
   const data = sheets.data;
@@ -677,7 +674,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   if (!data) {
     return (
       <section className="sheet-page empty" aria-label="Sheet">
-        <EmptyState app="sheets" label="No workbook open" title={sheets.workbooks.length ? 'No workbook open' : 'No workbooks yet'} line={noSide && sheets.workbooks.length ? `All workbooks is under the name at the top left (${typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}\\), or start a new one.` : 'Choose one on the left, or start a new one.'} action={{ label: 'New workbook', run: () => void sheets.createWorkbook('Workbook') }}
+        <EmptyState app="sheets" label="No workbook open" title={sheets.workbooks.length ? 'No workbook open' : 'No workbooks yet'} line={`Choose one ${listAt}, or start a new one.`} action={{ label: 'New workbook', run: () => void sheets.createWorkbook('Workbook') }}
           starts={SHEET_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <SheetPreview cells={s.cells} />, run: () => void sheets.startWorkbook(s) }))} />
       </section>
     );

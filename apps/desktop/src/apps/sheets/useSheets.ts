@@ -1,4 +1,5 @@
 import { freeName, type SheetStart, startCell } from '../../common/library/starts';
+import { mayOpen } from '../../common/library/own-work';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type NameChange, type SheetData, type SheetLost, type SheetsChanged, type WorkbookInfo, type SheetStyles, type SheetView } from '@mobius/shared';
 import { saveTypedOnHandBack } from '../../common/basics/saveBeforeQuit';
@@ -402,7 +403,7 @@ export function useSheets(active = true) {
 
   /** Opens a workbook only when none is open or on its way: for one Mobius changed, offered on arrival. */
   const openIfIdle = useCallback((workbook: string, sheet: string) => {
-    if (live.current || loading.current > 0) return;
+    if (live.current || loading.current > 0 || !mayOpen('sheets', workbook)) return;
     void open(workbook, sheet);
   }, [open]);
 

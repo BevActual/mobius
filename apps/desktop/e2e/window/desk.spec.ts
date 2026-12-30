@@ -720,3 +720,70 @@ test('Alt+Home goes to the Desk from every app, wherever the keys are in it', as
     });
   }
 });
+
+test('every app that keeps files opens on the space’s own thing, and on nothing of another space’s', async () => {
+  test.setTimeout(300_000);
+  const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const json = (at: string, what: unknown) => put(at, JSON.stringify(what));
+  for (const name of ['Juniper', 'Maple']) {
+    put(`photos/${name}/${name} photo.png`, '');
+    fs.writeFileSync(path.join(userData, `workspace/photos/${name}/${name} photo.png`), dot);
+    json(`studio/Songs/${name} song.json`, { version: 1, bpm: 96, bars: 4, tracks: [] });
+    json(`cad/Parts/${name} part.json`, { version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 4], at: [0, 0, 0] }] });
+    json(`scene/Scenes/${name} scene.json`, { version: 1, objects: [] });
+    json(`designs/Designs/${name} design.json`, { version: 1, pages: [{ id: 'p1', width: 400, height: 300, items: [] }] });
+    json(`boards/Boards/${name} board.json`, { version: 1, items: [] });
+    json(`views/Views/${name} view.json`, { version: 1, tiles: [] });
+    put(`code/${name} code/readme.md`, `# ${name}\n`);
+  }
+  await start('about:blank');
+  await shell().evaluate(async (picture) => {
+    const api = window.mobius.projects!;
+    for (const name of ['Juniper Law', 'Maple Homes', 'Alder Cafe']) await api.create(name);
+    const listed = await api.list(), all = Array.isArray(listed) ? listed : (listed as { projects: { id: string; name: string }[] }).projects;
+    for (const name of ['Juniper', 'Maple']) {
+      const id = all.find((p) => p.name.startsWith(name))!.id;
+      const add = (app: string, ref: Record<string, string>, label: string) => api.addItem!(id, app, JSON.stringify({ app, ...ref }), label);
+      await window.mobius.video!.createProject(`${name} film`);
+      await window.mobius.databases!.createList!(`${name} list`);
+      await window.mobius.sheets!.createWorkbook(`${name} book`);
+      await window.mobius.paint!.save(`${name} picture`, { width: 8, height: 8, merged: picture, thumbnail: picture, layers: [{ name: 'Layer 1', x: 0, y: 0, opacity: 1, visible: true, locked: false, blend: 'source-over', data: picture }] } as never, null);
+      await add('photo', { path: `${name}/${name} photo.png` }, `${name} photo`);
+      await add('canvas', { path: `${name} picture.ora` }, `${name} picture`);
+      await add('video', { project: `${name} film` }, `${name} film`);
+      await add('database', { name: `${name} list` }, `${name} list`);
+      await add('sheets', { workbook: `${name} book`, sheet: 'Sheet 1' }, `${name} book`);
+      await add('code', { project: `${name} code` }, `${name} code`);
+      for (const [app, folder, one] of [['studio', 'Songs', 'song'], ['cad', 'Parts', 'part'], ['scene', 'Scenes', 'scene'], ['design', 'Designs', 'design'], ['board', 'Boards', 'board'], ['views', 'Views', 'view']] as const) await add(app, { path: `${folder}/${name} ${one}.json`, title: `${name} ${one}` }, `${name} ${one}`);
+    }
+  }, dot.toString('base64'));
+  await shell().reload();
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  const go = async (space: string) => { await desk().getByRole('button', { name: /^Space: / }).click(); await shell().getByRole('menu', { name: 'Spaces' }).getByText(space).click(); await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible(); };
+  const open = async (app: string) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+    await shell().getByRole('option', { name: new RegExp(`^${app}`) }).first().click();
+    await expect(desk()).toHaveCount(0);
+  };
+  for (const [app, one] of [['Photo', 'photo'], ['Paint', 'picture'], ['Video', 'film'], ['Database', 'list'], ['Sheets', 'book'], ['Code', 'code'], ['Music', 'song'], ['CAD', 'part'], ['3D', 'scene'], ['Design', 'design'], ['Whiteboard', 'board'], ['Dashboards', 'view']] as const) {
+    await test.step(app, async () => {
+      for (const [space, name] of [['Juniper Law', 'Juniper'], ['Alder Cafe', ''], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper']] as const) {
+        await go(space);
+        await open(app);
+        await shot(`space-${one}-${space.split(' ')[0]}`);
+        // What the space has open, the one showing first and marked; the space with nothing in it shows nothing of the others'.
+        await expect(shell().getByRole('button', { name: `Back to ${space}` })).toBeVisible();
+        await shell().getByRole('button', { name: `Open in ${space}` }).click();
+        const list = shell().getByRole('menu', { name: `Open in ${space}` });
+        await expect(list).toBeFocused();
+        if (name) await expect(list.locator('[aria-checked="true"]')).toHaveText(new RegExp(`^${name} ${one}`)); else await expect(list.getByText(/Juniper|Maple/)).toHaveCount(0);
+        await shell().keyboard.press('Escape');
+        await expect(list).toHaveCount(0);
+        if (!name && one !== 'photo') await expect(shell().getByText(/Juniper|Maple/).filter({ visible: true })).toHaveCount(0);
+        await shell().keyboard.press('Alt+Home');
+        await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible();
+      }
+    });
+  }
+});

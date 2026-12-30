@@ -8,7 +8,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { ContextMenu } from '../../common/basics/ContextMenu';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { SideNew } from '../../common/library/SideNew';
-import { ToolbarUndoFrom, ToolbarControls, ToolbarItem, AppMenu, type MenuEntry, Button, Slider, Segmented, useToolbarTabs, AppSidebar, SidebarSearch, Dialog, TextField, Select, type PanelSpec, useListAside, useOneBar, PanelLayout } from '../../ui';
+import { ToolbarUndoFrom, ToolbarControls, ToolbarItem, AppMenu, type MenuEntry, Button, Slider, Segmented, useToolbarTabs, AppSidebar, SidebarSearch, Dialog, TextField, Select, type PanelSpec, useListAside, useOneBar, PanelLayout, useListPlace } from '../../ui';
 import { roomIn, SIZES, MAX_SIDE } from './paint-doc';
 import { PaintBetween, PaintPlaced } from './PaintBetween';
 import { PaintMouths } from './PaintMouths';
@@ -160,6 +160,7 @@ export function PaintEditor({ paint, toVideo, listPanels, onOpenVoice }: { /** O
 }
 
 function PaintPage({ paint, toVideo, onPictures }: { paint: PaintState; toVideo?: ToVideo; /** Shows the list of pictures, put aside while one is open. */ onPictures: () => void }) {
+  const listAt = useListPlace();
   const [making, setMaking] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const onOpen = () => picker.current?.click();
@@ -186,7 +187,7 @@ function PaintPage({ paint, toVideo, onPictures }: { paint: PaintState; toVideo?
       <input ref={picker} type="file" hidden aria-label="Open PSD or image" accept=".psd,image/png,image/jpeg,image/webp"
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(paint, f); }} />
       {paint.open ? <PaintCanvas paint={paint} toVideo={toVideo} onNew={() => setMaking(true)} onOpen={onOpen} onPictures={onPictures} /> : (
-        <EmptyState app="canvas" title={paint.list.length ? 'No picture open' : 'No pictures yet'} line={paint.list.length ? 'Open one from Pictures, or start a new one.' : 'Start a picture to paint on, in layers.'}
+        <EmptyState app="canvas" title={paint.list.length ? 'No picture open' : 'No pictures yet'} line={paint.list.length ? `Choose one ${listAt}, or start a new one.` : 'Start a picture to paint on, in layers.'}
           action={{ label: 'New picture', run: () => setMaking(true) }} />
       )}
       {paint.message && <p className="paint-message" role="status">{paint.message}</p>}

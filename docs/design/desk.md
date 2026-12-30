@@ -35,6 +35,11 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
 - **An app opened in a space shows that space's own.** Pressing Docs opens the document last used there, never another
   space's. With none there yet it opens with nothing in it. What is made there is the space's, in the folder its others
   are in, or in one with the space's name.
+  This holds for every app that keeps files: a photo, a picture, a film, a song, a workbook, a database, a code project.
+  An app that opens something by itself (the newest design, the last song) opens nothing from outside the space, and
+  what it shows with nothing open is the space's own ("Boards in Alder Cafe"). Everything else is one press away, in the
+  list under the name. A photo looked at is not the space's until it is changed, pinned or put there, as with a note.
+  A thing given another name or moved stays in its spaces.
   An event made there from words in an email or a note is in the space's Coming up, whichever calendar it went in.
 - **Overview and Open**, top right: two views of the same space. The Desk starts on Overview and a space on Open, and
   each remembers the one it was left in. Going between them, a card that is in both goes from one place to the other.
