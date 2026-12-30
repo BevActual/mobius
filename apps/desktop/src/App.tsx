@@ -9,6 +9,7 @@ import { MadeWorldContext, type MadeWorld } from './common/made/made-data';
 import { madeItem } from './common/made/made-format';
 import { appName, homeApp, COMPACT_APPS, type AppId, recentItems } from './apps';
 import { MadeTasksToast } from './window/MadeTasksToast';
+import { MailGoneToast } from './window/MailGoneToast';
 import { isoDay, planDay } from './common/time/tasks-view';
 import { taskId } from './common/between/goes-with';
 import { hereOf } from './mobius/surface';
@@ -490,6 +491,7 @@ export function App() {
           })}
           {desk && <Boundary name="The Desk"><DeskLayer w={w} thread={deskThread} panel={paneContent('agent')} back={{ ...deskBack, menu: allMenu }} /></Boundary>}
           {toast && <div className="toast" role="status">{toast}</div>}
+          <MailGoneToast onDraft={(id) => { closeSettings(); openApp('mail'); void showDraft(id); }} />
           <MadeTasksToast {...(app === 'tasks' ? {} : { onOpen: (list: string) => { closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: list }); } })} />
           <Peek onNote={setNotice} onEmail={composeTo} onMeet={(who) => { closeSettings(); openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} />
           {settingsChanged && <UndoToast text={changedWords(settingsChanged)} onUndo={() => { const was = settingsChanged; setSettingsChanged(null); void putBack(was); }} onDismiss={() => setSettingsChanged(null)} />}

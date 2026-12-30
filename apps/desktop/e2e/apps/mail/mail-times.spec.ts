@@ -24,6 +24,7 @@ test.beforeEach(async () => {
     { uid: 8, flags: '', raw: mail('t2', 'Priya Nair <priya@example.com>', 'Design review', 'text/html', `<p>Could we meet <b>${weekday(DAY)}</b> at 2:30pm?</p><blockquote>${weekday(DAY)} at 9:00</blockquote>`) },
     { uid: 9, flags: '', raw: mail('t3', 'Jonas Weber <jonas@example.com>', 'Brackets and boards for the new cafe', 'text/plain', `Hi Ana,\r\n\r\nCan we also meet at the cafe on ${weekday(DAY)} at 10:00 AM to measure? The address\r\nis 418 Alder Street, Seattle.\r\n\r\nThanks,\r\nJonas`) },
     { uid: 10, flags: '', raw: mail('t4', 'Rui Almeida <rui@example.com>', 'Re: Terrace lunch', 'text/plain', `Hi Ana,\r\n\r\nThe terrace is held. Could you send me the\r\nheadcount by ${weekday(DAY)}?\r\n\r\nRui`) },
+    { uid: 12, flags: '', raw: mail('t6', 'Ola Berg <ola@example.com>', 'Hello from Ola', 'text/plain', 'Hi Ana, see you around.') },
     { uid: 11, flags: '', raw: mail('t5', 'Tess Lind <tess@example.com>', 'Forms', 'text/html', `<p>Hello. Please sign the form <b>by</b> ${weekday(DAY)}.</p>`) },
   ]);
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-times-'));
@@ -155,4 +156,57 @@ test('a deadline in an email’s own page is found, and any email can be made a 
   await page().getByRole('button', { name: 'More for this email' }).click();
   await shell().getByRole('menuitem', { name: 'Make a task…' }).click();
   await expect(offer.getByRole('textbox', { name: 'Task' })).toHaveValue('Motor call');
+});
+
+test('an event is made from the email’s menu or the list’s, and no day is guessed when it names none', async () => {
+  await page().getByRole('option', { name: /Motor call/ }).click();
+  await expect(page().getByRole('article')).toContainText('Axion can do');
+  await page().locator('.mail-email-more').click();
+  await shell().getByRole('menuitem', { name: 'Make an event…' }).click();
+  const glance = shell().getByRole('dialog');
+  await expect(glance.getByRole('textbox', { name: 'Event name' })).toHaveValue('Motor call with Sam');
+  await expect(glance.getByRole('status')).toHaveText('You’re free');
+  if (process.env['MOBIUS_SCREENS']) await shell().screenshot({ path: path.join(process.env['MOBIUS_SCREENS'], 'event-from-more.png') });
+  await glance.getByRole('button', { name: 'Add to Calendar' }).click();
+  await expect(glance.getByRole('status')).toHaveText('Added');
+  expect(await events()).toEqual([expect.objectContaining({ title: 'Motor call with Sam', start: `${iso(DAY)}T10:00`, end: `${iso(DAY)}T10:30` })]);
+  await shell().keyboard.press('Escape');
+  await expect(glance).toHaveCount(0);
+
+  // From the list, on another email: it opens there. This one names no day, so one is asked for.
+  await page().getByRole('option', { name: /Hello from Ola/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Make an event…' }).click();
+  await expect(page().getByRole('article')).toContainText('see you around');
+  await expect(glance.getByRole('button', { name: 'Add to Calendar' })).toBeDisabled();
+  if (process.env['MOBIUS_SCREENS']) await shell().screenshot({ path: path.join(process.env['MOBIUS_SCREENS'], 'event-no-day.png') });
+  await glance.getByRole('button', { name: /When|Choose a day/ }).click();
+  await shell().getByRole('textbox', { name: 'Type a date' }).fill(iso(DAY));
+  await shell().keyboard.press('Enter');
+  await glance.getByRole('button', { name: 'Add to Calendar' }).click();
+  await expect(glance.getByRole('status')).toHaveText('Added');
+  expect((await events()).map((e) => e.start)).toContain(`${iso(DAY)}T09:00`);
+});
+
+test('a message the server won’t take says so in whatever app is open, and leads to its draft', async () => {
+  // The engine looks for what is due once a minute.
+  test.setTimeout(180_000);
+  const id = await shell().evaluate(async () => {
+    const mail = window.mobius.mail!;
+    await mail.saveDraft({ to: 'sam@example.com', subject: 'Ten packs', body: 'Yes.' });
+    return ((await mail.drafts()) as { id: string; subject: string }[]).find((d) => d.subject === 'Ten packs')!.id;
+  });
+  await servers.close();
+  // Send later, whose time has come: the engine sends it, and finds nobody there.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Files');
+  await shell().keyboard.press('Enter');
+  await expectOnApp(shell(), 'Files');
+  await shell().evaluate((id) => window.mobius.mail!.schedule!(id, Date.now() + 1500), id);
+  const said = shell().locator('.ui-undo');
+  await expect(said).toContainText('“Ten packs” wasn’t sent: ', { timeout: 130_000 });
+  await expect(said).toContainText('It’s in Drafts.');
+  if (process.env['MOBIUS_SCREENS']) await shell().screenshot({ path: path.join(process.env['MOBIUS_SCREENS'], 'not-sent.png') });
+  await said.getByRole('button', { name: 'Open draft' }).click();
+  await expectOnApp(shell(), 'Mail');
+  await expect(page().getByRole('textbox', { name: 'Subject' })).toHaveValue('Ten packs');
 });

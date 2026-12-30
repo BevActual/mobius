@@ -3,6 +3,7 @@ import { formatWith } from '../../common/time/dates';
 import { usePreferences } from '../../common/basics/usePreferences';
 import { threadKey, threads } from './mail-threads';
 import { undoSendMs } from './mail-prefs';
+import { mailLabel, sayMail } from './mail-gone';
 import { fileAsBase64, workspaceFile } from '../../common/between/file-out';
 import { isNotesFailure, type MailAccount, type MailCategory, type MailContent, type MailCounts, type MailDraft, type MailMessage } from '@mobius/shared';
 
@@ -292,7 +293,7 @@ export function useMail() {
     setEditing(null);
     const hold = (on: boolean) => setHolding((cur) => { const next = new Set(cur); if (on) next.add(saved.id); else next.delete(saved.id); return next; });
     hold(true);
-    const label = saved.subject.trim() ? `“${saved.subject.trim()}”` : 'your message';
+    const label = mailLabel(saved.subject);
     let undone = false;
     const wait = undoSendMs();
     const timer = setTimeout(() => {
@@ -300,7 +301,9 @@ export function useMail() {
       setUndo((cur) => (cur?.text.startsWith('Sending') && cur.text.includes(label) ? null : cur));
       void api.send(saved.id).then(async (done) => {
         hold(false);
-        if (isNotesFailure(done)) { gone.current.delete(saved.id); setMessage(`${label} wasn't sent: ${done.message} It's in Drafts.`); return; }
+        if (isNotesFailure(done)) { gone.current.delete(saved.id); sayMail({ id: saved.id, subject: saved.subject, problem: done.message }); return; }
+        // Said once the server has taken it, which can be a while after Undo is gone.
+        sayMail({ id: saved.id, subject: saved.subject });
         await refresh();
       });
     }, wait);

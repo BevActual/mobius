@@ -17,7 +17,7 @@ import type { MailState } from './useMail';
 type Many = Parameters<MailState['many']>[0];
 type Format = 'bold' | 'italic' | 'link' | 'bullets' | 'numbers';
 
-export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, onLater, onTask, onRules, onAway, rowFor }: {
+export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, onLater, onTask, onEvent, onRules, onAway, rowFor }: {
   mail: MailState;
   /** How many conversations are ticked in the list. */
   chosen: number;
@@ -28,6 +28,7 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
   onLater: (id: string) => void;
   /** Offers a task about the open email. */
   onTask: () => void;
+  onEvent: () => void;
   onRules: (start?: Partial<RuleDraft>) => void;
   onAway: () => void;
   rowFor: (id: string) => HTMLElement | null | undefined;
@@ -98,7 +99,7 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
     { label: 'Read aloud', run: () => setReading(id) },
     { label: 'Show beside other apps', run: () => showPiece('mail.thread', id, 'you', open.subject || '(no subject)') },
     ...line(move), ...line(remind),
-    ...line([...(window.mobius.tasks ? [{ label: 'Make a task…', run: onTask }] : []), ...(sent ? [] : assignEntries(() => mailAssignment(open), () => rowFor(id)).map(({ separated: _line, ...e }) => e)),
+    ...line([...(window.mobius.tasks ? [{ label: 'Make a task…', run: onTask }] : []), ...(window.mobius.calendar ? [{ label: 'Make an event…', run: onEvent }] : []), ...(sent ? [] : assignEntries(() => mailAssignment(open), () => rowFor(id)).map(({ separated: _line, ...e }) => e)),
       ...(open.from.email ? [{ label: 'Make a rule for mail like this…', run: () => onRules({ from: open.from.email }) }] : [])]),
   ];
   const tools: ToolList[] = [{ label: THIS_EMAIL, entries: email }, { label: 'Message', entries: groups[0]!.map((t) => ({ label: t.name ?? t.label, icon: t.icon, run: t.run! })) }];

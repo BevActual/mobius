@@ -877,6 +877,27 @@ test('a thing opened from Ctrl+K leaves the space as it is, also where its app l
       expect(now['Maple Homes']!.filter((l) => l.startsWith('Juniper'))).toEqual([]);
     });
   }
+  // A file its app has not listed yet: found, opened, and in the space it was opened in.
+  for (const [one, make] of [
+    ['late photo', (name: string) => fs.writeFileSync(path.join(userData, `workspace/photos/${name}/${name} late photo.png`), dot)],
+    ['late song', (name: string) => json(`studio/Songs/${name} late song.json`, { version: 1, bpm: 96, bars: 4, tracks: [] })],
+    ['late code', (name: string) => put(`code/${name} late code/readme.md`, `# ${name}\n`)],
+  ] as const) {
+    await test.step(one, async () => {
+      for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper']] as const) {
+        await go(space);
+        make(name);
+        await openThing(`${name} ${one}`);
+        await shell().waitForTimeout(1000);
+        await expect(shell().locator('.dk-back-to')).toHaveAccessibleName(`Back to ${space}`);
+        await shell().keyboard.press('Alt+Home');
+        await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible();
+      }
+      const now = await held();
+      expect(now['Juniper Law']!.filter((l) => l.startsWith('Maple'))).toEqual([]);
+      expect(now['Maple Homes']!.filter((l) => l.startsWith('Juniper'))).toEqual([]);
+    });
+  }
 });
 
 test('a note Mobius writes from the Desk leaves the Desk as it is, a card pressed under an answer brings the thread along', async () => {

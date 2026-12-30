@@ -1,7 +1,7 @@
 import { APP_CARDS } from '@mobius/shared';
 import { describe, expect, it } from 'vitest';
 import { THINGS } from '../../things';
-import { madeItem, openOf, parseMade, taskCalled, taskNamed, ticked, untilWords } from './made-format';
+import { cheapest, comesTo, countWords, madeItem, moneyWords, openOf, priceWords, stepFor, parseMade, taskCalled, taskNamed, ticked, untilWords } from './made-format';
 import { PARTS } from './MadeParts';
 
 describe('a card Mobius made', () => {
@@ -10,6 +10,21 @@ describe('a card Mobius made', () => {
       .toEqual({ title: 'Before Thursday', rows: [{ text: 'Sled hire' }, { text: 'Build week', note: 'Priya needs a yes', open: 'mail/m1', done: false }], buttons: [{ label: 'Call Sam' }] });
     expect(parseMade({ title: 'x', rows: Array.from({ length: 9 }, (_, i) => `${i}`) })?.rows).toHaveLength(6);
     for (const nothing of [null, 'card', [], {}, { title: 'x' }, { rows: ['a'] }, { title: 'x', rows: 'a' }, { title: 'x', rows: [], until: '2026-12-30' }]) expect(parseMade(nothing)).toBeNull();
+  });
+
+  it('compares choices by what they come to, and says it in words', () => {
+    const card = parseMade({ title: 'Van', count: { unit: 'days', start: 2, to: 5 }, choices: [{ name: 'Halden', price: '$84', note: 'Dock 2 at 7:00', open: 'mail/m1' }, { name: 'Northfield', price: 70, once: 60 }] })!;
+    const [a, b] = card.choices!;
+    expect([comesTo(a!, 2), comesTo(b!, 2), comesTo(b!, 5)]).toEqual([168, 200, 410]);
+    expect([cheapest(card.choices!, 2), cheapest(card.choices!, 5)]).toEqual([0, 1]);
+    expect(cheapest([{ name: 'a', price: 1 }, { name: 'b', price: 1 }], 1)).toBeNull();
+    expect([countWords(card.count!, 1), countWords({ unit: 'people', start: 1 }, 1), countWords(card.count!, 3)]).toEqual(['1 day', '1 person', '3 days']);
+    expect(priceWords(b!, card.count, (n) => moneyWords(n))).toBe('$70 a day, $60 once');
+    expect([moneyWords(1200, 'kr'), moneyWords(12.5, '€'), moneyWords(-3)]).toEqual(['1,200 kr', '€12.50', '-$3']);
+    expect(madeItem(card).text).toContain('- Halden: $84 a day, Dock 2 at 7:00 (mail/m1)');
+    expect(parseMade({ title: 'x', choices: ['only one'] })).toBeNull();
+    expect(parseMade({ title: 'x', what_if: { sheet: 'sheets/P2/Costs', values: 'Cost', limit: '' } })?.what_if).toEqual({ sheet: 'sheets/P2/Costs', values: 'Cost' });
+    expect([6000, 84, 0.12, 0].map(stepFor)).toEqual([200, 2, 0.005, 1]);
   });
 
   it('opens the real thing, whatever app has it', () => {

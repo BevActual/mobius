@@ -15,6 +15,7 @@ export function sheetsCalls(): SheetsBridge {
       removeSheet: (workbook, sheet) => call('sheets', 'removeSheet', [workbook, sheet], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       names: (workbook, sheet, names) => call('sheets', 'names', [workbook, sheet, names], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       filtered: (workbook, sheet, hidden, others) => call('sheets', 'filtered', [workbook, sheet, hidden, others], () => ({ ok: false as const, message: 'Sheets is not available.' })),
+      whatIf: (workbook, sheet, asked, moves) => call('sheets', 'whatIf', [workbook, sheet, asked, moves], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       goalSeek: (workbook, sheet, target, want, changing) => call('sheets', 'goalSeek', [workbook, sheet, target, want, changing], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       duplicateSheet: (workbook, sheet) => call('sheets', 'duplicateSheet', [workbook, sheet], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       importCsv: (name, text) => call('sheets', 'importCsv', [name, text], () => ({ ok: false as const, message: 'Sheets is not available.' })),

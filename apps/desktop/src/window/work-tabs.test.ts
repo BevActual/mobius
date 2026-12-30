@@ -1,9 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, withoutLookedAt, sentAway, backHome, awayShows, awayTab, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, followed, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, withoutUnused, pagesKept, settled, showing, stepped } from './work-tabs';
+import { onTheWay, MAX_WORK_TABS, withoutLookedAt, sentAway, backHome, awayShows, awayTab, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, followed, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, withoutUnused, pagesKept, settled, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
 describe('work tabs', () => {
+  it('waits for a thing opened to be on screen, and touches no tab for what its app shows on the way', () => {
+    const ref = (path: string) => JSON.stringify({ app: 'photo', path });
+    const going = { app: 'photo', ref: ref('Trip/Maple.png'), had: ref('Trip/Juniper.png'), until: 100 };
+    expect(onTheWay(going, 'photo', ref('Trip/Juniper.png'), 1)).toBe(true);
+    expect(onTheWay(going, 'photo', '', 1)).toBe(true);
+    // It came, or the person chose another one, or the time is up, or this is another app or one that cannot say.
+    expect(onTheWay(going, 'photo', ref('Trip/Maple.png'), 1)).toBe(false);
+    expect(onTheWay(going, 'photo', ref('Trip/Alder.png'), 1)).toBe(false);
+    expect(onTheWay(going, 'photo', '', 100)).toBe(false);
+    expect(onTheWay(going, 'video', '', 1)).toBe(false);
+    expect(onTheWay(going, 'photo', undefined, 1)).toBe(false);
+    expect(onTheWay(null, 'photo', '', 1)).toBe(false);
+  });
+
   it('goes with its document when that is renamed or moved, and is still its tab', () => {
     const plan = '{"app":"docs","path":"Work/Plan.md"}', costs = '{"app":"sheets","workbook":"Costs","sheet":"Rent"}';
     let s = opened(opened(NO_WORK, { app: 'docs', ref: plan, label: 'Plan' }), { app: 'sheets', ref: costs, label: 'Costs' });

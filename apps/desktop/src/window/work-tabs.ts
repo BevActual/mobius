@@ -97,6 +97,19 @@ export function showing(s: WorkState, app: string, label: string, ref?: string, 
   const made = added(s, { app, ref: ref ?? '', label });
   return ref && keyOf(ref) ? passed(made, made.active!, true) : made;
 }
+/** A thing on its way to the screen: its tab is there and showing, and its app is still reading it. */
+export interface Going { app: string; ref: string; /** What its app had before, which it can show for a moment. */ had: string | undefined; until: number }
+/** How long an app is given to show what was opened, before its tab takes what it shows instead. */
+export const GOING_MS = 8000;
+/**
+ * Whether what the app shows is only on the way to the thing opened: nothing yet, or what it had before, which may be
+ * another space's. Nobody chose that, so no tab is touched for it. Anything else it shows is what it came to.
+ */
+export function onTheWay(going: Going | null, app: string, ref: string | undefined, now: number): boolean {
+  if (!going || going.app !== app || ref === undefined || now >= going.until) return false;
+  const what = keyOf(ref);
+  return what !== keyOf(going.ref) && (what === '' || what === keyOf(going.had ?? ''));
+}
 /** The apps that open one document at a time and say which: with none open, their tab stands for nothing. */
 const DOCUMENT_APPS: ReadonlySet<string> = new Set(['docs', 'notes', 'slides', 'sheets', 'design', 'board', 'code', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'canvas', 'video', 'studio', 'database', 'research']);
 /** Such an app looked at and left with nothing open in it is not open work: its tab goes, unless it is pinned or in a space. */
