@@ -10,7 +10,7 @@ use super::hands::{self, Changes, Res, Wrote};
 type Pair = (String, String);
 
 /// What moved, each `(old, new)`: the files, and the folders that went as one.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Moves {
     pub files: Vec<Pair>,
     pub folders: Vec<Pair>,

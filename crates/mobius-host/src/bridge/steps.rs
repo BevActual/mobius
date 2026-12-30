@@ -1,6 +1,8 @@
 //! What changed: a checkpoint for each step, the person's own stretches, taking control, and keeping or undoing changes.
 use super::*;
 use crate::assistant::turn_history::Turn;
+use crate::assistant::under_way::Back;
+use mobius_workspace::files::Workspace;
 
 /// So many turns a window is told were kept as it opens: more than a person has reviews open for.
 const KEPT_TURNS: usize = 300;
@@ -78,7 +80,11 @@ impl Bridge {
         let turn = self.turn_history.running_start(conversation)?;
         let id = self.hands.begin(Some(conversation), &params["arguments"], hands::area_of(tool));
         match self.hands.mark(&self.workspace, "before a step of the assistant's turn", false) {
-            Ok(Some(before)) => Some(StepBegun { id, turn, before }),
+            Ok(Some(before)) => {
+                let step = crate::assistant::under_way::Step { conversation: conversation.to_owned(), turn: turn.clone(), before: before.clone(), began: SystemTime::now() };
+                let noted = self.under_way.step(id, step);
+                Some(StepBegun { id, turn, before, noted })
+            }
             other => {
                 if let Err(error) = other {
                     eprintln!("[changes] no mark before {tool}: {error}");
@@ -111,11 +117,12 @@ impl Bridge {
             nth = list.iter().filter(|s| s.call == call && s.tool == tool).count();
             list.push(StepMark { turn: turn.clone(), call: call.clone(), tool: tool.to_owned(), nth, undone: false, wrote: Vec::new() });
         }
-        let Some(StepBegun { id, turn, before }) = begun else { return };
+        let Some(StepBegun { id, turn, before, noted }) = begun else { return };
         let workspace = mobius_workspace::files::Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
         let (steps, hands, history) = (Arc::clone(&self.step_marks), Arc::clone(&self.hands), Arc::clone(&self.turn_history));
         let (tool, ended) = (tool.to_owned(), SystemTime::now());
         self.queue_mark(move || {
+            let _noted = noted;
             let started = std::time::Instant::now();
             // A step that is there to change something is looked at file by file; one that failed or that another
             // program did only when a quick look sees a change.
@@ -234,7 +241,16 @@ impl Bridge {
         // Putting something back writes files here; in a remote project (code_remote.rs) they go to its remote too.
         let writes = matches!(method, "undo" | "undoFile" | "undoFiles" | "undoStep" | "undoTurnFile" | "rewind" | "undoRewind");
         let before = if writes && crate::apps::code::code_remote::any(self.workspace.root()) { self.workspace.mark("before putting back").ok().flatten() } else { None };
+        // Several files at once: finished at the next start, should this one be cut off half way.
+        let long = matches!(method, "undo" | "undoFiles" | "rewind" | "undoRewind");
+        if long {
+            let rewound = lock(&self.rewound).as_ref().filter(|_| method == "undoRewind").and_then(|r| serde_json::to_value(r).ok());
+            self.under_way.back(Some(Back { method: method.to_owned(), args: args.to_vec(), turn: lock(&self.turn_marks).get(conversation).cloned(), rewound, tries: 0 }));
+        }
         let out = self.changes_answer(method, conversation, args);
+        if long {
+            self.under_way.back(None);
+        }
         if let Some(before) = before
             && let Ok(Some(after)) = self.workspace.mark("after putting back")
             && let Ok(changed) = self.workspace.changed_between(&before, &after)
@@ -243,6 +259,38 @@ impl Bridge {
         }
         slow("changes", method, started);
         out
+    }
+
+    /// What the last run was in the middle of when it was cut off (a power cut, a crash): its turns end, with all they
+    /// wrote on their lists, and what it was putting back goes back whole.
+    pub(super) fn finish_cut_off(&self) {
+        let workspace = Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
+        let (under_way, history) = (Arc::clone(&self.under_way), Arc::clone(&self.turn_history));
+        if !history.unfinished().is_empty() {
+            let ending = Arc::clone(&self.ending);
+            *lock(&ending.0) += 1;
+            self.queue_mark(move || {
+                if let Err(error) = under_way.end_turns(&history, &workspace) {
+                    eprintln!("[changes] what a turn that was cut off changed is not known: {error}");
+                }
+                marked(&ending);
+            });
+        }
+        let Some(back) = self.under_way.left_back() else { return };
+        let Some(conversation) = back.args.first().and_then(Value::as_str).filter(|c| is_conversation_id(c)).map(str::to_owned) else { return };
+        // The last turn is another one now: what was asked is not about it.
+        if lock(&self.turn_marks).get(&conversation) != back.turn.as_ref() {
+            return;
+        }
+        wait_for_marks(&self.marking);
+        if let Some(rewound) = back.rewound.clone().and_then(|r| serde_json::from_value(r).ok()) {
+            *lock(&self.rewound) = Some(rewound);
+        }
+        self.under_way.back(Some(back.clone()));
+        if let Err(error) = self.changes_answer(&back.method, &conversation, &back.args) {
+            eprintln!("[changes] a {} that was cut off could not be finished: {error:?}", back.method);
+        }
+        self.under_way.back(None);
     }
 
     /// The files a turn changed that are not back as they were before it, and its moves. A file put back (by a step's

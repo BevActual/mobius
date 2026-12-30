@@ -20,6 +20,15 @@ impl Together {
         Together { b, ws, events, _dir: dir, _core: core }
     }
 
+    /// The power goes, `left` is what the disk looks like then, and Mobius is started again.
+    fn cut_off(self, left: impl FnOnce(&std::path::Path)) -> Together {
+        let Together { b, ws, _dir: dir, .. } = self;
+        drop(b);
+        left(dir.path());
+        let (b, core, events, dir) = bridge_in(dir);
+        Together { b, ws, events, _dir: dir, _core: core }
+    }
+
     fn turns(&self, c: &str) -> Vec<serde_json::Value> {
         call(&self.b, "changes", "turns", json!([c]))["turns"].as_array().cloned().unwrap_or_default()
     }
@@ -694,4 +703,113 @@ fn a_chat_in_one_space_reads_anothers_things_only_when_they_are_brought_in() {
     assert!(said("main-other", "files.read", json!({ "path": "docs/Work/Hull.md" })).is_err());
     call(&t.b, "files", "rename", json!(["docs/Work/Hull.md", "Body.md"]));
     assert!(said("main-house", "files.read", json!({ "path": "docs/Work/Body.md" })).unwrap().contains("planks"));
+}
+
+/// A step that wrote when the power went, before what it wrote was on the turn's list: it is listed and can be put back.
+#[test]
+fn a_turn_cut_off_at_its_end_is_still_offered() {
+    let t = Together::new();
+    t.save("docs/Work/Old.md", "old\n");
+    t.ask("c-1");
+    t.write("c-1", "a1", "docs/Work/A.md", "one\n");
+    t.write("c-1", "a2", "docs/Work/Old.md", "new\n");
+    t.files("c-1");
+    // Without what the steps' own notes say, as when it goes in the moment after they wrote.
+    let t = t.cut_off(|dir| {
+        let file = dir.join("turn-history.json");
+        let mut turns: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        let turn = &mut turns["c-1"][0];
+        assert!(turn["end"].is_null() && turn["wrote"].as_array().unwrap().len() == 2, "{turn}");
+        turn["wrote"] = json!([]);
+        let note = json!({ "steps": { "7": { "conversation": "c-1", "turn": turn["start"], "before": turn["start"], "began": std::time::SystemTime::now() } } });
+        std::fs::write(&file, turns.to_string()).unwrap();
+        std::fs::write(dir.join("under-way.json"), note.to_string()).unwrap();
+    });
+    let waiting = t.changes("waiting", json!([0]));
+    let mut paths: Vec<&str> = waiting["waiting"].as_array().unwrap().iter().map(|w| w["path"].as_str().unwrap()).collect();
+    paths.sort_unstable();
+    assert_eq!(paths, ["docs/Work/A.md", "docs/Work/Old.md"], "{waiting}");
+    assert_eq!(t.changes("undo", json!(["c-1"])), json!({ "ok": true, "kept": [] }));
+    assert_eq!((t.says("docs/Work/A.md"), t.says("docs/Work/Old.md").as_deref()), (None, Some("old\n")));
+}
+
+/// A turn whose steps were all listed, cut off before its end: listed too, and one that changed nothing is not.
+#[test]
+fn a_turn_that_never_ended_is_over_at_the_next_start() {
+    let t = Together::new();
+    t.ask("c-1");
+    t.write("c-1", "a1", "docs/Work/A.md", "one\n");
+    t.ask("c-2");
+    t.files("c-1");
+    let t = t.cut_off(|_| ());
+    let waiting = t.changes("waiting", json!([0]));
+    assert_eq!(waiting["waiting"].as_array().unwrap().iter().map(|w| w["path"].clone()).collect::<Vec<_>>(), ["docs/Work/A.md"], "{waiting}");
+    // What the person writes from now on is theirs.
+    t.save("docs/Work/Mine.md", "mine\n");
+    assert_eq!(t.changes("undoFiles", json!(["c-1", ["docs/Work/A.md"]]))["ok"], true);
+    assert_eq!((t.says("docs/Work/A.md"), t.says("docs/Work/Mine.md").as_deref()), (None, Some("mine\n")));
+}
+
+/// Rewind, its Undo and Undo itself, cut off with some of the files back: the next start puts back the rest, and nothing else.
+#[test]
+fn what_was_being_put_back_goes_back_whole_at_the_next_start() {
+    for how in ["undo", "rewind", "undoRewind"] {
+        let t = Together::new();
+        let name = |i: u32| format!("docs/Work/{i}.md");
+        for i in 0..6 { t.save(&name(i), "old\n"); }
+        t.ask("c-1");
+        t.done("c-1");
+        t.ask("c-1");
+        for i in 0..6 { t.write("c-1", &format!("a{i}"), &name(i), "new\n"); }
+        t.tool("c-1", "m", "files.move", json!({ "folder": "docs/Work", "moves": [{ "from": "5.md", "to": "Five.md" }] })).unwrap();
+        t.done("c-1");
+        // The person's own, since.
+        t.save(&name(4), "mine\n");
+        let turns = t.changes("turns", json!(["c-1"]))["turns"].clone();
+        let (last, first) = (turns[0]["start"].clone(), turns[1]["start"].clone());
+        let data = t._dir.path().to_path_buf();
+        // What is on disk while it is under way, and which files it had done by then.
+        let (args, half, done) = match how {
+            "undo" => (json!(["c-1"]), "old\n", "old\n"),
+            "rewind" => (json!(["c-1", first]), "old\n", "old\n"),
+            _ => {
+                let undo = t.changes("rewind", json!(["c-1", first]))["undo"].clone();
+                (json!(["c-1", undo]), "new\n", "new\n")
+            }
+        };
+        let mut note = json!({ "method": how, "args": args, "turn": last });
+        if how == "undoRewind" {
+            // As Mobius writes it itself: seen by asking and reading the file at its first note.
+            let seen = std::thread::scope(|s| {
+                let file = data.join("under-way.json");
+                let read = s.spawn(move || {
+                    let start = Instant::now();
+                    while start.elapsed() < Duration::from_secs(10) {
+                        if let Some(v) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).filter(|v| v["back"]["method"] == "undoRewind") {
+                            return Some(v["back"].clone());
+                        }
+                    }
+                    None
+                });
+                assert_eq!(t.changes("undoRewind", args.clone())["ok"], true);
+                read.join().unwrap()
+            });
+            note = seen.expect("it is written down before it begins");
+            assert_eq!(t.says(&name(1)).as_deref(), Some("new\n"));
+        }
+        let t = t.cut_off(|dir| {
+            // Half of it back.
+            for i in 0..3 { std::fs::write(dir.join("workspace").join(name(i)), half).unwrap(); }
+            if how == "undoRewind" {
+                for i in 3..4 { std::fs::write(dir.join("workspace").join(name(i)), "old\n").unwrap(); }
+            }
+            std::fs::write(dir.join("under-way.json"), json!({ "back": note }).to_string()).unwrap();
+        });
+        for i in 0..4 { assert_eq!(t.says(&name(i)).as_deref(), Some(done), "{how}: {i}"); }
+        assert_eq!(t.says(&name(4)).as_deref(), Some("mine\n"), "{how}");
+        let five = if how == "undoRewind" { (None, Some("new\n".to_owned())) } else { (Some("old\n".to_owned()), None) };
+        assert_eq!((t.says(&name(5)), t.says("docs/Work/Five.md")), five, "{how}");
+        assert_eq!(t.turns("c-1").len(), if how == "rewind" { 1 } else { 2 }, "{how}");
+        assert_eq!(std::fs::read_to_string(data.join("under-way.json")).unwrap().contains("method"), false, "{how}: done with");
+    }
 }

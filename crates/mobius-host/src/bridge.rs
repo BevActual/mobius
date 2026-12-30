@@ -465,6 +465,7 @@ struct JobTurn {
 }
 
 /// A rewind that can still be undone.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Rewound {
     conversation: String,
     /// The checkpoint before it, which names it.
@@ -482,6 +483,8 @@ struct StepBegun {
     id: u64,
     turn: String,
     before: String,
+    /// On disk until what it wrote is on the turn's list.
+    noted: crate::assistant::under_way::Noted,
 }
 
 /// One step of a turn: the turn it is part of (its start), the call, and what it changed.
@@ -729,6 +732,8 @@ pub struct Bridge {
     turn_history: Arc<crate::assistant::turn_history::TurnHistory>,
     /// The last rewind, so it can be undone.
     rewound: Mutex<Option<Rewound>>,
+    /// What is in the middle of being written or put back, for the next start should this one be cut off.
+    under_way: Arc<crate::assistant::under_way::UnderWay>,
     /// The tabs a running task uses, and the conversation each belongs to.
     tab_drivers: Mutex<std::collections::HashMap<String, String>>,
     /// Tools from other programs the person set up (MCP servers).
@@ -1060,6 +1065,7 @@ impl Bridge {
             // Kept on disk, so a turn's changes can still be reviewed, kept or put back after a restart.
             turn_history,
             rewound: Mutex::new(None),
+            under_way: crate::assistant::under_way::UnderWay::open(data_dir.join("under-way.json")),
             tab_drivers: Mutex::new(std::collections::HashMap::new()),
             job_turns: Arc::new(Mutex::new(std::collections::HashMap::new())),
             runner,
@@ -1240,6 +1246,7 @@ impl Bridge {
             space_emit("mobius:messages-changed", json!({ "account": account, "channel": null }));
             Ok(())
         }));
+        bridge.finish_cut_off();
         // Before the window lists the notes: pages written beside the notebooks, where Notes does not look.
         let gathered = bridge.notes.gather_loose().len();
         if gathered > 0 {
