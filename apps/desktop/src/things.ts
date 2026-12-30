@@ -70,6 +70,12 @@ export function keyOfFile(path: string): string {
   return (end ? clean.slice(0, -end.length) : clean).toLowerCase();
 }
 
+/** Files with the things a space holds (their references) first, each part in the order it came. */
+export function firstOf<T extends { path: string }>(held: readonly string[] | undefined, files: readonly T[]): T[] {
+  const keys = new Set(held?.map(keyOf)), its = (f: T) => keys.has(keyOfFile(f.path));
+  return keys.size ? [...files.filter(its), ...files.filter((f) => !its(f))] : [...files];
+}
+
 /** The reference of a thing after what was at `from` went to `to` (it, or a folder it is in). Null when it stays as it is. */
 export function refMoved(ref: string, from: string, to: string): string | null {
   const place = placeOf(ref), r = place === null ? null : read(ref);

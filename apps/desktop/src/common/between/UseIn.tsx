@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure, type FoundEntry, type HandForm } from '@mobius/shared';
 import { appName, type AppId } from '../../apps';
-import { folderOf, thingOf } from '../../things';
+import { firstOf, folderOf, thingOf } from '../../things';
 import { Button, Dialog } from '../../ui';
 import { shownName } from '../library/files-view';
 import { changeTarget } from '../work/actions';
@@ -19,7 +19,7 @@ const SHOWN = 24;
  * "Use in…" (handing.ts): the person picks the thing the parcel goes into, one they have or a new one. It opens, and its
  * app puts it in. Mounted once, in the main window.
  */
-export function UseInHost({ onOpen }: { onOpen: (target: HubTarget) => void }) {
+export function UseInHost({ space, onOpen }: { /** What the open space holds (their references), which comes first. */ space?: readonly string[] | undefined; onOpen: (target: HubTarget) => void }) {
   const [asked, setAsked] = useState<Asked | null>(null);
   const open = useRef(onOpen);
   open.current = onOpen;
@@ -29,7 +29,7 @@ export function UseInHost({ onOpen }: { onOpen: (target: HubTarget) => void }) {
     void filesOf(parcels).then((files) => { open.current(target); handTo(into, { files, ...saidOf(parcels) }); }, () => setAsked(now));
   }), []);
   if (!asked) return null;
-  return <Where parcels={asked.parcels} onClose={() => setAsked(null)} onOpen={onOpen} />;
+  return <Where parcels={asked.parcels} space={space} onClose={() => setAsked(null)} onOpen={onOpen} />;
 }
 
 /** The pictures of these, made now. */
@@ -77,7 +77,7 @@ async function made(app: AppId, title: string, recent: readonly FoundEntry[]): P
 /** A line cut to fit the title. */
 const short = (line: string): string => (line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line);
 
-function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClose: () => void; onOpen: (target: HubTarget) => void }) {
+function Where({ parcels, space, onClose, onOpen }: { parcels: readonly Parcel[]; space: readonly string[] | undefined; onClose: () => void; onOpen: (target: HubTarget) => void }) {
   const [query, setQuery] = useState('');
   const [recent, setRecent] = useState<FoundEntry[] | null>(null);
   const [named, setNamed] = useState<FoundEntry[]>([]);
@@ -103,11 +103,11 @@ function Where({ parcels, onClose, onOpen }: { parcels: readonly Parcel[]; onClo
   const list = useMemo(() => {
     const own = new Set(parcels.map((p) => p.from.path));
     const near = (recent ?? []).filter((e) => shownName(e).toLowerCase().includes(q)), had = new Set(near.map((e) => e.path));
-    return [...near, ...named.filter((e) => !had.has(e.path))].filter((e) => {
+    return firstOf(space, [...near, ...named.filter((e) => !had.has(e.path))].filter((e) => {
       const t = thingOf(e.path);
       return e.type === 'file' && !!t && takers.some((k) => k.app === t.app) && t.ends.some((end) => e.path.toLowerCase().endsWith(end)) && !own.has(e.path) && !!changeTarget(e.path);
-    }).slice(0, SHOWN);
-  }, [recent, named, q, takers, parcels]);
+    })).slice(0, SHOWN);
+  }, [recent, named, q, takers, parcels, space]);
 
   const use = async (place: string | Takes) => {
     if (busy) return;
