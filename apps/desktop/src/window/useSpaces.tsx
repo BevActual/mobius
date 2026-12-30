@@ -10,7 +10,8 @@ import { type WorkProject, joined as workJoined, projectOf as workProjectOf, spa
 import { useWays } from './spaces/useWays';
 import { loadBar } from '../ui/toolbarTabs';
 import { MOVED_KEY, SPACE_KEY, WORK_WINDOW } from './parts';
-import { useDeskOn } from './desk/desk-on';
+import { deskOn, useDeskOn } from './desk/desk-on';
+import { thingOf as deskThing } from './desk/desk-view';
 import type { WithHandedWork } from './useHandedWork';
 
 export function useSpaces(w: WithHandedWork) {
@@ -25,11 +26,13 @@ export function useSpaces(w: WithHandedWork) {
   // A space that has gone (its project deleted) is Everything again.
   const space = workProjects.some((p) => p.id === spaceChosen) ? spaceChosen : '';
   // A tab opened while a space shows at the left is the space's. What was open before the space was chosen stays where it was.
-  const knownWork = useRef<Set<string> | null>(null);
+  // So is a new thing in a tab that only held what the app had opened by itself, or nothing.
+  const knownWork = useRef<Map<string, { key: string; loose: boolean }> | null>(null);
   useEffect(() => {
-    const known = knownWork.current, bar = loadBar();
-    knownWork.current = new Set(work.tabs.map((t) => t.id));
-    if (!known || !space || !bar.work || bar.workAt !== 'left') return;
+    const were = knownWork.current, bar = loadBar();
+    knownWork.current = new Map(work.tabs.map((t) => [t.id, { key: deskThing(t).key, loose: !t.ref || !!t.passing }]));
+    if (!were || !space || (!deskOn() && (!bar.work || bar.workAt !== 'left'))) return;
+    const known = new Set(work.tabs.filter((t) => { const was = were.get(t.id); return was && !(deskOn() && t.ref && was.loose && was.key !== deskThing(t).key); }).map((t) => t.id));
     const next = workJoined(work, known, space, workProjects);
     if (next !== work) setWork(next);
   }, [work, space, workProjects]);

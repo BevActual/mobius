@@ -559,3 +559,63 @@ test('Enter asks unless a name is typed, a thread that fails waits on the Desk, 
   await expect(needs.getByRole('button', { name: /^Try again/ })).toBeVisible();
   await shot('failed');
 });
+
+test('an app opened in a space shows that space’s own things, and what is made there is filed there', async () => {
+  put('docs/Juniper Law/Juniper contract.md', '# Juniper contract\n\nFor Juniper only.\n');
+  put('docs/Alder papers/Alder survey.md', '# Alder survey\n\nNine brackets.\n');
+  put('notes/Juniper Law/Juniper call.md', '# Juniper call\n\nRang twice.\n');
+  await start();
+  await shell().evaluate(async () => {
+    const api = window.mobius.projects!;
+    for (const name of ['Juniper Law', 'Alder Cafe', 'Kestrel Bikes']) await api.create(name);
+    const listed = await api.list(), all = Array.isArray(listed) ? listed : (listed as { projects: { id: string; name: string }[] }).projects;
+    const id = (name: string) => all.find((p) => p.name === name)!.id;
+    const add = (space: string, app: string, path: string, title: string) => api.addItem!(id(space), app, JSON.stringify({ app, path, title }), title);
+    await add('Juniper Law', 'docs', 'Juniper Law/Juniper contract.md', 'Juniper contract');
+    await add('Alder Cafe', 'docs', 'Alder papers/Alder survey.md', 'Alder survey');
+  });
+  await shell().reload();
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  const page = shell().getByRole('textbox', { name: 'Document text' });
+  const go = async (space: string) => { await desk().getByRole('button', { name: /^Space: / }).click(); await shell().getByRole('menu', { name: 'Spaces' }).getByText(space).click(); await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible(); };
+  const back = async () => { await shell().keyboard.press('Alt+Home'); await expect(desk()).toBeVisible(); };
+  const held = (space: string) => shell().evaluate(async (name) => {
+    const listed = await window.mobius.projects!.list(), all = (Array.isArray(listed) ? listed : (listed as { projects: unknown[] }).projects) as { name: string; items?: { ref: string }[] }[];
+    return (all.find((p) => p.name === name)?.items ?? []).map((i) => (JSON.parse(i.ref) as { path: string }).path);
+  }, space);
+  // Juniper's contract is the last document used.
+  await go('Juniper Law');
+  await row().getByRole('button', { name: 'Docs' }).click();
+  await expect(page).toContainText('For Juniper only.');
+  await back();
+  // In Alder Cafe the same button opens Alder's own.
+  await go('Alder Cafe');
+  await row().getByRole('button', { name: 'Docs' }).click();
+  await expect(page).toContainText('Nine brackets.');
+  await back();
+  await expect(desk().getByRole('button', { name: 'Space: Alder Cafe' })).toBeVisible();
+  // Kestrel Bikes has none: nothing of the others shows, and a new one is Kestrel's.
+  await go('Kestrel Bikes');
+  await row().getByRole('button', { name: 'Docs' }).click();
+  await expect(shell().getByRole('button', { name: /^Back to Kestrel Bikes/ })).toBeVisible();
+  await expect(shell().getByRole('button', { name: 'New document' }).last()).toBeVisible();
+  await expect(page).toHaveCount(0);
+  await shell().keyboard.press('Control+n');
+  await expect(page).toBeVisible();
+  await page.click();
+  await shell().keyboard.type('A quote for Kestrel');
+  await expect.poll(() => held('Kestrel Bikes')).toEqual([expect.stringMatching(/^Kestrel Bikes\//)]);
+  await back();
+  await expect(desk().getByRole('button', { name: 'Space: Kestrel Bikes' })).toBeVisible();
+  // A note likewise, though the only one there is lies in another folder.
+  await row().getByRole('button', { name: 'Notes' }).click();
+  await expect(shell().getByRole('button', { name: /^Back to Kestrel Bikes/ })).toBeVisible();
+  await shell().keyboard.press('Control+n');
+  await expect(shell().getByRole('textbox', { name: 'Note text' })).toBeVisible();
+  await shell().getByRole('textbox', { name: 'Note text' }).click();
+  await shell().keyboard.type('Third visit');
+  await expect.poll(() => held('Kestrel Bikes')).toHaveLength(2);
+  expect((await held('Kestrel Bikes'))[1]).toMatch(/^Kestrel Bikes\//);
+  expect(fs.readdirSync(path.join(userData, 'workspace/docs/Juniper Law')).filter((f) => f.endsWith('.md'))).toEqual(['Juniper contract.md']);
+  expect(await held('Juniper Law')).toHaveLength(1);
+});
