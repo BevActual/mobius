@@ -126,6 +126,9 @@ impl Bridge {
             }
             return self.skills.run(tool, &args).map(Value::String);
         }
+        if crate::assistant::made::is_made_tool(tool) {
+            return self.make_card(&args, conversation).map(Value::String);
+        }
         if crate::assistant::show::is_show_tool(tool) {
             return self.show(tool, &args, params.get("conversation").and_then(Value::as_str).unwrap_or("")).map(Value::String);
         }

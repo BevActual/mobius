@@ -44,26 +44,36 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
 - **Overview and Open**, top right: two views of the same space. The Desk starts on Overview and a space on Open, and
   each remembers the one it was left in. Going between them, a card that is in both goes from one place to the other.
 - **Overview**: Needs you (with the one button that answers each row, and the rest behind its menu), Today, or Coming
-  up in a space, what Mobius is working on, or does next, Carry on, and Made for you. Three rows show, and the rest on
-  asking. A pinned view is under Carry on. What Mobius has got ready before being asked is a row of Needs you: it opens
+  up in a space, what Mobius is working on, or does next, the space's widgets, Carry on, and Made for you (the morning brief, and a card Mobius made:
+  [Made for you](made-for-you.md)). Three rows show, and the rest on
+  asking. What Mobius has got ready before being asked is a row of Needs you: it opens
   to be read and changed, then kept or discarded. Carry on starts with what was used last. Mail's card says what is new
   in the inbox, whichever folder Mail was left in. A thread that stopped without an answer waits under Needs you, to be
   tried again or put away; work that only finished comes after what waits for an answer.
+- **Widgets**: what the person kept, in one row, each space its own and the Desk its own. Keep on a card Mobius made puts
+  it at the end of the row, where it goes on being live. A card's menu makes it wider, moves it or takes it off, and Undo
+  brings it back; nothing else moves them. Four fit, or three beside Made for you, and the rest are behind Show all. The
+  row is a dashboard's file (`views/`), so the dashboard pinned to Home is the Desk's row. With widgets, Carry on is a line
+  of small pictures under them.
 - **Open**: what is open in the space, pinned things first, then one line that counts the rest of what it holds. A
   card's menu, or a right click, pins it, puts it in a space or closes it. Delete closes the card the keys are on.
-  An app that was only looked in has no card, since the row of apps at the foot opens it just as well.
+  An app that was only looked in has no card, since All apps opens it just as well.
   A message being written has one in the space it is written in, though Mail itself is in none.
   The button beside the switch makes Open a compact list, a line a thing; each space remembers which it was.
+- **How it moves** (Andrew, 30 December 2026: smoother and more fluid, "futuristic and useful"): everything goes from where
+  it is to where it belongs on one spring (`desk-glide.ts`), whatever rearranged the page, and turns midway without
+  stopping. Nothing appears or goes in a single frame: what is new comes up, what has gone leaves, a kept card travels
+  into the row, and the field becomes an answer's message box. No glow, blur or color bursts. A new part of the
+  Overview gets `data-glide` with a name of its own. With Reduce Motion things only fade.
 - **The field**, at the foot: the launcher's own list, opening upward. It finds, opens, does and asks. Typing anywhere
   on the Desk goes to it, and so does Ctrl+K.
-- **Your apps**, beside the field: the same row the launcher has. Drag one along it, or down into it from All apps; a
-  right click has the same for the keyboard. What doesn't fit in the window is in All apps.
-- **All apps**, the button at the row's end: every app by name, with the field finding among them, and Activity,
+- **All apps**, the one button beside the field (Andrew, 30 December 2026: "just one button would do"; there was a row of
+  the person's apps before): every app by name, with the field finding among them, and Activity,
   Changes, the Store and Settings at its foot. An app opened from a space opens in that space.
-- **The first morning** has nothing to show, so there is a greeting, the field in the middle, your apps, and what is
+- **The first morning** has nothing to show, so there is a greeting, the field in the middle, All apps, and what is
   left to set up.
 
-In a window under about 1,100 px the Overview has two columns, and under about 760 px the field has a line of its own.
+In a window under about 1,100 px the Overview has two columns, and under about 760 px the field takes the whole width.
 
 ## Stepping back and forward
 
@@ -103,7 +113,8 @@ A conversation with Mobius is a thread, and there is one in hand at a time.
   Live are the same in each.
 - **What is in the box belongs to its thread** (`message-box.ts`): the words, what is attached, pictures and messages
   waiting to go come along from page to panel to Desk, and never show in another thread. What waited when a turn ended
-  with the thread put away stays for the person to send. Words typed before a thread has begun go along to the one shown
+  with the thread put away stays for the person to send. The words and what is attached are still there after Mobius is
+  closed and started again; pictures and waiting messages are not. Words typed before a thread has begun go along to the one shown
   next.
 
 ## What Mobius is doing
@@ -154,10 +165,6 @@ bar is gone.
 - **Settings, Activity, Changes and Agents** have their own sections or filters at the left, and nothing else there. The
   Desk's button and Alt+Home lead from them to the Desk, and back.
 - In a split each app keeps the tabs of tools it has there, and its list still opens over the page.
-
-## Agreed for later
-
-- **Kept cards become widgets** (after step 4), in one row for each space. The plan has both, with drawings.
 
 ## Build order
 

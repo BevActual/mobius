@@ -8,12 +8,14 @@ import { APP_ICONS } from '../../../common/basics/Rail';
 import type { NotesState } from '../../../common/library/useNotes';
 import { databaseLabel } from '../db-view';
 import { useFileReview } from '../../../review/useFileReview';
-import type { DbInfo } from '@mobius/shared';
+import type { DbInfo, MadeCard } from '@mobius/shared';
 import { countText, TILE_ROWS, tileContent, tileQueries, tileQueryKey, tileSummary, type TileTarget, type ViewSources } from './views-data';
 import {
   CALENDAR_SHOW, TASKS_SHOW, TILE_KINDS, addTile, changeTile, changedTiles, moveTile, parseView, removeTile, removedTiles, starterView, tileKind,
   tileTitle, writeView, type Tile, type TileKind, type View,
 } from './views-format';
+import { MadeBody } from '../../../common/made/MadeParts';
+import { ticked } from '../../../common/made/made-format';
 import './views.css';
 
 export const VIEWS_WORDS: SidebarWords = { app: 'Dashboards', group: 'folder', groups: 'Folders', item: 'dashboard', items: 'dashboards', about: 'Dashboards are live tiles from your other apps, kept as JSON files in your workspace, so Mobius can make and change them too.', defaultGroup: 'Dashboards' };
@@ -31,11 +33,59 @@ export function setPinnedViewPath(path: string | null): void {
   try { if (path) window.localStorage.setItem(PIN_KEY, path); else window.localStorage.removeItem(PIN_KEY); } catch { /* Not kept. */ }
   window.dispatchEvent(new CustomEvent(PIN_EVENT));
 }
-/** The pinned view's path, following a pin or unpin anywhere in the window. */
-export function usePinnedView(): string | null {
-  const [path, setPath] = useState(pinnedViewPath);
-  useEffect(() => { const on = () => setPath(pinnedViewPath()); window.addEventListener(PIN_EVENT, on); return () => window.removeEventListener(PIN_EVENT, on); }, []);
-  return path;
+/** The pinned view's path (or a space's own), following a pin or unpin anywhere in the window. */
+export function usePinnedView(space = ''): string | null {
+  const [, again] = useState(0);
+  useEffect(() => { const on = () => again((n) => n + 1); window.addEventListener(PIN_EVENT, on); return () => window.removeEventListener(PIN_EVENT, on); }, []);
+  return widgetsPath(space);
+}
+
+/** Says that a view was changed from outside its page, so the one shown on the Desk or Home reads it again. */
+export const TILES_EVENT = 'mobius:view-tiles';
+
+/** Where a space keeps its widgets: the view pinned to the Desk, or the space's own, made the first time it is needed. */
+const spaceKey = (space: string) => `${PIN_KEY}:${space}`;
+export function widgetsPath(space: string): string | null {
+  if (!space) return pinnedViewPath();
+  try { return window.localStorage.getItem(spaceKey(space)) || null; } catch { return null; }
+}
+export function setWidgetsPath(space: string, path: string | null): void {
+  if (!space) { setPinnedViewPath(path); return; }
+  try { if (path) window.localStorage.setItem(spaceKey(space), path); else window.localStorage.removeItem(spaceKey(space)); } catch { /* Not kept. */ }
+  window.dispatchEvent(new CustomEvent(PIN_EVENT));
+}
+
+/** Keeps a card as a widget of a space, or of the Desk, after those already there. Says how to take it back, or null when it could not be kept. */
+export async function keepWidget(space: string, name: string, card: MadeCard): Promise<(() => Promise<void>) | null> {
+  const api = window.mobius.views;
+  if (!api) return null;
+  let path = widgetsPath(space);
+  let now = path ? await api.read(path) : null;
+  let made = false;
+  if (!now || !('content' in now)) {
+    // The folder is there already after the first one, which is no problem.
+    await api.createNotebook('Desk');
+    const page = await api.createPage('Desk', name);
+    if (!('path' in page)) return null;
+    path = page.path;
+    now = page;
+    made = true;
+  }
+  const parsed = made ? null : parseView(now.content);
+  if (parsed && !('view' in parsed)) return null;
+  const view = parsed?.view ?? { version: 1 as const, tiles: [] };
+  const next = addTile(view, 'card', { card });
+  const saved = await api.save(path!, writeView(next), null);
+  if ('ok' in saved && saved.ok === false) return null;
+  if (made) setWidgetsPath(space, path);
+  window.dispatchEvent(new CustomEvent(TILES_EVENT));
+  const id = next.tiles.at(-1)!.id;
+  return async () => {
+    const again = await api.read(path!);
+    const last = 'content' in again ? parseView(again.content) : null;
+    if (last && 'view' in last) await api.save(path!, writeView(removeTile(last.view, id)), null);
+    window.dispatchEvent(new CustomEvent(TILES_EVENT));
+  };
 }
 
 /** What the change bar says about Mobius's change to a view. */
@@ -119,7 +169,7 @@ function useSchedules(): ViewSources['schedules'] {
 }
 
 /** What the database tiles' statements give, read now, whenever a database changes, and each minute. */
-function useTileTables(tiles: readonly Tile[]): ViewSources['tables'] {
+export function useTileTables(tiles: readonly Tile[]): ViewSources['tables'] {
   const [got, setGot] = useState<NonNullable<ViewSources['tables']>>({});
   const wanted = tiles.filter((t) => t.kind === 'database' && t.database && tileQueries(t));
   const key = wanted.map(tileQueryKey).join('\u0001');
@@ -329,6 +379,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
                     </button>
                   )}
                 </header>
+                {tile.card && <MadeBody card={tile.card} onTick={(row, done) => save(changeTile(view, tile.id, { card: ticked(tile.card!, row, done) }))} />}
                 {content.count && (
                   <p className="view-tile-count"><span className="view-tile-number">{countText(content.count)}</span> <span>{content.count.label}</span></p>
                 )}
@@ -387,8 +438,11 @@ export function PinnedView({ path, apps, onOpen, onOpenView, now: fixedNow }: { 
     }).catch(() => undefined);
     load();
     const id = window.setInterval(load, 60_000);
-    return () => { live = false; window.clearInterval(id); };
+    const off = api?.onChanged(load);
+    window.addEventListener(TILES_EVENT, load);
+    return () => { live = false; window.clearInterval(id); off?.(); window.removeEventListener(TILES_EVENT, load); };
   }, [path]);
+  const change = async (next: View) => { setView(next); await window.mobius.views?.save(path, writeView(next), null); };
   const tables = useTileTables(view?.tiles ?? []);
   if (!view || view.tiles.length === 0) return null;
   const now = fixedNow ?? new Date();
@@ -409,6 +463,7 @@ export function PinnedView({ path, apps, onOpen, onOpenView, now: fixedNow }: { 
               <header className="view-tile-head">
                 <button type="button" className="view-tile-name" onClick={() => onOpen(content.target)}><AppIcon app={content.app} /><span>{name}</span></button>
               </header>
+              {tile.card && <MadeBody card={tile.card} onTick={(row, done) => void change(changeTile(view, tile.id, { card: ticked(tile.card!, row, done) }))} />}
               {content.count && <p className="view-tile-count"><span className="view-tile-number">{countText(content.count)}</span> <span>{content.count.label}</span></p>}
               {content.rows.length > 0 ? (
                 <ul className="view-tile-rows" role="list">

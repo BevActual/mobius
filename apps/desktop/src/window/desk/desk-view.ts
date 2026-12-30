@@ -132,18 +132,3 @@ export function countsOf(things: readonly DeskThing[]): { app: string; words: st
 
 /** "1 needs you", "3 need you", or nothing. */
 export const needWords = (n: number): string => (n === 0 ? '' : n === 1 ? '1 needs you' : `${n} need you`);
-
-/** How many of the person's apps the row has room for beside the field; the rest are in All apps. */
-export function dockRoom(width: number): number {
-  const across = Math.min(width, 1440) - 2 * (width < 760 ? 16 : 48);
-  // In a narrow window the field has a line of its own, and the apps the whole of the next.
-  const left = width < 760 ? across : across - 14 - 380;
-  return Math.max(3, Math.min(12, Math.floor((left - 76) / 52)));
-}
-
-/** The row after an app is put at `at`: moved there when it is in the row already. */
-export function placed<T>(row: readonly T[], app: T, at: number): T[] {
-  const from = row.indexOf(app), rest = row.filter((a) => a !== app);
-  const to = Math.max(0, Math.min(rest.length, from >= 0 && from < at ? at - 1 : at));
-  return [...rest.slice(0, to), app, ...rest.slice(to)];
-}

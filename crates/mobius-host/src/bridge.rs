@@ -12,6 +12,7 @@ mod conversations;
 mod documents;
 mod follow;
 mod foresight;
+mod made;
 mod media;
 mod models;
 mod moved;
@@ -442,10 +443,13 @@ impl crate::sync::server_sync::Host for SyncHost {
             return workspace.restore_paths(checkpoint, &job.changed);
         };
         let changes = hands::changes_of(&workspace, &turn)?;
-        let moves = going_back::moves_of(&workspace, &turn, &changes);
+        let mut moves = going_back::moves_of(&workspace, &turn, &changes);
+        if let Some(bridge) = self.runner.get().and_then(std::sync::Weak::upgrade) {
+            moves = bridge.went_on(moves, &turn.start);
+        }
         let done = going_back::put_back(&workspace, &changes.wrote, &moves, &changes.moved, &|_| true)?;
         if done.back.is_empty() && !done.kept.is_empty() {
-            return Err("what it changed was changed again since".into());
+            return Err(done.said.unwrap_or_else(|| "what it changed was changed again since".into()));
         }
         Ok(())
     }
@@ -461,6 +465,7 @@ struct JobTurn {
 }
 
 /// A rewind that can still be undone.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Rewound {
     conversation: String,
     /// The checkpoint before it, which names it.
@@ -478,6 +483,8 @@ struct StepBegun {
     id: u64,
     turn: String,
     before: String,
+    /// On disk until what it wrote is on the turn's list.
+    noted: crate::assistant::under_way::Noted,
 }
 
 /// One step of a turn: the turn it is part of (its start), the call, and what it changed.
@@ -718,11 +725,15 @@ pub struct Bridge {
     /// Every turn's checkpoints, not only the last, so older turns can be looked at and put back too.
     /// What the person brought into each chat from another space.
     brought: crate::spaces::apart::Brought,
+    /// The card Mobius made that waits in each space's spot.
+    made: crate::assistant::made::Made,
     /// What moved lately, for a call that still names it by its old path (bridge/moved.rs).
     went: Mutex<std::collections::VecDeque<(String, String)>>,
     turn_history: Arc<crate::assistant::turn_history::TurnHistory>,
     /// The last rewind, so it can be undone.
     rewound: Mutex<Option<Rewound>>,
+    /// What is in the middle of being written or put back, for the next start should this one be cut off.
+    under_way: Arc<crate::assistant::under_way::UnderWay>,
     /// The tabs a running task uses, and the conversation each belongs to.
     tab_drivers: Mutex<std::collections::HashMap<String, String>>,
     /// Tools from other programs the person set up (MCP servers).
@@ -972,6 +983,7 @@ impl Bridge {
             changed_outside.clone(),
         );
         let brought = crate::spaces::apart::Brought::open(data_dir.join("brought.json"));
+        let made = crate::assistant::made::Made::open(data_dir.join("made.json"));
         let turn_history = Arc::new(crate::assistant::turn_history::TurnHistory::open(data_dir.join("turn-history.json")));
         let drives = Arc::new(crate::apps::files::drives::Drives::new(&data_dir, secrets.clone()));
         let contact_accounts = Arc::new(crate::apps::contacts::contact_accounts::ContactAccounts::new(&data_dir, secrets.clone()));
@@ -989,6 +1001,7 @@ impl Bridge {
         let code_extensions = Arc::new(crate::apps::code::code_extensions::Extensions::new(data_dir.join("code-extensions")));
         let bridge = Bridge {
             brought,
+            made,
             mcp_server,
             chatgpt,
             secrets: secrets.clone(),
@@ -1052,6 +1065,7 @@ impl Bridge {
             // Kept on disk, so a turn's changes can still be reviewed, kept or put back after a restart.
             turn_history,
             rewound: Mutex::new(None),
+            under_way: crate::assistant::under_way::UnderWay::open(data_dir.join("under-way.json")),
             tab_drivers: Mutex::new(std::collections::HashMap::new()),
             job_turns: Arc::new(Mutex::new(std::collections::HashMap::new())),
             runner,
@@ -1232,6 +1246,7 @@ impl Bridge {
             space_emit("mobius:messages-changed", json!({ "account": account, "channel": null }));
             Ok(())
         }));
+        bridge.finish_cut_off();
         // Before the window lists the notes: pages written beside the notebooks, where Notes does not look.
         let gathered = bridge.notes.gather_loose().len();
         if gathered > 0 {
@@ -1382,6 +1397,7 @@ impl Bridge {
             ("accounts", _) => Ok(self.accounts_call(method, args)),
             ("agent", _) => self.agent_call(method, args),
             ("foresight", _) => self.foresight_call(method, args),
+            ("made", _) => self.made_call(method, args),
             ("changes", _) => self.changes_call(method, args),
             ("signins", _) => Ok(self.signins_call(method, args)),
             ("sound" | "voice" | "meeting", _) => self.sound_calls(namespace, method, args),
@@ -1681,7 +1697,7 @@ fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) 
 
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
-    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(crate::spaces::ways_tools::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::apps::mail::store::tool_descriptions()).chain(crate::assistant::memory::tool_descriptions()).chain(crate::assistant::schedules::tool_descriptions()).chain(crate::assistant::settings_tools::tool_descriptions()).chain(crate::apps::code::code_tests::tool_descriptions()).chain(crate::apps::code::code_preview::tool_descriptions()).chain(crate::apps::code::code_search::tool_descriptions()).chain(crate::apps::code::code_index::tool_descriptions()).chain(crate::apps::code::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::assistant::web::tool_descriptions()).chain(crate::apps::code::code_processes::tool_descriptions()).chain(crate::assistant::show::tool_descriptions()).chain(crate::apps::database::database::tool_descriptions()).chain(crate::data::data_tools::tool_descriptions()).chain(crate::apps::docs::comments::tool_descriptions()).chain(crate::making::images::tool_descriptions()).chain(crate::making::shots::tool_descriptions()).chain(crate::apps::music::song_make::tool_descriptions()).chain(crate::apps::video::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::apps::files::drives::tool_descriptions()).chain(crate::apps::tasks::day::tool_descriptions()).chain(crate::apps::music::bass::tool_descriptions()).chain(crate::apps::messages::messages_tools::tool_descriptions()).chain(crate::spaces::projects_tools::tool_descriptions()).chain(crate::apps::cad::cad_tools::tool_descriptions()).chain(crate::apps::circuits::circuit_tools::tool_descriptions()).chain(crate::apps::three_d::scene_tools::tool_descriptions()).chain(crate::apps::docs::pdf_tools::tool_descriptions()).chain(crate::apps::docs::papers_web::tool_descriptions()).chain(crate::sound::hearing::tool_descriptions()).chain(crate::apps::docs::publish_tools::tool_descriptions()).chain(crate::apps::video::motion_tools::tool_descriptions()).chain(crate::apps::code::terminal_pty::tool_descriptions())
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(crate::spaces::ways_tools::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::apps::mail::store::tool_descriptions()).chain(crate::assistant::memory::tool_descriptions()).chain(crate::assistant::schedules::tool_descriptions()).chain(crate::assistant::settings_tools::tool_descriptions()).chain(crate::apps::code::code_tests::tool_descriptions()).chain(crate::apps::code::code_preview::tool_descriptions()).chain(crate::apps::code::code_search::tool_descriptions()).chain(crate::apps::code::code_index::tool_descriptions()).chain(crate::apps::code::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::assistant::web::tool_descriptions()).chain(crate::apps::code::code_processes::tool_descriptions()).chain(crate::assistant::show::tool_descriptions()).chain(crate::apps::database::database::tool_descriptions()).chain(crate::data::data_tools::tool_descriptions()).chain(crate::apps::docs::comments::tool_descriptions()).chain(crate::making::images::tool_descriptions()).chain(crate::making::shots::tool_descriptions()).chain(crate::apps::music::song_make::tool_descriptions()).chain(crate::apps::video::film_plan::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::apps::files::drives::tool_descriptions()).chain(crate::apps::tasks::day::tool_descriptions()).chain(crate::apps::music::bass::tool_descriptions()).chain(crate::apps::messages::messages_tools::tool_descriptions()).chain(crate::spaces::projects_tools::tool_descriptions()).chain(crate::apps::cad::cad_tools::tool_descriptions()).chain(crate::apps::circuits::circuit_tools::tool_descriptions()).chain(crate::apps::three_d::scene_tools::tool_descriptions()).chain(crate::apps::docs::pdf_tools::tool_descriptions()).chain(crate::apps::docs::papers_web::tool_descriptions()).chain(crate::sound::hearing::tool_descriptions()).chain(crate::apps::docs::publish_tools::tool_descriptions()).chain(crate::apps::video::motion_tools::tool_descriptions()).chain(crate::apps::code::terminal_pty::tool_descriptions()).chain(crate::assistant::made::tool_descriptions())
 }
 
 /// Whether the host has a tool of this name, offered now or not: the computer's are offered only while the person lets

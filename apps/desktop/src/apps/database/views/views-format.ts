@@ -1,5 +1,7 @@
+import type { MadeCard } from '@mobius/shared';
 import type { AppId } from '../../../apps';
 import { apartId } from '../../../common/basics/apart-id';
+import { parseMade } from '../../../common/made/made-format';
 
 /**
  * A view in the Views app: a dashboard of live tiles, each showing something from another app. Kept as JSON in
@@ -7,7 +9,7 @@ import { apartId } from '../../../common/basics/apart-id';
  * {"version":1,"tiles":[{"id":"t1","kind":"tasks","show":"today","size":"wide"}]}
  * A tile holds only what to show, never the things themselves: those stay in their own apps.
  */
-export type TileKind = 'mobius' | 'tasks' | 'calendar' | 'mail' | 'notes' | 'next' | 'database';
+export type TileKind = 'mobius' | 'tasks' | 'calendar' | 'mail' | 'notes' | 'next' | 'database' | 'card';
 export type TileSize = 'small' | 'wide';
 export type TasksShow = 'today' | 'scheduled' | 'flagged' | 'all';
 export type CalendarShow = 'today' | 'week';
@@ -29,6 +31,8 @@ export interface Tile {
   /** A table's tile: the column beside each row's name, and one of numbers added up on top in place of how many rows. */
   column?: string;
   total?: string;
+  /** A card Mobius made that the person kept (common/made/): the whole of it, since it is in no other app. */
+  card?: MadeCard;
 }
 
 export interface View { version: 1; tiles: Tile[] }
@@ -43,7 +47,9 @@ export const TILE_KINDS: readonly { kind: TileKind; name: string; app: AppId; ab
   { kind: 'next', name: 'Next', app: 'agent', about: 'What Mobius runs next on a schedule', defaults: {} },
   { kind: 'database', name: 'Table', app: 'database', about: 'A table’s rows and how many, or what a query gives', defaults: {} },
 ];
-export const tileKind = (kind: TileKind) => TILE_KINDS.find((k) => k.kind === kind)!;
+/** A kept card is a tile too, but none that can be added from the list: Mobius makes it. */
+const CARD_KIND = { kind: 'card', name: 'Card', app: 'agent', about: 'Made by Mobius', defaults: {} } as const;
+export const tileKind = (kind: TileKind) => (kind === 'card' ? CARD_KIND : TILE_KINDS.find((k) => k.kind === kind)!);
 
 export const TASKS_SHOW: readonly { id: TasksShow; name: string }[] = [
   { id: 'today', name: 'Today' }, { id: 'scheduled', name: 'Upcoming' }, { id: 'flagged', name: 'Flagged' }, { id: 'all', name: 'Anytime' },
@@ -53,6 +59,7 @@ export const CALENDAR_SHOW: readonly { id: CalendarShow; name: string }[] = [{ i
 /** The name a tile shows: its own, or its kind's with what it shows ("Tasks · Flagged"). */
 export function tileTitle(tile: Tile): string {
   if (tile.title?.trim()) return tile.title.trim();
+  if (tile.card) return tile.card.title;
   const base = tileKind(tile.kind).name;
   if (tile.kind === 'tasks' && tile.show && tile.show !== 'today') return `${base} · ${TASKS_SHOW.find((s) => s.id === tile.show)?.name ?? ''}`;
   if (tile.kind === 'calendar' && tile.show === 'week') return `${base} · Next 7 days`;
@@ -70,7 +77,7 @@ export const STARTER_TILES: readonly Omit<Tile, 'id'>[] = [
   { kind: 'notes', size: 'small' },
 ];
 
-const KINDS = new Set<string>(TILE_KINDS.map((k) => k.kind));
+const KINDS = new Set<string>([...TILE_KINDS.map((k) => k.kind), 'card']);
 const SHOWS = new Set<string>([...TASKS_SHOW.map((s) => s.id), ...CALENDAR_SHOW.map((s) => s.id)]);
 
 /** One tile as read from the file, or null when it is not one Views can show (left out, never an error). */
@@ -89,6 +96,7 @@ function readTile(raw: unknown, index: number): Tile | null {
     for (const key of ['database', 'table', 'column', 'total'] as const) { const v = o[key]; if (typeof v === 'string' && v.trim()) tile[key] = v.slice(0, 120); }
     if (typeof o.sql === 'string' && o.sql.trim()) tile.sql = o.sql.slice(0, 2000);
   }
+  if (tile.kind === 'card') { const card = parseMade(o.card); if (!card) return null; tile.card = card; }
   return tile;
 }
 

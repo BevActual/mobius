@@ -126,6 +126,21 @@ impl Bridge {
         }
         (self.emit)("mobius:moved", json!({ "moves": pairs.iter().map(|(from, to)| json!({ "from": from, "to": to })).collect::<Vec<_>>() }));
     }
+    /// Notes where the things these moved are now, when someone renamed or moved them again: their new places are empty.
+    /// `start` is the checkpoint before the first of these moves.
+    pub(super) fn went_on(&self, mut moves: crate::assistant::going_back::Moves, start: &str) -> crate::assistant::going_back::Moves {
+        let root = self.workspace.root();
+        let gone: Vec<String> = moves.files.iter().chain(&moves.folders).map(|(_, to)| to.clone()).filter(|to| !root.join(to).exists()).collect();
+        if gone.is_empty() {
+            return moves;
+        }
+        // What is remembered since Mobius opened has the person's moves too; the log of checkpoints has Mobius's from before.
+        let known: Vec<(String, String)> = lock(&self.went).iter().cloned().collect();
+        let noted = self.workspace.noted_moves(start, None).unwrap_or_default();
+        moves.on = gone.into_iter().filter_map(|to| [&known, &noted].into_iter().find_map(|l| after_landing(l, &to).filter(|now| root.join(now).exists())).map(|now| (to, now))).collect();
+        moves
+    }
+
     /// Kept for `follows`, in the order they moved.
     pub(super) fn remember_moved(&self, pairs: &[(String, String)]) {
         let mut moves = lock(&self.went);
@@ -136,9 +151,24 @@ impl Bridge {
     }
 }
 
+/// Where what came to `path` last is after the moves made since then.
+fn after_landing(moves: &[(String, String)], path: &str) -> Option<String> {
+    let landed = |(_, to): &(String, String)| path.strip_prefix(to.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+    let from = moves.iter().rposition(landed).map_or(0, |i| i + 1);
+    went(&moves[from..].iter().cloned().collect(), path)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::went;
+    use super::{after_landing, went};
+
+    #[test]
+    fn what_was_there_before_is_not_followed() {
+        let moves = [("R", "Old"), ("f", "R"), ("R", "RR"), ("RR", "X"), ("y", "RR")].map(|(a, b)| (a.to_owned(), b.to_owned()));
+        assert_eq!(after_landing(&moves, "R").as_deref(), Some("X"));
+        assert_eq!(after_landing(&moves[..2], "R"), None);
+        assert_eq!(after_landing(&moves, "RR"), None);
+    }
 
     #[test]
     fn a_thing_is_followed_through_every_move() {

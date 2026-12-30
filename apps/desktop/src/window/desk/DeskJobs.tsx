@@ -103,7 +103,7 @@ export function DeskJobs({ w, jobs, later }: { w: DeskWindow; jobs: readonly Des
     );
   });
   return (
-    <div className="dk-doing">
+    <div className="dk-doing" data-glide="doing">
       <section className="dk-panel" ref={box} data-fades data-open={!!job || undefined} aria-label="Mobius is working on">
         <header><h2>Mobius is working on</h2>{jobs.length > 1 && <button type="button" className="dk-quiet" disabled={busy} title={running.length ? 'Each stops at its next safe step' : undefined} onClick={() => void pauseEach(running.length ? running : jobs, running.length > 0)}>{running.length ? 'Pause all' : 'Resume all'}</button>}</header>
         <Few label="Mobius is working on" rows={rows} keep={jobs.findIndex((j) => j.id === job?.id)} />

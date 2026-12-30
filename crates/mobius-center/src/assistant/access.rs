@@ -69,9 +69,10 @@ const COMPUTER: &[&str] = &["computer.list", "computer.read", "computer.open", "
 /// All the standing rules from the preferences: each app's level, and computer use when it is on.
 pub fn rules_of(preferences: &Value) -> Value {
     let mut all = rules(&preferences["appAccess"]);
-    // Pointing at something on Mobius's own screen reads and changes nothing.
+    // Pointing at something on Mobius's own screen reads and changes nothing; nor does a card, whose rows are each
+    // looked at under their own app's level (bridge/made.rs).
     if let Some(list) = all["rules"].as_array_mut() {
-        list.push(json!({ "capability": "show.point", "effect": "allow" }));
+        list.extend(["show.point", "show.card"].map(|c| json!({ "capability": c, "effect": "allow" })));
     }
     if preferences["computerUse"] == Value::Bool(true)
         && let Some(list) = all["rules"].as_array_mut()

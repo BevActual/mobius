@@ -118,3 +118,4 @@ audio.compare
 publish.check
 motion.check
 terminal.read
+show.card

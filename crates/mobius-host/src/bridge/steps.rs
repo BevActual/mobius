@@ -1,6 +1,8 @@
 //! What changed: a checkpoint for each step, the person's own stretches, taking control, and keeping or undoing changes.
 use super::*;
 use crate::assistant::turn_history::Turn;
+use crate::assistant::under_way::Back;
+use mobius_workspace::files::Workspace;
 
 /// So many turns a window is told were kept as it opens: more than a person has reviews open for.
 const KEPT_TURNS: usize = 300;
@@ -78,7 +80,11 @@ impl Bridge {
         let turn = self.turn_history.running_start(conversation)?;
         let id = self.hands.begin(Some(conversation), &params["arguments"], hands::area_of(tool));
         match self.hands.mark(&self.workspace, "before a step of the assistant's turn", false) {
-            Ok(Some(before)) => Some(StepBegun { id, turn, before }),
+            Ok(Some(before)) => {
+                let step = crate::assistant::under_way::Step { conversation: conversation.to_owned(), turn: turn.clone(), before: before.clone(), began: SystemTime::now() };
+                let noted = self.under_way.step(id, step);
+                Some(StepBegun { id, turn, before, noted })
+            }
             other => {
                 if let Err(error) = other {
                     eprintln!("[changes] no mark before {tool}: {error}");
@@ -111,11 +117,12 @@ impl Bridge {
             nth = list.iter().filter(|s| s.call == call && s.tool == tool).count();
             list.push(StepMark { turn: turn.clone(), call: call.clone(), tool: tool.to_owned(), nth, undone: false, wrote: Vec::new() });
         }
-        let Some(StepBegun { id, turn, before }) = begun else { return };
+        let Some(StepBegun { id, turn, before, noted }) = begun else { return };
         let workspace = mobius_workspace::files::Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
         let (steps, hands, history) = (Arc::clone(&self.step_marks), Arc::clone(&self.hands), Arc::clone(&self.turn_history));
         let (tool, ended) = (tool.to_owned(), SystemTime::now());
         self.queue_mark(move || {
+            let _noted = noted;
             let started = std::time::Instant::now();
             // A step that is there to change something is looked at file by file; one that failed or that another
             // program did only when a quick look sees a change.
@@ -234,7 +241,16 @@ impl Bridge {
         // Putting something back writes files here; in a remote project (code_remote.rs) they go to its remote too.
         let writes = matches!(method, "undo" | "undoFile" | "undoFiles" | "undoStep" | "undoTurnFile" | "rewind" | "undoRewind");
         let before = if writes && crate::apps::code::code_remote::any(self.workspace.root()) { self.workspace.mark("before putting back").ok().flatten() } else { None };
+        // Several files at once: finished at the next start, should this one be cut off half way.
+        let long = matches!(method, "undo" | "undoFiles" | "rewind" | "undoRewind");
+        if long {
+            let rewound = lock(&self.rewound).as_ref().filter(|_| method == "undoRewind").and_then(|r| serde_json::to_value(r).ok());
+            self.under_way.back(Some(Back { method: method.to_owned(), args: args.to_vec(), turn: lock(&self.turn_marks).get(conversation).cloned(), rewound, tries: 0 }));
+        }
         let out = self.changes_answer(method, conversation, args);
+        if long {
+            self.under_way.back(None);
+        }
         if let Some(before) = before
             && let Ok(Some(after)) = self.workspace.mark("after putting back")
             && let Ok(changed) = self.workspace.changed_between(&before, &after)
@@ -243,6 +259,38 @@ impl Bridge {
         }
         slow("changes", method, started);
         out
+    }
+
+    /// What the last run was in the middle of when it was cut off (a power cut, a crash): its turns end, with all they
+    /// wrote on their lists, and what it was putting back goes back whole.
+    pub(super) fn finish_cut_off(&self) {
+        let workspace = Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
+        let (under_way, history) = (Arc::clone(&self.under_way), Arc::clone(&self.turn_history));
+        if !history.unfinished().is_empty() {
+            let ending = Arc::clone(&self.ending);
+            *lock(&ending.0) += 1;
+            self.queue_mark(move || {
+                if let Err(error) = under_way.end_turns(&history, &workspace) {
+                    eprintln!("[changes] what a turn that was cut off changed is not known: {error}");
+                }
+                marked(&ending);
+            });
+        }
+        let Some(back) = self.under_way.left_back() else { return };
+        let Some(conversation) = back.args.first().and_then(Value::as_str).filter(|c| is_conversation_id(c)).map(str::to_owned) else { return };
+        // The last turn is another one now: what was asked is not about it.
+        if lock(&self.turn_marks).get(&conversation) != back.turn.as_ref() {
+            return;
+        }
+        wait_for_marks(&self.marking);
+        if let Some(rewound) = back.rewound.clone().and_then(|r| serde_json::from_value(r).ok()) {
+            *lock(&self.rewound) = Some(rewound);
+        }
+        self.under_way.back(Some(back.clone()));
+        if let Err(error) = self.changes_answer(&back.method, &conversation, &back.args) {
+            eprintln!("[changes] a {} that was cut off could not be finished: {error:?}", back.method);
+        }
+        self.under_way.back(None);
     }
 
     /// The files a turn changed that are not back as they were before it, and its moves. A file put back (by a step's
@@ -388,12 +436,15 @@ impl Bridge {
                 if step.undone {
                     return Ok(failed("That step was put back already."));
                 }
-                let moves = going_back::moves_between(&self.workspace, &[(turn.start.clone(), turn.end.clone())], &step.wrote, true);
-                let (back, kept, moved) = match going_back::put_back(&self.workspace, &step.wrote, &moves, &[], &|_| true) {
-                    Ok(done) => (done.back, done.kept, done.moved),
+                let moves = self.went_on(going_back::moves_between(&self.workspace, &[(turn.start.clone(), turn.end.clone())], &step.wrote, true), &turn.start);
+                let (back, kept, moved, said) = match going_back::put_back(&self.workspace, &step.wrote, &moves, &[], &|_| true) {
+                    Ok(done) => (done.back, done.kept, done.moved, done.said),
                     Err(e) => return Ok(failed(e)),
                 };
                 if back.is_empty() {
+                    if let Some(said) = said {
+                        return Ok(failed(said));
+                    }
                     return Ok(json!({ "ok": false, "later": true, "error": CHANGED_LATER.replace("that turn", "this step") }));
                 }
                 if let Some(s) = lock(&self.step_marks).get_mut(conversation).and_then(|l| l.iter_mut().find(|s| s.turn == turn.start && s.call == call && s.tool == tool && s.nth == nth)) {
@@ -411,7 +462,7 @@ impl Bridge {
                 });
                 self.follow_back(&moved);
                 self.reload_after_undo(None);
-                json!({ "ok": true, "files": back, "kept": kept })
+                with_said(json!({ "ok": true, "files": back, "kept": kept }), said)
             }
             "undoFile" => match arg(1).as_str() {
                 Some(path) => self.put_file_back(conversation, &turn, path, arg(2).as_bool() == Some(true)),
@@ -453,7 +504,7 @@ impl Bridge {
     /// its own, and a tidy of a hundred files took most of a minute to undo.
     fn put_turn_back(&self, conversation: &str, turn: &Turn, changes: &hands::Changes, asked: Option<&[String]>) -> Value {
         let wanted = |path: &str| asked.is_none_or(|a| a.iter().any(|p| p == path));
-        let moves = going_back::moves_of(&self.workspace, turn, changes);
+        let moves = self.went_on(going_back::moves_of(&self.workspace, turn, changes), &turn.start);
         // A move of a file checkpoints leave out goes back by its own paths when only it was asked for; when the whole
         // turn goes back, they all do.
         let rest: Vec<Wrote> = changes.wrote.iter().filter(|w| w.stands() && !wanted(&w.path) && !w.path.starts_with(".comments/")).cloned().collect();
@@ -463,11 +514,13 @@ impl Bridge {
             going_back::put_back(&self.workspace, &changes.wrote, &moves, &moved, &wanted)
         });
         match done {
+            Ok(done) if asked.is_none() && done.back.is_empty() && done.kept.is_empty() && all_back_already(changes) => failed("That was put back already."),
             Ok(done) => {
                 self.went_back(conversation, turn, &done.back);
                 self.follow_back(&done.moved);
                 self.reload_after_undo(None);
-                json!({ "ok": true, "kept": done.kept })
+                let said = done.said.or_else(|| asked.is_none().then(|| going_back::why_left_out_stays(&self.workspace, &turn.moved)).flatten());
+                with_said(json!({ "ok": true, "kept": done.kept }), said)
             }
             Err(e) => failed(e),
         }
@@ -481,17 +534,22 @@ impl Bridge {
 
     /// Puts one file of a turn back. One changed again since only when the person says so (`force`), once they know.
     pub(super) fn put_file_back(&self, conversation: &str, turn: &Turn, path: &str, force: bool) -> Value {
-        let mut moved = Vec::new();
+        let (mut moved, mut said) = (Vec::new(), None);
         let done = hands::changes_of(&self.workspace, turn).and_then(|changes| {
             // A file the turn renamed or moved is one file, by either of its names: both go back together, or its new
             // name would go and the old one not come back.
-            let moves = going_back::moves_of(&self.workspace, turn, &changes);
+            let moves = self.went_on(going_back::moves_of(&self.workspace, turn, &changes), &turn.start);
             if let Some((from, _)) = moves.files.iter().find(|(from, to)| (from == path || to == path) && !changes.moved.iter().any(|m| m.0 == *from)) {
                 let old = changes.wrote.iter().find(|w| w.path == *from);
+                // Asked for by its other name before: both went back then.
+                if !force && old.is_some_and(|w| w.back) {
+                    return Ok(vec![path.to_owned()]);
+                }
                 return match going_back::way_back(&self.workspace, &changes.wrote, &moves, from)? {
-                    going_back::Way::Free => {
+                    // One whose old name is taken stays; asked for even so, too.
+                    going_back::Way::Free | going_back::Way::Taken => {
                         let done = going_back::put_back(&self.workspace, &changes.wrote, &moves, &[], &|p| p == path)?;
-                        moved = done.moved;
+                        (moved, said) = (done.moved, done.said);
                         Ok(done.back)
                     }
                     // Asked for even so, the old one comes back; the new one is never taken away for it.
@@ -518,7 +576,7 @@ impl Bridge {
                 self.reload_after_undo(Some(path));
                 json!({ "ok": true })
             }
-            Ok(_) => json!({ "ok": false, "later": true, "error": CHANGED_LATER }),
+            Ok(_) => said.map_or_else(|| json!({ "ok": false, "later": true, "error": CHANGED_LATER }), failed),
             Err(e) => failed(e),
         }
     }
@@ -556,8 +614,21 @@ impl Bridge {
         let turns = self.turn_history.turns(conversation);
         let mut spans: Vec<_> = turns.iter().take_while(|t| t.start != start).map(|t| (t.start.clone(), t.end.clone())).collect();
         spans.reverse();
-        going_back::moves_between(&self.workspace, &spans, &changes.wrote, false)
+        self.went_on(going_back::moves_between(&self.workspace, &spans, &changes.wrote, false), start)
     }
+}
+
+/// An answer with the sentence for the person, when there is one: why something renamed stays where it is.
+pub(super) fn with_said(mut answer: Value, said: Option<String>) -> Value {
+    if let Some(said) = said {
+        answer["said"] = said.into();
+    }
+    answer
+}
+
+/// Whether a turn changed something, all of which went back before.
+fn all_back_already(changes: &hands::Changes) -> bool {
+    changes.wrote.iter().any(|w| w.back) && !changes.wrote.iter().any(Wrote::stands) && changes.moved.is_empty()
 }
 
 const CHANGED_LATER: &str = "This changed again after that turn. Putting it back would lose those changes too.";

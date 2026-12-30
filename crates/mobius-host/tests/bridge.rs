@@ -6,7 +6,9 @@ use std::time::{Duration, Instant};
 use mobius_host::{Bridge, BridgeError, CoreProcess, Options, Status};
 use serde_json::json;
 
-// Beside this file, not a test program of its own.
+// Beside this file, not test programs of their own.
+#[path = "bridge/drives.rs"]
+mod drives;
 #[path = "bridge/together.rs"]
 mod together;
 
@@ -2789,74 +2791,6 @@ fn a_model_calls_tokens_are_counted_for_settings_usage_and_the_window_is_told() 
 }
 
 #[test]
-fn dropbox_says_it_is_not_set_up_until_mobius_is_registered() {
-    let (b, _c) = bridge();
-    let status = call(&b, "drives", "dropboxStatus", json!([]));
-    assert_eq!((status["setUp"].clone(), status["pending"].clone()), (json!(false), serde_json::Value::Null));
-    let add = call(&b, "drives", "addDropbox", json!([{ "folder": "Notes" }]));
-    assert_eq!((add["ok"].clone(), add["message"].clone()), (json!(false), json!(mobius_host::apps::files::dropbox::NOT_SET_UP)));
-    assert_eq!(call(&b, "drives", "dropboxCancel", json!([]))["ok"], true);
-    assert_eq!(call(&b, "drives", "list", json!([])), json!([]));
-}
-
-#[test]
-fn google_drive_says_it_is_not_set_up_until_mobius_is_registered() {
-    let (b, _c) = bridge();
-    let status = call(&b, "googleDrive", "status", json!([]));
-    assert_eq!((status["setUp"].clone(), status["signedIn"].clone()), (json!(false), json!(false)));
-    let open = call(&b, "googleDrive", "open", json!([]));
-    assert_eq!((open["ok"].clone(), open["message"].clone()), (json!(false), json!(mobius_host::apps::files::google_drive::NOT_SET_UP)));
-    assert_eq!(call(&b, "googleDrive", "links", json!([])), json!([]));
-    assert_eq!(call(&b, "googleDrive", "saveBack", json!(["a.md"]))["ok"], false);
-    assert_eq!(call(&b, "googleDrive", "linkOf", json!(["a.md"])), serde_json::Value::Null);
-}
-
-#[test]
-fn accounts_are_remembered_and_forgotten_and_say_when_a_provider_is_not_set_up() {
-    let (b, _c) = bridge();
-    assert_eq!(call(&b, "accounts", "list", json!([])), json!([]));
-    assert_eq!(call(&b, "accounts", "status", json!([]))["google"]["setUp"], false);
-    let ana = json!([{ "provider": "google", "email": "ana@gmail.com" }]);
-    assert_eq!(call(&b, "accounts", "remember", ana.clone())["ok"], true);
-    assert_eq!(call(&b, "accounts", "list", json!([])), json!([{ "provider": "google", "email": "ana@gmail.com" }]));
-    assert_eq!(call(&b, "accounts", "forget", ana)["ok"], true);
-    assert_eq!(call(&b, "accounts", "list", json!([])), json!([]));
-    let sign_in = call(&b, "accounts", "signIn", json!([{ "provider": "google", "apps": ["calendar", "files"] }]));
-    assert_eq!((sign_in["ok"].clone(), sign_in["message"].clone()), (json!(false), json!(mobius_host::apps::calendar::calendar_sign_in::NOT_SET_UP)));
-    assert_eq!(call(&b, "accounts", "signIn", json!([{ "provider": "yahoo", "apps": ["calendar"] }]))["ok"], false);
-}
-
-#[test]
-fn onedrive_says_it_is_not_set_up_until_mobius_is_registered() {
-    let (b, _c) = bridge();
-    assert_eq!(call(&b, "drives", "onedriveStatus", json!([]))["setUp"], false);
-    let add = call(&b, "drives", "addOnedrive", json!([{ "link": "https://contoso.sharepoint.com/sites/Team" }]));
-    assert_eq!((add["ok"].clone(), add["message"].clone()), (json!(false), json!(mobius_host::apps::files::onedrive::NOT_SET_UP)));
-    assert_eq!(call(&b, "drives", "onedriveCancel", json!([]))["ok"], true);
-}
-
-#[test]
-fn drives_are_listed_and_a_server_that_is_not_there_is_said_plainly() {
-    let (b, _c) = bridge();
-    assert_eq!(call(&b, "drives", "list", json!([])), json!([]));
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    drop(listener);
-    let added = call(&b, "drives", "add", json!([{ "name": "Cloud", "server": address, "username": "ana", "password": "p" }]));
-    assert_eq!(added["ok"], false);
-    assert!(added["message"].as_str().unwrap().starts_with("Could not reach"), "{added}");
-    let missing = call(&b, "drives", "browse", json!(["nope", ""]));
-    assert_eq!((missing["ok"].clone(), missing["message"].clone(), missing["conflict"].clone()), (json!(false), json!("That drive is gone."), json!(false)));
-    assert_eq!(call(&b, "drives", "browse", json!([]))["message"], "A drive is needed.");
-    assert_eq!(call(&b, "drives", "list", json!([])), json!([]));
-    // Sync: nothing is paired until the person pairs a folder, and only with a drive that is there.
-    assert_eq!(call(&b, "drives", "syncPairs", json!([])), json!([]));
-    assert_eq!(call(&b, "drives", "syncAdd", json!(["notes", "nope", "Notes"]))["message"], "That drive is gone.");
-    assert_eq!(call(&b, "drives", "syncNow", json!(["nope"]))["message"], "That folder is not synced any more.");
-    assert_eq!(call(&b, "drives", "signIn", json!(["nope", "p"]))["message"], "That drive is gone.");
-}
-
-#[test]
 fn a_connector_at_an_address_that_asks_for_a_sign_in_says_so_and_offers_one() {
     // A connector that refuses everyone until they sign in, pointing at where its sign-in is described.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -3234,6 +3168,43 @@ fn a_note_beside_the_notebooks_is_in_notes_from_the_next_start() {
     let (b, _core, _events, _dir) = bridge_in(dir);
     let listed = call(&b, "notes", "list", json!([]));
     assert!(listed.to_string().contains("Notes/Q3 summary.md"), "{listed}");
+}
+
+/// A made card holds the person's own things: a row that names none, or a day with nothing on it, is refused.
+#[test]
+fn a_made_card_is_of_real_things_or_is_not_shown() {
+    let (b, _c, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    std::fs::create_dir_all(dir.path().join("workspace/tasks")).unwrap();
+    std::fs::write(dir.path().join("workspace/tasks/Launch.md"), "# Launch\n\n- [ ] Film cut\n").unwrap();
+    let on = |on: &str, rows: serde_json::Value| b.host_request("host.tool", &json!({ "conversation": "c1", "tool": "show.card", "arguments": { "title": "Launch", "on": on, "rows": rows } })).map(|v| v.as_str().unwrap().to_owned());
+    let card = |rows| on("desk", rows);
+    for (rows, says) in [
+        (json!([{ "text": "Checklist", "note": "In progress" }]), "where you found it"),
+        (json!([{ "text": "Film cut", "open": "tasks/Launch/film" }, { "text": "Van", "open": "tasks/Launch/van" }]), "or call it again with only these rows: \"Film cut\"."),
+        (json!([{ "text": "Crash test", "open": "calendar/2031-01-08" }]), "nothing is in the calendar"),
+        (json!([{ "text": "Plan", "open": "docs/Work/Plan.md" }]), "no such file"),
+    ] {
+        let said = on("answer", rows.clone()).unwrap_err();
+        assert!(said.contains(says), "{rows}: {said}");
+    }
+    // On the Desk the right rows are shown and the wrong one is named; with nothing right there is no card.
+    card(json!([{ "text": "Van", "open": "tasks/Launch/van" }])).unwrap_err();
+    assert_eq!(call(&b, "made", "list", json!([])), json!([]));
+    let said = card(json!([{ "text": "Launch day", "open": "desk" }, { "text": "Film cut", "open": "tasks/Launch/film" }])).unwrap();
+    assert!(said.contains("Left out: \"Launch day\""), "{said}");
+    assert_eq!(call(&b, "made", "list", json!([]))[0]["card"]["rows"].as_array().unwrap().len(), 1);
+    // A workbook is named by its folder, and the window opens its first sheet.
+    std::fs::create_dir_all(dir.path().join("workspace/sheets/P2 budget")).unwrap();
+    std::fs::write(dir.path().join("workspace/sheets/P2 budget/Costs.csv"), "Item,Cost\n").unwrap();
+    card(json!([{ "text": "Costs", "open": "sheets/P2 budget" }])).unwrap();
+    // A list by its live part's name is the list, and alone on a card it is live.
+    card(json!([{ "text": "Launch list", "open": "tasks/list/launch" }])).unwrap();
+    let made = call(&b, "made", "list", json!([]))[0]["card"].clone();
+    assert_eq!((&made["shows"], &made["rows"]), (&json!({ "from": "tasks/list", "of": "Launch" }), &json!(null)));
+    // A task's own words are the task, and something new to tick off is in no app.
+    assert!(card(json!([{ "text": "film cut", "done": false }, { "text": "Pack the van", "done": false }])).unwrap().contains("Desk"));
+    let rows = call(&b, "made", "list", json!([]))[0]["card"]["rows"].clone();
+    assert_eq!((&rows[0]["open"], &rows[1]["open"]), (&json!("tasks/Launch/Film cut"), &json!(null)));
 }
 
 /// Try it both ways: a space's document and workbook are changed in a chat of the space, seen both ways in the window,
