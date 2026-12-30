@@ -104,7 +104,7 @@ pub fn what(config: &ServerConfig) -> String {
 
 /// The projects whose servers the person allowed, by folder, with the file's fingerprint when they did.
 pub fn trusted(store: &Path) -> BTreeMap<String, String> {
-    std::fs::read_to_string(store).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    mobius_save::read_json(&store).unwrap_or_default()
 }
 
 pub fn trust(store: &Path, dir: &Path, fingerprint: Option<&str>) -> Result<(), String> {
@@ -114,7 +114,7 @@ pub fn trust(store: &Path, dir: &Path, fingerprint: Option<&str>) -> Result<(), 
         Some(f) => { all.insert(key, f.to_owned()); }
         None => { all.remove(&key); }
     }
-    std::fs::write(store, serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    mobius_save::whole(store, serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

@@ -68,9 +68,7 @@ fn clean(text: &str) -> String {
 
 impl UsageBook {
     pub fn open(path: PathBuf) -> UsageBook {
-        let rows = std::fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Vec<SavedRow>>(&bytes).ok())
+        let rows = mobius_save::read_json::<Vec<SavedRow>>(&path)
             .unwrap_or_default()
             .into_iter()
             .filter(|r| is_day(&r.day))
@@ -153,12 +151,7 @@ fn save(path: &Path, rows: &BTreeMap<Key, Tally>) {
         .iter()
         .map(|((day, gateway, model, app, kind), tally)| SavedRow { day: day.clone(), gateway: gateway.clone(), model: model.clone(), app: app.clone(), kind: kind.clone(), tally: tally.clone() })
         .collect();
-    if let Ok(text) = serde_json::to_vec(&saved) {
-        let tmp = path.with_extension("json.tmp");
-        if std::fs::write(&tmp, text).is_ok() {
-            std::fs::rename(&tmp, path).ok();
-        }
-    }
+    mobius_save::keep(path, &saved);
 }
 
 const MAX_CSV_BYTES: usize = 5 * 1024 * 1024;
@@ -334,7 +327,7 @@ fn now() -> u64 {
 
 impl PriceList {
     pub fn new(path: PathBuf) -> PriceList {
-        let cached = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).map(|v| {
+        let cached = mobius_save::read_json::<Value>(&path).map(|v| {
             let at = v.get("fetchedAt").and_then(Value::as_u64).unwrap_or(0);
             let by_model: BTreeMap<String, Price> = v.get("prices").cloned().and_then(|p| serde_json::from_value(p).ok()).unwrap_or_default();
             (at, Prices::new(by_model))
@@ -379,7 +372,7 @@ impl PriceList {
         }
         let at = now();
         if let Ok(text) = serde_json::to_vec(&json!({ "fetchedAt": at, "prices": prices.by_model })) {
-            std::fs::write(&self.path, text).ok();
+            mobius_save::whole(&self.path, text).ok();
         }
         *lock(&self.cached) = Some((at, prices));
         true

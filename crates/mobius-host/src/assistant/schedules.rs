@@ -131,7 +131,7 @@ fn new_id() -> String {
 
 impl Schedules {
     pub fn open(file: PathBuf) -> Schedules {
-        let list = mobius_store::file::read_json(&file)
+        let list = mobius_save::read_json(&file)
             .and_then(|v| serde_json::from_value::<Vec<Schedule>>(v).ok())
             .map(|l| l.into_iter().filter(|s| parse_time(&s.time).is_some() && !s.days.is_empty()).take(MAX_SCHEDULES).collect())
             .unwrap_or_default();
@@ -139,7 +139,7 @@ impl Schedules {
     }
 
     fn save(&self, list: &[Schedule]) {
-        mobius_store::file::write_json(&self.file, &json!(list));
+        mobius_save::keep(&self.file, &json!(list));
     }
 
     pub fn list(&self) -> Vec<Schedule> {

@@ -121,11 +121,11 @@ impl FileSecrets {
     }
 
     fn read(&self) -> HashMap<String, String> {
-        std::fs::read_to_string(&self.file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        mobius_save::read_json(&self.file).unwrap_or_default()
     }
 
     fn write(&self, items: &HashMap<String, String>) -> bool {
-        serde_json::to_string(items).is_ok_and(|t| std::fs::write(&self.file, t).is_ok())
+        serde_json::to_string(items).is_ok_and(|t| mobius_save::whole(&self.file, t).is_ok())
     }
 }
 

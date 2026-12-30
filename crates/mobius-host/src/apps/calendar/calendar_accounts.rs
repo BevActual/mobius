@@ -370,7 +370,7 @@ pub(crate) fn dav_request(http: &ureq::Agent, method: &str, url: &url::Url, auth
 impl Accounts {
     pub fn new(data_dir: &Path, secrets: Arc<dyn Secrets>) -> Accounts {
         let file = data_dir.join("calendar-accounts.json");
-        let state = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Vec<Account>>(&t).ok()).unwrap_or_default();
+        let state = mobius_save::read_json::<Vec<Account>>(&file).unwrap_or_default();
         let http = dav_agent();
         let google = Arc::new(SignIn::new(Google::built_in(), Endpoints::default()));
         let microsoft = Arc::new(crate::apps::files::onedrive::Service::new(crate::apps::files::onedrive::built_in_client_id(), crate::apps::files::onedrive::Endpoints::default(), crate::apps::calendar::graph_calendar::agent()).with_scopes(crate::apps::calendar::graph_calendar::SCOPES));
@@ -382,10 +382,7 @@ impl Accounts {
     }
 
     fn save(&self, accounts: &[Account]) {
-        if let Ok(text) = serde_json::to_string_pretty(accounts) {
-            let _ = std::fs::create_dir_all(self.file.parent().unwrap_or(Path::new(".")));
-            let _ = std::fs::write(&self.file, text);
-        }
+        mobius_save::keep(&self.file, accounts);
     }
 
     fn mirror_file(&self, account: &str, index: usize) -> PathBuf {
@@ -398,13 +395,13 @@ impl Accounts {
 
     /// Each task's text on the server, by its id.
     fn task_texts(&self, account: &str, index: usize) -> BTreeMap<String, String> {
-        std::fs::read(self.dir.join(account).join(format!("tasks-{index}.json"))).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        mobius_save::read_json(&self.dir.join(account).join(format!("tasks-{index}.json"))).unwrap_or_default()
     }
 
     fn keep_task_texts(&self, account: &str, index: usize, texts: &BTreeMap<String, String>) -> Res<()> {
         let file = self.dir.join(account).join(format!("tasks-{index}.json"));
         std::fs::create_dir_all(file.parent().unwrap_or(Path::new("."))).map_err(|e| e.to_string())?;
-        std::fs::write(&file, serde_json::to_vec(texts).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+        mobius_save::whole(&file, serde_json::to_vec(texts).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
 
     fn request(&self, method: &str, url: &url::Url, auth: Option<Auth<'_>>, headers: &[(&str, &str)], body: Option<&str>) -> Res<Answer> {
@@ -735,7 +732,7 @@ impl Accounts {
             let (events, items) = graph.read(&cal.href, from, to)?;
             let file = self.mirror_file(&id, i);
             std::fs::create_dir_all(file.parent().unwrap_or(Path::new("."))).map_err(|e| e.to_string())?;
-            std::fs::write(&file, write(&cal.name, &events, &[])).map_err(|e| e.to_string())?;
+            mobius_save::whole(&file, write(&cal.name, &events, &[])).map_err(|e| e.to_string())?;
             cal.items = items;
         }
         Ok(())
@@ -815,7 +812,7 @@ impl Accounts {
         let (events, _) = parse(&answer.body);
         let file = self.mirror_file(&account.id, 0);
         std::fs::create_dir_all(file.parent().unwrap_or(Path::new("."))).map_err(|e| e.to_string())?;
-        std::fs::write(&file, write(&account.name, &events, &[])).map_err(|e| e.to_string())?;
+        mobius_save::whole(&file, write(&account.name, &events, &[])).map_err(|e| e.to_string())?;
         if let Some(c) = account.calendars.first_mut() {
             c.ctag = answer.etag.unwrap_or_default();
         }
@@ -911,7 +908,7 @@ impl Accounts {
                 events.extend(found);
             }
             std::fs::create_dir_all(file.parent().unwrap_or(Path::new("."))).map_err(|e| e.to_string())?;
-            std::fs::write(&file, write(&cal.name, &events, &[])).map_err(|e| e.to_string())?;
+            mobius_save::whole(&file, write(&cal.name, &events, &[])).map_err(|e| e.to_string())?;
             cal.items = items;
             cal.ctag = ctag;
         }
@@ -949,7 +946,7 @@ impl Accounts {
             found.truncate(MOST);
             let tasks: Vec<(String, RemoteTask)> = found.into_iter().map(|t| (t.uid, t.task)).collect();
             std::fs::create_dir_all(file.parent().unwrap_or(Path::new("."))).map_err(|e| e.to_string())?;
-            std::fs::write(&file, mirror_text(&list.name, &tasks)).map_err(|e| e.to_string())?;
+            mobius_save::whole(&file, mirror_text(&list.name, &tasks)).map_err(|e| e.to_string())?;
             self.keep_task_texts(&id, i, &texts)?;
             list.items = items;
             list.ctag = ctag;

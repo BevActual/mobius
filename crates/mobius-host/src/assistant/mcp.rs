@@ -162,9 +162,7 @@ fn read_root(config: &std::path::Path) -> Result<Value, String> {
 fn write_root(config: &std::path::Path, root: &Value) -> Result<(), String> {
     let text = serde_json::to_string_pretty(root).map_err(|e| e.to_string())?;
     mobius_mcp::config::parse(&text)?;
-    let tmp = config.with_extension("json.tmp");
-    std::fs::write(&tmp, format!("{text}\n")).map_err(|_| "mcp.json could not be written".to_owned())?;
-    std::fs::rename(&tmp, config).map_err(|_| "mcp.json could not be written".to_owned())
+    mobius_save::whole(config, format!("{text}\n")).map_err(|_| "mcp.json could not be written".to_owned())
 }
 
 /// Add a server to mcp.json (Abilities › Add a Connector). The caller starts it.

@@ -232,7 +232,7 @@ pub fn read_package(bytes: &[u8]) -> Result<AnkiPackage, String> {
     let dir = std::env::temp_dir().join(format!("mobius-anki-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let file = dir.join("collection.sqlite");
-    let read = std::fs::write(&file, &collection).map_err(|e| e.to_string()).and_then(|()| read_collection(&file));
+    let read = mobius_save::whole(&file, &collection).map_err(|e| e.to_string()).and_then(|()| read_collection(&file));
     let _ = std::fs::remove_dir_all(&dir);
     let (mut decks, skipped) = read?;
     decks.retain(|d| !d.cards.is_empty());

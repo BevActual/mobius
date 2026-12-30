@@ -74,7 +74,7 @@ fn write_pages(pages: &Pages, time: &str) -> Value {
 }
 
 fn read(path: &Path) -> Option<Value> {
-    std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok())
+    mobius_save::read_json(&path)
 }
 
 /// Writes only when the text differs, so a quiet store makes no change to sync.
@@ -86,9 +86,7 @@ fn write_if_changed(path: &Path, value: &Value) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let part = path.with_extension("json.part");
-    std::fs::write(&part, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&part, path).map_err(|e| e.to_string())
+    mobius_save::whole(path, text).map_err(|e| e.to_string())
 }
 
 /// The synced file brought up to date with what changed here since `base`: pages added or changed here are written,
@@ -240,7 +238,7 @@ pub fn device_id(state: &Path) -> String {
     let mut bytes = [0u8; 8];
     let _ = getrandom::fill(&mut bytes);
     let id: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    let _ = std::fs::write(&file, &id);
+    let _ = mobius_save::whole(&file, &id);
     id
 }
 

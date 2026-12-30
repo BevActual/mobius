@@ -73,7 +73,7 @@ fn new_token() -> Option<String> {
 
 impl McpServer {
     pub fn open(settings_path: PathBuf, workspace_dir: PathBuf, checkpoints_dir: PathBuf, secrets: Arc<dyn Secrets>, changed: Changed) -> McpServer {
-        let saved = mobius_store::file::read_json(&settings_path).unwrap_or(Value::Null);
+        let saved = mobius_save::read_json(&settings_path).unwrap_or(Value::Null);
         let choice = Choice {
             enabled: saved.get("enabled") == Some(&Value::Bool(true)),
             allow_changes: saved.get("allowChanges") == Some(&Value::Bool(true)),
@@ -116,7 +116,7 @@ impl McpServer {
     }
 
     fn save(&self, choice: Choice) {
-        mobius_store::file::write_json_checked(&self.settings_path, &json!({ "enabled": choice.enabled, "allowChanges": choice.allow_changes, "port": choice.port }));
+        mobius_save::keep(&self.settings_path, &json!({ "enabled": choice.enabled, "allowChanges": choice.allow_changes, "port": choice.port }));
     }
 
     pub fn status(&self) -> Value {

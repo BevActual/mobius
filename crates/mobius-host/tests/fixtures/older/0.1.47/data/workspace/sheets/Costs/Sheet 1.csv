@@ -1,0 +1,2 @@
+Paint,40
+Total,=SUM(B1:B1)*2

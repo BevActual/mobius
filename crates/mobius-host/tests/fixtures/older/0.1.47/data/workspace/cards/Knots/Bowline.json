@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "cards": [
+    {"id":"c1","front":"What does a card ask?","back":"Its front. Its answer is on the back."},
+    {"id":"c2","front":"A cloze hides {{c1::a word}} in a sentence."}
+  ]
+}

@@ -159,20 +159,22 @@ impl SqliteStore {
         if version > SCHEMA_VERSION {
             return Err(StoreError::UnsupportedVersion(version));
         }
+        // Each step with its new version number, all or nothing: ended between the two, the next start would take the
+        // step again, fail, and open no conversations.
         if version == 0 {
-            conn.execute_batch(
-                "CREATE TABLE IF NOT EXISTS conversations (
+            conn.execute_batch(&format!(
+                "BEGIN IMMEDIATE;
+                 CREATE TABLE IF NOT EXISTS conversations (
                    id TEXT PRIMARY KEY,
                    messages TEXT NOT NULL,
                    updated_ms INTEGER NOT NULL,
                    compaction TEXT
                  );
-                 CREATE INDEX IF NOT EXISTS conversations_updated ON conversations (updated_ms DESC);",
-            )?;
-            conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+                 CREATE INDEX IF NOT EXISTS conversations_updated ON conversations (updated_ms DESC);
+                 PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
+            ))?;
         } else if version == 1 {
-            conn.execute_batch("ALTER TABLE conversations ADD COLUMN compaction TEXT;")?;
-            conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            conn.execute_batch(&format!("BEGIN IMMEDIATE; ALTER TABLE conversations ADD COLUMN compaction TEXT; PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"))?;
         }
         // Beside the versions above on purpose: an earlier Mobius does not know this table and still opens the file.
         conn.execute_batch("CREATE TABLE IF NOT EXISTS unanswered (id TEXT PRIMARY KEY, asked TEXT NOT NULL, why TEXT NOT NULL, at_ms INTEGER NOT NULL);")?;

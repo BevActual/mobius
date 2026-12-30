@@ -707,7 +707,7 @@ impl Music {
         for (k, (l, r)) in held.into_iter().enumerate() {
             if peaks[k] > 0.0 || names[k] == main {
                 let seed = u32::try_from(k).unwrap_or(0) + 1;
-                std::fs::write(folder.join(&names[k]), mobius_audio::export::encode(&l, &r, RENDER_RATE, format, seed)?).map_err(|e| format!("A stem could not be saved: {e}"))?;
+                mobius_save::whole(folder.join(&names[k]), mobius_audio::export::encode(&l, &r, RENDER_RATE, format, seed)?).map_err(|e| format!("A stem could not be saved: {e}"))?;
             }
         }
         let mut files = Vec::new();
@@ -1001,10 +1001,10 @@ mod tests {
         let songs = mobius_workspace::notes::Notes::in_folder(dir.path().join("w"), dir.path().join("c"), "studio");
         let folder = dir.path().join("w/studio/Songs");
         std::fs::create_dir_all(folder.join("Samples/Recorded")).unwrap();
-        std::fs::write(folder.join("Song.md"), SONG).unwrap();
+        mobius_save::whole(folder.join("Song.md"), SONG).unwrap();
         let mut wav = Vec::new();
         mobius_audio::wav::write(&mut wav, &[0.5; 4], &[0.5; 4], 48_000).unwrap();
-        std::fs::write(folder.join("Samples/Recorded/Vocal 1.wav"), wav).unwrap();
+        mobius_save::whole(folder.join("Samples/Recorded/Vocal 1.wav"), wav).unwrap();
         let song = json!({ "version": 2, "tempo": 120, "bars": 1, "tracks": [{ "id": "v", "kind": "audio", "clips": [
             { "start": 0, "length": 4, "audio": { "file": "Samples/Recorded/Vocal 1.wav" } },
             { "start": 0, "length": 4, "audio": { "file": "Samples/Recorded/Vocal 2.wav" } }] }] });
@@ -1028,7 +1028,7 @@ mod tests {
         let songs = mobius_workspace::notes::Notes::in_folder(dir.path().join("w"), dir.path().join("c"), "studio");
         let folder = dir.path().join("w/studio/Songs");
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("Song.md"), SONG).unwrap();
+        mobius_save::whole(folder.join("Song.md"), SONG).unwrap();
         let song = json!({ "version": 2, "tempo": 120, "bars": 1, "returns": [{ "id": "r", "volume": 1 }], "tracks": [
             { "id": "a", "name": "Lead", "instrument": "lead", "sends": { "r": 0.5 }, "clips": [{ "id": "c", "start": 0, "length": 4, "notes": [{ "pitch": 60, "start": 0, "length": 1, "velocity": 1 }] }] },
             { "id": "b", "name": "Lead", "instrument": "bass", "clips": [{ "id": "c", "start": 0, "length": 4, "notes": [{ "pitch": 40, "start": 0, "length": 1, "velocity": 1 }] }] },
@@ -1070,7 +1070,7 @@ mod tests {
         let songs = mobius_workspace::notes::Notes::in_folder(dir.path().join("w"), dir.path().join("c"), "studio");
         let folder = dir.path().join("w/studio/Songs");
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("Song.md"), SONG).unwrap();
+        mobius_save::whole(folder.join("Song.md"), SONG).unwrap();
         let mut song = json!({ "version": 2, "tempo": 120, "bars": 1, "tracks": [
             { "id": "a", "name": "Lead", "instrument": "lead", "clips": [{ "id": "c", "start": 0, "length": 4, "notes": [{ "pitch": 60, "start": 0, "length": 1, "velocity": 1 }] }],
               "slots": [null, { "bars": 1, "notes": [{ "pitch": 64, "start": 0, "length": 1, "velocity": 1 }] }] }] });
@@ -1123,7 +1123,7 @@ mod tests {
         let songs = mobius_workspace::notes::Notes::in_folder(dir.path().join("w"), dir.path().join("c"), "studio");
         let folder = dir.path().join("w/studio/Songs");
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("Song.md"), SONG).unwrap();
+        mobius_save::whole(folder.join("Song.md"), SONG).unwrap();
         let mut wav = Vec::new();
         mobius_audio::wav::write(&mut wav, &[0.5; 4], &[0.5; 4], 48_000).unwrap();
         let data = base64::engine::general_purpose::STANDARD.encode(&wav);

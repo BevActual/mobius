@@ -7,6 +7,24 @@ use std::sync::Arc;
 
 use crate::{Bridge, CoreProcess, Status};
 
+/// Before anything in the data folder is opened: a copy of what another version kept there (docs/developers/saving.md).
+/// Whether another version had it last, for `Bridge::after_update`. Mobius starts all the same when the copy can't be
+/// made, and tries again the next time.
+#[must_use]
+pub fn look_after_update(data_dir: &Path, version: &str) -> bool {
+    match mobius_save::before_update::look(data_dir, version) {
+        Ok(mobius_save::before_update::Found::Kept(_)) => {
+            eprintln!("[update] {version} opens what another version kept; a copy is in {}", mobius_save::before_update::FOLDER);
+            true
+        }
+        Ok(mobius_save::before_update::Found::Nothing) => false,
+        Err(e) => {
+            eprintln!("[update] no copy was made before {version}: {e}");
+            true
+        }
+    }
+}
+
 /// The core's arguments: its databases in the profile's folder, models and engine state shared by every profile. Tests
 /// add the demo tools and whatever fake servers their settings name.
 #[must_use]

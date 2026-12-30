@@ -171,13 +171,7 @@ impl Drive for LocalFolder {
             // A change: only over the version read, through a file beside it so a failed write leaves the old one.
             Some(_) => {
                 Self::check_version(&at, version)?;
-                let name = at.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let temp = parent.join(format!(".{name}.mobius-saving"));
-                let written = fs::write(&temp, bytes).and_then(|()| fs::rename(&temp, &at));
-                if let Err(e) = written {
-                    let _ = fs::remove_file(&temp);
-                    return Err(text(&e));
-                }
+                mobius_save::whole(&at, bytes).map_err(|e| text(&e))?;
                 // The same size written within the file system's clock tick would keep the version read, and a stale
                 // copy could then write over this one: move the time on a millisecond so the version always changes.
                 if let Ok(meta) = fs::metadata(&at) {
@@ -341,7 +335,7 @@ mod tests {
     fn a_folder_is_listed_read_written_and_moved_within_itself_only() {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir_all(dir.path().join("Projects")).unwrap();
-        fs::write(dir.path().join("Projects/plan.txt"), "one").unwrap();
+        mobius_save::whole(dir.path().join("Projects/plan.txt"), "one").unwrap();
         let d = LocalFolder::new(dir.path()).unwrap();
         d.check().unwrap();
 
@@ -383,7 +377,7 @@ mod tests {
     #[test]
     fn a_link_inside_that_leads_outside_is_neither_listed_nor_followed() {
         let outside = tempfile::tempdir().unwrap();
-        fs::write(outside.path().join("secret.txt"), "no").unwrap();
+        mobius_save::whole(outside.path().join("secret.txt"), "no").unwrap();
         let dir = tempfile::tempdir().unwrap();
         std::os::unix::fs::symlink(outside.path(), dir.path().join("away")).unwrap();
         std::os::unix::fs::symlink(outside.path().join("secret.txt"), dir.path().join("secret.txt")).unwrap();
@@ -398,7 +392,7 @@ mod tests {
     #[test]
     fn a_stale_version_keeps_a_file_from_the_recycle_bin() {
         let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("a.txt"), "one").unwrap();
+        mobius_save::whole(dir.path().join("a.txt"), "one").unwrap();
         let d = LocalFolder::new(dir.path()).unwrap();
         assert_eq!(d.delete("a.txt", Some("0-0")).unwrap_err(), CHANGED);
         assert!(dir.path().join("a.txt").exists());
@@ -408,7 +402,7 @@ mod tests {
     fn hidden_and_system_files_stay_out_of_the_list() {
         let dir = tempfile::tempdir().unwrap();
         for name in [".git", "desktop.ini", "Thumbs.db", "note.md"] {
-            fs::write(dir.path().join(name), "x").unwrap();
+            mobius_save::whole(dir.path().join(name), "x").unwrap();
         }
         let d = LocalFolder::new(dir.path()).unwrap();
         assert_eq!(d.list("").unwrap().iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["note.md"]);
@@ -426,7 +420,7 @@ mod tests {
         .expect("watcher");
         std::thread::sleep(std::time::Duration::from_millis(100));
         // At the place's top, which every system watches (Linux watches only the top).
-        fs::write(dir.path().join("new.txt"), "x").unwrap();
+        mobius_save::whole(dir.path().join("new.txt"), "x").unwrap();
         let got = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
         assert_eq!(got, ("place-1".to_string(), String::new()));
     }

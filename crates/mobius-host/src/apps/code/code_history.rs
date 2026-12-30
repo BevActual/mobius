@@ -47,7 +47,7 @@ pub fn keep(root: &Path, project: &str, path: &str, text: &str, when: u64) -> Re
     while have.contains(&at) {
         at += 1;
     }
-    std::fs::write(dir.join(format!("{at}.txt")), text).map_err(|e| e.to_string())?;
+    mobius_save::whole(dir.join(format!("{at}.txt")), text).map_err(|e| e.to_string())?;
     let cutoff = now_ms().saturating_sub(DAYS * 86_400_000);
     for (i, t) in times(&dir).into_iter().enumerate() {
         if i >= KEEP || (t < cutoff && i > 0) {

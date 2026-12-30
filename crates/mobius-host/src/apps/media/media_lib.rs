@@ -81,7 +81,7 @@ impl MediaLib {
     }
 
     fn folders_raw(&self) -> Vec<Value> {
-        fs::read_to_string(&self.folders_file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_array().cloned()).unwrap_or_default()
+        mobius_save::read_json::<Value>(&self.folders_file).and_then(|v| v.as_array().cloned()).unwrap_or_default()
     }
 
     fn write_folders(&self, folders: Vec<Value>) -> Res<Value> {
@@ -302,9 +302,7 @@ impl MediaLib {
 
 /// Writes a file whole through a part file beside it, so a crash never leaves half of one.
 fn write_whole(path: &Path, text: &str) -> Res<()> {
-    let part = path.with_extension("json.part");
-    fs::write(&part, text).map_err(|e| e.to_string())?;
-    fs::rename(&part, path).map_err(|e| e.to_string())
+    mobius_save::whole(path, text).map_err(|e| e.to_string())
 }
 
 fn agent(timeout: Duration) -> ureq::Agent {

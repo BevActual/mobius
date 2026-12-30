@@ -127,16 +127,14 @@ impl Comments {
             }
         } else {
             fs::create_dir_all(file.parent().ok_or("that is not a document")?).map_err(|e| e.to_string())?;
-            let temp = file.with_extension("json.mobius-tmp");
-            fs::write(&temp, serde_json::to_string_pretty(&kept).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-            fs::rename(&temp, &file).map_err(|e| e.to_string())?;
+            mobius_save::whole(&file, serde_json::to_string_pretty(&kept).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         }
         Ok(json!({ "app": app, "doc": doc, "threads": kept }))
     }
 }
 
 fn read(file: &Path) -> Value {
-    fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).filter(Value::is_array).unwrap_or_else(|| json!([]))
+    mobius_save::read_json::<Value>(&file).filter(Value::is_array).unwrap_or_else(|| json!([]))
 }
 
 /// One thread, checked: what it is pinned to, what was said, its state, and Mobius's reply when it was sent.

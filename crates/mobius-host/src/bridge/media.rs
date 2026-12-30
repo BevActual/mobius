@@ -469,7 +469,7 @@ impl Bridge {
             "chooseExportFolder" => {
                 let named = std::env::var_os("MOBIUS_TEST_PHOTO_FOLDER").filter(|_| std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")).map(PathBuf::from);
                 match named.or_else(|| self.dialogs.get().and_then(|d| d.pick_folder())) {
-                    Some(folder) => std::fs::write(self.photo_folder_file(), json!({ "folder": folder }).to_string()).map_err(|e| e.to_string()).map(|()| json!({ "folder": folder })),
+                    Some(folder) => mobius_save::whole(self.photo_folder_file(), json!({ "folder": folder }).to_string()).map_err(|e| e.to_string()).map(|()| json!({ "folder": folder })),
                     None => Ok(json!({ "folder": null })),
                 }
             }

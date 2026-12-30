@@ -33,7 +33,7 @@ fn first_line(file: &str) -> String {
 fn secrets_file(data: &Path) -> PathBuf {
     let file = data.join("secrets.json");
     if !file.exists() {
-        std::fs::write(&file, "{}").unwrap_or_else(|e| fail(&format!("can't make {}: {e}", file.display())));
+        mobius_save::whole(&file, "{}").unwrap_or_else(|e| fail(&format!("can't make {}: {e}", file.display())));
     }
     #[cfg(unix)]
     {
@@ -55,7 +55,7 @@ fn runner_id(data: &Path) -> String {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).unwrap_or_else(|e| fail(&e.to_string()));
     let id: String = b.iter().map(|x| format!("{x:02x}")).collect();
-    std::fs::write(&file, &id).unwrap_or_else(|e| fail(&e.to_string()));
+    mobius_save::whole(&file, &id).unwrap_or_else(|e| fail(&e.to_string()));
     id
 }
 

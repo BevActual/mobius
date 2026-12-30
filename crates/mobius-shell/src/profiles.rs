@@ -35,7 +35,7 @@ fn clean_name(name: &str) -> Option<String> {
 impl Profiles {
     /// What `profiles.json` in `base` says, or just Personal. Entries that do not make sense are dropped.
     pub fn read(base: &Path) -> Profiles {
-        let saved = std::fs::read_to_string(base.join("profiles.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or(Value::Null);
+        let saved = mobius_save::read_json::<Value>(&base.join("profiles.json")).unwrap_or(Value::Null);
         let mut list = vec![Profile { id: DEFAULT_ID.into(), name: "Personal".into() }];
         for p in saved.get("list").and_then(Value::as_array).into_iter().flatten().take(MAX_PROFILES) {
             let (Some(id), Some(name)) = (p.get("id").and_then(Value::as_str), p.get("name").and_then(Value::as_str).and_then(clean_name)) else { continue };
@@ -54,7 +54,7 @@ impl Profiles {
     pub fn write(&self, base: &Path) -> Result<(), String> {
         std::fs::create_dir_all(base).map_err(|e| e.to_string())?;
         let body = json!({ "current": self.current, "list": self.list.iter().map(|p| json!({ "id": p.id, "name": p.name })).collect::<Vec<_>>() });
-        std::fs::write(base.join("profiles.json"), body.to_string()).map_err(|e| e.to_string())
+        mobius_save::whole(base.join("profiles.json"), body.to_string()).map_err(|e| e.to_string())
     }
 
     /// The folder the open profile keeps its data in.
@@ -131,7 +131,7 @@ pub fn space_id(folder: &Path) -> String {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     let id = format!("{:x}-{:x}", nanos, std::process::id());
     // Not kept, the window still works: it only cannot tell this folder from another next time.
-    let _ = std::fs::write(&file, &id);
+    let _ = mobius_save::whole(&file, &id);
     id
 }
 

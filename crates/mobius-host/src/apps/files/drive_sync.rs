@@ -543,7 +543,7 @@ pub(crate) mod tests {
         fn put_here(&self, rel: &str, text: &str) {
             let path = self.root.path().join(rel);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, text).unwrap();
+            mobius_save::whole(path, text).unwrap();
         }
         fn there(&self, rel: &str) -> Option<String> {
             self.store.lock().unwrap().get(&format!("/dav/Notes/{rel}")).map(|(b, _)| String::from_utf8_lossy(b).into_owned())
@@ -855,7 +855,7 @@ pub(crate) mod tests {
         let put_here = |rel: &str, text: &str| {
             let path = root.join(rel);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, text).unwrap();
+            mobius_save::whole(path, text).unwrap();
         };
         let store_dir = tempfile::tempdir().unwrap();
         let workspace = mobius_workspace::files::Workspace::new(root, store_dir.path());
@@ -984,7 +984,7 @@ pub(crate) mod tests {
         let root = tempfile::tempdir().unwrap();
         let mut base = Base::default();
         let big: Vec<u8> = (0..crate::apps::files::drives::MAX_FILE + 1_000_000).map(|i| u8::try_from(i % 251).unwrap()).collect();
-        fs::write(root.path().join("video.mov"), &big).unwrap();
+        mobius_save::whole(root.path().join("video.mov"), &big).unwrap();
         let options = RoundOptions { stamp: "2026-11-15 14.32", ..RoundOptions::default() };
         let r = round(&drive, root.path(), "Notes", &mut base, &options, &mut |_| {}).unwrap();
         assert_eq!((r.uploaded.as_slice(), r.too_big.len()), (["video.mov".to_owned()].as_slice(), 0), "{r:?}");
@@ -1007,7 +1007,7 @@ pub(crate) mod tests {
         drive.make_folder("Notes").unwrap();
         let root = tempfile::tempdir().unwrap();
         fs::create_dir_all(root.path().join("b/c")).unwrap();
-        fs::write(root.path().join("b/c/deep.md"), "deep").unwrap();
+        mobius_save::whole(root.path().join("b/c/deep.md"), "deep").unwrap();
         let mut base = Base::default();
         let r = round(&drive, root.path(), "Notes", &mut base, &RoundOptions::default(), &mut |_| {}).unwrap();
         assert_eq!((r.uploaded.as_slice(), r.failed.len()), (["b/c/deep.md".to_owned()].as_slice(), 0), "{r:?}");

@@ -1040,7 +1040,7 @@ impl AgentService {
         if let Some(f) = &s.fallback {
             body["fallback"] = json!({ "baseUrl": f.base_url, "model": f.model, "keyStored": second_sealed });
         }
-        let written = mobius_store::file::write_json_checked(&self.settings_path, &body);
+        let written = mobius_save::keep(&self.settings_path, &body);
         s.persisted = sealed && written;
         if let Some(f) = s.fallback.as_mut() {
             f.persisted = second_sealed && written;
@@ -1048,7 +1048,7 @@ impl AgentService {
     }
 
     fn load(&self) {
-        let Some(Value::Object(data)) = mobius_store::file::read_json(&self.settings_path) else { return };
+        let Some(Value::Object(data)) = mobius_save::read_json(&self.settings_path) else { return };
         let text = |v: Option<&Value>, limit: usize| v.and_then(Value::as_str).filter(|s| s.chars().count() <= limit).map(str::to_owned);
         let (Some(base_url), Some(model)) = (text(data.get("baseUrl"), 2048).filter(|s| !s.is_empty()), text(data.get("model"), 200).filter(|s| !s.is_empty())) else { return };
         let system = match data.get("system") {

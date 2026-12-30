@@ -27,10 +27,7 @@ pub fn write_prefs_on_disk(cache: &Path, prefs: &[(String, Value)]) {
         return;
     }
     let Ok(text) = serde_json::to_string(&root) else { return };
-    let temp = folder.join("Preferences.mobius-tmp");
-    if std::fs::create_dir_all(&folder).is_ok() && std::fs::write(&temp, text).is_ok() && std::fs::rename(&temp, &path).is_err() {
-        let _ = std::fs::remove_file(&temp);
-    }
+    let _ = mobius_save::whole(&path, text);
 }
 
 fn set_dotted(root: &mut Value, name: &str, value: Value) {

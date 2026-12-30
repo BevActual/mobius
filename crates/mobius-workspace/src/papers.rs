@@ -348,10 +348,7 @@ fn key_end(s: &str) -> usize {
 
 /// Writes a file so that it is never there half written.
 fn write_whole(file: &Path, text: &str) -> std::io::Result<()> {
-    let name = file.file_name().unwrap_or_default().to_string_lossy();
-    let part = file.with_file_name(format!(".{name}.part"));
-    fs::create_dir_all(file.parent().unwrap_or(file))?;
-    fs::write(&part, text).and_then(|()| fs::rename(&part, file))
+    mobius_save::whole(file, text)
 }
 
 /// The person's papers.
