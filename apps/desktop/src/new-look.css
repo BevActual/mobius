@@ -12,6 +12,10 @@
   --side: var(--frame);
   --one-line: color-mix(in srgb, var(--ink) 9%, transparent);
   --page: var(--raised);
+  /* The chosen one in a list of people, letters or logins: a soft ground, whatever app it is in. A group of rows on a
+     page has a fainter one, and no lines. */
+  --row-pick: color-mix(in srgb, var(--ink) 7%, transparent);
+  --group: color-mix(in srgb, var(--ink) 4%, transparent);
   /* Glass, for what stands over the work and never for the work itself: see-through enough to carry its color, blurred
      enough to read on, with light along its top edge. */
   --glass: color-mix(in srgb, var(--raised) 58%, transparent);

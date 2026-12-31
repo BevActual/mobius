@@ -102,7 +102,7 @@ function ConversationRow({ channel: c, current, muted, pinned, draft, service, l
         data-unread={unread || undefined} data-quiet={muted || undefined}
         title={[channelLabel(c), service, unreadLabel(c), pinned ? 'Pinned' : '', muted ? 'Muted' : '', draft ? 'Draft not sent' : ''].filter(Boolean).join(' · ')}
         onClick={onSelect} onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}>
-        {c.kind === 'direct' ? <Face name={c.name} size={36} /> : <RoomTile />}
+        {c.kind === 'direct' ? <Face name={c.name} size={42} /> : <RoomTile />}
         <span className="msg-row-name">{c.name.replace(/^#/, '')}</span>
         {last !== undefined && <time className="msg-row-time" dateTime={new Date(last).toISOString()}>{rowTime(last)}</time>}
         <span className="msg-row-said" id={about}>
