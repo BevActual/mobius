@@ -110,6 +110,8 @@ interface Props {
   onOpenApp: (id: AppId) => void;
   /** Hand what was typed to Mobius as a question. */
   onAsk?: (text: string) => void;
+  /** Words that could not be asked yet: they stand in the field again until they are changed, asked or put away with Esc. */
+  unasked?: { current: string };
   /** Ask Mobius with nothing typed: open the Mobius panel. */
   onOpenMobius?: () => void;
   /** Everything the menus can do now, to find by name. */
@@ -353,7 +355,7 @@ const AppMark = ({ app, place, kind }: { app?: AppId; place?: Place; kind: Launc
 const AllAppsMark = () => <svg viewBox="0 0 20 20" data-all-apps="" aria-hidden="true"><rect x="4" y="4" width="4.5" height="4.5" rx="1" /><rect x="11.5" y="4" width="4.5" height="4.5" rx="1" /><rect x="4" y="11.5" width="4.5" height="4.5" rx="1" /><rect x="11.5" y="11.5" width="4.5" height="4.5" rx="1" /></svg>;
 
 export function Launcher({
-  open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find, tools,
+  open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, unasked, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find, tools,
   places = {}, onOpenSetting, inline = false, fieldAlone = false, asksFirst = false, floating, onAllApps, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -362,7 +364,7 @@ export function Launcher({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const input = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState(answered?.question ?? '');
+  const [query, setQuery] = useState(answered?.question ?? unasked?.current ?? '');
   // The answer to a question asked here, while the words asked are still what is typed.
   const [inlineAnswer, setInlineAnswer] = useState<{ question: string; answer: InlineAnswer } | null>(answered ?? null);
   const stopListening = useRef<(() => void) | null>(null);
@@ -491,7 +493,7 @@ export function Launcher({
   useEffect(() => {
     if (open) return;
     stopFinding();
-    setQuery('');
+    setQuery(unasked?.current ?? '');
     setChosenId(null);
     setScope(null);
     setActionsFor(null);
@@ -876,7 +878,7 @@ export function Launcher({
   // pressing Enter opens Notes, and with nothing typed Enter opens the first pinned app. With nothing found, Enter
   // asks. Worked out as the list is drawn, so a quick Enter right after typing gets the same row.
   // A question is asked, not looked up: Enter answers it, even when something matched its words.
-  const asksHere = Boolean(askInline) && isQuestion(query) && !scope && !actionsFor && view === 'start';
+  const asksHere = Boolean(askInline ?? onAsk) && isQuestion(query) && !scope && !actionsFor && view === 'start';
   const strict = asksFirst && !!query.trim() && !scope && !actionsFor && view === 'start';
   const found = asksHere ? 0 : items.findIndex((item) => (!strict || isMeant(item, query)) && item.kind !== 'widget' && item.kind !== 'ask' && item.kind !== 'waiting' && item.kind !== 'agent' && item.kind !== 'task' && !item.disabled);
   const picked = chosenId === null ? -1 : items.findIndex((item) => item.id === chosenId);
@@ -1034,7 +1036,7 @@ export function Launcher({
       else if (typed === query) activate(items[selected]);
       else { const list = listRanked(typed); const first = list.findIndex((item) => item.kind !== 'ask' && !item.disabled); activate(list[first > 0 ? first : 0]); }
       return;
-    } else if (k === 'Escape') { event.preventDefault(); onClose(); }
+    } else if (k === 'Escape') { event.preventDefault(); if (unasked) unasked.current = ''; onClose(); }
   };
 
   const activeId = current ? `launcher-option-${current.id}` : undefined;
@@ -1089,7 +1091,7 @@ export function Launcher({
           autoComplete="off"
           spellCheck={false}
           value={query}
-          onChange={(event) => { setQuery(event.target.value); setChosenId(null); }}
+          onChange={(event) => { if (unasked) unasked.current = ''; setQuery(event.target.value); setChosenId(null); }}
           onKeyDown={keys}
         />
         {finding && <span className="launcher-finding" aria-hidden="true" />}
