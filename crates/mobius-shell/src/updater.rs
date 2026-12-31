@@ -95,7 +95,7 @@ impl Updates {
             };
             updates.apply(&this, &Event::Found { version: newer.version.clone() });
             let mut told = 0;
-            let here = newer.download(&update_feed::waiting_place(), update_feed::KEY, |downloaded, total| {
+            let here = newer.download(&update_feed::waiting_place(test_mode()), update_feed::KEY, |downloaded, total| {
                 // Once for each hundredth, or each megabyte when nobody knows how many there are.
                 let step = total.map_or(downloaded >> 20, |total| downloaded.saturating_mul(100) / total.max(1));
                 if step != told {
@@ -157,7 +157,7 @@ pub fn newer(current: &str) -> Option<Newer> {
 /// Start checking: now, and every few hours while Mobius is open.
 pub fn start(app: &AppHandle) {
     // An installer that has done its work, or that was never used.
-    let _ = std::fs::remove_dir_all(update_feed::waiting_place());
+    let _ = std::fs::remove_dir_all(update_feed::waiting_place(test_mode()));
     let handle = app.clone();
     background::spawn(async move {
         // A moment after start, so the first check does not slow the window coming up.

@@ -29,7 +29,6 @@ pub fn spawn_blocking<F: FnOnce() -> T + Send + 'static, T: Send + 'static>(work
 }
 
 /// Waits here for `work`. Not from inside [`spawn`]ed work.
-#[cfg(any(windows, test))]
 pub fn block_on<F: Future>(work: F) -> F::Output {
     handle().block_on(work)
 }

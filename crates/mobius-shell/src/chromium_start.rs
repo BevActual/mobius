@@ -89,7 +89,7 @@ pub fn say_it_failed(app: &tauri::AppHandle, data: &Path) {
             let chosen = unsafe { MessageBoxW(None, &HSTRING::from(words.text), w!("Mobius"), buttons | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST) };
             if chosen == IDYES && let Some(update) = newer.clone() {
                 // The installer starts the new version once this one has ended; coming back here means it was not started.
-                match update.download(&update_feed::waiting_place(), update_feed::KEY, |_, _| {}).and_then(|here| here.start(update_feed::KEY)) {
+                match update.download(&update_feed::waiting_place(false), update_feed::KEY, |_, _| {}).and_then(|here| here.start(update_feed::KEY)) {
                     Ok(()) => std::process::exit(0),
                     Err(e) => problem = Some(e),
                 }

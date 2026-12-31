@@ -38,6 +38,10 @@ zeroize = "1"
 # Checking that an update is signed as Mobius (MIT), and which version is newer (MIT or Apache-2.0): src/update_feed.rs.
 minisign-verify = "0.2"
 semver = "1"
+# Fetching it as Tauri's updater did: through the proxy set in the system, trusting the certificates the system trusts
+# (an office's own, too), with the same cryptography. MIT or Apache-2.0; ISC for ring. Already used by the phone's part.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy", "http2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 getrandom = "0.3"
 # When each start is written in the log (src/run_log.rs).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

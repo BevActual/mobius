@@ -13,13 +13,15 @@ use minisign_verify::{PublicKey, Signature};
 use semver::Version;
 use serde_json::Value;
 
+use crate::background;
+
 /// Where releases say what is newest.
 pub const FEED: &str = "https://github.com/BevActual/mobius/releases/latest/download/latest.json";
 /// The public half of the key every release is signed with. Mobius already installed takes nothing signed with another,
 /// so it never changes.
 pub const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJGRjREMEZCNDk4MTI4QzkKUldUSktJRkorOUQwTCtLcHhpWUI5QlpreTRWajc2N3dWeGVXRklmUXlmcnVxYklWQ3dJV2kvazkK";
 /// `latest.json` is a few hundred bytes; more than this isn't it.
-const FEED_AT_MOST: u64 = 1024 * 1024;
+const FEED_AT_MOST: usize = 1024 * 1024;
 
 /// This computer's name in the feed.
 fn this_system() -> String {
@@ -47,14 +49,63 @@ pub fn address(test_mode: bool) -> String {
     std::env::var("MOBIUS_UPDATE_FEED").ok().filter(|_| test_mode).unwrap_or_else(|| FEED.to_owned())
 }
 
-fn agent(within: Option<Duration>) -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(20))).timeout_global(within).build().into()
+/// How long a server may say nothing before it is given up on. The whole download takes as long as it takes.
+const SILENT_AT_MOST: Duration = Duration::from_secs(60);
+
+/// Asks for `url` through the proxy the system is set to, trusting whom the system trusts: behind an office's proxy, or
+/// an antivirus that opens secure connections, updates would otherwise stop without a word.
+async fn ask(url: &str, kind: &str, within: Option<Duration>, silent: Duration) -> Result<reqwest::Response, String> {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // Fails only when another part chose one just now, which is as good.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    let mut client = reqwest::Client::builder().user_agent("Mobius").connect_timeout(Duration::from_secs(20)).read_timeout(silent);
+    if let Some(within) = within {
+        client = client.timeout(within);
+    }
+    let answer = client.build().map_err(said)?.get(url).header("Accept", kind).send().await.map_err(said)?;
+    answer.error_for_status().map_err(said)
+}
+
+/// A failure of the network in words to show; the whole of it goes to the log.
+fn said(e: reqwest::Error) -> String {
+    let mut whole = e.to_string();
+    let mut under = std::error::Error::source(&e);
+    while let Some(cause) = under {
+        whole.push_str(&format!(": {cause}"));
+        under = cause.source();
+    }
+    eprintln!("[updates] {whole}");
+    match e.status() {
+        Some(status) => format!("The place updates come from answered {}.", status.as_u16()),
+        None if e.is_timeout() => "The place updates come from stopped answering.".to_owned(),
+        None if e.is_connect() => "The place updates come from can't be reached.".to_owned(),
+        None => "The download stopped.".to_owned(),
+    }
+}
+
+/// A failure of the disk in words to show.
+fn on_disk(e: &std::io::Error, needed: Option<u64>) -> String {
+    match needed {
+        Some(needed) if e.kind() == std::io::ErrorKind::StorageFull => format!("There isn't enough room on this disk for the update: it needs {} MB for a moment, and as much again to install.", needed.div_ceil(1_000_000)),
+        None if e.kind() == std::io::ErrorKind::StorageFull => "There isn't enough room on this disk for the update.".to_owned(),
+        _ => format!("The update could not be kept: {e}"),
+    }
 }
 
 /// What the feed has that is newer than `current`, asked `within` this long. `None` when this is the newest.
 pub fn look(feed: &str, current: &str, within: Duration) -> Result<Option<Newer>, String> {
-    let mut answer = agent(Some(within)).get(feed).header("Accept", "application/json").call().map_err(|e| e.to_string())?;
-    let text = answer.body_mut().with_config().limit(FEED_AT_MOST).read_to_vec().map_err(|e| e.to_string())?;
+    let text = background::block_on(async {
+        let mut answer = ask(feed, "application/json", Some(within), within).await?;
+        let mut text = Vec::new();
+        while let Some(part) = answer.chunk().await.map_err(said)? {
+            text.extend_from_slice(&part);
+            if text.len() > FEED_AT_MOST {
+                return Err("What is newest couldn't be read.".to_owned());
+            }
+        }
+        Ok(text)
+    })?;
     newer_in(&text, current, &this_system())
 }
 
@@ -73,18 +124,19 @@ fn newer_in(feed: &[u8], current: &str, system: &str) -> Result<Option<Newer>, S
     }
 }
 
-/// Where a download waits to be installed: the person's temporary folder, so a copy of their data never carries it.
-pub fn waiting_place() -> PathBuf {
-    std::env::temp_dir().join("Mobius-update")
+/// Where a download waits to be installed: the person's temporary folder, so a copy of their data never carries it. A
+/// test has its own, or it would throw away the update the person's Mobius has waiting.
+pub fn waiting_place(test_mode: bool) -> PathBuf {
+    std::env::temp_dir().join(if test_mode { format!("Mobius-update-test-{}", std::process::id()) } else { "Mobius-update".to_owned() })
 }
 
 impl Newer {
     /// Brings it into `folder`, saying how far it is (bytes so far, and in all when known). What was there before goes.
     pub fn download(self, folder: &Path, key: &str, mut progress: impl FnMut(u64, Option<u64>)) -> Result<Installer, String> {
         let _ = std::fs::remove_dir_all(folder);
-        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(folder).map_err(|e| on_disk(&e, None))?;
         let file = folder.join(format!("Mobius-{}-setup.exe", self.version));
-        let arrived = self.fetch(&file, &mut progress).and_then(|()| signed(&file, &self, key));
+        let arrived = self.fetch(&file, SILENT_AT_MOST, &mut progress).and_then(|()| signed(&file, &self, key));
         if let Err(problem) = arrived {
             let _ = std::fs::remove_dir_all(folder);
             return Err(problem);
@@ -92,25 +144,21 @@ impl Newer {
         Ok(Installer { newer: self, file })
     }
 
-    fn fetch(&self, file: &Path, progress: &mut impl FnMut(u64, Option<u64>)) -> Result<(), String> {
-        let answer = agent(None).get(&self.url).header("Accept", "application/octet-stream").call().map_err(|e| e.to_string())?;
-        let total = answer.body().content_length();
-        let mut from = answer.into_body().into_reader();
-        let mut to = std::fs::File::create(file).map_err(|e| e.to_string())?;
-        let (mut buffer, mut here) = (vec![0; 128 * 1024], 0);
-        loop {
-            let read = from.read(&mut buffer).map_err(|e| format!("The download stopped: {e}"))?;
-            if read == 0 {
-                break;
+    fn fetch(&self, file: &Path, silent: Duration, progress: &mut impl FnMut(u64, Option<u64>)) -> Result<(), String> {
+        let mut to = std::fs::File::create(file).map_err(|e| on_disk(&e, None))?;
+        background::block_on(async {
+            let mut answer = ask(&self.url, "application/octet-stream", None, silent).await?;
+            let (total, mut here) = (answer.content_length(), 0);
+            while let Some(part) = answer.chunk().await.map_err(said)? {
+                to.write_all(&part).map_err(|e| on_disk(&e, total))?;
+                here += part.len() as u64;
+                progress(here, total);
             }
-            to.write_all(&buffer[..read]).map_err(|e| e.to_string())?;
-            here += read as u64;
-            progress(here, total);
-        }
-        if total.is_some_and(|total| total != here) {
-            return Err("The download stopped before its end.".to_owned());
-        }
-        to.sync_all().map_err(|e| e.to_string())
+            if total.is_some_and(|total| total != here) {
+                return Err("The download stopped before its end.".to_owned());
+            }
+            to.sync_all().map_err(|e| on_disk(&e, total))
+        })
     }
 }
 
@@ -272,6 +320,36 @@ mod tests {
     }
 
     #[test]
+    fn a_server_that_goes_quiet_is_given_up_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let (over, wait) = std::sync::mpsc::channel::<()>();
+        let quiet = std::thread::spawn(move || {
+            let (mut asked, _) = listener.accept().unwrap();
+            let mut lines = std::io::BufReader::new(asked.try_clone().unwrap()).lines();
+            while lines.next().is_some_and(|line| line.is_ok_and(|line| !line.is_empty())) {}
+            let _ = asked.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nMZ");
+            // Open and silent for as long as the test looks.
+            let _ = wait.recv();
+        });
+        let mut far = 0;
+        let why = newer(url, String::new()).fetch(&dir.path().join("setup.exe"), Duration::from_millis(300), &mut |at, _| far = at).unwrap_err();
+        drop(over);
+        quiet.join().unwrap();
+        assert_eq!((far, why.as_str()), (2, "The place updates come from stopped answering."));
+    }
+
+    #[test]
+    fn what_goes_wrong_is_said_in_words() {
+        let nobody = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        assert_eq!(look(&format!("http://{nobody}/"), "0.1.54", Duration::from_secs(5)).unwrap_err(), "The place updates come from can't be reached.");
+        let full = std::io::Error::from(std::io::ErrorKind::StorageFull);
+        assert!(on_disk(&full, Some(219_801_160)).contains("needs 220 MB"));
+        assert_ne!(waiting_place(true), waiting_place(false));
+    }
+
+    #[test]
     fn only_a_higher_version_is_newer() {
         let feed = |version: &str| format!("\u{feff}{{\"version\":\"{version}\",\"platforms\":{{\"windows-x86_64\":{{\"url\":\"https://a.example/x.exe\",\"signature\":\"s\"}}}}}}");
         let look = |version: &str, system: &str| newer_in(feed(version).as_bytes(), "0.1.54", system);
@@ -298,6 +376,16 @@ mod tests {
         let conf: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         assert_eq!(conf["plugins"]["updater"]["pubkey"], KEY);
         assert_eq!(conf["plugins"]["updater"]["endpoints"][0], FEED);
+    }
+
+    /// The real address, by hand: through this computer's proxy and with its certificates.
+    #[test]
+    #[ignore = "asks github.com"]
+    fn the_real_feed_answers() {
+        match look(FEED, "0.1.0", Duration::from_secs(30)) {
+            Ok(newer) => assert!(newer.is_some()),
+            Err(why) => assert!(why.contains("is out, but not as an update for this system"), "{why}"),
+        }
     }
 
     /// The real thing, by hand: MOBIUS_REAL_FEED (a `latest.json`) and MOBIUS_REAL_SETUP (its installer) as files.
