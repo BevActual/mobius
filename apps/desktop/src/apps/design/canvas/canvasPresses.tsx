@@ -22,8 +22,8 @@ export function canvasPresses(w: Before) {
       if (c) change((d) => { for (const id of ids) { const n = findNode(d, id)?.node; if (n) { if (n.type === 'text') n.color = c; else n.fill = c; } } });
     });
   };
-  const setNode = (fn: (n: DesignNode) => void) => change((d) => { const n = findNode(d, one)?.node; if (n) fn(n); });
-  const setFrame = (fn: (f: DesignFrame) => void) => change((d) => { const f = findNode(d, one)?.frame; if (f) fn(f); });
+  const setNode = (fn: (n: DesignNode) => void, typing?: string) => change((d) => { const n = findNode(d, one)?.node; if (n) fn(n); }, typing);
+  const setFrame = (fn: (f: DesignFrame) => void, typing?: string) => change((d) => { const f = findNode(d, one)?.frame; if (f) fn(f); }, typing);
   const textContrast = at?.node?.type === 'text' ? contrast(resolveColor(at.node.color, doc.styles), resolveColor(at.frame.fill, doc.styles)) : null;
   const showReview = changed.size > 0;
   const isPicked = (id: string) => selected.includes(id);

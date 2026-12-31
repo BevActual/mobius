@@ -73,6 +73,13 @@ Frames on a canvas, as in Sketch and Figma.
   Each shape becomes a path with its fill and border, a shape with holes becomes an Exclude group so the holes stay,
   and the whole picture one group named after its title or file. Gradients come with it; text and filters are left out; an SVG
   with no shapes Design can read is placed as a picture instead.
+- **With the Desk on**, nothing stands at the sides. The tools are at the foot of the canvas: move, frame, rectangle,
+  oval, pen and text, with the other shapes, pictures, comments and React components behind **More**. What you choose has
+  a card beside it with the settings that matter first: its color, corners, height, what opens when it is pressed and its
+  shadow, or a text's font, weight and size, and a line to tell Mobius what to change. **All settings** shows the whole
+  inspector, and Design remembers that. The menu under the design's name opens **Layers** and **Assets** over the canvas,
+  and has the pages, **Colors**, React, **Make it a website**, rulers and zoom. A panel or the card can be kept open at
+  the side for long work. **Try it** plays the design.
 - The **Inspector** is a panel on the right, beside Mobius. Hide or show it from the View menu or with Ctrl+Alt+I.
 - Pick with a click, Shift-click or a box. Move with smart guides, size from any edge, line layers up from the
   inspector, copy and duplicate. Double-click a text layer to type on the canvas.
@@ -1687,6 +1694,8 @@ design.
   in this style**, which asks Mobius. **Add glyphs** in the bar adds glyphs for any characters you type.
 - **One letter**: click it to open it large, between its neighbors, with lines for the capitals, small letters and
   baseline. The other letters are along the foot; Esc or **All letters** goes back.
+- **With the Desk on**, Select and Pen are at the foot of the letter, its settings are in a card beside it, and the
+  button at the top left goes back to **Letters**.
 - **Select**: drag points to move them (a point on the outline takes its handles with it), or drag round several.
   Arrows nudge by 1, Shift by 10; Delete removes points. Double-click a point to make it smooth or a corner.
 - **Pen**: click to place corners, drag to pull out a curve; click the first point or press Enter to close the

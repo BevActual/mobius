@@ -55,7 +55,10 @@ export function useDesignFile(w: WithDesignState) {
     })).then((list) => { if (!gone) setLibraries(list.filter((l): l is Library => l !== null)); });
     return () => { gone = true; };
   }, [pagesKey, designs.page?.path, libraryEdits]); // eslint-disable-line react-hooks/exhaustive-deps
-  const change = useCallback((fn: (d: DesignDoc) => void) => {
+  /** What is being slid or picked right now, so all of one slide is one step of Undo. */
+  const typingNow = useRef<string | null>(null);
+  const settled = useCallback(() => { typingNow.current = null; }, []);
+  const change = useCallback((fn: (d: DesignDoc) => void, typing?: string) => {
     if (!doc) return;
     const next = structuredClone(doc);
     fn(next);
@@ -106,7 +109,8 @@ export function useDesignFile(w: WithDesignState) {
     }
     const text = writeDesign(next);
     made.current = { text, doc: next };
-    history.record(designs.text, text);
+    history.record(designs.text, text, typing !== undefined && typing === typingNow.current);
+    typingNow.current = typing ?? null;
     designs.edit(text);
   }, [doc, designs, history, page]);
   const dropTake = (id: string) => change((d) => { d.frames = d.frames.filter((f) => f.id !== id); });
@@ -119,7 +123,7 @@ export function useDesignFile(w: WithDesignState) {
     return () => { offUndo(); offRedo(); };
   }, []);
   return {
-    keep, discard, changed, one, setPageId, pages, page, shownFrames, takes, history, libraries, change, dropTake,
+    keep, discard, changed, one, setPageId, pages, page, shownFrames, takes, history, libraries, change, settled, dropTake,
     keepTake,
   };
 }

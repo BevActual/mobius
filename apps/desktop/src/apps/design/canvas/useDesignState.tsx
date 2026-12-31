@@ -1,7 +1,8 @@
 /** What the open design keeps: what is chosen, the tool, the view, and what is being dragged or typed. */
 import { useState, useRef, useMemo, useEffect } from 'react';
-import { useListAside, useOneBar } from '../../../ui';
+import { useListAside, useNoSide, useOneBar } from '../../../ui';
 import type { DesignPart } from '../DesignBar';
+import { useAllSettings } from './ChosenCard';
 import { type DesignDoc, parseDesign, type DesignNode, type DesignFrame } from '../design-format';
 import { type ImageFormat, IMAGE_FORMATS } from '../design-export';
 import { frameSvg } from '../design-svg';
@@ -16,6 +17,9 @@ export function useDesignState(w: OpenDesignGiven, later: Later) {
   } = w;
   const aside = useListAside(listPanels);
   const newLook = useOneBar();
+  /** The Desk is on: the tools stand at the foot, the settings beside what is chosen, and the lists open from the name. */
+  const foot = useNoSide();
+  const [allSettings, setAllSettings] = useAllSettings();
   const [part, setPart] = useState<DesignPart>('draw');
   /** The design an edit here just made, with its text: read back without parsing it again (a big design takes long). */
   const made = useRef<{ text: string; doc: DesignDoc } | null>(null);
@@ -88,7 +92,7 @@ export function useDesignState(w: OpenDesignGiven, later: Later) {
     return () => watch.disconnect();
   }, [designs.page?.path]);
   return {
-    aside, newLook, part, setPart, made, parsed, doc, selected, setSelected, tool, setTool, commentOpen,
+    aside, newLook, foot, allSettings, setAllSettings, part, setPart, made, parsed, doc, selected, setSelected, tool, setTool, commentOpen,
     setCommentOpen, commentDraft, setCommentDraft, showResolved, setShowResolved, zoom, setZoom, pan, setPan,
     showGrids, setShowGrids, rulers, setRulers, measureTo, setMeasureTo, drag, setDrag, editing, setEditing, pen,
     setPen, presenting, setPresenting, versionsOpen, setVersionsOpen, findOpen, setFindOpen, pointsOf, setPointsOf,
