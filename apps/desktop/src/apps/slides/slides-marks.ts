@@ -77,3 +77,19 @@ export function toggleMark(value: string, start: number, end: number, mark: '**'
   const [a, b] = chosen.trim() ? [start + lead, end - trail] : [start, end];
   return { value: value.slice(0, a) + mark + value.slice(a, b) + mark + value.slice(b), start: a + n, end: b + n };
 }
+
+/** Every word is bold. */
+export const allBold = (text: string): boolean => {
+  const said = text.split('\n').flatMap(wordRuns).filter((r) => r.text.trim());
+  return said.length > 0 && said.every((r) => r.bold);
+};
+
+/** All of it bold, or none of it when it all is already; what is italic stays so. A line at a time, as PowerPoint gets it. */
+export function boldAll(text: string): string {
+  const mark = allBold(text) ? '' : '**';
+  return text.split('\n').map((line) => {
+    const said = wordRuns(line).map((r) => (r.italic ? `*${r.text}*` : r.text)).join('');
+    const words = said.trim();
+    return words && said.replace(words, () => `${mark}${words}${mark}`);
+  }).join('\n');
+}

@@ -77,9 +77,41 @@ export function jumpTarget(digits: string, count: number): number | null {
 
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
+const slideSeconds = (s: Slide): number => Math.max(30, (words(s.notes) / 130) * 60);
+
+/** How long, as it is said aloud: "a minute and a half". */
+export function aboutTime(ms: number): string {
+  const halves = Math.round(ms / 30_000), whole = Math.floor(halves / 2), half = halves % 2 === 1;
+  if (halves < 1) return 'a few seconds';
+  if (whole === 0) return 'half a minute';
+  if (whole === 1) return half ? 'a minute and a half' : 'a minute';
+  const said = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][whole - 2] ?? String(whole);
+  return half && whole <= 10 ? `${said} and a half minutes` : `${said} minutes`;
+}
+
+/**
+ * Where the talk stands against the time set for it. Each slide gets its share of the `minutes` by how long its notes
+ * take to say (as talkMinutes counts), and a talk begun part way through has the share of the slides from there on.
+ * Half a minute either way is on time.
+ */
+export function pace({ slides, shown, from, at, minutes, spent }: { slides: readonly Slide[]; /** The slides that play, by number. */ shown: readonly number[]; from: number; at: number; minutes: number; /** In milliseconds. */ spent: number }): { total: number; words: string } {
+  const long = shown.map((i) => slideSeconds(slides[i]!));
+  const sum = (n: number) => long.slice(0, n).reduce((a, b) => a + b, 0);
+  const each = (minutes * 60_000) / sum(long.length);
+  const begun = sum(Math.max(0, shown.indexOf(from))), pos = Math.max(0, shown.indexOf(at));
+  const starts = (sum(pos) - begun) * each, ends = (sum(pos + 1) - begun) * each, total = (sum(long.length) - begun) * each;
+  const slack = 30_000;
+  const say = spent > total + slack ? `You are about ${aboutTime(spent - total)} over.`
+    : spent > ends + slack ? `You are about ${aboutTime(spent - ends)} behind.`
+      : spent < starts - slack ? `You are about ${aboutTime(starts - spent)} ahead.`
+        : spent >= ends - 5000 ? `On time. ${pos === shown.length - 1 ? 'Time to finish.' : 'Time for the next slide.'}`
+          : `On time. You have about ${aboutTime(ends - spent)} left on this slide.`;
+  return { total, words: say };
+}
+
 /** How long a deck runs, in whole minutes: its presenter notes read at 130 words a minute, and at least 30 s a slide. */
 export function talkMinutes(slides: readonly Slide[]): number {
-  const seconds = slides.reduce((sum, s) => sum + Math.max(30, (words(s.notes) / 130) * 60), 0);
+  const seconds = slides.reduce((sum, s) => sum + slideSeconds(s), 0);
   return Math.max(1, Math.round(seconds / 60));
 }
 
