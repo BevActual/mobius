@@ -2,7 +2,8 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { barTools, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { DESK, deskOn, openRest, goPlace, pressReply } from './mail-place';
 import { startMailServers, type MailFixture } from '../../mail-fixture';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
@@ -18,6 +19,7 @@ test.beforeEach(async () => {
   fixture = await startFixture();
   servers = await startMailServers('app-pass', [{ uid: 7, flags: '', raw: RUI }, { uid: 8, flags: '\\Seen', raw: TAP }]);
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-mailzero-'));
+  deskOn(userData);
 });
 test.afterEach(async () => {
   await mobius?.close();
@@ -95,7 +97,7 @@ test('the keys are told in the hint bar at the list\'s foot, not a tooltip over 
   await expect(inbox()).not.toHaveAttribute('title', /.+/);
   await expect(inbox()).toHaveAttribute('aria-keyshortcuts', 'E R Shift+R F U H');
   // Opening a message gives it the keyboard: E and H act on it at once.
-  await tab(/^Other/).click();
+  await openRest(page(), 'Transactions');
   await inbox().getByRole('option').filter({ hasText: 'Your booking' }).click();
   await expect(page().getByRole('article', { name: 'Your booking LX7Q2M' })).toBeFocused();
   await shell().keyboard.press('e');
@@ -108,9 +110,12 @@ test('the keys are told in the hint bar at the list\'s foot, not a tooltip over 
   await shell().keyboard.press('e');
   await expect(inbox().getByRole('option')).toHaveCount(0);
   // Tab moves between the split tabs, from the list: Other wraps round to Important.
-  await tab(/^Other/).focus();
-  await shell().keyboard.press('Tab');
-  await expect(tab(/^Important/)).toHaveAttribute('aria-selected', 'true');
+  if (DESK) await shell().getByRole('button', { name: /^Back to Inbox/ }).click();
+  else {
+    await tab(/^Other/).focus();
+    await shell().keyboard.press('Tab');
+    await expect(tab(/^Important/)).toHaveAttribute('aria-selected', 'true');
+  }
   await inbox().getByRole('option').first().click();
   await expect(page().getByRole('article', { name: 'Terrace + lunch for the 13th' })).toBeFocused();
   // H asks when: a few choices with their times, or a time in words.
@@ -119,7 +124,7 @@ test('the keys are told in the hint bar at the list\'s foot, not a tooltip over 
   await later.getByRole('textbox', { name: 'When, in words' }).fill('in 2 hours');
   await later.getByRole('textbox', { name: 'When, in words' }).press('Enter');
   await expect(inbox().getByRole('option')).toHaveCount(0);
-  await shell().getByRole('region', { name: 'Folders' }).getByRole('button', { name: /^Later/ }).click();
+  await goPlace(shell(), /^Later/);
   await expect(inbox().getByRole('option')).toHaveCount(1);
   await expect(inbox().getByRole('option').first()).toContainText('Back');
 });
@@ -127,7 +132,7 @@ test('the keys are told in the hint bar at the list\'s foot, not a tooltip over 
 test('Send later on a kept draft: Scheduled by you, and Unschedule', async () => {
   await start();
   await inbox().getByRole('option').filter({ hasText: 'Terrace' }).click();
-  await barTools(shell()).getByRole('button', { name: 'Reply', exact: true }).click();
+  await pressReply(shell());
   const reply = page().getByRole('form', { name: 'Reply' });
   await reply.getByRole('textbox', { name: 'Message' }).fill('We are 8.');
   await reply.getByRole('textbox', { name: 'Subject' }).click();

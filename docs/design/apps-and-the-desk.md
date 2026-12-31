@@ -83,6 +83,6 @@ the settings in their column, as before.
 | Docs | Shelf | A document's list to tick | Style can stay open at the side |
 | Sheets | Shelf | Chosen cells | Style can stay open at the side |
 | Slides | Shelf | The deck itself | Format can stay open at the side |
-| Mail | On its list | Mail to answer | As before |
+| Mail | On its list: what needs an answer, then the rest | Mail to answer | The reply at an email's foot |
 | Rooms | On its last home | The home itself | Tools and furniture at the foot, settings beside the piece |
 | Calendar | On its days | A day, the next seven days | As before |

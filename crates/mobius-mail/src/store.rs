@@ -2485,6 +2485,7 @@ impl Mail {
             saved.messages.push(entry);
             saved.drafts.retain(|d| d.id != id);
             Self::track(&mut saved, &draft, &account.id, &message_id);
+            Self::answered(&mut saved, &draft);
             self.save(&saved);
             drop(saved);
             self.drop_draft_files(id);
@@ -2507,6 +2508,7 @@ impl Mail {
         let mut saved = self.lock();
         saved.drafts.retain(|d| d.id != id);
         Self::track(&mut saved, &draft, &account.id, &message_id);
+        Self::answered(&mut saved, &draft);
         self.save(&saved);
         drop(saved);
         self.drop_draft_files(id);
@@ -2552,6 +2554,13 @@ impl Mail {
     }
 
     /// A draft sent with Remind if no reply: kept as a follow-up.
+    /// The message a sent reply answers no longer needs one.
+    fn answered(saved: &mut Saved, draft: &Draft) {
+        if let Some(m) = saved.messages.iter_mut().find(|m| draft.reply_to.as_ref() == Some(&m.id)) {
+            m.needs_reply = false;
+        }
+    }
+
     fn track(saved: &mut Saved, draft: &Draft, account: &str, message_id: &str) {
         let Some(remind_ms) = draft.remind_ms else { return };
         let to: Vec<String> = format!("{},{}", draft.to, draft.cc).split([',', ';']).map(str::trim).filter(|x| !x.is_empty()).map(|x| x.rsplit('<').next().unwrap_or(x).trim_end_matches('>').trim().to_lowercase()).collect();
@@ -3113,6 +3122,20 @@ mod tests {
         assert_eq!(again["replyAll"], true, "a change that does not say leaves it");
         let new = mail.save_draft(&json!({ "to": "rui@example.com", "subject": "Lunch", "body": "Hi" }), "you").unwrap();
         assert!(new.get("replyAll").is_none());
+    }
+
+    #[test]
+    fn what_a_kept_plan_says_needs_a_reply_no_longer_does_once_it_is_answered() {
+        let (mail, _dir) = local_mail();
+        arrives(&mail, 40, std::str::from_utf8(QUESTION).unwrap());
+        let id = mail.list("inbox", "all", "", 50).as_array().unwrap().iter().find(|m| m["subject"] == "Dinner").unwrap()["id"].as_str().unwrap().to_owned();
+        mail.keep_plan(&json!({ "reply": [{ "id": id }] })).unwrap();
+        let needs = || mail.list("inbox", "all", "", 50).as_array().unwrap().iter().filter(|m| m["needsReply"] == true).count();
+        assert_eq!(needs(), 1);
+        let draft = mail.save_draft(&json!({ "to": "priya@example.com", "subject": "Re: Dinner", "body": "Yes.", "replyTo": id }), "you").unwrap();
+        assert_eq!(needs(), 1, "a reply only written has answered nothing");
+        mail.send(draft["id"].as_str().unwrap()).unwrap();
+        assert_eq!(needs(), 0);
     }
 
     #[test]

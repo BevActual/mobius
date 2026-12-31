@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { MAIL_GONE, goneWords, type MailGone } from '../apps/mail/mail-gone';
-import { UndoToast } from '../ui';
+import { MAIL_GONE, goneWords, serverWords, type MailGone } from '../apps/mail/mail-gone';
+import { Button, Dialog, UndoToast } from '../ui';
 
 const SHOWN_MS = 5000;
 
@@ -16,6 +16,7 @@ export function MailGoneToast({ onDraft }: { onDraft: (id: string) => void }) {
     return () => { window.removeEventListener(MAIL_GONE, here); off?.(); };
   }, []);
   const now = said[0];
+  const [details, setDetails] = useState(false);
   const away = (one: MailGone) => setSaid((all) => all.filter((g) => g !== one));
   useEffect(() => {
     if (!now || now.problem) return undefined;
@@ -23,5 +24,16 @@ export function MailGoneToast({ onDraft }: { onDraft: (id: string) => void }) {
     return () => window.clearTimeout(t);
   }, [now]);
   if (!now) return null;
-  return <UndoToast key={now.id} text={goneWords(now)} {...(now.problem ? { undoLabel: 'Open draft', onUndo: () => { away(now); onDraft(now.id); } } : {})} onDismiss={() => away(now)} />;
+  const raw = serverWords(now.problem);
+  const toDraft = () => { setDetails(false); away(now); onDraft(now.id); };
+  if (details && raw) {
+    return (
+      <Dialog open onOpenChange={(o) => { if (!o) setDetails(false); }} title="What the mail server said" description={goneWords(now)}
+        actions={<><Button onClick={() => setDetails(false)}>Close</Button><Button kind="primary" onClick={toDraft}>Open draft</Button></>}>
+        <p className="mail-gone-said">{raw}</p>
+      </Dialog>
+    );
+  }
+  // The server's own words are a press away; the line itself says it plainly.
+  return <UndoToast key={now.id} text={goneWords(now)} {...(raw ? { onOpen: toDraft, undoLabel: 'Details', onUndo: () => setDetails(true) } : now.problem ? { undoLabel: 'Open draft', onUndo: toDraft } : {})} onDismiss={() => away(now)} />;
 }

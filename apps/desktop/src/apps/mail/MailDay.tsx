@@ -16,7 +16,8 @@ export function MailDay({ mail, today, onEvent }: { mail: MailState; today: read
   const follow = useFollowUps();
   const now = new Date();
   const drafted = new Set(mail.drafts.filter((d) => d.by === 'mobius' && d.replyTo).map((d) => d.replyTo));
-  const asks = mail.rows.map((t) => t.latest).filter((m) => m.box === 'inbox' && !m.archived && (m.needsReply || drafted.has(m.id))).slice(0, MOST);
+  // In the one list they stand first already.
+  const asks = mail.asks > 0 ? [] : mail.rows.map((t) => t.latest).filter((m) => m.box === 'inbox' && !m.archived && (m.needsReply || drafted.has(m.id))).slice(0, MOST);
   const waiting = follow.list.filter((f) => f.status !== 'replied').slice(0, MOST);
   const events = today.slice(0, MOST);
   const icon = (app: 'mail' | 'calendar') => <svg viewBox="0 0 20 20" aria-hidden="true" className="desk-glyph" data-app={app}>{APP_ICONS[app]}</svg>;

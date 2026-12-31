@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expectOnApp, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { deskOn, onApp } from './mail-place';
 import { startMailServers, type MailFixture } from '../../mail-fixture';
 
 /** A time in an email is underlined, and opens the day it falls on with the event in its place (MailTimes.tsx). */
@@ -28,6 +29,7 @@ test.beforeEach(async () => {
     { uid: 11, flags: '', raw: mail('t5', 'Tess Lind <tess@example.com>', 'Forms', 'text/html', `<p>Hello. Please sign the form <b>by</b> ${weekday(DAY)}.</p>`) },
   ]);
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-times-'));
+  deskOn(userData);
   mobius = await launch(fixture.origin + '/', { userData });
   await resizeWindow(mobius.app, 1440, 900);
   await shell().evaluate(async ({ imap, smtp }) => {
@@ -71,7 +73,7 @@ test('a time in a plain email opens its day, and is added, taken back and shown 
   await time.press('Enter');
   await expect(glance.getByRole('status')).toHaveText('In your calendar');
   await glance.getByRole('button', { name: 'Show in Calendar' }).click();
-  await expectOnApp(shell(), 'Calendar');
+  await onApp(shell(), 'Calendar');
 });
 
 test('a time in an email’s own page is found across its formatting, and says what it runs into', async () => {
@@ -99,11 +101,11 @@ test('the event takes its place and its guest from the email, and its menu write
   expect(await events()).toEqual([expect.objectContaining({ title: 'Meeting with Jonas', location: '418 Alder Street, Seattle', attendees: [expect.objectContaining({ name: 'Jonas Weber', email: 'jonas@example.com' })] })]);
   // In Calendar, the event's menu writes to its guest: an email is started, not sent.
   await glance.getByRole('button', { name: 'Show in Calendar' }).click();
-  await expectOnApp(shell(), 'Calendar');
+  await onApp(shell(), 'Calendar');
   await shell().keyboard.press('Escape');
   await shell().locator('.calendar-page').getByRole('button', { name: /^Meeting with Jonas/ }).first().click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Email Jonas Weber' }).click();
-  await expectOnApp(shell(), 'Mail');
+  await onApp(shell(), 'Mail');
   await expect(page().getByRole('combobox', { name: 'To', exact: true })).toHaveValue('jonas@example.com');
   expect(servers.sent).toEqual([]);
 });
@@ -140,7 +142,7 @@ test('a deadline in an email is offered as a task, added, taken back and shown i
   expect(await tasks()).not.toContain('headcount');
   await offer.getByRole('button', { name: 'Add to Tasks' }).click();
   await offer.getByRole('button', { name: 'Show in Tasks' }).click();
-  await expectOnApp(shell(), 'Tasks');
+  await onApp(shell(), 'Tasks');
 });
 
 test('a deadline in an email’s own page is found, and any email can be made a task from its menu', async () => {
@@ -188,6 +190,14 @@ test('an event is made from the email’s menu or the list’s, and no day is gu
   await shell().keyboard.press('Escape');
   await expect(glance).toHaveCount(0);
 
+  // Asked for and not wanted after all: Cancel, or Escape.
+  await page().getByRole('option', { name: /Terrace lunch/ }).first().click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Make an event…' }).click();
+  await glance.getByRole('button', { name: 'Cancel' }).click();
+  await expect(glance).toHaveCount(0);
+  await page().getByRole('option', { name: /Hello from Ola/ }).first().click();
+  await expect(page().getByRole('article')).toContainText('see you around');
+
   // With a forward of it being written over it, the email comes back, and the form with it.
   await shell().keyboard.press('f');
   await expect(page().getByRole('textbox', { name: 'Subject' })).toBeVisible();
@@ -210,14 +220,18 @@ test('a message the server won’t take says so in whatever app is open, and lea
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Files');
   await shell().keyboard.press('Enter');
-  await expectOnApp(shell(), 'Files');
+  await onApp(shell(), 'Files');
   await shell().evaluate((id) => window.mobius.mail!.schedule!(id, Date.now() + 1500), id);
   const said = shell().locator('.ui-undo');
   await expect(said).toContainText('“Ten packs” wasn’t sent: ', { timeout: 130_000 });
   await expect(said).toContainText('It’s in Drafts.');
   if (process.env['MOBIUS_SCREENS']) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env['MOBIUS_SCREENS'], 'not-sent.png') }); }
-  await said.getByRole('button', { name: 'Open draft' }).click();
-  await expectOnApp(shell(), 'Mail');
+  // The server's own words are behind Details, with the way to the draft.
+  await said.getByRole('button', { name: 'Details' }).click();
+  const words = shell().getByRole('dialog', { name: 'What the mail server said' });
+  await expect(words).toContainText(/refused|onnection/);
+  await words.getByRole('button', { name: 'Open draft' }).click();
+  await onApp(shell(), 'Mail');
   await expect(page().getByRole('textbox', { name: 'Subject' })).toHaveValue('Ten packs');
 });
 
