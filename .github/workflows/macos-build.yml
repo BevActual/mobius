@@ -44,6 +44,9 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          # A failing test must not cost the next run the whole build again.
+          cache-on-failure: true
       - run: npm ci
       # The interface is compiled into the shell, so it is built first.
       - name: Interface
@@ -51,9 +54,13 @@ jobs:
       - name: Shell and core
         run: cargo build -p mobius-shell -p mobius-cored
       - name: Shell tests
+        env:
+          RUST_BACKTRACE: '1'
         run: cargo test -p mobius-shell
       # The app and its disk image, from the programs just built: put together, signed as nobody, and whole.
       - name: The app and its disk image
+        # Tried when a test failed too: the programs are built by then.
+        if: ${{ !cancelled() }}
         run: |
           node scripts/pack.mjs target/debug 0.1.99 target/mac
           plutil -lint target/mac/Mobius.app/Contents/Info.plist

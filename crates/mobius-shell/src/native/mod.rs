@@ -102,7 +102,8 @@ thread_local! {
 }
 
 fn main_here() -> Option<Rc<Main>> {
-    MAIN.with(|m| m.borrow().clone())
+    // Not there either while the thread goes, when a window that is let go of may still say something.
+    MAIN.try_with(|m| m.borrow().clone()).ok().flatten()
 }
 
 /// The payload is JSON, as text.
@@ -376,8 +377,12 @@ pub fn run(begin: impl FnOnce(&App) -> std::result::Result<(), Box<dyn std::erro
                 }
                 // While the thread is still whole: a web view that goes with the thread's own things finds others of them
                 // gone already, and on macOS that ends Mobius with a crash as it quits.
+                // The rest goes with the loop's own hold on it, next.
                 #[cfg(not(windows))]
-                main.views.end();
+                {
+                    main.views.end();
+                    drop(MAIN.with(|m| m.borrow_mut().take()));
+                }
                 if app.0.again.load(Ordering::SeqCst) {
                     start_again();
                 }
