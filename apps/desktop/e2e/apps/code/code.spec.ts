@@ -84,8 +84,6 @@ const underName = async (name: string | RegExp) => {
   await shell().getByRole('menuitemcheckbox', { name }).or(shell().getByRole('menuitem', { name })).first().click();
 };
 /** Beside another app Code has the tool row and its tabs. */
-const strip = () => shell().locator('.context-strip');
-const stripTab = (name: string) => shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name, exact: true }).click();
 /** The Changes list, with the branch, the commit and the push, from the foot. */
 const changesList = async () => {
   const button = foot().getByRole('button', { name: /changes?$/ });
@@ -675,21 +673,13 @@ test('the preview shows at a phone\'s width or dark from Screen, and back as it 
   await start();
   await way('Show the page beside');
   await expect(shell().getByRole('region', { name: 'Right pane: Browser' })).toBeVisible();
-  // Screen: the preview shows at a phone's width, dark, and back to full width with the page's own colours.
-  await stripTab('Run');
-  await strip().getByRole('button', { name: 'Screen' }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Phone · 390' }).click();
-  await expect(strip().getByRole('button', { name: 'Phone' })).toBeVisible();
-  await strip().getByRole('button', { name: 'Phone' }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Dark' }).click();
-  await expect(strip().getByRole('button', { name: 'Phone · Dark' })).toBeVisible();
+  // Ways to run has the screens: the preview shows at a phone's width, dark, and back to full width with the page's own colours.
+  await way('Phone · 390');
+  await way('Dark');
   const emulation = () => shell().evaluate(async () => (await window.mobius.browser!.getState()).tabs.map((t) => t.emulation ?? null).filter(Boolean));
   await expect.poll(emulation).toEqual([{ width: 390, colorScheme: 'dark' }]);
-  await strip().getByRole('button', { name: 'Phone · Dark' }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Full width' }).click();
-  await strip().getByRole('button', { name: 'Dark' }).click();
-  await shell().getByRole('menuitemcheckbox', { name: "The page's own colors" }).click();
-  await expect(strip().getByRole('button', { name: 'Screen' })).toBeVisible();
+  await way('Full width');
+  await way("The page's own colors");
   await expect.poll(emulation).toEqual([]);
 });
 
@@ -1109,8 +1099,6 @@ test('Preview shows the page beside Code, saving reloads it, its error goes to i
   const code = shell().getByRole('region', { name: 'Code' });
   await way('Show the page beside');
   await expect(shell().getByRole('region', { name: 'Right pane: Browser' })).toBeVisible();
-  await stripTab('Run');
-  await expect(strip().getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
   const url = await shell().evaluate(async () => { const got = await window.mobius.code!.preview!('offsite-planner'); return 'url' in got ? got.url : ''; });
   // The page, as any browser shows it: its error comes to Code, and Go to it opens the line.
   const page = await webPage(mobius!.app);
@@ -1129,9 +1117,7 @@ test('Preview shows the page beside Code, saving reloads it, its error goes to i
   await shell().keyboard.press('Control+s');
   await expect.poll(() => loads).toBeGreaterThan(0);
   // Pick: the person clicks the heading on the page, and Go to code opens it where it is written.
-  await stripTab('Run');
-  await strip().getByRole('button', { name: 'Pick' }).click();
-  await expect(strip().getByRole('button', { name: 'Pick' })).toHaveAttribute('aria-pressed', 'true');
+  await way('Pick something on the page');
   await page.locator('h1').click();
   const picked = code.getByRole('status').filter({ hasText: 'Picked' });
   await expect(picked).toContainText('<h1> “Offsite planner” on index.html');

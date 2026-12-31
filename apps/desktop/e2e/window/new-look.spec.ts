@@ -115,7 +115,7 @@ test('what is for the whole document is under its name, and nothing in the bar r
   expect(Math.round(over.x + over.width)).toBe(900);
 });
 
-test('Ctrl+K finds printing first, and a tool that is also a command only once', async () => {
+test('Ctrl+K finds printing first, and focus mode only once', async () => {
   await start();
   const find = async (words: string) => {
     await shell().keyboard.press('Control+k');
@@ -125,8 +125,8 @@ test('Ctrl+K finds printing first, and a tool that is also a command only once',
   await find('print');
   await expect(rows.and(shell().locator('[aria-selected="true"]'))).toHaveAccessibleName(/^Print/);
   await shell().keyboard.press('Escape');
-  await find('new look');
-  await expect(rows.filter({ hasText: /^New look/ })).toHaveCount(1);
+  await find('focus mode');
+  await expect(rows.filter({ hasText: /focus/i })).toHaveCount(1);
 });
 
 test('Ask answers in its box, and a change shows in the page to keep or discard', async () => {

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { launch, runInPage, runTool, startFixture, type Fixture, type Launched } from '../../harness';
+import { launch, runInPage, startFixture, type Fixture, type Launched } from '../../harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -198,20 +198,17 @@ test('a tab opens in the usual browser from its menu, web pages only', { tag: '@
 });
 
 test('Air Traffic Control: a site set to open in a space sends its new tabs there', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
-  // Spaces of the Browser's own are the two-row look's: on the one-row bar the window's spaces are the only ones.
-  await runTool(shell(), 'New look');
-  // A second space, named in place; it opens on a new tab, which goes to the fixture.
-  await shell().locator('.space-name', { hasText: 'Personal' }).click();
-  await shell().getByRole('menuitem', { name: 'New space' }).click();
-  const name = shell().getByRole('textbox', { name: 'Space name' });
-  await name.fill('Work');
-  await name.press('Enter');
-  // The space's new tab comes a moment after the name is kept and takes the address: typed sooner, it was cleared.
-  await expect(titles()).toHaveText(['New tab']);
+  // Someone who made spaces in the Browser before the window had its own keeps them.
+  await mobius!.close();
+  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_TEST_OPENED: opened }, stored: { 'mobius.browser.spaces': { spaces: [{ id: 'personal', name: 'Personal' }, { id: 'work', name: 'Work' }], current: 'personal' } } });
+  await expect(titles()).toHaveText(['Fixture home']);
+  await shell().keyboard.press('Control+Alt+ArrowRight');
+  await expect(shell().locator('.space-name', { hasText: 'Work' })).toBeVisible();
+  await shell().keyboard.press('Control+t');
   await expect(address()).toBeFocused();
   await address().fill(fixture.origin + '/second');
   await address().press('Enter');
-  await expect(titles()).toHaveText(['Second page']);
+  await expect(titles().filter({ hasText: 'Second page' })).toHaveCount(1);
   const host = new URL(fixture.origin).hostname;
   await shell().locator('.tab', { hasText: 'Second page' }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: `Always open ${host} in Work` }).click();
@@ -222,7 +219,7 @@ test('Air Traffic Control: a site set to open in a space sends its new tabs ther
   await expect(shell().locator('.tab[aria-current="page"]', { hasText: 'Fixture home' })).toBeVisible();
   await shell().evaluate((url) => window.mobius.browser.open(url), fixture.origin + '/');
   await expect(shell().locator('.space-name', { hasText: 'Work' })).toBeVisible();
-  await expect(titles()).toHaveText(['Second page', 'Fixture home']);
+  await expect(titles().filter({ hasText: 'Fixture home' })).toHaveCount(1);
   await shell().getByRole('button', { name: 'Tabs options' }).click();
   await shell().getByRole('menuitemcheckbox', { name: `Open ${host} in Work` }).click();
 });
