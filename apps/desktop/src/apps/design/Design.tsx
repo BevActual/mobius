@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { type PointerEvent as ReactPointerEvent, type ReactNode, type CSSProperties, useEffect, useId, useState, useRef } from 'react';
 import { type SidebarWords, NotesSidebar, newItemIn } from '../../common/library/NotesSidebar';
 import { type NotesState, newestPage } from '../../common/library/useNotes';
-import { ToolbarUndoFrom, BAR_ICONS, ToolbarControls, PanelLayout, useToolbarTabs, type PanelSpec } from '../../ui';
+import { ToolbarUndoFrom, BAR_ICONS, ToolbarControls, PanelLayout, useToolbarTabs, FootTools, PanelTab, useShowPanelTab, useStepBack, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
 import { DesignBar } from './DesignBar';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { RowCover, useWall, hasWork, WorkWall } from '../../common/library/WorkWall';
@@ -126,6 +126,9 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
   const w4 = { ...w3, ...useDrawing(w3, later) };
   const w5 = { ...w4, ...usePlacing(w4) };
   const w6 = { ...w5, ...useEditing(w5, later) };
+  const showPanel = useShowPanelTab();
+  // The page as a website is a place inside the design: the way back is at the top left.
+  useStepBack('design', w6.foot && w6.siteOn ? { label: 'Design', run: () => w6.setPart('draw') } : null);
   const {
     doc, parsed,
   } = w6;
@@ -157,12 +160,39 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
     isPicked, editing, changed, takes, keepTake, dropTake, startMove, setRenaming, thumbOf, nodeStyle, setEditing,
     setSelected, setPointsOf, pictures, editingNode, setDrag, measureTo, handleBox, pointsOf, pickBox, showResolved,
     commentOpen, setCommentOpen, setCommentDraft, showReview, keep, discard, findOpen, shownPage, showBox, presenting,
-    setPresenting, menu, menuItems, setMenu,
+    setPresenting, menu, menuItems, setMenu, foot, inspector, beside,
   } = w;
   // The frames picked (not layers in them): what Hand off exports.
   const pickedFrames = selected.filter((id) => doc.frames.some((f) => f.id === id));
   const oneFrame = one !== null && pickedFrames.includes(one);
   const noFrames = doc.frames.length === 0;
+  /** The frame that is handed off or exported: the picked one, and with the Desk on also the one a picked layer is in. */
+  const outOf = oneFrame ? one : foot ? at?.frame.id ?? null : null;
+  const hands: BarTool[] = [
+    { label: 'Move', title: 'Move (V)', icon: <Icon d={ICON.move} />, pressed: tool === 'move', run: () => setTool('move') },
+    { label: 'Frame', title: 'Frame (F): click to add one, or press F and drag on the canvas', icon: <Icon d={ICON.frame} />, pressed: tool === 'frame', run: () => add('frame') },
+    { label: 'Pen', title: 'Pen (P): click to add points, drag for curves', icon: <Icon d={ICON.pen} />, pressed: tool === 'pen', disabled: noFrames, run: () => setTool('pen') },
+    { label: 'Text', title: 'Text (T): click to add one, or press T and drag', icon: <Icon d={ICON.text} />, pressed: tool === 'text', disabled: noFrames, run: () => add('text') },
+    { label: 'Image', title: 'Image (Ctrl+Shift+K): pick a picture, or paste or drop one on a frame', icon: <Icon d={ICON.image} />, disabled: noFrames, run: () => pickFile.current?.click() },
+    { label: 'Comment', title: 'Comment (C): click where it should go', icon: <Icon d={ICON.comment} />, pressed: tool === 'comment', run: () => setTool(tool === 'comment' ? 'move' : 'comment') },
+  ];
+  const shapes: (MenuEntry & { label: string })[] = ([['rect', 'Rectangle', 'R'], ['ellipse', 'Ellipse', 'O'], ['polygon', 'Polygon'], ['star', 'Star'], ['line', 'Line', 'L']] as const).map(([id, label, keys]) => ({ label, icon: <Icon d={ICON[id]} />, disabled: noFrames, checked: tool === id, ...(keys ? { keys } : {}), run: () => (id === 'polygon' || id === 'star' ? setTool(id) : add(id)) }));
+  const hand = (label: string): BarTool => hands.find((t) => t.label === label)!;
+  const shape = (label: string): BarTool => { const e = shapes.find((x) => x.label === label)!; return { label, title: `${label} (${e.keys}): click to add one, or press ${e.keys} and drag`, icon: e.icon, pressed: !!e.checked, disabled: noFrames, run: e.run }; };
+  const newPage: MenuEntry = { label: 'Page', icon: BAR_ICONS.snippet, run: () => { let made = ''; change((d) => { made = addPage(d); }); setPageId(made); } };
+  const picture: MenuEntry = { label: 'Picture…', keys: 'Ctrl+Shift+K', icon: <Icon d={ICON.image} />, disabled: noFrames, run: () => pickFile.current?.click() };
+  const component: MenuEntry = { label: 'React component…', separated: true, run: () => reactFile.current?.click() };
+  const viewRows: MenuEntry[] = [{ label: rulers ? 'Hide rulers' : 'Show rulers', keys: 'Shift+R', run: () => setRulers((r) => !r) }, { label: showGrids ? 'Hide layout grids' : 'Show layout grids', keys: 'Ctrl+Shift+4', run: () => setShowGrids((g) => !g) },
+    ...(foot ? [{ label: 'Zoom in', keys: 'Ctrl+=', run: () => zoomTo(zoom * 1.25) }, { label: 'Zoom out', keys: 'Ctrl+−', run: () => zoomTo(zoom * 0.8) }] : []),
+    { label: 'Zoom to fit', keys: 'Shift+1', run: fit }, { label: 'Actual size', keys: 'Shift+0', ...(foot ? { detail: `Now ${Math.round(zoom * 100)}%` } : {}), run: () => zoomTo(1) }];
+  const act = { group: { run: pickedGroup(doc) ? ungroupPicked : groupPicked, off: !pickedGroup(doc) && picked.length === 0 }, mask: { run: maskPicked, off: picked.length < 2 && !pickedGroup(doc) },
+    component: { run: createComponent, off: !picked.some((x) => x.node.type !== 'instance') }, present: { run: present, off: !presentStart() },
+    react: { run: () => { if (outOf) void asReact(outOf, 'copy'); }, off: !outOf }, code: { run: () => { if (outOf) void asReact(outOf, 'code'); }, off: !outOf || !onOpenInCode } };
+  const own: MenuEntry[] = [{ label: 'All designs', run: onAll }, { label: 'Find and replace…', keys: 'Ctrl+F', disabled: noFrames, run: () => setFindOpen(true) }, ...(window.mobius.designs?.versions ? [{ label: 'Version history', run: () => setVersionsOpen(true) }] : [])];
+  const share: MenuEntry[] = [useInEntry(() => (outOf ? frameParcel(outOf) : null), { detail: 'The picked frame, as a picture', disabled: !outOf }), { label: 'Export frame as PNG', disabled: !outOf, run: () => { if (outOf) void exportPng(outOf, 'png'); } }, { label: 'Export frame as SVG', disabled: !outOf, run: () => { if (outOf) void exportAs('svg', [outOf]); } },
+    { label: pickedFrames.length ? 'Export picked frames as PDF' : 'Export page as PDF', disabled: shownFrames.length === 0, run: () => void exportAs('pdf', pickedFrames.length ? pickedFrames : shownFrames.map((f) => f.id), pages.find((x) => x.id === page)?.name) },
+    { label: 'Copy frame as React', separated: true, disabled: !outOf, run: () => { if (outOf) void asReact(outOf, 'copy'); } }];
+  const said = doc.comments?.filter((c) => !c.done).length ?? 0;
   const zoomTools = <>
     <button type="button" className="strip-btn design-tool" aria-label="Zoom out" title="Zoom out (Ctrl+−)" onClick={() => zoomTo(zoom * 0.8)}><Icon d="M5 10h10" /></button>
     <button type="button" className="design-zoom" aria-label="Zoom" title="Actual size (Shift+0)" onClick={() => zoomTo(1)}>{Math.round(zoom * 100)}%</button>
@@ -172,28 +202,14 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
   return (
     <section className="design-page" aria-label="Design">
       <ToolbarUndoFrom canUndo={history.canUndo} canRedo={history.canRedo} />
-      {newLook ? <DesignBar part={part} onPart={setPart} grouped={!!pickedGroup(doc)} view={[{ label: rulers ? 'Hide rulers' : 'Show rulers', keys: 'Shift+R', run: () => setRulers((r) => !r) }, { label: showGrids ? 'Hide layout grids' : 'Show layout grids', keys: 'Ctrl+Shift+4', run: () => setShowGrids((g) => !g) }, { label: 'Zoom to fit', keys: 'Shift+1', run: fit }, { label: 'Actual size', keys: 'Shift+0', run: () => zoomTo(1) }]}
-        draw={[
-          { label: 'Move', title: 'Move (V)', icon: <Icon d={ICON.move} />, pressed: tool === 'move', run: () => setTool('move') },
-          { label: 'Frame', title: 'Frame (F): click to add one, or press F and drag on the canvas', icon: <Icon d={ICON.frame} />, pressed: tool === 'frame', run: () => add('frame') },
-          { label: 'Pen', title: 'Pen (P): click to add points, drag for curves', icon: <Icon d={ICON.pen} />, pressed: tool === 'pen', disabled: noFrames, run: () => setTool('pen') },
-          { label: 'Text', title: 'Text (T): click to add one, or press T and drag', icon: <Icon d={ICON.text} />, pressed: tool === 'text', disabled: noFrames, run: () => add('text') },
-          { label: 'Image', title: 'Image (Ctrl+Shift+K): pick a picture, or paste or drop one on a frame', icon: <Icon d={ICON.image} />, disabled: noFrames, run: () => pickFile.current?.click() },
-          { label: 'Comment', title: 'Comment (C): click where it should go', icon: <Icon d={ICON.comment} />, pressed: tool === 'comment', run: () => setTool(tool === 'comment' ? 'move' : 'comment') },
-        ]}
-        shapes={([['rect', 'Rectangle', 'R'], ['ellipse', 'Ellipse', 'O'], ['polygon', 'Polygon'], ['star', 'Star'], ['line', 'Line', 'L']] as const).map(([id, label, keys]) => ({ label, icon: <Icon d={ICON[id]} />, disabled: noFrames, checked: tool === id, ...(keys ? { keys } : {}), run: () => (id === 'polygon' || id === 'star' ? setTool(id) : add(id)) }))}
-        act={{ group: { run: pickedGroup(doc) ? ungroupPicked : groupPicked, off: !pickedGroup(doc) && picked.length === 0 }, mask: { run: maskPicked, off: picked.length < 2 && !pickedGroup(doc) },
-          component: { run: createComponent, off: !picked.some((x) => x.node.type !== 'instance') }, present: { run: present, off: !presentStart() },
-          react: { run: () => { if (one) void asReact(one, 'copy'); }, off: !oneFrame }, code: { run: () => { if (one) void asReact(one, 'code'); }, off: !oneFrame || !onOpenInCode } }}
+      {newLook ? <DesignBar part={part} onPart={setPart} grouped={!!pickedGroup(doc)} view={viewRows} draw={hands} shapes={shapes} act={act} site={{ width: siteWidth, onWidth: setSiteWidth, open: { run: () => void trySite(), off: !site.site?.pages.length || site.busy } }}
         arrange={[{ label: 'Bring to front', keys: 'Ctrl+Alt+]', disabled: picked.length === 0, run: () => arrange('front') }, { label: 'Send to back', keys: 'Ctrl+Alt+[', disabled: picked.length === 0, run: () => arrange('back') }]}
-        site={{ width: siteWidth, onWidth: setSiteWidth, open: { run: () => void trySite(), off: !site.site?.pages.length || site.busy } }}
         versions={window.mobius.designs?.versions ? { run: () => setVersionsOpen((o) => !o), on: versionsOpen } : null}
-        add={[{ label: 'Frame', keys: 'F', icon: <Icon d={ICON.frame} />, run: () => add('frame') }, { label: 'Page', icon: BAR_ICONS.snippet, run: () => { let made = ''; change((d) => { made = addPage(d); }); setPageId(made); } },
-          { label: 'Picture…', keys: 'Ctrl+Shift+K', icon: <Icon d={ICON.image} />, disabled: noFrames, run: () => pickFile.current?.click() }, { label: 'React component…', separated: true, run: () => reactFile.current?.click() }]}
-        name={[{ label: 'All designs', run: onAll }, { label: 'Find and replace…', keys: 'Ctrl+F', disabled: noFrames, run: () => setFindOpen(true) }, ...(window.mobius.designs?.versions ? [{ label: 'Version history', run: () => setVersionsOpen(true) }] : [])]}
-        share={[useInEntry(() => (one ? frameParcel(one) : null), { detail: 'The picked frame, as a picture', disabled: !oneFrame }), { label: 'Export frame as PNG', disabled: !oneFrame, run: () => { if (one) void exportPng(one, 'png'); } }, { label: 'Export frame as SVG', disabled: !oneFrame, run: () => { if (one) void exportAs('svg', [one]); } },
-          { label: pickedFrames.length ? 'Export picked frames as PDF' : 'Export page as PDF', disabled: shownFrames.length === 0, run: () => void exportAs('pdf', pickedFrames.length ? pickedFrames : shownFrames.map((f) => f.id), pages.find((x) => x.id === page)?.name) },
-          { label: 'Copy frame as React', separated: true, disabled: !oneFrame, run: () => { if (one) void asReact(one, 'copy'); } }]} /> : <>
+        add={[{ label: 'Frame', keys: 'F', icon: <Icon d={ICON.frame} />, run: () => add('frame') }, newPage, picture, component]}
+        name={foot ? [...pages.map((x) => ({ label: x.name, checked: x.id === page && !siteOn, run: () => { setPart('draw'); setPageId(x.id); } })), { ...newPage, label: 'New page' }, { label: 'Colors', separated: true, run: () => { setSelected([]); setPart('draw'); showPanel('inspector'); } },
+          { label: 'Copy as React', disabled: act.react.off, run: act.react.run }, { label: 'Open in Code', disabled: act.code.off, run: act.code.run }, { label: 'Make it a website', checked: siteOn, run: () => setPart(siteOn ? 'draw' : 'site') },
+          ...own.map((e, i) => ({ ...e, ...(i === 0 ? { label: 'Designs as pictures' } : {}), separated: i === 0 })), ...viewRows.filter((e) => !/^Zoom (in|out)/.test(e.label)).map((e, i) => ({ ...e, separated: i === 0 }))] : own}
+        share={share} desk={foot ? { comments: said > 0 ? { label: 'Comments', title: `Comments: ${said}`, icon: BAR_ICONS.comment, count: said, run: () => { setSelected([]); showPanel('inspector'); } } : undefined } : undefined} /> : <>
       <DesignTabs />
       {/* Draw: the tools, how the picked layers sit, and the zoom. */}
       <ToolbarControls label="Designs">
@@ -251,10 +267,10 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
       <input ref={reactFile} type="file" accept=".tsx,.jsx,.js,.ts" hidden aria-hidden="true" tabIndex={-1} data-testid="react-file" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void file.text().then((t) => importReact(t, file.name.replace(/\.[jt]sx?$/i, ''))); }} />
       <input ref={pickFile} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" multiple hidden aria-hidden="true" tabIndex={-1} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void placePictures(files); }} />
       <PanelLayout app="design" mode="edit" panels={[...aside.panels, layersPanel, assets, ...panels]}>
-      <div className="design-body">
+      <div className="design-body" data-foot={foot || undefined}>
         {siteOn && <SiteStage state={site} width={siteWidth} onWidth={setSiteWidth} say={setNotice} />}
         {siteOn && notice && <span className="design-tool-hint" role="status" data-bad>{notice}</span>}
-        {newLook && !siteOn && <div className="design-zoom-over" role="group" aria-label="Zoom">{zoomTools}</div>}
+        {newLook && !foot && !siteOn && <div className="design-zoom-over" role="group" aria-label="Zoom">{zoomTools}</div>}
         <div
           className="design-view"
           hidden={siteOn}
@@ -368,7 +384,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
                     return (
                       <div className="design-handles" style={handleBox(t, at!.node !== null)}>
                         {pointsOf !== t.id && HANDLES.filter((h) => handleShown(h, q.w * zoom, q.h * zoom)).map((h) => <span key={h} className="design-handle" data-handle={h} onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); setDrag({ kind: 'resize', id: t.id, handle: h, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, keep: e.shiftKey }); }} aria-hidden="true" />)}
-                        {drag && (drag.kind === 'move' || drag.kind === 'resize') && <span className="design-size">{drag.kind === 'move' ? `${q.x}, ${q.y}` : `${q.w} × ${q.h}`}</span>}
+                        {(foot || drag?.kind === 'move' || drag?.kind === 'resize') && <span className="design-size">{drag?.kind === 'move' ? `${q.x}, ${q.y}` : `${q.w} × ${q.h}`}</span>}
                       </div>
                     );
                   })()}
@@ -417,8 +433,12 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
             </div>
           )}
         </div>
+        {foot && !siteOn && <FootTools label="Draw" tools={[hand('Move'), hand('Frame'), shape('Rectangle'), shape('Ellipse'), hand('Pen'), hand('Text'),
+          { label: 'More', title: 'More to add: a picture, a comment, other shapes', icon: BAR_ICONS.add, menu: [picture, { label: 'Comment', keys: 'C', icon: <Icon d={ICON.comment} />, checked: tool === 'comment', run: hand('Comment').run! },
+            ...shapes.filter((e) => ['Polygon', 'Star', 'Line'].includes(e.label)).map((e, i) => ({ ...e, separated: i === 0 })), component], ...(['polygon', 'star', 'line', 'comment'].includes(tool) ? { pressed: true } : {}) }]} />}
       </div>
       </PanelLayout>
+      {foot && <PanelTab id="inspector" name={beside === null ? 'Colors' : 'Inspector'} shown beside={beside}>{inspector()}</PanelTab>}
       {versionsOpen && designs.page && (
         <DesignHistory path={designs.page.path} doc={doc} pictures={pictures} flush={designs.flush}
           onRestore={(content) => { history.record(designs.text, content); designs.edit(content); setSelected([]); setVersionsOpen(false); setNotice('Restored that version. Undo puts the design back as it was.'); }}

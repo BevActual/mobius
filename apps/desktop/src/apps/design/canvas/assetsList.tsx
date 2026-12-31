@@ -8,10 +8,10 @@ import type { WithCanvasMenus } from './canvasMenus';
 export function assetsList(w: WithCanvasMenus) {
   const {
     doc, change, libraries, canPlace, insertCopy, components, selected, applyStyle, picked, applyTextStyle,
-    deleteTextStyle, site, onOpenFile,
+    deleteTextStyle, site, onOpenFile, foot,
   } = w;
   // Assets (left dock, as in Figma): the design's components to place, and its colour styles to use on what is picked.
-  const assets: PanelSpec = { id: 'assets', name: 'Assets', dock: 'left', group: 'side', shown: false, render: () => (
+  const assets: PanelSpec = { id: 'assets', name: 'Assets', dock: 'left', ...(foot ? { over: '' } : { group: 'side', shown: false }), render: () => (
     <div className="design-assets">
       <Checkbox label="Share as a library" checked={doc.library === true} onChange={(on) => change((d) => { if (on) d.library = true; else delete d.library; })} />
       {libraries.length > 0 && <div className="design-panel-title">Libraries</div>}

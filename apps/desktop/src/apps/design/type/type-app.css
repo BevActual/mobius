@@ -69,6 +69,10 @@
 .type-pt[data-on] { fill: var(--type-tint); }
 .type-box { fill: color-mix(in srgb, var(--type-tint) 10%, transparent); stroke: var(--type-tint); }
 .type-editor[data-tool="pen"] .type-pt { cursor: crosshair; }
+/* The Desk is on: the letter has the page, its settings in a card beside it (PanelTab). */
+.type-letter-page[data-foot] { grid-template-columns: minmax(0, 1fr); }
+.dock.inspector .type-inspector { padding: 0 var(--sp-1) var(--sp-3); border-left: 0; }
+.dock.inspector[data-beside] .type-inspector { padding: 0 var(--sp-3) var(--sp-3); }
 .type-foot { flex: none; min-width: 0; display: grid; gap: var(--sp-2); padding: 0 var(--sp-6) var(--sp-4); }
 .type-foot .type-grid { display: flex; gap: var(--sp-1); overflow-x: auto; scrollbar-width: none; padding-bottom: var(--sp-2); border-bottom: var(--hairline-w) solid var(--line-soft); }
 .type-foot .type-tile { width: 64px; height: 64px; }
