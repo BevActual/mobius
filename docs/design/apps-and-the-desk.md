@@ -120,7 +120,8 @@ Andrew, 31 December 2026: "should we identify other apps we need this in", "We c
   thing (a document, a picture) it only takes room, and the Desk already finds the next thing. Mail, Messages, Contacts and
   Passwords have theirs as before.
 - **On the page's own ground**: no gray column, no header, no line. What is chosen is `--row-pick`.
-- **It folds away in one way**: the button after the name in the bar, Alt+L or Ctrl+\ (in Code Ctrl+\ splits an open file). The
+- **It folds away in one way**: the button after the name in the bar, Alt+L or Ctrl+\ (in Code Ctrl+\ splits an open
+  file; in Mail, Contacts and Passwords it opens the places over the page, as before). The
   page takes the room, and the choice is kept with the app's layout, so Reset layout brings the list back. A list that is
   the only thing on the page never folds. The page says itself what was chosen in the list, for when it is folded.
 - **Below 800 px** (`LIST_FITS`), a split half included, there is no button, and the keys open the list over the page as in

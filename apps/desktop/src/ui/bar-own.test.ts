@@ -20,6 +20,10 @@ describe('what an app puts in the bar’s own places', () => {
     expect([toggleSideList('notes'), toggleSideList('contacts'), asked]).toEqual([true, false, 1]);
     gone();
     expect(sideListOf('notes')).toBeNull();
+    // Mail has its mailboxes as well: the dock's key is left to them.
+    const mail = putSideList('mail', true, () => { asked++; }, true);
+    expect([toggleSideList('mail', true), toggleSideList('mail'), asked]).toEqual([false, true, 2]);
+    mail();
   });
   it('leaves the bar’s own name out only while the app draws one', () => {
     const gone = putName('browser');

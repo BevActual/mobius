@@ -3,7 +3,7 @@ import { describeCombo } from '@mobius/shared';
 import { ToolbarControls, ToolbarMode, useNoSide, useOneBarShell } from './AppFrame';
 import { Menu, type MenuEntry } from './Menu';
 import { DOCK_KEYS, LIST_KEY, usePanelEntries } from './PanelLayout';
-import { sideListOf, useOwnName } from './bar-own';
+import { hasPlacesToo, sideListOf, useOwnName } from './bar-own';
 import { BAR_ICONS } from './bar-icons';
 import { useInspector } from './PanelTabs';
 import { Popover } from './Popover';
@@ -204,7 +204,7 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
     const listed = new Set(file.map((e) => e.label));
     // In Settings the panels are those of the app underneath, out of sight until it closes.
     const show = panels.length > 1 && app !== 'settings' ? panels.filter((e) => !listed.has(e.label) && !omit.includes(e.label)).map((e, i) => ({ ...e, separated: i === 0 })) : [];
-    const open = app === 'settings' ? [] : lists.map((p, i): MenuEntry => ({ label: `${p.name}…`, icon: BAR_ICONS.folder, ...(p.keys ? { keys: describeKeys(p.keys) } : i === 0 && sideListOf(app) === null ? { keys: listKey() } : {}), run: () => shell.panels!.toggle(p.id) }));
+    const open = app === 'settings' ? [] : lists.map((p, i): MenuEntry => ({ label: `${p.name}…`, icon: BAR_ICONS.folder, ...(p.keys ? { keys: describeKeys(p.keys) } : i !== 0 ? {} : sideListOf(app) === null ? { keys: listKey() } : hasPlacesToo(app) && !onMac() ? { keys: describeKeys(DOCK_KEYS.left) } : {}), run: () => shell.panels!.toggle(p.id) }));
     const rows = [...file, ...show].map((e, i) => (i === 0 && open.length ? { ...e, separated: true } : e));
     setBar(id, { app, name: [...open, ...rows], tools: onceEach(open.length ? [{ label: 'File', entries: open }, ...own] : own, [...(show.length ? [{ label: 'Panels', entries: show }] : []), ...shell.more]) }, bare);
   });

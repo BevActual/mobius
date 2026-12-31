@@ -129,17 +129,18 @@ const SideListContext = createContext<{ folded: boolean; roomy: boolean; toggle:
  * choice is kept with the app's layout, so Reset layout brings it back. While it does not fit there is no button, and the
  * keys open the app's list over the page. `fits` is false too while the list is the only thing on the page.
  */
-export function useSideList(app: string, fits: boolean): boolean {
+export function useSideList(app: string, fits: boolean, places = false): boolean {
   const layout = useContext(SideListContext);
   const open = fits && layout?.folded !== true, toggle = layout?.toggle;
-  useEffect(() => (fits && toggle ? putSideList(app, open, toggle) : undefined), [app, fits, open, toggle]);
+  useEffect(() => (fits && toggle ? putSideList(app, open, toggle, places) : undefined), [app, fits, open, toggle, places]);
   return open;
 }
 
-/** The same for a list that stands anyway (Mail, Contacts, Passwords): whether it is folded away now. `open`: something is open beside it. */
+/** The same for a list that stands anyway (Mail, Contacts, Passwords): whether it is folded away now. `open`: something is open beside it.
+ *  These apps have places that open over the page too (Mailboxes): Ctrl+\ stays theirs, and Alt+L folds the list. */
 export function useListFolded(app: string, open: boolean): boolean {
   const fits = open && useContext(SideListContext)?.roomy === true;
-  return !useSideList(app, fits) && fits;
+  return !useSideList(app, fits, true) && fits;
 }
 
 const storeKey = (app: string) => `mobius.layout.${app}`;
@@ -420,7 +421,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
       // A place that uses the key for itself says so (Music's notes join with Ctrl+J, as in a studio).
       if (dock && (e.target as Element | null)?.closest?.(`[data-own-keys~="${DOCK_KEYS[dock].replace('\\', '\\\\')}"]`)) return;
       // An app with a list of its own at the left folds that (useSideList).
-      if (dock === 'left' && !away && toggleSideList(appId)) { e.preventDefault(); return; }
+      if (dock === 'left' && !away && toggleSideList(appId, !mac() && !pressIs(LIST_KEY, e, false))) { e.preventDefault(); return; }
       const all = dock ? panels.filter((p) => p.dock === dock) : [];
       if (all.length === 0) return;
       e.preventDefault();
