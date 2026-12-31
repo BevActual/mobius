@@ -1050,9 +1050,6 @@ test('a thing opened in a space stays there when answers are slow, and stepping 
   // Every answer takes a moment, as with large files on a busy computer.
   await shell().evaluate(() => {
     const later = <T,>(got: T) => new Promise<T>((r) => setTimeout(() => r(got), 250));
-    // Where Chromium draws the window the calls are requests (src/bridge/transport.ts), elsewhere Tauri's own.
-    const w = window as unknown as { __TAURI_INTERNALS__?: { invoke?: (c: string, a: unknown) => Promise<unknown> } }, inside = w.__TAURI_INTERNALS__, invoke = inside?.invoke?.bind(inside);
-    if (inside && invoke) inside.invoke = async (c, a) => { const got = await invoke(c, a); return c === 'bridge' ? later(got) : got; };
     const ask = window.fetch.bind(window);
     window.fetch = async (to, how) => { const got = await ask(to, how); return String(to).endsWith('/__ipc/bridge') ? later(got) : got; };
   });

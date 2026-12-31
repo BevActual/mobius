@@ -4,7 +4,7 @@ import http from 'node:http';
 import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import fs from 'node:fs';
-import { startDevBridge, tauriStandIn } from './dev-bridge';
+import { startDevBridge, shellStandIn } from './dev-bridge';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -206,7 +206,7 @@ async function launchLocal(userData: string, env: Record<string, string>): Promi
     viewport: { width: 1440, height: 900 },
     bypassCSP: true,
   });
-  await context.addInitScript(tauriStandIn, { url: bridge.url, token: bridge.token });
+  await context.addInitScript(shellStandIn, { url: bridge.url, token: bridge.token });
   const shell = context.pages()[0] ?? await context.newPage();
   shell.on('console', (message) => { if (message.text().startsWith('[mobius]')) console.log(`[e2e app] ${test.info().titlePath.slice(1).join(' › ')}: ${message.text()}`); });
   await shell.goto(LOCAL_URL);
@@ -268,7 +268,7 @@ export async function mainWindowAgain(app: AppHandle): Promise<Page | undefined>
   const { chromiumPort } = tauriParts.get(app)!;
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${chromiumPort}`);
   for (const page of browser.contexts().flatMap((c) => c.pages()).filter((p) => p.url().includes('tauri.localhost'))) {
-    const label = await page.evaluate(() => (window as unknown as { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: string } } } }).__TAURI_INTERNALS__.metadata.currentWindow.label).catch(() => '');
+    const label = await page.evaluate(() => (window as unknown as { __MOBIUS_WINDOW__: string }).__MOBIUS_WINDOW__).catch(() => '');
     if (label === 'main') return page;
   }
   return undefined;
@@ -281,7 +281,7 @@ export async function otherWindows(app: AppHandle): Promise<Page[]> {
   if (chromiumPort === undefined) return ours(browser);
   // Drawn by Chromium: a window opened after Playwright connected is seen only by connecting again (see launchTauri).
   const now = ours(await chromium.connectOverCDP(`http://127.0.0.1:${chromiumPort}`));
-  const labels = await Promise.all(now.map((page) => page.evaluate(() => (window as unknown as { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: string } } } }).__TAURI_INTERNALS__.metadata.currentWindow.label).catch(() => 'main')));
+  const labels = await Promise.all(now.map((page) => page.evaluate(() => (window as unknown as { __MOBIUS_WINDOW__: string }).__MOBIUS_WINDOW__).catch(() => 'main')));
   return now.filter((_, i) => labels[i] !== 'main');
 }
 
@@ -331,11 +331,10 @@ const testHook = async <T>(app: AppHandle, method: string, args: unknown[]): Pro
 const tauriHook = <T>(app: AppHandle, method: string, args: unknown[]): Promise<T> =>
   tauriParts.get(app)!.shell.evaluate(
     async ({ method, args }) => {
-      // Tauri's own call, or the one src/bridge/transport.ts makes when Chromium draws the window.
-      const w = window as unknown as { __MOBIUS_CEF__?: string; __TAURI_INTERNALS__: { invoke(c: string, a: unknown): Promise<unknown> } };
+      // As src/bridge/transport.ts asks.
       const callBridge = async (call: unknown): Promise<unknown> => {
-        if (!w.__MOBIUS_CEF__) return w.__TAURI_INTERNALS__.invoke('bridge', call);
-        const reply = await fetch('/__ipc/bridge', { method: 'POST', body: JSON.stringify(call), headers: { 'mobius-door': w.__MOBIUS_CEF__ } });
+        const door = (window as unknown as { __MOBIUS_DOOR__: string }).__MOBIUS_DOOR__;
+        const reply = await fetch('/__ipc/bridge', { method: 'POST', body: JSON.stringify(call), headers: { 'mobius-door': door } });
         const value: unknown = await reply.json();
         if (!reply.ok) throw value;
         return value;

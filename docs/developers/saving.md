@@ -44,7 +44,9 @@ calls name things in a way of their own. `e2e/window/renamed-while-open.spec.ts`
 Nobody tells Mobius: the workspace is not watched. A save carries the date of the version its text was made from, never the
 file's newest, so the engine refuses one made from an older version, and the window then puts the two together from the
 words both started from (`mergeIn` in `useNotes.ts`, `text-merge.ts`; a deck slide by slide where its words cannot tell).
-Where both changed the same words, the person chooses, and the one not chosen is kept. Coming back to the window reads the
+Where both changed the same words, the person chooses, and the one not chosen is kept. What they typed is
+written down as soon as the question appears (`setAside`), so a crash meanwhile costs nothing: among the page's versions in
+Notes and Docs, elsewhere as a copy beside it, which goes again if they keep their own. Coming back to the window reads the
 open page again.
 
 A page open live (`docs/design/live-documents.md`) is a copy in the engine that can outlive the page that made it, over a

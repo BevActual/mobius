@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chromiumDraws, invoke, listen, readReply } from './transport';
+import { inMobius, invoke, listen, readReply } from './transport';
 
-const w = globalThis as unknown as { __MOBIUS_CEF__?: string; __mobiusEmit?: (e: string, p: unknown, n?: number) => void; location?: { origin: string } };
+const w = globalThis as unknown as { __MOBIUS_DOOR__?: string; __mobiusEmit?: (e: string, p: unknown, n?: number) => void; location?: { origin: string } };
 
-describe('transport when Chromium draws the window', () => {
-  afterEach(() => { delete w.__MOBIUS_CEF__; vi.unstubAllGlobals(); });
+describe('transport', () => {
+  afterEach(() => { delete w.__MOBIUS_DOOR__; vi.unstubAllGlobals(); });
 
   it('posts calls to the page origin and gives back the value, or rejects with the error value', async () => {
-    w.__MOBIUS_CEF__ = 'k1';
-    expect(chromiumDraws()).toBe(true);
+    w.__MOBIUS_DOOR__ = 'k1';
+    expect(inMobius()).toBe(true);
     const fetch = vi.fn(async (_url: string, init: RequestInit) => new Response(init.body === '{"namespace":"core","method":"getStatus","args":[]}' ? '"ready"' : '{"kind":"invalid","message":"no"}', { status: init.body?.toString().includes('getStatus') ? 200 : 422, headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetch);
     vi.stubGlobal('location', { origin: 'mobius://app' });
@@ -19,7 +19,7 @@ describe('transport when Chromium draws the window', () => {
   });
 
   it('asks Rust once per event and hands each emit to every listener until it stops', async () => {
-    w.__MOBIUS_CEF__ = 'k1';
+    w.__MOBIUS_DOOR__ = 'k1';
     const fetch = vi.fn(async () => new Response('null', { headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetch);
     vi.stubGlobal('location', { origin: 'mobius://app' });
@@ -37,7 +37,7 @@ describe('transport when Chromium draws the window', () => {
   });
 
   it('gives an answer only after the events sent before it', async () => {
-    w.__MOBIUS_CEF__ = 'k1';
+    w.__MOBIUS_DOOR__ = 'k1';
     vi.stubGlobal('location', { origin: 'mobius://app' });
     vi.stubGlobal('fetch', vi.fn(async () => new Response('null', { headers: { 'content-type': 'application/json' } })));
     const order: string[] = [];

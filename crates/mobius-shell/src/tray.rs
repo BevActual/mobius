@@ -252,7 +252,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> Option<TrayIcon<R>> {
                 }
                 "update" => {
                     if let Some(updates) = app.try_state::<crate::updater::Updates>() {
-                        let answer = updates.install_and_restart(app);
+                        let answer = updates.install_and_restart();
                         eprintln!("[tray] update not installed: {answer}");
                         refresh(app);
                     }

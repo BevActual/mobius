@@ -6,10 +6,10 @@
 //! what its scripts put in last.
 use std::time::Duration;
 
-use mobius_browser::tabs::Browser;
+use crate::tabs::Browser;
 use serde_json::{Value, json};
 
-use crate::apps::browser::ad_block::AdBlock;
+use crate::ad_block::AdBlock;
 
 const SCRIPT: &str = include_str!("ad_hide.js");
 /// How long after a page has loaded it is looked at for the last time.
@@ -59,7 +59,7 @@ mod tests {
         assert!(!look(&block, "t1", false, page, true, &run));
         assert!(asked.lock().unwrap().is_empty(), "off, the page is not asked anything");
         block.set(true, &[]);
-        block.blocks("t1", false, page, page, crate::apps::browser::ad_block::Kind::Page);
+        block.blocks("t1", false, page, page, crate::ad_block::Kind::Page);
         for _ in 0..400 {
             if block.hides(false, page).is_some() {
                 break;

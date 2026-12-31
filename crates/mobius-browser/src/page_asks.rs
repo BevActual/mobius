@@ -156,7 +156,7 @@ impl PageAsks {
     /// (a quietened page).
     pub fn ask(&mut self, tab: &str, request: &Request<'_>, answer: Answer) -> Option<Asked> {
         let Request { url, kind, site, message, default } = *request;
-        let origin = crate::apps::browser::site_permissions::origin_of(url);
+        let origin = crate::site_permissions::origin_of(url);
         if kind.can_be_quiet() && origin.as_ref().is_some_and(|o| self.quiet.contains(&(tab.to_owned(), o.clone()))) {
             answer(Reply::cancel_for(kind));
             return None;
@@ -215,7 +215,7 @@ impl PageAsks {
 
     /// The tab moved to `now` (or closed, `None`): a quietened page that is no longer there may ask again.
     pub fn tab_moved(&mut self, tab: &str, now: Option<&str>) {
-        let here = now.and_then(crate::apps::browser::site_permissions::origin_of);
+        let here = now.and_then(crate::site_permissions::origin_of);
         self.quiet.retain(|(t, origin)| t != tab || here.as_deref() == Some(origin.as_str()));
         if now.is_none() {
             self.cancel_tab(tab);

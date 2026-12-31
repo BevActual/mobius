@@ -242,7 +242,7 @@ impl AdBlock {
         blocked
     }
 
-    /// What is hidden on a page because it only holds adverts, for [`crate::apps::browser::ad_hide`]. None where nothing is blocked.
+    /// What is hidden on a page because it only holds adverts, for [`crate::ad_hide`]. None where nothing is blocked.
     #[must_use]
     pub fn hides(&self, private: bool, page: &str) -> Option<Hides> {
         if !self.is_on() || self.off_for(&site_of(page)?, private) {

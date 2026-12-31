@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { LiveBarView } from '@mobius/shared';
 import { LiveBarFace, LiveMarkFace } from './LiveBar';
 import { useAppearance } from '../common/basics/useAppearance';
+import { windowName } from '../bridge/transport';
 
 /** True in the Live bar's own window. The shell gives it the label `live-bar`; `?view=live-bar` shows it in a plain browser. */
 export function isLiveBarWindow(): boolean {
-  const meta = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata;
-  if (meta?.currentWindow?.label === 'live-bar') return true;
+  if (windowName() === 'live-bar') return true;
   try { return new URLSearchParams(window.location.search).get('view') === 'live-bar'; } catch { return false; }
 }
 
