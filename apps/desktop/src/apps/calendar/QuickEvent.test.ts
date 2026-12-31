@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readEvent } from './QuickEvent';
+import { readEvent } from '../../common/time/said-event';
 
 /** Tuesday 29 December 2026, 10:12. */
 const now = new Date(2026, 11, 29, 10, 12);

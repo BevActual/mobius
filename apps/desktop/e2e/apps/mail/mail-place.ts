@@ -6,7 +6,7 @@ import { barTools, deskFrom, expectOnApp } from '../../harness';
  * long as that one can be gone back to: here is what stands in another place there.
  */
 export const DESK = process.env['MOBIUS_DESK'] !== 'off';
-export const deskOn = (userData: string): void => { if (DESK) deskFrom(userData); };
+export const deskOn = (userData: string): void => { if (DESK) deskFrom(userData, true); };
 
 /** Opens a folder or a label: under the name, or in the panel at the left. */
 export async function goPlace(shell: Page, name: string | RegExp): Promise<void> {

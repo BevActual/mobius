@@ -642,11 +642,11 @@ function leftFiles(folder: string): string[] {
   return out;
 }
 
-/** Mobius as it is with the Desk on, from its first start: call it before `launch`. */
-export function deskFrom(userData: string): void {
+/** Mobius as it is with the Desk on, from its first start: call it before `launch`. `showsFirst` leaves the permission a new person has, Show me first, where the other tests ask each time. */
+export function deskFrom(userData: string, showsFirst = false): void {
   const file = path.join(userData, 'preferences.json');
   // With no choices yet, the ones `launch` would have written: it writes none where there are some.
-  const was = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>) : { agentPrivateUrls: true, setupDone: true, approvalMode: 'manual', morningBrief: false, foresight: 'off' };
+  const was = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>) : { agentPrivateUrls: true, setupDone: true, ...(showsFirst ? {} : { approvalMode: 'manual' }), morningBrief: false, foresight: 'off' };
   fs.mkdirSync(userData, { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ ...was, desk: 'on' }));
 }

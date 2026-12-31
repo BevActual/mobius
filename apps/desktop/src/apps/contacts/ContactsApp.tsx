@@ -138,7 +138,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   const newNow = useRef<() => void>(() => undefined);
   useEffect(() => onNewKey(() => document.querySelector('.ct-view'), () => newNow.current()), []);
   // Whoever is chosen from elsewhere (a sender's name in Mail) is in sight in the list too.
-  const listed = people !== null;
+  const listed = people !== null && used !== null;
   useEffect(() => { list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }); }, [c.chosen, listed]);
   if (!people || used === null) return <section className="ct-view" aria-label="Contacts" />;
 

@@ -58,7 +58,7 @@ test.beforeEach(async () => {
   for (const [name, text] of Object.entries(FILES)) { fs.mkdirSync(path.dirname(path.join(project, name)), { recursive: true }); fs.writeFileSync(path.join(project, name), text); }
   git('init', '-q', '-b', 'main'); git('add', '.'); git('commit', '-qm', 'Start');
   fs.writeFileSync(path.join(userData, 'code-tests.json'), JSON.stringify({ 'offsite-planner': 'node --test tests/budget.test.js' }));
-  deskFrom(userData);
+  deskFrom(userData, true);
 });
 test.afterEach(async ({}, info) => {
   if (info.status !== info.expectedStatus && mobius) console.log((await mobius.shell.locator('body').ariaSnapshot({ timeout: 2_000 }).catch(() => '')).slice(0, 6000));

@@ -6,8 +6,9 @@ import { isNotesFailure, type FoundEntry, type CalendarEvent, type ChatChannel, 
 import type { FoundItem, LauncherPreview } from './Launcher';
 import { useLauncherSource } from './launcher-sources';
 import { pagesFound, type HubTarget } from '../common/work/search-hub';
-import { parseWhen, parseWhenAndTime, timeWords, type SmartView } from '../common/time/tasks-view';
-import { parseEventWords, repeatLabel, type EventSaid } from '../common/time/calendar-view';
+import { parseWhenAndTime, timeWords, type SmartView } from '../common/time/tasks-view';
+import { repeatLabel } from '../common/time/calendar-view';
+import { readEvent, type Said } from '../common/time/said-event';
 import { repeatWords } from '../common/time/task-repeat';
 import { showSlideWith } from '../apps/slides/slides-view';
 
@@ -61,11 +62,11 @@ export function eventPreview(e: CalendarEvent): LauncherPreview {
  * "event lunch with Sam fri 1pm" (or "new event …"): the event said in the words, for adding it from
  * the launcher without opening Calendar. Null when the words don't start that way or say no title.
  */
-export function quickEvent(query: string, now: Date): EventSaid | null {
+export function quickEvent(query: string, now: Date): Said | null {
   const m = /^\s*(?:(?:add|new)\s+event|event)\s+(.+)$/i.exec(query);
   const rest = m?.[1]?.trim().slice(0, 200);
   if (!rest) return null;
-  const parsed = parseEventWords(rest, now, parseWhen);
+  const parsed = readEvent(rest, now);
   return parsed && parsed.title.trim() ? parsed : null;
 }
 
@@ -273,9 +274,9 @@ export function useDailyLauncherSources(d: Daily): void {
         const when = [`${until ? eventWhen(said).replace(/, all day$/, '') : eventWhen(said)}${until}`, said.repeat ? lowerFirst(repeatLabel(said.repeat)) : ''].filter(Boolean).join(', ');
         return [{
           id: 'quick-event', app: 'calendar', label: `Add event “${said.title.length > 60 ? `${said.title.slice(0, 59)}…` : said.title}”`, detail: `Calendar, to ${into}`,
-          fields: [{ label: 'Title', value: said.title }, { label: 'When', value: when }, { label: 'Calendar', value: into }],
-          preview: { title: said.title, meta: `Calendar · ${into}`, rows: [['When', when]] },
-          run: () => d.addEvent(into, { title: said.title, start: said.start, end: said.end, ...(said.repeat ? { repeat: said.repeat } : {}) }),
+          fields: [{ label: 'Title', value: said.title }, { label: 'When', value: when }, ...(said.location ? [{ label: 'Where', value: said.location }] : []), { label: 'Calendar', value: into }],
+          preview: { title: said.title, meta: `Calendar · ${into}`, rows: [['When', when], ...(said.location ? [['Where', said.location] as [string, string]] : [])] },
+          run: () => d.addEvent(into, { title: said.title, start: said.start, end: said.end, ...(said.location ? { location: said.location } : {}), ...(said.repeat ? { repeat: said.repeat } : {}) }),
         }];
       }
       if (!(await after(signal, 120))) return [];

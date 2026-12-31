@@ -78,6 +78,8 @@ describe('quickEvent', () => {
     expect(e?.title).toBe('lunch with Sam');
     expect(e?.start.slice(0, 16)).toBe('2026-11-20T13:00');
     expect(quickEvent('new event Dentist 12 dec at 3pm', now)?.title).toBe('Dentist');
+    // As in Calendar: one o'clock is the afternoon's, and where it is goes with it.
+    expect(quickEvent('event lunch with Sam fri at 1 at Canteen', now)).toMatchObject({ title: 'lunch with Sam', start: '2026-11-20T13:00', location: 'Canteen' });
   });
   it('leaves other words alone', () => {
     expect(quickEvent('events this week', now)).toBeNull();

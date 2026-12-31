@@ -101,6 +101,12 @@
 .one-modes button, .one-mode-now { height: 30px; padding: 0 13px; border: 0; border-radius: 15px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; cursor: default; }
 .one-modes button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .one-modes button[aria-checked="true"] { background: var(--raised); font-weight: var(--fw-semibold); box-shadow: 0 0 0 0.5px var(--one-line), 0 2px 6px -2px rgba(20, 24, 40, 0.3); }
+/* With the Desk on, the ways of looking at what is open stand in the middle of the bar, in glass, in every app. */
+.app[data-one][data-no-side] .one-place:not(:has(.one-bar-field)) .one-slot:has(.one-modes, .one-mode-now) { flex: 1; min-width: 0; }
+.app[data-one][data-no-side] .one-place:not(:has(.one-bar-field)) .one-tools:not([data-measuring]):has(.one-modes, .one-mode-now) { flex: 1; min-width: 0; }
+.app[data-one][data-no-side] .one-place:not(:has(.one-bar-field)) .one-tools:not([data-measuring]) > :is(.one-modes, .one-mode-now) { margin-inline: auto; }
+.one-bar-field > :is(.ui-views, .ui-segmented) { flex: none; box-sizing: border-box; height: 38px; margin-inline: auto; padding: 4px; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
+.one-bar-field > :is(.ui-views, .ui-segmented) > button { height: 30px; border-radius: 15px; }
 .one-mode-now { display: inline-flex; align-items: center; gap: 6px; margin: 0 var(--sp-1); background: color-mix(in srgb, var(--ink) 7%, transparent); font-weight: var(--fw-semibold); }
 .one-mode-now .one-down { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
