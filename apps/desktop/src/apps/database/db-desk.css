@@ -87,10 +87,6 @@
 .db-find-mic[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .db-find-mic svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-/* The ways of looking stand in the middle of the bar, as in the drawing. */
-.app[data-one][data-app="database"] .one-slot:has(.one-modes, .one-mode-now) { flex: 1; min-width: 0; }
-.app[data-one][data-app="database"] .one-tools:not([data-measuring]):has(.one-modes, .one-mode-now) { flex: 1; min-width: 0; }
-.app[data-one][data-app="database"] .one-tools:not([data-measuring]) > :is(.one-modes, .one-mode-now) { margin-inline: auto; }
 .db-ask .db-saved-list { max-height: 50vh; overflow: auto; }
 .db-start { display: flex; flex-direction: column; gap: var(--sp-3); }
 .db-start input:not([type="checkbox"]) { height: var(--row-list); padding: 0 var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; }

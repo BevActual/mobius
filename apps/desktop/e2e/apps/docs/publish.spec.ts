@@ -79,7 +79,7 @@ test('a publication is pages of frames: words flow through text frames, more pag
   await expect.poll(() => saved().pages.length).toBeGreaterThanOrEqual(2);
   const thread = saved().pages.flatMap((p) => p.items).filter((it) => it.story === 's1');
   expect(thread.length).toBeGreaterThanOrEqual(2);
-  await expect(shell().getByLabel('Thread')).toContainText('Frame 1 of');
+  await expect(shell().getByLabel('Thread', { exact: true })).toContainText('Frame 1 of');
 
   // Draw a rectangle on the first page with the R key, below the text frame.
   await page(1).click({ position: { x: 8, y: 8 } });
