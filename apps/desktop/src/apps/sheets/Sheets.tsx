@@ -28,10 +28,7 @@ import { SheetPickDialog } from './SheetPick';
 import { SheetRulesDialog } from './SheetRules';
 import { GoalSeekDialog } from './SheetGoalSeek';
 import { NameManagerDialog, isCellName } from './SheetNames';
-import { SheetPivotDialog } from './SheetPivot';
-import { SheetCompareDialog } from './SheetCompare';
-import { withoutTotal } from './sheets-compare';
-import { pivotStyles, tableAround } from './sheets-pivot';
+import { SheetMaking, type Making } from './SheetMaking';
 import './sheets.css';
 import { type SheetElse, type SheetsState } from './useSheets';
 import { arrive } from '../../common/basics/arrive';
@@ -452,21 +449,16 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const [nameBox, setNameBox] = useState<string | null>(null);
   /** A named range on another sheet to choose once that sheet is open. */
   const goingTo = useRef<{ sheet: string; range: string } | null>(null);
-  // Insert › PivotTable: the dialog, and the new sheet it makes.
-  const [pivotOpen, setPivotOpen] = useState(false);
+  // Add › PivotTable, Compare groups, What stands out: the one being made (SheetMaking.tsx).
+  const [making, setMaking] = useState<Making | null>(null);
   // Dropdown: the dialog that sets the chosen cells' choices, and the menu a dropdown cell opens to pick one.
   const [pickOpen, setPickOpen] = useState(false);
   const [pickMenu, setPickMenu] = useState<{ r: number; c: number; x: number; y: number } | null>(null);
-  const [compareOpen, setCompareOpen] = useState(false);
   const freshName = (base: string) => {
     const taken = new Set(data?.sheets.map((n) => n.toLowerCase()));
     let name = base;
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
     return name;
-  };
-  const makePivot = async (cells: string[][]) => {
-    // Its first row is a title and its headings are in the third, so the sheet is told not to take the title for them.
-    return sheets.addSheet(freshName('Pivot'), { cells, styles: pivotStyles(cells), view: { header: false } });
   };
   useEffect(() => {
     setFilters(readKept<Record<number, string[]>>(FILTERS_KEY)[place] ?? null);
@@ -1398,8 +1390,9 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const addPicture: MenuEntry[] = sheets.canChart ? CHART_KINDS.map((k) => ({ label: `${k.label} chart`, disabled: !canChartSel, ...(canChartSel ? {} : { detail: 'Choose cells with numbers first' }), run: () => addChart(k.id) })) : [];
   const adds: MenuEntry[] = [
     ...addPicture,
-    { label: 'PivotTable…', run: () => setPivotOpen(true) },
-    { label: 'Compare groups…', run: () => setCompareOpen(true) },
+    { label: 'PivotTable…', run: () => setMaking('pivot') },
+    { label: 'Compare groups…', run: () => setMaking('compare') },
+    { label: 'What stands out…', run: () => setMaking('stands') },
     ...(sheets.canStyle ? [{ label: 'Dropdown…', separated: true, run: () => setPickOpen(true) }, { label: 'Checkbox', checked: allChecks(data.styles, sel), run: back(() => void styleCells({ check: !allChecks(data.styles, sel) })) }] : []),
     { label: 'Row above', separated: true, run: back(() => void shiftAt('row', sel.r0, true)) },
     { label: 'Row below', run: back(() => void shiftAt('row', sel.r1 + 1, true)) },
@@ -1522,8 +1515,9 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
         {toolText('Column after', 'Add a column after the chosen cells', back(() => void shiftAt('column', sel.c1 + 1, true)))}
       </ToolbarControls>
       <ToolbarControls label="Tables" tab="insert">
-        {toolText('PivotTable', 'Sum, count or average a table by the values in its columns, on a new sheet', () => setPivotOpen(true))}
-        {toolText('Compare groups', 'See whether the averages of two or more groups really differ, on a new sheet', () => setCompareOpen(true))}
+        {toolText('PivotTable', 'Sum, count or average a table by the values in its columns, on a new sheet', () => setMaking('pivot'))}
+        {toolText('Compare groups', 'See whether the averages of two or more groups really differ, on a new sheet', () => setMaking('compare'))}
+        {toolText('What stands out', 'Look at every pair of columns for what goes together, and check it in rows kept back', () => setMaking('stands'))}
       </ToolbarControls>
       {sheets.canChart && (
         <ToolbarControls label="Chart" tab="insert">
@@ -1862,8 +1856,8 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
         return <PointMenu x={pickMenu.x} y={pickMenu.y} label={`Choices for ${cellName(pickMenu.r, pickMenu.c)}`} onClose={(elsewhere) => { setPickMenu(null); if (!elsewhere) grid.current?.focus(); }}
           entries={[...choices.map((ch) => ({ label: ch, icon: check(ch === now), run: () => put(ch) })), ...(now ? [{ label: 'Clear', separated: true, run: () => put('') }] : [])]} />;
       })()}
-      {pivotOpen && <SheetPivotDialog sheet={data.sheet} values={data.values} table={tableAround(data.cells, sel.r0, sel.c0)} onCreate={(_title, cells) => makePivot(cells)} onClose={() => { setPivotOpen(false); grid.current?.focus(); }} />}
-      {compareOpen && <SheetCompareDialog sheet={data.sheet} values={data.values} table={withoutTotal(data.cells, tableAround(data.cells, sel.r0, sel.c0))} onCreate={(made) => sheets.addSheet(freshName('Comparison'), made)} onClose={() => { setCompareOpen(false); grid.current?.focus(); }} />}
+      {making && <SheetMaking what={making} sheets={sheets} data={data} at={{ r: sel.r0, c: sel.c0 }} show={display} freshName={freshName}
+        onGo={(r, c) => { setMaking(null); select({ r, c }); grid.current?.focus(); }} onClose={() => { setMaking(null); grid.current?.focus(); }} />}
       {namesOpen && <NameManagerDialog names={names} sheet={data.sheet} range={rangeName(sel)} onChange={sheets.setNames} onGo={goName}
         onClose={() => { setNamesOpen(false); grid.current?.focus(); }} />}
       {goalOpen && <GoalSeekDialog target={cellName(focus.r, focus.c)} onSeek={sheets.goalSeek}

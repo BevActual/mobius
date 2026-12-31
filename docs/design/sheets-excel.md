@@ -52,6 +52,16 @@ of variance. The formulas (`T.TEST`, `F.TEST`, `CHISQ.TEST`, `CONFIDENCE.T` and 
 `sheets.analyze` and `db.analyze` share one set of sums, `crates/mobius-workspace/src/stats.rs`, checked against SciPy.
 Rows added past the table's end are not in the comparison, as with a pivot table; a new group is not either.
 
+## What stands out
+
+Add, What stands out looks at every pair of columns in two thirds of the rows and tries what it finds in the third kept back
+(`sheets-standout.ts`; for people, [the guide](../guide/what-stands-out.md)). It runs in the window on the values already
+there, with its own small set of sums (`sheets-chance.ts`), since it needs places and shuffling, which `stats.rs` has not.
+Three things must stay so: which rows are kept back depends only on how many there are, the number looked at is always
+shown, and nothing read from the rows a lead was found in is given as its size. `sheets-standout.test.ts` tries it on 150
+tables with nothing in them. A plan (`sheets-plan.ts`) is a sheet of formulas like a comparison, whose answer waits for
+the last row.
+
 A sheet made whole (a PivotTable, a comparison, a table from "Use in…") starts with one step of undo: its making. Undo takes
 the sheet out and goes back to the one it was made from; there is no Redo of it, and a sheet changed since by anyone else stays.
 

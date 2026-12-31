@@ -336,6 +336,8 @@ Spreadsheets with formulas.
   cells boxes to tick: a click or Space sets TRUE or FALSE. Both are kept beside the workbook with the cell styles, and
   Mobius can set them too. Saving as .xlsx turns dropdowns into Excel's list validation (and back on opening one);
   checkboxes go out as TRUE and FALSE.
+- **What stands out…** (in **Add**) looks at every pair of columns for things that go together, checks each in rows it kept
+  back, and can plan a test of one with new measurements ([how it works](../guide/what-stands-out.md)).
 - **Protect sheet** (under the workbook's name) stops a sheet's cells being changed, by you or by Mobius, until you unprotect it. It has no
   password: it guards against slips. Right-click cells and choose **Leave open when protected** first, and those can still be filled in, such as the
   inputs of a calculator: they are tinted, and Tab goes from one to the next. Excel files keep both (Protect Sheet, and

@@ -1,5 +1,5 @@
 import type { DbCell } from '@mobius/shared';
-import { chartNumber } from '../../../ui/Chart';
+import { chartNumber, ticksAround } from '../../../ui/Chart';
 import type { NbChart, NbTable } from '../code-notebook';
 
 /**
@@ -124,14 +124,6 @@ export type Shape =
   | { is: 'text'; as: 'tick' | 'name'; x: number; y: number; text: string; anchor: 'start' | 'middle' | 'end' };
 export interface Plot { shapes: Shape[]; width: number; height: number; /** What a pointer finds: a point or a case. */ spots: { x: number; y: number; w?: number; h?: number; rows: [string, string][] }[] }
 
-/** Round ticks around the values: they need not begin at zero. */
-export function ticksAround(min: number, max: number, count: number): number[] {
-  if (min === max) { const by = Math.abs(min) || 1; return [min - by, min, min + by]; }
-  const raw = (max - min) / count, pow = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw * (1 - 1e-9))!;
-  const out: number[] = [];
-  for (let k = Math.floor(min / step + 1e-9); k * step < max + step * (1 - 1e-9); k += 1) out.push(Number((k * step).toPrecision(12)));
-  return out;
-}
 /** An axis figure with the decimals its ticks need. */
 const tick = (v: number, all: readonly number[]): string => {
   const step = Math.abs((all[1] ?? 1) - (all[0] ?? 0));

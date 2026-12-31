@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NbTable } from '../code-notebook';
-import { casesOf, casesPlot, casesSay, errColumn, fitOf, guessCases, pointsOf, pointsPlot, ticksAround, withOff, type Point } from './notebook-plot';
+import { casesOf, casesPlot, casesSay, errColumn, fitOf, guessCases, pointsOf, pointsPlot, withOff, type Point } from './notebook-plot';
+import { ticksAround } from '../../../ui/Chart';
 import { plotSvg } from './notebook-export';
 
 const pt = (x: number, y: number, err: number | null = null): Point => ({ x, y, err });

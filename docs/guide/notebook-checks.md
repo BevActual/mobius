@@ -64,4 +64,5 @@ in:
 ## Related
 
 - [Numbers that keep up](numbers-that-keep-up.md)
+- [What stands out in a table](what-stands-out.md)
 - [Write and plan: Notebook](../apps/write-and-plan.md#notebook)
