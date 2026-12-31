@@ -774,7 +774,7 @@ function NewTask({ tasks, placeholder, target, defaultWhen, focusToken, heading 
       <input ref={input} data-bare aria-label="New task" placeholder={placeholder} value={text} maxLength={500} onPaste={paste} onChange={(e) => { setText(e.target.value); if (!e.target.value) setLiteral(false); }}
         onKeyDown={(e) => { if (e.key === 'ArrowDown') { const first = e.currentTarget.closest('.tasks-main')?.querySelector<HTMLElement>('.task-line[tabindex]'); if (first) { e.preventDefault(); first.focus(); } } }} />
       {said && (
-        <button type="button" className="chip task-when" title={`“${said.phrase}” sets its deadline${said.repeat ? ' and how it repeats' : ''}. Click to keep it as words.`} aria-label={`Deadline ${saidWords(said, now)}. Keep “${said.phrase}” as words instead`} onClick={() => { setLiteral(true); input.current?.focus(); }}>
+        <button type="button" className="chip task-when" title={`“${said.phrase}” sets its deadline${said.repeat ? ' and how it repeats' : ''}.${said.odd ? ` ${said.odd}.` : ''} Click to keep it as words.`} aria-label={`Deadline ${saidWords(said, now)}. Keep “${said.phrase}” as words instead`} onClick={() => { setLiteral(true); input.current?.focus(); }}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="12" rx="1.5" /><path d="M3.5 8h13" /></svg>
           {saidWords(said, now)}
           <span aria-hidden="true" className="chip-x">×</span>

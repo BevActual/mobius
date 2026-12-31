@@ -52,6 +52,26 @@ function coming(now: Date, month: number, day: number): Date | null {
   return isoDay(date) < isoDay(now) ? new Date(now.getFullYear() + 1, month, day) : date;
 }
 
+/** The day of the week said before a date ("Monday December 28"), or null. */
+const weekdayOf = (phrase: string): number | null => {
+  const m = new RegExp(`^(${DAY_NAME}),?\\s+\\S`, 'i').exec(phrase.trim());
+  return m ? WEEKDAY[m[1]!.toLowerCase()]! : null;
+};
+/** As `coming`, but a day of the week said with it tells the year: "Monday December 28", said two days after it, is that Monday. */
+function comingOn(now: Date, month: number, day: number, weekday: number | null): Date | null {
+  const date = coming(now, month, day);
+  if (!date || weekday === null || date.getDay() === weekday) return date;
+  const last = new Date(date.getFullYear() - 1, month, day);
+  return last.getMonth() === month && last.getDay() === weekday ? last : date;
+}
+/** What a day of the week said with a date tells about it: the day has been (`gone`), or the two don't match (`odd`, in words to show). */
+function toldBy(phrase: string, date: Date, now: Date): Pick<WhenSaid, 'gone' | 'odd'> {
+  const weekday = weekdayOf(phrase);
+  if (weekday === null) return {};
+  if (date.getDay() !== weekday) return { odd: `${date.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })} is a ${date.toLocaleDateString(undefined, { weekday: 'long' })}` };
+  return isoDay(date) < isoDay(now) ? { gone: true } : {};
+}
+
 /** The next month's day of this number, today counted ("the 15th"). */
 function comingNth(now: Date, day: number): Date | null {
   if (day < 1 || day > 31) return null;
@@ -98,7 +118,7 @@ function dayOf(phrase: string, now: Date): Date | null {
     if (dayMonthOrder() === 'dm') [a, b] = [b, a];
     if (a > 12) [a, b] = [b, a];
     if (a < 1 || a > 12) return null;
-    if (!slashed[3]) return coming(now, a - 1, b);
+    if (!slashed[3]) return comingOn(now, a - 1, b, weekdayOf(said));
     const date = new Date(Number(slashed[3].slice(-2)) + 2000, a - 1, b);
     return date.getMonth() === a - 1 ? date : null;
   }
@@ -106,13 +126,13 @@ function dayOf(phrase: string, now: Date): Date | null {
   const month = MONTH[said.split(/[ ,.]+/).find((w) => w in MONTH) ?? ''];
   if (month === undefined || !num) return null;
   const year = / (20\d{2})$/.exec(said)?.[1];
-  if (!year) return coming(now, month, num);
+  if (!year) return comingOn(now, month, num, weekdayOf(said));
   const date = new Date(Number(year), month, num);
   return date.getMonth() === month ? date : null;
 }
 
 /** Days from one to another said last ("Jan 5 to Jan 9", "Jan 5-9", "mon to wed"). */
-function spanSaid(text: string, now: Date): { text: string; from: Date; to: Date; phrase: string } | null {
+function spanSaid(text: string, now: Date): ({ text: string; from: Date; to: Date; phrase: string } & Pick<WhenSaid, 'gone' | 'odd'>) | null {
   const month = SPAN_MONTH.exec(text);
   const m = month ?? SPAN.exec(text);
   if (!m) return null;
@@ -128,12 +148,15 @@ function spanSaid(text: string, now: Date): { text: string; from: Date; to: Date
     // Already begun: "Jan 5 to Jan 9" said on the 7th.
     else from = new Date(from.getFullYear() - 1, from.getMonth(), from.getDate());
   }
+  // "Mon Dec 28 to Dec 29", said after both: the first one's day of the week tells the year of the second as well.
+  const before = new Date(to.getFullYear() - 1, to.getMonth(), to.getDate());
+  if (before >= from && !/20\d{2}/.test(last)) to = before;
   const rest = text.slice(0, m.index).trim();
-  return rest && from <= to ? { text: rest, from, to, phrase: m[0].trim() } : null;
+  return rest && from <= to ? { text: rest, from, to, phrase: m[0].trim(), ...toldBy(last, to, now), ...toldBy(first, from, now) } : null;
 }
 
 /** One day said last. */
-function daySaid(text: string, now: Date): { text: string; date: Date; phrase: string } | null {
+function daySaid(text: string, now: Date): ({ text: string; date: Date; phrase: string } & Pick<WhenSaid, 'gone' | 'odd'>) | null {
   const m = PHRASE.exec(text);
   if (!m) return null;
   const rest = text.slice(0, m.index).trim();
@@ -147,7 +170,7 @@ function daySaid(text: string, now: Date): { text: string; date: Date; phrase: s
   if (/^the \d/.test(said) && !lead) return null;
   if (lead === 'at' && !named && !/end of/.test(said)) return null;
   const date = dayOf(said, now);
-  return date && { text: rest, date, phrase: m[0].trim() };
+  return date && { text: rest, date, phrase: m[0].trim(), ...toldBy(said, date, now) };
 }
 
 /** A repeat said last. `on`: the days of the week it falls on (Sunday = 0), when it names them. */
@@ -183,7 +206,14 @@ function repeatSaid(text: string, now: Date): { text: string; repeat: TaskRepeat
 }
 
 /** What was said about when: the words without it, the (first) day, the last day of a span, and how it repeats. */
-export interface WhenSaid { text: string; due: string; phrase: string; to?: string; repeat?: TaskRepeat }
+export interface WhenSaid {
+  text: string; due: string; phrase: string; to?: string; repeat?: TaskRepeat;
+  /** The day has been, and is meant: the day of the week said with it fits. */
+  gone?: true;
+  /** The day of the week said is not that day's: what it is, to show. */
+  odd?: string;
+}
+const told = ({ gone, odd }: Pick<WhenSaid, 'gone' | 'odd'>) => ({ ...(gone ? { gone } : {}), ...(odd ? { odd } : {}) });
 
 /**
  * A date said in words at the end of a new task ("Call Sam tomorrow", "Pay rent by fri", "Book flights 12 dec", "Water
@@ -192,17 +222,17 @@ export interface WhenSaid { text: string; due: string; phrase: string; to?: stri
  */
 export function parseWhen(text: string, now: Date): WhenSaid | null {
   const span = spanSaid(text, now);
-  if (span) return { text: span.text, due: isoDay(span.from), to: isoDay(span.to), phrase: span.phrase };
+  if (span) return { text: span.text, due: isoDay(span.from), to: isoDay(span.to), phrase: span.phrase, ...told(span) };
   // A repeat can come after its first day or before it: "Rent jan 1 every month", "Mum's birthday every year on 3 march".
   const again = repeatSaid(text, now);
   if (again) {
     const start = again.fixed ? null : daySaid(again.text, now);
-    if (start) return { text: start.text, due: isoDay(start.date), repeat: again.repeat, phrase: `${start.phrase} ${again.phrase}` };
+    if (start) return { text: start.text, due: isoDay(start.date), repeat: again.repeat, phrase: `${start.phrase} ${again.phrase}`, ...told(start) };
     return { text: again.text, due: isoDay(again.first), repeat: again.repeat, phrase: again.phrase };
   }
   const day = daySaid(text, now);
   if (!day) return null;
   const before = repeatSaid(day.text, now);
-  if (before && !before.fixed) return { text: before.text, due: isoDay(day.date), repeat: before.repeat, phrase: `${before.phrase} ${day.phrase}` };
-  return { text: day.text, due: isoDay(day.date), phrase: day.phrase };
+  if (before && !before.fixed) return { text: before.text, due: isoDay(day.date), repeat: before.repeat, phrase: `${before.phrase} ${day.phrase}`, ...told(day) };
+  return { text: day.text, due: isoDay(day.date), phrase: day.phrase, ...told(day) };
 }
