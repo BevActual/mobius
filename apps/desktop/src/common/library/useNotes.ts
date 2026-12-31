@@ -230,7 +230,9 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   /** What was typed in a page that was changed somewhere else, kept as a page of its own beside it. Whether it was. */
   const copyBeside = useCallback(async (p: OpenPage, mine: string, whose = 'your version'): Promise<Copy | null> => {
     if (!api) return null;
-    const title = `${liveTitle(mine, p.title || 'Note')} (${whose})`;
+    // A deck goes by its file's name: its first slide's words are not what it is looked for by.
+    const own = p.title || p.path.slice(p.path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
+    const title = `${kind === 'slides' ? own : liveTitle(mine, own)} (${whose})`;
     const made = await api.createPage(p.path.split('/')[0] ?? '', title);
     // The list calls a note and a document what its heading says, so the copy's says which one it is.
     const words = (kind === 'notes' || kind === 'docs') && liveTitle(mine, '') ? retitled(mine, title) : mine;

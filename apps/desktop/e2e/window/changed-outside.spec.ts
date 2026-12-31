@@ -78,15 +78,18 @@ test('the same slide changed here and by another program is asked about, and nei
   await noSaves();
   await deleteFour();
   await shell().waitForTimeout(300);
-  fs.writeFileSync(file(), deck('one', 'two', 'three', 'four, by them'));
+  // Its first slide has a big heading, which is not the deck's name.
+  const theirs = deck('one', 'two', 'three', 'four, by them').replace('## one', '# one');
+  fs.writeFileSync(file(), theirs);
   await shell().reload();
   await expect(shell().getByRole('button', { name: 'Keep mine' }).first()).toBeVisible({ timeout: 25_000 });
-  expect(saved()).toBe(deck('one', 'two', 'three', 'four, by them'));
+  expect(saved()).toBe(theirs);
   // Mine is written down while the question stands; once it is in the file, its copy goes and theirs is beside it.
   await expect.poll(() => decks().join('\0')).toContain(deck('one', 'two', 'three'));
   await shell().getByRole('button', { name: 'Keep mine' }).first().click();
   await expect.poll(saved).toBe(deck('one', 'two', 'three'));
-  await expect.poll(decks).toEqual([deck('one', 'two', 'three', 'four, by them'), deck('one', 'two', 'three')].sort());
+  await expect.poll(decks).toEqual([theirs, deck('one', 'two', 'three')].sort());
+  expect(fs.readdirSync(path.dirname(file())).filter((f) => f.endsWith('.md')).sort()).toEqual(['Numbers (other version).md', 'Numbers.md']);
 });
 
 test('Mobius ends while the question is on screen: what was typed is still there', async () => {
