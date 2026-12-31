@@ -4,7 +4,7 @@ import { relativeTime } from '../time/relative-time';
 import { Popover } from '../../ui/Popover';
 import { Slider } from '../../ui/Slider';
 import { useMadeWorld } from './made-data';
-import { disagree, inUnit, parseCompared, siteOf, slide, stands } from './compared-format';
+import { disagree, inUnit, parseCompared, siteOf, slide, slidTo, stands } from './compared-format';
 
 const DAY = 86_400_000;
 
@@ -22,7 +22,7 @@ function Site({ n, table }: { n: number; table: ComparedTable }) {
 
 /** The words a value stands in on its page, with the value marked. */
 function Quote({ words, value }: { words: string; value: string }) {
-  const at = words.toLowerCase().indexOf(value.replace(/^from /, '').toLowerCase()), size = value.replace(/^from /, '').length;
+  const at = words.toLowerCase().indexOf(value.replace(/^(from|max) /, '').toLowerCase()), size = value.replace(/^(from|max) /, '').length;
   return <q>{at < 0 ? words : <>{words.slice(0, at)}<mark>{words.slice(at, at + size)}</mark>{words.slice(at + size)}</>}</q>;
 }
 
@@ -39,7 +39,7 @@ function From({ found, cell, table, what }: { found: ComparedFound; cell: readon
 }
 
 /** Things from the web side by side: each fact with the pages behind it, a limit to slide, and one to pick. */
-export function ComparedPart({ table, title, onSay, onAgain, extra }: { table: ComparedTable; title: string; onSay: (words: string) => void; /** Reads the pages again; says what went wrong. */ onAgain: () => Promise<string | null>; extra?: ReactNode }) {
+export function ComparedPart({ table, title, onSay, onAgain, onSlid, extra }: { table: ComparedTable; title: string; onSay: (words: string) => void; /** Reads the pages again; says what went wrong. */ onAgain: () => Promise<string | null>; /** Keeps where the limit was slid to. */ onSlid?: ((table: ComparedTable) => void) | undefined; /** With the limit as it is slid now. */ extra?: ((table: ComparedTable) => ReactNode) | undefined }) {
   const [picked, setPicked] = useState<number | null>(null);
   const [slid, setSlid] = useState<number | null>(null);
   const [again, setAgain] = useState<{ busy: boolean; problem: string | null }>({ busy: false, problem: null });
@@ -72,7 +72,7 @@ export function ComparedPart({ table, title, onSay, onAgain, extra }: { table: C
           );
         })}
       </div>
-      {limit && <Slider className="made-limit" label={limit.label} value={at} {...slide(table)} reset={limit.value} onChange={setSlid} format={(n) => inUnit(n, limit)} />}
+      {limit && <Slider className="made-limit" label={limit.label} value={at} {...slide(table)} reset={limit.was ?? limit.value} onChange={setSlid} onCommit={(n) => onSlid?.(slidTo(table, n))} format={(n) => inUnit(n, limit)} />}
       <div className="made-pick-foot">
         <p className="made-line" role="status">
           {reading > 0 ? `Reading ${reading === 1 ? 'one more page' : `${reading} pages`}…` : again.busy ? 'Reading the pages again…' : (
@@ -87,7 +87,7 @@ export function ComparedPart({ table, title, onSay, onAgain, extra }: { table: C
           )}
           {again.problem && <span className="made-problem">{again.problem}</span>}
         </p>
-        {reading === 0 && extra}
+        {reading === 0 && extra?.(slidTo(table, at))}
         {picked !== null && <button type="button" className="made-button" data-first title="Say this to Mobius" onClick={() => onSay(`Choose ${things[picked]!.name}`)}>Choose {things[picked]!.name}</button>}
       </div>
     </div>
@@ -115,12 +115,11 @@ export function ComparedAnswer({ conversation, call, onSay }: { conversation: st
     return () => { live = false; off?.(); };
   }, [conversation, said]);
   if (!table) return null;
-  const card: MadeCard = { title: table.title, compared: table };
   const again = async () => { const got = await readAgain(conversation, call); if ('problem' in got) return got.problem; setTable(got.table); return null; };
   return (
     <section className="made-answer made" aria-label={table.title}>
       <h3>{table.title}</h3>
-      <ComparedPart table={table} title={table.title} onSay={onSay} onAgain={again} extra={keep && <button type="button" className="made-button" onClick={() => keep(card)}>Keep on the Desk</button>} />
+      <ComparedPart table={table} title={table.title} onSay={onSay} onAgain={again} extra={keep && ((now) => <button type="button" className="made-button" onClick={() => keep({ title: table.title, compared: now } satisfies MadeCard)}>Keep on the Desk</button>)} />
     </section>
   );
 }

@@ -132,6 +132,53 @@ fn a_value_counts_as_the_page_has_it_though_the_model_says_it_shorter() {
     assert_eq!(of("$465", "3.1 in"), ["$465"]);
 }
 
+/// Three lamps, two of them misspelled as a 9B model did on a real shop's pages (31 December 2026).
+fn lamps(limit: &str, pages: &[(&str, &str, &str)]) -> Table {
+    let asked = read(&json!({ "title": "Work lamps", "things": ["TERTIAL", "SJÖMÄKT", "FLOTTLJ"], "facts": ["Price", "Bulb"], "urls": pages.iter().enumerate().map(|(i, _)| format!("https://p{i}.example/x")).collect::<Vec<_>>(), "limit": { "label": "Budget", "fact": "Price", "at_most": limit } })).unwrap();
+    let mut table = asked.table(1);
+    for i in (0..pages.len()).rev() {
+        let (title, text, price) = pages[i];
+        let p = page(i, title, text, vec![]);
+        let (asked, names) = spelled(&p, &asked);
+        let here = here(&p, &asked);
+        assert_eq!(here.len(), 1, "{title}");
+        table.spell(i + 1, names);
+        table.take(i + 1, title, check(&p, &here, Some(&json!({ &asked.things[here[0]]: { "Price": price, "Bulb": "80 W" } })), &asked));
+    }
+    table.settle();
+    table
+}
+
+#[test]
+fn a_name_a_letter_off_is_still_its_page_and_is_shown_as_the_page_has_it() {
+    let shop = [("TERTIAL Work lamp", "TERTIAL\nWork lamp\n14,99 €\nBulb: Max 80 W", "14.99"), ("SJÖMAKT Work lamp", "SJÖMAKT\nWork lamp\n39.99\n€", "39.99"), ("FLOTTILJ Work lamp", "FLOTTILJ\nWork lamp\n€24.99", "€24.99")];
+    let table = lamps("20 euros", &shop);
+    assert_eq!(table.things.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["TERTIAL", "SJÖMAKT", "FLOTTILJ"]);
+    let prices: Vec<_> = table.things.iter().map(|t| (t.cells[0][0].value.as_str(), t.cells[0][0].kind.as_deref(), t.cells[0][0].base)).collect();
+    assert_eq!(prices, [("€14.99", Some("price"), Some(1499.0)), ("€39.99", Some("price"), Some(3999.0)), ("€24.99", Some("price"), Some(2499.0))]);
+    // A limit in words, or a bare number, is of the same money as the prices, or nothing could be set against it.
+    for limit in ["20 euros", "20", "€20"] {
+        let l = lamps(limit, &shop).limit.unwrap();
+        assert_eq!((l.value, l.per, l.unit.as_str(), l.kind.as_str()), (20.0, 100.0, "€", "price"), "{limit}");
+    }
+    assert_eq!(table.things[0].cells[1][0].value, "max 80 W");
+    assert!(table.told().contains("- FLOTTILJ: Price: €24.99"));
+}
+
+#[test]
+fn a_name_near_to_one_that_another_page_has_is_another_thing() {
+    let table = lamps("20 euros", &[("TERTIAL lamp", "TERTIAL\n€14.99", "€14.99"), ("TERTIAN lamp", "TERTIAN\n€99", "€99"), ("SJÖMAKT lamp", "SJÖMAKT\n€39.99", "€39.99")]);
+    assert_eq!(table.things[0].cells[0].iter().map(|f| f.value.as_str()).collect::<Vec<_>>(), ["€14.99"]);
+    assert_eq!((table.things[0].name.as_str(), table.sources[1].why.as_deref()), ("TERTIAL", Some("It is about TERTIAN, not TERTIAL")));
+    // Short words, numbers and names as near to another thing are never guessed at, nor an everyday word in the text.
+    let seen = |things: [&str; 2], title: &str, text: &str| spelled(&page(1, title, text, vec![]), &read(&json!({ "things": things, "facts": ["Price"], "urls": ["https://a.example"] })).unwrap()).1.len();
+    assert_eq!(seen(["Canon X1000", "Arden"], "Canom X2000", ""), 0);
+    assert_eq!(seen(["Bambino", "Bambine"], "Bambina", ""), 0);
+    assert_eq!(seen(["Marker", "Arden"], "Shop", "Our Market. Once."), 0);
+    assert_eq!(seen(["Bellweather 3", "Arden"], "Bellwether 3", ""), 1);
+    assert!(a_slip_apart("flottlj", "flottilj") && a_slip_apart("abcd", "abdc") && a_slip_apart("abcx", "abcy") && !a_slip_apart("abcd", "abcd") && !a_slip_apart("abcd", "axxd") && !a_slip_apart("ab", "abcd"));
+}
+
 /// How a real model does on saved pages: `MOBIUS_TRY_MODEL=http://127.0.0.1:8080/v1 MOBIUS_TRY_PAGES=<folder with ask.json and *.html>
 /// cargo test -p mobius-center --lib a_real_model_compares -- --ignored --nocapture`.
 #[test]
@@ -144,13 +191,16 @@ fn a_real_model_compares_saved_pages() {
         let html = std::fs::read_to_string(dir.join(url.rsplit('/').next().unwrap())).unwrap();
         let (title, text) = crate::assistant::web::whole_text(&html);
         let page = Page { url: url.clone(), title, labels: shop::labels(&html, &text), text };
+        let (asked, names) = spelled(&page, &asked);
         let here = here(&page, &asked);
         let body = json!({ "model": "m", "temperature": 0, "max_tokens": 700, "chat_template_kwargs": { "enable_thinking": false }, "messages": [{ "role": "system", "content": SYSTEM }, { "role": "user", "content": question(&page, &here, &asked) }],
             "response_format": { "type": "json_schema", "json_schema": { "name": "facts", "schema": form(&here, &asked) } } });
         let got: Value = serde_json::from_str(&ureq::post(format!("{server}/chat/completions")).header("content-type", "application/json").send(body.to_string()).unwrap().body_mut().read_to_string().unwrap()).unwrap();
         let said: Option<Value> = serde_json::from_str(got["choices"][0]["message"]["content"].as_str().unwrap()).ok();
         println!("{url}: {}", said.as_ref().map(ToString::to_string).unwrap_or_default());
+        table.spell(i + 1, names);
         table.take(i + 1, &page.title, check(&page, &here, said.as_ref(), &asked));
     }
+    table.settle();
     println!("{}", table.told());
 }
