@@ -98,3 +98,4 @@ the settings in their column, as before.
 | Code | On its last file, or the project | As before | Run, the tests, changes and Terminal in one capsule at the foot; files and branches under the name; Mobius's changes answered under their own lines; the list, Changes and the bottom panels can stay open |
 | Video | On its last film | None yet | Cut, words, voice and Add over the timeline, the shot's settings beside it, words to cross out once what was said is known |
 | Motion | On its last animation | None yet | Text, shapes and Add over the timeline, the chosen move's line, bounce and length beside the stage |
+| Recorder | On what will be recorded, with the newest at the foot; the list, a tab or search goes straight to a recording | None yet | One row under the picture: what, camera, voice, sound, Record; marks at the foot of a screenshot; the rest under the name |

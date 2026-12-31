@@ -831,6 +831,10 @@ Record your screen, your camera or your voice, take screenshots, and have them r
   camera, your microphone and the sound of any program on the computer can go with the screen, and it can wait three
   seconds first. Mobius steps out of the picture, and a small bar over your other programs shows how long it has run, with
   Pause, Discard and Stop.
+- **With the Desk on**, Recorder opens on a large picture of what will be recorded, with one row under it: the screen or
+  window, your camera, your voice and the computer's sound, then Record. Your camera and microphone stay closed until you
+  press them. Waiting three seconds, and which camera or microphone, are under the name at the top left. While it records
+  you see how loud it is, and Start again begins afresh. Your newest recordings are at the foot.
 - **The finished film** is there when you stop, with a few switches beside it: zoom in where you clicked, captions, cut
   the pauses, your camera in a round corner, and a background behind the screen. Change any of them at any time; the
   recording itself stays as it was made.
