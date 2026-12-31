@@ -15,8 +15,3 @@ export const shelfNow = (): ShelfApp | null => shown;
 /** The app whose shelf shows on the Desk, or none. */
 export function showShelf(app: ShelfApp | null): void { shown = app; for (const h of heard) h(); }
 export const useShelf = (): ShelfApp | null => useSyncExternalStore((h) => { heard.add(h); return () => { heard.delete(h); }; }, shelfNow, () => null);
-
-/** Whether the app would open on something by itself: what was open in it last. */
-export function lastIn(app: ShelfApp): boolean {
-  try { return !!window.localStorage.getItem(`mobius.${app}.last`); } catch { return false; }
-}

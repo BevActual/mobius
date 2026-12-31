@@ -262,8 +262,17 @@ export function useShortcuts(w: WithOpening) {
   const startFrom = (id: ShelfApp, from?: string): void => {
     closeSettings();
     if (id === 'sheets') { const s = SHEET_STARTS.find((x) => x.id === from); openApp('sheets'); void (s ? sheets.startWorkbook(s) : sheets.createWorkbook('Workbook')); return; }
-    const s = (id === 'docs' ? DOC_STARTS : DECK_STARTS).find((x) => x.id === from), now = new Date();
-    makeIn(id, id === 'docs' ? docs : slides, id === 'docs' ? DEFAULT_FOLDER : 'Presentations', s ? fillTemplate(s.title, now) : id === 'docs' ? undefined : 'Untitled deck', s && fillTemplate(s.content, now));
+    const now = new Date(), into = [id === 'docs' ? docs : slides, id === 'docs' ? DEFAULT_FOLDER : 'Presentations'] as const;
+    // One of the person's own templates, by its path.
+    if (from?.includes('/')) {
+      void Promise.resolve(window.mobius[id]?.read(from)).catch(() => null).then((got) => {
+        if (!got || 'ok' in got) setToast('The template could not be read.');
+        else makeIn(id, ...into, fillTemplate(from.split('/').at(-1)!.replace(/\.[^.]+$/, ''), now), fillTemplate(got.content, now));
+      });
+      return;
+    }
+    const s = (id === 'docs' ? DOC_STARTS : DECK_STARTS).find((x) => x.id === from);
+    makeIn(id, ...into, s ? fillTemplate(s.title, now) : id === 'docs' ? undefined : 'Untitled deck', s && fillTemplate(s.content, now));
   };
   /** The one thing worth starting in the app you are in: the panel's New button changes with it. */
   // The open app's New, or none: an app with nothing to make from here (Projects, Photo, Files, Review...) shows no Create,

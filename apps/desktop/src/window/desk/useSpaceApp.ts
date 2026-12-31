@@ -9,7 +9,7 @@ import { WORK_WINDOW } from '../parts';
 import type { WithOpening } from '../useOpening';
 import { byUse, readUsed, thingOf, type DeskThing } from './desk-view';
 import { useDeskOn } from './desk-on';
-import { hasShelf, lastIn, showShelf } from './desk-shelf';
+import { hasShelf, showShelf } from './desk-shelf';
 import { isTemplate } from '../../common/pages/docs-view';
 import { projectOf } from '../work-tabs';
 
@@ -30,8 +30,8 @@ export function useSpaceApp(w: WithOpening) {
   };
   /** Opens the app on the space's own; false where that is for the app itself to say. */
   const openInSpace = (id: AppId): boolean => {
-    // An app whose work is started on the Desk, with nothing to open: what it can start from shows there. A split keeps its two sides.
-    if (desk && !split && app !== id && hasShelf(id) && (on ? !last(id) : !lastIn(id) && !work.tabs.some((t) => t.app === id && t.ref))) { showShelf(id); if (app !== 'agent') homeTab.current(); return true; }
+    // An app whose work is started on the Desk, with none of it open: its shelf shows there, what was closed last first. A split keeps its two sides.
+    if (desk && !split && app !== id && hasShelf(id) && !work.tabs.some((t) => t.app === id && t.ref && !t.away && (!on || projectOf(t, workProjects) === space))) { showShelf(id); if (app !== 'agent') homeTab.current(); return true; }
     // Notes opens on all its notes, a space's own in a space; a note's card, tab, link or search goes straight to it.
     if (desk && !split && id === 'notes' && app !== id) { void notes.clear().finally(() => openApp(id)); return true; }
     if (!on) return false;

@@ -11,8 +11,9 @@ on the Desk or in the app before that page goes.
 ## 1. Opening
 
 - **An app opens on a thing**, the one last used in the space showing. It has no page of its own for choosing.
-- **With nothing to open, the Desk shows the app's shelf** (`window/desk/DeskShelf.tsx`) and the app stays closed: a new
-  one, what a new one can start from, and what there is, with the field finding among them. The shelf is also one press
+- **With none of its work open, the Desk shows the app's shelf** (`window/desk/DeskShelf.tsx`) and the app stays closed: a new
+  one, what a new one can start from (the person's own templates first), and what there is, with the field finding among
+  them. What was closed last is first there, and doesn't open again by itself. The shelf is also one press
   away in All apps, under New, and each start is found by its name in the field ("Invoice").
 - **What is made in a space is the space's**, and is made only when chosen, so looking in an app leaves nothing behind.
 - **An app whose list is the work opens on the list**: Mail, Messages, Calendar, Files, Contacts and Passwords. New email and

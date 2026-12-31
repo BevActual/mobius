@@ -355,6 +355,22 @@ test('Docs, Sheets and Slides have no side bar: their list opens from the name a
   await expect(shell().locator('.slide-play')).toBeVisible();
 });
 
+test('your own templates are among the starts, and what was closed does not open again by itself', async () => {
+  put('docs/Documents/Build brief.md', '# Build brief\n\nTwo chassis by Friday.\n');
+  put('docs/Templates/House letter.md', '# House letter\n\nDear friend of the workshop,\n');
+  await start();
+  await launchApp('Docs');
+  await expect(shelf('Docs').getByRole('group', { name: 'Carry on' }).getByRole('button')).toHaveCount(1);
+  await shelf('Docs').getByRole('group', { name: 'New document' }).getByRole('button', { name: 'House letter' }).click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Dear friend of the workshop');
+  await shell().keyboard.press('Alt+Home');
+  await desk().getByRole('radio', { name: 'Open' }).click();
+  await desk().getByRole('button', { name: /^More for House letter/ }).click();
+  await shell().getByRole('menuitem', { name: 'Close' }).click();
+  await launchApp('Docs');
+  await expect(shelf('Docs').getByRole('group', { name: 'Carry on' }).getByRole('button').first()).toHaveAccessibleName(/^House letter/);
+});
+
 test('documents, workbooks and decks are started and found on the Desk: from All apps, from the field, and where an app has nothing to open', async () => {
   put('docs/Documents/Build brief.md', '# Build brief\n\n## Goal\n\nTwo chassis by Friday.\n');
   put('docs/Documents/Supplier notes.md', '# Supplier notes\n\nCall Veltro.\n');
