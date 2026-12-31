@@ -1032,7 +1032,7 @@ test('the pictures view shows what is inside each file, in a folder and in Recen
   const page = shell().getByRole('region', { name: 'Files', exact: true });
   await page.getByRole('row', { name: 'Trip', exact: true }).dblclick();
   await shell().getByRole('group', { name: 'Look' }).getByRole('button', { name: 'Pictures' }).click();
-  const tile = (where: Locator, name: string) => where.getByRole('row', { name, exact: true }).locator('.files-tile, .files-pic');
+  const tile = (where: Locator, name: string) => where.getByRole('row', { name, exact: true }).locator('.files-pic');
   await expect(tile(page, 'Guide.pdf').locator('img')).toHaveAttribute('src', /^data:image\/webp/);
   await expect(tile(page, 'Packing.csv')).toContainText('Boots');
   await expect(tile(page, 'Tune.wav').locator('.files-icon')).toBeVisible();

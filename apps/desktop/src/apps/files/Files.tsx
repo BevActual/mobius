@@ -1,7 +1,6 @@
 import { forgetLink, linkOf, moveLink } from './drive-links';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { FileEntry, FilePeek, FilesActionResult, FoundEntry, TrashEntry } from '@mobius/shared';
-import { Look } from '../../common/library/FileLook';
 import { firstPage, lookAt } from '../../common/library/file-cover';
 import { appForFile } from '../../common/between/open-file';
 import { RichText } from '../../mobius/RichText';
@@ -634,10 +633,6 @@ function TagDots({ tags }: { tags: readonly TagColour[] | undefined }) {
   const names = tags.map((t) => tagOf(t).name).join(', ');
   return <span className="files-tags" role="img" aria-label={`Tags: ${names}`} title={names}>{tags.map((t) => <Dot key={t} color={tagOf(t).tone} />)}</span>;
 }
-/** A grid tile: what is inside the file, drawn small once it is on screen (FileLook), or a folder's icon. */
-function FileTile({ path, type, modified }: { path: string; type: FileEntry['type']; modified: number | null | undefined }) {
-  return <span className="files-tile" data-app={appOf(path) ?? undefined} aria-hidden="true">{type === 'file' && window.mobius.files?.peek ? <Look path={path} modified={modified ?? 0} /> : <FileIcon path={path} type={type} />}</span>;
-}
 
 /** Space's look at a file, over the list: Markdown drawn, other text as it is, a picture fitted; Space or Esc closes. */
 function FilePeekView({ path, onClose, onOpen, inApp }: { path: string; onClose: () => void; /** Left out when no app of Mobius's opens it: the preview is all there is. */ onOpen?: () => void; /** The app it opens in, for a file kept in no app's folder. */ inApp?: string | undefined }) {
@@ -1117,9 +1112,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
       ...tagEntries([{ path: e.path, folder: e.type === 'folder' }]),
     ];
     // The same choice as in a folder; columns are for folders inside folders, so here they are a list.
-    const grid = view === 'grid';
-    const pics = pictures ? { data: 'pictures' } : { data: grid ? 'grid' : undefined };
-    const across = () => (grid && listRef.current ? Math.max(1, getComputedStyle(listRef.current).gridTemplateColumns.split(' ').filter(Boolean).length) : 1);
+    const across = () => (pictures && listRef.current ? Math.max(1, getComputedStyle(listRef.current).gridTemplateColumns.split(' ').filter(Boolean).length) : 1);
     const step = (by: number) => {
       const at = list.findIndex((e) => e.path === selected);
       const next = list[Math.max(0, Math.min(list.length - 1, at < 0 ? 0 : at + by))];
@@ -1129,7 +1122,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
     };
     return (
       <section ref={widthRef} className="skills-page files-page" aria-label={label}>
-        <FilesBar shownAs={folderName} files={files} look={{ now: grid ? 'grid' : 'list', set: changeView, columns: false }} />
+        <FilesBar shownAs={folderName} files={files} look={{ now: pictures ? 'grid' : 'list', set: changeView, columns: false }} />
           {files.searching && !(here === '') && <SearchScope files={files} />}
         {bars}
         {files.found === null ? (
@@ -1141,7 +1134,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
             ? <EmptyState icon={<Dot color={tagOf(files.place.colour).tone} />} title={`Nothing tagged ${tagOf(files.place.colour).name}`} line="Right-click a file or folder to give it a color tag." />
             : <p className="note-empty files-none">Nothing in the workspace is called “{files.query}”.</p>
         ) : (
-          <div className="files-table files-found" data-view={pics.data} style={{ '--files-n': perLine } as React.CSSProperties} role="grid" aria-label={label}>
+          <div className="files-table files-found" data-view={pictures ? 'pictures' : undefined} style={{ '--files-n': perLine } as React.CSSProperties} role="grid" aria-label={label}>
             <div className="files-head" role="row"><span role="columnheader" className="files-col">Name</span><span role="columnheader" className="files-col">Modified</span><span role="columnheader" className="files-col">Where</span><span role="columnheader" className="files-col">Size</span></div>
             <div ref={listRef} role="rowgroup" className={pictures ? 'files-line' : undefined} onKeyDown={(ev) => {
               if (pictures && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
@@ -1150,7 +1143,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
                 if (to) { setSelected(to); listRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(to)}"]`)?.focus(); }
               } else if (ev.key === 'ArrowDown') { ev.preventDefault(); step(across()); }
               else if (ev.key === 'ArrowUp') { ev.preventDefault(); step(-across()); }
-              else if (grid && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) { ev.preventDefault(); step(ev.key === 'ArrowRight' ? 1 : -1); }
+              else if (pictures && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) { ev.preventDefault(); step(ev.key === 'ArrowRight' ? 1 : -1); }
               else if (ev.key === 'Enter') { const e = list.find((x) => x.path === (selected ?? (document.activeElement as HTMLElement | null)?.dataset?.path)); if (e) { ev.preventDefault(); open(e.path, e.type); } }
               else if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'c' && selected) { ev.preventDefault(); copyAll([selected]); }
             }}>
@@ -1160,7 +1153,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
                   onContextMenu={(ev) => { ev.preventDefault(); setSelected(e.path); setFoundAt({ entry: e, x: ev.clientX, y: ev.clientY }); }}>
                   {pictures ? <ThingCells path={e.path} type={e.type} modified={e.modified} name={<><span className="files-label">{called(e)}</span><TagDots tags={files.tags[e.path]?.tags} /></>}
                     about={files.place.kind === 'recent' ? (e.modified ? changedLabel(e.modified, new Date()) : '') : <button type="button" className="files-where-link" title="Show in its folder" onClick={(ev) => { ev.stopPropagation(); files.reveal(e.path); }}>{parentOf(e.path) ? placeName(parentOf(e.path)) : files.top}</button>} /> : <>
-                  <span role="gridcell" className="files-cell files-name">{grid ? <FileTile path={e.path} type={e.type} modified={e.modified} /> : <FileIcon path={e.path} type={e.type} />}<span className="files-label">{called(e)}</span><TagDots tags={files.tags[e.path]?.tags} /></span>
+                  <span role="gridcell" className="files-cell files-name"><FileIcon path={e.path} type={e.type} /><span className="files-label">{called(e)}</span><TagDots tags={files.tags[e.path]?.tags} /></span>
                   <span role="gridcell" className="files-cell files-date">{e.modified ? relativeTime(e.modified, Date.now()) : '—'}</span>
                   <span role="gridcell" className="files-cell files-where"><button type="button" className="files-where-link" title="Show in its folder" onClick={(ev) => { ev.stopPropagation(); files.reveal(e.path); }}>{placeName(parentOf(e.path))}</button></span>
                   <span role="gridcell" className="files-cell files-size">{e.type === 'folder' ? '—' : size(e.bytes)}</span>
@@ -1303,7 +1296,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
         {as === 'folder' ? <FolderCells path={e.path} name={<>{nameCell(e.path, label, e.name)}{marks}</>} about={things(e.items)} />
           : as !== 'row' ? <ThingCells path={e.path} type={e.type} modified={e.modified} name={<>{nameCell(e.path, label, e.name)}{marks}</>} about={e.modified ? changedLabel(e.modified, new Date(), mine) : ''} />
           : <>
-            <span role="gridcell" className="files-cell files-name">{view === 'grid' ? <FileTile path={e.path} type={e.type} modified={e.modified} /> : <FileIcon path={e.path} type={e.type} />}{nameCell(e.path, label)}{marks}</span>
+            <span role="gridcell" className="files-cell files-name"><FileIcon path={e.path} type={e.type} />{nameCell(e.path, label)}{marks}</span>
             <span role="gridcell" className="files-cell files-date">{e.modified ? relativeTime(e.modified, Date.now()) : '—'}</span>
             <span role="gridcell" className="files-cell files-kind">{fileKind(e.path, e.type)}</span>
             <span role="gridcell" className="files-cell files-size">{e.type === 'folder' ? itemCount(e.items) : size(e.bytes)}</span>

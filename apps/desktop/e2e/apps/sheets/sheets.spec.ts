@@ -290,13 +290,15 @@ test('Discard takes out only what Mobius changed, and what was typed since stays
   await expect(log.locator('.msg.assistant')).toHaveText('Done.');
   const bar = change();
   await expect(bar).toBeVisible();
-  await expect(grid().locator('td[data-changed]')).toHaveCount(3);
+  // The new column is marked down the whole table.
+  await expect(grid().locator('td[data-changed]')).toHaveCount(5);
   // Over one of Mobius's cells, beside another in the same row, and on a new row below.
   const type = async (at: string, text: string) => { await cell(at).click(); await shell().keyboard.type(text); await shell().keyboard.press('Enter'); await expect(cell(at)).toHaveText(text); };
   await type('E2', '77');
   await type('F3', 'mine');
   await type('A9', 'Below');
-  await expect(grid().locator('td[data-changed]'), 'typed cells are not marked as Mobius\'s').toHaveCount(2);
+  for (const at of ['E2', 'F3', 'A9']) await expect(cell(at), 'typed cells are not marked as Mobius\'s').not.toHaveAttribute('data-changed');
+  for (const at of ['E1', 'E3']) await expect(cell(at)).toHaveAttribute('data-changed');
   await bar.getByRole('button', { name: 'Discard' }).click();
   await expect(cell('E3')).toHaveText('');
   await expect(cell('E1')).toHaveText('');
@@ -321,12 +323,12 @@ test('cells Mobius writes are marked as the call lands, and Keep comes when the 
   await composer.press('Enter');
   const log = shell().getByRole('log', { name: 'Conversation' });
   await log.getByRole('group', { name: 'Approval needed: sheets.write' }).getByRole('button', { name: 'Allow once' }).click();
-  await expect(grid().locator('td[data-changed]')).toHaveCount(2);
+  await expect(grid().locator('td[data-changed]')).toHaveCount(5);
   await expect(log.locator('.msg.assistant')).not.toHaveText('Each person costs $677.50 (E5).');
   await expect(change()).toHaveCount(0);
   await expect(log.locator('.msg.assistant')).toHaveText('Each person costs $677.50 (E5).', { timeout: 15_000 });
   await expect(change()).toBeVisible();
-  await expect(grid().locator('td[data-changed]')).toHaveCount(2);
+  await expect(grid().locator('td[data-changed]')).toHaveCount(5);
 });
 
 test('pick a block, fill it down, undo, sort from the menu, and build a formula by clicking cells', async () => {
@@ -451,23 +453,25 @@ test('dates and times count: hours worked add up, a due date moves on, a date fi
   await expect.poll(() => fs.existsSync(back) && fs.readFileSync(back, 'utf8')).toBe('Day,From,To,Hours,Paid by\n2026-12-30,9:00,17:30,=C2-B2,=A2+30\n2026-12-31,8:45 AM,5:00 PM,=C3-B3\n2027-01-01,10:00,14:15,=C4-B4\nTotal,,,=SUM(D2:D4)\nPay,,,=D5*24*20\n');
 });
 
-test('a chart beside the grid never cuts off a column: it narrows, or goes under the grid when there is no room', async () => {
+test('a chart beside the grid never cuts off a column: with no room beside it, it waits behind its button', async () => {
   const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
   fs.writeFileSync(path.join(book, 'Budget.csv'), 'Item,Qty,Unit,Total,Stands out\nHotel,14,320,=B2*C2,The biggest cost by far: two thirds of the total\nTerrace venue,1,620,=B3*C3,One booking\nLunch,=People!B1,40,=B4*C4,Grows with the head count\nTotal,,,=SUM(D2:D4),\n');
   fs.writeFileSync(path.join(book, '.charts.json'), JSON.stringify([{ sheet: 'Budget', kind: 'column', range: 'A1:B4', at: 'G1', title: 'Quantities' }]));
   await start();
   const charts = shell().getByRole('group', { name: 'Charts' });
   await expect(charts).toBeVisible();
-  // Column E, the long notes, shows whole: the charts start right of it, or under the grid.
+  // Column E, the long notes, shows whole: the charts start right of it, or are put away.
   const whole = async () => {
     const e = (await cell('E2').boundingBox())!;
-    const c = (await charts.boundingBox())!;
-    return c.x >= e.x + e.width - 1 || c.y >= e.y + e.height;
+    const c = await charts.boundingBox();
+    return !c || c.x >= e.x + e.width - 1 || c.y >= e.y + e.height;
   };
   expect(await whole()).toBe(true);
   // Narrower: still never covered.
   await resizeWindow(mobius!.app, 1100, 900);
   await expect.poll(whole).toBe(true);
+  await shell().getByRole('button', { name: '1 chart' }).click();
+  await expect(charts).toBeVisible();
 });
 
 test('SUBTOTAL counts only the rows a filter leaves in view, and so do what looks at it, the sum button, copying and Delete', async () => {

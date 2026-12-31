@@ -1216,9 +1216,9 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const formula = edit ? edit.text : raw(focus.r, focus.c);
   const refs = edit ? refsIn(edit.text) : [];
   const showReview = review && !kept && (changed.size > 0 || newCharts.size > 0);
-  // A row or column Mobius put in is marked across the table, as far as it is still there.
+  // A row or column Mobius put in is marked across the table, as far as it is still there; what the person typed there since is theirs.
   const changedRows = new Set([...changed].map((k) => Number(k.split(':')[0]))), changedCols = new Set([...changed].map((k) => Number(k.split(':')[1])));
-  const markedNew = (r: number, c: number) => r < used.rows && c < used.cols && ((did?.rows !== undefined && r >= did.rows[0] && r <= did.rows[1] && changedRows.has(r)) || (did?.cols !== undefined && c >= did.cols[0] && c <= did.cols[1] && changedCols.has(c)));
+  const markedNew = (r: number, c: number) => raw(r, c) === '' && r < used.rows && c < used.cols && ((did?.rows !== undefined && r >= did.rows[0] && r <= did.rows[1] && changedRows.has(r)) || (did?.cols !== undefined && c >= did.cols[0] && c <= did.cols[1] && changedCols.has(c)));
   const newChartWords = newCharts.size === 1 ? 'a chart' : `${newCharts.size} charts`;
   const didWords = changed.size === 0 ? `Added ${newChartWords}` : `${did?.text ?? (changed.size === 1 ? 'Changed one cell' : `Changed ${changed.size} cells`)}${newCharts.size ? ` and ${newChartWords}` : ''}`;
   const stats = rangeSize(sel) > 1 ? selectionStats(valuesIn(sel)) : null;
