@@ -850,13 +850,13 @@ impl Agent {
         Ok(json!({ "job": answer_job, "at_once": at_once }))
     }
 
-    /// The model's server said how much it holds: plan for that from the next request on.
     /// An app's mode that sorts and writes asks for little thinking, so its first change comes sooner. A model on this
     /// computer doesn't think unless asked to, so there "low" would make it slower.
     fn effort_of_mode(&self, effort: Option<&str>) -> Option<String> {
         effort.map(|e| if e == "low" && self.main_here { mobius_agent::provider::NO_REASONING } else { e }.to_owned())
     }
 
+    /// The model's server said how much it holds: plan for that from the next request on.
     pub fn on_window(&mut self, setup: u64, tokens: usize) {
         if setup == self.setup && self.window.is_none() {
             self.window = Some(tokens);
