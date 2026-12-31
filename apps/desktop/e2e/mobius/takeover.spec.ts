@@ -218,7 +218,7 @@ test('a chat begun from Home is not listed as about the note that was open befor
     await expect.poll(about).toEqual(['Plan']);
   };
   await openPlan();
-  await goToPlace(shell, 'Home');
+  await goToPlace(shell, 'Desk');
   await composer.fill('How is my day?');
   await composer.press('Enter');
   await expect(shell.getByRole('log', { name: 'Conversation' })).toContainText('A quiet day.');
@@ -229,7 +229,7 @@ test('a chat begun from Home is not listed as about the note that was open befor
   await composer.fill('Is this right?');
   await composer.press('Enter');
   await expect(shell.getByRole('log', { name: 'Conversation' })).toContainText('Looks fine.');
-  await goToPlace(shell, 'Home');
+  await goToPlace(shell, 'Desk');
   await shell.waitForTimeout(500);
   expect(await about()).toEqual(['Plan']);
 });

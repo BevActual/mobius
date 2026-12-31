@@ -29,7 +29,7 @@ async function ready() {
     await window.mobius.preferences.set({ foresight: 'on' });
   });
   await shell().reload();
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   await expect(group()).toBeVisible({ timeout: 15_000 });
 }
 const drafts = () => shell().evaluate(async () => { const d = await window.mobius.mail!.drafts(); return Array.isArray(d) ? d.map((x) => ({ subject: x.subject, body: x.body, to: x.to })) : []; });

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { startDevBridge, shellStandIn } from './dev-bridge';
 import os from 'node:os';
 import path from 'node:path';
+import { APPS } from '../src/apps';
 
 const root = path.resolve(import.meta.dirname, '..');
 
@@ -109,10 +110,10 @@ export type AppHandle = object;
 /** close() answers whether the app ended by itself when asked to quit (false: it hung and was killed). */
 export interface Launched { app: AppHandle; shell: Page; userData: string; /** The program itself, on Windows: its window is drawn by processes of their own. */ pid?: number; /** Ends the program at once, as a crash or a power cut does: nothing gets to save. `close` still has to be called. */ endNow(): Promise<void>; close(options?: { keepUserData?: boolean }): Promise<boolean> }
 
-/** The test folders that started on the Desk, or that `deskFrom` was called for: they start there every time. */
+/** The test folders that start as Mobius comes, with no list kept at the side: every time, once asked for. */
 const startsOnDesk = new Set<string>();
 
-export async function launch(startUrl: string, options: { env?: Record<string, string>; userData?: string; /** Start on the Desk, as Mobius does; without it a test starts on the old Home it was written for. */ desk?: boolean; /** Leave the agent's keep-out-of-local-addresses rule on, as a real person has it. */ realNetworkRules?: boolean; /** Start with the approval mode a new person gets (Propose), instead of Ask first, which most tests are written for, with setup's screens open over the window and the Mobius panel closed; with openMobius: true, setup is already done. */ newPerson?: boolean; /** Open the Mobius panel once the window is up, as most tests are about what Mobius does (the default). It starts closed for a person (Andrew, 24 November 2026); false leaves it so. */ openMobius?: boolean; /** The open work as a row at the top, for tests of an app's own list: with the open work at the left (the default) the Browser's list keeps only what is saved, and Docs, Notes and Sheets tuck theirs away while something is open. Chosen as View > Tabs > Top does, and kept for a restart. */ tabsAt?: 'top'; /** Docs, Notes and Sheets with their own list shown, as a person who has brought it back has them, for tests that pick documents from those lists with the open work at the left (where they start tucked away). */ lists?: 'shown' } = {}): Promise<Launched> {
+export async function launch(startUrl: string, options: { env?: Record<string, string>; userData?: string; /** Start as Mobius comes; without it each app's list is kept open at the side. */ desk?: boolean; /** Leave the agent's keep-out-of-local-addresses rule on, as a real person has it. */ realNetworkRules?: boolean; /** Start with the approval mode a new person gets (Propose), instead of Ask first, which most tests are written for, with setup's screens open over the window and the Mobius panel closed; with openMobius: true, setup is already done. */ newPerson?: boolean; /** Open the Mobius panel once the window is up, as most tests are about what Mobius does (the default). It starts closed for a person (Andrew, 24 November 2026); false leaves it so. */ openMobius?: boolean; /** The open work as a row at the top, for tests of an app's own list: with the open work at the left (the default) the Browser's list keeps only what is saved, and Docs, Notes and Sheets tuck theirs away while something is open. Chosen as View > Tabs > Top does, and kept for a restart. */ tabsAt?: 'top'; /** Docs, Notes and Sheets with their own list shown, as a person who has brought it back has them, for tests that pick documents from those lists with the open work at the left (where they start tucked away). */ lists?: 'shown' } = {}): Promise<Launched> {
   const userData = options.userData ?? fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-'));
   // Every fixture page lives on this computer, so the tests start with the agent allowed to use local addresses. They
   // also start in Ask me first, so each tool the agent uses shows its approval, unless the test is about a new person,
@@ -133,23 +134,16 @@ export async function launch(startUrl: string, options: { env?: Record<string, s
     }
   }
   const launched = LOCAL ? await launchLocal(userData, options.env ?? {}) : await launchTauri(startUrl, userData, options.env ?? {});
-  // Mobius opens to the Desk, for everyone. A test written for the old Home and the apps' side bars turns them on by a
-  // key nothing in Mobius sets (window/desk/desk-on.ts), until it is moved over; `desk: true` or `deskFrom` starts one as a person does.
   if (options.desk) startsOnDesk.add(userData);
-  const old = !startsOnDesk.has(userData) && process.env.MOBIUS_ON_DESK !== '1';
-  await launched.shell.evaluate(([key, on]) => {
-    if ((localStorage.getItem(key) === '1') === (on === '1')) return;
-    if (on === '1') localStorage.setItem(key, '1'); else localStorage.removeItem(key);
-    window.dispatchEvent(new Event('mobius:tests-old-home'));
-  }, ['mobius.tests.old-home', old ? '1' : '0'] as const);
-  // As for someone who keeps each app's list open at the side: the lists a test uses stand there, and don't open over the page.
-  if (!startsOnDesk.has(userData) && !old) {
-    await launched.shell.evaluate(() => {
-      for (const app of ['agent', 'mail', 'contacts', 'messages', 'calendar', 'tasks', 'notes', 'files', 'passwords', 'docs', 'media', 'money', 'health', 'reader', 'research', 'wiki', 'cards', 'views', 'skills', 'sheets', 'database', 'forms', 'code', 'terminal', 'board', 'motion', 'publish', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'type', 'photo', 'canvas', 'studio', 'video', 'design', 'slides', 'browser', 'recorder', 'pdf']) {
+  // As for someone who keeps each app's list open at the side: the lists a test uses stand there, and don't open over the
+  // page. `desk: true` or `deskFrom` starts one as Mobius comes.
+  if (!startsOnDesk.has(userData)) {
+    await launched.shell.evaluate((apps) => {
+      for (const app of apps) {
         const key = `mobius.layout.${app}`;
         if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify({ size: {}, shown: {}, kept: { list: true } }));
       }
-    });
+    }, APPS.map((a) => a.id));
   }
   if (options.tabsAt === 'top') {
     await launched.shell.evaluate(() => {
@@ -690,14 +684,15 @@ export function removeTestData(folder: string): void {
   try { fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* left behind */ }
 }
 
-/** The Go button at the top bar's start: the open app's name, and the way to every other (the launcher). */
+/** The old Home's Go button. To go, with the last specs that name it. */
 export const goButton = (shell: Page) => shell.locator('.go-button');
 
-/** The launcher, opened from the Go button as a person would. */
-async function openLauncherFromGo(shell: Page) {
-  await goButton(shell).click();
-  const launcher = shell.getByRole('dialog', { name: 'Launcher' });
-  await expect(launcher).toBeVisible();
+/** Ctrl+K, as a person would: the launcher over an app, or the Desk's own field, with `words` typed in it. */
+export async function findBy(shell: Page, words: string): Promise<Locator> {
+  await shell.keyboard.press('Control+k');
+  const launcher = shell.getByRole('dialog', { name: 'Launcher' }), box = launcher.getByRole('combobox', { name: 'Find apps, pages and commands' });
+  await expect(box).toBeFocused();
+  await box.fill(words);
   return launcher;
 }
 
@@ -709,37 +704,43 @@ const pointerAway = async (shell: Page) => {
   await shell.mouse.move(Math.round(width / 2), 6);
 };
 
-/** Opens an app as a person would: the Go button, its name typed, then its row. */
+const rowOf = (name: string) => new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(,|$)`);
+
+/** Opens an app as a person would: Ctrl+K, its name typed, then its row. */
 export async function goTo(shell: Page, name: string): Promise<void> {
-  const launcher = await openLauncherFromGo(shell);
-  await launcher.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name);
-  await launcher.getByRole('group', { name: 'Apps' }).getByRole('option', { name: new RegExp(`^${name}(,|$)`) }).first().click();
+  const launcher = await findBy(shell, name);
+  await launcher.getByRole('group', { name: 'Apps' }).getByRole('option', { name: rowOf(name) }).first().click();
   await expect(launcher).toBeHidden();
   await pointerAway(shell);
 }
 
-/** Opens one of the places at the launcher's foot: Home, Activity, Store or Settings. */
-export async function goToPlace(shell: Page, name: 'Home' | 'Activity' | 'Store' | 'Settings'): Promise<void> {
-  const launcher = await openLauncherFromGo(shell);
-  await launcher.getByRole('group', { name: 'Places' }).getByRole('option', { name, exact: true }).click();
+/** Opens one of the places that are no app: the Desk, Activity, Store or Settings. */
+export async function goToPlace(shell: Page, name: 'Desk' | 'Activity' | 'Store' | 'Settings'): Promise<void> {
+  if (name === 'Desk') return toDesk(shell);
+  const launcher = await findBy(shell, name);
+  await launcher.getByRole('option', { name: rowOf(name) }).first().click();
   await expect(launcher).toBeHidden();
   await pointerAway(shell);
 }
 
-/** Opens All apps (the app hub), from the launcher's commands. */
-export async function openAllApps(shell: Page): Promise<void> {
-  const launcher = await openLauncherFromGo(shell);
-  await launcher.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('All apps');
-  await launcher.getByRole('group', { name: 'Commands' }).getByRole('option', { name: /^All apps/ }).first().click();
-  await expect(shell.getByRole('dialog', { name: 'Applications' })).toBeVisible();
+/** Opens All apps, over whatever is open. */
+export async function openAllApps(shell: Page): Promise<Locator> {
+  const all = shell.getByRole('button', { name: 'All apps' });
+  if (!(await all.isVisible())) await shell.keyboard.press('Control+k');
+  await all.click();
+  const box = shell.getByRole('dialog', { name: 'All apps' }).or(shell.getByRole('group', { name: 'All apps' })).first();
+  await expect(box).toBeVisible();
+  return box;
 }
 
-/** The app on screen is `name`: the Go button carries its name. */
+/** The app on screen is `name`. */
 export async function expectOnApp(shell: Page, name: string): Promise<void> {
-  await expect(goButton(shell)).toHaveAccessibleName(new RegExp(`^${name}\\.`));
+  const id = APPS.find((a) => a.name === name)?.id;
+  if (!id) throw new Error(`No app is called ${name}`);
+  await expect(shell.locator('.app')).toHaveAttribute('data-app', id);
 }
 
-/** Opens Settings as a person would: from the launcher's foot. */
+/** Opens Settings as a person would: from Ctrl+K. */
 export async function openSettings(shell: Page): Promise<void> {
   await goToPlace(shell, 'Settings');
 }

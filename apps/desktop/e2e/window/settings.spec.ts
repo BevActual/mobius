@@ -897,7 +897,7 @@ test('the morning brief: Write one now asks in Ask mode, and it lands in the Inb
 
   await shell().keyboard.press('Escape');
   await expect(page()).toHaveCount(0);
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   const desk = shell().getByRole('region', { name: 'Desk' });
   await expect(desk).toBeVisible();
   // It is listed once its chat is no longer working and what it wrote is read back (each a read of the core, which

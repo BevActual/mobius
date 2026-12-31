@@ -624,7 +624,7 @@ test('an agent that looks out for mail from someone starts on its own when it co
   await expect.poll(() => model!.requests.length, { timeout: 15_000 }).toBe(6);
   await shell().evaluate(() => window.mobius.mail!.sync(null));
   if (DESK) await shell().getByRole('button', { name: /^Back to Desk/ }).click();
-  else await goToPlace(shell(), 'Home');
+  else await goToPlace(shell(), 'Desk');
   if (DESK) await shell().getByRole('button', { name: /^Show .* more in Needs you/ }).click();
   const inbox = DESK ? shell().getByRole('region', { name: 'Needs you' }) : shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
   await expect(inbox.getByRole('button', { name: DESK ? /^Invoice 42:/ : /^Open Invoice 42/ })).toBeVisible({ timeout: 15_000 });

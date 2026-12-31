@@ -111,7 +111,7 @@ test('a floating agent panel appears from the right edge and hides again', async
 });
 
 test('Home keeps its chats in a panel of its own: on the left, hidden and shown again with Ctrl+\\, and kept that way', async () => {
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   const chats = shell().getByRole('region', { name: 'Threads' });
   await expect(chats.getByRole('complementary', { name: 'Threads' })).toBeVisible();
   await expect(shell().locator('.dock.left')).toHaveCount(0);
@@ -122,7 +122,7 @@ test('Home keeps its chats in a panel of its own: on the left, hidden and shown 
   await chats.getByRole('button', { name: 'Hide Threads' }).click();
   await expect(chats).toHaveCount(0);
   await goTo(shell(), 'Notes');
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   await expect(chats).toHaveCount(0);
 });
 

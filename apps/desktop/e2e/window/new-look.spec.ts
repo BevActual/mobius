@@ -333,7 +333,7 @@ test('a comment stands beside its words, and the page takes the middle again whe
 
 test('Home has the short bar, and View gives the old look back and the new one again', async () => {
   await start();
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   await named(['New thread']);
   // Home is where you ask, so there is no second way to ask in its bar.
   await expect(shell().locator('.one-ask')).toHaveCount(0);
@@ -373,7 +373,7 @@ test('the open work is one icon for each app: it says how many, names them, goes
   await shell().keyboard.press('Delete');
   await expect(docs).toHaveText('');
   // Another app, and back by the icon.
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   await expect(page()).toHaveCount(0);
   await open.getByRole('tab', { name: /^Docs/ }).click();
   await expect(page()).toContainText('We have been talking');
@@ -383,7 +383,7 @@ test('the icons of the open work are dragged into an order of your own, and the 
   await start();
   const icons = shell().getByRole('tablist', { name: 'Open work' }).getByRole('tab');
   const order = () => icons.evaluateAll((all) => all.map((e) => (e.getAttribute('aria-label') ?? '').split(/[:,]/)[0]));
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   await icons.filter({ has: shell().locator('svg') }).last().waitFor();
   const first = await order();
   expect(first.length).toBeGreaterThan(1);

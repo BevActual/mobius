@@ -13,7 +13,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAEAgMAAADUn3btAAAAIGNIUk0
 const WARM = { version: 1, adjustments: [{ id: 'a1', name: 'Warm the hills', warmth: 40, area: { kind: 'below', at: 0.5, soft: 0.1 } }] };
 
 // With the Desk on (MOBIUS_DESK=on) Photo has no side bar and its settings stand in a card, tried here with all of them showing.
-const DESK = process.env.MOBIUS_DESK === 'on';
+const DESK = process.env.MOBIUS_DESK !== 'off';
 
 let fixture: Fixture;
 let model: ModelFixture | undefined;
@@ -51,7 +51,7 @@ const edit = async (name: string) => {
 /** The albums: at the left, or with the Desk on opened from the keys. */
 const albumList = async (): Promise<Locator> => {
   if (!DESK) return shell().getByRole('region', { name: 'Albums' });
-  const list = shell().getByRole('dialog', { name: 'All albums' });
+  const list = shell().locator('.ui-panel[data-panel="list"]');
   if (!(await list.isVisible())) await shell().keyboard.press('Control+\\');
   await expect(list).toBeVisible();
   return list;

@@ -25,7 +25,7 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 // No rail (docs/design/panel-layouts.md): the Go button names the app you are in and opens the launcher.
 const onApp = (name: string) => expectOnApp(shell(), name);
-const open = (name: string) => (name === 'Home' ? goToPlace(shell(), 'Home') : goTo(shell(), name));
+const open = (name: string) => (name === 'Home' ? goToPlace(shell(), 'Desk') : goTo(shell(), name));
 /** The two-row look, from the Browser's one-row bar, where the window starts: its own list of pages and its Mobius
  * button are what these tests are about (new-look.spec.ts has the one row). */
 async function twoRows(): Promise<void> { await runTool(shell(), 'New look'); await expect(shell().locator('.one-bar')).toHaveCount(0); }
@@ -293,7 +293,7 @@ test('Mobius’s own apps open from All apps and the launcher’s foot', async (
   await expect(shell().getByRole('complementary', { name: 'Activity' })).toBeVisible();
   await expect(shell().getByRole('region', { name: 'Activity', exact: true })).toBeVisible();
   // Agent itself opens on the conversations.
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   await onApp('Home');
   await expect(side.getByRole('region', { name: 'Agents' })).toHaveCount(0);
   await goToPlace(shell(), 'Store');

@@ -195,7 +195,7 @@ test('removing a bot asks first, takes its sessions with it, and leaves the othe
   await fromMenu('Temp', 'Remove…');
   await list().getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(list().getByRole('region', { name: 'Agents' })).not.toContainText('Temp');
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   await expect(list()).not.toContainText('to the bot');
   await expect(list()).toContainText('to mobius');
 });
@@ -214,7 +214,7 @@ test('bots and their sessions are still there after a restart', async () => {
   // Its model is on its page.
   await list().getByRole('button', { name: 'Keeper', exact: true }).click();
   await expect(shell().getByRole('region', { name: 'Keeper' }).filter({ hasText: 'What it does' })).toContainText('keeper-model');
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   // One agent with chats: no group heading, the chat is in the list.
   await expect(list()).toContainText('persist this');
 });
@@ -298,7 +298,7 @@ test('a conversation can be made a bot: its form is filled in from it, says what
   await openApp('Agent');
   await say('Look at my tasks and calendar and plan the week');
   await expect(log().locator('.msg.assistant').last()).toHaveText('Here is your week.');
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   // The row's More menu, shown on hover beside Archive, has Make into an agent and Delete.
   const row = list().getByRole('listitem').filter({ hasText: 'Look at my tasks and calendar' }).first();
   await row.hover();
@@ -352,7 +352,7 @@ test('a job sent to the server shows under Mobius in Agents and comes back to Ho
   await expect(onServer.getByRole('button', { name: 'Keep Summarize this week’s mail' })).toHaveCount(0);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'jobs-agents.png') }); }
 
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   const inbox = shell().getByRole('group', { name: 'Needs you' });
   await expect(inbox).toContainText('Tidy the meeting notes');
   await expect(inbox).not.toContainText('Summarize this week’s mail');

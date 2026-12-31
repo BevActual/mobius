@@ -64,7 +64,7 @@ async function begin(steps: Parameters<typeof startModel>[0]): Promise<void> {
   await shell().evaluate(() => localStorage.setItem('mobius.work.space', 'p1'));
   await shell().reload();
   await shell().waitForSelector('html[data-keys-ready]', { state: 'attached' });
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
 }
 const MARCH = [
   callsTool('ways-start', { name: 'In March' }),
@@ -84,7 +84,7 @@ async function ask(answer = 'In March it costs 1,300 less.'): Promise<void> {
   await expect(box).toHaveText(/^What if we move the build to March\?$/).catch(async () => expect(box).toHaveValue('What if we move the build to March?'));
   await shell().keyboard.press('Enter');
   await expect(shell().getByText(answer)).toBeVisible({ timeout: 20_000 });
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
 }
 
 test('a space is tried another way, seen side by side and in its apps, then kept and put back', async () => {
@@ -136,7 +136,7 @@ test('a space is tried another way, seen side by side and in its apps, then kept
   await expect(shell().getByRole('grid')).toContainText('5,200');
   await screen('sheets');
 
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   await both.getByRole('button', { name: 'Keep March' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Keep March?' });
   await expect(dialog).toContainText('This is what changes for real.');
@@ -290,7 +290,7 @@ test('a deck, a design, a whiteboard and a task list are tried another way too',
   await screen('slides');
   expect(kept('slides/Kestrel/Pitch.md')).toBe(PITCH);
 
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   await both.getByRole('button', { name: /^Poster ?, Design/ }).click();
   const canvas = shell().getByRole('application', { name: 'Canvas' });
   await expect(canvas).toContainText('Open in March');
@@ -299,7 +299,7 @@ test('a deck, a design, a whiteboard and a task list are tried another way too',
   await expect(canvas).toContainText('Open in January');
   await march();
 
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   await both.getByRole('button', { name: /^Ideas ?, Whiteboard/ }).click();
   const board = shell().getByRole('application', { name: 'Whiteboard' });
   await expect(board).toContainText('Order in March');
@@ -308,7 +308,7 @@ test('a deck, a design, a whiteboard and a task list are tried another way too',
   await expect(board).toContainText('Order in January');
 
   await march();
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   await both.getByRole('button', { name: /^Build ?, Tasks/ }).click();
   const packs = shell().locator('.tasks-page .task', { hasText: 'Order the packs' });
   await expect(packs).toContainText(/Mar(ch)? 11|11 Mar/);
@@ -319,7 +319,7 @@ test('a deck, a design, a whiteboard and a task list are tried another way too',
   await shell().locator('.tasks-page .task', { hasText: 'Book the hall' }).getByRole('checkbox').first().click();
   await expect.poll(() => kept('tasks/Build.md')).toContain('[x] Book the hall');
 
-  await goToPlace(shell(), 'Home');
+  await goToPlace(shell(), 'Desk');
   await both.getByRole('button', { name: 'Keep March' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Keep March?' });
   await expect(dialog).toContainText('your own later edit stays');
