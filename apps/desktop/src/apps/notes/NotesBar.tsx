@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { useEditorState, type Editor } from '@tiptap/react';
-import { BAR_ICONS as I, OneBarEnd, OneBarTools, OneTool, ToolbarUndoFrom, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS as I, FootTools, OneBarEnd, OneBarTools, OneTool, ToolbarUndoFrom, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 // Style's panel is Docs' (DocStylePanel): the same look, with what a note has.
 import '../../common/pages/docs-one.css';
+import { sendCommand } from '../../common/basics/commands';
 
 /**
  * Notes' tools in the one-row bar (docs/design/guide.md, The top bar): Add, Style and Checklist, as a note needs, and
@@ -56,6 +57,8 @@ function NoteStylePanel({ words, mod, close }: { words: Words; mod: string; clos
 
 interface NotesBarParts {
   mod: string;
+  /** With the Desk on, the tools for writing stand at the foot of the page, and the bar has what is for all notes. */
+  foot: { /** Back to all notes. */ all: () => void; make: () => void; /** Null while Mobius listens already. */ dictate: (() => void) | null; meeting: (() => void) | null } | null;
   /** What Add puts in the note. */
   add: readonly MenuEntry[];
   share: readonly MenuEntry[];
@@ -71,7 +74,9 @@ interface NotesBarParts {
   comments: { count: number; open: boolean; toggle: () => void } | null;
 }
 
-function Bar({ words, mod, add, share, onChecklist, onUseTable, onListen, markdown, stops, comments }: NotesBarParts & { words: Words | null }) {
+const MIC = <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.500" y="3" width="5" height="9" rx="2.500" /><path d="M5 9.500a5 5 0 0 0 10 0M10 14.500V17" /></svg>;
+
+function Bar({ words, mod, foot, add, share, onChecklist, onUseTable, onListen, markdown, stops, comments }: NotesBarParts & { words: Words | null }) {
   const s = words?.s;
   const checklist: BarTool = { label: 'Checklist', title: `Checklist (${mod}+Shift+9)`, icon: I.task, ...(s ? { pressed: s.task } : {}), run: onChecklist };
   const fixed: BarTool[] = [...(words ? [{ label: 'Style', title: 'Style: headings, marks and lists', icon: I.style, panel: (close: () => void) => <NoteStylePanel words={words} mod={mod} close={close} /> }] : []), checklist];
@@ -94,11 +99,23 @@ function Bar({ words, mod, add, share, onChecklist, onUseTable, onListen, markdo
     { label: 'Note', entries: [{ label: 'Checklist', icon: I.task, run: onChecklist }] },
     { label: 'Share', entries: share.map(({ separated: _line, ...e }) => e) },
   ];
+  const make: BarTool | null = foot && { label: 'New note', title: `New note (${mod}+N)`, icon: I.write, run: foot.make };
+  // At the foot, by hand: what words look like, a list to tick, what goes in the page, and what is said aloud.
+  const writing: BarTool[] = foot && make ? [
+    ...(words ? [{ label: 'Style', title: 'Style: headings, marks and lists', icon: I.style, menu: tools[0]!.entries }] : []),
+    checklist,
+    { label: 'Add to the note', title: 'Add a picture, a file, a table, a link', icon: I.attach, menu: add.filter((e) => !/^(Dictate|Record a meeting)$/.test(e.label)) },
+    { label: 'Listen', title: 'Say it, or record a meeting', icon: MIC, menu: [{ label: 'Dictate', disabled: !foot.dictate, run: foot.dictate ?? (() => undefined) }, { label: 'Record a meeting', disabled: !foot.meeting, run: foot.meeting ?? (() => undefined) }] },
+    make,
+  ] : [];
   return <>
+    {foot && !markdown.on && <FootTools label="Write" tools={writing} />}
     <OneBarEnd>{stops}{comments && <OneTool tool={{ label: 'Comments', title: 'Comments on this note', icon: I.comment, pressed: comments.open, run: comments.toggle, ...(comments.count > 0 ? { count: comments.count, name: comments.count === 1 ? '1 comment' : `${comments.count} comments` } : {}) }} />}</OneBarEnd>
     {markdown.on && <OneBarEnd><button type="button" className="note-insert-btn" aria-pressed title="Back to the formatted note" onClick={markdown.toggle}>Markdown</button></OneBarEnd>}
     <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: copy, export or print', icon: I.share, menu: share }} /></OneBarEnd>
-    <OneBarTools app="notes" add={add} fixed={fixed} groups={[table]} name={[{ label: 'Read aloud', run: onListen }]} tools={tools} />
+    {foot && make && !markdown.on
+      ? <OneBarTools app="notes" first={make} fixed={[{ label: 'Search', name: 'Search notes', title: `Search notes (${mod}+O)`, icon: I.find, run: () => sendCommand('open-note') }]} groups={[table]} name={[{ label: 'All notes', run: foot.all }, { label: 'Read aloud', separated: true, run: onListen }]} tools={[{ label: 'Add', entries: add }, ...tools]} />
+      : <OneBarTools app="notes" add={add} fixed={fixed} groups={[table]} name={[...(foot ? [{ label: 'All notes', run: foot.all }] : []), { label: 'Read aloud', run: onListen }]} tools={tools} />}
   </>;
 }
 

@@ -86,3 +86,4 @@ the settings in their column, as before.
 | Mail | On its list | Mail to answer | As before |
 | Rooms | On its last home | The home itself | Tools and furniture at the foot, settings beside the piece |
 | Calendar | On its days | A day, the next seven days | As before |
+| Notes | On all its notes, as a wall of cards; a card, a tab, search or a link goes straight to the note | The note itself | Text tools at the foot; notebooks under the name |
