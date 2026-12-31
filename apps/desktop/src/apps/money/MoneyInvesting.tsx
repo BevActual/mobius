@@ -3,7 +3,7 @@
  * in a row; beside it what is worth knowing, what they watch and how it is spread. It says facts and never what to buy.
  * Their own shares and the practice account are never added together: a switch shows one or the other.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MobiusMark } from '../../common/basics/MobiusMark';
 import { Button, CHART_ORDER, Segmented, useStepBack } from '../../ui';
 import { grownLarge, percent, RANGES, sharesWords, spread, type Range } from './invest';
@@ -11,17 +11,22 @@ import { InvestLine, Spark } from './InvestChart';
 import { ConnectDialog, dollars, FindDialog, Tile, TradeDialog, TradesFileDialog } from './InvestDialogs';
 import { Change, changeDay, MoneyCompany, Waiting } from './MoneyCompany';
 import { ExpectCard, FollowDialog, MoneyQuestion, useExpected } from './MoneyQuestions';
-import type { Book, Followed, Trade, Watched } from './money-format';
+import { MoneyRule, RulesCard } from './MoneyRules';
+import { newId, type Book, type Followed, type Trade, type Watched } from './money-format';
+import { BetsCard } from './MoneyBets';
+import { settle, type Bet } from './bets';
+import { starts, type Plan } from './plan';
+import { useRuns } from './useRules';
 import { heldNow, useBars, useBroker, usePractice, usePracticeAccount, useQuotes, useYours } from './useInvesting';
 import './money-investing.css';
 
 const NONE: never[] = [];
 const AGO: Record<Range, string> = { '1D': 'at the start of the day', '1W': 'a week ago', '1M': 'a month ago', '6M': 'six months ago', '1Y': 'a year ago', All: '' };
 /** What the bar asks Investing to open; a new `n` each time it is pressed. */
-export interface InvestAsk { what: 'find' | 'add' | 'follow'; n: number }
+export interface InvestAsk { what: 'find' | 'add' | 'follow' | 'rule'; n: number }
 
-export function MoneyInvesting({ book, today, ask, file, onFile, onPickFile, expects, onBook, onAsk, onNote }: {
-  book: Book; today: string; ask: InvestAsk | null;
+export function MoneyInvesting({ book, path, today, ask, file, onFile, onPickFile, expects, onBook, onAsk, onNote }: {
+  book: Book; /** The book's file. */ path: string; today: string; ask: InvestAsk | null;
   /** A broker's file waiting to be brought in. */
   file: { name: string; text: string } | null; onFile: (f: null) => void; onPickFile: () => void;
   /** Whether this version shows what people expect. */
@@ -36,10 +41,21 @@ export function MoneyInvesting({ book, today, ask, file, onFile, onPickFile, exp
   const [range, setRange] = useState<Range>('1Y');
   const [company, setCompany] = useState<Watched | null>(null);
   const [open, setOpen] = useState<{ kind: 'find' | 'watch' | 'connect' | 'follow' } | { kind: 'trade'; id?: string; of?: Watched } | null>(null);
-  useEffect(() => { if (ask) setOpen(ask.what === 'add' ? { kind: 'trade' } : { kind: ask.what }); }, [ask]);
+  const asked = useRef<() => void>(undefined);
+  useEffect(() => { if (ask?.what === 'rule') asked.current?.(); else if (ask) setOpen(ask.what === 'add' ? { kind: 'trade' } : { kind: ask.what }); }, [ask]);
   const [question, setQuestion] = useState<Followed | null>(null);
-  useStepBack('money', company || question ? { label: 'Investing', run: () => { setCompany(null); setQuestion(null); } } : null);
-  const following = expects ? book.following ?? NONE : NONE, expected = useExpected(following);
+  const plans = book.plans ?? NONE, { runs, again: runsAgain } = useRuns(path);
+  const [ruleId, setRule] = useState<string | null>(null);
+  const rule = plans.find((p) => p.id === ruleId) ?? null, run = runs.find((r) => r.id === ruleId);
+  const ruled = !!ruleId && (!!rule || !!run);
+  // A company looked at from a rule goes back to the rule.
+  useStepBack('money', company && ruled ? { label: rule?.name ?? run!.name, run: () => setCompany(null) } : ruled ? { label: 'Investing', run: () => setRule(null) } : company || question ? { label: 'Investing', run: () => { setCompany(null); setQuestion(null); } } : null);
+  const following = expects ? book.following ?? NONE : NONE, bets = expects ? book.bets ?? NONE : NONE;
+  const expected = useExpected([...following, ...bets.filter((b) => b.paid === undefined)]);
+  const putBets = (l: readonly Bet[]) => { const { bets: _was, ...plain } = book; onBook(l.length ? { ...plain, bets: [...l] } : plain); };
+  const settled = settle(bets, expected.chances, today), put = useRef(putBets);
+  put.current = putBets;
+  useEffect(() => { if (settled !== bets) put.current(settled); }, [settled, bets]);
 
   const said = usePractice(connected);
   const mine = useMemo(() => heldNow(trades), [trades]);
@@ -61,6 +77,14 @@ export function MoneyInvesting({ book, today, ask, file, onFile, onPickFile, exp
   };
   const watch = (c: Watched) => { const { watching: _was, ...plain } = book, on = watching.some((w) => w.symbol === c.symbol), next = on ? watching.filter((w) => w.symbol !== c.symbol) : [...watching, c]; onBook(next.length ? { ...plain, watching: next } : plain); };
   const follow = (q: Followed) => { const { following: was = [], ...plain } = book, next = was.some((f) => f.slug === q.slug) ? was.filter((f) => f.slug !== q.slug) : [...was, q]; onBook(next.length ? { ...plain, following: next } : plain); };
+  const planned = (l: readonly Plan[]) => { const { plans: _was, ...plain } = book; onBook(l.length ? { ...plain, plans: [...l] } : plain); };
+  const newRule = (make: (id: string) => Plan) => { const p = make(newId('p')); planned([...plans, p]); setCompany(null); setQuestion(null); setRule(p.id); };
+  asked.current = () => newRule(starts(watching)[0]!.make);
+  const dropRule = async (id: string) => { const r = await window.mobius.money?.removeRule?.(path, id); runsAgain(); if (r && 'message' in r) { onNote(r.message); return; } planned(plans.filter((p) => p.id !== id)); setRule(null); onNote('The rule was removed.'); };
+  const stopAll = async () => { const r = await window.mobius.money?.stopRules?.(); runsAgain(); onNote(!r ? 'The rules could not be stopped.' : 'message' in r ? r.message : r.problem ? `Stopped, but an order could not be taken back: ${r.problem}` : 'Every rule is stopped.'); };
+  // What a rule bought or sold is in the practice account too.
+  const did = runs.map((x) => x.record.length + x.holds.length).join(), seen = useRef(did);
+  useEffect(() => { if (seen.current === did) return; seen.current = did; said.again(); }, [did, said]);
   // An order is done a moment after it goes in, so it is looked for a few times.
   const placed = () => { for (const ms of [0, 1500, 4000, 9000]) setTimeout(said.again, ms); };
   const back = async (id?: string) => { const r = await window.mobius.money?.cancelPractice?.(id); onNote(r && 'message' in r ? r.message : id ? 'The order was taken back.' : 'All waiting orders were taken back.'); placed(); };
@@ -82,11 +106,17 @@ export function MoneyInvesting({ book, today, ask, file, onFile, onPickFile, exp
   if (broker === null) return dialogs;
   if (question) {
     return <>{dialogs}<MoneyQuestion key={question.slug} question={question} range={range} today={today} following={following.some((f) => f.slug === question.slug)} most={account.holds[0] ?? null} connected={connected}
+      bets={bets} onUnbet={(id) => putBets(bets.filter((b) => b.id !== id))} onBet={(b) => { putBets([...bets, { id: newId('b'), on: today, slug: question.slug, event: question.event, name: question.name, ...b }]); onNote('The practice bet is in, with pretend money.'); }}
       onRange={setRange} onFollow={() => follow(question)} onTurn={setQuestion} onAsk={onAsk && ((w, facts) => onAsk(w, `${about()}\n${facts}`))} /></>;
   }
   if (company) {
     return <>{dialogs}<MoneyCompany key={company.symbol} company={company} account={account} practice={said.value} quote={prices[company.symbol] ?? null} connected={connected} range={range} today={today} watching={watching.some((w) => w.symbol === company.symbol)}
       onRange={setRange} onWatch={() => watch(company)} onAsk={onAsk && ((w) => onAsk(w, about(company)))} onAdd={() => setOpen({ kind: 'trade', of: company })} onEdit={(id) => setOpen({ kind: 'trade', id })} onPractice={() => setChosen('practice')} onNote={onNote} onPlaced={placed} /></>;
+  }
+
+  if (ruled) {
+    return <>{dialogs}<MoneyRule key={ruleId} plan={rule} run={run} book={path} watching={watching} known={known} connected={connected} others={runs.some((r) => !r.stopped && r.id !== ruleId)}
+      onChange={(p) => planned(plans.map((x) => (x.id === p.id ? p : x)))} onRemove={() => void dropRule(ruleId)} onAsk={onAsk && ((w, facts) => onAsk(w, facts))} onOpen={setCompany} onConnect={() => setOpen({ kind: 'connect' })} onNote={onNote} onRuns={() => { runsAgain(); said.again(); }} /></>;
   }
 
   const { holds, cash, worth, paid, line } = account, held = holds.reduce((n, h) => n + h.worth, 0);
@@ -136,6 +166,8 @@ export function MoneyInvesting({ book, today, ask, file, onFile, onPickFile, exp
             <li key={w.symbol}><button type="button" className="invest-row" data-small onClick={() => setCompany(w)}><Tile symbol={w.symbol} /><span className="money-row-name">{w.name}<small>{w.symbol}</small></span><Spark values={month.value?.[w.symbol]?.map((b) => b[1]) ?? NONE} />
               <span className="money-row-sum">{q ? dollars(Math.round(q.price * 100)) : <small>{connected ? 'No price' : ''}</small>}{q?.before ? <small><Change part={q.price / q.before - 1} /></small> : null}</span></button></li>); })}</ul>}
         </section>
+        {(practising || plans.length > 0 || runs.some((r) => !r.stopped)) && <RulesCard plans={plans} runs={runs} watching={watching} onOpen={setRule} onNew={newRule} onStopAll={() => void stopAll()} />}
+        {bets.length > 0 && <BetsCard bets={bets} onOpen={setQuestion} />}
         {following.length > 0 && <ExpectCard following={following} expected={expected} onOpen={setQuestion} onAdd={() => setOpen({ kind: 'follow' })} />}
         {parts.length > 1 && <section className="invest-card" aria-label="How it is spread"><header><h3>How it is spread</h3></header>
           <div className="invest-spread" aria-hidden="true">{parts.map((p, i) => <span key={p.name} style={{ flexGrow: p.part, background: p.cash ? 'var(--chart-stone)' : `var(--chart-${CHART_ORDER[i]})` }} />)}</div>
