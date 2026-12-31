@@ -22,6 +22,9 @@ tasks.add
 tasks.update
 contacts.search
 contacts.save
+health.foods
+health.log
+health.days
 photos.edit
 canvas.read
 canvas.add_layers
