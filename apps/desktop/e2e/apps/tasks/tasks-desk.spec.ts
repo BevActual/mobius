@@ -158,7 +158,12 @@ test('a task’s own tools are beside it, the lists stand at the left and fold a
   // In a small window they open over the page, and go once one is chosen.
   await resizeWindow(mobius!.app, 720, 800);
   await expect(lists).toBeHidden();
-  await expect(shell().getByRole('button', { name: /the list$/ })).toBeHidden();
+  // The same button opens them and puts them away, and so does the key.
+  await shell().getByRole('button', { name: 'Show the list' }).click();
+  await expect(lists).toBeVisible();
+  await shot('small-lists');
+  await shell().getByRole('button', { name: 'Hide the list' }).click();
+  await expect(lists).toBeHidden();
   await shell().keyboard.press('Alt+l');
   await lists.getByRole('button', { name: /^Today/ }).click();
   await expect(lists).toBeHidden();

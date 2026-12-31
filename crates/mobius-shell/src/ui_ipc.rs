@@ -92,6 +92,13 @@ impl UiIpc {
                 let _ = window.start_dragging();
                 Reply::empty(204)
             }
+            // The window's top edge, which the page is drawn up to (first.js).
+            "resize-top" => {
+                #[cfg(windows)]
+                crate::front::title_row_pressed(window, true);
+                let _ = window.start_resizing_top();
+                Reply::empty(204)
+            }
             "maximize" => {
                 #[cfg(windows)]
                 crate::front::title_row_pressed(window, false);

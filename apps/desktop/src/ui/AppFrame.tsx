@@ -594,7 +594,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
                 {toolbar.sub && <span className="toolbar-sub" data-tauri-drag-region>{toolbar.sub}</span>}
               </div>}
               {sideList !== null && (
-                <button type="button" className="strip-btn work-side-btn" aria-expanded={sideList === 'open'} aria-label={sideList === 'open' ? 'Hide the list' : 'Show the list'} title={`${sideList === 'open' ? 'Hide' : 'Show'} the list at the left (${isMac() ? '⌘\\' : 'Alt+L'})`} onClick={() => toggleSideList(appKey)}>
+                <button type="button" className="strip-btn work-side-btn" data-list-button="" aria-expanded={sideList === 'open'} aria-label={sideList === 'open' ? 'Hide the list' : 'Show the list'} title={`${sideList === 'open' ? 'Hide' : 'Show'} the list at the left (${isMac() ? '⌘\\' : 'Alt+L'})`} onClick={() => toggleSideList(appKey)}>
                   <svg viewBox="0 0 20 20" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="14" height="12" rx="2.5" /><path d="M8 4v12" /></svg>
                 </button>
               )}

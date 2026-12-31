@@ -247,6 +247,14 @@ test('the list folds away and comes back, by its button and its key, and stays a
   await expect(places()).toHaveCount(0);
   await shell().getByRole('button', { name: 'Show the list' }).click();
   await expect(places()).toBeVisible();
+  // In a small window the button opens the notebooks over the page.
+  await resizeWindow(mobius!.app, 720, 800);
+  await expect(places()).toHaveCount(0);
+  await shell().getByRole('button', { name: 'Show the list' }).click();
+  await expect(shell().getByRole('button', { name: 'Hide the list' })).toBeVisible();
+  await expect(shell().getByRole('button', { name: /^Kestrel P2/ }).first()).toBeVisible();
+  await shell().getByRole('button', { name: 'Hide the list' }).click();
+  await expect(shell().getByRole('button', { name: 'Show the list' })).toBeVisible();
 });
 
 test('a note moves to another notebook from its card or by dragging it there, and a notebook is made and renamed at the left', async () => {

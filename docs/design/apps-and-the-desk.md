@@ -124,8 +124,8 @@ Andrew, 31 December 2026: "should we identify other apps we need this in", "We c
   file; in Mail, Contacts and Passwords it opens the places over the page, as before). The
   page takes the room, and the choice is kept with the app's layout, so Reset layout brings the list back. A list that is
   the only thing on the page never folds. The page says itself what was chosen in the list, for when it is folded.
-- **Below 800 px** (`LIST_FITS`), a split half included, there is no button, and the keys open the list over the page as in
-  every other app; it goes once something in it is chosen.
+- **Below 800 px** (`LIST_FITS`), a split half included, the same button and keys open the list over the page; it goes once
+  something in it is chosen.
 - **In code**: an app's list panel takes `stands` (`useLayout.tsx`) and `PanelLayout.tsx` does the rest; an app that draws its own
   list calls `useSideList` (Notes) or `useListFolded` (Mail, Contacts, Passwords). Looking for something brings a folded
   list back until the search is closed. An app's Search that is in its list goes there with `panels.seek('list')`, so it
