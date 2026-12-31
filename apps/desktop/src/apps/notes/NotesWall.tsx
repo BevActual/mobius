@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { isNotesFailure, type Notebook } from '@mobius/shared';
+import { isNotesFailure } from '@mobius/shared';
 import { BAR_ICONS as I, OneBarTools, PointMenu, ToolbarUndoFrom, type MenuEntry } from '../../ui';
 import { sendCommand } from '../../common/basics/commands';
 import { fileAddress, fileMarkdown, readFile } from '../../common/library/note-files';
@@ -15,8 +15,10 @@ import type { HubTarget } from '../../common/work/search-hub';
 import { useDictation } from '../../composer/useDictation';
 import { parseDeck, readReviews, itemsOf, today } from './cards/cards-format';
 import { NOTE_TICKED_EVENT, withBoxAt, type NoteTicked } from './note-ticks';
-import { cardWhen, faceOf, heldInPlace, wallThings, writtenNote, type CardFace, type CardLine, type WallThing } from './wall-card';
+import { cardWhen, faceOf, heldInPlace, writtenNote, type CardFace, type CardLine, type WallThing } from './wall-card';
 import { wallWay } from './wall-back';
+import { NOTE_DRAG, shownIn, usePlaced } from './NotesPlaces';
+import { bookOf } from './notes-places';
 import { arrived, leaving } from './wall-motion';
 import './notes-wall.css';
 
@@ -38,20 +40,6 @@ async function readThing(t: Pick<WallThing, 'kind' | 'path' | 'key' | 'modified'
   texts.set(t.key, read);
   if (texts.size > 600) texts.delete(texts.keys().next().value!);
   return read;
-}
-
-/** Decks and Knowledge's pages, listed from their files and again when those change; null until they are. */
-function useBooks(kind: 'cards' | 'wiki'): readonly Notebook[] | null {
-  const [books, setBooks] = useState<readonly Notebook[] | null>(null);
-  useEffect(() => {
-    const api = window.mobius[kind];
-    let live = true;
-    const read = () => void (api?.list() ?? Promise.resolve([])).then((got) => { if (live) setBooks((had) => (isNotesFailure(got) ? had ?? [] : got)); }, () => { if (live) setBooks((had) => had ?? []); });
-    read();
-    const off = api?.onChanged(read);
-    return () => { live = false; off?.(); };
-  }, [kind]);
-  return books;
 }
 
 /** Each card takes as many of the wall's small rows as it is tall, so the next one stands close under it. */
@@ -78,7 +66,7 @@ function draftKept(): Draft { try { const d = JSON.parse(window.localStorage.get
 const keepDraft = (d: Draft) => { try { if (d.text) window.localStorage.setItem(DRAFT, JSON.stringify(d)); else window.localStorage.removeItem(DRAFT); } catch { /* kept while it shows */ } };
 
 /** The first card: a note is written here, and is one on the wall when the person goes on to something else. */
-function WriteCard({ notes, space }: { notes: NotesState; space: string | null }) {
+function WriteCard({ notes, space, book }: { notes: NotesState; space: string | null; /** The notebook showing, which what is written goes in. */ book: string | null }) {
   const [draft, setDraftNow] = useState(draftKept);
   const [problem, setProblem] = useState<string | null>(null);
   const now = useRef(draft);
@@ -97,7 +85,7 @@ function WriteCard({ notes, space }: { notes: NotesState; space: string | null }
     saving.current = saving.current.then(async () => {
       const api = window.mobius.notes, n = notesNow.current;
       const failed = (why: string) => { setDraft({ text: now.current.text ? `${text}\n${now.current.text}` : text, list }); setProblem(why); };
-      const into = (await ownFolder(n)) ?? n.notebooks.find((b) => !isTemplate(`${b.name}/`))?.name ?? (await n.createNotebook('Notes'));
+      const into = book ?? (await ownFolder(n)) ?? n.notebooks.find((b) => !isTemplate(`${b.name}/`))?.name ?? (await n.createNotebook('Notes'));
       const page = into ? await api?.createPage(into, made.title) : null;
       if (!api || !page || isNotesFailure(page)) { failed(page && isNotesFailure(page) ? `That could not be kept: ${page.message}` : 'That could not be kept.'); return; }
       let content = made.content, wrong = '';
@@ -210,7 +198,7 @@ const Card = memo(function Card({ thing, now, onOpen, onMenu, onTick }: {
   return (
     <article ref={card} className="nwall-card" data-kind={kind} data-tint={tint} data-key={key} onContextMenu={(e) => { e.preventDefault(); onMenu(thing, { x: e.clientX, y: e.clientY }); }}>
       {face?.picture && kind !== 'cards' && <Picture kind={kind as 'notes' | 'wiki'} path={path} src={face.picture} />}
-      <button type="button" className="nwall-open" aria-label={openWords(title || face?.lines[0]?.text.slice(0, 80) || thing.title, foot)} onClick={() => onOpen(thing, card.current)} />
+      <button type="button" className="nwall-open" draggable={kind === 'notes'} onDragStart={(e) => { e.dataTransfer.setData(NOTE_DRAG, path); e.dataTransfer.effectAllowed = 'move'; if (card.current) e.dataTransfer.setDragImage(card.current, 20, 20); }} aria-label={openWords(title || face?.lines[0]?.text.slice(0, 80) || thing.title, foot)} onClick={() => onOpen(thing, card.current)} />
       <div className="nwall-words">
         {title && <h3>{title}</h3>}
         {body}
@@ -235,19 +223,21 @@ export function NotesWall({ notes, starts, onOpen, onWiki }: {
   onWiki?: ((path: string, title: string) => void) | undefined;
 }) {
   const own = useOwnWork();
-  const decks = useBooks('cards'), wiki = useBooks('wiki');
+  const placed = usePlaced(), { place } = placed;
+  const all = useMemo(() => shownIn(placed), [placed]);
+  // A notebook of Notes' own takes what is written while it shows.
+  const book = notes.notebooks.some((b) => b.name === bookOf(place)) ? bookOf(place) : null;
   const sort = noteSort();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t); }, []);
-  const by = `${sort} ${own?.name ?? ''}`;
+  const by = `${sort} ${own?.name ?? ''} ${place}`;
   // All of them together, so none comes in late and pushes the others along.
-  const ready = notes.loaded && decks !== null && wiki !== null;
+  const ready = all !== null;
   const things = useMemo(() => {
-    if (!ready) return [];
-    const all = wallThings({ notes: notes.notebooks, cards: onOpen ? decks : [], wiki: onWiki ? wiki : [] }, sort, own);
+    if (!all) return [];
     // Read again in full once each time the wall is come to; while it shows, nothing on it changes places.
     return kept.by === by ? heldInPlace(all, kept.order) : all;
-  }, [ready, notes.notebooks, decks, wiki, sort, own, by, !onOpen, !onWiki]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [all, by]);
   const [shown, setShown] = useState(() => (kept.by === by ? kept.shown : STEP));
   const wall = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null);
   useEffect(() => { if (!ready) return; kept.by = by; kept.order = things.map((t) => t.key); kept.shown = shown; }, [ready, things, by, shown]);
@@ -322,24 +312,25 @@ export function NotesWall({ notes, starts, onOpen, onWiki }: {
   const entries = (t: WallThing): MenuEntry[] => [
     { label: 'Open', run: () => open(t, wall.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(t.key)}"]`) ?? null) },
     ...(t.kind === 'notes' ? [
-      { label: 'Duplicate', run: () => void notes.duplicate(t.path) },
+      ...(notes.move ? notes.notebooks.filter((b) => b.name !== t.book && !isTemplate(`${b.name}/`)).map((b, i) => ({ label: `Move to ${b.name}`, separated: i === 0, run: () => void notes.move!(t.path, b.name) })) : []),
+      { label: 'Duplicate', separated: true, run: () => void notes.duplicate(t.path) },
       ...(notes.trash ? [{ label: 'Move to Trash', separated: true, danger: true, run: () => void notes.trash!(t.path) }] : []),
     ] : []),
   ];
   const none = ready && things.length === 0;
   return (
     <div ref={wall} className="nwall">
-      <OneBarTools app="notes" first={{ label: 'New note', title: `New note (${window.mobius.platform === 'darwin' ? '⌘' : 'Ctrl+'}N)`, icon: I.write, run: () => newItemIn(notes, null, 'Notes') }}
+      <OneBarTools app="notes" first={{ label: 'New note', title: `New note (${window.mobius.platform === 'darwin' ? '⌘' : 'Ctrl+'}N)`, icon: I.write, run: () => newItemIn(notes, book, 'Notes') }}
         fixed={[{ label: 'Search', name: 'Search notes', title: `Search notes (${window.mobius.platform === 'darwin' ? '⌘' : 'Ctrl+'}O)`, icon: I.find, run: () => sendCommand('open-note') }]} />
       {/* Undo here takes back the last tick; what is typed has the field's own. */}
       <ToolbarUndoFrom undo={() => { if (last) { tick(last.thing, last.line, last.show); setLast(null); } }} canUndo={last !== null} canRedo={false} />
       <div className="nwall-grid" role="group" aria-label={own ? `Notes in ${own.name}` : 'Notes'}>
-        <WriteCard notes={notes} space={own?.name ?? null} />
+        <WriteCard notes={notes} space={own?.name ?? null} book={book} />
         {things.slice(0, shown).map((t) => <Card key={t.key} thing={t} now={now} onOpen={open} onMenu={askMenu} onTick={tick} />)}
       </div>
       <div ref={foot} />
       {problem && <p className="nwall-problem" role="alert">{problem}</p>}
-      {none && <div className="nwall-none"><p>{own ? `No notes in ${own.name} yet. What you write here stays in it.` : 'No notes yet.'}</p><Starts starts={starts} label="Or start from" /></div>}
+      {none && <div className="nwall-none"><p>{book ? `Nothing in ${book} yet. What you write here goes in it.` : own ? `No notes in ${own.name} yet. What you write here stays in it.` : 'No notes yet.'}</p>{!book && <Starts starts={starts} label="Or start from" />}</div>}
       {menu && <PointMenu x={menu.x} y={menu.y} label={menu.thing.title} entries={entries(menu.thing)} onClose={() => setMenu(null)} />}
     </div>
   );

@@ -87,7 +87,7 @@ export function cardWhen(ms: number, now: number): string {
 const PLAIN_BOOKS: ReadonlySet<string> = new Set(['Notes', 'Pages']);
 
 export type WallKind = 'notes' | 'cards' | 'wiki';
-export interface WallThing { key: string; kind: WallKind; path: string; title: string; modified: number; /** Its first words, until it is read. */ preview: string; /** Its notebook, when that says something. */ place: string; /** Pages that link to a page of Knowledge. */ linked: number }
+export interface WallThing { key: string; kind: WallKind; path: string; title: string; modified: number; /** Its first words, until it is read. */ preview: string; /** Its notebook, when that says something. */ place: string; /** The folder it is in. */ book: string; tags: readonly string[]; /** Pages that link to a page of Knowledge. */ linked: number }
 
 /**
  * Everything on the wall, in Notes' own order. `holds` is what the space showing has; null shows all. What waits for a
@@ -101,7 +101,7 @@ export function wallThings(books: Record<WallKind, readonly Notebook[]>, sort: N
     // A space's folder is its own, so what is written there is on its wall at once.
     .filter((p) => !isTemplate(p.path) && (!own || own.holds(p.kind, p.path) || (p.kind === 'notes' && p.book === own.name)));
   return sortPages(all, sort).map((p) => ({
-    key: `${p.kind}/${p.path}`, kind: p.kind, path: p.path, title: p.title, modified: p.modified, preview: p.preview ?? '',
+    key: `${p.kind}/${p.path}`, kind: p.kind, path: p.path, title: p.title, modified: p.modified, preview: p.preview ?? '', book: p.book, tags: p.tags ?? [],
     place: PLAIN_BOOKS.has(p.book) || p.book === own?.name ? '' : p.book, linked: p.kind === 'wiki' ? links.get(p.path) ?? 0 : 0,
   }));
 }

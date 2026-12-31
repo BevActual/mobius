@@ -10,8 +10,11 @@ Quick pages, saved as you type.
 - Notes opens on all your notes as cards, last edited first: how each one starts, a list you can tick
   on the card, its picture, a deck with how many cards are due, a page of Knowledge. A locked note shows no words. Write on the
   first card and it is a note when you go on to something else (or press Ctrl+Enter); say it, add a picture or make it a
-  list there too. Click a card to open it; **Notes** at the top left goes back to where it was. The notebooks are under the name,
-  **Notes**, or Alt+L. In a space you see that space's notes.
+  list there too. Click a card to open it; **Notes** at the top left goes back to where it was. In a space you see that space's notes.
+- **Your notebooks stand at the left**, with Pinned and your tags. Click one to see only its notes; what you write then goes in
+  it. The arrow beside a notebook lists its notes, and the list stays while a note is open, so the next one is a click away.
+  Drag a card onto a notebook to move it there, or right-click the card. **+** makes a notebook; right-click one to rename it.
+  In a small window the notebooks are under the name, **Notes**, or Alt+L.
 - **The Notebooks panel** lists each notebook, folding away, newest pages first, each page as its title with when it was edited at the end (the time today, the weekday this week, the date before that) and a gray line of how it starts, with search, **Pinned** pages at the top,
   **New notebook** under the notebooks and a **Tags** section built from every `#tag` you write. [Study cards](#cards) and
   [Knowledge pages](#knowledge) are in the same list, a deck in the notebook of the same name; the arrow beside **New

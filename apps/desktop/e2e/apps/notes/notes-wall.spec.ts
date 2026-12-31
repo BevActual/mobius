@@ -181,3 +181,62 @@ test('a deck and a page of Knowledge opened from the wall go back to their cards
     await expect(card(name).getByRole('button', { name })).toBeFocused();
   }
 });
+
+const places = () => shell().getByRole('navigation', { name: 'Places in Notes' });
+const place = (name: RegExp) => places().getByRole('button', { name });
+
+test('the notebooks stand at the left: one shows its own notes, takes what is written, and stays beside an open note', async () => {
+  put('notes/Notes/Tagged.md', '# Tagged\n\nAsk about #packs.\n', 5 * DAY);
+  await start();
+  await toNotes();
+  await expect(place(/^All notes/)).toHaveAttribute('aria-current', 'page');
+  await expect(place(/^All notes/)).toContainText('6');
+  await place(/^Kestrel P2/).click();
+  await expect(wall().getByRole('article')).toHaveCount(3);
+  await expect(card(/^Groceries/)).toHaveCount(0);
+  // What is written while it shows goes in it.
+  await wall().getByRole('textbox', { name: 'Write something' }).fill('Ring Priya');
+  await shell().keyboard.press('Control+Enter');
+  await expect.poll(() => fs.existsSync(at('notes', 'Kestrel P2', 'Ring Priya.md'))).toBe(true);
+  // A note opened from the list stands beside it, and the next one is a click away.
+  await place(/^Supplier notes/).click();
+  await expect(text()).toContainText('The price hold lasts');
+  await expect(place(/^Supplier notes/)).toHaveAttribute('aria-current', 'page');
+  await place(/^Build plan/).click();
+  await expect(text()).toContainText('The build week starts');
+  // Back goes to the same notebook.
+  await back();
+  await expect(place(/^Kestrel P2/)).toHaveAttribute('aria-current', 'page');
+  await expect(wall().getByRole('article')).toHaveCount(4);
+  await place(/^#packs/).click();
+  await expect(wall().getByRole('article')).toHaveCount(2);
+  await place(/^All notes/).click();
+  await expect(card(/^Groceries/)).toBeVisible();
+  // In a small window there is only the wall, with everything on it.
+  await place(/^Kestrel P2/).click();
+  await resizeWindow(mobius!.app, 720, 760);
+  await expect(places()).toHaveCount(0);
+  await expect(card(/^Groceries/)).toBeVisible();
+});
+
+test('a note moves to another notebook from its card or by dragging it there, and a notebook is made and renamed at the left', async () => {
+  await start();
+  await toNotes();
+  await places().getByRole('button', { name: 'New notebook' }).click();
+  await shell().getByRole('textbox', { name: 'Notebook name' }).fill('Home');
+  await shell().keyboard.press('Enter');
+  await expect(place(/^Home/)).toHaveAttribute('aria-current', 'page');
+  await place(/^All notes/).click();
+  await card(/^Groceries/).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Move to Home' }).click();
+  await expect.poll(() => fs.existsSync(at('notes', 'Home', 'Groceries.md'))).toBe(true);
+  await card(/^Build plan/).getByRole('button', { name: /^Build plan/ }).dragTo(place(/^Home/));
+  await expect.poll(() => fs.existsSync(at('notes', 'Home', 'Build plan.md'))).toBe(true);
+  await expect(place(/^Home/)).toContainText('2');
+  await place(/^Home/).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Rename…' }).click();
+  await shell().getByRole('textbox', { name: 'New name for Home' }).fill('House');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => fs.existsSync(at('notes', 'House', 'Groceries.md'))).toBe(true);
+  await expect(place(/^House/)).toBeVisible();
+});

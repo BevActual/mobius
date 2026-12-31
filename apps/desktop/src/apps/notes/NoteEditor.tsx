@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom';
 import { ListenButton, Menu, PanelTab, PointMenu, type MenuEntry, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useNoSide, useOneBar, useStepBack, useToolbarTabs } from '../../ui';
 import { NoteMarks, NotesBar } from './NotesBar';
 import { NotesWall, toWall } from './NotesWall';
+import { NotesWithPlaces } from './NotesPlaces';
 import { arrived } from './wall-motion';
 import { publishOutline, toHeading } from '../../common/pages/docs-outline';
 import { DocOutlinePanel } from '../../common/pages/DocOutlinePanel';
@@ -358,7 +359,8 @@ export function untitledHeading(editor: Editor): { from: number; to: number } | 
  * `autoFocus` is off when the page opens in the pane beside the one you are working in, so typing stays where it was.
  * `review`: the agent's last turn changed this page; the editor offers to show what changed and to put it back.
  */
-export function NoteEditor(props: Parameters<typeof NoteEditorNow>[0]) {
+export function NoteEditor({ pinned, ...props }: Parameters<typeof NoteEditorNow>[0] & { /** The pinned notes' paths, for the list at the left. */ pinned?: ReadonlySet<string> }) {
+  const one = useOneBar(), places = useNoSide() && one;
   // The editor is made two frames after the visit's first, once the app and its notebooks are drawn: making it (its
   // extensions, the page read from Markdown) was most of the first frames of a switch to Notes, with ten pages as with
   // two thousand (the speed test's "open a long list"). The pane keeps its place meanwhile, so nothing moves.
@@ -382,7 +384,8 @@ export function NoteEditor(props: Parameters<typeof NoteEditorNow>[0]) {
       clearTimeout(timer);
     };
   }, []);
-  return ready ? <NoteEditorNow {...props} /> : <section className="note-editor" aria-label="Note" aria-busy="true" />;
+  const page = ready ? <NoteEditorNow {...props} /> : <section className="note-editor" aria-label="Note" aria-busy="true" />;
+  return places ? <NotesWithPlaces notes={props.notes} pinned={pinned} onOpen={props.onOpen} onWiki={props.onWiki}>{page}</NotesWithPlaces> : page;
 }
 
 function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoFocus = true, onSelection, onAsk, recordToken = 0, review, working = false }: { /** Opens a deck from the wall of notes. */ onOpen?: ((target: HubTarget) => void) | undefined; /** Opens a page of Knowledge from there. */ onWiki?: ((path: string, title: string) => void) | undefined; /** Mail has an account and can take a made file: Share offers Email. */ canEmail?: boolean; /** Shows an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined; notes: NotesState; /** Changed to start recording a meeting into the open page (Calendar's Record meeting). */ recordToken?: number; autoFocus?: boolean; onSelection?: (action: SelectionAction, text: string) => void; /** Puts a message in Mobius's box, ready to send: after a meeting, the summary and actions. */ onAsk?: (prompt: string) => void; /** Mobius's turn is still running: its changes show as they come, and their answers wait for the end. */ working?: boolean; review?: { conversation: string } | null }) {

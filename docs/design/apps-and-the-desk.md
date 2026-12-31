@@ -121,7 +121,7 @@ A field on a card that already has a ground of its own says so with the class `b
 | Browser | On its open pages | As before | The pages stand in the bar, the open one as its address |
 | Contacts | On who you were in touch with lately | As before | How to reach them first on the card |
 | Passwords | On the logins used lately | None, on purpose | Open and sign in first on the card |
-| Notes | On all its notes, as a wall of cards; a card, a tab, search or a link goes straight to the note | The note itself | Text tools at the foot; notebooks under the name |
+| Notes | On all its notes, as a wall of cards; a card, a tab, search or a link goes straight to the note | The note itself | Text tools at the foot; notebooks at the left, beside the wall and the open note (Andrew, December 31), under the name in a small window |
 | Code | On its last file, or the project | As before | Run, the tests, changes and Terminal in one capsule at the foot; files and branches under the name; Mobius's changes answered under their own lines; the list, Changes and the bottom panels can stay open |
 | Video | On its last film | None yet | Cut, words, voice and Add over the timeline, the shot's settings beside it, words to cross out once what was said is known |
 | Motion | On its last animation | None yet | Text, shapes and Add over the timeline, the chosen move's line, bounce and length beside the stage |

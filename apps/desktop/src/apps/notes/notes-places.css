@@ -1,0 +1,32 @@
+/* The notebooks at the left of Notes, with the Desk on (NotesPlaces.tsx): as calm as Contacts' list of people. */
+.nplaces-view { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--paper); animation: app-in var(--dur-med) var(--ease); }
+.nplaces-view[data-wide] { grid-template-columns: clamp(216px, 22%, 300px) minmax(0, 1fr); }
+.nplaces-pane { position: relative; min-width: 0; min-height: 0; }
+.nplaces { box-sizing: border-box; min-width: 0; min-height: 0; overflow-y: auto; padding: calc(var(--bar-h) + var(--sp-3)) var(--sp-1) var(--sp-5) var(--sp-3); }
+.nplaces ul { margin: 0; padding: 0; list-style: none; }
+.nplaces-row { box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 38px; padding: 0 var(--sp-3); border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; text-align: start; cursor: default; }
+.nplaces-row svg, .nplaces-head svg, .nplaces-fold svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.nplaces-row > svg { color: var(--app-tile, var(--muted)); }
+.nplaces-row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nplaces-row > small { flex: none; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.nplaces-row:hover { background: var(--group); }
+.nplaces-row[aria-current] { background: var(--row-pick); font-weight: var(--fw-medium, 500); }
+.nplaces-row:focus-visible, .nplaces-fold:focus-visible, .nplaces-head button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.nplaces-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-top: var(--sp-3); padding-inline: var(--sp-3) 3px; }
+.nplaces-head h2 { margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+.nplaces-head button, .nplaces-fold { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: default; }
+.nplaces-head button:hover, .nplaces-fold:hover { background: var(--sel); color: var(--ink); }
+.nplaces-book { position: relative; border-radius: 12px; }
+.nplaces-book > .nplaces-row { padding-inline-end: 38px; }
+.nplaces-book[data-over] { background: var(--row-pick); box-shadow: inset 0 0 0 2px var(--ink); }
+.nplaces-fold { position: absolute; inset-inline-end: 3px; top: 4px; }
+.nplaces-fold svg { width: 15px; height: 15px; transition: transform var(--dur-fast) var(--ease); }
+.nplaces-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.nplaces-notes { padding: 0 0 var(--sp-1) !important; }
+.nplaces-notes .nplaces-row { min-height: 34px; padding-inline-start: 38px; }
+.nplaces-more { color: var(--muted); }
+.nplaces-name { display: flex; gap: var(--sp-1); padding: 2px 0; }
+.nplaces-name input { flex: 1; min-width: 0; box-sizing: border-box; height: 34px; padding: 0 10px; border: var(--hairline-w) solid var(--line); border-radius: 10px; background: var(--raised); color: var(--ink); font: inherit; }
+/* Beside the list the wall needs less room at its own left. */
+.nplaces-view[data-wide] .nwall { padding-left: var(--sp-4); }
+@media (prefers-reduced-motion: reduce) { .nplaces-fold svg { transition: none; } }
