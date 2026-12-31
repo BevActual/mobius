@@ -858,6 +858,11 @@ A code editor for projects in your workspace.
   project's files as a tree, with the changed ones above it, and Search and Problems. **Changes** has the branch, each changed file,
   **Commit…** and **Push**, and Compare, History, Pull requests and Local history. **Run** has the project's tasks, and Tests,
   Debug, Console and Preview. **Run…**, **Split** and **Terminal** are there in all three.
+- **With the Desk on**, Code opens on the file alone. One capsule at the foot has **Run** (it runs what you ran last, or asks;
+  the arrow beside it has the other ways: another task, Debug, the page, the console), what the last test run found, how many
+  files changed since the last commit, and **Terminal**. Each opens what it names, and what you leave open is open next time.
+  Files, the branch and earlier versions are in the list under the name (Alt+L), and Split and Compare are in the name's menu.
+  What Mobius changed is marked on its lines, with **Why**, **Undo**, **Try another** and **Keep** under each change.
 - **The open file's name** in the bar opens its menu: your other projects, **Revert** and **Close file**, and the panels. A row of
   tabs shows once a second file is open, and **Save** at the right while something is not saved.
 - **Projects** keep their files as a tree. Files Mobius changed in its last turn have the same dot as in every app.
