@@ -6,7 +6,7 @@ import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMe
 import { EmptyState } from '../../common/basics/EmptyState';
 import { FromMobius } from '../../common/between/FromMobius';
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
-import { onCommand, sendCommand } from '../../common/basics/commands';
+import { type AppCommand, onCommand, sendCommand } from '../../common/basics/commands';
 import { KEPT_EVENT, fileKept, keepTurn, turnId } from '../../review/ReviewStrip';
 import { turnShown } from '../../review/shown-turn';
 import { readBefore } from '../../review/readBefore';
@@ -72,8 +72,11 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
   const [notebookFolder, setNotebookFolder] = useState(false);
   const [naming, setNaming] = useState<'project' | 'file' | null>(null);
   const [name, setName] = useState('');
-  useEffect(() => onCommand('new-project', () => { setNaming('project'); setName(''); }), []);
-  useEffect(() => onCommand('new-file', () => { if (code.project) { setNaming('file'); setName(''); } }), [code.project]);
+  // With the Desk on, Changes stands beside the Explorer from the same parts: what is new is named in the Explorer alone.
+  const desk = useNoSide(), onlyChanges = useContext(OnlyChanges);
+  const onNew = useCallback((command: AppCommand, run: () => void) => (onlyChanges ? undefined : onCommand(command, run)), [onlyChanges]);
+  useEffect(() => onNew('new-project', () => { setNaming('project'); setName(''); }), [onNew]);
+  useEffect(() => onNew('new-file', () => { if (code.project) { setNaming('file'); setName(''); } }), [code.project, onNew]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const ok = naming === 'project' ? (await code.createProject(name.trim() || 'Project')) !== null : await code.createFile(name.trim());
@@ -81,7 +84,7 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
   };
   const [remoteForm, setRemoteForm] = useState(false);
   const [cloneForm, setCloneForm] = useState(false);
-  useEffect(() => onCommand('clone-repo', () => { setNaming(null); setRemoteForm(false); setCloneForm(true); }), []);
+  useEffect(() => onNew('clone-repo', () => { setNaming(null); setRemoteForm(false); setCloneForm(true); }), [onNew]);
   const linkedFolder = code.projects.find((p) => p.name === code.project)?.folder;
   const [filter, setFilter] = useState('');
   const [menu, setMenu] = useState<{ project: string; path: string; x: number; y: number } | null>(null);
@@ -102,9 +105,9 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
   // In the one-row bar, New is Add's, the projects are under the file's name, and the list shows what its way of
   // working needs: the files to write in, what changed to commit, or the tasks to run.
   const one = useOneBar();
-  const desk = useNoSide(), onlyChanges = useContext(OnlyChanges), way = useCodePart();
+  const way = useCodePart();
   const part: CodeWay = onlyChanges ? 'changes' : desk ? 'write' : way;
-  useEffect(() => onCommand('remote-folder', () => { setNaming(null); setCloneForm(false); setRemoteForm(true); }), []);
+  useEffect(() => onNew('remote-folder', () => { setNaming(null); setCloneForm(false); setRemoteForm(true); }), [onNew]);
   return (
     <AppSidebar label={onlyChanges ? 'Changes' : 'Explorer'} className="code-side">
       {code.project && !one && (

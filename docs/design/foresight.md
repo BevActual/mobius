@@ -1,13 +1,13 @@
 # Foresight: things ready before you ask
 
-Mobius Foresight spots something worth doing, gets it ready, and shows it on Home. The person edits, keeps or discards
+Mobius Foresight spots something worth doing, gets it ready, and shows it on the Desk. The person edits, keeps or discards
 it. Andrew chose the name and the drawings on 23 December 2026, and asked for Edit beside Keep and Discard.
 
 ## The rules
 
-1. **Nothing is sent, paid or deleted.** What is ready is held on Home alone. Keep puts it in Drafts, in Docs or in a
+1. **Nothing is sent, paid or deleted.** What is ready is held on the Desk alone. Keep puts it in Drafts, in Docs or in a
    chat's message box, and a person sends it.
-2. **A few useful things beat many weak ones.** At most three a day, never more than three on Home at once, and none
+2. **A few useful things beat many weak ones.** At most three a day, never more than three on the Desk at once, and none
    when nothing is worth it. A writer with too little to go on says so, and nothing is shown.
 3. **It is asked for once.** Home offers it when mail is connected. Not now turns it off for good; Settings turns it on.
 4. **It works with whatever the person has, and costs what they chose.** Any model from any service they added, a plan,

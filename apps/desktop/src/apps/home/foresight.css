@@ -1,4 +1,4 @@
-/* Foresight on Home: rows as Home's others, each with Edit, Discard and Keep, opening in place into the work itself. */
+/* Foresight on the Desk: rows as Home's others, each with Edit, Discard and Keep, opening in place into the work itself. */
 .desk-head .fs-n { float: right; margin-right: 2px; font-size: var(--fs-sm); font-weight: var(--fw-regular); letter-spacing: 0; color: var(--muted); }
 .desk-rows > .fs { display: block; padding: 0; }
 .desk-rows > .fs:hover { background: none; }

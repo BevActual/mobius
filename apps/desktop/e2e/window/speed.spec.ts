@@ -173,11 +173,11 @@ test.afterEach(async () => {
   removeTestData(userData);
 });
 
-/** Starts Mobius and gives how long until it can be used: the window drawn with its Go button, shortcuts ready. */
+/** Starts Mobius and gives how long until it can be used: the window drawn shortcuts ready. */
 async function start(env: Record<string, string> = {}): Promise<number> {
   const began = Date.now();
   mobius = await launch('about:blank', { userData, lists: 'shown', env });
-  await expect(mobius.shell.locator('.go-button')).toBeVisible({ timeout: 60_000 });
+  await expect(mobius.shell.locator('.one-bar, .dk').filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
   await mobius.shell.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
   const took = Date.now() - began;
   // A laptop-sized window, wide enough that Mail and Calendar show their panels (they hide them below 1200 px).

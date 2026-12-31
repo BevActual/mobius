@@ -145,7 +145,7 @@ export function useAsking(w: WithSidePanels) {
     void conversation.assign(a.ask, a.context ?? [], a.app, a.bot ? { bot: a.bot.id } : {}).then((result) => {
       if ('error' in result) { setToast(`${who} could not take it: ${result.error}`); return; }
       handoffs.start(result.id, a.title, undefined, key);
-      if (!a.quiet) setToast(`Assigned to ${who}. It will be on Home when done.`);
+      if (!a.quiet) setToast(`Assigned to ${who}. It will be on the Desk when done.`);
     });
   };
   // An agent that started on its own (mail came from someone it looks out for): its run lands in the Inbox like any
@@ -160,7 +160,7 @@ export function useAsking(w: WithSidePanels) {
     handoffs.start(result.id, BRIEF_TITLE, 'brief');
     return true;
   });
-  // Foresight: a few things found and got ready before the person asks, shown on Home (docs/design/foresight.md).
+  // Foresight: a few things found and got ready before the person asks, shown on the Desk (docs/design/foresight.md).
   useForesight(preferences.value, preferences.loaded && !WORK_WINDOW);
   // A phone the person connected asks what waits, or to do one of these things (docs/design/phone.md).
   usePhone(!WORK_WINDOW && preferences.loaded, {

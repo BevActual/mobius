@@ -1303,7 +1303,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
   const tableOut = () => { if (editor && notes.page) giveTable(editor.state, { title: notes.page.title, path: `notes/${notes.page.path}` }); };
   const checklist = () => { if (source || !editor) put(CHECKLIST); else editor.chain().focus().toggleTaskList().run(); };
   const filePicker = window.mobius.notes?.attach && <input ref={picker} type="file" multiple hidden aria-label="Choose files to add" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void addFiles(files); }} />;
-  // While Mobius listens, the way to stop it stays in sight, on Home and Insert alike.
+  // While Mobius listens, the way to stop it stays in sight, on the Desk and Insert alike.
   const stops = (
     <>
       {/* While Mobius listens, the way to stop it stays in sight. */}

@@ -432,7 +432,7 @@ export function paneContentOf(w: WithRequests) {
                       const result = await conversation.assign(abilityAsk(run.ask, job), [], 'skills', { tools: ['skills', 'files'] });
                       if ('error' in result) { setToast(`Mobius could not save it: ${result.error}`); return; }
                       handoffs.start(result.id, `Ability from ${run.ask}`, undefined, `${ABILITY_ITEM}${run.conversation}`);
-                      setToast('Mobius is writing it as an Ability. It will be on Home to keep.');
+                      setToast('Mobius is writing it as an Ability. It will be on the Desk to keep.');
                     } finally { savingAbility.current.delete(run.conversation); }
                   })(),
                   onDone: (run) => handoffs.drop(run.conversation),

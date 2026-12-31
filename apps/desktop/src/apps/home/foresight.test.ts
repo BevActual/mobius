@@ -6,7 +6,7 @@ const thing = (id: string, over: Partial<Ready> = {}): Ready => ({ id, key: id, 
 const holding = (...ready: Ready[]): ForesightState => ({ ...EMPTY, ready });
 
 describe('what Foresight holds', () => {
-  it('shows no more than the day’s number, counting what is still on Home', () => {
+  it('shows no more than the day’s number, counting what is still on the Desk', () => {
     expect(room(EMPTY, 3, NOW)).toBe(3);
     expect(room({ ...EMPTY, made: { day: '2026-12-23', count: 2 } }, 3, NOW)).toBe(1);
     expect(room({ ...EMPTY, made: { day: '2026-12-22', count: 3 } }, 3, NOW)).toBe(3);

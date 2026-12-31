@@ -3,7 +3,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { LOCAL, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { LOCAL, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData, fromPage } from '../../harness';
 import { startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 let fixture: Fixture;
@@ -41,7 +41,7 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Sheets');
   await shell().keyboard.press('Enter');
-  await shell().getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Offsite budget/ }).click();
+  await fromPage(shell(), 'Sheets', /^Offsite budget/);
   await expect(grid()).toBeVisible();
 }
 

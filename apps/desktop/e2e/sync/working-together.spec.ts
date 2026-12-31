@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { goToSection, launch, openSettings, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
+import { goToSection, launch, openSettings, startFixture, type Fixture, type Launched, removeTestData, fromPage } from '../harness';
 
 /**
  * Two copies of Mobius, each with a workspace of its own, kept in step by a real Mobius server (crates/mobius-server)
@@ -138,7 +138,7 @@ test('two people filling in one sheet: every cell either typed is there at both'
   const cell = (page: Page, name: string): Locator => page.getByRole('grid').getByRole('gridcell', { name, exact: true });
   for (const { page } of [ann, ben]) {
     await openApp(page, 'Sheets');
-    await page.getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Budget/ }).click();
+    await fromPage(page, 'Sheets', /^Budget/);
     await expect(cell(page, 'B4')).toHaveText('360');
   }
   const type = async (page: Page, name: string, value: string) => { await cell(page, name).click(); await page.keyboard.type(value); await page.keyboard.press('Enter'); };

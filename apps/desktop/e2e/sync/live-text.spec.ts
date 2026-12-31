@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, removeTestData, type Launched } from '../harness';
+import { launch, removeTestData, type Launched, fromPage } from '../harness';
 
 // Decks, boards and the other apps keeping one text per file, on the live copy (docs/design/live-documents.md,
 // live-text.ts). The other window is played by a second client of the host's live copy (window.mobius.live): it keeps
@@ -143,7 +143,7 @@ test('a cell typed while the sheet changed somewhere else goes on top of that ch
   mobius = await launch('about:blank', { userData, tabsAt: 'top', lists: 'shown' });
   await expect(shell().locator('.core-status')).toHaveText('Core ready');
   await go('Sheets');
-  await shell().getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Camping/ }).click();
+  await fromPage(shell(), 'Sheets', /^Camping/);
   const grid = shell().getByRole('grid');
   await expect(grid.getByRole('gridcell', { name: 'B2', exact: true })).toHaveText('120');
   // Another window changes the tent's cost just as this one writes its cell: its write lands first, so this one's is

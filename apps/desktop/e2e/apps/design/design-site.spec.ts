@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
 /** Design's Website part: a page of a design looked at, checked and saved as web pages. */
@@ -57,7 +57,7 @@ test('a design is looked at as a website, put right and saved as web pages', asy
   await expect(shell.getByRole('application', { name: 'Canvas' })).toBeVisible();
 
   // The page on a computer and a phone, side by side, as a browser draws it.
-  await shell.getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name: 'Website', exact: true }).click();
+  await runTool(shell, 'Make it a website');
   const computer = shell.frameLocator('iframe[title="Computer, 1280 wide"]'), phone = shell.frameLocator('iframe[title="Phone, 390 wide"]');
   await expect(computer.getByRole('heading', { level: 1 })).toHaveText('Your boat, looked after while you are away');
   const at = async (page: typeof phone, name: string) => (await page.getByText(name, { exact: true }).evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top }; }));

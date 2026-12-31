@@ -173,7 +173,7 @@ export function useSpaces(w: WithHandedWork) {
     window.addEventListener(EVENT_GONE, gone);
     return () => { window.removeEventListener(EVENT_MADE, made); window.removeEventListener(EVENT_GONE, gone); };
   }, [space, projects]);
-  // A chat with Mobius not begun yet, on Home or beside the space's work: its first message makes it the space's
+  // A chat with Mobius not begun yet, on the Desk or beside the space's work: its first message makes it the space's
   // thread. Not beside a tab from outside the space (the one the list offers to add): that work is not the space's.
   const shownWork = work.tabs.find((t) => t.id === work.active);
   const spaceWork = app === 'agent' || !shownWork || workInSpace([shownWork], workProjects, space, null).length > 0;

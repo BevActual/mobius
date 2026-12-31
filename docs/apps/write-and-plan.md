@@ -43,7 +43,7 @@ Quick pages, saved as you type.
   opened Mobius, as a note doesn't say when each of its lines was written.
 - **Share** copies the page, emails it as Word or PDF, exports it as a web page or Markdown, or prints it.
 - **Assign to Mobius**, in a page's menu in the Notebooks panel (right-click), hands the note to Mobius: it works on it
-  in a chat of its own, in the background, and what it did waits on Home. Docs and Projects have it too.
+  in a chat of its own, in the background, and what it did waits on the Desk. Docs and Projects have it too.
 - Select text for Mobius's actions right where it is (Esc puts the bar away). A page Mobius changed shows its edits to keep or discard, line by
   line if you like, and is never overwritten while you type.
 - **In a window of its own**: **Open in new window**, under the note's name, opens the note with only its tools around it.

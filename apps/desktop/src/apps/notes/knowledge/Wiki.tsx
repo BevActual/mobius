@@ -37,7 +37,7 @@ export function useWikiIncoming() {
 }
 export type WikiIncoming = ReturnType<typeof useWikiIncoming>;
 
-/** What Mobius learned about the person and they have not kept yet, for the Inbox on Home ("Remember this?"). */
+/** What Mobius learned about the person and they have not kept yet, for the Inbox on the Desk ("Remember this?"). */
 export function useLearnedMemory(): MemoryItem[] {
   const api = window.mobius.memory;
   const [learned, setLearned] = useState<MemoryItem[]>([]);

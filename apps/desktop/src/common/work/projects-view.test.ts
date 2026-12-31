@@ -72,7 +72,7 @@ describe('project updates', () => {
   });
 });
 
-describe('a space on Home', () => {
+describe('a space on the Desk', () => {
   it('says where its goal stands, and lists its things, its threads newest first and its links', () => {
     const now = new Date(2026, 10, 12, 12);
     const p: ProjectInfo = { id: 'p1', name: 'Lisbon offsite', rules: {}, threads: ['a', 'b'], status: 'started', target: '2026-11-10',

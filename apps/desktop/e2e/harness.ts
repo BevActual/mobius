@@ -113,7 +113,7 @@ export interface Launched { app: AppHandle; shell: Page; userData: string; /** T
 /** The test folders that start as Mobius comes, with no list kept at the side: every time, once asked for. */
 const startsOnDesk = new Set<string>();
 
-export async function launch(startUrl: string, options: { env?: Record<string, string>; userData?: string; /** Start as Mobius comes; without it each app's list is kept open at the side. */ desk?: boolean; /** Leave the agent's keep-out-of-local-addresses rule on, as a real person has it. */ realNetworkRules?: boolean; /** Start with the approval mode a new person gets (Propose), instead of Ask first, which most tests are written for, with setup's screens open over the window and the Mobius panel closed; with openMobius: true, setup is already done. */ newPerson?: boolean; /** Open the Mobius panel once the window is up, as most tests are about what Mobius does (the default). It starts closed for a person (Andrew, 24 November 2026); false leaves it so. */ openMobius?: boolean; /** The open work as a row at the top, for tests of an app's own list: with the open work at the left (the default) the Browser's list keeps only what is saved, and Docs, Notes and Sheets tuck theirs away while something is open. Chosen as View > Tabs > Top does, and kept for a restart. */ tabsAt?: 'top'; /** Docs, Notes and Sheets with their own list shown, as a person who has brought it back has them, for tests that pick documents from those lists with the open work at the left (where they start tucked away). */ lists?: 'shown' } = {}): Promise<Launched> {
+export async function launch(startUrl: string, options: { env?: Record<string, string>; userData?: string; /** Start as Mobius comes; without it each app's list is kept open at the side. */ desk?: boolean; /** What this window has kept from before (localStorage), such as a panel that stays open: only where it has nothing kept yet. */ stored?: Record<string, unknown>; /** Leave the agent's keep-out-of-local-addresses rule on, as a real person has it. */ realNetworkRules?: boolean; /** Start with the approval mode a new person gets (Propose), instead of Ask first, which most tests are written for, with setup's screens open over the window and the Mobius panel closed; with openMobius: true, setup is already done. */ newPerson?: boolean; /** Open the Mobius panel once the window is up, as most tests are about what Mobius does (the default). It starts closed for a person (Andrew, 24 November 2026); false leaves it so. */ openMobius?: boolean; /** The open work as a row at the top, for tests of an app's own list: with the open work at the left (the default) the Browser's list keeps only what is saved, and Docs, Notes and Sheets tuck theirs away while something is open. Chosen as View > Tabs > Top does, and kept for a restart. */ tabsAt?: 'top'; /** Docs, Notes and Sheets with their own list shown, as a person who has brought it back has them, for tests that pick documents from those lists with the open work at the left (where they start tucked away). */ lists?: 'shown' } = {}): Promise<Launched> {
   const userData = options.userData ?? fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-'));
   // Every fixture page lives on this computer, so the tests start with the agent allowed to use local addresses. They
   // also start in Ask me first, so each tool the agent uses shows its approval, unless the test is about a new person,
@@ -135,6 +135,11 @@ export async function launch(startUrl: string, options: { env?: Record<string, s
   }
   const launched = LOCAL ? await launchLocal(userData, options.env ?? {}) : await launchTauri(startUrl, userData, options.env ?? {});
   if (options.desk) startsOnDesk.add(userData);
+  if (options.stored) {
+    await launched.shell.evaluate((kept) => {
+      for (const [key, value] of Object.entries(kept)) if (localStorage.getItem(key) === null) localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+    }, options.stored);
+  }
   // As for someone who keeps each app's list open at the side: the lists a test uses stand there, and don't open over the
   // page. `desk: true` or `deskFrom` starts one as Mobius comes.
   if (!startsOnDesk.has(userData)) {
@@ -714,6 +719,17 @@ export async function goTo(shell: Page, name: string): Promise<void> {
   await pointerAway(shell);
 }
 
+/** Opens one thing of an app by its name, as a person would: Ctrl+K, its name typed, then its row. */
+export async function openNamed(shell: Page, name: string): Promise<void> {
+  const launcher = await findBy(shell, name);
+  await launcher.getByRole('option', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first().click();
+  await expect(launcher).toBeHidden();
+  await pointerAway(shell);
+}
+
+/** Opens one from an app's own page on the Desk, where an app with nothing open shows what it has. */
+export const fromPage = (shell: Page, app: string, name: string | RegExp): Promise<void> => shell.getByRole('dialog', { name: app, exact: true }).getByRole('button', { name }).first().click();
+
 /** Opens one of the places that are no app: the Desk, Activity, Store or Settings. */
 export async function goToPlace(shell: Page, name: 'Desk' | 'Activity' | 'Store' | 'Settings'): Promise<void> {
   if (name === 'Desk') return toDesk(shell);
@@ -779,16 +795,18 @@ export async function choose(scope: Locator, name: string, option: string): Prom
 
 /** The one-row bar's tools (docs/design/guide.md, The top bar), and Share at its end. */
 export const barTools = (shell: Page) => shell.getByRole('toolbar', { name: 'Tools' });
-export const barShare = (shell: Page) => shell.locator('.one-own[data-last]').getByRole('button').first();
+export const barShare = (shell: Page) => shell.locator('.one-own[data-last]').getByRole('button').or(shell.locator('.one-bar').getByRole('button', { name: 'Share', exact: true })).first();
 /** Where a tool that is not in the bar itself stands: under the file's name, Add, Style or Review, or on the email. */
-const TOOL_MENUS = [/^File: /, 'Add', 'Style', /^Review/, 'More for this email', 'Shape', 'Retouch', 'Filters', /^Selection:/, 'Export', 'More tools'] as const;
+const TOOL_MENUS = [/^File: /, 'Add', 'Add to the note', 'Style', /^Review/, 'More for this email', 'Shape', 'Retouch', 'Filters', /^Selection:/, 'Export', 'More tools'] as const;
 /** Runs a tool of the one-row bar by its name, opening the menu it is in as a person would. */
 export async function runTool(shell: Page, name: string | RegExp): Promise<void> {
   const bar = shell.locator('.one-bar');
-  const direct = barTools(shell).or(shell.locator('.doc-tools')).getByRole('button', { name, ...(typeof name === 'string' ? { exact: true } : {}) });
+  const direct = barTools(shell).or(shell.locator('.doc-tools')).or(shell.getByRole('toolbar', { name: /^(Draw|Write)$/ })).getByRole('button', { name, ...(typeof name === 'string' ? { exact: true } : {}) });
   if (await direct.count() && await direct.first().isVisible()) { await direct.first().click(); return; }
   for (const menu of TOOL_MENUS) {
-    const opener = (menu === 'More for this email' ? shell : bar).getByRole('button', { name: menu, ...(typeof menu === 'string' ? { exact: true } : {}) }).first();
+    const named = { name: menu, ...(typeof menu === 'string' ? { exact: true } : {}) };
+    // Notes has its tools in a capsule at the foot of the page.
+    const opener = (menu === 'More for this email' ? shell.getByRole('button', named) : bar.getByRole('button', named).or(shell.getByRole('toolbar', { name: 'Write', exact: true }).getByRole('button', named))).first();
     if (!(await opener.isVisible())) continue;
     // Export is a menu in some apps and exports at once in others.
     if (menu === 'Export' && !(await opener.getAttribute('aria-haspopup'))) continue;

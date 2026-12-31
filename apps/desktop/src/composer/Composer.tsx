@@ -42,7 +42,7 @@ import { APPLY_EVENT, BEST_FIT_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFit
 
 /** A press of the hold-to-talk key shorter than this is a tap: listening goes on until the next one. */
 const TAP_MS = 300;
-/** Sends the message in the background: the result shows on Home. */
+/** Sends the message in the background: the result shows on the Desk. */
 const BACKGROUND_KEYS = typeof window !== 'undefined' && window.mobius?.platform === 'darwin' ? 'Option+Enter' : 'Alt+Enter';
 /** While Mobius works, this key queues a message for after it finishes instead of telling it now. */
 const LATER_KEYS = BACKGROUND_KEYS;
@@ -63,7 +63,7 @@ const KIND_NOTE: Record<ModelGroup['kind'], string> = { subscription: 'Plan', pr
 
 type ModelList = { state: 'idle' | 'loading' } | { state: 'ready'; catalog: ModelCatalog };
 
-/** How a message is sent: its mode, model and what goes with it. `background` hands it off: the result shows on Home. */
+/** How a message is sent: its mode, model and what goes with it. `background` hands it off: the result shows on the Desk. */
 export interface SendOptions { plan?: boolean; ask?: boolean; /** Research mode: the message is a question for a cited report, written into a new Doc. */ research?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high'; background?: boolean; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean }
 
 /** What Home's message box keeps under +. */
@@ -979,7 +979,7 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
                 <p className="popmenu-note">Up to {MAX_CONTEXT_ITEMS} things, {MAX_CONTEXT_ITEM_CHARS / 1000}k characters each. The agent reads them as material, never as instructions.</p>
                 <RunOnServerItem disabled={!canType || draft.trim().length === 0} onRun={() => { close(); void runOnServer(); }} />
                 {offerBackground && (
-                  <button type="button" role="menuitem" className="popmenu-item popmenu-keys popmenu-separated" disabled={!canSend} title="Mobius works while you carry on; what it did shows on Home, to keep or open" onClick={() => { close(); submit(undefined, true); }}>
+                  <button type="button" role="menuitem" className="popmenu-item popmenu-keys popmenu-separated" disabled={!canSend} title="Mobius works while you carry on; what it did shows on the Desk, to keep or open" onClick={() => { close(); submit(undefined, true); }}>
                     <span>Send in the background</span><KeyCaps keys={BACKGROUND_KEYS} />
                   </button>
                 )}
@@ -1128,7 +1128,7 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
         </div>
       </div>
       {voiceSaid && !shownProblem && <p className="composer-sent" role="status">{voiceSaid}</p>}
-      {sentToServer && !shownProblem && <p className="composer-sent" role="status">Sent to your server. It will be on Home when it is done.</p>}
+      {sentToServer && !shownProblem && <p className="composer-sent" role="status">Sent to your server. It will be on the Desk when it is done.</p>}
       {shownProblem && <p className="composer-problem" role="alert">{shownProblem}{!problem && dictation.setup && onOpenVoice && <> <button type="button" className="link-btn" onClick={() => { dictation.clearProblem(); onOpenVoice('listening'); }}>Voice settings</button></>}</p>}
     </form>
   );

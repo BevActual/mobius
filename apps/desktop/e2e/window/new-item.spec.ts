@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../harness';
+import { expectOnApp, launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../harness';
 import { startMailServers, type MailFixture } from '../mail-fixture';
 
 // Ctrl+N makes something new in whichever app is open, with the cursor where you type next. It stopped working in every
@@ -30,7 +30,7 @@ async function open(shell: Page, name: string): Promise<void> {
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name);
   await shell.keyboard.press('Enter');
-  await expect(shell.locator('.go-button')).toHaveAccessibleName(new RegExp(`^${name}\\.`));
+  await expectOnApp(shell, name);
 }
 
 test('Ctrl+N starts something new in each default app, ready to type in', async () => {

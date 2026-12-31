@@ -105,7 +105,7 @@ export function useHandedWork(w: WithLayout, later: Later) {
         const result = await conversation.assign(codeTaskPrompt(ask, task), [], 'code');
         if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
         handoffs.start(result.id, title, undefined, `${CODE_TASK_ITEM}${task.project}`);
-        setToast(`Started on ${task.branch}, in a worktree of ${base}. It will be on Home to review when done.`);
+        setToast(`Started on ${task.branch}, in a worktree of ${base}. It will be on the Desk to review when done.`);
       })();
       return;
     }
@@ -114,7 +114,7 @@ export function useHandedWork(w: WithLayout, later: Later) {
       handoffs.start(result.id, title);
       // Begun in a space, it is that space's, so what comes of it waits there.
       if (deskOn() && w.spaceChosen && w.projects.list.some((p) => p.id === w.spaceChosen)) void w.projects.addThread(w.spaceChosen, result.id);
-      setToast(deskOn() ? 'Started. You can follow it on the Desk.' : 'Started. Its progress is in the launcher, and it will be on Home when done.');
+      setToast('Started. You can follow it on the Desk.');
     });
   };
   // The Code project a task started now works in: the open one, when it is a git repository and not a task's own worktree.
@@ -181,7 +181,7 @@ export function useHandedWork(w: WithLayout, later: Later) {
               codeTasks.put({ ...task, commit: undefined, fixes: (task.fixes ?? 0) + 1 });
               setCodeChecks((was) => { const next = { ...was }; delete next[task.project]; return next; });
               handoffs.start(result.id, `Fix CI: ${task.title}`.slice(0, 80), undefined, run.item);
-              setToast('Mobius is fixing the checks. It will be on Home to commit and push.');
+              setToast('Mobius is fixing the checks. It will be on the Desk to commit and push.');
             }, true)
             : act(checks ? 'Check again' : 'Checks', 'Read the pull request\'s checks', readChecks)}
           {remove}

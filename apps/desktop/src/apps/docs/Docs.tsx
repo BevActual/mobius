@@ -552,7 +552,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
           </span>
           </>}
           {trailing}
-          {/* Everything Docs does, in one list, as the App menu on Home. */}
+          {/* Everything Docs does, in one list, as the App menu on the Desk. */}
           <AppMenu label="Docs" entries={more} />
         </div>
       </ToolbarControls>

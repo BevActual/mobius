@@ -890,7 +890,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   }, [focusToken]);
 
   useEffect(() => {
-    // Once each: a panel made again later (back on Home) is not handed what the last one already took.
+    // Once each: a panel made again later (back on the Desk) is not handed what the last one already took.
     if (!incoming || incoming.token === taken) return;
     taken = incoming.token;
     const { item, text } = incoming;

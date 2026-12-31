@@ -158,7 +158,7 @@ async function act(api: Api, a: Record<string, unknown>, moved: (to: Moved) => v
       if (work.type !== 'mail' || !sends(r) || !mail) return refuse('That can’t be sent from here.');
       const draft = await mail.saveDraft({ to: work.to, cc: work.cc, body: work.body, replyTo: work.replyTo, ...(work.subject ? { subject: work.subject } : {}) });
       if (isNotesFailure(draft)) return refuse(draft.message);
-      // In Drafts now, whatever becomes of the sending: it is there once, and not on Home as well.
+      // In Drafts now, whatever becomes of the sending: it is there once, and not on the Desk as well.
       changeForesight((s) => kept(s, r, Date.now()));
       const sent = await mail.send(draft.id);
       moved('mail');

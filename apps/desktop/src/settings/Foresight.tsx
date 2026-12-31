@@ -146,7 +146,7 @@ function Learned({ subpage, highlight }: SectionProps) {
       <button type="button" className="btn" aria-label="Remove how you write" onClick={() => changeForesight((s) => ({ ...s, rewrites: [] }))}>Remove</button>
     </Row>,
   );
-  return rows.length > 0 ? <>{rows}</> : <Row path={path('foresight-learned')} title="Nothing yet" description="Discard something on Home and say why, or change it before you keep it, and Mobius learns from that." highlight={highlight === 'foresight-learned'} />;
+  return rows.length > 0 ? <>{rows}</> : <Row path={path('foresight-learned')} title="Nothing yet" description="Discard something on the Desk and say why, or change it before you keep it, and Mobius learns from that." highlight={highlight === 'foresight-learned'} />;
 }
 
 function Last({ subpage, highlight, preferences }: SectionProps) {

@@ -23,7 +23,7 @@ export const VIEWS_WORDS: SidebarWords = { app: 'Dashboards', group: 'folder', g
 /** A new view in the open view's folder, or the first, or a folder made for it. */
 export const newView = (views: NotesState) => newItemIn(views, views.page?.path.split('/')[0], VIEWS_WORDS.defaultGroup);
 
-/** The view pinned to Home (one at a time), kept on this computer. */
+/** The view the Desk shows as its widgets (one at a time), kept on this computer. */
 const PIN_KEY = 'mobius.home.view';
 const PIN_EVENT = 'mobius:home-view';
 export function pinnedViewPath(): string | null {
@@ -33,6 +33,21 @@ export function setPinnedViewPath(path: string | null): void {
   try { if (path) window.localStorage.setItem(PIN_KEY, path); else window.localStorage.removeItem(PIN_KEY); } catch { /* Not kept. */ }
   window.dispatchEvent(new CustomEvent(PIN_EVENT));
 }
+/** The widgets that were on the Desk before a dashboard took their place. */
+const BEFORE_KEY = 'mobius.home.view-before';
+/** A dashboard's tiles on the Desk in place of the widgets there; taken off, those are back. */
+export function showOnDesk(path: string, on: boolean): void {
+  try {
+    const now = pinnedViewPath(), before = window.localStorage.getItem(BEFORE_KEY);
+    if (on) {
+      if (now && now !== path && !before) window.localStorage.setItem(BEFORE_KEY, now);
+      setPinnedViewPath(path);
+    } else {
+      window.localStorage.removeItem(BEFORE_KEY);
+      setPinnedViewPath(before && before !== path ? before : null);
+    }
+  } catch { setPinnedViewPath(on ? path : null); }
+}
 /** The pinned view's path (or a space's own), following a pin or unpin anywhere in the window. */
 export function usePinnedView(space = ''): string | null {
   const [, again] = useState(0);
@@ -40,7 +55,7 @@ export function usePinnedView(space = ''): string | null {
   return widgetsPath(space);
 }
 
-/** Says that a view was changed from outside its page, so the one shown on the Desk or Home reads it again. */
+/** Says that a view was changed from outside its page, so the one shown on the Desk reads it again. */
 export const TILES_EVENT = 'mobius:view-tiles';
 
 /** Where a space keeps its widgets: the view pinned to the Desk, or the space's own, made the first time it is needed. */
@@ -300,8 +315,8 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
   };
 
   const tiles: MenuEntry[] = TILE_KINDS.map((k) => ({ label: kindName(k), icon: <AppIcon app={k.app} />, run: () => add(k.kind) }));
-  const onHome = pinned === views.page.path;
-  const pinTool: BarTool = { label: onHome ? 'Pinned to Home' : 'Pin to Home', title: onHome ? 'Take this dashboard off Home' : 'Pin to Home: show this dashboard at the top of Home', icon: BAR_ICONS.pin, pressed: onHome, run: () => setPinnedViewPath(onHome ? null : views.page!.path) };
+  const onDesk = pinned === views.page.path;
+  const pinTool: BarTool = { label: 'Show on the Desk', title: onDesk ? 'On the Desk: press to take it off, and your widgets are back' : 'Show on the Desk: this dashboard’s tiles are the Desk’s widgets', icon: BAR_ICONS.pin, pressed: onDesk, run: () => showOnDesk(views.page!.path, !onDesk) };
   const chosen = view.tiles.find((t) => t.id === choosing);
   const anyChange = proposed.size > 0 || gone.length > 0;
   return (
@@ -312,7 +327,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
         [...(view.tiles.length > 0 ? [{ label: editing ? 'Done' : 'Edit', title: editing ? 'Done' : 'Edit: move and remove tiles', icon: editing ? BAR_ICONS.tick : BAR_ICONS.write, pressed: editing, run: () => setEditing((e) => !e) }] : []), pinTool],
       ]} /> : (<div className="views-bar" role="toolbar" aria-label="View">
         <span className="views-bar-gap" />
-        <button type="button" className="btn" aria-pressed={pinned === views.page.path} title={pinned === views.page.path ? 'Take this view off Home' : 'Show this view on Home, at the top'} onClick={() => setPinnedViewPath(pinned === views.page!.path ? null : views.page!.path)}>{pinned === views.page.path ? 'Pinned to Home' : 'Pin to Home'}</button>
+        <button type="button" className="btn" aria-pressed={onDesk} title={pinTool.title} onClick={() => showOnDesk(views.page!.path, !onDesk)}>{pinTool.label}</button>
         <div className="views-add">
           <button ref={addButton} type="button" className="btn" aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>Add tile</button>
           {adding && (

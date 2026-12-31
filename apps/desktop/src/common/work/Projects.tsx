@@ -213,7 +213,7 @@ function SpaceToolbar({ project, onNewThread }: { project: ProjectInfo; onNewThr
 }
 
 /**
- * At the end of the space's heading on Home: its Tasks list with how far it has come (where its goal is), and the ⋯
+ * At the end of the space's heading on the Desk: its Tasks list with how far it has come (where its goal is), and the ⋯
  * with The making of, Space settings, the folder in Files, the memory page in Knowledge, and the pieces kept beside the work.
  */
 export function SpaceTools({ project, onMakingOf, onTryAnother, onSettings, onOpenFiles, onOpenMemory, onOpenList }: { project: ProjectInfo; /** Starts the question that tries something another way (docs/design/both-ways.md); left out while one is being tried. */ onTryAnother?: () => void; onMakingOf: () => void; onSettings: () => void; onOpenFiles: () => void; onOpenMemory: () => void; onOpenList: (list: string) => void }) {
@@ -440,7 +440,7 @@ export function ProjectRules({ projects, project: p, noun = 'project' }: { proje
  * A project as a place: what waits on you, its threads and what they made first, then its memory (a Knowledge page)
  * and its rules (how much Mobius may do in each app there), folded into one line.
  */
-/** What the space's page on Home is given: the space, and where its threads, memory, files and links open. */
+/** What the space's page on the Desk is given: the space, and where its threads, memory, files and links open. */
 interface SpacePageProps {
   projects: ProjectsState;
   project: ProjectInfo;
@@ -506,7 +506,7 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
 }
 
 /**
- * The space the window is in, on Home: its links, its threads and what it remembers, once there is
+ * The space the window is in, on the Desk: its links, its threads and what it remembers, once there is
  * any. What it holds, what waits and what is coming up are above it (Home.tsx, SpaceCards.tsx).
  */
 export function SpaceOverview(props: SpacePageProps) {

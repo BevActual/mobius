@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, windowBeside, type Fixture, type Launched, removeTestData } from '../harness';
+import { launch, resizeWindow, startFixture, windowBeside, type Fixture, type Launched, removeTestData, openNamed } from '../harness';
 
 /**
  * A file open in Mobius is changed by another program, with nobody telling Mobius (the workspace is not watched): what
@@ -29,9 +29,7 @@ test.beforeEach(async () => {
   mobius = await launch(fixture.origin + '/', { userData });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().locator('.one-bar').first()).toBeVisible({ timeout: 15_000 });
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Slides');
-  await shell().keyboard.press('Enter');
+  await openNamed(shell(), 'Numbers');
   await expect(slides()).toHaveCount(4);
   await shell().waitForTimeout(500);
 });
