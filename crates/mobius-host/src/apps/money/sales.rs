@@ -106,9 +106,8 @@ fn spans(today: NaiveDate) -> Vec<String> {
                 out.push(format!("CY{year}Q{quarter}"));
             }
         }
-        if year < today.year() {
-            out.push(format!("CY{year}"));
-        }
+        // This year too: many a company's own year has ended before December.
+        out.push(format!("CY{year}"));
     }
     out
 }
@@ -156,6 +155,6 @@ mod tests {
         assert_eq!(sales["HBR.B"], sales["HBR"]);
         assert!(!sales.contains_key("NEW"));
         let all = spans(d("2016-05-02"));
-        assert_eq!(all, ["CY2015Q1", "CY2015Q2", "CY2015Q3", "CY2015Q4", "CY2015", "CY2016Q1", "CY2016Q2"]);
+        assert_eq!(all, ["CY2015Q1", "CY2015Q2", "CY2015Q3", "CY2015Q4", "CY2015", "CY2016Q1", "CY2016Q2", "CY2016"]);
     }
 }

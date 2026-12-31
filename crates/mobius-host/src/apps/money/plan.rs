@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 pub const COST: f64 = 0.001;
 /// The last years of a test, looked at apart from the rest.
 pub const APART_YEARS: i32 = 3;
+/// Growth known for longer than this says nothing of now: a newer report is missing, or written another way.
+const SALES_DAYS: i64 = 200;
 /// Fewer sales than this say nothing about a rule.
 pub const FEW: usize = 30;
 
@@ -183,7 +185,7 @@ impl Market {
                 Some((if *above { now > mean } else { now < mean }, (now / mean - 1.0) * 100.0))
             }
             When::Sales { by } => {
-                let (_, grew) = self.sales.get(symbol)?.iter().rev().find(|(known, _)| *known <= self.days[t])?;
+                let (_, grew) = self.sales.get(symbol)?.iter().rev().find(|(known, _)| *known <= self.days[t]).filter(|(known, _)| (self.days[t] - *known).num_days() <= SALES_DAYS)?;
                 Some((*grew > *by, *grew))
             }
             When::Monthly => {
@@ -396,6 +398,10 @@ mod tests {
         let grows = these(&["AAA"], vec![When::Sales { by: 0.0 }], Sell::default());
         assert!(m.fits(&grows, "AAA", 10).is_none() && m.fits(&grows, "AAA", 59).is_none());
         assert_eq!(m.fits(&grows, "AAA", 60), Some(vec![12.0]));
+        // And no longer once newer ones should have come.
+        let mut old = market(300, &[("AAA", &|_| 100.0)]);
+        old.sales.insert("AAA".into(), vec![(day(20), 12.0)]);
+        assert!(old.fits(&grows, "AAA", 100).is_some() && old.fits(&grows, "AAA", 299).is_none());
     }
 
     #[test]
