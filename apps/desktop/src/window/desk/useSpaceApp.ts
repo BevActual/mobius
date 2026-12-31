@@ -10,7 +10,7 @@ import type { WithOpening } from '../useOpening';
 import { byUse, readUsed, thingOf, type DeskThing } from './desk-view';
 import { useDeskOn } from './desk-on';
 import { closedAfter, closedThings, hasShelf, keepClosed, lastIn, showShelf } from './desk-shelf';
-import { isTemplate } from '../../common/pages/docs-view';
+import { folderForNew } from '../../common/pages/docs-view';
 import { projectOf } from '../work-tabs';
 
 /**
@@ -79,7 +79,7 @@ export function useSpaceApp(w: WithOpening) {
       // Not over another space's page, which would take the window there.
       if (on && app !== id) await store.clear();
       openApp(id);
-      const into = (on ? await ownFolder(store) : null) ?? store.page?.path.split('/')[0] ?? store.notebooks.find((n) => !isTemplate(`${n.name}/`))?.name ?? (await store.createNotebook(first));
+      const into = (on ? await ownFolder(store) : null) ?? folderForNew(store.page?.path, store.notebooks) ?? (await store.createNotebook(first));
       if (into) await store.createPage(into, title, content);
     })();
   };

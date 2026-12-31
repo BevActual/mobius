@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptGroup, countLabel, docStats, fillTemplate, headingInView, headingSlug, isTemplate, placeChanges, readableText, tableCells, templateName, templatesIn, tocMarkdown } from './docs-view';
+import { acceptGroup, countLabel, docStats, fillTemplate, folderForNew, headingInView, headingSlug, isTemplate, placeChanges, readableText, tableCells, templateName, templatesIn, tocMarkdown } from './docs-view';
 import { changeGroups, diffLines } from '../../editor/line-diff';
 
 describe('what a document counts', () => {
@@ -102,6 +102,16 @@ describe('templates', () => {
     expect(filled).not.toContain('{{');
     expect(filled).toMatch(/2026/);
     expect(fillTemplate('No blanks', new Date())).toBe('No blanks');
+  });
+});
+
+describe('where a new page goes', () => {
+  const books = ['Templates', 'Work', 'Home'].map((name) => ({ name, pages: [] }));
+  it('is beside the open page, and never among the templates', () => {
+    expect(folderForNew('Home/A.md', books)).toBe('Home');
+    expect(folderForNew('Templates/A.md', books)).toBe('Work');
+    expect(folderForNew(undefined, books)).toBe('Work');
+    expect(folderForNew('Templates/A.md', books.slice(0, 1))).toBeUndefined();
   });
 });
 
