@@ -14,6 +14,7 @@ pub mod mcp_sign_in;
 pub mod memory;
 pub mod schedules;
 pub mod settings_tools;
+pub mod shop;
 pub mod show;
 pub mod skills_found;
 pub mod skills_repo;
