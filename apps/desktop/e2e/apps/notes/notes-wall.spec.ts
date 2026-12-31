@@ -80,7 +80,10 @@ test('a card opens into its note and goes back to its place, with what was writt
   // Further down than what is drawn at first.
   await expect(async () => { await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight)); await expect(card(/^Old 60,/)).toBeVisible({ timeout: 500 }); }).toPass({ timeout: 10_000 });
   await card(/^Old 60,/).scrollIntoViewIfNeeded();
-  const top = await scroller.evaluate((el) => el.scrollTop);
+  // The cards around it are read as they come into sight; it stands still once they are.
+  const stands = async () => (await card(/^Old 60,/).boundingBox())!.y;
+  await expect(async () => { const was = await stands(); await shell().waitForTimeout(250); expect(await stands()).toBe(was); }).toPass({ timeout: 10_000 });
+  const top = await stands();
   await card(/^Old 60,/).getByRole('button', { name: /^Old 60,/ }).click();
   await expect(text()).toContainText('Words of an older note.');
   await text().press('End');
@@ -89,7 +92,7 @@ test('a card opens into its note and goes back to its place, with what was writt
   await expect(wall()).toBeVisible();
   await expect(card(/^Old 60,/)).toContainText('And one new line.');
   await expect(card(/^Old 60,/).getByRole('button', { name: /^Old 60,/ })).toBeFocused();
-  expect(Math.abs((await scroller.evaluate((el) => el.scrollTop)) - top)).toBeLessThan(60);
+  await expect.poll(async () => Math.abs((await stands()) - top)).toBeLessThan(5);
   // Come to again from the Desk, what was written last is first.
   await shell().keyboard.press('Control+t');
   await toNotes();
@@ -132,7 +135,8 @@ test('what is written on the first card is a note, a list or a picture’s note,
   // Not finished: it is there on coming back.
   await field.fill('Half a thou');
   await shell().reload();
-  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  await expect(text()).toBeVisible({ timeout: 15_000 });
+  await shell().keyboard.press('Control+t');
   await toNotes();
   await expect(card(/^Half a thou/).or(wall().getByRole('textbox', { name: 'Write something' }).and(shell().locator(':text("Half a thou")')))).toBeVisible();
 });

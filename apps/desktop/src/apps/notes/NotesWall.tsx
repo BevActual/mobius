@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isNotesFailure, type Notebook } from '@mobius/shared';
-import { BAR_ICONS as I, OneBarTools, PointMenu, type MenuEntry } from '../../ui';
+import { BAR_ICONS as I, OneBarTools, PointMenu, ToolbarUndoFrom, type MenuEntry } from '../../ui';
 import { sendCommand } from '../../common/basics/commands';
 import { fileAddress, fileMarkdown, readFile } from '../../common/library/note-files';
 import { isLockedNote } from '../../common/library/note-lock';
@@ -16,6 +16,7 @@ import { useDictation } from '../../composer/useDictation';
 import { parseDeck, readReviews, itemsOf, today } from './cards/cards-format';
 import { NOTE_TICKED_EVENT, withBoxAt, type NoteTicked } from './note-ticks';
 import { cardWhen, faceOf, heldInPlace, wallThings, writtenNote, type CardFace, type CardLine, type WallThing } from './wall-card';
+import { wallWay } from './wall-back';
 import { arrived, leaving } from './wall-motion';
 import './notes-wall.css';
 
@@ -25,7 +26,7 @@ const MIC = <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.500" y="3" wi
 const LOCK = <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="9" width="10" height="7.500" rx="2" /><path d="M7 9V7a3 3 0 0 1 6 0v2" /></svg>;
 
 /** How the wall was left: where it was scrolled to, how much of it was drawn, and the order it stood in. */
-const kept = { top: 0, shown: STEP, order: [] as string[], by: '' };
+const kept = { top: 0, at: null as number | null, shown: STEP, order: [] as string[], by: '' };
 
 /** What each file held when it was last read, by its path and time. */
 const texts = new Map<string, { modified: number; text: string; reviews: string }>();
@@ -39,13 +40,13 @@ async function readThing(t: Pick<WallThing, 'kind' | 'path' | 'key' | 'modified'
   return read;
 }
 
-/** Decks and Knowledge's pages, listed from their files and again when those change. */
-function useBooks(kind: 'cards' | 'wiki'): readonly Notebook[] {
-  const [books, setBooks] = useState<readonly Notebook[]>([]);
+/** Decks and Knowledge's pages, listed from their files and again when those change; null until they are. */
+function useBooks(kind: 'cards' | 'wiki'): readonly Notebook[] | null {
+  const [books, setBooks] = useState<readonly Notebook[] | null>(null);
   useEffect(() => {
     const api = window.mobius[kind];
     let live = true;
-    const read = () => void api?.list().then((got) => { if (live && !isNotesFailure(got)) setBooks(got); }).catch(() => undefined);
+    const read = () => void (api?.list() ?? Promise.resolve([])).then((got) => { if (live) setBooks((had) => (isNotesFailure(got) ? had ?? [] : got)); }, () => { if (live) setBooks((had) => had ?? []); });
     read();
     const off = api?.onChanged(read);
     return () => { live = false; off?.(); };
@@ -237,17 +238,20 @@ export function NotesWall({ notes, starts, onOpen, onWiki }: {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t); }, []);
   const by = `${sort} ${own?.name ?? ''}`;
+  // All of them together, so none comes in late and pushes the others along.
+  const ready = notes.loaded && decks !== null && wiki !== null;
   const things = useMemo(() => {
+    if (!ready) return [];
     const all = wallThings({ notes: notes.notebooks, cards: onOpen ? decks : [], wiki: onWiki ? wiki : [] }, sort, own);
     // Read again in full once each time the wall is come to; while it shows, nothing on it changes places.
     return kept.by === by ? heldInPlace(all, kept.order) : all;
-  }, [notes.notebooks, decks, wiki, sort, own, by, !onOpen, !onWiki]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, notes.notebooks, decks, wiki, sort, own, by, !onOpen, !onWiki]); // eslint-disable-line react-hooks/exhaustive-deps
   const [shown, setShown] = useState(() => (kept.by === by ? kept.shown : STEP));
   const wall = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null);
-  useEffect(() => { kept.by = by; kept.order = things.map((t) => t.key); kept.shown = shown; }, [things, by, shown]);
+  useEffect(() => { if (!ready) return; kept.by = by; kept.order = things.map((t) => t.key); kept.shown = shown; }, [ready, things, by, shown]);
   // Left for anything but one of its cards, it is in Notes' own order again the next time.
   const into = useRef(false);
-  useEffect(() => () => { if (!into.current) { kept.by = ''; kept.order = []; kept.top = 0; kept.shown = STEP; } }, []);
+  useEffect(() => () => { if (!into.current) { kept.by = ''; kept.order = []; kept.top = 0; kept.at = null; kept.shown = STEP; } }, []);
   useEffect(() => {
     if (!foot.current || shown >= things.length || typeof IntersectionObserver === 'undefined') return undefined;
     const near = new IntersectionObserver((seen) => { if (seen.some((s) => s.isIntersecting)) setShown((n) => n + STEP); }, { root: wall.current, rootMargin: '900px' });
@@ -255,7 +259,7 @@ export function NotesWall({ notes, starts, onOpen, onWiki }: {
     return () => near.disconnect();
   }, [shown, things.length]);
   // Back from a note: the wall stands as it was left, and the note goes into its card, which has the keys.
-  const back = useRef(backFrom);
+  const back = useRef(wallWay.back);
   useLayoutEffect(() => {
     const box = wall.current, key = back.current;
     if (!box || !kept.top && !key) return;
@@ -263,8 +267,10 @@ export function NotesWall({ notes, starts, onOpen, onWiki }: {
     if (!key) return;
     const card = box.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
     if (!card) return;
+    // Where the card stood in the window, not how far the wall was scrolled: cards above it may have grown since.
+    if (kept.at !== null) box.scrollTop += card.getBoundingClientRect().top - box.getBoundingClientRect().top - kept.at;
     back.current = null;
-    backFrom = null;
+    wallWay.back = null;
     arrived(key, card, false);
     card.querySelector<HTMLElement>('.nwall-open')?.focus({ preventScroll: true });
   }, [things.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -272,13 +278,17 @@ export function NotesWall({ notes, starts, onOpen, onWiki }: {
   act.current = { notes, onOpen, onWiki };
   const open = useCallback((t: WallThing, card: HTMLElement | null) => {
     into.current = true;
+    wallWay.out = t.key;
     kept.top = wall.current?.scrollTop ?? 0;
+    kept.at = card && wall.current ? card.getBoundingClientRect().top - wall.current.getBoundingClientRect().top : null;
     if (t.kind === 'notes') { leaving(t.key, card); void act.current.notes.open(t.path, t.title); } else if (t.kind === 'cards') act.current.onOpen?.({ app: 'cards', path: t.path, title: t.title }); else act.current.onWiki?.(t.path, t.title);
   }, []);
   // One tick after another: two quick ones in a note are two changes of the same file.
   const ticking = useRef<Promise<void>>(Promise.resolve());
   const [problem, setProblem] = useState<string | null>(null);
+  const [last, setLast] = useState<{ thing: WallThing; line: CardLine; show: () => void } | null>(null);
   const tick = useCallback((t: WallThing, line: CardLine, show: () => void) => {
+    setLast({ thing: t, line: { ...line, done: !line.done }, show });
     const done = !line.done, had = texts.get(t.key);
     // Seen at once; the file follows.
     const seen = had && withBoxAt(had.text, line.at ?? -1, line.text, done);
@@ -314,11 +324,13 @@ export function NotesWall({ notes, starts, onOpen, onWiki }: {
       ...(notes.trash ? [{ label: 'Move to Trash', separated: true, danger: true, run: () => void notes.trash!(t.path) }] : []),
     ] : []),
   ];
-  const none = notes.loaded && things.length === 0;
+  const none = ready && things.length === 0;
   return (
     <div ref={wall} className="nwall">
       <OneBarTools app="notes" first={{ label: 'New note', title: `New note (${window.mobius.platform === 'darwin' ? '⌘' : 'Ctrl+'}N)`, icon: I.write, run: () => newItemIn(notes, null, 'Notes') }}
         fixed={[{ label: 'Search', name: 'Search notes', title: `Search notes (${window.mobius.platform === 'darwin' ? '⌘' : 'Ctrl+'}O)`, icon: I.find, run: () => sendCommand('open-note') }]} />
+      {/* Undo here takes back the last tick; what is typed has the field's own. */}
+      <ToolbarUndoFrom undo={() => { if (last) { tick(last.thing, last.line, last.show); setLast(null); } }} canUndo={last !== null} canRedo={false} />
       <div className="nwall-grid" role="group" aria-label={own ? `Notes in ${own.name}` : 'Notes'}>
         <WriteCard notes={notes} space={own?.name ?? null} />
         {things.slice(0, shown).map((t) => <Card key={t.key} thing={t} now={now} onOpen={open} onMenu={askMenu} onTick={tick} />)}
@@ -331,11 +343,9 @@ export function NotesWall({ notes, starts, onOpen, onWiki }: {
   );
 }
 
-/** The note just closed for the wall, by its card's key. */
-let backFrom: string | null = null;
 /** From an open note back to the wall: the note goes to its card. */
 export async function toWall(notes: NotesState, page: HTMLElement | null): Promise<void> {
   const path = notes.page?.path;
-  if (path) { backFrom = `notes/${path}`; leaving(backFrom, page); }
-  if (await notes.clear()) backFrom = null;
+  if (path) { wallWay.back = `notes/${path}`; leaving(wallWay.back, page); }
+  if (await notes.clear()) wallWay.back = null;
 }

@@ -42,13 +42,13 @@
 .nwall-far > i { display: block; height: 100%; border-radius: 3px; background: var(--ink); }
 
 /* The one to write in. */
-.nwall-write { min-height: 112px; background: var(--raised); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 6px 20px -8px color-mix(in srgb, #000 20%, transparent); cursor: text; }
-.nwall-write textarea { display: block; box-sizing: border-box; width: 100%; max-height: 46vh; margin: 0; padding: 16px 19px 0; border: 0; outline: 0; box-shadow: none; background: none; color: var(--ink); font: inherit; font-size: var(--fs-lg); line-height: 26px; resize: none; field-sizing: content; }
+.nwall-write { display: flex; flex-direction: column; min-height: 112px; background: var(--raised); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 6px 20px -8px color-mix(in srgb, #000 20%, transparent); cursor: text; }
+.nwall-write textarea { display: block; flex: none; box-sizing: border-box; width: 100%; max-height: 46vh; margin: 0; padding: 16px 19px 0; border: 0; outline: 0; box-shadow: none; background: none; color: var(--ink); font: inherit; font-size: var(--fs-lg); line-height: 26px; resize: none; field-sizing: content; }
 .nwall-write textarea::placeholder { color: var(--muted); }
 .nwall-write:focus-within { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink) 30%, transparent), 0 6px 20px -8px color-mix(in srgb, #000 20%, transparent); }
 /* A list: a box stands before every line, which is one thing to tick. */
-.nwall-write[data-list] textarea { padding-inline-start: 0; margin-inline-start: 19px; width: calc(100% - 38px); text-indent: 0; white-space: pre; overflow-x: auto; padding-left: 26px; background: radial-gradient(circle at 8px 13px, transparent 6px, var(--faint) 6.5px, var(--faint) 7.5px, transparent 8px) 0 16px / 20px 26px repeat-y; background-attachment: local; }
-.nwall-write-tools { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 6px 12px 10px; }
+.nwall-write[data-list] textarea { width: calc(100% - 38px); margin: 16px 19px 0; padding: 0 0 0 26px; overflow-x: auto; white-space: pre; background: radial-gradient(circle at 8px 13px, transparent 6px, var(--faint) 6.500px, var(--faint) 7.500px, transparent 8px) 0 0 / 20px 26px repeat-y local; }
+.nwall-write-tools { display: flex; margin-top: auto; align-items: center; justify-content: flex-end; gap: 4px; padding: 6px 12px 10px; }
 .nwall-write-tools button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 16px; background: none; color: var(--muted); cursor: default; }
 .nwall-write-tools button:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
 .nwall-write-tools button[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); }
@@ -65,3 +65,6 @@
 /* With the tools at the foot, the last line of a note ends above them. */
 .note-editor:has(> .ui-foot-tools) > .note-scroll { padding-bottom: var(--foot-room); }
 @media print { .nwall { display: none; } }
+.note-backlinks-names { margin: 0; padding-top: var(--sp-4); border-top: var(--hairline-w) solid var(--line); color: var(--muted); font-size: var(--fs-md); }
+.note-backlinks .note-backlinks-names button { display: inline; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: none; text-align: start; color: var(--ink); font: inherit; cursor: default; }
+.note-backlinks .note-backlinks-names button:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }

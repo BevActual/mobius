@@ -14,7 +14,7 @@ import { readBefore } from '../../review/readBefore';
 import { useLanded } from '../../editor/landed';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ListenButton, Menu, PanelTab, PointMenu, type MenuEntry, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useNoSide, useOneBar, useToolbarTabs } from '../../ui';
+import { ListenButton, Menu, PanelTab, PointMenu, type MenuEntry, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useNoSide, useOneBar, useStepBack, useToolbarTabs } from '../../ui';
 import { NoteMarks, NotesBar } from './NotesBar';
 import { NotesWall, toWall } from './NotesWall';
 import { arrived } from './wall-motion';
@@ -410,6 +410,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
   const one = useOneBar();
   // With the Desk on, all notes stand as cards while none is open, and an open one goes back to its card.
   const wall = useNoSide() && one;
+  useStepBack('notes', wall && notes.page ? { label: 'Notes', run: () => void toWall(notes, section.current) } : null);
   // Read aloud, from Ctrl+K: its button stands in the bar while it reads, to stop it.
   const [reading, setReading] = useState(false);
   useEffect(() => setReading(false), [path]);
@@ -1477,10 +1478,10 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
         {/* Linked from (A5): one quiet line at the end of the page, opened to list the notes that link here. */}
         {backlinks.length > 0 && (
           <section className="note-backlinks" aria-label="Linked from" data-open={linkedOpen || undefined}>
-            <button type="button" className="note-backlinks-line" aria-expanded={linkedOpen} onClick={() => setLinkedOpen((o) => !o)}>
+            {wall && backlinks.length <= 4 ? <p className="note-backlinks-names">Linked from {backlinks.map((pg, i) => <span key={pg.path}>{i === 0 ? '' : i === backlinks.length - 1 ? ' and ' : ', '}<button type="button" title={pg.notebook} onClick={() => void notes.open(pg.path, pg.title)}>{pg.title}</button></span>)}</p> : <button type="button" className="note-backlinks-line" aria-expanded={linkedOpen} onClick={() => setLinkedOpen((o) => !o)}>
               Linked from {backlinks.length}
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 6.5 3.5 3.5-3.5 3.5" /></svg>
-            </button>
+            </button>}
             {linkedOpen && <ul>
               {backlinks.map((pg) => (
                 <li key={pg.path}>
