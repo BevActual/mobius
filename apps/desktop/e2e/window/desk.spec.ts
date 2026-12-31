@@ -83,6 +83,8 @@ test('what is asked before an AI is chosen stays in the field through setup, and
   await close.click();
   await expect(setup).toHaveCount(0);
   await expect(field()).toHaveValue('What is due first?');
+  // The words alone, with no list of what was not found over them.
+  await expect(shell().getByText(/^No results for/)).toHaveCount(0);
   // The button beside it is the same, and going to an app and back leaves the words where they were.
   await desk().getByRole('button', { name: 'Ask Mobius' }).click();
   await close.click();
