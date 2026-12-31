@@ -39,7 +39,7 @@ async function start(): Promise<void> {
   await resizeWindow(mobius.app, 1440, 900);
   const now = new Date();
   await shell().clock.setFixedTime(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 0));
-  await expect(shell().getByRole('group', { name: 'The Desk' })).toBeVisible({ timeout: 15_000 });
+  await expect(shell().locator('.dk-back')).toBeVisible({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
   await expect(shell().getByRole('option', { name: /^Tasks/ }).first()).toBeVisible();
@@ -70,6 +70,7 @@ test('Today is the day: its tasks between its events, what is next beside them, 
   const next = page().getByRole('complementary', { name: 'After today' });
   await expect(next.getByRole('region', { name: 'Next' }).locator('dd')).toHaveText(['Weigh the pack', 'Kestrel P2 is dueBook the test hall']);
   await expect(next.getByRole('region', { name: 'No date' })).toContainText('Read the wiring note');
+  await expect(next.getByRole('region', { name: 'No date' }).getByRole('checkbox', { name: 'Read the wiring note' })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) {
     await shell().getByRole('button', { name: 'Close Mobius' }).first().click();
     await shot('today-light');
@@ -126,7 +127,7 @@ test('one field at the foot takes the day in words, from any list, and Ctrl+N go
   await expect(field()).toBeFocused();
 });
 
-test('a task’s own tools are beside it, and the lists, Show and Sort are under the name', async () => {
+test('a task’s own tools are beside it, the lists stand at the left and fold away', async () => {
   aDay();
   await start();
   const details = shell().getByRole('complementary', { name: 'Details' });
@@ -139,14 +140,29 @@ test('a task’s own tools are beside it, and the lists, Show and Sort are under
   await expect.poll(() => read('Inbox')).toContain('- [x] New bike lights');
   await expect(details).toBeHidden();
 
-  // The search and the lists are under the name; choosing one shows it.
+  // The lists stand at the left; choosing one shows it, and the key folds them away and brings them back, also after a restart.
   await shell().getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Search tasks' }).click();
   const lists = shell().getByRole('navigation', { name: 'Lists' });
-  await expect(lists).toBeVisible();
-  await shot('name-menu');
+  await expect(shell().getByRole('searchbox', { name: 'Search tasks' })).toBeFocused();
   await lists.getByRole('button', { name: /^P2 build/ }).click();
   await expect(page().getByRole('heading', { level: 1 })).toContainText('P2 build');
+  await expect(lists).toBeVisible();
+  await shell().keyboard.press('Alt+l');
   await expect(lists).toBeHidden();
+  await shot('folded');
+  await shell().reload();
+  await expect(page()).toBeVisible();
+  await expect(lists).toBeHidden();
+  await shell().getByRole('button', { name: 'Show the list' }).click();
+  await expect(lists).toBeVisible();
+  // In a small window they open over the page, and go once one is chosen.
+  await resizeWindow(mobius!.app, 720, 800);
+  await expect(lists).toBeHidden();
+  await expect(shell().getByRole('button', { name: /the list$/ })).toBeHidden();
+  await shell().keyboard.press('Alt+l');
+  await lists.getByRole('button', { name: /^Today/ }).click();
+  await expect(lists).toBeHidden();
+  await expect(page().getByRole('heading', { level: 1 })).toContainText('Today');
 });
 
 test('in a small window, what is next is under the day', async () => {
@@ -158,4 +174,30 @@ test('in a small window, what is next is under the day', async () => {
   await expect.poll(async () => { const a = await next.boundingBox(), b = await page().locator('.tasks-day-work').boundingBox(); return !!a && !!b && a.y >= b.y + b.height; }).toBe(true);
   await shot('small');
   expect(await page().evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test('a chosen row reaches as far out as the events, and the offer of a list stands under its name', async () => {
+  aDay();
+  fs.writeFileSync(path.join(userData, 'projects.json'), JSON.stringify([{ id: 'kestrel', name: 'Kestrel P2', rules: {}, threads: [], status: 'in_progress' }]));
+  await start();
+  const left = async (at: Locator) => (await at.boundingBox())!.x;
+  const title = page().getByRole('heading', { level: 1 });
+  const row = page().locator('.tasks-day-work .task-line').first();
+  await row.click({ position: { x: 300, y: 8 } });
+  await shot('row-chosen');
+  const box = (await row.boundingBox())!, event = (await page().locator('.day-event').first().boundingBox())!;
+  expect(Math.round(box.x)).toBe(Math.round(event.x));
+  expect(Math.round(box.width)).toBe(Math.round(event.width));
+  expect(Math.abs(await left(row.locator('.task-check')) - await left(title))).toBeLessThan(1);
+
+  await shell().evaluate(() => localStorage.setItem('mobius.work.space', 'kestrel'));
+  await shell().reload();
+  await shell().getByRole('navigation', { name: 'Lists' }).getByRole('button', { name: /^P2 build/ }).click();
+  const offer = page().getByRole('button', { name: 'Use this list for Kestrel P2' });
+  for (const width of [1440, 900, 760]) {
+    await resizeWindow(mobius!.app, width, 800);
+    // The words, not the button's own padding.
+    await expect.poll(async () => Math.abs(await left(offer) + 8 - await left(title))).toBeLessThan(1);
+    await shot(`offer-${width}`);
+  }
 });

@@ -95,7 +95,7 @@ import { useRequests } from './window/useRequests';
 import { paneContentOf } from './window/paneContentOf';
 import { useLater } from './window/later';
 import { DeskLayer } from './window/desk/DeskLayer';
-import { DeskBack } from './window/desk/DeskBack';
+import { DeskBack, deskPlaces } from './window/desk/DeskBack';
 import { useDeskOn } from './window/desk/desk-on';
 import { useDeskThread } from './window/desk/useDeskThread';
 
@@ -367,6 +367,7 @@ export function App() {
           ...((app === 'docs' || app === 'notes' || app === 'sheets') && !settingsOpen && tucked(app) ? { list: { label: app === 'docs' ? 'All documents' : app === 'notes' ? 'All notes' : 'All workbooks', show: () => setListAsked((n) => n + 1) } } : {}),
           ...(keysReady && bindings.closeTab ? { closeKeys: describeCombo(bindings.closeTab, window.mobius.platform) } : {}),
         },
+        ...(deskHere && onOneBar ? { corner: { places: deskPlaces(w, deskBack.keys, deskBack.findKeys), draw: (page: React.ReactNode) => <DeskBack w={w} menu={allMenu} {...deskBack} page={page} /> } } : {}),
         lead: <>
           {/* The Go button (docs/design/panel-layouts.md): where you are, and the way to anywhere else (the launcher). */}
           {deskHere ? <DeskBack w={w} menu={allMenu} {...deskBack} />

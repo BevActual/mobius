@@ -13,7 +13,7 @@ import {
   type EntryChange, type GeneratorChoice, type PasswordEntry, type PasswordGroup,
 } from './passwords-format';
 import { onFindKey } from '../../ui/find-box';
-import { AppMenu, AppSidebar, BAR_ICONS, barIcon, Button, Checkbox, Confirm, Dialog, OneBarEnd, OneBarTools, OneTool, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useNoSide, useOneBar, type BarTool, type MenuEntry } from '../../ui';
+import { AppMenu, AppSidebar, BAR_ICONS, barIcon, Button, Checkbox, Confirm, Dialog, OneBarEnd, OneBarTools, OneTool, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useListFolded, useNoSide, useOneBar, type BarTool, type MenuEntry } from '../../ui';
 import { hueOf } from '../../common/people/Face';
 import './passwords-app.css';
 
@@ -125,6 +125,8 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
   // Beside the list there is always a login to see. In a small window the list comes first.
   const chosen = picked ?? (desk && roomy ? sections[0]?.entries[0] ?? null : null);
   const alone = desk && !roomy;
+  // Finding brings the list back while it lasts, and what a check found stays in sight.
+  const folded = useListFolded('passwords', desk && roomy && !finding && !pw.query && pw.place !== 'bin' && pw.place !== 'check' && (chosen !== null || editing !== null));
   const list = useRef<HTMLUListElement>(null);
   const leave = () => {
     const was = pw.chosen;
@@ -243,7 +245,7 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
           <Confirm open={emptying} title="Empty the Recycle bin?" description={`${pw.binned.length} ${pw.binned.length === 1 ? 'entry is' : 'entries are'} deleted for good, with their history.`} action="Empty recycle bin" permanent onCancel={() => setEmptying(false)} onConfirm={() => { setEmptying(false); void pw.emptyBin(); }} />
         </div>
       ) : (
-      <div className="pw-body">
+      <div className="pw-body" data-list-folded={folded || undefined}>
         <div className="pw-side-list">
           {desk && (finding || pw.query) && (
             <input ref={findBox} type="search" className="side-search pw-find" aria-label="Search passwords" placeholder="Search" value={pw.query} onChange={(e) => pw.setQuery(e.target.value)} onBlur={() => { if (!pw.query) setFinding(false); }}

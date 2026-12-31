@@ -87,7 +87,8 @@ Undo takes it back. The task leads back to the email. **Make a task…** under t
 after its subject.
 
 **Make an event…** stands beside it, and in the list's right-click menu. It opens the form a time in the email opens, on the
-first time still to come, with a day and time to change. An email that names none gets no guess: a day is chosen first.
+first time still to come, with a day and time to change. One that names only a day, or days ("January 4 to 6"), gives them
+as an all-day event; without **All day**, it is at nine. An email that names none gets no guess: a day is chosen first.
 
 ## Done and Later on hover
 

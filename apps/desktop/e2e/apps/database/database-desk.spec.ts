@@ -201,7 +201,27 @@ test('in a small window the card comes with the row’s name, and the ways of lo
   await shot('card-720');
   await card.getByRole('button', { name: 'Hide the inspector' }).click();
   await expect(card).toBeHidden();
+  // At 720 the ways of looking still fit as words; smaller, they fold.
+  await resizeWindow(mobius!.app, 560, 760);
   await shell.getByRole('button', { name: 'View: Table' }).click();
   await shell.getByRole('menuitemcheckbox', { name: 'Board' }).click();
   await expect(page.getByLabel('Board', { exact: true })).toBeVisible();
+});
+
+test('with a second table the tables stand at the left, one press apart, and fold away', async () => {
+  const { shell, page, shot } = await open();
+  const tables = shell.getByRole('complementary', { name: 'Tables' });
+  // One table needs no list.
+  await expect(tables).toBeHidden();
+  await shell.locator('input[type="file"][aria-label="CSV file"]').setInputFiles({ name: 'suppliers.csv', mimeType: 'text/csv', buffer: Buffer.from('Supplier,City\nVeltro,Lyon\nLumen Glass,Porto\n') });
+  await expect(page.getByLabel('Rows', { exact: true }).getByRole('row')).toHaveCount(3);
+  await expect(tables).toBeVisible();
+  await tables.getByRole('button', { name: /^parts/ }).click();
+  await expect(page.getByLabel('Rows', { exact: true }).getByRole('row')).toHaveCount(PARTS.length + 1);
+  await expect(tables).toBeVisible();
+  await shot('tables');
+  await shell.getByRole('button', { name: 'Hide the list' }).click();
+  await expect(tables).toBeHidden();
+  await shell.keyboard.press('Alt+l');
+  await expect(tables).toBeVisible();
 });

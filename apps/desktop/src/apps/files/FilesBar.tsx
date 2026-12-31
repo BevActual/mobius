@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { tagsUsed, type FilesState } from './Files';
+import { filesTitle, tagsUsed, type FilesState } from './Files';
 import { placeIcon } from '../../common/library/file-icons';
 import { isPlace } from './Drives';
 import { SORT_ENDS, SORTS } from '../../common/library/files-view';
@@ -89,16 +89,18 @@ export function FilesBar({ files, shownAs, onNewFolder, onAdd, look, sorts, chos
     <OneBarTools app="files" add={add} {...(noSide ? { fixed: [undo] } : {})} tools={tools} name={name} groups={chosen && picks.length ? [picks] : [own]} {...(chosen && chosen.count > 1 ? { note: `${chosen.count} chosen` } : {})} />
     {noSide && look && shown && <OneBarEnd><span role="group" aria-label="Look" className="files-looks">{([['grid', 'Pictures'], ['list', 'List']] as const).map(([id, label]) => (
       <OneTool key={id} tool={{ label, title: id === 'grid' ? 'As pictures' : 'As a list', pressed: look.now === id, icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d={LOOKS.find(([l]) => l === id)![2]} /></svg>, run: () => look.set(id) }} />))}</span></OneBarEnd>}
-    {!(noSide && top) && <div className="files-over">
-      <span className="files-steps" role="group" aria-label="Back and forward">
+    <div className="files-over">
+      {!(noSide && top) && <span className="files-steps" role="group" aria-label="Back and forward">
         <button type="button" aria-label="Back" title="Back (Alt+Left)" disabled={!files.canBack} onClick={files.back}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5" /></svg></button>
         <button type="button" aria-label="Forward" title="Forward (Alt+Right)" disabled={!files.canForward} onClick={files.forward}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5" /></svg></button>
-      </span>
+      </span>}
+      {/* With the Desk on the name is in the corner's menu, so the page says itself which place it is; a folder's path does. */}
+      {noSide && !trail && <h2 className="files-place">{filesTitle(files)}</h2>}
       {trail}
-      {sorts && <Menu label="Sort by" align="end" entries={[...sortRows, ...turn]} trigger={<button type="button" className="files-sort" aria-label={`Sort: ${sortNow}`} title="How this folder is sorted">Sort: {sortNow}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3" /></svg></button>} />}
+      {sorts && !(noSide && top) && <Menu label="Sort by" align="end" entries={[...sortRows, ...turn]} trigger={<button type="button" className="files-sort" aria-label={`Sort: ${sortNow}`} title="How this folder is sorted">Sort: {sortNow}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3" /></svg></button>} />}
       {look && !noSide && <span className="seg files-view" role="radiogroup" aria-label="View">
         {looks.map(([id, label, d]) => <button key={id} type="button" role="radio" className="seg-btn" aria-checked={look.now === id} title={id === 'columns' ? 'In columns' : `As a ${id}`} aria-label={label} onClick={() => look.set(id)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg></button>)}
       </span>}
-    </div>}
+    </div>
   </>;
 }

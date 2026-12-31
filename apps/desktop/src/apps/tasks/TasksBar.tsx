@@ -77,7 +77,7 @@ export function TasksBar({ onAdd, look: { onHeading, filter, sort }, looks, days
   // the name, how the page shows is there as well, and the chosen task's own tools are in its details beside it.
   const noSide = useNoSide();
   const shell = useOneBarShell();
-  const find: BarTool[] = noSide && shell.panels ? [{ label: 'Search', name: 'Search tasks', title: 'Search tasks', icon: I.find, run: () => shell.panels?.toggle('list') }] : [];
+  const find: BarTool[] = noSide && shell.panels ? [{ label: 'Search', name: 'Search tasks', title: 'Search tasks', icon: I.find, run: () => shell.panels?.seek?.('list') }] : [];
   const apart = (entries: readonly MenuEntry[], what: string) => entries.map((e, i) => ({ ...e, label: `${what}: ${e.label}`, separated: i === 0 }));
   const name = noSide && looks ? [...head, ...apart(filter, 'Show'), ...apart(sort, 'Sort by')] : head;
   if (!picked) return <OneBarTools app="tasks" {...(noSide ? {} : { first: add })} groups={[find]} name={name} tools={tools} />;

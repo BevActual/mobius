@@ -23,6 +23,27 @@ describe('panels', () => {
     expect(html).not.toContain('data-dock="right"');
   });
 
+  it('stand a list beside the page from the start where there is room, and leave it folded away once it was', () => {
+    const was = (globalThis as { window?: unknown }).window;
+    const draw = (kept: string | null, innerWidth: number) => {
+      (globalThis as { window?: unknown }).window = { innerWidth, localStorage: { getItem: () => kept } };
+      return renderToStaticMarkup(
+        <PanelLayout app="tasks" panels={[{ id: 'list', name: 'All lists', dock: 'left', shown: true, over: 'Today', stands: true, render: () => <nav>Every list</nav> }]}>
+          <p>Content</p>
+        </PanelLayout>,
+      );
+    };
+    try {
+      expect(draw(null, 1200)).toContain('Every list');
+      expect(draw(null, 1200)).toContain('data-stands="true"');
+      expect(draw(JSON.stringify({ shown: { list: false } }), 1200)).not.toContain('Every list');
+      // Too narrow for both: it opens over the page when asked for.
+      expect(draw(null, 720)).not.toContain('Every list');
+    } finally {
+      (globalThis as { window?: unknown }).window = was;
+    }
+  });
+
   it('leave one that opens over the page out of its dock until it is asked for, and put it there once kept open', () => {
     const was = (globalThis as { window?: unknown }).window;
     const draw = (kept: string | null) => {

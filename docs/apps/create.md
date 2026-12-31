@@ -239,7 +239,7 @@ Your pictures, with edits you can always take back.
   and the few that are always there: **Compare**, **Copy edits** and **Paste edits**. **Revert to original** is under the photo's name. Over an album it has
   **Add**, **Make pictures** and **Play slideshow**. With photos picked (Ctrl+click): **Compare**, **Rate**, **Move** and **Delete**, done to
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
-  their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
+  their size stand over the album, and your albums at the left until a photo is opened (Alt+L folds them away). **Export**, at the right, asks for the format and size, set as they were last time;
   Enter saves.
 - There is no side bar, and the ways to edit stand in a card at the photo's right, as icons: **Adjust**,
   **Filters**, **Crop** and **Retouch**, with **Fill**, **Snapshots** and **Show clipping** behind **⋯**. Adjust starts with
@@ -250,7 +250,7 @@ Your pictures, with edits you can always take back.
   **All settings** opens everything else (layers, curve, color mixer, grading, detail); **Fewer settings** goes back, and
   Photo remembers which you left. **Say what to change** asks Mobius in your own words; its change comes back to keep or
   discard. The card's first button keeps it open at the side; put away, the ways to edit are in the bar again. The
-  button at the top left goes back to the album by its name (**Esc**), other albums open from the photo's name (**Alt+L**), and
+  arrow at the top left goes back to the album (**Esc**), other albums open from the page icon (**Alt+L**), and
   **Pick** is in the bar beside Compare. Stars, info, keywords and
   people come up over the foot of the photo when you point at it. **Copy edits** and **Paste edits** are under the photo's name.
 - With no photos yet, **Add photos** (or dropping pictures on the window) copies them into a first album, **Photos**.
@@ -547,10 +547,14 @@ A studio for writing, recording and mixing songs.
   the count in and the loop. Type a speed and press Enter, or leave the box. In a small window the capsule stands over the
   foot. At the foot is the chosen track's **Sound**: the six knobs that matter most, how loud it is, and keys (or a kit's
   pads) to try it on, lit by what plays. **Notes**, **Effects** and **Mixer** beside it change what the foot shows; its
-  pin keeps Effects or the Mixer open at the window's side, and Music remembers that. **Add** has the kinds of track and
-  **Sounds and loops…**, the library, which can be kept open at the side too. **Play it live** goes to Session and back
+  pin keeps Effects or the Mixer open at the window's side, and Music remembers that. **Add** has the kinds of track,
+  **New song from a template…**, and **Sounds and loops…**. **Sounds and loops** is the list at the left of the song: a
+  search over All, Sounds, Drums, Instruments, Clips and Effects, then your Samples, Make and Plug-ins. Press one to go in
+  and the arrow to come back; press a sound to hear it, and drag it onto a track or press Enter to use it. The button beside
+  the song's own, or Alt+L, folds the list away and brings it back, and Music remembers which. In a small window Alt+L opens
+  it over the song. **Play it live** goes to Session and back
   (Alt+1, Alt+2). **All tools** brings back the whole set below: automation, split, loop, the mixer, export and the
-  tracks' own sliders. Without it, everything is still under the song's name at the top left, or with Ctrl+K. The rest of
+  tracks' own sliders. Without it, everything is still under the page icon at the top left, or with Ctrl+K. The rest of
   this page says what each does; where it names a side panel, All tools shows it.
 - **Songs** in the Songs panel, newest first, with **Sounds** below them: pick Drums, Bass, Piano, Pad or Lead to add a
   track of it to the open song. **Recorded** is real players: strings, violins, cellos, short strings, brass, horns,
@@ -848,7 +852,7 @@ Record your screen, your camera or your voice, take screenshots, and have them r
   Pause, Discard and Stop.
 - Recorder opens on a large picture of what will be recorded, with one row under it: the screen or
   window, your camera, your voice and the computer's sound, then Record. Your camera and microphone stay closed until you
-  press them. Waiting three seconds, and which camera or microphone, are under the name at the top left. While it records
+  press them. Waiting three seconds, and which camera or microphone, are under the page icon at the top left. While it records
   you see how loud it is, and Start again begins afresh. Your newest recordings are at the foot.
 - **The finished film** is there when you stop, with a few switches beside it: zoom in where you clicked, captions, cut
   the pauses, your camera in a round corner, and a background behind the screen. Change any of them at any time; the
@@ -899,7 +903,7 @@ A code editor for projects in your workspace.
 - Code opens on the file alone. One capsule at the foot has **Run** (it runs what you ran last, or asks;
   the arrow beside it has the other ways: another task, Debug, the page, the console), what the last test run found, how many
   files changed since the last commit, and **Terminal**. Each opens what it names, and what you leave open is open next time.
-  Files, the branch and earlier versions are in the list under the name (Alt+L), and Split and Compare are in the name's menu.
+  Files, the branch and earlier versions are in the list at the left (Alt+L folds it away and brings it back), and Split and Compare are in the name's menu.
   What Mobius changed is marked on its lines, with **Why**, **Undo**, **Try another** and **Keep** under each change.
 - **The open file's name** in the bar opens its menu: your other projects, **Revert** and **Close file**, and the panels. A row of
   tabs shows once a second file is open, and **Save** at the right while something is not saved.

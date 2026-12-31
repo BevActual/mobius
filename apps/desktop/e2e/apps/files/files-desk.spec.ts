@@ -64,7 +64,9 @@ const tile = (name: string) => tiles().and(shell().getByLabel(name, { exact: tru
 
 test('Files opens on the latest things, then the folders, then the rest, in pictures or as a list', async () => {
   await start();
-  await expect(shell().getByRole('heading', { name: /All files/ })).toBeVisible();
+  // The page says which place it is, whether the list at the left is open or folded.
+  const place = () => shell().locator('.files-page').getByRole('heading', { level: 2 });
+  await expect(place()).toHaveText('All files');
   await expect(line('Lately')).toHaveCount(5);
   await expect(line('Lately').and(shell().getByLabel('Build brief', { exact: true }))).toContainText('Today');
   await expect(line('Folders').and(shell().getByLabel('Docs', { exact: true }))).toContainText('2 things');
@@ -94,7 +96,7 @@ test('a small window keeps the order with fewer side by side, and dark stays rea
   await start();
   await shell().emulateMedia({ colorScheme: 'dark' });
   await shot('dark');
-  for (const [wide, across] of [[1000, 4], [720, 3]] as const) {
+  for (const [wide, across] of [[1000, 3], [720, 3]] as const) {
     await resizeWindow(mobius!.app, wide, 760);
     await expect(line('Lately')).toHaveCount(across);
     await shot(`dark-${wide}`);
@@ -168,7 +170,7 @@ test('places, the drives and the tags in use are under the name', async () => {
   await start();
   await tile('README.md').click({ button: 'right' });
   await shell().getByRole('menuitemcheckbox', { name: 'Blue' }).or(shell().getByRole('menuitem', { name: 'Blue' })).click();
-  const name = () => shell().getByRole('heading', { name: /All files|Blue|Trash|Recents/ }).getByRole('button');
+  const name = () => shell().getByRole('button', { name: /^File: (All files|Blue|Trash|Recents)/ });
   const row = (label: string | RegExp) => shell().getByRole('menuitemcheckbox', { name: label }).or(shell().getByRole('menuitem', { name: label }));
   await name().click();
   for (const label of [/^Places/, 'All files', 'Recents', /^Made by Mobius/, 'Trash', 'Add a drive…', /^Blue/, 'As columns']) await expect(row(label).first()).toBeVisible();
@@ -176,6 +178,7 @@ test('places, the drives and the tags in use are under the name', async () => {
   await shot('menu');
   await row(/^Blue/).click();
   await expect(shell().getByRole('region', { name: 'Tagged Blue' })).toBeVisible();
+  await expect(shell().locator('.files-page').getByRole('heading', { name: 'Blue', exact: true })).toBeVisible();
   await expect(shell().getByRole('textbox', { name: 'Search Blue' })).toBeVisible();
   await shot('tag');
   await name().click();

@@ -442,7 +442,7 @@ export function Launcher({
   }, [again, open, view, switchView]);
   const [grown, setGrown] = useState(false);
   // The field and nothing else, until something is typed, chosen from its buttons, or asked for with the down arrow.
-  const alone = fieldAlone && (!inline || !!floating) && !grown && !query && view === 'start' && !scope && !actionsFor && !naming && !aboutNow;
+  const alone = fieldAlone && (!inline || !!floating) && !grown && (!query || (inline && !open)) && view === 'start' && !scope && !actionsFor && !naming && !aboutNow;
   const [status, setStatus] = useState('');
   // While a pinned app is dragged the order lives here; it is saved once, when it is let go.
   const [dragOrder, setDragOrder] = useState<AppId[] | null>(null);
@@ -593,7 +593,7 @@ export function Launcher({
       ...(onAskAbout ? [act('ask', 'Ask Mobius about this', () => onAskAbout({ app: item.app, label: item.label, detail: item.detail }), 'Alt+↵')] : []),
       ...(item.app && onPinned && (item.kind === 'pinned' || item.kind === 'app' || item.kind === 'grid')
         ? [act('pin', pinned ? 'Unpin' : 'Pin', () => pinRef.current(item.app!, !pinned))] : []),
-      ...(item.app && !scope ? [act('scope', `Search in ${appName(item.app)}`, () => narrowRef.current(item.app!), 'Tab')] : []),
+      ...(item.app && item.app !== 'agent' && !scope ? [act('scope', `Search in ${appName(item.app)}`, () => narrowRef.current(item.app!), 'Tab')] : []),
       ...shortcutActs(item),
       act('copy', 'Copy name', () => { void navigator.clipboard?.writeText(item.label).catch(() => undefined); }),
     ];
@@ -1238,7 +1238,7 @@ export function Launcher({
         <div className="launcher-foot" aria-hidden="true">
           <span><kbd>↵</kbd> {current.id === 'ask-continue' ? 'Continue' : current.kind === 'ask' || current.kind === 'about' || current.id === 'ask' ? 'Ask' : current.id === 'fallback-task' ? 'Start' : current.kind === 'fallback' ? 'Search' : current.id === 'about-save' || current.id === 'make-kept' ? 'Save' : current.id.startsWith('snip-') ? 'Copy' : current.id.startsWith('start-') ? 'Start' : current.kind === 'answer' ? 'Copy' : current.kind === 'command' ? 'Run' : current.fields?.length ? 'Add' : 'Open'}</span>
           {!actionsFor && current.kind !== 'ask' && current.kind !== 'fallback' && (current.kind !== 'about' || current.id.startsWith('about-mine-')) && current.kind !== 'answer' && current.id !== 'all-apps' && <span><kbd>⇧</kbd><kbd>↵</kbd> Actions</span>}
-          {!actionsFor && !scope && current.app && current.kind !== 'grid' && <span><kbd>Tab</kbd> Search in {appName(current.app)}</span>}
+          {!actionsFor && !scope && current.app && current.app !== 'agent' && current.kind !== 'grid' && <span><kbd>Tab</kbd> Search in {appName(current.app)}</span>}
           {onStartTask && !actionsFor && !naming && !aboutNow && view === 'start' && query.trim() !== '' && current.id !== 'fallback-task' && <span><kbd>Ctrl</kbd><kbd>↵</kbd> {taskWhere ? 'Start a code task' : 'Start a task'}</span>}
         </div>
       )}

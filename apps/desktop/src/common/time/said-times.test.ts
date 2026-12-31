@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setLocaleForTests } from './dates';
-import { eventNameFor, eventNameFrom, saidTimes } from './said-times';
+import { daysNamed, eventNameFor, eventNameFrom, saidTimes } from './said-times';
 
 // Monday, 21 December 2026.
 const said = new Date(2026, 11, 21, 21, 40);
@@ -60,5 +60,19 @@ describe('the event an email makes', () => {
   });
   it('a flight lasts until it arrives', () => {
     expect(found('Flight UA 1187, Tuesday, January 12, 2027. Departs Seattle 7:05 AM, arrives San Francisco 9:20 AM. Seat 14C.')).toEqual([['7:05 AM', '2027-01-12T07:05', '09:20']]);
+  });
+});
+
+describe('days named without a time', () => {
+  const wrote = new Date(2026, 11, 23, 20, 2);
+  const named = (text: string) => daysNamed(text, wrote).map((d) => [text.slice(d.from, d.to), d.first, d.last]);
+  it('a day, or several as one', () => {
+    expect(named('Brackets would have to be cut on Thursday, January 7.')).toEqual([['Thursday, January 7', '2027-01-07', '2027-01-07']]);
+    expect(named('The laser is booked January 4 to 6.')).toEqual([['January 4 to 6', '2027-01-04', '2027-01-06']]);
+    expect(named('Away Dec 30 - Jan 2')).toEqual([['Dec 30 - Jan 2', '2026-12-30', '2027-01-02']]);
+  });
+  it('a time after "to" is no day, and quoted mail says nothing new', () => {
+    expect(named('Call me January 4 to 6 pm')).toEqual([['January 4', '2027-01-04', '2027-01-04']]);
+    expect(named('Fine.\n> See you January 4')).toEqual([]);
   });
 });

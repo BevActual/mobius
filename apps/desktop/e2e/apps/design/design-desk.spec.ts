@@ -122,7 +122,9 @@ test('the tools at the foot draw, and Try it plays the design', async () => {
 test('layers, colors, the website and hand-off open from the name', async () => {
   await open('Alps trip');
   await shell().getByRole('button', { name: 'File: Alps trip' }).click();
-  await expect(shell().getByRole('menuitem', { name: /^Copy as React/ })).toBeVisible();
+  // What can't be done now, with nothing chosen to copy, is not listed.
+  await expect(shell().getByRole('menuitem', { name: /^Layers/ })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: /^Copy as React/ })).toHaveCount(0);
   await shot('design-desk-name.png');
   await shell().getByRole('menuitem', { name: /^Layers/ }).click();
   const layers = shell().getByRole('region', { name: 'Layers' }).or(shell().getByRole('dialog', { name: 'Layers' })).first();

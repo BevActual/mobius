@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { APPS, appName, isAvailable, isListed, recentItems, wordsOf, type AppId } from '../../apps';
 import { Launcher, withWaiting } from '../../launcher/Launcher';
 import { UNASKED } from '../../launcher/unasked';
@@ -56,7 +56,16 @@ export function DeskBar({ w, name, field, open: openThing, onAsk, onBack }: { w:
     return APPS.filter((a) => isListed(a) && isAvailable(a.id) && !NOT_LISTED.has(a.id) && (!q || wordsOf(a).toLowerCase().split(/\s+/).some((word) => word.startsWith(q)) || a.name.toLowerCase().includes(q)))
       .sort((a, b) => (q ? Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)) : 0) || a.name.localeCompare(b.name)).map((a) => a.id);
   }, [query, all]);
+  // What is found by its name and is not one of the apps here: an app still in the Store, and the places at the foot.
+  const typed = query.trim().toLowerCase();
+  const missing = useMemo(() => (typed ? APPS.filter((a) => isListed(a) && a.available && !isAvailable(a.id) && a.name.toLowerCase().startsWith(typed)) : []), [typed, all]);
+  const PLACES = [['Activity', launch.places.activity], ['Changes', launch.places.changes], ['Store', launch.places.abilities], ['Settings', launch.places.settings]] as const;
+  const places = typed ? PLACES.filter(([label, run]) => run !== undefined && label.toLowerCase().startsWith(typed)) : [];
   useEffect(() => { if (all) finder.current?.focus(); }, [all, shelf]);
+  // Ctrl+K goes on to the field that finds everything.
+  const toField = useRef(false);
+  useLayoutEffect(() => { if (w.launcherOpen && all) { toField.current = true; setAll(false); setQuery(''); } }, [w.launcherOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { if (!all && toField.current) { toField.current = false; field.current?.querySelector('input')?.focus(); } }, [all, field]);
   // A press anywhere else puts All apps away.
   useEffect(() => {
     if (!all) return undefined;
@@ -82,13 +91,15 @@ export function DeskBar({ w, name, field, open: openThing, onAsk, onBack }: { w:
             {!query.trim() && <div className="dk-new" role="group" aria-label="New"><span aria-hidden="true">New</span>{NEW.map((n) => <button key={n.label} type="button" className="dk-pill" aria-label={`New ${n.label.toLowerCase()}`} onClick={() => { if (n.shelf) { showShelf(n.shelf); return; } shut(); w.createActions.find((a) => a.id === n.create)?.run(); }}>{n.label}</button>)}</div>}
             <div className="dk-all-grid">
             {apps.map((app) => <button key={app} type="button" aria-label={withWaiting(appName(app), waiting[app])} onClick={() => openApp(app)}><DeskIcon app={app} size={52} />{(waiting[app] ?? 0) > 0 && <span className="dk-dot" aria-hidden="true" />}<span>{appName(app)}</span></button>)}
-            {apps.length === 0 && <p className="dk-none">No app is called “{query.trim()}”.</p>}
+            {missing.map((a) => <button key={a.id} type="button" aria-label={`${a.name}, add it from the Store`} title="Add it from the Store" onClick={() => { shut(); launch.places.abilities?.(); }}><DeskIcon app={a.id} size={52} /><span>{a.name}</span></button>)}
+            {places.map(([label, run]) => <button key={label} type="button" className="dk-pill" onClick={() => { shut(); run!(); }}>{label}</button>)}
+            {apps.length + missing.length + places.length === 0 && <p className="dk-none">No app is called “{query.trim()}”.</p>}
             </div>
           </div>}
           <div className="dk-all-foot">
             {shelf && <button type="button" className="dk-quiet" onClick={toAll}>All apps</button>}
             <span>Opens {name === 'Desk' ? 'on the Desk' : `in ${name}`}.</span>
-            {([['Activity', launch.places.activity], ['Changes', launch.places.changes], ['Store', launch.places.abilities], ['Settings', launch.places.settings]] as const).map(([label, run]) => run && <button key={label} type="button" className="dk-quiet" onClick={() => { close(false); run(); }}>{label}</button>)}
+            {PLACES.map(([label, run]) => run && <button key={label} type="button" className="dk-quiet" onClick={() => { close(false); run(); }}>{label}</button>)}
           </div>
         </div>
       )}
@@ -100,7 +111,7 @@ export function DeskBar({ w, name, field, open: openThing, onAsk, onBack }: { w:
           {all ? (
             <label className="dk-find"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.3 3.3" /></svg>
               <input ref={finder} aria-label={shelf ? `Find a ${SHELF_WORDS[shelf].one}` : 'Find an app'} placeholder={shelf ? `Find a ${SHELF_WORDS[shelf].one}` : 'Find an app'} autoComplete="off" spellCheck={false} value={query} onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && shelf) { e.preventDefault(); (grid.current?.querySelector<HTMLElement>(query.trim() ? '[data-found]' : '[data-new]') ?? grid.current?.querySelector<HTMLElement>('.dk-start:not([data-new])'))?.click(); } else if (e.key === 'Enter' && apps[0]) { e.preventDefault(); openApp(apps[0]); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (shelf) toAll(); else close(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); grid.current?.querySelector('button')?.focus(); } }} />
+                onKeyDown={(e) => { if (e.key === 'Enter' && shelf) { e.preventDefault(); (grid.current?.querySelector<HTMLElement>(query.trim() ? '[data-found]' : '[data-new]') ?? grid.current?.querySelector<HTMLElement>('.dk-start:not([data-new])'))?.click(); } else if (e.key === 'Enter' && (apps[0] || typed)) { e.preventDefault(); if (apps[0]) openApp(apps[0]); else grid.current?.querySelector('button')?.click(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (shelf) toAll(); else close(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); grid.current?.querySelector('button')?.focus(); } }} />
             </label>
           ) : (
             <Launcher inline fieldAlone asksFirst open={typing} tabs={w.browser.tabs} onNewTab={w.newTab}

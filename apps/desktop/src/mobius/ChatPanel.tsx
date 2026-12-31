@@ -1069,7 +1069,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                 <Fragment key={item.id}>
                   <div className="msg-notice" role="status">{item.text}</div>
                   {settled && item.text === STOPPED_NOTE && index === state.items.length - 1 && lastUser > lastAssistant && (
-                    <div className="msg-actions assistant">
+                    <div className="msg-actions assistant" data-last>
                       <button type="button" className="msg-action" aria-label="Try again" onClick={() => void retry()}>Try again</button>
                     </div>
                   )}
@@ -1078,7 +1078,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                 <Fragment key={item.id}>
                   <div className="msg error" role="alert" data-failed={item.failed || undefined}><svg className="msg-error-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5 14 13H2z" /><path d="M8 6.5v3M8 11.3v.2" /></svg><span>{item.text}</span></div>
                   {settled && index === state.items.length - 1 && lastUser >= 0 && (
-                    <div className="msg-actions assistant">
+                    <div className="msg-actions assistant" data-last>
                       <button type="button" className="msg-action" aria-label="Try again" onClick={() => void retry()}>Try again</button>
                     </div>
                   )}

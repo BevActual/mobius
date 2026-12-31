@@ -42,3 +42,20 @@ export function useHasOwnName(app: string): boolean {
   const read = () => nameOf(app);
   return useSyncExternalStore(on, read, read);
 }
+
+/** A list an app has at its left now, told by `useSideList` (PanelLayout.tsx) while there is room for it. */
+interface SideList { app: string; open: boolean; toggle: () => void; /** The app has places over the page as well (Mail's Mailboxes): they keep the dock's key, and the list has Alt+L. */ places: boolean }
+const lists = new Map<symbol, SideList>();
+const listOf = (app: string) => [...lists.values()].findLast((l) => l.app === app);
+export function putSideList(app: string, open: boolean, toggle: () => void, places = false): () => void { const id = Symbol('list'); lists.set(id, { app, open, toggle, places }); say(); return () => { lists.delete(id); say(); }; }
+export const sideListOf = (app: string): 'open' | 'folded' | null => { const l = listOf(app); return l ? (l.open ? 'open' : 'folded') : null; };
+/** Folds the app's list away, or brings it back. False when it has none now, so the key can do what it did. */
+export function toggleSideList(app: string, byDock = false): boolean { const l = listOf(app); if (!l || (byDock && l.places)) return false; l.toggle(); return true; }
+export const hasPlacesToo = (app: string): boolean => listOf(app)?.places === true;
+export function useSideListOf(app: string): 'open' | 'folded' | null {
+  const read = () => sideListOf(app);
+  return useSyncExternalStore(on, read, read);
+}
+
+/** How much of what runs up behind the bar is under it: the bar's own height, with the window's strip on it. */
+export const barHeight = (el: Element | null): number => (el ? parseFloat(getComputedStyle(el).getPropertyValue('--bar-h')) || 0 : 0);

@@ -73,3 +73,7 @@
 .note-backlinks-names { margin: 0; padding-top: var(--sp-4); border-top: var(--hairline-w) solid var(--line); color: var(--muted); font-size: var(--fs-md); }
 .note-backlinks .note-backlinks-names button { display: inline; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: none; text-align: start; color: var(--ink); font: inherit; cursor: default; }
 .note-backlinks .note-backlinks-names button:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
+.nwall-place { display: flex; align-items: baseline; gap: var(--sp-3); max-width: 1760px; margin: 0 auto var(--sp-3); }
+.nwall-place h2 { margin: 0; min-width: 0; overflow: hidden; font-size: var(--fs-xl); font-weight: var(--fw-semibold); letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
+.nwall-place button { flex: none; padding: 4px 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: default; }
+.nwall-place button:hover { color: var(--ink); }
