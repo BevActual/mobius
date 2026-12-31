@@ -123,3 +123,20 @@ fn a_card_follows_what_is_renamed_and_says_what_is_gone() {
     call(&b, "files", "trash", json!(["docs/Job/Plan.md"]));
     assert_eq!(places(json!(["docs/Job/Plan.md", "docs/Work/Brief.md"])), json!([null, null]));
 }
+
+/// Cells kept from a sheet follow the sheet and its workbook when either gets another name, and so does what they are called.
+#[test]
+fn kept_cells_go_by_the_names_their_sheet_has_now() {
+    let (b, _c, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let root = dir.path().join("workspace");
+    let view = r#"{"version":1,"tiles":[{"id":"t1","kind":"card","size":"small","card":{"title":"Costs, Trip","shows":{"from":"sheets/cells","of":"sheets/Trip/Costs!A1:B2"}}}]}"#;
+    for (path, text) in [("sheets/Trip/Costs.csv", "Van,1\nFood,2\n"), ("sheets/Trip/People.csv", "Ada\n"), ("views/Desk/Widgets.json", view)] {
+        std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+        std::fs::write(root.join(path), text).unwrap();
+    }
+    let kept = || { let v: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("views/Desk/Widgets.json")).unwrap()).unwrap(); v["tiles"][0]["card"].clone() };
+    call(&b, "sheets", "renameWorkbook", json!(["Trip", "Travel"]));
+    assert_eq!(kept(), json!({ "title": "Costs, Travel", "shows": { "from": "sheets/cells", "of": "sheets/Travel/Costs!A1:B2" } }));
+    call(&b, "sheets", "renameSheet", json!(["Travel", "Costs", "Spent"]));
+    assert_eq!(kept(), json!({ "title": "Spent, Travel", "shows": { "from": "sheets/cells", "of": "sheets/Travel/Spent!A1:B2" } }));
+}

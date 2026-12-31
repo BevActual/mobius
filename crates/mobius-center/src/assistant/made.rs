@@ -321,10 +321,30 @@ pub fn follow(card: &mut Value, moves: &[(String, String)]) -> bool {
         });
         if now != was {
             shows["of"] = json!(now);
+            let title = card["title"].as_str().unwrap_or("").to_owned();
+            card["title"] = json!(called_now(&title, &was, &now));
             any = true;
         }
     }
     any
+}
+
+/// A title that has the names a thing went by ("Costs, Trip" for a sheet and its workbook), with the names it has now.
+/// Words of the title that only read like one are left.
+fn called_now(title: &str, was: &str, now: &str) -> String {
+    let names = |of: &str| {
+        let path = of.split_at(of.rfind('!').unwrap_or(of.len())).0.to_owned();
+        path.split('/').map(|n| n.strip_suffix(".md").unwrap_or(n).to_owned()).collect::<Vec<_>>()
+    };
+    let (old, new) = (names(was), names(now));
+    if old.len() != new.len() { return title.to_owned(); }
+    // The innermost first: a file by itself goes by its own name, before any folder of the same name.
+    old.iter().zip(&new).skip(1).rev().filter(|(a, b)| a != b && !a.is_empty()).fold(title.to_owned(), |title, (a, b)| {
+        if title == *a { return b.clone(); }
+        if let Some(rest) = title.strip_suffix(a.as_str()).filter(|rest| rest.ends_with(", ")) { return format!("{rest}{b}"); }
+        if let Some(rest) = title.strip_prefix(a.as_str()).filter(|rest| rest.starts_with(", ")) { return format!("{b}{rest}"); }
+        title
+    })
 }
 
 /// Has a kept card go on showing the same cells once a row or column was put in or taken out. Whether it changed.
@@ -533,6 +553,12 @@ mod tests {
             assert_eq!(card["shows"]["of"], "sheets/Travel/Spent!B3:C5");
             assert!(cells_follow(&mut card, "sheets/Travel/Spent", &|_| None));
             assert_eq!(card["shows"]["of"], "sheets/Travel/Spent!");
+            // Its title goes by the names it has now, and words of the person's own stay.
+            for (title, now) in [("Trip", "Travel"), ("Costs, Trip", "Spent, Travel"), ("Van, Trip", "Van, Travel"), ("Trip money", "Trip money")] {
+                let mut card = json!({ "title": title, "shows": { "from": id, "of": "sheets/Trip/Costs!B2" } });
+                assert!(follow(&mut card, &[("sheets/Trip/Costs".into(), "sheets/Trip/Spent".into()), ("sheets/Trip".into(), "sheets/Travel".into())]));
+                assert_eq!(card["title"], now);
+            }
             let mut loud = kept(id, "docs/Work/We won!.md");
             assert!(follow(&mut loud, &[("docs/Work/We won!.md".into(), "docs/Work/Won.md".into())]));
             assert_eq!(loud["shows"]["of"], "docs/Work/Won.md");

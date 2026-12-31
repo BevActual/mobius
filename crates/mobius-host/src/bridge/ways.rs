@@ -187,6 +187,10 @@ impl Bridge {
     fn sheets_done(&self, method: &str, args: &[Value]) -> Value {
         let done = self.sheets_app(&self.sheets).call(method, args);
         if method == "shift" { self.cells_follow(args, &done); }
+        // A sheet with another name is told of only here: what holds a workbook holds it by the workbook's name.
+        if method == "renameSheet" && let (Some(book), Some(was), Some(now)) = (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), done["sheet"].as_str()) {
+            self.cards_follow(&[(format!("sheets/{book}/{was}"), format!("sheets/{book}/{now}"))]);
+        }
         done
     }
 

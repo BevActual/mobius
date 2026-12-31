@@ -153,3 +153,29 @@ test('a chart is a card over empty columns that says where a line went, waits at
   await shell().getByRole('tab', { name: 'Timeline' }).click();
   await shot('small-card');
 });
+
+test('every row of the workbook\'s name that opens a box opens it, and a workbook gets another name there', async () => {
+  await start();
+  const name = () => shell().getByRole('button', { name: /^File: / });
+  await name().click();
+  // A new row that opens something is tried here too.
+  await expect(shell().getByRole('menuitem').filter({ hasText: '…' })).toHaveText([/^All workbooks…/, /^Rename workbook…/, /^Names…/, /^Conditional formatting…/, /^Goal seek…/, /^Open an Excel file…/, /^Print or save as PDF…/]);
+  await shell().keyboard.press('Escape');
+  const open = async (row: string) => { await expect(shell().getByRole('menu')).toHaveCount(0); await name().click(); await shell().getByRole('menuitem', { name: row }).click(); };
+  await open('All workbooks…');
+  await expect(shell().getByRole('navigation', { name: 'Workbooks' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+  for (const [row, title] of [['Names…', 'Name manager'], ['Conditional formatting…', 'Conditional formatting'], ['Goal seek…', 'Goal seek']] as const) {
+    await open(row);
+    await expect(shell().getByRole('dialog', { name: title }), row).toBeVisible();
+    await shell().keyboard.press('Escape');
+    await expect(shell().getByRole('dialog', { name: title })).toHaveCount(0);
+  }
+  await open('Rename workbook…');
+  const box = shell().getByRole('dialog', { name: 'Rename workbook' });
+  await box.getByRole('textbox', { name: 'Name' }).fill('P3 budget');
+  await box.getByRole('button', { name: 'Rename' }).click();
+  await expect(box).toHaveCount(0);
+  await expect(shell().getByRole('button', { name: 'File: P3 budget' })).toBeVisible();
+  expect(fs.existsSync(path.join(userData, 'workspace', 'sheets', 'P3 budget', 'Costs.csv'))).toBe(true);
+});

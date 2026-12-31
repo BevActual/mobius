@@ -347,6 +347,14 @@ test('apps bring their own widgets: one added on the Desk, a checklist kept from
   await shell().keyboard.press('Alt+Home');
   await expect(widgets.getByRole('table')).toContainText('Total1,280');
   await shot('kept');
+  // Its name follows the workbook's, and opens the sheet at the cells that are kept, wherever it was left.
+  await find('Costs', /^Costs/);
+  await grid.getByRole('gridcell', { name: 'D9', exact: true }).first().click();
+  await shell().evaluate(() => (window as unknown as { mobius: { sheets: { renameWorkbook: (...a: unknown[]) => Promise<unknown> } } }).mobius.sheets.renameWorkbook('Costs', 'Spending'));
+  await expect.poll(kept).toBe('sheets/Spending/Sheet 1!A2:B5');
+  await shell().keyboard.press('Alt+Home');
+  await widgets.getByRole('button', { name: 'Spending', exact: true }).click();
+  await expect(shell().getByRole('button', { name: 'Selected cell' })).toHaveText('A2:B5');
 });
 
 test('Style stays open at the side in Docs and in Sheets: choice after choice, the words and cells staying chosen, and put away from its own tool', async () => {

@@ -52,6 +52,7 @@ import { afterPaint } from '../../ui/frame';
 import { saveToPdfs } from '../../common/pages/save-pdf';
 import { useMadeWorld } from '../../common/made/made-data';
 import { cellsCard } from './sheets-kept';
+import { onCellsAsked, takeCells } from './sheets-landing';
 import { KeptSteps } from '../../review/kept-steps';
 import { broughtHere, type BroughtSheets } from '../../common/between/hand-table';
 
@@ -92,6 +93,20 @@ function RenameWorkbook({ name, onRename, onClose }: { name: string; onRename: (
       </form>
       {problem && <p className="field-error" role="alert">{problem.charAt(0).toUpperCase() + problem.slice(1)}.</p>}
     </Dialog>
+  );
+}
+
+/** What a workbook's own rows open wherever they stand (the name's menu, the list): its rename box, and Undo for one put
+ *  in the Trash. With the sheet itself, as with the Desk on there is no list beside it. */
+function BookBoxes({ sheets }: { sheets: SheetsState }) {
+  return (
+    <>
+      {sheets.justTrashed && createPortal(<UndoToast text={`Moved “${sheets.justTrashed.name}” to the Trash`} onUndo={() => void sheets.restoreWorkbook()} onDismiss={sheets.clearJustTrashed} />, document.body)}
+      {sheets.renamingWorkbook && <RenameWorkbook name={sheets.renamingWorkbook} onClose={() => sheets.setRenamingWorkbook(null)} onRename={async (next) => {
+        const done = await sheets.renameWorkbook(sheets.renamingWorkbook!, next);
+        return typeof done === 'string' ? done : null;
+      }} />}
+    </>
   );
 }
 
@@ -146,11 +161,6 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = n
         </ul>}
         <FromMobius items={sheets.workbooks.filter((w) => changed?.has(w.name)).map((w) => ({ key: w.name, name: w.name, current: here?.workbook === w.name, onOpen: () => void sheets.open(w.name, w.sheets[0] ?? 'Sheet 1') }))} />
       </nav>
-      {sheets.justTrashed && createPortal(<UndoToast text={`Moved “${sheets.justTrashed.name}” to the Trash`} onUndo={() => void sheets.restoreWorkbook()} onDismiss={sheets.clearJustTrashed} />, document.body)}
-      {sheets.renamingWorkbook && <RenameWorkbook name={sheets.renamingWorkbook} onClose={() => sheets.setRenamingWorkbook(null)} onRename={async (next) => {
-        const done = await sheets.renameWorkbook(sheets.renamingWorkbook!, next);
-        return typeof done === 'string' ? done : null;
-      }} />}
       {bookMenu && (
         <ContextMenu x={bookMenu.x} y={bookMenu.y} label={bookMenu.name} onClose={() => setBookMenu(null)} items={[
           { label: 'Open', run: () => { const w = sheets.workbooks.find((b) => b.name === bookMenu.name); if (w) void sheets.open(w.name, w.sheets[0] ?? 'Sheet 1'); } },
@@ -336,8 +346,12 @@ function BesideChange({ grid, at, children }: { grid: HTMLDivElement | null; /**
 }
 
 const NO_SHARE: readonly MenuEntry[] = [];
+type GridProps = { sheets: SheetsState; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; /** Ask Mobius about the chosen cells, in the card by them (as Ctrl+Shift+J). */ onAsk?: () => void; /** Sending the workbook out: the one-row bar's Share. */ share?: readonly MenuEntry[] };
+export function SheetGrid(props: GridProps) {
+  return <><Grid {...props} /><BookBoxes sheets={props.sheets} /></>;
+}
 /** The open sheet: a grid of cells, the formula bar above it, and its sheets as tabs below. */
-export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_SHARE }: { sheets: SheetsState; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; /** Ask Mobius about the chosen cells, in the card by them (as Ctrl+Shift+J). */ onAsk?: () => void; /** Sending the workbook out: the one-row bar's Share. */ share?: readonly MenuEntry[] }) {
+function Grid({ sheets, review, working = false, onAsk, share = NO_SHARE }: GridProps) {
   const one = useOneBar(), keepOnDesk = useMadeWorld().keep;
   // With no side bar (docs/design/desk.md) the grid fills the window: the cell and what is in it stand in the bar where
   // there is room, and the sheets and the sums float over the grid's foot.
@@ -584,6 +598,17 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     const g = go && go.sheet === data?.sheet ? parseRange(go.range) : null;
     if (g) { goingTo.current = null; select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 }); }
   }, [data?.workbook, data?.sheet]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Or the cells a widget keeps, when it was opened from there.
+  useEffect(() => {
+    const land = () => {
+      const at = place && gridEl ? takeCells(place) : null, g = at ? parseRange(at) : null; if (!g) return;
+      select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 });
+      // After the sheet is put back where it was last scrolled to (above).
+      requestAnimationFrame(() => requestAnimationFrame(() => grid.current?.querySelector(`[data-cell="${g.r0}:${g.c0}"]`)?.scrollIntoView({ block: 'center', inline: 'nearest' })));
+    };
+    land();
+    return onCellsAsked(land);
+  }, [place, gridEl]);
   useEffect(() => { if (edit?.where === 'cell') cellInput.current?.focus(); }, [edit?.where, edit?.at.r, edit?.at.c]); // eslint-disable-line react-hooks/exhaustive-deps
   // After a reference or a function is put in, the caret goes after it.
   useLayoutEffect(() => {
