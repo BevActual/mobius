@@ -14,9 +14,9 @@ interface Said { text: string; undo?: () => Promise<void> }
 
 /** Whether this very thing is on that Desk already. */
 async function there(space: string, card: MadeCard): Promise<boolean> {
-  const path = widgetsPath(space), got = path && card.shows ? await window.mobius.views?.read(path) : null;
+  const path = widgetsPath(space), got = path && (card.shows || card.compared) ? await window.mobius.views?.read(path) : null;
   const read = got && 'content' in got ? parseView(got.content) : null;
-  return !!read && 'view' in read && read.view.tiles.some((t) => t.card?.shows?.from === card.shows!.from && t.card.shows.of === card.shows!.of);
+  return !!read && 'view' in read && read.view.tiles.some((t) => (card.compared ? JSON.stringify(t.card?.compared?.asked) === JSON.stringify(card.compared.asked) : t.card?.shows?.from === card.shows!.from && t.card.shows.of === card.shows!.of));
 }
 
 /** Keeping something of an app's on the Desk, from inside the app: on the Desk of the space the window is in. `said` is what it says, with Undo. */

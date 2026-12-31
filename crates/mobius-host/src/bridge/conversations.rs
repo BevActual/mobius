@@ -434,6 +434,7 @@ impl Bridge {
                 let result = if theirs { json!({ "ok": true }) } else { mine };
                 if result.get("ok") == Some(&Value::Bool(true)) {
                     lock(&self.archive).forget(c);
+                    self.compared.forget(c);
                     // The task ended: its sign-ins end with it.
                     let _ = self.core.call("signins.end", json!({ "conversation": c }), Duration::from_secs(5));
                 }

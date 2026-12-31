@@ -113,7 +113,7 @@ export function DeskWidgets({ w, space, widgets, room, needs, onSay, now, add }:
                 <Menu label={`More for ${name}`} align="end" entries={more(tile, i)} trigger={<button type="button" className="dk-dots" aria-label={`More for ${name}`}><Dots /></button>} />
                 <DeskIcon app={card?.shows ? partApp(card.shows.from) : content.app} size={20} />
               </h3>
-              {card ? <MadeBody card={card} onSay={onSay} onTick={(row, done) => void change((v) => changeTile(v, tile.id, { card: ticked(card, row, done) }))} /> : (
+              {card ? <MadeBody card={card} onSay={onSay} onTick={(row, done) => void change((v) => changeTile(v, tile.id, { card: ticked(card, row, done) }))} onCompared={(compared) => void change((v) => changeTile(v, tile.id, { card: { ...card, compared } }))} /> : (
                 <div className="made">
                   {content.count && <p className="made-until"><b>{countText(content.count)}</b>{content.count.label}</p>}
                   {content.rows.length > 0 ? (
