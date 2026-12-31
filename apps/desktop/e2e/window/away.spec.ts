@@ -26,8 +26,8 @@ const shot = async (name: string) => {
   await shell().emulateMedia({ colorScheme: null });
 };
 
-/** Mobius as it is when the person comes back after `hours`. */
-async function back(hours: number) {
+/** Mobius as it is when the person comes back after `hours`; `answer`: the reply names only the message it answers. */
+async function back(hours: number, answer = false) {
   model = await startModel([says(['The packs fit. Two need a longer cable.'])]);
   mobius = await launch(fixture.origin + '/', { desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
@@ -40,7 +40,7 @@ async function back(hours: number) {
     const base = { until: now + 1e9, ref: {}, source: '', about: 'dana', aboutLabel: 'Dana' }, body = 'Thursday at 2 works for me. I’ll bring the drawings.\n\nAna';
     window.localStorage.setItem('mobius.foresight', JSON.stringify({
       ready: [
-        { ...base, at: now - hour, id: 'fs-1', key: '1', kind: 'question', title: 'Reply to Dana', why: 'Written, for Thursday at 2', from: 'From Dana’s email', written: body, work: { type: 'mail', to: 'dana@example.com', cc: '', subject: 'Thursday', replyTo: null, body } },
+        { ...base, at: now - hour, id: 'fs-1', key: '1', kind: 'question', title: 'Reply to Dana', why: 'Written, for Thursday at 2', from: 'From Dana’s email', written: body, work: { type: 'mail', to: 'dana@example.com', cc: 'lee.the.long.name@drawings.example.com, sam@example.com', subject: 'Thursday', replyTo: null, body } },
         { ...base, at: now - 9 * hour, id: 'fs-2', key: '2', kind: 'rose', title: 'Note to Veltro Cloud', why: 'It went from $12 to $18', from: 'From your payments', written: 'Hello', work: { type: 'mail', to: '', cc: '', subject: 'Price', replyTo: null, body: 'Hello' } },
       ],
       waiting: [], made: { day: '', count: 0 }, looked: [], leaves: [], discards: [], rewrites: [], last: null,
@@ -55,6 +55,15 @@ async function back(hours: number) {
       return 'message' in done ? done.message : null;
     }, { imap: servers.imapPort, smtp: servers.smtpPort });
     expect(problem).toBeNull();
+  }
+  if (answer) {
+    const found = () => shell().evaluate(async () => { const all = await window.mobius.mail!.list('inbox', 'all', ''); return 'message' in all ? '' : all[0]?.id ?? ''; });
+    await expect.poll(found, { timeout: 15_000 }).not.toBe('');
+    await shell().evaluate((id) => {
+      const kept = JSON.parse(window.localStorage.getItem('mobius.foresight')!);
+      Object.assign(kept.ready[0].work, { to: '', cc: '', replyTo: id });
+      window.localStorage.setItem('mobius.foresight', JSON.stringify(kept));
+    }, await found());
   }
   await shell().evaluate((hours) => { window.localStorage.setItem('mobius.away', 'null'); window.localStorage.setItem('mobius.here', String(Date.now() - hours * 3_600_000)); }, hours);
   await shell().reload();
@@ -80,6 +89,10 @@ test('what happened in two hours or more is one card, what needs a yes is opened
   await card().getByRole('button', { name: 'Read: Reply to Dana' }).click();
   await expect(card().getByText('Thursday at 2 works for me.')).toBeVisible();
   await expect(card().getByRole('button', { name: 'Send: Reply to Dana' })).toBeVisible();
+  // Who it goes to is said over the words, on one line, with the whole of it on hover.
+  const to = card().getByText(/^To dana@example\.com · Cc lee/);
+  await expect(to).toHaveAttribute('title', 'To dana@example.com\nCc lee.the.long.name@drawings.example.com, sam@example.com');
+  expect((await to.boundingBox())!.height).toBeLessThan(24);
   await shot('open');
   // Looked at in full and changed there, it is still the person's to send.
   await card().getByRole('button', { name: 'Edit: Reply to Dana' }).click();
@@ -105,14 +118,17 @@ test('an hour away brings no card', async () => {
 });
 
 test('a reply is sent from the card only by Send, after a moment to take it back', async () => {
-  servers = await startMailServers('app-pass', []);
-  await back(4);
+  const raw = ['From: Dana Reyes <dana.reyes@example.com>', 'To: ana@example.com', 'Subject: Thursday', 'Date: Thu, 31 Dec 2026 08:00:00 +0000', 'Message-ID: <t1@example.com>', 'Content-Type: text/plain', '', 'Does Thursday at 2 work?', ''].join('\r\n');
+  servers = await startMailServers('app-pass', [{ uid: 7, flags: '', raw }]);
+  await back(4, true);
   await card().getByRole('button', { name: 'Read: Reply to Dana' }).click({ timeout: 15_000 });
+  // It has no address of its own: it goes to whoever wrote what it answers, and says so.
+  await expect(card().getByText('To dana.reyes@example.com', { exact: true })).toBeVisible();
   await card().getByRole('button', { name: 'Send: Reply to Dana' }).click();
   await expect(shell().getByText('Sending “Reply to Dana”')).toBeVisible();
   await expect(shell().getByRole('button', { name: 'Undo' })).toBeVisible();
   expect(servers.sent).toEqual([]);
   await expect(card()).not.toContainText('Reply to Dana');
   await expect.poll(() => servers!.sent.length, { timeout: 20_000 }).toBe(1);
-  expect(servers.sent[0]).toContain('dana@example.com');
+  expect(servers.sent[0]).toContain('dana.reyes@example.com');
 });

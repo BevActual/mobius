@@ -182,6 +182,7 @@ div.dk-doing { position: relative; min-width: 0; }
 .dk .dk-away .dk-need-open { min-height: 50px; gap: 12px; background: none; }
 .dk-away .dk-pill { min-width: 0; }
 .dk-away-look { padding: 6px 0 12px; }
+.dk-away-to { overflow: hidden; margin-bottom: 6px; color: var(--muted); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .dk-away-look > p { max-height: 180px; margin: 0; overflow-y: auto; white-space: pre-line; line-height: 20px; }
 .dk-away-look > ul > li { overflow: hidden; padding: 2px 0; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .dk-away > .dk-made-foot { flex-wrap: wrap; gap: 8px 16px; }

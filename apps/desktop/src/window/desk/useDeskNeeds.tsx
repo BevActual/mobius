@@ -19,6 +19,7 @@ import { ABILITY_MIN_STEPS } from '../../apps/store/ability-offer';
 import { abilityKept, saveAsAbility } from './save-ability';
 import type { MenuEntry } from '../../ui';
 import { splitAway, useAway } from './away';
+import { useReplyTo } from './reply-to';
 import type { DeskWindow } from './DeskLayer';
 
 /** One thing that waits for the person: what it is, the one button that answers it, and the rest behind its menu. */
@@ -47,7 +48,7 @@ export interface Need {
   /** The button's word on that card, where it opens the thing and not what it does here. */
   away?: string;
   /** What is opened there before it is sent, kept or allowed. One that `stays` is no answer yet. */
-  look?: { words?: string; files?: readonly string[]; acts: { label: string; run: () => void | Promise<unknown>; stays?: boolean }[] };
+  look?: { /** Who it goes to, as it will be sent. */ to?: { to: string; cc: string }; words?: string; files?: readonly string[]; acts: { label: string; run: () => void | Promise<unknown>; stays?: boolean }[] };
 }
 
 /** Whether an account's problem is one only the person can put right: its password or its sign-in, not the connection. */
@@ -143,19 +144,22 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
       undo: async () => { await result.undo(); moved(); changeForesight((s) => putBack(s, r, at, null)); } });
   });
   /** Sends a reply that is ready, as Mail's own Send does: it waits a few seconds, and Undo opens it again. */
-  const doSend = async (r: Ready) => {
+  const doSend = async (r: Ready, to: string, cc: string) => {
     const now = foresightState().ready.find((x) => x.id === r.id);
     if (now?.work.type !== 'mail') return;
-    const { to, cc, subject, replyTo, body } = now.work;
+    const { subject, replyTo, body } = now.work;
     const problem = await mail.send({ id: '', account: '', to, cc, subject, body, replyTo, by: 'you', why: '', updatedMs: 0 });
     if (problem) { setToast(problem); return; }
     changeForesight((s) => keptReady(s, now, Date.now()));
     setUndo({ text: `Sending “${now.title}”`, ms: undoSendMs(), undo: () => mailUndo.current?.run() });
   };
+  const replyTo = useReplyTo(ready, mail);
   const lookAt = (r: Ready): Need['look'] => {
     if (r.work.type === 'doc') return undefined;
     const edit = { label: 'Edit', run: () => setReading(r.id), stays: true };
-    return { words: r.work.body.trim(), acts: [r.work.type === 'mail' && (r.work.to || r.work.replyTo) ? { label: 'Send', run: () => doSend(r) } : { label: 'Keep', run: () => doKeep(r.id) }, edit] };
+    // It goes to exactly who is shown over its words; with nobody known there is no Send.
+    const to = replyTo(r), cc = r.work.type === 'mail' ? r.work.cc.trim() : '';
+    return { ...(r.work.type === 'mail' ? { to: { to, cc } } : {}), words: r.work.body.trim(), acts: [to ? { label: 'Send', run: () => doSend(r, to, cc) } : { label: 'Keep', run: () => doKeep(r.id) }, edit] };
   };
   const readyNeed = (r: Ready): Need => ({
     key: `ready:${r.id}`, at: r.at, yes: true, ...(lookAt(r) ? { look: lookAt(r)! } : {}), app: r.work.type === 'doc' ? 'docs' : KIND_APP[r.kind], title: r.title, line: r.why, verb: 'Read', open: () => setReading(r.id), act: () => setReading(r.id),

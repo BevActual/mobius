@@ -94,7 +94,8 @@ finds one card in Made for you, on the Desk itself and not in a space, if anythi
 - **What needs a yes comes first**, four rows at most. What only finished folds into one line. One that needs a yes and doesn't
   fit stays under Needs you, so nothing that waits is hidden, and nothing is in both places.
 - **Seen before said yes to:** Send, Keep all and Allow are there only once the reply, the changed files or the request is open in
-  its row. Send waits as Mail's own does, with Undo.
+  its row. Over a reply's words is who it goes to, To and Cc, and it goes to nobody else; with nobody known there is no
+  Send. Send waits as Mail's own does, with Undo.
 - It has the morning brief's place, with the brief a press away.
 - **Done** puts what is left under Needs you. It is also gone once everything on it is dealt with, or by the next time away.
 

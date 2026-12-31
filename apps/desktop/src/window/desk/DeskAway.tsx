@@ -20,6 +20,7 @@ function AwayRow({ need, needs, open, onOpen }: { need: Need; needs: DeskNeeds; 
       </div>
       {open && look && (
         <div className="dk-away-look">
+          {look.to && <div className="dk-away-to" title={`To ${look.to.to || 'nobody yet'}${look.to.cc ? `\nCc ${look.to.cc}` : ''}`}>To {look.to.to || 'nobody yet'}{look.to.cc && ` · Cc ${look.to.cc}`}</div>}
           {look.words && <p>{look.words}</p>}
           {look.files && look.files.length > 0 && <ul>{look.files.map((f) => <li key={f} title={f}>{madeTitle(f)}</li>)}</ul>}
           <div className="dk-made-foot">{look.acts.map((a, i) => <button key={a.label} type="button" className="dk-pill" data-keep={i === 0 || undefined} disabled={needs.busy.has(need.key)} aria-label={`${a.label}: ${need.title}`} onClick={() => (a.stays ? a.run() : run(a.run))}>{a.label}</button>)}</div>
