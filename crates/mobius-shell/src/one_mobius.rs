@@ -30,6 +30,7 @@ fn arguments(message: &str) -> Vec<String> {
 mod on_windows {
     use std::cell::RefCell;
     use std::path::Path;
+    use std::rc::Rc;
 
     use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::DataExchange::COPYDATASTRUCT;
@@ -51,7 +52,7 @@ mod on_windows {
     struct Held {
         mutex: HANDLE,
         window: HWND,
-        on_start: OnStart,
+        on_start: Rc<dyn Fn(Vec<String>)>,
     }
 
     thread_local! {
@@ -88,7 +89,7 @@ mod on_windows {
             CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, &class, &name, WS_POPUP, 0, 0, 0, 0, None, None, None, None)
         };
         match window {
-            Ok(window) => HELD.set(Some(Held { mutex, window, on_start })),
+            Ok(window) => HELD.set(Some(Held { mutex, window, on_start: Rc::new(on_start) })),
             Err(e) => eprintln!("[start] other starts can't reach this one: {e}"),
         }
         true
@@ -123,11 +124,10 @@ mod on_windows {
             // SAFETY: lpData holds cbData bytes, copied into this process by Windows.
             let bytes = unsafe { std::slice::from_raw_parts(data.lpData.cast::<u8>(), data.cbData as usize) };
             let text = String::from_utf8_lossy(bytes.split(|b| *b == 0).next().unwrap_or_default());
-            HELD.with_borrow(|held| {
-                if let Some(held) = held {
-                    (held.on_start)(super::arguments(&text));
-                }
-            });
+            // Not called while HELD is borrowed: what it does may run other messages, and Mobius may let go in one of them.
+            if let Some(on_start) = HELD.with_borrow(|held| held.as_ref().map(|held| held.on_start.clone())) {
+                on_start(super::arguments(&text));
+            }
         }
         LRESULT(1)
     }
