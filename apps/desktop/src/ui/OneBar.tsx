@@ -213,7 +213,7 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
   return (
     <ToolbarControls label="Tools">
       <div ref={ref} className="one-tools" data-tauri-drag-region data-bare={bare || undefined} role="toolbar" aria-label="Tools">
-        {note && <span className="one-note" role="status">{note}</span>}
+        {note && <span className="one-note" role="status" data-tauri-drag-region>{note}</span>}
         {first && <div className="one-group" data-new><OneTool tool={first} />{joined.map((t) => <OneTool key={t.label} tool={t} />)}</div>}
         {add.length > 0 && <div className="one-group"><OneTool tool={{ label: 'Add', icon: PLUS, menu: add }} /></div>}
         {!joined.length && fixed.length > 0 && <div className="one-group">{fixed.map((t) => <OneTool key={t.label} tool={t} />)}</div>}
