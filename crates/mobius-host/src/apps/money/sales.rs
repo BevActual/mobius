@@ -17,6 +17,9 @@ pub type Sales = HashMap<String, Vec<(NaiveDate, f64)>>;
 
 const FACTS: &str = "https://data.sec.gov";
 const LETTERS: &str = "https://www.sec.gov";
+/// The SEC answers only programs that say whose they are and where to write: the name and the address on Mobius's own
+/// website, never anything of the person.
+const CONTACT: &str = "Mobius hello@mobiusworkspace.com";
 const FROM: i32 = 2015;
 /// Companies call their sales by one of these; what they write under more than one is the largest, the whole.
 const NAMES: [&str; 4] = ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet", "RevenuesNetOfInterestExpense"];
@@ -28,7 +31,7 @@ const APART: Duration = Duration::from_millis(180);
 
 fn agent() -> &'static ureq::Agent {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
-    AGENT.get_or_init(|| ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_connect(Some(Duration::from_secs(8))).timeout_global(Some(Duration::from_secs(40))).user_agent(format!("Mobius/{}", mobius_core::VERSION)).build().into())
+    AGENT.get_or_init(|| ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_connect(Some(Duration::from_secs(8))).timeout_global(Some(Duration::from_secs(40))).user_agent(CONTACT).build().into())
 }
 fn stand_in() -> Option<String> {
     std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1").then(|| std::env::var("MOBIUS_SEC_URL").ok()).flatten()
