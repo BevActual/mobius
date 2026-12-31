@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use http::{Request, Response};
-use crate::desk::App;
+use crate::native::App;
 
 use crate::ui_ipc::{Asked, HEADERS, IPC_PREFIX, Reply, UiIpc, asset, first_script, random_key};
 

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use muda::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
-use crate::desk::App;
+use crate::native::App;
 
 thread_local! {
     /// The print, on the main thread, which alone may touch it. None where there is nowhere to put it.

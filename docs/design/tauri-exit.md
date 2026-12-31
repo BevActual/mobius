@@ -21,7 +21,7 @@ the framework: its runtime, plugins, commands, permission files, code generator,
 - On Windows `tao` makes the very windows we have now. `winit` would mean finding again every edge case of a window
   without a system frame.
 
-All windows are made in one folder of the shell (`src/desk/`, step 5), so changing `tao` for something else later touches only that.
+All windows are made in one folder of the shell (`src/native/`, step 5), so changing `tao` for something else later touches only that.
 
 ## What Tauri does today, and what takes its place
 
@@ -59,7 +59,7 @@ Each step is one or more commits that work by themselves, with Tauri running Mob
    uninstall it first, and an uninstaller that asks Mobius to quit and says what deleting the work means.
 4. **One way between page and Rust.** Done: `/__ipc/` on macOS and Linux too (`web_view_door.rs`), at the address the
    page has always had there, so what it keeps stays. `@tauri-apps/api` left package.json. 5. **Our own windows, event loop, tray and menus.** The last and largest step, on its own, with its own full run of the
-   Windows tests. Written: `src/desk/` (loop, windows, web views), `src/icon.rs`, `src/interface_files.rs` with
+   Windows tests. Written: `src/native/` (loop, windows, web views), `src/icon.rs`, `src/interface_files.rs` with
    `build.rs` (the built interface, packed with brotli), `tray.rs` on `tray-icon`, `menu.rs` on `muda`. `tauri` and
    `tauri-build` left Cargo.toml. Better than before: on Linux the window is resized at its edges, a second start hands
    over what it was given before anything is opened, and the tray no longer asks a question while it holds what the main

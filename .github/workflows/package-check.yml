@@ -25,7 +25,8 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 120
+    # Two hours were not enough without the crates' cache and CAD's kernel (31 December 2026).
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

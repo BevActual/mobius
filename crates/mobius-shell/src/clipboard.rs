@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
-use crate::desk::App;
+use crate::native::App;
 
 /// How many pieces of text the history keeps.
 pub const KEEP: usize = 50;

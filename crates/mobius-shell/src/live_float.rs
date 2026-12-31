@@ -18,7 +18,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::Value;
-use crate::desk::{App, Window};
+use crate::native::{App, Window};
 
 pub const LABEL: &str = "live-bar";
 const WIDTH: f64 = 600.0;
@@ -144,7 +144,7 @@ fn invalid(message: &str) -> Value {
     serde_json::json!({ "kind": "invalid", "message": message })
 }
 
-fn build(app: &App) -> crate::desk::Result<Window> {
+fn build(app: &App) -> crate::native::Result<Window> {
     crate::surface::interface_window(app, LABEL, "", |window| window
         .title("Mobius Live")
         .inner_size(WIDTH, HEIGHT)
@@ -169,7 +169,7 @@ pub(crate) struct Screen {
 }
 
 impl Screen {
-    pub(crate) fn of(monitor: &crate::desk::Monitor) -> Self {
+    pub(crate) fn of(monitor: &crate::native::Monitor) -> Self {
         let area = monitor.work;
         Self { left: area.position.x, top: area.position.y, width: area.size.width, height: area.size.height, scale: monitor.scale }
     }
@@ -206,7 +206,7 @@ pub(crate) fn top_of(screen: Screen, (width, height): (f64, f64)) -> ((u32, u32)
 
 /// The screen the person is working on: the one holding the program in front, else the one with the pointer, else the
 /// one Mobius is on.
-pub(crate) fn work_monitor(app: &App) -> Option<crate::desk::Monitor> {
+pub(crate) fn work_monitor(app: &App) -> Option<crate::native::Monitor> {
     #[cfg(windows)]
     if let Some((x, y)) = front_program_centre()
         && let Some(monitor) = app.screen_at(x, y)
@@ -278,8 +278,8 @@ fn place(app: &App, window: &Window, shape: Shape) {
     let ((width, height), (x, y)) = frame(screen, shape);
     // Moved first, then sized: sized on its old screen, a window crossing to one with another scale is resized again by
     // the system as it arrives.
-    let _ = window.set_position(crate::desk::PhysicalPosition::new(x, y));
-    let _ = window.set_size(crate::desk::PhysicalSize::new(width, height));
+    let _ = window.set_position(crate::native::PhysicalPosition::new(x, y));
+    let _ = window.set_size(crate::native::PhysicalSize::new(width, height));
     #[cfg(windows)]
     round_off(window, (width, height), corner(screen.scale, shape, (width, height)));
     *PLACED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((screen, shape));

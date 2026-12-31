@@ -35,7 +35,7 @@ struct Page {
 
 #[derive(Default)]
 pub struct Pages {
-    app: OnceLock<crate::desk::App>,
+    app: OnceLock<crate::native::App>,
     pages: Mutex<HashMap<String, Page>>,
     /// The interface's own profile, made with the first window.
     context: Mutex<Option<RequestContext>>,
@@ -61,7 +61,7 @@ impl Pages {
 }
 
 /// Draws the interface in `window`. `script` runs before the page's own.
-pub fn show(shared: &Arc<Shared>, app: &crate::desk::App, window: isize, label: &str, script: &str, dark: Option<bool>) -> bool {
+pub fn show(shared: &Arc<Shared>, app: &crate::native::App, window: isize, label: &str, script: &str, dark: Option<bool>) -> bool {
     let (Some(key), Some(made)) = (random_key(), app.window(label)) else { return false };
     let (to, name) = (Arc::downgrade(shared), label.to_owned());
     let ipc = UiIpc::new(app.clone(), made, label, Arc::new(move |code| {
@@ -626,7 +626,7 @@ fn answer(shared: &Arc<Shared>, browser: Option<i32>, asked: Asked, main_page: b
     std::thread::spawn(move || give(asset(&path, script.as_deref())));
 }
 
-fn clip(app: &crate::desk::App, asked: &Asked) -> Reply {
+fn clip(app: &crate::native::App, asked: &Asked) -> Reply {
     let mut request = http::Request::builder().uri(&asked.url);
     for name in ["range", "origin"] {
         if let Some(value) = asked.header(name) {

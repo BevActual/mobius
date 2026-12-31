@@ -115,8 +115,30 @@ struct Listener {
     hear: Hear,
 }
 
+/// What waits for the main thread, until the loop has ended: from then on there is nobody to do it.
+struct Waiting<T>(Mutex<Option<VecDeque<T>>>);
+
+impl<T> Waiting<T> {
+    fn new() -> Self {
+        Waiting(Mutex::new(Some(VecDeque::new())))
+    }
+    fn put(&self, one: T) -> Result<()> {
+        lock(&self.0).as_mut().map(|all| all.push_back(one)).ok_or(Error::Gone)
+    }
+    /// The one that has waited longest.
+    fn next(&self) -> Option<T> {
+        lock(&self.0).as_mut()?.pop_front()
+    }
+    /// Throws away what still waits and takes nothing more. Who asked and waits for the answer hears that there is none.
+    fn end(&self) {
+        let left = lock(&self.0).take();
+        // Outside the lock: letting go of a question may say something in turn.
+        drop(left);
+    }
+}
+
 struct Inner {
-    messages: Mutex<VecDeque<Message>>,
+    messages: Waiting<Message>,
     proxy: Mutex<EventLoopProxy<Waits>>,
     main_thread: ThreadId,
     windows: Mutex<HashMap<String, Window>>,
@@ -136,7 +158,7 @@ pub struct App(Arc<Inner>);
 
 impl App {
     fn send(&self, message: Message) -> Result<()> {
-        lock(&self.0.messages).push_back(message);
+        self.0.messages.put(message)?;
         lock(&self.0.proxy).send_event(Waits).map_err(|_| Error::Gone)
     }
 
@@ -270,7 +292,7 @@ pub fn run(begin: impl FnOnce(&App) -> std::result::Result<(), Box<dyn std::erro
     gtk::glib::set_application_name("Mobius");
     let event_loop = EventLoopBuilder::<Waits>::with_user_event().build();
     let app = App(Arc::new(Inner {
-        messages: Mutex::default(),
+        messages: Waiting::new(),
         proxy: Mutex::new(event_loop.create_proxy()),
         main_thread: std::thread::current().id(),
         windows: Mutex::default(),
@@ -316,7 +338,7 @@ pub fn run(begin: impl FnOnce(&App) -> std::result::Result<(), Box<dyn std::erro
                     *flow = ControlFlow::ExitWithCode(1);
                 }
             }
-            Event::UserEvent(Waits) => match next(&app) {
+            Event::UserEvent(Waits) => match app.0.messages.next() {
                 Some(Message::Do(work)) => work(&main),
                 Some(Message::Close(id)) => window::asked_to_close(&main, id),
                 Some(Message::Destroy(id)) => window::destroy(&main, id),
@@ -347,6 +369,8 @@ pub fn run(begin: impl FnOnce(&App) -> std::result::Result<(), Box<dyn std::erro
                 }
             }
             Event::LoopDestroyed => {
+                // First, or a thread that asked just before would wait for good, and what ends Mobius may wait for it.
+                app.0.messages.end();
                 if let Some(end) = end.take() {
                     end(&app);
                 }
@@ -359,17 +383,10 @@ pub fn run(begin: impl FnOnce(&App) -> std::result::Result<(), Box<dyn std::erro
     })
 }
 
-/// The message that has waited longest.
-fn next(app: &App) -> Option<Message> {
-    lock(&app.0.messages).pop_front()
-}
-
 /// Starts this program once more, with the same arguments.
 fn start_again() {
     let args = std::env::args_os().skip(1);
-    // An AppImage runs from a folder that goes with it: the file itself is what starts again.
-    let program = std::env::var_os("APPIMAGE").filter(|_| cfg!(target_os = "linux")).map(PathBuf::from).or_else(|| std::env::current_exe().ok());
-    let Some(program) = program else { return };
+    let Ok(program) = std::env::current_exe() else { return };
     #[cfg(target_os = "macos")]
     if let Some(bundle) = program.ancestors().nth(3).filter(|b| b.extension().is_some_and(|e| e == "app")) {
         // Through the system, so the new one does not hang on this one's output.
@@ -378,5 +395,40 @@ fn start_again() {
     }
     if let Err(error) = std::process::Command::new(program).args(args).spawn() {
         eprintln!("mobius: could not start again: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn who_asks_while_mobius_ends_hears_that_there_is_nobody() {
+        type Work = Box<dyn FnOnce() + Send>;
+        let waiting = Arc::new(Waiting::<Work>::new());
+        let (over, heard) = std::sync::mpsc::channel();
+        for _ in 0..4 {
+            let (waiting, over) = (waiting.clone(), over.clone());
+            std::thread::spawn(move || {
+                let ask = || {
+                    let (send, answer) = std::sync::mpsc::channel();
+                    waiting.put(Box::new(move || { let _ = send.send(()); })).ok()?;
+                    answer.recv().ok()
+                };
+                while ask().is_some() {}
+                let _ = over.send(());
+            });
+        }
+        for _ in 0..1000 {
+            if let Some(work) = waiting.next() {
+                work();
+            }
+        }
+        waiting.end();
+        for _ in 0..4 {
+            assert!(heard.recv_timeout(Duration::from_secs(10)).is_ok(), "a thread waits for good");
+        }
+        assert!(waiting.put(Box::new(|| {})).is_err() && waiting.next().is_none());
     }
 }

@@ -9,7 +9,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use crate::desk::{App, Window};
+use crate::native::{App, Window};
 
 #[cfg(windows)]
 use crate::recorder_watch as watch;
@@ -43,7 +43,7 @@ fn used(allowed: &mut Option<Instant>, now: Instant) -> bool {
     allowed.take().is_some_and(|until| now < until)
 }
 
-fn build(app: &App) -> crate::desk::Result<Window> {
+fn build(app: &App) -> crate::native::Result<Window> {
     crate::surface::interface_window(app, LABEL, "", |window| window
         .title("Mobius Recorder")
         .inner_size(WIDTH, HEIGHT)
@@ -76,8 +76,8 @@ fn show(app: &App, middle: Option<(f64, f64)>) -> Result<Window, Value> {
         let area = monitor.work;
         let ((w, h), (x, y)) = frame(area.position.x, area.position.y, area.size.width, area.size.height, monitor.scale);
         // Moved first, then sized, as the Live bar is: the system sizes a window anew as it crosses to another scale.
-        let _ = window.set_position(crate::desk::PhysicalPosition::new(x, y));
-        let _ = window.set_size(crate::desk::PhysicalSize::new(w, h));
+        let _ = window.set_position(crate::native::PhysicalPosition::new(x, y));
+        let _ = window.set_size(crate::native::PhysicalSize::new(w, h));
     }
     #[cfg(windows)]
     if let Some(handle) = window.hwnd() {

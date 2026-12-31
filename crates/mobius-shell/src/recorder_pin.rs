@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use serde_json::{Value, json};
-use crate::desk::{App, Window};
+use crate::native::{App, Window};
 
 use mobius_host::Bridge;
 
@@ -101,7 +101,7 @@ pub fn pin(app: &App, bridge: &Bridge, name: &str) -> Result<Value, Value> {
     }
 }
 
-fn open(app: &App, label: &str, picture: (u32, u32), before: usize) -> crate::desk::Result<()> {
+fn open(app: &App, label: &str, picture: (u32, u32), before: usize) -> crate::native::Result<()> {
     let window: Window = crate::surface::interface_window(app, label, "", |window| window
         .title("Pinned screenshot")
         .resizable(false)
@@ -113,7 +113,7 @@ fn open(app: &App, label: &str, picture: (u32, u32), before: usize) -> crate::de
         .visible(false))?;
     let gone = label.to_owned();
     window.on_event(move |event| {
-        if matches!(event, crate::desk::WindowEvent::Destroyed) {
+        if matches!(event, crate::native::WindowEvent::Destroyed) {
             pins().remove(&gone);
         }
     });
@@ -125,8 +125,8 @@ fn open(app: &App, label: &str, picture: (u32, u32), before: usize) -> crate::de
         let off = px(APART * (before as f64 + 1.0));
         let across = i32::try_from(area.size.width).unwrap_or(i32::MAX);
         // Moved first, then sized: the system sizes a window anew as it crosses to another scale.
-        let _ = window.set_position(crate::desk::PhysicalPosition::new(area.position.x + (across - px(width) - off).max(0), area.position.y + off));
-        let _ = window.set_size(crate::desk::PhysicalSize::new(px(width).unsigned_abs(), px(height).unsigned_abs()));
+        let _ = window.set_position(crate::native::PhysicalPosition::new(area.position.x + (across - px(width) - off).max(0), area.position.y + off));
+        let _ = window.set_size(crate::native::PhysicalSize::new(px(width).unsigned_abs(), px(height).unsigned_abs()));
     }
     // Left out of recordings and screenshots, as Recorder's bar is.
     #[cfg(windows)]
@@ -153,9 +153,9 @@ pub fn call(app: &App, bridge: &Bridge, label: &str, namespace: &str, method: &s
             if let (Ok(size), Ok(at), Some(monitor)) = (window.inner_size(), window.outer_position(), window.screen()) {
                 let (scale, area) = (monitor.scale, monitor.work);
                 let (width, height) = stepped((f64::from(size.width) / scale, f64::from(size.height) / scale), bigger, (f64::from(area.size.width) / scale, f64::from(area.size.height) / scale));
-                let to = crate::desk::PhysicalSize::new((width * scale).round() as u32, (height * scale).round() as u32);
+                let to = crate::native::PhysicalSize::new((width * scale).round() as u32, (height * scale).round() as u32);
                 // The corner with the buttons stays under the pointer.
-                let _ = window.set_position(crate::desk::PhysicalPosition::new(at.x + size.width as i32 - to.width as i32, at.y));
+                let _ = window.set_position(crate::native::PhysicalPosition::new(at.x + size.width as i32 - to.width as i32, at.y));
                 let _ = window.set_size(to);
             }
             Ok(Value::Null)

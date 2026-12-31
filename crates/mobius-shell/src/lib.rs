@@ -1,4 +1,4 @@
-//! The Mobius desktop shell. It owns the windows (`desk`) and the core process and gives the interface one command,
+//! The Mobius desktop shell. It owns the windows (`native`) and the core process and gives the interface one command,
 //! `bridge`, which `mobius_host::Bridge` validates, and what carries a film's bytes. Nothing else is reachable from the
 //! page (`ui_ipc`).
 //!
@@ -6,7 +6,7 @@
 //! and on Windows `RunWinMain`, which CEF's bootstrap program calls when it is installed as mobius-shell.exe beside
 //! this library as mobius-shell.dll. Only the bootstrap can start Chromium's sandbox, so the installed app runs its
 //! pages sandboxed (docs/design/cef-sandbox.md).
-mod desk;
+mod native;
 mod icon;
 mod interface_files;
 mod work_window;
@@ -78,7 +78,7 @@ use mobius_host::{Bridge, CoreProcess, Options, Status};
 use serde_json::Value;
 use mobius_browser::tabs::Browser;
 use mobius_host::bridge::Dialogs;
-use desk::{App, LogicalSize, Window, WindowBuilder, WindowEvent};
+use native::{App, LogicalSize, Window, WindowBuilder, WindowEvent};
 
 /// Opening and showing files uses the system's own programs, and choosing one its own window.
 struct SystemDialogs {
@@ -128,7 +128,7 @@ impl Dialogs for SystemDialogs {
         front::is(&self.window)
     }
     fn show_notice(&self, notice: &mobius_host::notify::Notice) {
-        toast::show(desk::IDENTIFIER, notice);
+        toast::show(native::IDENTIFIER, notice);
     }
     fn awake_blocker(&self) -> Box<dyn mobius_host::awake::Blocker> {
         Box::new(awake::SystemBlocker::new())
@@ -656,11 +656,11 @@ pub fn run() {
     // does it in `begin`, where the window the other speaks through can be made.)
     #[cfg(unix)]
     if !std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")
-        && desk::data_dir().is_some_and(|data| one_mobius::told(desk::IDENTIFIER, &data))
+        && native::data_dir().is_some_and(|data| one_mobius::told(native::IDENTIFIER, &data))
     {
         return;
     }
-    desk::run(begin, |app| {
+    native::run(begin, |app| {
         one_mobius::let_go();
         if let Some(engines) = app.kept::<Engines>() {
             let shut_down = end_anyway(app, QUIT_WITHIN);
@@ -672,18 +672,18 @@ pub fn run() {
     })
 }
 
-/// Everything of a start that needs the desk: the core, the main window with the interface in it, and what they tell
+/// Everything of a start that needs the event loop: the core, the main window with the interface in it, and what they tell
 /// each other.
 fn begin(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let test_mode = std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1");
     let base_dir = match std::env::var("MOBIUS_USER_DATA") {
         Ok(dir) if test_mode => PathBuf::from(dir),
-        _ => desk::data_dir().ok_or("the system says no place for application data")?,
+        _ => native::data_dir().ok_or("the system says no place for application data")?,
     };
     // One Mobius: starting it again while it waits in the tray brings its window back, never a second copy on the
     // same data; started again with --quit (the installer, before it replaces the files), it quits as the tray's
     // Quit does. Tests start many copies at once, each with its own data.
-    if !test_mode && !one_mobius::first(desk::IDENTIFIER, &base_dir, started_again(app)) {
+    if !test_mode && !one_mobius::first(native::IDENTIFIER, &base_dir, started_again(app)) {
         std::process::exit(0);
     }
     // Asked to quit with no Mobius running: there is nothing to quit, so start nothing.
@@ -699,14 +699,14 @@ fn begin(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = profiles::Profiles::read(&base_dir).folder(&base_dir);
     std::fs::create_dir_all(&data_dir)?;
     // In the profile's folder, so Remove all data takes it too.
-    run_log::keep(&data_dir, desk::VERSION);
+    run_log::keep(&data_dir, native::VERSION);
     // Chromium kept ending Mobius as it started: say so, and start nothing until the person has chosen.
     #[cfg(windows)]
-    if chromium_start::keeps_failing(&data_dir, desk::VERSION) {
+    if chromium_start::keeps_failing(&data_dir, native::VERSION) {
         chromium_start::say_it_failed(app, &data_dir);
         return Ok(());
     }
-    let version = desk::VERSION;
+    let version = native::VERSION;
     let updated = mobius_host::start::look_after_update(&data_dir, version);
     let handle = app.clone();
     let slot: Arc<OnceLock<Arc<Bridge>>> = Arc::new(OnceLock::new());
@@ -841,7 +841,7 @@ fn begin(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(not(windows))]
     let (web, interface) = {
         let web: Arc<dyn engine::PageEngine> = web_view_engine::WebViewEngine::new(window.clone());
-        let interface = desk::View::interface(&window, web_view_door::script("main", &system_script))?;
+        let interface = native::View::interface(&window, web_view_door::script("main", &system_script))?;
         (web, surface::Surface::WebView(interface))
     };
     bridge.set_engine(web.name());
@@ -956,7 +956,7 @@ fn begin(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let themed = interface.clone();
     let apply_theme = move || {
         let dark = dark_theme(&theme_bridge.theme());
-        let _ = theme_window.set_theme(dark.map(|dark| if dark { desk::Theme::Dark } else { desk::Theme::Light }));
+        let _ = theme_window.set_theme(dark.map(|dark| if dark { native::Theme::Dark } else { native::Theme::Light }));
         themed.theme(dark);
     };
     apply_theme();
@@ -976,7 +976,7 @@ fn begin(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             },
             "linkBench" => probe_pages.link_bench(arg["tab"].as_str().unwrap_or_default(), arg["rounds"].as_u64().map_or(20, |n| usize::try_from(n.min(200)).unwrap_or(20))),
             "clipboard" => serde_json::json!(arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default()),
-            "theme" => serde_json::json!(probe_window.theme().map(|t| if t == desk::Theme::Dark { "dark" } else { "light" }).unwrap_or("light")),
+            "theme" => serde_json::json!(probe_window.theme().map(|t| if t == native::Theme::Dark { "dark" } else { "light" }).unwrap_or("light")),
             // The launcher from anywhere, as its key opens it over another program.
             // On the main thread, as the key's news comes: what is asked there must not wait for that thread.
             "launcher" => {
@@ -995,7 +995,7 @@ fn begin(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             "windowAt" => probe_window.inner_position().map_or(serde_json::Value::Null, |p| serde_json::json!({ "x": p.x, "y": p.y })),
             "moveWindow" => {
                 let at = |k: &str| arg[k].as_i64().and_then(|n| i32::try_from(n).ok()).unwrap_or(0);
-                let _ = probe_window.set_position(desk::PhysicalPosition::new(at("x"), at("y")));
+                let _ = probe_window.set_position(native::PhysicalPosition::new(at("x"), at("y")));
                 serde_json::Value::Null
             }
             "setSize" => {

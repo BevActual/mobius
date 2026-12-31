@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use crate::desk::App;
+use crate::native::App;
 
 /// Where the interface's calls go, under the page's own origin.
 pub const IPC_PREFIX: &str = "/__ipc/";
@@ -67,7 +67,7 @@ pub type Sink = Arc<dyn Fn(String) + Send + Sync>;
 
 pub struct UiIpc {
     app: App,
-    window: crate::desk::Window,
+    window: crate::native::Window,
     label: String,
     sink: Sink,
     /// The events the page listens for: one Rust listener each, however many listeners the page has.
@@ -78,7 +78,7 @@ pub struct UiIpc {
 }
 
 impl UiIpc {
-    pub fn new(app: App, window: crate::desk::Window, label: &str, sink: Sink) -> Arc<UiIpc> {
+    pub fn new(app: App, window: crate::native::Window, label: &str, sink: Sink) -> Arc<UiIpc> {
         Arc::new(UiIpc { app, window, label: label.to_owned(), sink, listening: Mutex::new(HashSet::new()), sent: Arc::default() })
     }
 
@@ -206,7 +206,7 @@ fn is_event_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 128 && name.chars().all(|c| c.is_ascii_alphanumeric() || "-/:_".contains(c))
 }
 
-/// The script that hands one event to the page. `payload` is JSON already (the desk keeps it as text), which is a script
+/// The script that hands one event to the page. `payload` is JSON already (`native` keeps it as text), which is a script
 /// expression as it stands; anything else becomes null rather than script.
 fn emit_script(name: &str, payload: &str, number: u64) -> String {
     let payload = if serde_json::from_str::<Value>(payload).is_ok() { payload } else { "null" };

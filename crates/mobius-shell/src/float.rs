@@ -14,7 +14,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use crate::desk::{App, Window};
+use crate::native::{App, Window};
 
 use crate::front;
 use crate::live_float::{Screen, top_of, work_monitor};
@@ -215,7 +215,7 @@ fn show_quietly(window: &Window) {
     }
 }
 
-fn build(app: &App, keys: bool) -> crate::desk::Result<Window> {
+fn build(app: &App, keys: bool) -> crate::native::Result<Window> {
     let window = crate::surface::interface_window(app, LABEL, "", |window| window
         .title("Mobius")
         .inner_size(WIDTH, FIELD)
@@ -235,7 +235,7 @@ fn build(app: &App, keys: bool) -> crate::desk::Result<Window> {
     // Closed another way (Alt+F4): put away, and kept for next time.
     let handle = app.clone();
     window.on_event(move |event| {
-        if let crate::desk::WindowEvent::CloseRequested(request) = event {
+        if let crate::native::WindowEvent::CloseRequested(request) = event {
             request.refuse();
             put_away(&handle);
         }
@@ -258,9 +258,9 @@ fn place(app: &App, window: &Window) {
     let fit = *FIT.lock().unwrap_or_else(PoisonError::into_inner);
     let ((width, height), (x, y)) = frame(screen, fit);
     if !MOVED.load(Ordering::SeqCst) {
-        let _ = window.set_position(crate::desk::PhysicalPosition::new(x, y));
+        let _ = window.set_position(crate::native::PhysicalPosition::new(x, y));
     }
-    let _ = window.set_size(crate::desk::PhysicalSize::new(width, height));
+    let _ = window.set_size(crate::native::PhysicalSize::new(width, height));
     #[cfg(windows)]
     {
         let half = i32::try_from(width.min(height) / 2).unwrap_or(0);

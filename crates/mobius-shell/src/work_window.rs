@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use crate::desk::{App, WindowEvent};
+use crate::native::{App, WindowEvent};
 
 /// Work windows' labels start with this; the number after it is never used twice while Mobius runs.
 pub const PREFIX: &str = "work-";
@@ -45,7 +45,7 @@ fn place_file(app: &App, of: &str) -> Option<PathBuf> {
 
 /// What a work window needs while it is open: its place kept, what was typed in it written before it goes, and the main
 /// window told when it has gone.
-fn look_after(app: &App, window: &crate::desk::Window, place: Option<PathBuf>) {
+fn look_after(app: &App, window: &crate::native::Window, place: Option<PathBuf>) {
     let (app, this, going) = (app.clone(), window.clone(), Arc::new(AtomicBool::new(false)));
     window.on_event(move |event| match event {
         WindowEvent::Moved | WindowEvent::Resized => {
@@ -75,7 +75,7 @@ fn look_after(app: &App, window: &crate::desk::Window, place: Option<PathBuf>) {
 }
 
 /// The work window `args` names, for the main window's calls about one.
-fn named(app: &App, from: &str, args: &[Value]) -> Result<crate::desk::Window, Value> {
+fn named(app: &App, from: &str, args: &[Value]) -> Result<crate::native::Window, Value> {
     let id = args.first().and_then(Value::as_str).unwrap_or_default();
     if from != "main" || !is_work(id) {
         return Err(json!({ "kind": "invalid", "message": "Only the main window asks for a work window." }));

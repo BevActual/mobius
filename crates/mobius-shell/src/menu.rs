@@ -7,7 +7,7 @@
 use serde_json::{Value, json};
 use muda::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu, accelerator::Accelerator};
 
-use crate::desk::App;
+use crate::native::App;
 
 const MAX_MENUS: usize = 12;
 const MAX_ITEMS: usize = 40;

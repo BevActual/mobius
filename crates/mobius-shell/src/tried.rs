@@ -1,7 +1,8 @@
-//! What tests/framed_page.rs runs: a real window, with pages framed in the interface. Not in a release.
+//! What tests/framed_page.rs runs: a real window, with pages framed in the interface, and its end. Not in a release.
+use std::sync::Mutex;
 use std::time::Duration;
 
-use crate::desk::{self, View, WindowBuilder};
+use crate::native::{self, View, WindowBuilder};
 
 /// Says whether the window's page has its key, and whether anything of the first script is in the pages framed in it: one
 /// from the interface's own address, which the page can look into, and one written in place.
@@ -20,10 +21,13 @@ const LOOK: &str = r#"(() => {
 })()"#;
 
 pub fn framed_page() -> ! {
-    desk::run(
+    native::run(
         |app| {
             let window = WindowBuilder::new(app, "main").inner_size(400.0, 300.0).build()?;
             let view = View::interface(&window, crate::web_view_door::script("main", ""))?;
+            // Asks the main thread something without a pause, also as Mobius ends, which waits for it (below).
+            let asks = std::thread::spawn(move || while window.scale().is_ok() {});
+            app.keep(Mutex::new(Some(asks)));
             let app = app.clone();
             std::thread::spawn(move || {
                 for _ in 0..300 {
@@ -43,6 +47,15 @@ pub fn framed_page() -> ! {
             });
             Ok(())
         },
-        |_| {},
+        |app| {
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(20));
+                println!("a thread that asked as Mobius ended still waits");
+                std::process::exit(1);
+            });
+            if let Some(asks) = app.kept::<Mutex<Option<std::thread::JoinHandle<()>>>>().and_then(|a| a.lock().ok()?.take()) {
+                let _ = asks.join();
+            }
+        },
     )
 }

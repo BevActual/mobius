@@ -6,13 +6,13 @@
 use std::sync::Arc;
 
 #[cfg(not(windows))]
-use crate::desk::View;
-use crate::desk::{App, Window, WindowBuilder};
+use crate::native::View;
+use crate::native::{App, Window, WindowBuilder};
 #[cfg(windows)]
-use crate::desk::WindowEvent;
+use crate::native::WindowEvent;
 
 /// A window showing the interface: `shape` says what the window is like, and `script` runs before the page's own.
-pub fn interface_window(app: &App, label: &str, script: &str, shape: impl FnOnce(WindowBuilder) -> WindowBuilder) -> crate::desk::Result<Window> {
+pub fn interface_window(app: &App, label: &str, script: &str, shape: impl FnOnce(WindowBuilder) -> WindowBuilder) -> crate::native::Result<Window> {
     let window = shape(WindowBuilder::new(app, label)).build()?;
     fill(&window, script).inspect_err(|_| {
         let _ = window.destroy();
@@ -22,15 +22,15 @@ pub fn interface_window(app: &App, label: &str, script: &str, shape: impl FnOnce
 
 /// Draws the interface in a new window with the system web view, which keeps to the window by itself.
 #[cfg(not(windows))]
-fn fill(window: &Window, script: &str) -> crate::desk::Result<()> {
+fn fill(window: &Window, script: &str) -> crate::native::Result<()> {
     View::interface(window, crate::web_view_door::script(window.label(), script)).map(|_| ())
 }
 
 /// Draws the interface in a new window with Chromium, and keeps it filled.
 #[cfg(windows)]
-fn fill(window: &Window, script: &str) -> crate::desk::Result<()> {
+fn fill(window: &Window, script: &str) -> crate::native::Result<()> {
     let dark = window.app().kept::<crate::Shell>().and_then(|shell| crate::dark_theme(&shell.bridge.theme()));
-    let surface = Surface::chromium(window, script, dark).ok_or_else(|| crate::desk::Error::System("Chromium could not draw the window".into()))?;
+    let surface = Surface::chromium(window, script, dark).ok_or_else(|| crate::native::Error::System("Chromium could not draw the window".into()))?;
     let (page, shown) = (surface.clone(), window.clone());
     crate::front::watch(window, move |front| {
         if front {

@@ -388,7 +388,7 @@ mod tests {
         // What a release checks its own key against (crates/mobius-sign).
         let product: Value = serde_json::from_str(include_str!("../product.json")).unwrap();
         assert_eq!(product["updateKey"], KEY);
-        assert_eq!(product["identifier"], crate::desk::IDENTIFIER);
+        assert_eq!(product["identifier"], crate::native::IDENTIFIER);
         assert_eq!(FEED, "https://github.com/BevActual/mobius/releases/latest/download/latest.json");
     }
 

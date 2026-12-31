@@ -24,7 +24,7 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
                                  + mobius-agent (the turn engine and model providers)
 ```
 
-- **The shell** (`crates/mobius-shell`) is the program that starts. It opens the windows (`src/desk`, on `tao`), hosts browser
+- **The shell** (`crates/mobius-shell`) is the program that starts. It opens the windows (`src/native`, on `tao`), hosts browser
   pages, draws the tray and menus, and runs the updater.
 - **The interface** (`apps/desktop`) is React 19 + TypeScript + Vite. It calls the shell through one bridge,
   `window.mobius`, whose types come from `packages/shared`.

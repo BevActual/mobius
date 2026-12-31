@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use mobius_host::updates::{CHECK_EVERY_SECS, Event, State};
 use serde_json::Value;
-use crate::desk::App;
+use crate::native::App;
 
 #[cfg(windows)]
 use crate::update_feed::Newer;
@@ -59,7 +59,7 @@ impl Updates {
     }
 
     pub fn snapshot(&self) -> Value {
-        lock(&self.state).to_json(crate::desk::VERSION)
+        lock(&self.state).to_json(crate::native::VERSION)
     }
 
     fn apply(&self, app: &App, event: &Event) {
@@ -84,7 +84,7 @@ impl Updates {
             return;
         }
         self.apply(app, &Event::CheckStarted);
-        let (this, current) = (app.clone(), crate::desk::VERSION.to_owned());
+        let (this, current) = (app.clone(), crate::native::VERSION.to_owned());
         // It asks and waits for the network, and then the disk, all the way: on a thread of its own.
         let _ = background::spawn_blocking(move || {
             let Some(updates) = this.kept::<Updates>() else { return };

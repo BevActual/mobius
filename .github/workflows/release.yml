@@ -167,6 +167,12 @@ jobs:
           MOBIUS_TELEGRAM_API_HASH: ${{ secrets.MOBIUS_TELEGRAM_API_HASH }}
         run: npm run package -- --version ${{ steps.version.outputs.value }} --stage build
 
+      # The program that signs for the updater, with the others: nothing is compiled once the job has signed in to Azure or
+      # holds the key.
+      - name: Build the signing program
+        if: github.event_name == 'push'
+        run: cargo build --release --locked -p mobius-sign
+
       # The programs' symbols, beside the installer in the release (never inside it): what a debugger needs to read a dump
       # of this version. Only PDBs, which hold names and line numbers, not secrets.
       - name: Gather the symbols
@@ -327,11 +333,6 @@ jobs:
           # CEF's bootstrap (mobius-shell.exe) loads the shell (mobius-shell.dll) only when both carry the same signature.
           if ($signers['mobius-shell.exe'] -ne $signers['mobius-shell.dll']) { throw "mobius-shell.exe and mobius-shell.dll are signed with different certificates: the bootstrap would refuse to start the shell" }
       # -------------------------------------------------------------------------------------------------------------
-
-      # The program that signs for the updater, built before the key is anywhere near.
-      - name: Build the signing program
-        if: github.event_name == 'push'
-        run: cargo build --release --locked -p mobius-sign
 
       # The updater's signature, from the installer as it will be shipped (signed or not). The key is in this step alone.
       - name: Sign for the updater

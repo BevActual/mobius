@@ -8,7 +8,7 @@ use serde_json::Value;
 use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
 use wry::WebViewExtUnix;
 
-use crate::desk::View;
+use crate::native::View;
 
 const WAIT: Duration = Duration::from_secs(10);
 

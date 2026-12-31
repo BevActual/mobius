@@ -1855,7 +1855,7 @@ impl CefEngine {
     }
 
     /// Draws the interface in `window`, starting Chromium if it is not running. On the application's main thread.
-    pub fn draw(&self, window: &crate::desk::Window, label: &str, script: &str, dark: Option<bool>) -> bool {
+    pub fn draw(&self, window: &crate::native::Window, label: &str, script: &str, dark: Option<bool>) -> bool {
         let start = lock(&self.shared.start).take();
         if let Some(start) = start {
             start();

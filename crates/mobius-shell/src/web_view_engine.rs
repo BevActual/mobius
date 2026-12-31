@@ -7,7 +7,7 @@ use mobius_browser::engine::{Bounds, Engine};
 use mobius_browser::tabs::Browser;
 use serde_json::{Value, json};
 
-use crate::desk::{PageHooks, View, Window};
+use crate::native::{PageHooks, View, Window};
 use crate::engine::{PRINT_LATER, PageEngine, fetch_icon};
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
