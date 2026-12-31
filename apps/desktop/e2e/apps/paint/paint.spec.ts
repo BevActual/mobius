@@ -349,7 +349,6 @@ test('a layer mask hides part of a layer and is kept; the canvas grows, shrinks 
   await expect(screen).toHaveAccessibleName('Masked, 600 × 300');
   // Kept at its new size: the Pictures list reads it from the file.
   await expect.poll(() => entryText(file, 'stack.xml'), { timeout: 8000 }).toMatch(/w="600"/);
-  else await expect(shell().getByRole('button', { name: 'Masked 600 × 300' })).toBeVisible({ timeout: 8000 });
 });
 
 test('text is typed on the picture as a text layer, edited and moved as words; the clone stamp copies', async () => {
