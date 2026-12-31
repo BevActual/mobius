@@ -123,6 +123,8 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   // A space's events are under Coming up, and are said once.
   const carry = byUse(spaceInfo ? all.filter((t) => t.app !== 'calendar') : withSpaces(all, work.tabs, workProjects), readUsed());
   const open = (t: DeskThing) => {
+    // In a window of its own: that one comes forward, and the Desk stays as it is.
+    if (t.away && t.tab !== undefined) { w.chooseWork(t.tab); return; }
     if (shape !== 'none') handLeaving();
     growInto(t.key);
     if (t.tab !== undefined) { w.chooseWork(t.tab); return; }

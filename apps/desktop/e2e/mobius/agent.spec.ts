@@ -209,8 +209,8 @@ test('a new person is set up in six screens, and setup does not come back once f
   await expect(shell.getByRole('region', { name: 'The Desk' })).toBeVisible();
   await expect.poll(async () => { const p = await shell.evaluate(() => window.mobius.preferences.get()); return [p.approvalMode, p.setupDone]; }).toEqual(['smart', true]);
 
-  // With no AI chosen, the Desk offers one under Needs you, and leads back to setup.
-  const choose = shell.getByRole('region', { name: 'Needs you', exact: true }).getByRole('button', { name: 'Choose: Choose an AI for Mobius' });
+  // With no AI chosen, the Desk offers one, and leads back to setup.
+  const choose = shell.getByRole('region', { name: 'The Desk' }).getByRole('button', { name: /Choose an AI for Mobius/ }).last();
   await choose.click();
   await expect(setup.getByRole('heading', { name: 'Welcome to Mobius' })).toBeVisible();
   await setup.getByRole('button', { name: 'Close setup' }).click();
@@ -220,7 +220,7 @@ test('a new person is set up in six screens, and setup does not come back once f
   await mobius.close({ keepUserData: true });
   mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
   await goToPlace(mobius.shell, 'Desk');
-  await expect(mobius.shell.getByRole('region', { name: 'Needs you', exact: true })).toContainText('Choose an AI for Mobius');
+  await expect(mobius.shell.getByRole('region', { name: 'The Desk' })).toContainText('Choose an AI for Mobius');
   await expect(mobius.shell.getByRole('heading', { name: 'Welcome to Mobius' })).toHaveCount(0);
 });
 
@@ -232,12 +232,10 @@ test('Set up later leaves the Desk with nothing open, and the launcher draws the
   await expect(desk).toBeVisible();
   await expect(desk.getByRole('radio', { name: 'Open' })).toHaveCount(0);
 
-  // With no AI chosen there is no Ask row, and settings match the word too.
+  // An app's own name opens it, though asking is offered too and settings match the word.
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('notes');
-  const first = shell.getByRole('listbox', { name: 'Results' }).getByRole('option').first();
-  await expect(first).toHaveAttribute('data-kind', 'app');
-  await expect(first).toHaveAttribute('aria-selected', 'true');
+  await expect(shell.getByRole('listbox', { name: 'Results' }).getByRole('option', { selected: true })).toHaveAttribute('data-kind', 'app');
 
   // Opened, the Browser's empty page is work like any other.
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('browser');
@@ -275,7 +273,7 @@ test('with no AI, the Desk offers the choice and every app, and the Ask box says
   await expect(launcher.getByRole('option', { selected: true })).toContainText('Note');
   await shell.keyboard.press('Escape');
   await goToPlace(shell, 'Desk');
-  await expect(shell.getByRole('region', { name: 'Needs you', exact: true })).toContainText('Choose an AI for Mobius');
+  await expect(shell.getByRole('region', { name: 'The Desk' })).toContainText('Choose an AI for Mobius');
   await expect(composer()).toHaveCount(0);
   await goTo(shell, 'Notes');
   await shell.getByRole('button', { name: 'Ask Mobius', exact: true }).click();

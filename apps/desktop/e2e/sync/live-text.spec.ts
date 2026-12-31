@@ -113,7 +113,7 @@ test('a deck another window opened first: changed here, it reaches that window, 
   await otherWindow('slides/Presentations/Offsite kickoff.md', DECK);
   await openNamed(shell(), 'Offsite kickoff');
   const nav = shell().locator('.slides-page').getByRole('navigation', { name: 'Slides' });
-  await expect(nav.getByRole('button')).toHaveCount(2);
+  await expect(nav.getByRole('button', { name: /^Slide / })).toHaveCount(2);
   // The other window changes the first slide's title: it shows here.
   expect(await otherTypes('slides/Presentations/Offsite kickoff.md', 'Lisbon, together', 'Lisbon, all together')).toBe(true);
   await expect(nav.getByRole('button', { name: /^Slide 1: Lisbon, all together/ })).toBeVisible();

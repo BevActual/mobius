@@ -174,7 +174,9 @@ test('work running in another chat is listed under this one, with Stop', async (
   await composer().fill('Write a long brief');
   await composer().press('Alt+Enter');
   await expect(shell().locator('.one-ask')).toContainText('Working');
-  if (!(await composer().isVisible())) await shell().locator('.one-ask').click();
+  // The panel closes when its thread goes on in the background.
+  await expect(composer()).toBeHidden();
+  await shell().locator('.one-ask').click();
   await shell().getByRole('button', { name: /all threads$/i }).click();
   await shell().getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: 'New thread' }).click();
   const jobs = shell().getByRole('region', { name: 'Running jobs' });
@@ -364,7 +366,9 @@ test('a chat opened while it runs in the background shows it running, with Stop,
   if (!(await composer().isVisible())) await shell().keyboard.press('Control+Shift+M');
   await composer().fill('Write a long brief');
   await composer().press('Alt+Enter');
-  if (!(await composer().isVisible())) await shell().locator('.one-ask').click();
+  // The panel closes when its thread goes on in the background.
+  await expect(composer()).toBeHidden();
+  await shell().locator('.one-ask').click();
   await shell().getByRole('button', { name: /all threads$/i }).click();
   await shell().getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: 'New thread' }).click();
   await shell().getByRole('region', { name: 'Running jobs' }).getByRole('button', { name: /Write a long brief/ }).first().click();

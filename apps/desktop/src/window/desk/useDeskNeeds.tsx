@@ -119,7 +119,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   };
   const aside = (item: InboxItem): MenuEntry[] => LATER.map((l, i) => ({ label: i === 0 ? 'Later today' : l.label, separated: i === 0, run: () => kept.later(item.key, laterUntil(l.id, new Date())) }));
   const inboxNeed = (item: InboxItem): Need => ({
-    key: item.key, app: item.app, title: item.name, line: item.text, space: nameOf(spaceOf(item)), late: item.text.startsWith('Overdue'), verb: item.task ? 'Done' : item.go, here: !!item.task,
+    key: item.key, app: item.app, title: item.name, line: item.text, space: item.kind === 'update' ? undefined : nameOf(spaceOf(item)), late: item.text.startsWith('Overdue'), verb: item.task ? 'Done' : item.go, here: !!item.task,
     open: () => openItem(item), act: item.task ? () => finish(item) : () => openItem(item),
     more: [...(item.task ? [{ label: 'Open', run: () => openItem(item) }] : [{ label: 'Done', run: () => void finish(item) }]), ...aside(item)],
   });

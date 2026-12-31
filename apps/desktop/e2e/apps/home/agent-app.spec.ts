@@ -136,6 +136,7 @@ test('a thread waiting for you is on the way back to the Desk from the Browser, 
   await expect(shell().getByRole('group', { name: 'Approval needed: clock.now' })).toBeVisible();
   await expect(shell().getByRole('button', { name: /^Back to Desk/ })).toHaveAccessibleName(/1 needs you/);
   await goToPlace(shell(), 'Desk');
+  await shell().getByRole('button', { name: 'what time: Wants to check the time' }).click();
   await shell().getByRole('group', { name: 'Approval needed: clock.now' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log().locator('.msg.assistant')).toHaveText('Done.');
   await goTo(shell(), 'Browser');

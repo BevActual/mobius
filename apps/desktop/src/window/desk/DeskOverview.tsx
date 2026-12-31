@@ -80,7 +80,7 @@ export function ThingCard({ thing, w, open, small, mark, children }: { thing: De
   return (
     <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
       <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} />}</button>
-      <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{thing.space && <em className="dk-from" title={thing.space}>{thing.space}</em>}{mark}{children}</div>
+      <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{thing.space && <em className="dk-from" title={thing.space}>{thing.space}</em>}{thing.away && <em className="dk-from">Own window</em>}{mark}{children}</div>
     </div>
   );
 }
@@ -93,7 +93,7 @@ export function ThingRow({ thing, w, open, mark, children }: { thing: DeskThing;
     <div className="dk-line" data-thing={thing.key}>
       <button type="button" className="dk-line-open" aria-label={thingName(thing)} onClick={open}>
         {thing.app === 'browser' && w.pageIcons.get(pageId(thing)) ? <img src={w.pageIcons.get(pageId(thing))} alt="" /> : <DeskIcon app={thing.app} size={22} />}
-        <b title={thing.label}>{thing.label || app}</b>{thing.pinned && <PinMark />}{thing.label !== where && <span>{where}</span>}
+        <b title={thing.label}>{thing.label || app}</b>{thing.pinned && <PinMark />}{thing.label !== where && <span>{where}</span>}{thing.away && <span>Own window</span>}
       </button>
       {mark}{children}
     </div>
