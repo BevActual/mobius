@@ -105,6 +105,8 @@ test('things from the web stand side by side with the page behind every fact, an
   await room.focus();
   for (let i = 0; i < 6; i++) await room.press('ArrowRight');
   await expect(card.getByText('too tall')).toHaveCount(0);
+  const slid = await room.getAttribute('aria-valuetext');
+  expect(slid).not.toBe('13½ in');
   // Kept, it is a widget with all of it.
   await card.getByRole('button', { name: 'Keep on the Desk' }).click();
   await expect(shell().getByText(/is on the Desk/)).toBeVisible();
@@ -116,7 +118,18 @@ test('things from the web stand side by side with the page behind every fact, an
   expect(JSON.stringify(model.requests.at(-1))).toMatch(/pages disagree/);
   await shell().keyboard.press('Escape');
   const widget = desk().getByRole('region', { name: 'Widgets' }).getByRole('listitem').filter({ hasText: 'Small espresso machines' }).first();
+  // As it was slid when it was kept; slid there, it is so after a restart too.
+  const kept = widget.getByRole('slider', { name: 'Room under the cupboard' });
+  await expect(kept).toHaveAttribute('aria-valuetext', slid!);
+  await expect(widget.getByText('too tall')).toHaveCount(0);
+  await kept.fill('14');
+  await expect(kept).toHaveAttribute('aria-valuetext', '14 in');
+  await kept.press('ArrowLeft');
+  await expect(kept).toHaveAttribute('aria-valuetext', '13½ in');
   await expect(widget.getByText('1.1 in too tall')).toBeVisible();
+  await kept.press('ArrowLeft');
+  const left = await kept.getAttribute('aria-valuetext');
+  await expect(async () => { await shell().reload(); await toDesk(shell()); await expect(kept).toHaveAttribute('aria-valuetext', left!, { timeout: 3_000 }); }).toPass({ timeout: 30_000 });
   await shot('widget');
   // Read again there, a price that changed is the new one.
   PAGES['/corvo'] = PAGES['/corvo']!.replace('$465', '$445');

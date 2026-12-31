@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ComparedLimit, ComparedTable } from '@mobius/shared';
-import { disagree, inUnit, parseCompared, slide, stands } from './compared-format';
+import { disagree, inUnit, parseCompared, slide, slidTo, stands } from './compared-format';
 
 const found = (value: string, base: number, kind: string, n = 1) => ({ value, base, kind, from: [{ n, words: `It is ${value}.` }] });
 const RAW = {
@@ -45,6 +45,11 @@ describe('a comparison from the web', () => {
     expect(min).toBeLessThan(12.2);
     expect(max).toBeGreaterThan(14.6);
     expect(Number.isInteger(13.5 / step)).toBe(true);
+    // Kept where it was slid to, it still goes as far as before, from what they said first.
+    const lower = slidTo(table, 12.5);
+    expect(lower.limit).toMatchObject({ value: 12.5, was: 13.5 });
+    expect(slide(lower)).toEqual({ min, max, step });
+    expect(parseCompared(JSON.parse(JSON.stringify(slidTo(lower, 12))))!.limit).toMatchObject({ value: 12, was: 13.5 });
     const odd = slide({ ...table, limit: { ...table.limit!, value: 13.3 } } as ComparedTable);
     expect(Math.abs(13.3 / odd.step - Math.round(13.3 / odd.step))).toBeLessThan(1e-6);
   });

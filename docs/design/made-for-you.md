@@ -85,19 +85,26 @@ wrong, and mix up which page said what.
 
 - **One page at a time.** Each is fetched by itself and asked about by itself, with a form to fill in for the things it names.
   The pages are fetched at once; a model on this computer is asked about one after the other. The card fills in as they land.
+- **A name a letter off is still its page.** Small models misspell what they have just read (FLOTTLJ for FLOTTILJ), so accents
+  don't count, and where a page doesn't have a name at all, a word in its title, or one it repeats, a slip away is taken for it.
+  Never with numbers, short words, or a word as near to another of the things; and when another page has the name letter for
+  letter, the near one is something else and says so. The card has the name as the pages write it.
 - **What the model says is a lead.** A value is on the card only if it stands on the page for that thing, whole, and not only as
   an old price. The words around it are kept and show when its number is pressed, with the page a press away in Browser.
 - **A price is the shop's own.** Where the shop's label for search engines and the page agree, that is the price, whatever else is
   written there: a line planted for AI assistants changes nothing. Without that, one page's price says "Check this price".
 - **Pages that disagree are both shown**, the amounts turned into the same unit first (90 seconds and 3 minutes, 12.2 in and 31 cm).
-  A thing is within the limit only when every page has it so.
+  A thing is within the limit only when every page has it so. A limit on a price is money however it was said ("20 euros",
+  "20"), and one that is kept, or slid on the Desk, stays where it was slid to.
+- **The most is not the amount.** Where a page says "Max 80 W", so does the card.
 - **Nothing is ordered from it.** "Choose" says the words to Mobius, as every button does.
 - In a thread it is kept in `compared.json`, by the call, until the thread is deleted; kept on the Desk the widget holds all
   of it, and Read again reads the same pages anew.
 
 Tried on made-up pages with Qwen3.5 4B, 31 December 2026: it asked for the card by itself with the right pages and limit, and
-its reading was checked with `a_real_model_compares_saved_pages`. Not tried: live shops, and pages that need a script to show
-their words, which give nothing.
+its reading was checked with `a_real_model_compares_saved_pages`. Then with Qwen3.5 9B on a PC and three pages of a real
+shop: two of the three names came out misspelled, and the limit came in words, which is where the rules on names and money
+above are from. Not tried: that same try again since, and pages that need a script to show their words, which give nothing.
 
 ## Live parts
 
