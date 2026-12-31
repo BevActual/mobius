@@ -359,7 +359,7 @@ test('your own templates are among the starts, and what was closed does not open
   put('docs/Documents/Build brief.md', '# Build brief\n\nTwo chassis by Friday.\n');
   put('docs/Templates/House letter.md', '# House letter\n\nDear friend of the workshop,\n');
   await start();
-  await launchApp('Docs');
+  await launchApp('New document');
   await expect(shelf('Docs').getByRole('group', { name: 'Carry on' }).getByRole('button')).toHaveCount(1);
   await shelf('Docs').getByRole('group', { name: 'New document' }).getByRole('button', { name: 'House letter' }).click();
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Dear friend of the workshop');
@@ -444,7 +444,6 @@ test('the same question asks again, Ctrl+K in an app is answered in the thread b
   expect(await answer.locator('li', { hasText: 'One call.' }).evaluate((li) => getComputedStyle(li).listStyleType)).toBe('disc');
   await answer.getByRole('button', { name: 'Close', exact: true }).click();
   await launchApp('Docs');
-  await shelf('Docs').getByRole('button', { name: /^Build brief/ }).click();
   await expect(shell().getByRole('region', { name: 'Document: Build brief' })).toBeVisible();
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('How many packs are in the brief?');
