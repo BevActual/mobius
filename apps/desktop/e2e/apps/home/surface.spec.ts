@@ -377,6 +377,7 @@ test('a chat opened while it runs in the background shows it running, with Stop,
   await shell().keyboard.press('Control+Shift+M');
   // Put away, the Mobius button says it works; opened again, Stop ends it.
   const ask = shell().locator('.one-ask');
+  await expect(ask).toHaveAttribute('aria-label', /^Mobius: /);
   await expect(ask).toContainText('Working');
   await ask.click();
   await shell().getByRole('button', { name: 'Stop', exact: true }).click();
