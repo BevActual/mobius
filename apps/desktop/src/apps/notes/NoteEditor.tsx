@@ -1123,7 +1123,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
     try { return generateHTML(editor.markdown.parse(markdown), editor.extensionManager.extensions); } catch { return null; }
   };
   changesNow.current = showingChanges && changes ? { diff: changes, render: renderMarkdown, keep: keepOne, discard: discardOne, again: tryAnother ? (g) => { discardOne(g); tryAnother(); } : undefined, keepAll: () => void keepChanges(), waiting: working, tall: tallGroups.current, why: ask ? whyLine(ask, said) : null } : null;
-  // The Notes menu's "Show what the agent changed".
+  // The Notes menu's "Show what Mobius changed".
   const showLatest = useRef(showChanges);
   showLatest.current = showChanges;
   useEffect(() => onCommand('show-changes', () => void showLatest.current()), []);

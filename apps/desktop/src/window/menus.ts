@@ -245,7 +245,7 @@ function appMenu(c: MenuContext): Menu | null {
         item('save-note-template', 'Save as template', d.notes.saveAsTemplate, { disabled: !s.notes.hasPage || s.notes.isTemplate }),
         item('edit-note-templates', 'Edit templates…', d.notes.editTemplates),
         separator,
-        item('changes', 'Show what the agent changed', d.notes.changes, { disabled: !s.notes.changed }),
+        item('changes', 'Show what Mobius changed', d.notes.changes, { disabled: !s.notes.changed }),
         item('pin-note', s.notes.pinned ? 'Unpin' : 'Pin', d.notes.pin, { disabled: !s.notes.hasPage }),
         item('duplicate-note', 'Duplicate', d.notes.duplicate, { disabled: !s.notes.hasPage }),
         separator,

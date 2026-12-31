@@ -10,6 +10,7 @@
   /* A long menu (Music's Add effect) scrolls within the room the window has, as a select's list does. */
   max-height: var(--available-height); overflow-y: auto;
 }
+.ui-menu:focus-visible { outline: 0; }
 .ui-menu-item {
   display: flex; flex: none; align-items: center; gap: var(--sp-2); height: var(--menu-row-h); padding: 0 var(--sp-2);
   border-radius: calc(var(--radius-float) - var(--menu-pad)); font-size: var(--fs-md); color: var(--ink);

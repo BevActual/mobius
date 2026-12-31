@@ -94,7 +94,7 @@ buttons", then "Id go c" to three drawings: no name in any app.
   file, so the tools after it never move.
 - **The arrow** goes one step back: inside the app (`useStepBack`), else to the space or the Desk. Its tip says where.
 - **The page icon** says the name when pointed at and to a screen reader ("File: Build brief"). Its menu starts with the name, the
-  folder and whether it is saved; then what is done to the whole thing; then **Also open**, the Desk, and Find or open.
+  folder and whether it is saved; then **Also open** (five at most), the Desk, and Find or open; then what is done to the whole thing, without what can't be done now.
 - **Trouble shows by itself**: "Not saved" and "Changed elsewhere" stand beside the icon in words. Saved says nothing.
 - **The window's own title** keeps the name, for the taskbar.
 - A thread keeps its name in its own bar: it is a page of the Desk, not an app.

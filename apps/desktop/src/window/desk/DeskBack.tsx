@@ -8,7 +8,7 @@ import { needWords, openIn } from './desk-view';
 import type { WithRequests } from '../useRequests';
 import './desk.css';
 
-/** What the page icon in an app lists after what is done to the page: the other things open in the space, the space itself, and finding any other. */
+/** What the page icon in an app lists first, before what is done to the page: the other things open in the space, the space itself, and finding any other. */
 export function deskPlaces(w: WithRequests, keys?: string, findKeys?: string): MenuEntry[] {
   const { spaceInfo, work, workProjects, space, chooseWork, stepDesk, openLauncher, settingsOpen } = w;
   const others = openIn(work.tabs, workProjects, space).filter((t) => settingsOpen || t.tab !== work.active).slice(0, ALSO_OPEN);
@@ -19,7 +19,7 @@ export function deskPlaces(w: WithRequests, keys?: string, findKeys?: string): M
   ];
 }
 /** How many it names; the rest are on the Desk, a row below. */
-const ALSO_OPEN = 8;
+const ALSO_OPEN = 5;
 
 /**
  * At the top left of every app while the Desk is on: back to the space, by its name, and beside it an arrow that lists

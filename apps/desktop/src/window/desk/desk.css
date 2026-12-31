@@ -241,7 +241,7 @@ html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: fle
 .dk[data-empty] .dk-page { container-type: normal; }
 /* What was just done says so above the field, not on it. */
 .dk > .ui-undo, .dk ~ .ui-undo { bottom: 116px; }
-.dk:has(> .dk-all) > .ui-undo { visibility: hidden; }
+.dk:has(> .dk-all) > :is(.ui-undo, .dk-begin) { visibility: hidden; }
 .dk[data-empty] .dk-bar { bottom: auto; top: 42%; }
 .dk-begin { position: absolute; left: 24px; right: 24px; top: calc(42% + 100px); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .dk-ready textarea { box-sizing: border-box; width: 100%; min-height: 240px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); font: inherit; line-height: 1.55; resize: vertical; }

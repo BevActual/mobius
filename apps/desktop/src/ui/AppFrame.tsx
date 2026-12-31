@@ -371,7 +371,7 @@ function NameMenu({ title, words }: { title: ReactNode; words: string }) {
 /** The small page beside the way back: what is open says its name when pointed at, and first in this menu; then what is done to it, and what else is open. */
 function PageMenu({ title, words, about, own, places }: { title: ReactNode; words: string; about: ReactNode; /** The app draws the name itself, and its menu is there (the Browser's address). */ own: boolean; places: readonly MenuEntry[] }) {
   const { name } = useSyncExternalStore(onBar, barNow, barNow);
-  return <Menu label={own ? 'Also open' : 'File'} entries={own ? places : [...name, ...places]} head={{ name: title, about }}
+  return <Menu label={own ? 'Also open' : 'File'} entries={own ? places : [...places, ...name.filter((e) => !e.disabled).map((e, i) => (i === 0 ? { ...e, separated: true } : e))]} head={{ name: title, about }}
     trigger={<button type="button" className="one-page" aria-label={own ? 'Also open' : words ? `File: ${words}` : 'File'} title={words || undefined}><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M5 2.750h5.250L13.500 6v9.250H5zM10 3v3.250h3.250" /></svg><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M5.500 7.500 9 11l3.500-3.500" /></svg></button>} />;
 }
 
