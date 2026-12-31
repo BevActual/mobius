@@ -349,7 +349,7 @@ export function ReviewStrip({ conversation, busy, onOpenItem, since, onShown, on
   ];
   if (variant === 'waiting') {
     // One row for the chat's changes, named for the chat: Open goes to its list of changes, each kept in its app.
-    return <WaitingRow app="agent" name={title ?? 'Last chat'} state={`${count === 1 ? '1 change' : `${count} changes`} · ${apps.join(', ')}`} onOpen={onOpenChat} />;
+    return <WaitingRow app="agent" name={title ?? 'Last thread'} state={`${count === 1 ? '1 change' : `${count} changes`} · ${apps.join(', ')}`} onOpen={onOpenChat} />;
   }
   const groups = groupByApp(entries);
   const words = count === 1 ? '1 change' : `${count} changes`;

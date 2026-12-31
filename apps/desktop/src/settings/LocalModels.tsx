@@ -421,7 +421,7 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
         {models.problem && <p className="field-error" role="alert">{models.problem}</p>}
       </Row>
 
-      <Row path={path('context-size')} title="Context size" description="How much text a model keeps in view. A larger size remembers more of a long conversation but uses more graphics memory. It applies the next time you run a model." highlight={highlight === 'context-size'} tucked={preferences.value.localContext === DEFAULT_CONTEXT}>
+      <Row path={path('context-size')} title="Context size" description="How much text a model keeps in view. A larger size remembers more of a long thread but uses more graphics memory. It applies the next time you run a model." highlight={highlight === 'context-size'} tucked={preferences.value.localContext === DEFAULT_CONTEXT}>
         <Select label="Context size" hideLabel value={String(preferences.value.localContext)} onChange={(size) => void preferences.set({ localContext: Number(size) })}
           choices={CONTEXT_SIZES.map((size) => ({ value: String(size), label: `${size.toLocaleString('en-US')} tokens` }))} />
       </Row>

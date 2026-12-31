@@ -217,7 +217,7 @@ test('a conversation started outside can be moved into a space, and from then on
   await newSpace('Kestrel');
   await setRule('Kestrel', 'Docs', 'act');
   const page = overview('Kestrel');
-  const move = page.getByRole('combobox', { name: 'Move a conversation into Kestrel' });
+  const move = page.getByRole('combobox', { name: 'Move a thread into Kestrel' });
   await move.selectOption({ label: 'hello' });
   await expect(page.getByRole('list', { name: 'Threads' }).getByRole('button')).toHaveText([/hello/]);
   await expect(move).toHaveCount(0);
@@ -232,7 +232,7 @@ test('a conversation started outside can be moved into a space, and from then on
   await again.getByRole('list', { name: 'Threads' }).getByRole('button', { name: /hello/ }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Remove from space' }).click();
   await expect(again.getByRole('list', { name: 'Threads' }).getByRole('button')).toHaveCount(0);
-  await expect(again.getByRole('combobox', { name: 'Move a conversation into Kestrel' })).toBeVisible();
+  await expect(again.getByRole('combobox', { name: 'Move a thread into Kestrel' })).toBeVisible();
   expect(JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8'))[0].threads).toEqual([]);
 });
 

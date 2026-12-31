@@ -105,8 +105,8 @@ test('what Mobius learned waits in the Inbox as one row; Look opens How I work, 
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Agent');
   await shell().keyboard.press('Enter');
-  await barTools(shell()).getByRole('button', { name: 'New chat' }).click();
-  const desk = shell().getByRole('region', { name: 'Agent conversation' }).getByRole('region', { name: 'Desk' });
+  await barTools(shell()).getByRole('button', { name: 'New thread' }).click();
+  const desk = shell().getByRole('region', { name: 'Agent thread' }).getByRole('region', { name: 'Desk' });
   const row = desk.getByRole('group', { name: 'Needs you' }).getByRole('button', { name: 'Mobius learned 1 thing about you: “Answers mail in the morning” · Keep it or say Not true' });
   await expect(row).toBeVisible();
   await row.click();

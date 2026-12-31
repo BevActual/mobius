@@ -33,7 +33,7 @@ computers, and you can stop it.
 ## What's in it
 
 Pages from Notes, Docs, Research and Reader, sheets, slides, designs, whiteboards, CAD and 3D models, and photos that the
-space holds or that Mobius made in its chats. A film takes the first 40.
+space holds or that Mobius made in its threads. A film takes the first 40.
 
 Mail and Messages are never in it. Nor are locked notes, including what they said before you locked them.
 

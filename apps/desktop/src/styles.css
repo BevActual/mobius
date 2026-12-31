@@ -2563,7 +2563,7 @@ main.stage:focus { outline: none; }
 @media (max-width: 1439px) {
   .body:has(> .dock.inspector[data-front]:not([hidden])):has(> .dock.right:not([data-floating])) { grid-template-columns: 0px minmax(0, 1fr) auto 0px; }
   .body:has(> .dock.inspector[data-front]:not([hidden])) > .dock.right:not([data-floating]) { display: none; }
-  .body:has(> .dock.right:not([data-floating])) > .dock.inspector:not([data-front]) { display: none; }
+  .body:has(> .dock.right:not([data-floating])) > .dock.inspector:not([data-front], [data-beside]) { display: none; }
 }
 
 /* ---- Instrument: numbers and readouts (docs/design/instrument.md) -------------------------------------------------

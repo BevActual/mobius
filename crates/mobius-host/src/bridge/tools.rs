@@ -203,7 +203,7 @@ impl Bridge {
                 // A move holds it until the move is remembered, so the window's save of the same page comes before or after.
                 let _turn = matches!(tool, "files.write" | "files.move" | "files.rename").then(mobius_workspace::saving::turn);
                 if tool == "files.write" && self.hands.outdated(conversation, &path, now().as_deref()) {
-                    return Err(format!("{path} changed since you last read it: the person or another chat changed it. Nothing was written. Read it again with files.read, then make your change to what it says now, with files.edit where you can."));
+                    return Err(format!("{path} changed since you last read it: the person or another thread changed it. Nothing was written. Read it again with files.read, then make your change to what it says now, with files.edit where you can."));
                 }
                 let result = self.workspace.run_closed(tool, &args, &self.closed_in(conversation));
                 if result.is_ok() && matches!(tool, "files.read" | "files.write") {
@@ -282,7 +282,7 @@ impl Bridge {
         if named.is_empty() { return Ok(()); }
         let closed = self.closed_in(conversation);
         match named.into_iter().find_map(|(name, before)| crate::spaces::apart::space_of(&closed, before, name)) {
-            Some((space, path)) => Err(format!("{path} is kept in the person's space \"{}\", and this chat is in another. It reads what is in other spaces only when the person attaches or opens it here, so nothing was read or changed. If you need it, ask them to.", crate::spaces::projects::fenced(space))),
+            Some((space, path)) => Err(format!("{path} is kept in the person's space \"{}\", and this thread is in another. It reads what is in other spaces only when the person attaches or opens it here, so nothing was read or changed. If you need it, ask them to.", crate::spaces::projects::fenced(space))),
             None => Ok(()),
         }
     }
