@@ -1,0 +1,96 @@
+/*
+ * Database with the Desk on (docs/design/apps-and-the-desk.md): the rows, the chosen one beside them, and one field at
+ * the foot. The page is marked `data-desk`; without it nothing here applies.
+ */
+
+/* The page is the box its foot stands in; wide enough, the chosen row has a place of its own at the right (BESIDE_FROM,
+   Database.tsx), which is kept while its card is put away, so the columns never move under the pointer. */
+.db-page[data-desk] { container-type: inline-size; }
+.db-page[data-desk] > :is(.db-result, .db-board, .db-gallery, .db-calendar) { margin-top: var(--sp-2); border-top: 0; }
+@container (min-width: 960px) {
+  .app:has(.dock.inspector[data-beside]) .db-page[data-desk] > .db-result,
+  .app:has(.dock.inspector[data-beside]:not([hidden])) .db-page[data-desk] > :is(.db-gallery, .db-calendar) { margin-right: calc(268px + var(--sp-5)); }
+  .app:has(.dock.inspector[data-beside]:not([hidden])) .db-page[data-desk] > .db-board { padding-right: calc(268px + var(--sp-6)); }
+}
+.db-page[data-desk] > .ui-undo { bottom: var(--foot-room); }
+.db-page[data-desk] > .db-work { bottom: var(--foot-room); }
+.db-page[data-desk] > .db-status { position: absolute; left: var(--sp-5); bottom: var(--sp-4); max-width: 30%; margin: 0; }
+
+/* The rows go on under the field and fade out before it. */
+.db-page[data-desk] .db-result > .db-grid-wrap { padding: 0 var(--sp-3) var(--foot-room) var(--sp-4); border-top: 0; -webkit-mask-image: linear-gradient(to top, transparent calc(var(--foot-room) - var(--sp-5)), #000 calc(var(--foot-room) + var(--sp-2))); mask-image: linear-gradient(to top, transparent calc(var(--foot-room) - var(--sp-5)), #000 calc(var(--foot-room) + var(--sp-2))); }
+.db-page[data-desk] .db-grid[data-looks] tbody td { height: calc(var(--sp-8) + var(--sp-3)); }
+.db-page[data-desk] .db-grid[data-looks] th { background: var(--bg); backdrop-filter: none; font-weight: var(--fw-regular); }
+.db-page[data-desk] .db-grid[data-looks] .db-sort { font-weight: var(--fw-regular); color: var(--muted); }
+.db-page[data-desk] .db-grid[data-looks] :is(th:first-child .db-sort, td:first-child:not([data-editing])) { padding-left: var(--sp-3); }
+.db-page[data-desk] .db-grid :is(th, td)[data-look="key"]:not(:only-child) { display: none; }
+.db-page[data-desk] .db-grid tbody tr[data-row] td { background: color-mix(in srgb, var(--ink) 9%, var(--bg)); border-bottom-color: transparent; }
+.db-page[data-desk] .db-grid tbody tr[data-row] :is(td:first-child, td[data-look="key"]:first-child + td) { border-radius: var(--radius-panel) 0 0 var(--radius-panel); }
+.db-page[data-desk] .db-grid tbody tr[data-row] td:last-child { border-radius: 0 var(--radius-panel) var(--radius-panel) 0; }
+.db-page[data-desk] .db-grid tfoot td { border-top: 0; box-shadow: 0 calc(-1 * var(--hairline-w)) var(--line); }
+.db-page[data-desk] .db-foot { position: sticky; left: 0; padding: 0 var(--sp-3); border-top: 0; justify-content: flex-start; }
+
+/* A state is its dot and its word, a linked row its name: no pills to read past. */
+.db-page[data-desk] .db-grid td:not([data-editing]) .db-choice, .db-page[data-desk] .db-lane-head .db-choice { height: auto; padding: 0; gap: var(--sp-2); background: none; font-size: inherit; font-weight: inherit; line-height: inherit; }
+.db-page[data-desk] .db-grid td:not([data-editing]) .db-link:not([data-gone], [data-unfound]) { height: auto; padding: 0; background: none; box-shadow: none; font-size: inherit; }
+
+/* Board, pictures and calendar: the same quiet cards, and an ink outline on the chosen one. */
+.db-page[data-desk] .db-board { padding-bottom: 0; }
+.db-page[data-desk] .db-lane { background: none; }
+.db-page[data-desk] .db-lane-head { justify-content: flex-start; padding: 0 var(--sp-2); }
+.db-page[data-desk] .db-lane-head .db-count { margin: 0; }
+.db-page[data-desk] .db-cards { padding: calc(2 * var(--hairline-w)) calc(2 * var(--hairline-w)) var(--foot-room); }
+/* A new card goes in from the lane's head, which offers it while the lane is pointed at. */
+.db-page[data-desk] .db-lane { position: relative; }
+.db-page[data-desk] .db-lane-add { position: absolute; top: calc((var(--row-list) + var(--sp-2) - var(--control-h)) / 2); right: 0; margin: 0; opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.db-page[data-desk] .db-lane:is(:hover, :focus-within) .db-lane-add { opacity: 1; }
+.db-page[data-desk] :is(.db-card, .db-gallery-card) { border: 0; box-shadow: 0 0 0 var(--hairline-w) var(--line); }
+.db-page[data-desk] :is(.db-card, .db-gallery-card):hover { background: var(--raised); box-shadow: 0 0 0 var(--hairline-w) var(--line-strong); }
+.db-page[data-desk] :is(.db-card, .db-gallery-card, .db-cal-card)[data-chosen] { box-shadow: 0 0 0 calc(1.5 * var(--hairline-w)) var(--ink); }
+.db-page[data-desk] .db-gallery-add { min-height: 60px; }
+.db-card-line { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-page[data-desk] :is(.db-gallery, .db-calendar) { padding-bottom: var(--foot-room); }
+
+/* The chosen row: where it stands, then a line for each thing known, changed where it is read. */
+.db-one { box-sizing: border-box; max-height: 100%; padding: 0 var(--sp-4) var(--sp-4); overflow: auto; }
+.db-one-picture { display: block; width: 100%; max-height: 180px; margin-bottom: var(--sp-3); object-fit: contain; border-radius: var(--radius-control); background: var(--field); }
+.db-one-state { display: flex; align-items: center; margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-md); }
+.db-one-where { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--sp-6); padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--ink); font: inherit; cursor: default; }
+.db-one-where i { width: 8px; height: 8px; border-radius: 50%; background: var(--choice); }
+.db-one dl { margin: 0; }
+.db-one-line { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: start; gap: var(--sp-2); padding: var(--sp-1) 0; border-top: var(--hairline-w) solid var(--line-soft); font-size: var(--fs-md); line-height: var(--lh-tight); }
+.db-one-line dt { padding: var(--sp-2) 0; color: var(--muted); overflow-wrap: anywhere; }
+.db-one-line dd { min-width: 0; margin: 0; }
+.db-one-value { box-sizing: border-box; display: block; width: calc(100% + var(--sp-2)); min-height: var(--sp-8); margin-left: calc(-1 * var(--sp-2)); padding: var(--sp-2); border: 0; border-radius: var(--radius-small); background: none; color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; text-align: left; overflow-wrap: anywhere; cursor: default; }
+:is(button.db-one-value, button.db-one-where):hover { background: var(--soft); }
+.db-one-value[data-empty] { color: var(--muted); }
+.db-one-line[data-key] { color: var(--muted); }
+.db-one-line[data-key] .db-one-value { color: inherit; }
+.db-one-value[data-editing] { padding: 0; }
+.db-one-value .db-cell-input { height: var(--sp-8); padding: 0 var(--sp-2); border-radius: var(--radius-small); }
+.db-one-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding-top: var(--sp-3); }
+.db-one .db-linked { margin-top: var(--sp-4); }
+
+/* What the words were understood as, over the field; still being typed, it is not kept yet. */
+.db-find-now { display: flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+.db-find-now ul { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.db-find-now li { display: inline-flex; align-items: center; max-width: 100%; min-height: var(--sp-6); padding: 0 var(--sp-1) 0 var(--sp-3); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+.db-find-now li[data-new] { padding-right: var(--sp-3); background: none; box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--ink) 30%, transparent); }
+.db-find-now > span { flex: none; font-variant-numeric: tabular-nums; }
+.db-find-now li button { display: grid; place-items: center; width: 20px; height: 20px; margin-left: 2px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); }
+.db-find-now li button:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.db-find-now li svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.db-find-edit { flex: none; height: var(--sp-6); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink); font: inherit; font-weight: var(--fw-medium); }
+.db-find-edit:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.db-find-problem { margin: 0 0 var(--sp-2); color: var(--danger); font-size: var(--fs-sm); }
+.db-find-mic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.db-find-mic:hover { background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.db-find-mic[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.db-find-mic svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The ways of looking stand in the middle of the bar, as in the drawing. */
+.app[data-one][data-app="database"] .one-slot:has(.one-modes, .one-mode-now) { flex: 1; min-width: 0; }
+.app[data-one][data-app="database"] .one-tools:not([data-measuring]):has(.one-modes, .one-mode-now) { flex: 1; min-width: 0; }
+.app[data-one][data-app="database"] .one-tools:not([data-measuring]) > :is(.one-modes, .one-mode-now) { margin-inline: auto; }
+.db-ask .db-saved-list { max-height: 50vh; overflow: auto; }
+.db-start { display: flex; flex-direction: column; gap: var(--sp-3); }
+.db-start input:not([type="checkbox"]) { height: var(--row-list); padding: 0 var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; }

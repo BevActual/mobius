@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FORM_TEMPLATES, addAnswers, answersWhere, checkProblem, shuffled, columnsOf, isRight, keptName, parseForm, pathOf, problems, readAnswerFile, readAnswers, rowOf, score, starterForm, summarise, writeCsv, writeForm, type Form } from './forms-format';
+import { FORM_TEMPLATES, addAnswers, answersWhere, checkProblem, shuffled, columnsOf, isRight, keptName, lastCame, parseForm, pathOf, problems, readAnswerFile, readAnswers, rowOf, score, starterForm, summarise, writeCsv, writeForm, type Form } from './forms-format';
 import { formPage } from './forms-html';
 
 const SIGNUP: Form = {
@@ -166,6 +166,22 @@ describe('Answer checks, shuffling and narrowing (round 2)', () => {
     const t = readAnswers('Submitted,Name,Days\n1,Ann,Sat; Sun\n2,Bo,Sun\n3,Cy,Sat\n');
     expect(answersWhere(f.form, t, 'q2', 'sat').rows.map((r) => r[1])).toEqual(['Ann', 'Cy']);
     expect(answersWhere(f.form, t, 'nope', 'Sat')).toBe(t);
+  });
+});
+
+describe('when the last answer came', () => {
+  const now = new Date(2026, 11, 30, 12);
+  const at = (...when: string[]) => lastCame({ columns: ['Submitted', 'Name'], rows: when.map((w) => [w, 'Ann']) }, now);
+  it('is said as people say it, from the newest answer whatever their order', () => {
+    expect(at('2026-12-30 08:00:00', '2026-12-01 08:00:00')).toBe('today');
+    expect(at('2026-12-29 23:59:00')).toBe('yesterday');
+    expect(at('2026-12-28 09:00:00', '2026-12-26 09:00:00')).toBe('Monday');
+    expect(at('2026-11-12 09:00:00')).toMatch(/12/);
+  });
+  it('is left out when no answer says when', () => {
+    expect(at()).toBe('');
+    expect(at('', 'a while ago')).toBe('');
+    expect(lastCame({ columns: ['Name'], rows: [['Ann']] }, now)).toBe('');
   });
 });
 

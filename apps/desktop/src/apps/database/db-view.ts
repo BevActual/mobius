@@ -106,6 +106,12 @@ export function condSql(c: Cond): string | null {
   const text = `lower(CAST(${col} AS TEXT))`;
   const needs = COND_OPS.find((o) => o.op === c.op)?.needsValue ?? true;
   if (needs && c.value.trim() === '') return null;
+  // A day compares by the day alone, also where the column keeps a time after it.
+  const isDay = /^\d{4}-\d{2}-\d{2}$/.test(c.value.trim());
+  const day = `substr(CAST(${col} AS TEXT), 1, 10)`;
+  if (isDay && c.op === 'is') return `${day} = ${sqlString(c.value.trim())}`;
+  if (isDay && c.op === 'isNot') return `(${col} IS NULL OR ${day} <> ${sqlString(c.value.trim())})`;
+  if (isDay && (c.op === 'gt' || c.op === 'lt')) return `(${day} ${c.op === 'gt' ? '>' : '<'} ${sqlString(c.value.trim())} AND ${col} <> '')`;
   switch (c.op) {
     case 'contains': return `instr(${text}, ${sqlString(c.value.trim().toLowerCase())}) > 0`;
     case 'lacks': return `(${col} IS NULL OR instr(${text}, ${sqlString(c.value.trim().toLowerCase())}) = 0)`;

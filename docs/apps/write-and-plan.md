@@ -352,6 +352,20 @@ chosen over the table, beside the filter and the saved views. Its columns, a for
 table's name, and **Done** goes back. **Add** in the bar makes a row, a column or a table, or
 imports a CSV file, and **Share** saves the table as Excel or CSV.
 
+With the Desk on, the page is the table alone:
+
+- **Table**, **Board**, **Pictures** and **Calendar** are in the bar. The row you press has a card beside the table, with
+  where it stands and its fields: press a value to change it. Under them is what can be done next: **Mark as received**
+  (the state that means it is finished) and, when the row or one it links to has an address, **Email Veltro**. In a small
+  window, press a row's name for its card.
+- **Find rows** at the foot takes words, typed or said: "late parts from Veltro", "ordered price over 500". It shows the
+  conditions it understood while you type, and Enter keeps them. Take one away with its ×. Words it finds no column for
+  are looked for in every column. This happens on your computer, with no model.
+- Under the table's name: **Conditions…**, **Group by…**, your saved views, **Columns…**, the form, SQL, **Use in…** and
+  saving the table as Excel or CSV. Its pages go back with the arrow at the top left.
+
+The rest of this page is the same either way.
+
 - **Values are drawn by what they hold.** A column of states (such as *Ordered*, *In transit*, *Received*) shows each as
   a pill in the color of what it means, and a date reads *Dec 17*; hold the pointer on one for the date as it is kept.
   **Board** opens grouped by the states, each lane in its color, and **Calendar** colors each card the same way. Only the
@@ -550,6 +564,13 @@ never lost when cards change) and pictures in the same folder. See the agent gui
 
 Surveys, sign-ups, quizzes, checklists and inspections: build a form, fill it in here or send it as a web page, and
 read every answer in one place. Nothing is collected over the internet by itself. Forms are in Database's Tables list.
+
+With the Desk on, the form stands in the middle as people see it, with what they answered beside each question: how
+many chose what, an average, or the latest words. All of it is counted from the answers. Press a question to change it
+where it stands, and Esc to put it back. **Add a question** is at the foot, and **Share** is the filled button. **Fill it
+in yourself**, **All answers as a table** and **Bring in answers…** are under the form's name, and new forms, templates
+and polls under **+**. **Ask what they say**, under written answers, asks Mobius to sum them up; nothing is asked before
+you press it. In a small window the form is alone, and **8 answers** under its title opens them.
 
 - **Starting**: with no form yet, start from an event sign-up, feedback or meeting times.
 - **Edit**: the form's questions as cards. Choose one to edit it: its words, its kind, help under it, and whether it is
