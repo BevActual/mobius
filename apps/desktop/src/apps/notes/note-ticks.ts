@@ -10,7 +10,7 @@ import { tasksSaid } from '../../common/time/said-tasks';
 const BOX = /^((?:\s*>)*\s*(?:[-*+]|\d{1,9}[.)])\s+\[)([ xX])(\]\s+)([^\n]*)$/;
 
 /** A line's words as the page shows them, which is what a task was made of. */
-const shown = (md: string): string => md
+export const plainWords = (md: string): string => md
   .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
   .replace(/<\/?[a-z][^>]*>/gi, '')
   .replace(/(?<!\\)(?:\*+|~~|==|`+|(?<!\w)_+|_+(?!\w))/g, '')
@@ -26,7 +26,7 @@ export function boxesIn(text: string, now: Date): NoteBox[] {
     const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
     if (mark && (!fence || mark.startsWith(fence))) { fence = fence ? '' : mark; return; }
     const box = fence ? null : BOX.exec(line);
-    const words = box ? tasksSaid(shown(box[4]!), now)[0]?.text : undefined;
+    const words = box ? tasksSaid(plainWords(box[4]!), now)[0]?.text : undefined;
     if (box && words) out.push({ line: at, words, done: box[2] !== ' ' });
   });
   return out;
@@ -41,6 +41,22 @@ export function withBox(text: string, words: string, done: boolean, now: Date): 
   lines[box.line] = lines[box.line]!.replace(BOX, (_, before: string, _mark: string, after: string, rest: string) => `${before}${done ? 'x' : ' '}${after}${rest}`);
   return lines.join('\n');
 }
+
+/** The note with the box on line `at` ticked or cleared, for a card that shows the note as it was read. Changed since, it
+ *  is the only box that still says the same (`words`, as they show); null when that can't be told, or it is so already. */
+export function withBoxAt(text: string, at: number, words: string, done: boolean): string | null {
+  const lines = text.split('\n');
+  const says = (line: string | undefined) => { const box = BOX.exec((line ?? '').replace(/\r$/, '')); return box !== null && plainWords(box[4]!).trim() === words.trim(); };
+  const same = lines.flatMap((line, i) => (says(line) ? [i] : []));
+  const line = says(lines[at]) ? at : same.length === 1 ? same[0]! : -1;
+  if (line < 0 || (BOX.exec(lines[line]!.replace(/\r$/, ''))![2] !== ' ') === done) return null;
+  lines[line] = lines[line]!.replace(/\[[ xX]\]/, done ? '[x]' : '[ ]');
+  return lines.join('\n');
+}
+
+/** Said when a box is ticked in a note that is not open, so the task made from its line is ticked too (useNoteTicks.ts). */
+export const NOTE_TICKED_EVENT = 'mobius:note-ticked';
+export interface NoteTicked { note: string; before: string; after: string }
 
 export interface Ticked { words: string; done: boolean }
 

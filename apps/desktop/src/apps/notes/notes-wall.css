@@ -1,0 +1,67 @@
+/*
+ * All notes as cards (NotesWall.tsx), with the Desk on. The cards are the page's own grey with no lines round them; only
+ * the one to write in is raised, as it is the one to press.
+ */
+.nwall { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-4) clamp(20px, 3.4vw, 48px) var(--sp-8); outline: none; }
+/* Columns as wide as a card reads well. A card takes as many 1px rows as it is tall, and 18 for what is between. */
+.nwall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(264px, 100%), 1fr)); grid-auto-rows: 1px; column-gap: 18px; align-items: start; max-width: 1760px; margin: 0 auto; }
+.nwall-card { position: relative; min-width: 0; box-sizing: border-box; border-radius: 18px; background: color-mix(in srgb, var(--ink) 5.5%, var(--paper)); color: var(--ink); font-size: var(--fs-md); line-height: 1.5; overflow: hidden; }
+.nwall-words { padding: 16px 19px 15px; overflow-wrap: anywhere; }
+.nwall-card h3 { margin: 0 0 4px; font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: 1.4; letter-spacing: -0.01em; }
+.nwall-card p { margin: 0; }
+.nwall-card p[data-kind="text"] + p[data-kind="text"], .nwall-card p[data-kind="quote"] { margin-top: 6px; }
+.nwall-card p[data-kind="head"] { margin-top: 6px; font-weight: var(--fw-semibold); }
+.nwall-card p[data-kind="head"]:first-of-type { margin-top: 0; }
+.nwall-card p[data-kind="quote"] { color: var(--muted); }
+.nwall-card p[data-kind="code"] { font-family: var(--font-mono); font-size: var(--fs-sm); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.nwall-card p:is([data-kind="bullet"], [data-kind="number"]) { position: relative; padding-inline-start: 18px; }
+.nwall-card p[data-kind="number"] { padding-inline-start: 24px; }
+.nwall-card p[data-kind="bullet"]::before { content: ""; position: absolute; inset-inline-start: 4px; top: 0.62em; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.nwall-card p[data-kind="number"]::before { content: attr(data-mark); position: absolute; inset-inline-start: 0; }
+.nwall-card .nwall-foot { margin-top: 9px; color: var(--muted); font-size: var(--fs-sm); }
+.nwall-card .nwall-more { padding-inline-start: 24px; color: var(--muted); font-size: var(--fs-sm); }
+.nwall-locked { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.nwall-locked svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+
+/* The whole card opens the note; a list's boxes lie over it. */
+.nwall-open { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: default; transition: background-color var(--dur-fast) var(--ease); }
+.nwall-open:hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.nwall-open:active { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.nwall-open:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.nwall-tick { position: relative; z-index: 2; display: flex; align-items: flex-start; gap: 9px; width: fit-content; max-width: 100%; height: auto; min-height: 26px; margin: 0; padding: 2px 6px 2px 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; text-align: start; cursor: default; transition: color var(--dur-fast) var(--ease); }
+.nwall-tick > i { flex: none; box-sizing: border-box; width: 16px; height: 16px; margin-top: 3px; border: 1.5px solid var(--faint); border-radius: 50%; transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+.nwall-tick:not(:disabled):hover > i { border-color: var(--ink); }
+.nwall-tick[aria-checked="true"] { color: var(--muted); }
+.nwall-tick[aria-checked="true"] > i { border-color: var(--faint); background: var(--faint); }
+.nwall-tick:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.nwall-tick:disabled { opacity: 1; }
+
+.nwall-picture { height: 150px; overflow: hidden; }
+.nwall-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.nwall-far { display: block; height: 5px; margin: 11px 0 3px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; }
+.nwall-far > i { display: block; height: 100%; border-radius: 3px; background: var(--ink); }
+
+/* The one to write in. */
+.nwall-write { min-height: 112px; background: var(--raised); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 6px 20px -8px color-mix(in srgb, #000 20%, transparent); cursor: text; }
+.nwall-write textarea { display: block; box-sizing: border-box; width: 100%; max-height: 46vh; margin: 0; padding: 16px 19px 0; border: 0; outline: 0; box-shadow: none; background: none; color: var(--ink); font: inherit; font-size: var(--fs-lg); line-height: 26px; resize: none; field-sizing: content; }
+.nwall-write textarea::placeholder { color: var(--muted); }
+.nwall-write:focus-within { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink) 30%, transparent), 0 6px 20px -8px color-mix(in srgb, #000 20%, transparent); }
+/* A list: a box stands before every line, which is one thing to tick. */
+.nwall-write[data-list] textarea { padding-inline-start: 0; margin-inline-start: 19px; width: calc(100% - 38px); text-indent: 0; white-space: pre; overflow-x: auto; padding-left: 26px; background: radial-gradient(circle at 8px 13px, transparent 6px, var(--faint) 6.5px, var(--faint) 7.5px, transparent 8px) 0 16px / 20px 26px repeat-y; background-attachment: local; }
+.nwall-write-tools { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 6px 12px 10px; }
+.nwall-write-tools button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 16px; background: none; color: var(--muted); cursor: default; }
+.nwall-write-tools button:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+.nwall-write-tools button[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); }
+.nwall-write-tools button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.nwall-write-tools svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.nwall-problem { flex: 1; min-width: 0; margin: 0; color: var(--danger, var(--ink)); font-size: var(--fs-sm); }
+.nwall > .nwall-problem { max-width: 1760px; margin: var(--sp-3) auto 0; }
+.nwall-none { max-width: 720px; margin: var(--sp-8) auto 0; color: var(--muted); }
+.nwall-none > p { margin: 0 0 var(--sp-6); text-align: center; }
+
+/* What goes from a note to its card. */
+.nwall-sheet { position: fixed; z-index: 3; pointer-events: none; background: var(--paper); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
+
+/* With the tools at the foot, the last line of a note ends above them. */
+.note-editor:has(> .ui-foot-tools) > .note-scroll { padding-bottom: var(--foot-room); }
+@media print { .nwall { display: none; } }

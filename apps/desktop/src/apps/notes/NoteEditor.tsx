@@ -6,6 +6,7 @@ import { PagePreview } from '../../common/library/StartChoices';
 import { NOTE_STARTS } from '../../common/library/starts';
 import { notePlace, placeOf } from '../../common/pages/doc-places';
 import { openWebLink } from '../../common/between/web-link';
+import type { HubTarget } from '../../common/work/search-hub';
 import { newItemIn, startPage } from '../../common/library/NotesSidebar';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from '../../review/ReviewStrip';
 import { turnShown } from '../../review/shown-turn';
@@ -13,8 +14,10 @@ import { readBefore } from '../../review/readBefore';
 import { useLanded } from '../../editor/landed';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ListenButton, Menu, PanelTab, PointMenu, type MenuEntry, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useOneBar, useToolbarTabs } from '../../ui';
+import { ListenButton, Menu, PanelTab, PointMenu, type MenuEntry, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useNoSide, useOneBar, useToolbarTabs } from '../../ui';
 import { NoteMarks, NotesBar } from './NotesBar';
+import { NotesWall, toWall } from './NotesWall';
+import { arrived } from './wall-motion';
 import { publishOutline, toHeading } from '../../common/pages/docs-outline';
 import { DocOutlinePanel } from '../../common/pages/DocOutlinePanel';
 import { settleGone, settleIn, settleKept } from '../../common/pages/settle';
@@ -381,7 +384,7 @@ export function NoteEditor(props: Parameters<typeof NoteEditorNow>[0]) {
   return ready ? <NoteEditorNow {...props} /> : <section className="note-editor" aria-label="Note" aria-busy="true" />;
 }
 
-function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onSelection, onAsk, recordToken = 0, review, working = false }: { /** Mail has an account and can take a made file: Share offers Email. */ canEmail?: boolean; /** Shows an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined; notes: NotesState; /** Changed to start recording a meeting into the open page (Calendar's Record meeting). */ recordToken?: number; autoFocus?: boolean; onSelection?: (action: SelectionAction, text: string) => void; /** Puts a message in Mobius's box, ready to send: after a meeting, the summary and actions. */ onAsk?: (prompt: string) => void; /** Mobius's turn is still running: its changes show as they come, and their answers wait for the end. */ working?: boolean; review?: { conversation: string } | null }) {
+function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoFocus = true, onSelection, onAsk, recordToken = 0, review, working = false }: { /** Opens a deck from the wall of notes. */ onOpen?: ((target: HubTarget) => void) | undefined; /** Opens a page of Knowledge from there. */ onWiki?: ((path: string, title: string) => void) | undefined; /** Mail has an account and can take a made file: Share offers Email. */ canEmail?: boolean; /** Shows an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined; notes: NotesState; /** Changed to start recording a meeting into the open page (Calendar's Record meeting). */ recordToken?: number; autoFocus?: boolean; onSelection?: (action: SelectionAction, text: string) => void; /** Puts a message in Mobius's box, ready to send: after a meeting, the summary and actions. */ onAsk?: (prompt: string) => void; /** Mobius's turn is still running: its changes show as they come, and their answers wait for the end. */ working?: boolean; review?: { conversation: string } | null }) {
   const area = useRef<HTMLTextAreaElement>(null);
   const markdownCaret = useRef<{ from: number; to: number } | null>(null);
   // In Markdown, a change that came from elsewhere is put in as text: the caret stays in its words.
@@ -405,6 +408,8 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   const [source, setSource] = useState(readSource);
   // Find (Ctrl+F) and Replace (Ctrl+H) in the page; not in the Markdown source, which is a plain text area.
   const one = useOneBar();
+  // With the Desk on, all notes stand as cards while none is open, and an open one goes back to its card.
+  const wall = useNoSide() && one;
   // Read aloud, from Ctrl+K: its button stands in the bar while it reads, to stop it.
   const [reading, setReading] = useState(false);
   useEffect(() => setReading(false), [path]);
@@ -799,6 +804,8 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     if (how === 'email-docx' && 'saved' in done) { emailFile({ file: done.saved, title: pageTitle() }); return; }
     setShared('saved' in done ? `Saved to ${done.saved}.` : `The copy could not be saved: ${done.message}.`);
   };
+  // Opened from its card on the wall, the page grows out of it.
+  useLayoutEffect(() => { if (wall && path) arrived(`notes/${path}`, section.current, true); }, [wall, path]);
   // A page that opens settles in (see notes.css; off with reduced motion).
   const [entering, setEntering] = useState(false);
   useEffect(() => { if (path) setEntering(true); }, [path]);
@@ -1196,6 +1203,13 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     // The editor stays mounted (hidden), so it is ready the moment a page opens.
     const action = { label: 'New note', run: () => newItemIn(notes, null, 'Notes') };
     const starts = NOTE_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(notes, s, 'Notes') }));
+    if (wall) return (
+      <section className="note-editor" aria-label="All notes">
+        <NotesWall notes={notes} starts={starts} onOpen={onOpen} onWiki={onWiki} />
+        <EditorContent editor={editor} hidden />
+        {notes.justTrashed && <UndoToast text={notes.justTrashed.text} onUndo={() => void notes.restore(notes.justTrashed!.id)} onDismiss={notes.clearJustTrashed} />}
+      </section>
+    );
     return (
       <section className="note-editor empty" aria-label="Note">
         {notes.notebooks.some((n) => n.pages.some((p) => !isTemplate(p.path)))
@@ -1337,7 +1351,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
       {history === 'list' && path && <NoteHistory path={path} text={notes.text} onRestore={restore} onClose={() => setHistory(false)} />}
       {one && diff === null && !history && <>
         {filePicker}
-        <NotesBar editor={source ? null : editor} mod={MOD()} add={adds} share={shares} onChecklist={checklist} onUseTable={tableOut} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
+        <NotesBar editor={source ? null : editor} mod={MOD()} foot={wall ? { all: () => void toWall(notes, section.current), make: () => newItemIn(notes, path?.split('/')[0], 'Notes'), dictate: listening ? null : dictate, meeting: listening ? null : startMeeting } : null} add={adds} share={shares} onChecklist={checklist} onUseTable={tableOut} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
           comments={commentState.available && !source ? { count: openComments, open: inspector.open && inspector.active === 'comments', toggle: () => (inspector.open && inspector.active === 'comments' ? inspector.setOpen(false) : inspector.show('comments')) } : null}
           stops={<>{stops}{reading && <ListenButton id={`note:${path ?? ''}`} className="one-tool one-listen" startNow text={() => notes.text} />}</>} />
       </>}
