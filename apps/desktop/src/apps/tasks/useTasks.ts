@@ -103,7 +103,8 @@ export function useTasks() {
       return live.current;
     }
     retried.current = false;
-    const next: Record<string, TaskItem[]> = {};
+    // In the lists' own order from the start: the pages that show several lists go by it, not by which was read first.
+    const next: Record<string, TaskItem[]> = Object.fromEntries(got.map((l) => [l.name, []]));
     const heads: Record<string, TaskHeading[]> = {};
     await Promise.all(got.map(async (l) => {
       const one = await api!.read(l.name).catch((e: unknown) => ({ ok: false, message: String(e) }) as NotesFailure);
