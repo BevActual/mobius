@@ -61,7 +61,8 @@ export function DeskThread({ w, thread, panel, open, from }: { w: DeskWindow; th
     <div className="dk-hand" data-shape={shape} hidden={shape === 'none'}>
       <section ref={box} className="dk-thread" aria-label={shape === 'card' ? 'Your answer' : 'Thread'}>
         {shape === 'card' && (
-          <header className="dk-thread-head">
+          // The card grows upwards while an answer comes in: a press that began on a button stays that button's.
+          <header className="dk-thread-head" onPointerDown={(e) => (e.target as Element).closest('button')?.setPointerCapture(e.pointerId)}>
             <b>{firstWords(w.conversation.state.items).startsWith(name.replace(/(…|\.\.\.)$/, '').trim()) ? '' : name}</b>
             <button type="button" className="dk-round" aria-label="Open as a page" title="Open as a page" onClick={() => { was.current.at = box.current!.getBoundingClientRect(); thread.open(); w.setFocusToken((n) => n + 1); }}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4.500h3.500V8M15.500 4.500l-4.500 4.500M8 15.500H4.500V12M4.500 15.500 9 11" /></svg>
