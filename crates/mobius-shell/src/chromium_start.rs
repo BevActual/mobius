@@ -79,7 +79,7 @@ pub fn say_it_failed(app: &tauri::AppHandle, data: &Path) {
     eprintln!("[window] Chromium could not start; saying so");
     let (app, count) = (app.clone(), data.join(FILE));
     std::thread::spawn(move || {
-        let mut newer = tauri::async_runtime::block_on(crate::updater::newer(&app));
+        let mut newer = crate::background::block_on(crate::updater::newer(&app));
         let mut problem = None;
         loop {
             let words = words(newer.as_ref().map(|u| u.version.as_str()), problem.as_deref());
@@ -88,7 +88,7 @@ pub fn say_it_failed(app: &tauri::AppHandle, data: &Path) {
             let chosen = unsafe { MessageBoxW(None, &HSTRING::from(words.text), w!("Mobius"), buttons | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST) };
             if chosen == IDYES && let Some(update) = newer.take() {
                 // The installer closes Mobius and starts the new version; coming back here means it did not.
-                match tauri::async_runtime::block_on(update.download_and_install(|_, _| {}, || {})) {
+                match crate::background::block_on(update.download_and_install(|_, _| {}, || {})) {
                     Ok(()) => app.restart(),
                     Err(e) => problem = Some(e.to_string()),
                 }

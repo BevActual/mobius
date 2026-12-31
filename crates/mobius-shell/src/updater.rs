@@ -139,26 +139,16 @@ pub async fn newer(app: &AppHandle) -> Option<Update> {
 /// Start checking: now, and every few hours while Mobius is open.
 pub fn start(app: &AppHandle) {
     let handle = app.clone();
-    tauri::async_runtime::spawn(async move {
+    crate::background::spawn(async move {
         // A moment after start, so the first check does not slow the window coming up.
-        tokio_sleep(Duration::from_secs(20)).await;
+        tokio::time::sleep(Duration::from_secs(20)).await;
         loop {
             if let Some(updates) = handle.try_state::<Updates>() {
                 updates.check(&handle).await;
             }
-            tokio_sleep(Duration::from_secs(CHECK_EVERY_SECS)).await;
+            tokio::time::sleep(Duration::from_secs(CHECK_EVERY_SECS)).await;
         }
     });
-}
-
-async fn tokio_sleep(d: Duration) {
-    let (tx, rx) = tauri::async_runtime::channel::<()>(1);
-    std::thread::spawn(move || {
-        std::thread::sleep(d);
-        let _ = tx.blocking_send(());
-    });
-    let mut rx = rx;
-    let _ = rx.recv().await;
 }
 
 /// The window's Software Update calls.

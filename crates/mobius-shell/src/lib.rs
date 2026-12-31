@@ -7,6 +7,10 @@
 //! pages sandboxed (docs/design/cef-sandbox.md).
 mod work_window;
 mod awake;
+mod background;
+mod choose_file;
+mod one_mobius;
+mod shortcuts;
 mod run_log;
 mod secrets;
 mod tray;
@@ -72,64 +76,41 @@ use tauri::webview::WebviewBuilder;
 use tauri::{LogicalPosition, WebviewUrl};
 use tauri::{Emitter, Listener, LogicalSize, Manager, WindowBuilder, WindowEvent};
 
-/// Opening and showing files uses the system's own programs. Choosing a file is not native yet.
-/// Global shortcuts through the system registration; a combination another program has is simply refused.
-struct GlobalKeys {
-    handle: tauri::AppHandle,
-}
-
-impl mobius_host::quick_entry::Registrar for GlobalKeys {
-    fn register(&mut self, accelerator: &str, on_press: Arc<dyn Fn() + Send + Sync>) -> bool {
-        use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
-        let Ok(shortcut) = accelerator.parse::<Shortcut>() else { return false };
-        self.handle
-            .global_shortcut()
-            .on_shortcut(shortcut, move |_, _, event| {
-                if event.state == ShortcutState::Pressed {
-                    on_press();
-                }
-            })
-            .is_ok()
-    }
-
-    fn unregister(&mut self, accelerator: &str) {
-        use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
-        if let Ok(shortcut) = accelerator.parse::<Shortcut>() {
-            let _ = self.handle.global_shortcut().unregister(shortcut);
-        }
-    }
-}
-
+/// Opening and showing files uses the system's own programs, and choosing one its own window.
 struct SystemDialogs {
     keep_hidden: bool,
     engine: Arc<OnceLock<Arc<dyn engine::PageEngine>>>,
     handle: tauri::AppHandle,
     window: tauri::Window,
 }
+impl SystemDialogs {
+    /// Asks for a file or folder in the window `open` makes.
+    fn ask<F>(&self, open: impl FnOnce(rfd::AsyncFileDialog) -> F + Send + 'static) -> Option<PathBuf>
+    where
+        F: Future<Output = Option<rfd::FileHandle>> + Send + 'static,
+    {
+        choose_file::ask(|work| { let _ = self.handle.run_on_main_thread(work); }, |dialog| Box::pin(open(dialog)))
+    }
+}
 impl Dialogs for SystemDialogs {
     fn pick_text_file(&self) -> Option<PathBuf> {
-        use tauri_plugin_dialog::DialogExt;
-        self.handle.dialog().file().add_filter("Text", &["txt", "md", "json", "csv", "log", "rs", "ts", "tsx", "js", "py", "html", "css", "toml", "yaml", "yml"]).blocking_pick_file().and_then(|f| f.into_path().ok())
+        self.ask(|d| d.add_filter("Text", &["txt", "md", "json", "csv", "log", "rs", "ts", "tsx", "js", "py", "html", "css", "toml", "yaml", "yml"]).pick_file())
     }
     fn pick_folder(&self) -> Option<PathBuf> {
-        use tauri_plugin_dialog::DialogExt;
-        self.handle.dialog().file().blocking_pick_folder().and_then(|f| f.into_path().ok())
+        self.ask(|d| d.pick_folder())
     }
     fn pick_vault(&self) -> Option<PathBuf> {
-        use tauri_plugin_dialog::DialogExt;
-        self.handle.dialog().file().add_filter("KeePass vault", &["kdbx"]).blocking_pick_file().and_then(|f| f.into_path().ok())
+        self.ask(|d| d.add_filter("KeePass vault", &["kdbx"]).pick_file())
     }
     fn pick_password_list(&self) -> Option<PathBuf> {
-        use tauri_plugin_dialog::DialogExt;
-        self.handle.dialog().file().set_title("Bring in passwords").add_filter("Password list", &["csv"]).blocking_pick_file().and_then(|f| f.into_path().ok())
+        self.ask(|d| d.set_title("Bring in passwords").add_filter("Password list", &["csv"]).pick_file())
     }
     fn pick_key_file(&self) -> Option<PathBuf> {
-        use tauri_plugin_dialog::DialogExt;
-        self.handle.dialog().file().set_title("Choose the vault's key file").blocking_pick_file().and_then(|f| f.into_path().ok())
+        self.ask(|d| d.set_title("Choose the vault's key file").pick_file())
     }
     fn save_key_file(&self, name: &str) -> Option<PathBuf> {
-        use tauri_plugin_dialog::DialogExt;
-        self.handle.dialog().file().set_title("Where should the key file go? Keep it apart from the vault, on a USB stick say").set_file_name(format!("{name}.keyx")).add_filter("KeePass key file", &["keyx", "key"]).blocking_save_file().and_then(|f| f.into_path().ok())
+        let name = format!("{name}.keyx");
+        self.ask(|d| d.set_title("Where should the key file go? Keep it apart from the vault, on a USB stick say").set_file_name(name).add_filter("KeePass key file", &["keyx", "key"]).save_file())
     }
     fn open_path(&self, path: &std::path::Path) {
         #[cfg(windows)]
@@ -143,23 +124,14 @@ impl Dialogs for SystemDialogs {
         front::is(&self.window)
     }
     fn show_notice(&self, notice: &mobius_host::notify::Notice) {
-        #[cfg(windows)]
         toast::show(&self.handle.config().identifier, notice);
-        #[cfg(not(windows))]
-        {
-            use tauri_plugin_notification::NotificationExt;
-            let mut builder = self.handle.notification().builder().title(&notice.title).body(&notice.body);
-            if !notice.silent {
-                builder = builder.sound("default");
-            }
-            let _ = builder.show();
-        }
     }
     fn awake_blocker(&self) -> Box<dyn mobius_host::awake::Blocker> {
         Box::new(awake::SystemBlocker::new())
     }
     fn shortcut_registrar(&self) -> Box<dyn mobius_host::quick_entry::Registrar> {
-        Box::new(GlobalKeys { handle: self.handle.clone() })
+        let handle = self.handle.clone();
+        Box::new(shortcuts::Shortcuts { on_main: Box::new(move |work| { let _ = handle.run_on_main_thread(work); }) })
     }
     fn show_launcher(&self) {
         if !self.keep_hidden {
@@ -378,7 +350,7 @@ async fn mp4_part(request: tauri::ipc::Request<'_>) -> Result<(), String> {
 
 /// A part of a film, however it came (Tauri's command above, or `ui_ipc` for a window drawn by Chromium).
 pub(crate) async fn film_part(job: u64, at: i64, kind: String, key: bool, bytes: Vec<u8>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || match kind.as_str() {
+    background::spawn_blocking(move || match kind.as_str() {
         "video" => mp4_writer::video(job, at, bytes),
         "audio" => mp4_writer::audio(job, at, bytes),
         "h264" => mp4_writer::coded(job, at, key, bytes),
@@ -396,7 +368,7 @@ async fn mp4_finish(job: u64) -> Result<tauri::ipc::Response, String> {
 
 /// The finished film's bytes; the shell's copy is removed.
 pub(crate) async fn film_finish(job: u64) -> Result<Vec<u8>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    background::spawn_blocking(move || {
         let path = mp4_writer::finish(job)?;
         let film = std::fs::read(&path).map_err(|e| e.to_string());
         let _ = std::fs::remove_file(&path);
@@ -419,7 +391,7 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
     // A pinned screenshot's window has three calls of its own and no others.
     if recorder_pin::is_pin(&label) {
         let bridge = Arc::clone(&shell.bridge);
-        return tauri::async_runtime::spawn_blocking(move || recorder_pin::call(&app, &bridge, &label, &namespace, &method, &args)).await.unwrap_or_else(|e| Err(serde_json::json!({ "kind": "failed", "message": e.to_string() })));
+        return background::spawn_blocking(move || recorder_pin::call(&app, &bridge, &label, &namespace, &method, &args)).await.unwrap_or_else(|e| Err(serde_json::json!({ "kind": "failed", "message": e.to_string() })));
     }
     // Software Update is the shell's own: it replaces the shell.
     if namespace == "updates" {
@@ -501,9 +473,9 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
         if method == "pin" {
             let bridge = Arc::clone(&shell.bridge);
             let name = args.first().and_then(Value::as_str).unwrap_or_default().to_owned();
-            return tauri::async_runtime::spawn_blocking(move || recorder_pin::pin(&app, &bridge, &name)).await.unwrap_or_else(|e| Err(serde_json::json!({ "kind": "failed", "message": e.to_string() })));
+            return background::spawn_blocking(move || recorder_pin::pin(&app, &bridge, &name)).await.unwrap_or_else(|e| Err(serde_json::json!({ "kind": "failed", "message": e.to_string() })));
         }
-        return tauri::async_runtime::spawn_blocking(move || recorder::call(&app, &method, &args)).await.unwrap_or_else(|e| Err(serde_json::json!({ "kind": "failed", "message": e.to_string() })));
+        return background::spawn_blocking(move || recorder::call(&app, &method, &args)).await.unwrap_or_else(|e| Err(serde_json::json!({ "kind": "failed", "message": e.to_string() })));
     }
     if namespace == "clipboard" {
         return clipboard::call(&app, &method, &args);
@@ -582,7 +554,7 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
     }
     let bridge = Arc::clone(&shell.bridge);
     // Some calls wait for the core for a long time (a search, a download): they get a thread of their own.
-    tauri::async_runtime::spawn_blocking(move || bridge.call(&namespace, &method, &args))
+    background::spawn_blocking(move || bridge.call(&namespace, &method, &args))
         .await
         .map_err(|_| serde_json::json!({ "kind": "invalid", "message": "That did not finish." }))?
         .map_err(|e| serde_json::json!({ "kind": e.kind(), "message": e.message() }))
@@ -667,6 +639,23 @@ fn dark_theme(theme: &str) -> Option<bool> {
 
 struct Engines(Arc<dyn engine::PageEngine>);
 
+/// What the running Mobius does when it is started again.
+fn started_again(app: &tauri::AppHandle) -> one_mobius::OnStart {
+    let app = app.clone();
+    Box::new(move |args| {
+        if tray::asks_to_quit(&args) {
+            tray::quit(&app);
+            return;
+        }
+        tray::show_main(&app);
+        // A link opened from another program while Mobius runs: a tab in the window in front.
+        let links = default_browser::links_in(&args);
+        if !links.is_empty() {
+            let _ = app.emit_to("main", "mobius:open-links", links);
+        }
+    })
+}
+
 /// Starts Mobius: the window, the core, and (when Chromium starts it again) one of Chromium's helper processes.
 pub fn run() {
     // Chromium starts this program again for its helper processes; they do their work and leave.
@@ -677,28 +666,7 @@ pub fn run() {
     // A delete Windows refuses in the workspace says which program holds the files.
     #[cfg(windows)]
     let _ = mobius_workspace::notes::FILE_HOLDERS.set(file_holders);
-    let mut app = tauri::Builder::default();
-    // One Mobius: starting it again while it waits in the tray brings its window back, never a second copy on the same
-    // data; started again with --quit (the installer, before it replaces the files), it quits as the tray's Quit does.
-    // Tests start many copies at once, each with its own data.
-    if !std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1") {
-        app = app.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if tray::asks_to_quit(&args) {
-                tray::quit(app);
-            } else {
-                tray::show_main(app);
-                // A link opened from another program while Mobius runs: a tab in the window in front.
-                let links = default_browser::links_in(&args);
-                if !links.is_empty() {
-                    let _ = app.emit_to("main", "mobius:open-links", links);
-                }
-            }
-        }));
-    }
-    let app = app
-        .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![bridge, mp4_part, mp4_finish])
         // Video clips for the window's player, streamed in parts as it asks: only clips in a Video project.
@@ -707,6 +675,18 @@ pub fn run() {
             std::thread::spawn(move || responder.respond(media_response(shell.as_deref(), &request)));
         })
         .setup(|app| {
+            let test_mode = std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1");
+            let base_dir = match std::env::var("MOBIUS_USER_DATA") {
+                Ok(dir) if test_mode => PathBuf::from(dir),
+                _ => app.path().app_data_dir()?,
+            };
+            // One Mobius: starting it again while it waits in the tray brings its window back, never a second copy on the
+            // same data; started again with --quit (the installer, before it replaces the files), it quits as the tray's
+            // Quit does. Tests start many copies at once, each with its own data.
+            if !test_mode && !one_mobius::first(&app.config().identifier, &base_dir, started_again(app.handle())) {
+                app.handle().cleanup_before_exit();
+                std::process::exit(0);
+            }
             // Asked to quit with no Mobius running: there is nothing to quit, so start nothing.
             if tray::asks_to_quit(&std::env::args().collect::<Vec<_>>()) {
                 app.handle().exit(0);
@@ -714,11 +694,6 @@ pub fn run() {
             }
             // A link that started Mobius waits until the window asks for it.
             default_browser::keep_start_links(&std::env::args().collect::<Vec<_>>());
-            let test_mode = std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1");
-            let base_dir = match std::env::var("MOBIUS_USER_DATA") {
-                Ok(dir) if test_mode => PathBuf::from(dir),
-                _ => app.path().app_data_dir()?,
-            };
             std::fs::create_dir_all(&base_dir)?;
             // The open profile's own folder. Models and the local engine are shared by every profile: they are large,
             // and the same on one computer.
@@ -1058,6 +1033,7 @@ pub fn run() {
     match app {
         Ok(app) => app.run(|handle, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                one_mobius::let_go();
                 if let Some(engines) = handle.try_state::<Engines>() {
                     let shut_down = end_anyway(handle, QUIT_WITHIN);
                     engines.0.shutdown();
