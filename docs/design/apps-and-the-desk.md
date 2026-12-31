@@ -82,3 +82,4 @@ the settings in their column, as before.
 | Mail | On its list | Mail to answer | As before |
 | Rooms | On its last home | The home itself | Tools and furniture at the foot, settings beside the piece |
 | Calendar | On its days | A day, the next seven days | As before |
+| Code | On its last file, or the project | As before | Run, the tests, changes and Terminal in one capsule at the foot; files and branches under the name; Mobius's changes answered under their own lines; the list, Changes and the bottom panels can stay open |
