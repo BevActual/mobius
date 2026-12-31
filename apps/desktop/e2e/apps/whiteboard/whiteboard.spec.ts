@@ -339,6 +339,7 @@ test('chosen notes become tasks with their days, one Undo takes them out, and a 
 
   // One note, from the capsule beside it.
   await shell().keyboard.press('Escape');
+  await shell().getByRole('button', { name: 'Fit', exact: true }).click();
   await item(/^Sticky: Far away/).click();
   await chosen().getByRole('button', { name: 'Mobius…' }).click();
   await shell().getByRole('menuitem', { name: 'Make a task' }).click();

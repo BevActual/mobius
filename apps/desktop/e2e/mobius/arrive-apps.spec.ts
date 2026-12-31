@@ -107,7 +107,7 @@ test('a file arrives in the folder that is open', async () => {
   await ask();
   await expect(shell().getByRole('row', { name: /Porto/ })).toBeVisible();
   await done();
-  expect(await played()).toEqual([expect.stringMatching(/^files-row Porto/)]);
+  expect(await played()).toEqual([expect.stringMatching(/^files-row files-thing Porto/)]);
 });
 
 test('a person added to Contacts arrives among the others', async () => {

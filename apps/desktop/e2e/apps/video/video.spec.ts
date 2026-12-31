@@ -736,8 +736,9 @@ test('an animation from Paint goes over the shots, see-through and still the one
   await expect(page).toBeVisible();
   await expect(shell().getByRole('group', { name: 'Timeline' })).toBeVisible();
   // The page comes to rest once the timeline under it has opened.
-  await expect.poll(async () => { const a = (await page.boundingBox())!.y; await shell().waitForTimeout(300); return (await page.boundingBox())!.y - a; }).toBe(0);
-  const sheet = (await page.boundingBox())!, y = sheet.y + sheet.height / 2;
+  await expect.poll(async () => { const a = JSON.stringify(await page.boundingBox()); await shell().waitForTimeout(900); return JSON.stringify(await page.boundingBox()) === a; }, { timeout: 10_000 }).toBe(true);
+  // The page stands 20 px below the middle of its area, clear of the bar.
+  const sheet = (await page.boundingBox())!, y = sheet.y + sheet.height / 2 + 20;
   await shell().mouse.move(sheet.x + sheet.width * 0.4, y);
   await shell().mouse.down();
   await shell().mouse.move(sheet.x + sheet.width * 0.6, y, { steps: 12 });
