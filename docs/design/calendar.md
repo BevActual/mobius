@@ -148,3 +148,10 @@ out for it is in `calendar-desk.ts`.
 - **An event's card** stands beside it. Its ⋯ has what the bar had: Duplicate, Move, Use in… and the rest.
 - **A small window** (under 1000 px) shows Day with the next day beside it, and names the view in the bar, where a
   press lists all five. Under 780 px back and forward leave the bar; the arrow keys and the small month have them.
+
+## Undo
+
+The last change can be taken back with Undo in the bar, Edit › Undo or Ctrl+Z: an event added (from the form, in words or
+at the foot), duplicated, moved or deleted. The line that says so goes after ten seconds; Undo stays until the next change. A
+change that cannot be put back whole (an edit in the form, some times of a repeating event) clears it, so Undo never
+takes back something older than what was last done.
