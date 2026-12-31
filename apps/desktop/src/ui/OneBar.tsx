@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import { ToolbarControls, ToolbarMode, useNoSide, useOneBarShell } from './AppFrame';
 import { Menu, type MenuEntry } from './Menu';
 import { DOCK_KEYS, LIST_KEY, usePanelEntries } from './PanelLayout';
+import { useOwnName } from './bar-own';
 import { BAR_ICONS } from './bar-icons';
 import { useInspector } from './PanelTabs';
 import { Popover } from './Popover';
-import { dropBar, foldFrom, onceEach, setBar, withWindowRow, type ToolList } from './one-bar';
+import { barNow, dropBar, foldFrom, onBar, onceEach, setBar, withWindowRow, type ToolList } from './one-bar';
 
 /**
  * The one-row top bar (docs/design/guide.md, The top bar): what is open at the start, then Undo and the tools for the
@@ -68,6 +69,17 @@ export function OneTool({ tool, align = 'start' }: { tool: BarTool; align?: 'sta
 /** The app's tools at the bar's end (Comments, Share): what is for the whole thing, in the same icons as the rest. */
 export function OneBarEnd({ children, last = false }: { children: ReactNode; /** After Ask: Share. */ last?: boolean }) {
   return <ToolbarMode><span className="one-own" data-last={last || undefined}>{children}</span></ToolbarMode>;
+}
+
+/**
+ * The open thing's name where the app draws it in a place of its own (the Browser's address): `trigger` opens the menu
+ * the name opens elsewhere, and while this is drawn the bar leaves its own name out, for the eye only. Mark what the
+ * app's list should open under with `data-list-from`.
+ */
+export function OneBarName({ app, trigger }: { app: string; trigger: ReactElement }) {
+  useOwnName(app);
+  const { name } = useSyncExternalStore(onBar, barNow, barNow);
+  return name.length > 0 ? <Menu label="File" entries={name} trigger={trigger} /> : trigger;
 }
 
 /** A folded tool as rows of the » menu: a tool with choices gives its choices. */
