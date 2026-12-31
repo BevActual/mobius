@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../../harness';
+import { deskOn } from './mail-place';
 import { startMailServers, type MailFixture } from '../../mail-fixture';
 
 /** A new phone number in an email's signature (SignatureNews.tsx): one press adds it to the sender's card. */
@@ -17,6 +18,7 @@ test.beforeEach(async () => {
   fixture = await startFixture();
   servers = await startMailServers('app-pass', [{ uid: 4, flags: '', raw: `From: Ruth Ellis <ruth@brackets.example>\r\nTo: Ana <ana@example.com>\r\nSubject: Brackets\r\nMessage-ID: <s2@example.com>\r\nDate: ${new Date().toUTCString()}\r\n\r\nHi Ana,\r\n\r\nThe brackets are ready.\r\n\r\nRuth Ellis\r\nTel: +44 113 496 0123\r\n` }, { uid: 5, flags: '', raw: `From: Ann 12 <ann@elsewhere.example>\r\nTo: Ana <ana@example.com>\r\nSubject: Another Ann\r\nMessage-ID: <s3@example.com>\r\nDate: ${new Date().toUTCString()}\r\n\r\nHello from my new address.\r\n` }, { uid: 3, flags: '', raw: `From: Priya Raman <priya@northway.example>\r\nTo: Ana <ana@example.com>\r\nSubject: Parts on Friday\r\nMessage-ID: <s1@example.com>\r\nDate: ${new Date().toUTCString()}\r\n\r\nHi Ana,\r\n\r\nThe parts ship Friday.\r\n\r\nPriya Raman\r\nBuyer, Northway Motors\r\nMobile: +44 7700 900999\r\n` }]);
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-signature-'));
+  deskOn(userData);
   fs.mkdirSync(path.dirname(file()), { recursive: true });
   for (let i = 10; i < 40; i++) fs.writeFileSync(path.join(path.dirname(file()), `ann${i}.vcf`), `BEGIN:VCARD\r\nVERSION:3.0\r\nUID:ann${i}\r\nFN:Ann ${i}\r\nEND:VCARD\r\n`);
   fs.writeFileSync(file(), ['BEGIN:VCARD', 'VERSION:3.0', 'UID:priya', 'FN:Priya Raman', 'EMAIL:priya@northway.example', 'TEL;TYPE=cell:+44 7700 900123', 'X-KEEP:yes', 'END:VCARD', ''].join('\r\n'));

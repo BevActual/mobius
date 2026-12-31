@@ -84,7 +84,7 @@ the settings in their column, as before.
 | Docs | Shelf | A document's list to tick | Style can stay open at the side |
 | Sheets | Shelf | Chosen cells | Style can stay open at the side; sums and charts at the foot |
 | Slides | Shelf | The deck itself | Font, size and color beside the chosen box; Format can stay open at the side |
-| Mail | On its list | Mail to answer | As before |
+| Mail | On its list: what needs an answer, then the rest | Mail to answer | The reply at an email's foot |
 | Rooms | On its last home | The home itself | Tools and furniture at the foot, settings beside the piece |
 | Calendar | On its days, today the widest | A day, the next seven days | A sentence at the foot adds an event |
 | 3D | On its last scene | The scene itself | Tools at the left, settings beside the thing, the picture at the foot |
