@@ -15,6 +15,9 @@ const ICONS = {
   all: barIcon('M3.500 6V3.500H6M9 3.500h2M14 3.500h2.500V6M16.500 9v2M16.500 14v2.500H14M11 16.500H9M6 16.500H3.500V14M3.500 11V9M8 10l1.500 1.500L12.500 8.500'),
   fill: barIcon('M5.500 4H4v1.500M9 4h2M14.500 4H16v1.500M4 9v2M16 9v.500M4 14.500V16h1.500M9 16h.500M13.500 11.500l.9 2.100 2.100.9-2.100.9-.9 2.100-.9-2.100-2.100-.9 2.100-.9z'),
   crop: barIcon('M6 3.500V14h10.500M3.500 6H14v10.500'),
+  light: barIcon('M10 3v1.500M10 15.500V17M3 10h1.500M15.500 10H17M5 5l1.100 1.100M13.900 13.900 15 15M5 15l1.100-1.100M13.900 6.100 15 5', <circle cx="10" cy="10" r="3" />),
+  guides: barIcon('M3.500 4 16.500 10 3.500 16M3.500 10h13M8 6.100v7.800'),
+  layers: barIcon('m10 3.500 7 3.500-7 3.500L3 7zM3 10.200l7 3.500 7-3.500M3 13.400l7 3.500 7-3.500'),
   filters: barIcon('', <><circle cx="10" cy="7.500" r="3.700" /><circle cx="7.300" cy="12" r="3.700" /><circle cx="12.700" cy="12" r="3.700" /></>),
   adjust: barIcon('M10 3.500v13M10 6.500h4.800M10 10h6.500M10 13.500h4.800', <circle cx="10" cy="10" r="6.500" />),
   clip: barIcon('M6 4v8.500h8M11.500 10l2.500 2.500-2.500 2.500', <rect x="9" y="4" width="7.500" height="3.500" rx="1" />),
@@ -31,7 +34,13 @@ const row = (t: BarTool): MenuEntry[] => (t.menu ? [...t.menu] : [{ label: t.nam
 
 /** One thing to do, and why it can't be done now when it can't. */
 export interface PaintDo { run: () => void; off?: boolean }
-export function PaintBar({ part, onPart, tool, add, name, has, act, clipped, lifting, filters, grid, animated, onExport, view }: {
+export function PaintBar({ over, layers, guides, part, onPart, tool, add, name, has, act, clipped, lifting, filters, grid, animated, onExport, view }: {
+  /** With the Desk on: draws the tools over the picture, given what can be done to a selection. The bar then has Adjust, Image and Guides. */
+  over?: ((selection: readonly BarTool[]) => ReactNode) | null;
+  /** The layers' card, shown and put away from the bar's end (the Desk on). */
+  layers: { shown: boolean; toggle: () => void };
+  /** Symmetry and perspective: what is on, in words, and the rows to change it. */
+  guides: { words: string; on: boolean; rows: readonly MenuEntry[] };
   part: PaintPart;
   onPart: (part: PaintPart) => void;
   /** One of the tools held in the hand, as an icon that stays pressed while it is held. */
@@ -75,11 +84,22 @@ export function PaintBar({ part, onPart, tool, add, name, has, act, clipped, lif
     [does('canvas', 'Canvas size…', 'Change the canvas around the picture', ICONS.size)],
     [does('animate', 'Animation', 'Draw frame by frame, on a timeline', ICONS.frames, animated), does('grid', 'Pixel grid', 'Show the pixel grid when zoomed in', ICONS.grid, grid)]],
   };
+  const exports = <OneTool align="end" tool={{ label: 'Export', title: 'Export the picture: PNG, JPEG or WebP, to Photo or a file', icon: I.share, run: onExport }} />;
+  const rowsOf = (p: PaintPart): MenuEntry[] => groups[p].flatMap((g, i) => g.flatMap(row).map((e, n) => (i > 0 && n === 0 ? { ...e, separated: true } : e)));
   const all = (p: PaintPart) => groups[p].flat().flatMap(row);
+  const tools = [{ label: 'Draw', entries: [...all('draw'), ...row(tool('hand'))] }, { label: 'Selection', entries: all('select') },
+    { label: 'Adjust', entries: all('adjust') }, { label: 'Image', entries: all('image') }, { label: 'Zoom', entries: view }];
+  if (over) return <>
+    <OneBarTools app="canvas" add={add} name={[...name, ...view.map((e, i) => (i === 0 ? { ...e, separated: true } : e))]} tools={[...tools, { label: 'Guides', entries: guides.rows }]}
+      groups={[[{ label: 'Adjust', title: 'Adjust: filters and changes to light and color', icon: ICONS.light, menu: rowsOf('adjust') }, { label: 'Image', title: 'Image: turn, flip, size and animate', icon: I.picture, menu: rowsOf('image') },
+        { label: 'Guides', name: `Guides: ${guides.words}`, title: guides.on ? `Guides: ${guides.words}` : 'Guides: symmetry and perspective', icon: ICONS.guides, menu: guides.rows, ...(guides.on ? { pressed: true } : {}) }]]} />
+    <OneBarEnd><OneTool align="end" tool={{ label: 'Layers', title: layers.shown ? 'Put the layers away' : 'Show the layers', icon: ICONS.layers, pressed: layers.shown, run: layers.toggle }} /></OneBarEnd>
+    <OneBarEnd last>{exports}</OneBarEnd>
+    {over(groups.select.slice(1).flat())}
+  </>;
   return <>
     <OneBarTools app="canvas" add={add} name={name} modes={{ label: 'Edit', now: part, items: PARTS, choose: (id) => onPart(id as PaintPart) }} groups={groups[part]}
-      tools={[{ label: 'Draw', entries: [...all('draw'), ...row(tool('hand'))] }, { label: 'Selection', entries: all('select') },
-        { label: 'Adjust', entries: all('adjust') }, { label: 'Image', entries: all('image') }, { label: 'Zoom', entries: view }]} />
-    <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', title: 'Export the picture: PNG, JPEG or WebP, to Photo or a file', icon: I.share, run: onExport }} /></OneBarEnd>
+      tools={tools} />
+    <OneBarEnd last>{exports}</OneBarEnd>
   </>;
 }

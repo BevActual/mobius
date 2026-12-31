@@ -29,7 +29,10 @@ export function tinted(c: HTMLCanvasElement, side: -1 | 1, stamp: number): HTMLC
 /** A row of the layer list: a layer, or a group's own. */
 export type StackRow = { layer: string } | { group: string };
 /** The layers, top first: the one painted on is marked; each can be hidden, renamed, moved and blended. */
-export function LayersPanel({ paint }: { paint: PaintState }) {
+export function LayersPanel({ paint, card }: { paint: PaintState; /** As the small card over the picture (the Desk on): the list, with the chosen layer's settings behind one press, and a way to keep it in its column. */ card?: { onKeep: () => void } }) {
+  /** The card's settings: asked for, and the adjustment layer they were put away for. */
+  const [settings, setSettings] = useState(false);
+  const [away, setAway] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
@@ -101,15 +104,27 @@ export function LayersPanel({ paint }: { paint: PaintState }) {
       setMoving(null);
     },
   });
+  const newAdjust = () => { if (paint.addAdjustLayer(paint.selection?.mask)) paint.setSelection(null); };
+  // An adjustment layer is nothing but its settings, so choosing one shows them.
+  const adjusting = !group && layer?.adjust ? layer.id : null;
+  const open = !card || (adjusting ? away !== adjusting : settings);
+  const turnSettings = () => { if (adjusting) setAway(open ? adjusting : null); else setSettings(!open); };
+  // What is made here in words; what is done to a layer is in one menu, the same as a right-click on its row.
+  const tools = (
+    <div className="paint-layer-tools" role="toolbar" aria-label="Layer tools">
+      <button type="button" className="strip-btn paint-layer-new" aria-label="New layer" title="New layer (Ctrl+Shift+N)" disabled={full} onClick={paint.addLayer}><Icon d={PLUS} />Layer</button>
+      {!card && <button type="button" className="strip-btn paint-layer-new" aria-label="New adjustment layer" title={paint.selection ? 'New adjustment layer, for the selection' : 'New adjustment layer'} disabled={full} onClick={newAdjust}><Icon d={PLUS} />Adjustment</button>}
+      <Menu label={group ? 'Group actions' : 'Layer actions'} align="end" entries={[...(card ? [{ label: 'New adjustment layer', disabled: full, run: newAdjust }] : []), ...contextEntries(entriesOf(group ? `group:${group.id}` : layer?.id ?? '')).map((e, n) => (card && n === 0 ? { ...e, separated: true } : e))]}
+        trigger={<button type="button" className="strip-btn paint-layer-more" aria-label={group ? 'Group actions' : 'Layer actions'} title={group ? `More for ${group.name}` : layer ? `More for ${layer.name}` : 'Choose a layer first'} disabled={!group && !layer}><Icon d="M5 10h.01M10 10h.01M15 10h.01" /></button>} />
+      {card && <>
+        <button type="button" className="strip-btn" aria-label="Layer settings" title="Opacity, blending and styles" aria-pressed={open} disabled={!group && !layer} onClick={turnSettings}><Icon d="M3.5 6.5h7M14.500 6.500h2M12.500 4.500v4M3.500 13.500h2M9.500 13.500h7M7.500 11.500v4" /></button>
+        <button type="button" className="strip-btn" aria-label="Keep open at the side" title="Keep open at the side" onClick={card.onKeep}><Icon d="M5.500 4.500h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM12 4.500v11" /></button>
+      </>}
+    </div>
+  );
   return (
-    <div className="paint-layers">
-      {/* What is made here in words; what is done to a layer is in one menu, the same as a right-click on its row. */}
-      <div className="paint-layer-tools" role="toolbar" aria-label="Layer tools">
-        <button type="button" className="strip-btn paint-layer-new" aria-label="New layer" title="New layer (Ctrl+Shift+N)" disabled={full} onClick={paint.addLayer}><Icon d={PLUS} />Layer</button>
-        <button type="button" className="strip-btn paint-layer-new" aria-label="New adjustment layer" title={paint.selection ? 'New adjustment layer, for the selection' : 'New adjustment layer'} disabled={full} onClick={() => { if (paint.addAdjustLayer(paint.selection?.mask)) paint.setSelection(null); }}><Icon d={PLUS} />Adjustment</button>
-        <Menu label={group ? 'Group actions' : 'Layer actions'} align="end" entries={contextEntries(entriesOf(group ? `group:${group.id}` : layer?.id ?? ''))}
-          trigger={<button type="button" className="strip-btn paint-layer-more" aria-label={group ? 'Group actions' : 'Layer actions'} title={group ? `More for ${group.name}` : layer ? `More for ${layer.name}` : 'Choose a layer first'} disabled={!group && !layer}><Icon d="M5 10h.01M10 10h.01M15 10h.01" /></button>} />
-      </div>
+    <div className="paint-layers" data-card={card ? true : undefined}>
+      {!card && tools}
       <ul className="paint-layer-list" role="listbox" aria-label="Layers">
         {paint.layers.map((l, i) => {
           const g = l.group;
@@ -158,13 +173,13 @@ export function LayersPanel({ paint }: { paint: PaintState }) {
           )];
         })}
       </ul>
-      {group && (
+      {open && group && (
         <div className="paint-layer-props" role="group" aria-label="Group">
           <Slider label="Group opacity" min={0} max={100} value={Math.round(group.opacity * 100)} format={(v) => `${Math.round(v)}%`} onChange={(v) => paint.setGroup(group.id, { opacity: v / 100 })} />
           <Button kind="quiet" onClick={() => { paint.ungroup(group.id); setPicked(null); }}>Ungroup</Button>
         </div>
       )}
-      {layer && !group && (
+      {open && layer && !group && (
         <div className="paint-layer-props">
           {layer.adjust && (
             <div className="paint-adjust" role="group" aria-label="Adjustment">
@@ -208,6 +223,7 @@ export function LayersPanel({ paint }: { paint: PaintState }) {
           })()}
         </div>
       )}
+      {card && tools}
       {menu && createPortal(
         <ContextMenu x={menu.x} y={menu.y} label={menu.id.startsWith('group:') ? 'Group' : 'Layer'} onClose={() => setMenu(null)} items={entriesOf(menu.id)} />,
         document.body,
