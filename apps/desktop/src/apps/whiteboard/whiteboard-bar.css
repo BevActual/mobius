@@ -83,3 +83,8 @@
   .board-todo { animation: board-todo-in var(--dur-med) var(--ease); }
 }
 @keyframes board-todo-in { from { opacity: 0; transform: translateY(var(--sp-3)); } }
+
+/* The card beside the board: what is chosen, its color and its size. */
+.board-card { display: grid; gap: var(--card-gap); padding: 2px var(--sp-4) var(--sp-4); }
+.board-card > * { min-width: 0; }
+.board-card-facts { margin: 0; color: var(--muted); font-size: var(--fs-sm); }

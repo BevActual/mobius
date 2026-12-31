@@ -46,7 +46,8 @@ import { FromMobius } from '../../common/between/FromMobius';
 import { useOnlySpace, type ListSpace } from '../../common/library/NotesSidebar';
 import { onFindKey } from '../../ui/find-box';
 import { Button, Chart, Dialog, Menu, PanelTab, PointMenu, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, ONE_BAR, useContextualTab, useNoSide, useOneBar, useToolbarTabs, UndoToast, type MenuEntry, useListPlace } from '../../ui';
-import { SheetsBar, StylePanel, type CellStyles } from './SheetsBar';
+import { SheetsBar, type CellStyles, type ToneEntry } from './SheetsBar';
+import { SheetCard } from './SheetCard';
 import { AppGlance, useGlanceSlot } from '../../common/basics/PanelSlots';
 import { afterPaint } from '../../ui/frame';
 import { saveToPdfs } from '../../common/pages/save-pdf';
@@ -346,13 +347,15 @@ function BesideChange({ grid, at, children }: { grid: HTMLDivElement | null; /**
 }
 
 const NO_SHARE: readonly MenuEntry[] = [];
-type GridProps = { sheets: SheetsState; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; /** Ask Mobius about the chosen cells, in the card by them (as Ctrl+Shift+J). */ onAsk?: () => void; /** Sending the workbook out: the one-row bar's Share. */ share?: readonly MenuEntry[] };
+type GridProps = { sheets: SheetsState; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; /** Ask Mobius about the chosen cells, in the card by them (as Ctrl+Shift+J). */ onAsk?: () => void; /** Asks Mobius to change them, in the words given. */ onSay?: (prompt: string) => void; /** Sending the workbook out: the one-row bar's Share. */ share?: readonly MenuEntry[] };
 export function SheetGrid(props: GridProps) {
   return <><Grid {...props} /><BookBoxes sheets={props.sheets} /></>;
 }
 /** The open sheet: a grid of cells, the formula bar above it, and its sheets as tabs below. */
-function Grid({ sheets, review, working = false, onAsk, share = NO_SHARE }: GridProps) {
+function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE }: GridProps) {
   const one = useOneBar(), keepOnDesk = useMadeWorld().keep;
+  // The whole of the Style card, or what is used most.
+  const [allStyle, setAllStyle] = useState(false);
   // With no side bar (docs/design/desk.md) the grid fills the window: the cell and what is in it stand in the bar where
   // there is room, and the sheets and the sums float over the grid's foot.
   const noSide = useNoSide() && one;
@@ -1306,11 +1309,11 @@ function Grid({ sheets, review, working = false, onAsk, share = NO_SHARE }: Grid
     ...(sheets.canStyle && sheets.canView ? [{ label: 'Leave open when protected', separated: true, disabled: protect, icon: check(allOpen(data.styles, sel)), run: back(() => void styleCells({ open: !allOpen(data.styles, sel) })) }] : []),
   ];
   const focusStyle = data.styles?.[cellName(focus.r, focus.c)];
-  const toneEntries = (key: 'fill' | 'ink'): MenuEntry[] => [
+  const toneEntries = (key: 'fill' | 'ink'): ToneEntry[] => [
     { label: key === 'fill' ? 'No fill' : 'Automatic', icon: check(!focusStyle?.[key]), run: back(() => void styleCells(key === 'fill' ? { fill: null } : { ink: null })) },
-    ...RULE_TONES.filter((t) => key === 'ink' || t.id !== 'ink').map((t, i) => ({ label: t.name, separated: i === 0, icon: <span className="sheet-tone-dot" style={{ background: toneColour(t.id) }} aria-hidden="true" />, checked: focusStyle?.[key] === t.id, run: back(() => void styleCells(key === 'fill' ? { fill: t.id } : { ink: t.id })) })),
+    ...RULE_TONES.filter((t) => key === 'ink' || t.id !== 'ink').map((t, i) => ({ label: t.name, tone: toneColour(t.id), separated: i === 0, icon: <span className="sheet-tone-dot" style={{ background: toneColour(t.id) }} aria-hidden="true" />, checked: focusStyle?.[key] === t.id, run: back(() => void styleCells(key === 'fill' ? { fill: t.id } : { ink: t.id })) })),
   ];
-  const tableLookEntries: MenuEntry[] = TABLE_TONES.map((t) => ({ label: RULE_TONES.find((x) => x.id === t)?.name ?? t, icon: <span className="sheet-tone-dot" style={{ background: toneColour(t) }} aria-hidden="true" />, run: back(() => void formatAsTable(t)) }));
+  const tableLookEntries: ToneEntry[] = TABLE_TONES.map((t) => ({ tone: toneColour(t), label: RULE_TONES.find((x) => x.id === t)?.name ?? t, icon: <span className="sheet-tone-dot" style={{ background: toneColour(t) }} aria-hidden="true" />, run: back(() => void formatAsTable(t)) }));
   const alignEntries: MenuEntry[] = [
     ...(['left', 'center', 'right'] as const).map((a) => ({ label: a === 'center' ? 'Center' : a === 'left' ? 'Left' : 'Right', checked: focusStyle?.align === a, run: back(() => void styleCells({ align: a })) })),
     { label: 'As the value suggests', separated: true, checked: !focusStyle?.align, run: back(() => void styleCells({ align: null })) },
@@ -1400,6 +1403,9 @@ function Grid({ sheets, review, working = false, onAsk, share = NO_SHARE }: Grid
     { label: 'Column before', run: back(() => void shiftAt('column', sel.c0, true)) },
     { label: 'Column after', run: back(() => void shiftAt('column', sel.c1 + 1, true)) },
   ];
+  // What the card beside the grid is headed with: the chosen columns by the names in their first row, or by their letters.
+  const columnTitle = (c: number) => (headerOn && shown(0, c).trim()) || `Column ${columnName(c)}`;
+  const chosenColumns = sel.c0 === sel.c1 ? columnTitle(sel.c0) : `${columnTitle(sel.c0)} ${sel.c1 === sel.c0 + 1 ? 'and' : 'to'} ${columnTitle(sel.c1)}`;
   const cellStyles: CellStyles | null = sheets.canStyle ? {
     bold: allHave(data.styles, sel, 'b'), italic: allHave(data.styles, sel, 'i'), underline: allHave(data.styles, sel, 'u'),
     mark: (m) => back(() => void styleCells({ toggle: m }))(),
@@ -1912,9 +1918,10 @@ function Grid({ sheets, review, working = false, onAsk, share = NO_SHARE }: Grid
             more={sheets.canName ? [{ label: 'Name another cell…', run: () => setNamesOpen(true) }] : []} />} />
       {/* Format (the inspector's right panel, hidden until asked for): how the picked columns show their numbers, and
           whether the first row is a header. The same choices are in a column's menu. */}
-      <PanelTab id="format" name={noSide ? 'Style' : 'Format'} shown={false}>
-        {noSide && cellStyles && <StylePanel s={cellStyles} close={() => undefined} kept />}
-        <div className="sheet-format" onMouseDown={(e) => { if (noSide) e.preventDefault(); /* The keys stay in the grid. */ }}>
+      <PanelTab id="format" name={noSide ? 'Style' : 'Format'} shown={false} beside={null} title={chosenColumns}
+        onSay={onSay && ((words) => onSay(`On the sheet, in ${rangeName(sel)}: "${words}". Leave the other cells as they are unless the change needs them.`))}>
+        {noSide ? <SheetCard s={cellStyles} at={rangeName(sel).replace(':', ' to ')} format={formats[sel.c0] ?? 'auto'} onFormat={(f) => setFormat(sel.c0, sel.c1, f)} header={headerOn} onHeader={setHeaderRow} all={allStyle} onAll={setAllStyle} />
+        : <div className="sheet-format">
           <h3 className="sheet-format-head">{sel.c0 === sel.c1 ? `Column ${columnName(sel.c0)}` : `Columns ${columnName(sel.c0)} to ${columnName(sel.c1)}`}</h3>
           <div role="radiogroup" aria-label="Number format" className="sheet-format-list">
             {NUMBER_FORMATS.map((f) => (
@@ -1928,7 +1935,7 @@ function Grid({ sheets, review, working = false, onAsk, share = NO_SHARE }: Grid
             <input type="checkbox" checked={headerOn} onChange={(e) => setHeaderRow(e.target.checked)} />
             <span>First row is a header</span>
           </label>
-        </div>
+        </div>}
       </PanelTab>
       {showBar && (
         <CellSelectionBar grid={gridEl} at={`${sel.r1}:${sel.c0}`}>

@@ -18,6 +18,7 @@ import { audible, useWaves, waveBars, type Wave } from './video-wave';
 import { useCaptionWriter } from './useCaptionWriter';
 import { PARTS, VideoBar, VideoFoot, type VideoPart } from './VideoBar';
 import { VideoShotQuick } from './VideoShotQuick';
+import { shotPrompt } from './video-looks';
 import { useVoiceOver } from './useVoiceOver';
 import { Painted, VideoColour } from './VideoColour';
 import { DrawnBox, DrawnDetails, useDrawn, usePaintThumb } from './VideoDrawn';
@@ -272,7 +273,7 @@ function ShotBlock({ shot, index, width, wave, selected, playing, proposed, fram
 }
 
 /** The cut: a viewer that plays its shots in order, the shots as a timeline to trim, split and arrange, and the chosen shot's details. */
-export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpenPaint, onServices, onOpenScene }: { /** Opens the 3D scene a shot was made from. */ onOpenScene?: (path: string) => void; /** Settings, AI services: where a service that makes shots is connected. */ onServices?: () => void; /** Opens one of Paint's pictures there. */ onOpenPaint?: (name: string) => void; video: VideoState; review?: { conversation: string } | null; /** Opens Settings where who listens is chosen. */ onOpenVoice?: () => void; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
+export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpenPaint, onServices, onOpenScene, onAsk }: { /** Asks Mobius about the open film. */ onAsk?: (prompt: string) => void; /** Opens the 3D scene a shot was made from. */ onOpenScene?: (path: string) => void; /** Settings, AI services: where a service that makes shots is connected. */ onServices?: () => void; /** Opens one of Paint's pictures there. */ onOpenPaint?: (name: string) => void; video: VideoState; review?: { conversation: string } | null; /** Opens Settings where who listens is chosen. */ onOpenVoice?: () => void; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const player = useRef<HTMLVideoElement>(null);
   const musicPlayer = useRef<HTMLAudioElement>(null);
   const page = useRef<HTMLElement>(null);
@@ -960,7 +961,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
   } : {};
   // The chosen shot's own picture, for its looks and moves to be seen on.
   const stillOf = (s: Shot) => frame(s.clip, Math.round(((s.in + s.out) / 2) * 4) / 4);
-  const still = sel && !isCard(sel) && (part === 'look' || part === 'titles') ? stillOf(sel) : undefined;
+  const still = sel && !isCard(sel) && (part === 'look' || part === 'titles' || (foot && part === 'quick')) ? stillOf(sel) : undefined;
   const others = sel && !isCard(sel) && inPart('look') ? cut.shots.flatMap((s, i) => (s.id === sel.id || isCard(s) ? [] : [{ name: `Shot ${i + 1}`, shot: s, still: stillOf(s) }])) : [];
   const pictured = (src: string | undefined): HTMLImageElement | null => {
     if (!src) return null;
@@ -1001,7 +1002,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
             <h2 data-own-name>{shotLabel(selIndex)}</h2>
             <span title={sel.clip}>{foot ? `${(Math.round(shotLength(sel) * 10) / 10).toString()} seconds, ${isCard(sel) ? 'title card' : sel.clip.replace(/\.[^.]+$/, '')}` : isCard(sel) ? 'Title card' : sel.clip}</span>
           </header>}
-          {foot && part === 'quick' && <VideoShotQuick cut={cut} index={selIndex} set={(tag, change) => setShot(sel.id, tag, change)} setNext={(tag, change) => setShot(cut.shots[selIndex + 1]!.id, tag, change)} onPart={setPart} card={cardDetails} />}
+          {foot && part === 'quick' && <VideoShotQuick cut={cut} index={selIndex} still={still} set={(tag, change) => setShot(sel.id, tag, change)} setNext={(tag, change) => setShot(cut.shots[selIndex + 1]!.id, tag, change)} onPart={setPart} card={cardDetails} />}
           {inPart('cut', 'titles') && cardDetails}
           {!isCard(sel) && <>
           {inPart('cut') && madeFrom && <section className="video-group" aria-label="Made by Mobius">
@@ -1547,7 +1548,8 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
       <input ref={srtInput} type="file" accept=".srt,.vtt,text/vtt,application/x-subrip" hidden aria-label="Caption file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void readSrt(f); }} />
       <input ref={clipsInput} type="file" accept="video/*,audio/*" multiple hidden aria-label="Clips to add" onChange={(e) => { const found = [...e.target.files ?? []]; e.target.value = ''; if (found.length) void video.addFiles(found); }} />
       <Menu menu={menu} onClose={() => setMenu(null)} />
-      <PanelTab id="shot" name={foot && !sel && !selSound && !selOverlay ? 'Film' : 'Shot'} beside={sel ? shotLabel(selIndex) : selSound ? 'Sound' : selOverlay ? drawnSel ?? 'Over the shots' : null}>{inspector}</PanelTab>
+      <PanelTab id="shot" name={foot && !sel && !selSound && !selOverlay ? 'Film' : 'Shot'} beside={sel ? shotLabel(selIndex) : selSound ? 'Sound' : selOverlay ? drawnSel ?? 'Over the shots' : null}
+        onSay={onAsk && sel && video.project ? (words) => onAsk(shotPrompt(words, video.project!, selIndex, sel)) : undefined}>{inspector}</PanelTab>
       {(!foot || asked === 'make-shot') && <PanelTab id="make-shot" name="Make a shot">
         <MakeShot showing={making} video={video} shots={shots} cut={cut} index={selIndex >= 0 ? selIndex : index} t={t} aspect={aspect} frame={frame} onServices={onServices}
           onTry={(take) => void tryIt(take, cut.shots[selIndex >= 0 ? selIndex : index]?.id ?? null)}

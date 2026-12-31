@@ -1,0 +1,15 @@
+{
+  "id": "health",
+  "name": "Health",
+  "group": "Essentials",
+  "also": "Fitness Workout Workouts Exercise Gym Lifting Weights Calories Calorie counter Food diary Nutrition Macros Vitamins Diet Weight Sleep Steps Apple Health Cronometer Strong Hevy MyFitnessPal Lose It Fitbit",
+  "things": [
+    { "kind": "health", "label": "Health", "one": "health record", "many": "health records", "folder": "health", "ends": [".json", ".csv"], "page": true, "calls": "health", "tells": "path", "sync": false }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "health/*" }],
+    "change": [{ "can": "files.write", "in": "health/*" }],
+    "tools": { "own": ["health"], "with": [] },
+    "checksNone": "Its tools take only foods that are in the table, and what they write waits for Keep"
+  }
+}

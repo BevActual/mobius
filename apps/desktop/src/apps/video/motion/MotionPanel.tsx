@@ -69,10 +69,10 @@ function Moves({ comp, sel, phase, onPhase, edit, onPlay, card }: { /** In the c
   const takes = m && <Slider key="takes" label="Takes" value={m.len} min={frame} max={Math.max(2 * frame, Math.min(phase === 'mid' ? stage.duration : 3, most - m.start))} step={frame} origin={frame} format={seconds}
             onChange={(v) => edit((l, c) => retime(c.stage, l, phase, m.start, v), true)} onCommit={(v) => edit((l, c) => retime(c.stage, l, phase, m.start, v))} />;
   const kinds = (
-      <div className={card ? 'mo-kinds' : 'mo-moves'} role="group" aria-label={PHASES.find((p) => p.id === phase)!.name}>
+      <div className="mo-moves" role="group" aria-label={PHASES.find((p) => p.id === phase)!.name}>
         {MOVES[phase].map((x) => (
           <button key={x.kind} type="button" className="mo-move" aria-pressed={now === x.kind} onClick={() => choose(x.kind)}>
-            {!card && <span className="mo-move-pic"><MovePicture kind={x.kind} phase={phase} layer={sel.kind} going={(now === x.kind && m?.going) || 'up'} /></span>}{x.name}
+            <span className="mo-move-pic"><MovePicture kind={x.kind} phase={phase} layer={sel.kind} going={(now === x.kind && m?.going) || 'up'} /></span>{x.name}
           </button>
         ))}
       </div>
@@ -97,8 +97,9 @@ function Moves({ comp, sel, phase, onPhase, edit, onPlay, card }: { /** In the c
   return (
     <>
       <Segmented<Phase> label="When" wide value={phase} onChange={onPhase} choices={PHASES.map((p) => ({ value: p.id, label: p.name }))} />
+      {kinds}{goes}
       {card && <MoveCurve layer={sel} phase={phase} />}
-      {card ? <>{when}{kinds}{goes}</> : <>{kinds}{goes}{when}</>}
+      {when}
     </>
   );
 }

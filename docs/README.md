@@ -20,6 +20,7 @@ you want to build or change Mobius, go to **Developers**.
 
 | Page | What it covers |
 | --- | --- |
+| [The Desk](guide/the-desk.md) | Where Mobius opens: what needs you, your day, what is open, and your spaces |
 | [Working with Mobius](guide/working-with-mobius.md) | Mode and permission, app modes, the Mobius panel; Keep, Discard and Try another; Rewind; what always asks |
 | [Change it once](guide/change-it-once.md) | Changing a date, a price or a name everywhere it is, from the one place you changed it |
 | [Second look](guide/second-look.md) | What doesn't add up in a message or a document, asked before it goes out |

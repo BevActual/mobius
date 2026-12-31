@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../../harness';
+import { launch, removeTestData, resizeWindow, startFixture, toDesk, type Fixture, type Launched } from '../../harness';
 import { startMailServers } from '../../mail-fixture';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
@@ -63,13 +63,9 @@ const chats = () => shell().evaluate(() => {
   } as unknown as typeof window.mobius.messages;
 });
 async function start(): Promise<void> {
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Try the Desk');
-  await expect(shell().getByRole('option').first()).toHaveAccessibleName(/^Try the Desk/);
-  await shell().keyboard.press('Enter');
+  await toDesk(shell());
   await expect(desk()).toBeVisible();
 }
 
@@ -138,7 +134,9 @@ test('nothing Contacts can do is lost: search, places, edit, share, move and del
   const menu = async (row: string | RegExp) => { await expect(shell().getByRole('menu')).toHaveCount(0); await shell().locator('.one-name button').click(); await shell().getByRole('menuitem', { name: row }).or(shell().getByRole('menuitemcheckbox', { name: row })).first().click(); };
   await shell().locator('.one-name button').click();
   await shot('name-menu');
+  await expect(shell().getByRole('menu')).toBeVisible();
   await shell().keyboard.press('Escape');
+  await expect(shell().locator('.one-name button')).toBeFocused();
   await menu('Friends');
   await expect(people().getByRole('option')).toHaveCount(1);
   await expect(app().getByRole('heading', { name: 'Friends' })).toBeVisible();

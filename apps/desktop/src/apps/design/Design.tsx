@@ -32,6 +32,7 @@ import { canvasPresses } from './canvas/canvasPresses';
 import { exportsAndComponents } from './canvas/exportsAndComponents';
 import { canvasMenus } from './canvas/canvasMenus';
 import { assetsList } from './canvas/assetsList';
+import { chosenPrompt } from './canvas/ChosenCard';
 import { inspectorPanels } from './canvas/inspectorPanels';
 import { layersTree } from './canvas/layersTree';
 import type { Later } from './canvas/later';
@@ -438,7 +439,8 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
             ...shapes.filter((e) => ['Polygon', 'Star', 'Line'].includes(e.label)).map((e, i) => ({ ...e, separated: i === 0 })), component], ...(['polygon', 'star', 'line', 'comment'].includes(tool) ? { pressed: true } : {}) }]} />}
       </div>
       </PanelLayout>
-      {foot && <PanelTab id="inspector" name={beside === null ? 'Colors' : 'Inspector'} shown beside={beside}>{inspector()}</PanelTab>}
+      {foot && <PanelTab id="inspector" name={beside === null ? 'Colors' : 'Inspector'} shown beside={beside}
+        onSay={onAskMobius && one && at ? (words) => onAskMobius(words, chosenPrompt(words, at.frame, at.node), []) : undefined}>{inspector()}</PanelTab>}
       {versionsOpen && designs.page && (
         <DesignHistory path={designs.page.path} doc={doc} pictures={pictures} flush={designs.flush}
           onRestore={(content) => { history.record(designs.text, content); designs.edit(content); setSelected([]); setVersionsOpen(false); setNotice('Restored that version. Undo puts the design back as it was.'); }}

@@ -1,3 +1,6 @@
+/** A food from the table (USDA). `per100` holds only what is known, by nutrient id; `grams` is one ordinary portion, `one` its words. */
+export interface HealthFood { id: string; name: string; usda: string; grams: number; one: string; weights: { grams: number; word: string }[]; per100: Record<string, number> }
+
 /** Sheets and databases. */
 import type { MobiusBridge } from '../ipc';
 import type { NotesFailure } from './notes';
@@ -75,6 +78,31 @@ export interface SheetWhatIf {
   cells: (CellChange & { was: string })[];
 }
 
+export interface MoneyBroker { connected: boolean; key?: string }
+export interface MoneyOrder {
+  id: string; symbol: string; side: 'buy' | 'sell'; status: string; kind: 'now' | 'limit' | 'stop';
+  shares: number | null; dollars: number | null; /** The price it waits for. */ price: number | null;
+  /** Shares done so far, and what each came to on average. */
+  filled: number; filledAt: number | null; at: string | null; done: string | null;
+}
+/** A practice account: pretend money, in dollars. */
+export interface MoneyPractice {
+  worth: number | null; cash: number | null; before: number | null; blocked: boolean;
+  holds: { symbol: string; name: string | null; shares: number; paid: number; worth: number | null; price: number | null; before: number | null }[];
+  waiting: MoneyOrder[]; orders: MoneyOrder[];
+  open: boolean | null; opens: string | null; closes: string | null;
+}
+
+/** How likely the people betting on a prediction market think an answer is, from 0 to 1. */
+export interface MoneyChance {
+  chance: number | null;
+  /** Few are trading it, so the chance is only a rough one. */
+  rough: boolean;
+  over: boolean; result: 'yes' | 'no' | null;
+}
+/** One answer of a question there: `name` says it whole, `answer` beside the others of its event ("By March"). */
+export interface MoneyAnswer extends MoneyChance { slug: string; name: string; answer: string }
+
 /** What the bridge does for this area (a part of `MobiusBridge`). */
 export interface SheetsBridge {
   /** The Sheets app: workbooks of CSV sheets in `sheets/<workbook>/`. Only the Tauri shell has it. */
@@ -123,6 +151,17 @@ export interface SheetsBridge {
     view?(workbook: string, sheet: string, view: SheetView): Promise<{ workbook: string; sheet: string; view: SheetView } | NotesFailure>;
     onChanged(listener: (change: SheetsChanged) => void): () => void;
   };
+  /** The Health app: records kept like notes, as JSON in `health/<folder>/<record>.json` (goals, saved meals, routines), what happened beside each as CSV, one file a year of each kind (`food-2026`, `sets-2026`, `numbers-2026`). Only the Tauri shell has it. */
+  health?: NonNullable<MobiusBridge['notes']> & {
+    years(path: string): Promise<{ name: string; text: string }[] | { ok: false; message: string }>;
+    setYear(path: string, name: string, text: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    /** What was said to have been eaten, taken from the food table on this computer. A null food is one it doesn't have. */
+    readMeal(words: string): Promise<{ meal?: string | null; foods: { words: string; food: HealthFood | null; grams: number; sure: boolean }[] }>;
+    foods(words: string): Promise<HealthFood[]>;
+    food(id: string): Promise<HealthFood | null>;
+    /** Foods with a lot of a nutrient, for an ordinary portion. */
+    richIn(nutrient: string): Promise<{ name: string; one: string; amount: number }[]>;
+  };
   /** The Money app: books kept like notes, as JSON in `money/<folder>/<book>.json` (accounts, categories, budgets, rules), each year's transactions beside it as CSV. Only the Tauri shell has it. */
   money?: NonNullable<MobiusBridge['notes']> & {
     /** The book's transactions, one CSV a year (`<book> files/<year>.csv`), oldest year first. */
@@ -131,6 +170,33 @@ export interface SheetsBridge {
     setYear(path: string, year: string, text: string): Promise<{ ok: true } | NotesFailure>;
     /** The words on a receipt (a PDF or a picture), line by line, read on this computer; nothing is kept. */
     readReceipt?(name: string, base64: string): Promise<{ lines: string[] } | NotesFailure>;
+    /** Investing: whether a practice account at a broker is connected, and the end of its key's name. The key itself is never told. */
+    broker?(): Promise<MoneyBroker | NotesFailure>;
+    connectBroker?(id: string, secret: string): Promise<MoneyBroker | NotesFailure>;
+    disconnectBroker?(): Promise<MoneyBroker | NotesFailure>;
+    /** The latest prices by company, in dollars. One the broker doesn't know is left out. */
+    quotes?(symbols: string[]): Promise<Record<string, { price: number; before: number | null; at: string | null; day: string | null }> | NotesFailure>;
+    /** `[time, closing price, shares traded]` by company since a day, splits worked in. */
+    bars?(symbols: string[], every: '5Min' | '30Min' | '1Day', from: string): Promise<Record<string, [string, number, number][]> | NotesFailure>;
+    splits?(symbols: string[], from: string): Promise<{ symbol: string; on: string; times: number }[] | NotesFailure>;
+    findCompanies?(words: string): Promise<{ symbol: string; name: string; /** Whether parts of a share can be bought. */ parts: boolean }[] | NotesFailure>;
+    /** The practice account, with pretend money. */
+    practice?(): Promise<MoneyPractice | NotesFailure>;
+    /** `[time in ms, worth in dollars]`. */
+    practiceLine?(range: string): Promise<[number, number][] | NotesFailure>;
+    /** Places an order with pretend money. The same `id` is never placed twice. */
+    practiceOrder?(order: { id: string; symbol: string; side: 'buy' | 'sell'; kind: 'now' | 'limit' | 'stop'; shares?: number; dollars?: number; price?: number }): Promise<MoneyOrder | NotesFailure>;
+    /** Takes back an order that waits, or all of them. */
+    cancelPractice?(id?: string): Promise<{ ok: true } | NotesFailure>;
+    /** Whether this version shows what people expect, from a prediction market. It is read only: no bets. */
+    questions?(): Promise<{ on: boolean } | NotesFailure>;
+    findQuestions?(words: string): Promise<(MoneyAnswer & { event: string })[] | NotesFailure>;
+    /** All the answers of one event, each with how it is decided, and how many shares of one of them (`slug`) were traded. */
+    question?(event: string, slug: string): Promise<{ title: string | null; traded: number | null; answers: (MoneyAnswer & { rules: string | null; ends: string | null })[] } | NotesFailure>;
+    /** By question; one the market no longer has is left out. */
+    chances?(slugs: string[]): Promise<Record<string, MoneyChance> | NotesFailure>;
+    /** `[time in ms, chance]` by question, oldest first. */
+    chanceLines?(slugs: string[], span: 'day' | 'week' | 'month' | 'all'): Promise<Record<string, [number, number][]> | NotesFailure>;
   };
   /** The Views app: dashboards kept like notes, as JSON in `views/<folder>/<view>.json`. Only the Tauri shell has it. */
   views?: NonNullable<MobiusBridge['notes']>;

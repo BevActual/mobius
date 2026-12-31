@@ -1,11 +1,16 @@
 /*
- * All notes as cards (NotesWall.tsx), with the Desk on. The cards are the page's own grey with no lines round them; only
- * the one to write in is raised, as it is the one to press.
+ * All notes as cards (NotesWall.tsx), with the Desk on. The cards have no lines round them; only the one to write in is
+ * raised, as it is the one to press. Plain words stand on the page's own grey, and the few other kinds each on a soft color.
  */
 .nwall { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-4) clamp(20px, 3.4vw, 48px) var(--sp-8); outline: none; }
 /* Columns as wide as a card reads well. A card takes as many 1px rows as it is tall, and 18 for what is between. */
 .nwall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(264px, 100%), 1fr)); grid-auto-rows: 1px; column-gap: 18px; align-items: start; max-width: 1760px; margin: 0 auto; }
-.nwall-card { position: relative; min-width: 0; box-sizing: border-box; border-radius: 18px; background: color-mix(in srgb, var(--ink) 5.5%, var(--paper)); color: var(--ink); font-size: var(--fs-md); line-height: 1.5; overflow: hidden; }
+.nwall-card { position: relative; min-width: 0; box-sizing: border-box; border-radius: 20px; background: color-mix(in srgb, var(--ink) 5%, var(--paper)); color: var(--ink); font-size: var(--fs-md); line-height: 1.5; overflow: hidden; }
+.nwall-card[data-tint] { --tint: var(--c-yellow); background: color-mix(in srgb, var(--tint) 17%, var(--paper)); }
+.nwall-card[data-tint="recording"] { --tint: var(--c-coral); }
+.nwall-card[data-tint="cards"] { --tint: var(--c-violet); }
+.nwall-card[data-tint="wiki"] { --tint: var(--c-blue); }
+.nwall-card[data-tint] .nwall-far > i { background: color-mix(in srgb, var(--tint) 75%, var(--ink)); }
 .nwall-words { padding: 16px 19px 15px; overflow-wrap: anywhere; }
 .nwall-card h3 { margin: 0 0 4px; font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: 1.4; letter-spacing: -0.01em; }
 .nwall-card p { margin: 0; }
@@ -36,7 +41,7 @@
 .nwall-tick:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .nwall-tick:disabled { opacity: 1; }
 
-.nwall-picture { height: 150px; overflow: hidden; }
+.nwall-picture { aspect-ratio: 4 / 3; overflow: hidden; }
 .nwall-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .nwall-far { display: block; height: 5px; margin: 11px 0 3px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; }
 .nwall-far > i { display: block; height: 100%; border-radius: 3px; background: var(--ink); }

@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { MadeCard, MailMessage } from '@mobius/shared';
 import { Menu, type MenuEntry } from '../../ui';
 import { foldWhile } from '../../common/basics/app-motion';
@@ -38,6 +38,15 @@ function NeedRow({ need, needs, done }: { need: Need; needs: DeskNeeds; done: ()
       <button type="button" className="dk-pill" disabled={needs.busy.has(need.key)} aria-label={`${need.verb}: ${need.title}`} onClick={act}>{need.verb}</button>
     </li>
   );
+}
+
+/** Up and Down go through the rows as one list. Letters type into the field, as everywhere on the Desk. */
+function upAndDown(e: KeyboardEvent<HTMLElement>) {
+  if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.ctrlKey || e.metaKey) return;
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('.dk-need-open')], at = rows.findIndex((r) => r === document.activeElement);
+  if (at < 0) return;
+  e.preventDefault();
+  rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
 }
 
 const PinMark = () => <svg className="dk-pin" viewBox="0 0 20 20" role="img" aria-label="Pinned"><path d="M7 3.500h6l-.7 5 2.200 2.500v1h-9v-1l2.200-2.500zM10 12v5" /></svg>;
@@ -93,7 +102,7 @@ export function ThingRow({ thing, w, open, mark, children }: { thing: DeskThing;
 
 /** The Overview: what needs the person, what is ahead, what Mobius is doing, what to go on with, and the one thing Mobius made for them. */
 export function DeskOverview({ w, space, needs, carry, made, widgets, add, open, onSay, now }: { w: DeskWindow; space: string; needs: DeskNeeds; carry: readonly DeskThing[]; /** The card Mobius made, waiting in the spot. */ made: ReturnType<typeof useMadeSpot>; /** The view with this space's widgets. */ widgets: string | null; /** What can be added to them. */ add: readonly MenuEntry[]; open: (t: DeskThing) => void; /** Asks here with a made card's button, the card going along. */ onSay: (words: string, card: MadeCard) => void; now: Date }) {
-  const { calendar, tasks, conversation, ahead, openTarget, spaceInfo, taskProgress, activity, openSettingsAt } = w;
+  const { calendar, tasks, conversation, ahead, openTarget, spaceInfo, taskProgress, activity, openSettingsAt, cardsDue } = w;
   const [aside, setAside] = useState(false);
   const page = useRef<HTMLDivElement>(null);
   useGlide(page, space);
@@ -114,6 +123,10 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, add, open,
         <span>{aheadLabel(c.at, c.timed, now)}</span><span className="dk-two"><b>{c.name}</b>{c.text && <span>{c.text}</span>}</span>
       </button></li>
     )),
+    ...(!space && cardsDue && cardsDue.count > 0 ? [
+      <li key="cards"><button type="button" className="dk-time" onClick={() => { const d = cardsDue.deck; if (d) openTarget({ app: 'cards', path: d.path, title: d.title }); else w.openApp('cards'); }}>
+        <span className="dk-two"><b>{cardsDue.count === 1 ? '1 card' : `${cardsDue.count} cards`} to study</b>{cardsDue.deck && <span>{cardsDue.deck.title}</span>}</span>
+      </button></li>] : []),
     ...needs.due.map((t) => (
       <li key={t.key} className="dk-due" data-key={t.key}>
         <button type="button" className="dk-tick" disabled={needs.busy.has(t.key)} aria-label={`Complete ${t.title}`} title="Tick it off" onClick={(e) => { const row = e.currentTarget.closest('li'); void needs.hold(t.key, () => foldWhile(row, async () => { await t.act(); })).then(next); }} />
@@ -123,7 +136,8 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, add, open,
     )),
   ];
 
-  const mine = (id: string) => !space || !!spaceInfo?.threads.includes(id);
+  // One of the person's agents asked from a thread of the space works in a thread of its own, which is the space's too.
+  const mine = (id: string) => !space || !!spaceInfo?.threads.includes(id) || !!spaceInfo?.sides?.some((s) => s.conversation === id);
   const working = conversation.list.filter((c) => c.activity === 'working' && c.waiting === 0 && mine(c.id));
   const planned = upcoming(useSchedules(), now);
   const jobs = working.map((c): DeskJob => ({ id: c.id, title: c.title.trim() || 'New thread', space: space ? undefined : w.projects.list.find((p) => p.threads.includes(c.id))?.name, progress: taskProgress[c.id] ?? (c.id === conversation.state.conversation && activity && !activity.needsYou ? { ...activity, calls: 0 } : undefined) }));
@@ -158,7 +172,7 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, add, open,
   );
   return (
     <div className="dk-overview" ref={page} data-close={line || undefined}>
-      <section className="dk-panel dk-needs" data-glide="needs" data-fades aria-label="Needs you">
+      <section className="dk-panel dk-needs" data-glide="needs" data-fades aria-label="Needs you" onKeyDown={upAndDown}>
         <h2>Needs you</h2>
         {needs.needs.length > 0 ? <Few label="Needs you" rows={needs.needs.map((n) => <NeedRow key={n.key} need={n} needs={needs} done={next} />)} /> : <p className="dk-none">Nothing is waiting for you.</p>}
         {needs.aways.length > 0 && <button type="button" className="dk-quiet" aria-expanded={aside} onClick={() => setAside((v) => !v)}>{aside ? 'Hide what is set aside' : `${needs.aways.length} set aside for later`}</button>}

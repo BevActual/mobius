@@ -195,6 +195,8 @@ const Card = memo(function Card({ thing, now, onOpen, onMenu, onTick }: {
   const when = cardWhen(modified, now);
   const place = face?.recorded ? 'from a recording' : thing.linked ? (thing.linked === 1 ? '1 page links here' : `${thing.linked} pages link here`) : thing.place;
   const foot = kind === 'cards' ? 'Cards' : [when, place].filter(Boolean).join(', ');
+  // What a card is, by its color: a list to tick, a recording, cards to go over, a page of Knowledge. Plain words are plain.
+  const tint = kind === 'cards' ? 'cards' : kind === 'wiki' || thing.linked ? 'wiki' : face?.recorded ? 'recording' : face?.lines.some((l) => l.kind === 'tick') ? 'list' : undefined;
   const tick = kind === 'notes' ? (line: CardLine) => onTick(thing, line, () => setRead(texts.get(key))) : undefined;
   let body: ReactNode = null;
   if (locked) body = <p className="nwall-locked">{LOCK}Locked</p>;
@@ -206,7 +208,7 @@ const Card = memo(function Card({ thing, now, onOpen, onMenu, onTick }: {
   // Not read yet: its first words as the list has them, so it does not jump much.
   else if (thing.preview) body = <p>{thing.preview}</p>;
   return (
-    <article ref={card} className="nwall-card" data-kind={kind} data-key={key} onContextMenu={(e) => { e.preventDefault(); onMenu(thing, { x: e.clientX, y: e.clientY }); }}>
+    <article ref={card} className="nwall-card" data-kind={kind} data-tint={tint} data-key={key} onContextMenu={(e) => { e.preventDefault(); onMenu(thing, { x: e.clientX, y: e.clientY }); }}>
       {face?.picture && kind !== 'cards' && <Picture kind={kind as 'notes' | 'wiki'} path={path} src={face.picture} />}
       <button type="button" className="nwall-open" aria-label={openWords(title || face?.lines[0]?.text.slice(0, 80) || thing.title, foot)} onClick={() => onOpen(thing, card.current)} />
       <div className="nwall-words">

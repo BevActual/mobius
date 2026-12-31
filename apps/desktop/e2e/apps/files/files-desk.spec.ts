@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, removeTestData, type Fixture, type Launched } from '../../harness';
+import { launch, resizeWindow, startFixture, toDesk, removeTestData, type Fixture, type Launched } from '../../harness';
 import { says, startModel, type ModelFixture } from '../../model-fixture';
 
 /** Files with the Desk on: what was worked on lately as pictures, then the folders, then the rest, and one field to find anything. */
@@ -44,12 +44,9 @@ test.afterEach(async () => {
   removeTestData(userData);
 });
 async function start(): Promise<void> {
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Try the Desk');
-  await shell().keyboard.press('Enter');
+  await toDesk(shell());
   await expect(shell().getByRole('region', { name: 'The Desk' })).toBeVisible();
   await openFiles();
 }

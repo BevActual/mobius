@@ -1,12 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CalendarEvent } from '@mobius/shared';
-import { useDictation } from '../../composer/useDictation';
-import { FootField } from '../../ui';
+import { SayField } from '../../composer/SayField';
 import { readEvent } from '../../common/time/said-event';
 import { draftOf, SaidEvent } from './QuickEvent';
 import type { CalendarState } from './useCalendar';
-
-const MIC = <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v2.500" /></svg>;
 
 /**
  * The one field at the foot of Calendar (docs/design/apps-and-the-desk.md, The parts): an event said in a sentence. Over
@@ -59,9 +56,6 @@ export function CalendarFoot({ calendar, into: first, choices, focus, onSaid, on
     setChosen(null);
     onAdded(made);
   };
-  const heard = useCallback((words: string) => { setText((was) => (was.trim() ? `${was.trim()} ${words.trim()}` : words.trim())); field.current?.focus(); }, []);
-  const { state, toggle, problem, clearProblem } = useDictation(heard);
-  const listening = state === 'recording';
   const above = text.trim()
     ? (
       <div className="cal-foot-said">
@@ -72,10 +66,9 @@ export function CalendarFoot({ calendar, into: first, choices, focus, onSaid, on
         <button type="submit" className="btn primary" disabled={!said || busy}>Add</button>
       </div>
     )
-    : problem ? <p className="cal-foot-problem" role="alert">{problem}</p> : null;
+    : null;
   return (
-    <FootField label="Add an event" example={listening ? 'Listening…' : state === 'transcribing' ? 'Writing down what you said…' : 'Lunch with Sam on Thursday at 1'} inputRef={field}
-      value={text} onChange={(v) => { clearProblem(); setText(v); }} onEnter={() => void add()} onEscape={() => field.current?.blur()} above={above}
-      end={<button type="button" className="cal-foot-mic" aria-pressed={listening} aria-label={listening ? 'Stop listening' : 'Say it'} title={listening ? 'Stop listening' : 'Say it instead of typing'} disabled={state === 'transcribing'} onClick={toggle}>{MIC}</button>} />
+    <SayField label="Add an event" example="Lunch with Sam on Thursday at 1" inputRef={field}
+      value={text} onChange={setText} onEnter={() => void add()} onEscape={() => field.current?.blur()} above={above} />
   );
 }

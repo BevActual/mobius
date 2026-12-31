@@ -138,7 +138,8 @@ These mostly restate the adopted theme. Rules 4 and 5 are new.
 
 1. **Every control has a name.** An icon-only button always has a tooltip with its name and its key. In pro apps,
    parameters show their label above the value.
-2. **Numbers line up.** Times, dates, counts, sizes, money and cell values use tabular figures everywhere.
+2. **Numbers line up.** Times, dates, counts, sizes, money and cell values use tabular figures where they stand over each
+   other or change in place. Words and headings never do: tabular figures make every hyphen as wide as a digit.
 3. **Monospace is for instrument readouts.** Tempo, timecode, position, coordinates and code use the mono face. Ordinary
    lists and prose never do.
 4. **Keys are shown where you act.** Every menu item with a shortcut shows it. A list panel's New and Search show their

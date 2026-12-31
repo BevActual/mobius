@@ -66,17 +66,42 @@ Shared by every app (`src/ui`), so none makes its own:
 - **Settings beside what is chosen** (`beside` on `PanelTab`): a card over the work at its right that comes with the choice,
   has the thing's name on it and goes when nothing is chosen. Put away, it comes again with the next thing. Its first
   button keeps it in a column at the side, where it stays and shows what the whole file has while nothing is chosen.
+  What it is made of is in `BesideCard.tsx`, in one order: small pictures to press (`Pictures`), colors (`Colors`), the two or
+  three settings used most as thin sliders, the rest one press away, and last a field to say what to change (`onSay`, with
+  `sayHint` where "Say what to change" doesn't fit). What is said there goes to Mobius with the thing it is about.
 - **Tools at the foot** (`FootTools`) on a canvas: what makes things. People look for these there, and the bar keeps what
   is for the whole file. With `words`, names stand under things few know by their picture (a resistor, a shelf).
 - **One field at the foot** (`FootField`) where an app takes words: to add in Tasks and Calendar, to find in Files and
-  Database. In it stands an example of what can be said. The last row ends above it (`--foot-room`).
+  Database. In it stands an example of what can be said. `SayField` is the same field with a
+  microphone in it, so what is said is typed there. The last row ends above it (`--foot-room`).
 - **A step back of the app's own** (`useStepBack`): an open note goes back to all notes first. The button at the top left
   then has that name; the keys for the Desk still go to the Desk, and the arrow beside it has the way back to the space.
 - **A name the app draws itself** (`OneBarName`): the Browser's address stands where the name does, and opens the same menu.
   The app's list then opens under what is marked `data-list-from`, as wide as its panel's `overWidth`.
 
+- **The open thread** stands beside the app. From 861 to 1100 px the app ends where the thread begins (`foot.css`), so nothing
+  in it has to know; in a smaller window the thread slides over it, and what floats at the foot keeps to `--covered`.
+
 A tool that moves to the foot stays in the list Ctrl+K finds tools in. With the Desk off (`useNoSide()` is false) the tools are in the bar and
 the settings in their column, as before.
+
+### The look
+
+Photo and Paint are the measure: Andrew, 31 December 2026, "Photo seems the most modern with its controls", then "We need to
+look at how we would make the other apps feel more modern as well", and "Yes, all of it" to the drawings.
+
+- **Ground and space part things, not lines.** The light theme is a neutral white and gray. The chosen row is `--row-pick`, a
+  group of things is `--group`; neither has an edge. A line is left only where the eye has to follow it: a table of numbers,
+  the hours of a day.
+- **Color says what kind a thing is, or how it stands**: a list's circle, a calendar's event, a budget's tile, a state's
+  label. It is a light ground of the color with the word nearly in ink on it. The bar, the text and the main button stay
+  without color.
+- **One thing on a page is large**: the day, what is left this month, a subject. The rest is of two sizes.
+- **Lists are rows of 60 to 76 px** with a face, a picture or a sign of 40 to 42 px, the name in ink and one quiet line under it.
+- **One dark button** where there is one main thing to do; the others are soft.
+- **What Mobius changed** has a thin mark at its side and a light tint on what is new.
+
+A field on a card that already has a ground of its own says so with the class `bare`, so it gets no second one.
 
 ## Where each app is
 
@@ -91,7 +116,7 @@ the settings in their column, as before.
 | 3D | On its last scene | The scene itself | Tools at the left, settings beside the thing, the picture at the foot |
 | Design | On its last design | As before | Drawing tools at the foot, settings beside the layer, Try it in the bar |
 | Circuits | On its last circuit | As before | Parts at the foot, Run beside them, and a card with what it does while it runs |
-| Money | On the month | As before | A sentence at the foot adds what was spent |
+| Finance | On the month | As before | A sentence at the foot adds what was spent |
 | Page layout | On its last pages | As before | Pages in a strip at the foot, settings beside what is chosen |
 | Browser | On its open pages | As before | The pages stand in the bar, the open one as its address |
 | Contacts | On who you were in touch with lately | As before | How to reach them first on the card |

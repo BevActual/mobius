@@ -98,7 +98,7 @@ export function meetingsFound(events: readonly CalendarEvent[], me: ReadonlySet<
 /** Who a meeting is with, from its material: their mail is read for the brief. */
 export const peopleOf = (f: Found): string[] => [...(f.material.match(/^With: (.*)$/m)?.[1] ?? '').matchAll(/[^\s<>,]+@[^\s<>,]+/g)].map((m) => m[0]).slice(0, 4);
 
-/** Charges of the last ten days worth asking about, from Money's own Worth a look. */
+/** Charges of the last ten days worth asking about, from Finance's own Worth a look. */
 export function chargesFound(book: Pick<Book, 'categories' | 'fine' | 'currency'>, txns: readonly Txn[], now: Date, looked: ReadonlySet<string>): Found[] {
   const day = (iso: string) => new Date(`${iso}T12:00:00`).getTime(), said = (iso: string) => formatWith(day(iso), { month: 'long', day: 'numeric' });
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -112,7 +112,7 @@ export function chargesFound(book: Pick<Book, 'categories' | 'fine' | 'currency'
     const title = kind === 'rose' ? `Note asking ${txn.payee} for the old price` : kind === 'twice' ? `Note asking ${txn.payee} about a double charge` : `Note asking ${txn.payee} about a large charge`;
     const reason = kind === 'rose' ? `It went from ${was} to ${amount} on ${said(txn.date)}` : kind === 'twice' ? `${amount} went out twice, on ${said(last?.date ?? txn.date)} and ${said(txn.date)}` : `${amount} on ${said(txn.date)}, ${why}`;
     return [{
-      key, kind, about: txn.payee.toLowerCase(), aboutLabel: txn.payee, title, why: reason, score: kind === 'twice' ? 75 : kind === 'rose' ? 50 : 45, until: day(txn.date) + 21 * DAY, ref: {}, search: [], source: 'your payments in Money',
+      key, kind, about: txn.payee.toLowerCase(), aboutLabel: txn.payee, title, why: reason, score: kind === 'twice' ? 75 : kind === 'rose' ? 50 : 45, until: day(txn.date) + 21 * DAY, ref: {}, search: [], source: 'your payments in Finance',
       material: [`A charge from ${txn.payee}. ${reason}.`, 'Its charges so far:', ...[...before.slice(-5), txn].map((t) => `${said(t.date)}: ${money(-t.amount, book.currency)}`)].join('\n'),
     }];
   });

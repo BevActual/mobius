@@ -291,7 +291,7 @@ input.scene-name:hover { background: var(--soft); }
 .scene-tool:is(:hover, [data-popup-open]):not(:disabled) { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .scene-tool[aria-pressed="true"] { background: var(--pick); }
 .scene-tool:disabled { opacity: 0.4; }
-.scene-tool:focus-visible, .scene-all:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.scene-tool:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .scene-tool svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .scene-tool .scene-tool-more { width: 14px; height: 14px; margin-left: auto; color: var(--muted); }
 .scene-dot { flex: none; width: 14px; height: 14px; margin: 0 1px; border-radius: 4px; box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--ink) 25%, transparent); }
@@ -302,16 +302,9 @@ input.scene-name:hover { background: var(--soft); }
 .dock.inspector[data-beside] .scene-inspector[data-short] :is([data-full], .scene-title input, [aria-label="Material"] > strong, [aria-label="Finish"] > strong) { display: none; }
 .dock.inspector[data-beside] .scene-inspector[data-short] .scene-swatches > :nth-child(n + 6):not([aria-pressed="true"]) { display: none; }
 .dock.inspector[data-beside] .scene-inspector[data-short] .scene-swatches:has(> :nth-child(n + 6)[aria-pressed="true"]) > :nth-child(5) { display: none; }
-.dock.inspector[data-beside] .panel-tabs-head { padding-left: 14px; }
-.dock.inspector[data-beside] .scene-inspector { gap: 14px; padding: 4px 14px 12px; }
 .dock.inspector[data-beside] .scene-made-of { margin-top: -4px; color: var(--muted); }
-.dock.inspector[data-beside] .scene-inspector[data-short] .ui-slider { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; min-height: 0; }
-.dock.inspector[data-beside] .scene-inspector[data-short] .ui-slider > .ui-track { grid-area: 2 / 1 / 3 / -1; width: calc(100% + var(--hit-min) - 14px); margin-inline: calc(7px - var(--hit-min) / 2); }
-.dock.inspector[data-beside] .scene-inspector[data-short] .ui-slider > .ui-slider-value { grid-area: 1 / 2; }
-.scene-hour { padding-top: 12px; border-top: var(--hairline-w) solid var(--line); }
-.dock.inspector:not([data-beside]) .scene-all { display: none; }
-.scene-all { justify-self: start; margin: 0 -8px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: default; }
-.scene-all:hover { background: var(--soft); color: var(--ink); }
+
+.dock.inspector:not([data-beside]) .scene-inspector > .beside-foot { display: none; }
 
 /* An arrow along each axis, while Move is in the hand. */
 .scene-arrows { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; z-index: 2; }
@@ -334,3 +327,5 @@ input.scene-name:hover { background: var(--soft); }
 @container scene (max-width: 520px) {
   .scene-capsule.scene-capsule { bottom: calc(var(--sp-4) + 52px); max-width: calc(100% - var(--sp-6)); }
 }
+/* The card ends above the timeline, whose own buttons stay in reach. */
+.app[data-one]:has(.scene-timeline) .dock.inspector[data-beside][data-beside][data-beside][data-beside] { max-height: calc(100% - var(--bar-h) - 116px); }

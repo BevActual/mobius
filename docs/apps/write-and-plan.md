@@ -7,7 +7,7 @@ Quick pages, saved as you type.
 ![The Notes app in Mobius](../readme/apps/notes.png)
 
 - **With no notes yet**, Notes offers a meeting, a trip and a recipe to start from, each shown as the page it makes.
-- **With the Desk on**, Notes opens on all your notes as cards, last edited first: how each one starts, a list you can tick
+- Notes opens on all your notes as cards, last edited first: how each one starts, a list you can tick
   on the card, its picture, a deck with how many cards are due, a page of Knowledge. A locked note shows no words. Write on the
   first card and it is a note when you go on to something else (or press Ctrl+Enter); say it, add a picture or make it a
   list there too. Click a card to open it; **Notes** at the top left goes back to where it was. The notebooks are under the name,
@@ -77,7 +77,7 @@ Longer documents, with an outline and comments.
 - **Comments** stand beside the words they are about, and the page makes room for them only while there are some. The
   button at the top right says how many wait. **Ask Mobius** on a comment and its answer comes back in the thread; open
   comments are sent along with the document when you ask Mobius about it.
-- **With the Desk on**, short lines at the page's left edge stand for its title and headings, the one you are reading
+- Short lines at the page's left edge stand for its title and headings, the one you are reading
   darker: point at them for their names, and click one to go there. A comment stands in the margin, and the page stays
   where it is when there is room for both.
 - **Mobius's writing tools** work on the selection or the whole document. Each change Mobius makes has a colored edge
@@ -138,7 +138,7 @@ unless it is overdue.
 
 ![The Tasks app in Mobius](../readme/apps/tasks.png)
 
-- **With the Desk on**, Tasks opens on your day: today's tasks between your events, with the free time between them. What
+- Tasks opens on your day: today's tasks between your events, with the free time between them. What
   comes next and tasks with no date are at the right, and the field at the foot takes a task in words, such as "Call the
   bank tomorrow at 9". Your lists and the search are under the name at the top left. The order between events is only
   how they are shown: no date changes.
@@ -253,7 +253,7 @@ Your calendars by day, week or month.
   Day, Week, Month, Year and Agenda; the title says the week's number. When Mobius
   is open beside a small window, Today's word, then the views give way; T, N, Q, D, W, M, Y and the arrow keys still work. An hour is taller in the comfortable density, so a working day
   shows whole, and shorter in the compact one.
-- **With the Desk on**, today is the widest day of the week, with who is coming and **Join** on its meetings, and your free
+- Today is the widest day of the week, with who is coming and **Join** on its meetings, and your free
   time is said in words ("Free from 4:30 PM"). Add an event in the field at the foot, typed or spoken: "Lunch with Sam on
   Thursday at 1". What Mobius understood stands over it before you press Enter, and **Undo** takes it back. Today, Back,
   Forward and the views are in the bar; what you can do with an event is on its card, under **⋯**. The small month and
@@ -352,7 +352,7 @@ chosen over the table, beside the filter and the saved views. Its columns, a for
 table's name, and **Done** goes back. **Add** in the bar makes a row, a column or a table, or
 imports a CSV file, and **Share** saves the table as Excel or CSV.
 
-With the Desk on, the page is the table alone:
+The page is the table alone:
 
 - **Table**, **Board**, **Pictures** and **Calendar** are in the bar. The row you press has a card beside the table, with
   where it stands and its fields: press a value to change it. Under them is what can be done next: **Mark as received**
@@ -470,7 +470,7 @@ files.
   [docs/agent/notebook.md](../agent/notebook.md)). The plan for the rest is in
   [new-apps.md](../design/new-apps.md).
 
-## Money
+## Finance
 
 A household's money in plain files: accounts and their balances, spending by category against monthly budgets, the
 subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; you bring in the files banks give.
@@ -482,9 +482,8 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   the money went, by group against its budgets. Beside it is what is **to sort**, with a category offered when the book's
   rules or like payees give one (the tick files it), what is **coming up** in the next two weeks, and the latest
   payments. A book without budgets, or one account chosen, shows what was spent so far against the month before instead.
-  **Goals** and **Reports** are in the bar; the accounts, **All transactions**, **Budget** and **Subscriptions** are under the
-  book's name, and the button at the top left goes back to the month. With the Desk off, a book opens on its
-  transactions, with every view in one row.
+  **Investing**, **Goals** and **Reports** are in the bar; the accounts, **All transactions**, **Budget** and **Subscriptions** are under the
+  book's name, and the button at the top left goes back to the month.
 - **Bring in** (toolbar): a bank's export as CSV, OFX or QFX. A CSV's columns, its date order (day or month first) and
   its decimal mark are worked out, and the dialog shows the rows as they will come in; then **Bring in**. When
   something could not be told for sure (dates that read either way round, a row left out), the choices are open under it;
@@ -500,7 +499,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   (a supermarket shop that was part food, part household), or **Add a receipt…** (a photo or PDF, kept beside the
   book). A split payment shows **Split, N parts**; each part counts in its own category's budget. A paperclip marks a
   payment with a receipt.
-- **A receipt finds its payment**: drop a photo or PDF of a receipt on Money (or **+**, **Receipt…**). Mobius reads it on
+- **A receipt finds its payment**: drop a photo or PDF of a receipt on Finance (or **+**, **Receipt…**). Mobius reads it on
   this computer, finds the payment with the same amount, shop and day, keeps the receipt with it and files it. The card
   says why it is that one, and **Undo** puts it back. When two fit it asks which, and when none does it offers to add
   the payment. Photos are read by Windows; elsewhere you choose the payment.
@@ -521,16 +520,71 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   with its receipt), and **Save as CSV** (kept with the book's files) for a spreadsheet or an accountant.
 - **Worth a look** (in Reports): a payee charging the same amount twice within three days, a charge far over what
   that payee usually takes, and a repeating charge that went up. **Looks fine** puts one away for good.
+- **Investing**: the shares and funds you own, wherever you bought them. **Add what you own…** writes down what you
+  bought or sold, and a broker's own list of it (CSV, from Schwab, Fidelity, Vanguard, Robinhood and others) comes in like a
+  bank's file; dropping it on Finance is enough. Splits since are worked in.
+  - **Connect…** adds prices and a practice account. Both come from Alpaca, a US broker, with a free key you make there; it
+    needs an email address and has no real money in it. Then Investing shows what it is all worth, today's change, how it compares with
+    what you paid, and its line over a day, a week, a month, half a year, a year or all of it. The line rises when you add money too.
+  - Beside it: **Worth knowing** (a company that has become much more of the whole than it was of the money you put in; a
+    fact, never advice), **Watching** (**+** adds a company) and **How it is spread**.
+  - Press a company for its own page: its price and chart, with what you paid on average and where you bought marked. The
+    star watches it.
+  - **Practice** (the switch beside the title) is an account with pretend money, kept apart from what you own. A company's
+    card then buys or sells: **Now**, **At a price**, or **If it rises** (**If it falls** when selling). Set the amount, or say
+    it ("buy $500", "sell half", "buy 2 shares at 190"), then **Review the order** and **Place practice order**. Saying an order
+    only fills the card in. An order that waits is in whole shares, lasts until the market closes, and can be **taken back**.
+  - Mobius can't place orders, and there is no way to trade real money here. Shares and funds listed in the US only, in US
+    dollars, with prices from one exchange (IEX), so they can differ a little from your broker's.
+- **What people expect** (in Investing; built, and off in every release until Polymarket agrees to it, see
+  `AGREED` in `crates/mobius-host/src/apps/money/expect.rs`): **+**, **Question to follow…** finds a question on Polymarket US,
+  such as whether the Fed will cut rates by March. Its chance then sits beside your shares, and pressing it shows the chance
+  through time, the event's other answers, how it is decided, and how your largest holding did on the days the chance rose
+  most. Following only: there is no way to bet.
 - **Accounts** (across the top): every account's balance, and all of them together; choose one to see only its
   transactions. **Accounts and currency…** (under the book's name) renames them, sets each one's opening balance and the book's currency.
-- **Money with Mobius…** (under the book's name, or Ctrl+K): ask where the money went, to file what is not filed, to
+- **Finance with Mobius…** (under the book's name, or Ctrl+K): ask where the money went, to file what is not filed, to
   set budgets or which subscriptions to cancel. Mobius reads the book and its transactions; what it changes waits for
   you to keep.
 - Undo takes back a whole step: filing a payee, its rule and the others it filed go back together.
 
-**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals, what you own and owe), with each year's
+**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals, what you own and owe, shares bought and sold, companies you watch, questions you follow), with each year's
 transactions and the receipts beside it in `<book> files/` (`<year>.csv`), which opens in Sheets or any spreadsheet. See the agent guide,
 [docs/agent/money.md](../agent/money.md), and the plan, [new-apps.md](../design/new-apps.md).
+
+## Health
+
+What you eat, how you train and the numbers you keep an eye on, in plain files on your own computer. It does the everyday part of what
+Apple Health, Cronometer and Strong do, in one place, and reads what they have already.
+
+- **Today**: calories left of a goal you chose, or what you ate when you have none; protein, carbs and fat; steps, sleep and
+  weight; the three vitamins or minerals that were lowest this week; what you ate and how you moved. ‹ › goes to another day.
+- **Type what you ate** in the field at the foot ("two eggs and toast"). Mobius finds it in a table of 8,789 foods on this computer, with no
+  AI, shows what it understood, and Enter puts it in; the card beside it has a slider for each amount. The same field takes "weight 181.2",
+  "slept 7h 20m", "6,412 steps" and "walked 28 min". What isn't in the table can be asked of Mobius. **Find** looks a food up.
+- **A photo of a meal** (the camera, or drop one on the page): Mobius says what is on it and guesses the amounts, the numbers come from
+  the table, and it waits for you to press **Keep**. It needs a model that sees pictures.
+- **Same as yesterday** puts yesterday's meals in again, and **Save as a meal** keeps one under Add.
+- **Vitamins and minerals**: eleven vitamins, eight minerals and fiber on a day, or an average day of the week or month,
+  against the amounts on US food labels or your own. Press one for where it came from and which foods have a lot. Where a food has no
+  number for something, Health says so.
+- **Workouts**: your week, your routines and the sets each muscle got in 7 days. In a workout each set has what you did last time
+  beside it and starts with those numbers; press the check and the rest timer starts. The card beside it has the plates for each side of
+  the bar, how the heaviest set has gone, and **How to do it**. "Did 8 at 135" in the field checks a set too. Ask there for a routine
+  ("a 30 minute upper body day") or for a swap.
+- **Trends**: any number over a month, three months or a year, with a line through its average; calories and sleep a day; the lift you do most.
+  **Track any number** adds blood pressure, your waist, or anything else. The field asks Mobius about them.
+- **Bring in a file** (under the record's name, or drop it on the page): Apple Health's export (your picture in Health, **Export All Health
+  Data**), and the CSV files of Cronometer (servings, biometrics, exercises), Strong and Hevy. You see what is in it first, and nothing comes in twice.
+- **Yours to turn off**: calories can be hidden everywhere (**Show calories**, under the record's name). There are no streaks, and no
+  goal unless you set one. A goal under 1,200 calories a day can't be set here.
+
+Health is not medical advice. Food facts are the US Department of Agriculture's (SR28), for foods in general, not brands; recipes, cooking and
+what a photo can't show make any count a rough one. Calories burned are not worked out.
+
+**Kept in:** `workspace/health/<folder>/<record>.json` (goals, meals, routines), with each year's food, sets and numbers beside it in
+`<record> files/` (`food-2026.csv`, `sets-2026.csv`, `numbers-2026.csv`) and your meal photos. It does not sync with a server. See the agent guide,
+[docs/agent/health.md](../agent/health.md).
 
 ## Cards
 
@@ -552,7 +606,7 @@ how many cards are due.
   old or new). Each of its decks becomes a deck in the **Anki** folder: a note's first field is the front (cloze
   blanks kept), its second the back, its tags kept and its first picture shown with the card. Sounds and Anki's own
   schedule stay behind: the cards start fresh.
-- **Home** shows how many cards wait, under In your apps, and opens the deck with most of them.
+- **The Desk** says under Today how many cards wait, and opens the deck with most of them.
 - **Cards with Mobius…** (under the deck's name, or Ctrl+K): make cards from a note, a document or a Knowledge page,
   make cloze cards, or split long cards. The cards it adds wait for you to keep.
 
@@ -565,7 +619,7 @@ never lost when cards change) and pictures in the same folder. See the agent gui
 Surveys, sign-ups, quizzes, checklists and inspections: build a form, fill it in here or send it as a web page, and
 read every answer in one place. Nothing is collected over the internet by itself. Forms are in Database's Tables list.
 
-With the Desk on, the form stands in the middle as people see it, with what they answered beside each question: how
+The form stands in the middle as people see it, with what they answered beside each question: how
 many chose what, an average, or the latest words. All of it is counted from the answers. Press a question to change it
 where it stands, and Esc to put it back. **Add a question** is at the foot, and **Share** is the filled button. **Fill it
 in yourself**, **All answers as a table** and **Bring in answers…** are under the form's name, and new forms, templates
@@ -637,26 +691,25 @@ file, so any PDF reader shows them. See the plan, [pdf-app.md](../design/pdf-app
 
 ## Spaces (was Projects)
 
-Projects is no longer an app: each project is a **space**, chosen at the top of the list of open work at the left
-(View › Tabs › Left, the default). A space keeps one piece of work together: its tabs, documents, chats, rules,
+Projects is no longer an app: each project is a **space**, chosen from the name at the top left of [the Desk](../guide/the-desk.md).
+A space keeps one piece of work together: its tabs, documents, chats, rules,
 memory and files. Nothing moved on disk: `projects.json`, the folder under `projects/` in Files and the memory page
 under Projects in Knowledge keep their names.
 
-- **The making of…**, in the **⋯** on a space's Home, plays a short film of the space's work growing from nothing to what
+- **The making of…**, in the menu of a space's name on the Desk, plays a short film of the space's work growing from nothing to what
   it is now, to keep or cut in Video. See [The making of](../guide/the-making-of.md).
 - **Other spaces stay their own.** A chat in one space reads something kept only in another once you attach it there, or
   ask with it open. What is in no space is read everywhere, and so is everything by a chat outside spaces.
 - **Try it another way…**, in the same menu, asks Mobius to work a change through in a copy of what the space holds
   (documents, sheets, slides, designs, whiteboards, tasks), beside the real ones. See [Try it both ways](../guide/try-it-both-ways.md).
-- **New space…** and **Space settings…** are in the switcher's menu. Settings hold the name, what the space is for,
+- **New space…** and **Space settings…** are in the same menu. Settings hold the name, what the space is for,
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and
   chats stay where they are).
-- **Home in a space** is its front page: what it holds and what Mobius made in it, as cards that show what is inside, then
-  what needs you beside what is coming up, its links, its **threads** (move a conversation in and the space's
-  rules count in it; right-click and **Remove from space** to take it out), and its
-  memory (what Mobius proposes waits dashed until kept). Its ⋯ shows the folder in Files, opens the memory page in
-  Knowledge, and keeps the pieces beside the work with the space.
+- **A space's Desk** is its front page: what needs you, what is coming up, and what it holds to go on with. **Open** has
+  what is open in it, and its **threads**: **⋯** beside a thread's name puts it in another space, where that space's
+  rules count, or takes it out. The menu of the space's name shows its folder in Files, opens its memory page in Notes, and keeps the
+  pieces beside the work with the space. What Mobius proposes to remember waits under **Needs you**.
 - **Tracking is in Tasks:** the space's list carries its status, target day, progress and milestones at its head;
   **Details** has priority, start day, **Post update** and the earlier updates. Work in progress is due an update each
   week, and the Inbox says so.

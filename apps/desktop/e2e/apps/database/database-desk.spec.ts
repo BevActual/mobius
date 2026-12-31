@@ -61,7 +61,7 @@ test('the chosen row stands beside the table and is changed there, and rows are 
 
   // The first row is there to read from the start: where it stands, what is known, and what can be done with it.
   await expect(card.getByRole('heading', { name: 'Battery pack 72 kWh' })).toBeVisible();
-  await expect(card).toContainText('Late, due 6 days ago');
+  await expect(card).toContainText(/Late\s*due 6 days ago/);
   await expect(card.getByRole('button', { name: 'Change Supplier: Veltro' })).toBeVisible();
   await expect(field).toHaveAttribute('placeholder', 'Show late parts from Veltro');
   await shell.getByRole('button', { name: 'Close Mobius' }).click();

@@ -29,6 +29,7 @@ export { AppSidebar, SidebarSearch, SidebarSection, SidebarRow, type SidebarRowD
 export { PanelLayout, useListAside, PanelsListed, ShellPanelsContext, usePanelEntries, usePanelShape, type PanelShape, type ShellPanel, DOCK_SIZE, type PanelSpec, type PanelDock, type PanelsOfApp } from './PanelLayout';
 export { useStepBack, type StepBack } from './bar-own';
 export { FootField, FootTools } from './Foot';
+export { AllSettings, Colors, Pictures, SayWhat, type PictureChoice } from './BesideCard';
 export { InspectorDock, PanelTab, PanelTabsProvider, useInspector, useShowPanelTab } from './PanelTabs';
 export { WindowButtons, ownsTitleBar, useWindowTitle } from './WindowButtons';
 export { AppMenu, AppMenuProvider, useAppMenuHost, type AppMenuState } from './AppMenu';

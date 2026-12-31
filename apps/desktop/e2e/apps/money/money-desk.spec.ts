@@ -5,7 +5,7 @@ import path from 'node:path';
 import { deskFrom, launch, removeTestData, resizeWindow, runTool, startFixture, type Fixture, type Launched } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
-/** Money with the Desk on: it opens on the month, and what the side bar and the row of views had is under its name. */
+/** Finance with the Desk on: it opens on the month, and what the side bar and the row of views had is under its name. */
 let fixture: Fixture;
 let mobius: Launched | undefined;
 let model: ModelFixture;
@@ -58,7 +58,7 @@ test.afterEach(async () => {
 });
 
 const shell = () => mobius!.shell;
-const view = () => shell().getByRole('region', { name: 'Money: Household' });
+const view = () => shell().getByRole('region', { name: 'Finance: Household' });
 const csv = () => fs.readFileSync(path.join(folder(), 'Household files', '2026.csv'), 'utf8');
 const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `money-${name}.png`) }); } };
 
@@ -72,7 +72,7 @@ async function start(): Promise<void> {
   await shell().clock.setFixedTime(new Date(`${TODAY}T12:00:00`));
   const desk = shell().getByRole('region', { name: 'The Desk' });
   await desk.getByRole('button', { name: 'All apps' }).click();
-  await desk.getByRole('dialog', { name: 'All apps' }).getByRole('button', { name: 'Money', exact: true }).click();
+  await desk.getByRole('dialog', { name: 'All apps' }).getByRole('button', { name: 'Finance', exact: true }).click();
   await expect(view()).toBeVisible();
 }
 

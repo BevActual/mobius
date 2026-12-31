@@ -30,6 +30,10 @@ impl Bridge {
                 },
                 _ => json!({ "ok": false, "message": "a file's name and its data are needed" }),
             }),
+            // Investing: prices and pretend-money orders, from the person's own practice account (apps/money/broker.rs).
+            ("money", _) if let Some(said) = crate::apps::money::broker::Broker::new(self.secrets.as_ref(), &self.data_dir).call(method, args) => Ok(said),
+            // What people expect: a prediction market's questions, read and never bet on (apps/money/expect.rs).
+            ("money", _) if let Some(said) = crate::apps::money::expect::call(method, args) => Ok(said),
             ("money", _) => Ok(self.notes_call(&self.money, "mobius:money-changed", method, args)),
             _ => not_listed(namespace, method),
         }
