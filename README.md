@@ -181,7 +181,7 @@ These have no picture here yet.
 | [**Media**](docs/apps/browse-and-find.md#media) | Films, shows, music, podcasts and audiobooks in one player |
 | [**PDF**](docs/apps/write-and-plan.md#pdf) | Read, mark up, fill in and sign PDFs, and put their pages in order |
 | [**Notebook**](docs/apps/write-and-plan.md#notebook) | Notes, code and charts on one page, in Jupyter's own format |
-| [**Money**](docs/apps/write-and-plan.md#money) | Accounts, spending, budgets and subscriptions, from the files your bank gives you |
+| [**Finance**](docs/apps/write-and-plan.md#finance) | Accounts, spending, budgets, subscriptions and shares, from the files your bank and broker give you |
 | [**Health**](docs/apps/write-and-plan.md#health) | Food, vitamins, workouts, sleep and weight, kept in files on your own computer |
 | [**Forms**](docs/apps/write-and-plan.md#forms) | Surveys, sign-ups, quizzes and checklists |
 | [**Cards**](docs/apps/write-and-plan.md#cards) | Flashcards that come back just before you would forget them |

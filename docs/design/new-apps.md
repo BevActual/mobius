@@ -116,7 +116,7 @@ or VS Code as it is.
 
 **Size:** L.
 
-## Money: accounts, budgets, receipts
+## Finance (Money until 31 December 2026): accounts, budgets, receipts
 
 **What it is.** Personal money, kept locally:
 - accounts and transactions from the bank's export files
@@ -145,7 +145,7 @@ There is no bank sign-in. Bank-feed services cost money, and they would hold the
 
 **Files:** `money/<folder>/<book>.json` for the accounts, rules and budgets. Transactions are kept beside it in
 `money/<folder>/<book> files/<year>.csv` (the same files folder every app's items use), so they open in Sheets or any
-spreadsheet. Round 1 built this (see [the app guide](../apps/write-and-plan.md#money)).
+spreadsheet. Round 1 built this (see [the app guide](../apps/write-and-plan.md#finance)).
 
 **Mobius:** answers "what did we spend on food last month?", suggests categories as dashed changes, and flags odd
 charges. It never moves money.

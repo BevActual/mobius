@@ -4,7 +4,7 @@ import { commandStarts, isMeant, rankApps, sectionsOf, settingNamed } from './La
 describe('launcher', () => {
   it('where asking comes first, opens only what the words name', () => {
     const row = (kind: LauncherItem['kind'], label: string, id = label) => ({ id, kind, label });
-    expect(isMeant(row('app', 'Money'), 'budget')).toBe(false);
+    expect(isMeant(row('app', 'Finance'), 'budget')).toBe(false);
     expect(isMeant(row('app', 'Calendar'), 'cal')).toBe(true);
     expect(isMeant(row('place', 'Plan limits', 'set-1'), 'PLAN L')).toBe(false);
     expect(isMeant(row('place', 'Plan limits', 'set-1'), 'plan limits')).toBe(true);

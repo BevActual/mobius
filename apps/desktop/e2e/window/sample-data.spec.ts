@@ -10,7 +10,7 @@ import { writeSamples } from '../samples';
 // would otherwise open blank reads its sample back through the real host: [app, its id, the sample's name in its list,
 // words the opened sample shows].
 const APPS: Array<[string, string, string, string]> = [
-  ['Money', 'money', 'Home budget', 'Northway Payroll'],
+  ['Finance', 'money', 'Home budget', 'Northway Payroll'],
   ['Forms', 'forms', 'Offsite feedback', 'Which session was most useful?'],
   ['Cards', 'cards', 'Spanish basics', 'Show answer'],
   ['Type', 'type', 'Harbour Sans', '12 of 74'],

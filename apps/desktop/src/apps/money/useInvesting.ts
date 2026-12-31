@@ -11,7 +11,7 @@ const failed = (v: unknown): v is { ok: false; message: string } => !!v && typeo
 
 /** An answer kept while its question (`key`) stays the same, asked again every so often while the window is seen. A null
  * key asks nothing. The last answer stays through a failed one, with what went wrong. */
-function useAnswer<T>(key: string | null, ask: () => Promise<Said<T>> | undefined, every: number): { value: T | null; problem: string | null; again: () => void } {
+export function useAnswer<T>(key: string | null, ask: () => Promise<Said<T>> | undefined, every: number): { value: T | null; problem: string | null; again: () => void } {
   const [said, setSaid] = useState<{ key: string; value: T | null; problem: string | null } | null>(null);
   const asking = useRef(ask);
   asking.current = ask;
