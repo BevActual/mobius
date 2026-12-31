@@ -3,7 +3,7 @@ import { setAppReflexes } from '../mobius/app-reflex';
 import { useCallback, useRef, useEffect } from 'react';
 import { type MenuContext, buildMenus, buildFileMenu, buildHomeMenu, menusAsData, findItem } from './menus';
 import { sendCommand } from '../common/basics/commands';
-import { describeCombo, MAX_CONTEXT_ITEM_CHARS, parseLaunchChoice } from '@mobius/shared';
+import { isNotesFailure, describeCombo, MAX_CONTEXT_ITEM_CHARS, parseLaunchChoice } from '@mobius/shared';
 import { APPS, isListed, isAvailable, appName, type AppId, findApp } from '../apps';
 import { deskOn } from './desk/desk-on';
 import { hereOf } from '../mobius/surface';
@@ -12,7 +12,7 @@ import { DECK_STARTS, DOC_STARTS, SHEET_STARTS } from '../common/library/starts'
 import type { FoundItem } from '../launcher/Launcher';
 import { putAway, showPiece, showTarget } from '../common/between/pieces';
 import { DEFAULT_FOLDER } from '../apps/docs/Docs';
-import { isTemplate, templatesIn, fillTemplate, TEMPLATES_FOLDER, templateName } from '../common/pages/docs-view';
+import { folderForNew, isTemplate, templatesIn, fillTemplate, TEMPLATES_FOLDER, templateName } from '../common/pages/docs-view';
 import { CODE_RUN_TASK_EVENT, CODE_SNIPPETS_EVENT, CODE_ZEN_EVENT } from '../apps/code/Code';
 import { RESEARCH_FOLDER } from '../apps/docs/research/Research';
 import { saveToReader } from '../apps/browser/reader/Reader';
@@ -132,8 +132,7 @@ export function useMenus(w: WithAsking) {
           const read = t.path ? await window.mobius.notes?.read(t.path).catch(() => null) : null;
           const content = t.content ?? (read && 'content' in read ? read.content : null);
           if (content === null) { setToast('The template could not be read.'); return; }
-          const here = notes.page && !isTemplate(notes.page.path) ? notes.page.path.split('/')[0] : undefined;
-          const book = here ?? notes.notebooks.find((n) => !isTemplate(`${n.name}/`))?.name ?? (await notes.createNotebook('Notes'));
+          const book = folderForNew(notes.page?.path, notes.notebooks) ?? (await notes.createNotebook('Notes'));
           const now = new Date();
           const made = book ? await notes.createPage(book, fillTemplate(t.title, now), fillTemplate(content, now)) : null;
           if (!made) setToast(`${t.name} could not be started${book ? ` in ${book}` : ''}.`);
@@ -149,12 +148,15 @@ export function useMenus(w: WithAsking) {
           const open = saved[0];
           if (open?.path) await notes.open(open.path, open.title);
         })(); },
-        // The open note copied into Templates (made if missing), where New from lists it.
+        // The open note copied into Templates (made if missing), where New from lists it. The note itself stays open.
         duplicate: () => { if (notes.page) void notes.duplicate(notes.page.path); },
         saveAsTemplate: () => { const page = notes.page; if (!page || isTemplate(page.path)) return; void (async () => {
           const text = notes.text;
           const book = templatesNotebook(notes.notebooks) ?? (await notes.createNotebook(TEMPLATES_FOLDER));
-          if (book && await notes.createPage(book, page.title, text)) setToast(`Saved as a template. New from ${templateName(page.title)} is under the note's name.`);
+          const api = window.mobius.notes, made = book ? await api?.createPage(book, page.title).catch(() => null) : null;
+          const kept = api && made && !isNotesFailure(made) ? await api.save(made.path, text, made.modified).then((r) => (isNotesFailure(r) && r.conflict ? api.save(made.path, text, null) : r)).catch(() => null) : null;
+          await notes.refresh();
+          setToast(!kept || isNotesFailure(kept) ? `${page.title} could not be saved as a template.` : `Saved as a template. New from ${templateName(page.title)} is under the note's name.`);
         })(); },
       },
       tasks: {
@@ -350,7 +352,7 @@ export function useMenus(w: WithAsking) {
   })));
   const launcherMakeIn = (scopeApp: AppId, text: string): FoundItem | null => {
     if (scopeApp !== 'notes' || !text) return null;
-    const into = notes.page?.path.split('/')[0] ?? notes.notebooks[0]?.name;
+    const into = folderForNew(notes.page?.path, notes.notebooks);
     return {
       id: 'new-note', app: 'notes', label: `New note “${text.length > 60 ? `${text.slice(0, 59)}…` : text}”`, detail: into ?? 'Notes',
       run: () => { opener.current = null; closeSettings(); openApp('notes'); void (async () => { const nb = into ?? (await notes.createNotebook('Notes')); if (nb) await notes.createPage(nb, text); })(); },

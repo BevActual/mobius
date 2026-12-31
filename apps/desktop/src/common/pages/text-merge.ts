@@ -183,12 +183,22 @@ function parsed(text: string): unknown {
   try { return JSON.parse(text); } catch { return undefined; }
 }
 
+/** Whether every setting kept in a comment (a slide's box: `<!-- box: {…} -->`) still reads, with nothing in it twice:
+ *  put together word by word, two texts given to one empty box would both be there, and only the last be read. */
+function settingsHold(text: string): boolean {
+  const names = (json: string) => json.match(/"(?:[^"\\]|\\.)*"(?=\s*:)/g)?.length ?? 0;
+  return [...text.matchAll(/^<!--\s*[\w-]+:\s*(\{.*\})\s*-->$/gm)].every(([, json]) => { const v = parsed(json!); return v !== undefined && names(json!) === names(JSON.stringify(v)); });
+}
+
 /** A file both changed: `ours` with what changed from `base` to `theirs` made too. A JSON file is merged by its
  *  values, any other as text. Null when the person has to choose. */
 export function mergeFile(base: string, ours: string, theirs: string): string | null {
   if (ours === theirs || base === theirs) return ours;
   if (base === ours) return theirs;
-  if (!/^\s*[[{]/.test(ours)) return mergeText(base, ours, theirs) ?? mergeSlides(base, ours, theirs);
+  if (!/^\s*[[{]/.test(ours)) {
+    const both = mergeText(base, ours, theirs);
+    return both !== null && (settingsHold(both) || !settingsHold(ours) || !settingsHold(theirs)) ? both : mergeSlides(base, ours, theirs);
+  }
   const [b, o, t] = [base, ours, theirs].map(parsed);
   // Not JSON after all (a page that starts with a link): it is text.
   if (o === undefined) return mergeText(base, ours, theirs);

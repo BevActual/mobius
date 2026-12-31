@@ -30,6 +30,12 @@ async function start(real = false, desk = false): Promise<void> {
   if (desk) deskFrom(userData);
   mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
   if (!real) await standInForScreen(shell(), userData);
+  // How often the cameras and microphones are looked for, from before Recorder is opened.
+  await shell().evaluate(() => {
+    const media = navigator.mediaDevices, list = media.enumerateDevices.bind(media), seen = window as unknown as { listed: number };
+    seen.listed = 0;
+    media.enumerateDevices = () => { seen.listed += 1; return list(); };
+  });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Recorder');
   await shell().keyboard.press('Enter');
@@ -346,7 +352,11 @@ test('with the Desk on: what is recorded is shown and chosen in one row, and not
   await expect(row.getByRole('button', { name: 'Voice' })).toHaveAttribute('aria-pressed', 'true');
   await shot('d1-first.png');
   expect(await opened()).toEqual([]);
+  // Nor are they looked for: that alone starts the window's video and sound services.
+  const listed = () => shell().evaluate(() => (window as unknown as { listed: number }).listed);
+  expect(await listed()).toBe(0);
   await row.getByRole('button', { name: 'Camera' }).click();
+  await expect.poll(listed).toBeGreaterThan(0);
   await expect.poll(opened).toEqual(['camera']);
   await expect(view().getByLabel('What the camera sees')).toBeVisible();
   // The microphone was on already: off and on again opens it, to show how loud it is.
@@ -357,6 +367,7 @@ test('with the Desk on: what is recorded is shown and chosen in one row, and not
   await shell().getByRole('radio', { name: 'Window' }).click();
   await shell().waitForTimeout(300);
   await shot('d2-choose.png');
+  await expect(shell().getByRole('combobox', { name: 'Which microphone' })).toBeVisible();
   await shell().getByRole('button', { name: /Spring orders/ }).click();
   await expect.poll(opened).toEqual(['camera', 'mic', 'screen']);
   await expect(row.getByRole('button', { name: /What to record: .*Spring orders/ })).toBeVisible();
@@ -385,6 +396,11 @@ test('with the Desk on: what is recorded is shown and chosen in one row, and not
   await expect(view().getByRole('list', { name: 'Your recordings' }).getByRole('listitem')).toHaveCount(1);
   await expect(view().getByRole('button', { name: 'See your camera' })).toBeVisible();
   expect(await opened()).toHaveLength(before);
+  // One plugged in now is not looked for either: nobody is choosing.
+  const looked = await listed();
+  await shell().evaluate(() => { navigator.mediaDevices.dispatchEvent(new Event('devicechange')); });
+  await shell().waitForTimeout(300);
+  expect(await listed()).toBe(looked);
   // A voice, then a screenshot from the bar.
   await row.getByRole('button', { name: /^What to record/ }).click();
   await shell().getByRole('radio', { name: 'Voice' }).click();

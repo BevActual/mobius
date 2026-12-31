@@ -52,6 +52,7 @@ import { toDeck, toDoc, toDraft, toNote } from '../apps/recorder/recorder-send';
 import { notebookText, WORK_WINDOW, ALONE } from './parts';
 import { deskOn } from './desk/desk-on';
 import type { WithRequests } from './useRequests';
+import { folderForNew } from '../common/pages/docs-view';
 
 export function paneContentOf(w: WithRequests) {
   const {
@@ -194,7 +195,7 @@ export function paneContentOf(w: WithRequests) {
         return <RecorderView recorder={recorder} to={{
           video: (project) => openTarget({ app: 'video', project }),
           note: async (name, file, said) => {
-            const made = await toNote(notes.page?.path.split('/')[0] ?? notes.notebooks[0]?.name, name, file, said);
+            const made = await toNote(folderForNew(notes.page?.path, notes.notebooks), name, file, said);
             if ('problem' in made) return made.problem;
             openTarget({ app: 'notes', path: made.path, title: made.title });
             return null;

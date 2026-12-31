@@ -47,7 +47,8 @@ words both started from (`mergeIn` in `useNotes.ts`, `text-merge.ts`; a deck sli
 Where both changed the same words, the person chooses, and the one not chosen is kept. What they typed is
 written down as soon as the question appears (`setAside`), so a crash meanwhile costs nothing: among the page's versions in
 Notes and Docs, elsewhere as a copy beside it, which goes again if they keep their own. Coming back to the window reads the
-open page again.
+open page again. An app that holds on to what is being typed (a slide in Slides) lets go of it when the text becomes one it
+did not write, or the next key puts the words from before back over theirs.
 
 A save that went through can still be written over a moment later, by a program that had read the file before it. So before
 the file's words take the place of the page's, what was typed here since the page was read is looked for in them

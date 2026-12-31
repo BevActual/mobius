@@ -7,7 +7,7 @@ import { useSchedules } from '../apps/home/AgentPage';
 import type { EventFor } from '../common/time/calendar-view';
 import { setShellBindings } from '../common/basics/early-keys';
 import { type ExtensionPlace, useStoreItem } from '../apps/store/Extensions';
-import { loadPanes, savePanes, loadByMobius, leavesSplit, saveByMobius, loadShare, companionFor } from './split';
+import { deskMet, firstOnDesk, loadPanes, savePanes, loadByMobius, leavesSplit, saveByMobius, loadShare, companionFor } from './split';
 import { useNarrowWindow, WORK_WINDOW, ALONE } from './parts';
 import { deskOn, useDeskOn } from './desk/desk-on';
 import type { WithAppData } from './useAppData';
@@ -17,6 +17,7 @@ export function usePanes(w: WithAppData) {
     preferences, conversation, setChatOpen, appearance, startedUp, tasks, setOpened, sideMode, agentView, bots, botIds,
     agentRun, setAgentRun,
   } = w;
+  const [firstDesk] = useState(() => !WORK_WINDOW && deskOn() && firstOnDesk());
   const [eventToken, setEventToken] = useState(0);
   const [meetWith, setMeetWith] = useState<EventFor>({ who: '', n: 0 });
   // An event to open in Calendar, from the Inbox's Answer: its id and day, and a count so the same one opens again.
@@ -32,7 +33,7 @@ export function usePanes(w: WithAppData) {
     startedUp.current = true;
     // The Mobius panel starts closed in every app (Andrew, 24 November 2026); the Mobius icon, its key or a Mobius
     // action opens it. Home is the conversation itself.
-    if (!appearance.value.resumeLast) conversation.startFresh();
+    if (!appearance.value.resumeLast || firstDesk) conversation.startFresh();
   }, [appearance.loaded, appearance.value, conversation]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Settings is an app of its own: its sections fill the sidebar, its page's name the title row.
@@ -41,7 +42,8 @@ export function usePanes(w: WithAppData) {
   // Split view: up to two apps side by side. `app` is the focused pane's app, so the toolbar and sidebar follow it.
   // A narrow window has room for one pane, so the other folds away until the window is wide again.
   const narrow = useNarrowWindow(980);
-  const [panes, setPanes] = useState<readonly [AppId, AppId | null]>(() => (ALONE ? [ALONE as AppId, null] : loadPanes()));
+  const [panes, setPanes] = useState<readonly [AppId, AppId | null]>(() => (ALONE ? [ALONE as AppId, null] : firstDesk ? ['agent', null] : loadPanes()));
+  useEffect(() => { if (!WORK_WINDOW) deskMet(); }, []);
   // What is on screen here is not what the main window opens on next time.
   useEffect(() => { if (!WORK_WINDOW) savePanes(panes); }, [panes]);
   const [focused, setFocused] = useState<0 | 1>(0);

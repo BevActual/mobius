@@ -2,7 +2,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { glbOf, type GlbMesh } from '../../common/between/glb';
 import { fileNamed } from '../../common/between/handing';
 import { lookOfComponent } from './cad-assembly';
-import { parsePart, readMesh, type Part, type PartMesh } from './cad-format';
+import { parsePart, readMesh, writePart, type Part, type PartMesh } from './cad-format';
 import { meshBuffers } from './cad-view';
 
 /** A part's millimetres in metres. */
@@ -27,11 +27,11 @@ export function partGlb(part: Part, mesh: PartMesh, title: string): Uint8Array<A
   }));
 }
 
-/** The part as a shape for another app ("Use in…"), built from `text` by the engine. */
+/** The part as a shape for another app ("Use in…"), built from `text` by the engine: whole, also while it is cut away to look inside. */
 export async function partShape(path: string, text: string, title: string): Promise<File> {
   const read = parsePart(text);
   if ('problem' in read) throw new Error(read.problem);
-  const got = await window.mobius.cad?.mesh?.(text, path);
+  const got = await window.mobius.cad?.mesh?.(read.part.section ? writePart({ ...read.part, section: undefined }) : text, path);
   if (!got || isNotesFailure(got)) throw new Error(got?.message || 'The part could not be built.');
   const mesh = readMesh(got);
   if (!mesh.triangles.length) throw new Error(`There is nothing in “${title}” yet.`);

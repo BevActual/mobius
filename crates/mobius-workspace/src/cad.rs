@@ -1422,6 +1422,27 @@ mod tests {
         assert!((one.volume - 400.0).abs() < 1e-6 && one.components.is_empty());
     }
 
+    /// What is cut away to look inside is still there in every file that leaves CAD.
+    #[test]
+    fn a_section_changes_no_export() {
+        let cut = r#""section":{"x":0,"y":0,"z":4},"#;
+        for rest in [r#""shapes":[{"id":"a","kind":"box","size":[20,20,20]}]}"#, r#""components":[{"id":"c1","name":"Case"}],"shapes":[{"id":"a","kind":"box","size":[20,20,20],"in":"c1"}]}"#] {
+            let (with, without) = (format!("{{{cut}{rest}"), format!("{{{rest}"));
+            assert!(build_view(&with, &|_| None).unwrap().volume < 7000.0);
+            let files = |text: &str| {
+                let all = prints(text, &|_| None).unwrap();
+                assert!((all[0].built.volume - 8000.0).abs() < 1e-6);
+                (stl(&all[0].built, "p"), three_mf_plate(&all, "p").unwrap(), obj(&build(text).unwrap(), "p"))
+            };
+            assert!(files(&with) == files(&without));
+            if mobius_occt::kernel().is_ok() {
+                let bounds = |text: &str| { let b = step_solids(&step(text, &|_| None).unwrap()).unwrap(); b.len() };
+                assert_eq!(bounds(&with), bounds(&without));
+                assert_eq!(drawing(&with, &|_| None).unwrap(), drawing(&without, &|_| None).unwrap());
+            }
+        }
+    }
+
     #[test]
     fn gears_straight_slanted_and_inside() {
         let g = |more: &str| build(&format!(r#"{{"shapes":[{{"kind":"gear","teeth":20,"m":2,"h":10{more}}}]}}"#)).unwrap();
