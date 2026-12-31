@@ -25,7 +25,7 @@ import { BAR_CHANGED, HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, save
  * `PanelLayout` (its panels, in its own docks).
  */
 /** One thing open, as a tab (the work-tabs trial, docs/design/work-tabs.md). */
-export interface WorkTab { id: string; label: string; icon?: ReactNode; /** The app's own tile, where open work is one icon for each app. */ tile?: ReactNode; /** The app's name, for the tip. */ app?: string; /** Mobius is at work in this tab's app, or has changes waiting there. */ mark?: 'working' | 'waiting'; /** The mark is for this tab's own document: it wears Mobius's dashed edge. */ mobius?: boolean; /** Kept small at the start of the row. */ pinned?: boolean; /** The app's temporary tab (Notes): the next thing chosen there takes it; typed in or pinned, it stays. Its name is in italics, as VS Code shows a preview tab. */ preview?: boolean; /** Its document is in a window of its own: choosing it brings that window forward. */ away?: boolean; /** The project it is listed under, in the list at the left. */ group?: string; /** Not listed while the space showing is another's (the list at the left only). */ apart?: boolean }
+export interface WorkTab { id: string; label: string; icon?: ReactNode; /** The app's own tile, where open work is one icon for each app. */ tile?: ReactNode; /** The app's name, for the tip. */ app?: string; /** Mobius is at work in this tab's app, or has changes waiting there. */ mark?: 'working' | 'waiting'; /** The mark is for this tab's own document: it wears Mobius's dashed edge. */ mobius?: boolean; /** Kept small at the start of the row. */ pinned?: boolean; /** The app's temporary tab (Notes): the next thing chosen there takes it; typed in or pinned, it stays. Its name is in italics, as VS Code shows a preview tab. */ preview?: boolean; /** Its document is in a window of its own: choosing it brings that window forward. */ away?: boolean; /** It cannot go to a window of its own: a web page, which the main window alone draws. */ stays?: boolean; /** The project it is listed under, in the list at the left. */ group?: string; /** Not listed while the space showing is another's (the list at the left only). */ apart?: boolean }
 export interface WorkTabsSpec {
   tabs: readonly WorkTab[];
   /** The tab that is showing. */
@@ -127,16 +127,17 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
     const work = now.current;
     const { tabs, move } = view.current;
     if (!d) return;
+    const goesOut = (id: string) => work.openInWindow && !tabs.find((t) => t.id === id)?.stays;
     if (!d.going) {
       // Along the tabs it changes place; across them (down from the row, sideways from the list) it is on its way out.
       const along = side ? e.clientY - d.y : e.clientX - d.x, across = side ? e.clientX - d.x : e.clientY - d.y;
-      if (Math.abs(along) < 6 && !(work.openInWindow && Math.abs(across) >= 12)) return;
+      if (Math.abs(along) < 6 && !(goesOut(d.id) && Math.abs(across) >= 12)) return;
       d.going = true;
       dragged.current = true;
       setDragging(d.id);
     }
     const row = list.current?.getBoundingClientRect();
-    d.out = Boolean(work.openInWindow && row && (side ? e.clientX > row.right + PULL_OUT || e.clientX < row.left - PULL_OUT : e.clientY > row.bottom + PULL_OUT || e.clientY < row.top - PULL_OUT));
+    d.out = Boolean(goesOut(d.id) && row && (side ? e.clientX > row.right + PULL_OUT || e.clientX < row.left - PULL_OUT : e.clientY > row.bottom + PULL_OUT || e.clientY < row.top - PULL_OUT));
     setLeaving(d.out ? d.id : null);
     if (d.out) return;
     const els = [...(list.current?.querySelectorAll<HTMLElement>('.work-tab') ?? [])];
