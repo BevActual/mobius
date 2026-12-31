@@ -85,6 +85,20 @@ Shared by every app (`src/ui`), so none makes its own:
 A tool that moves to the foot stays in the list Ctrl+K finds tools in. With the Desk off (`useNoSide()` is false) the tools are in the bar and
 the settings in their column, as before.
 
+### The list at the left
+
+Andrew, 31 December 2026: "should we identify other apps we need this in", "We can look at making it a collapsable as well", then
+"All six". It replaces the rule that only Mail, Messages, Contacts and Passwords keep a list.
+
+- **It stands where a person goes between many places of their own**: Notes' notebooks, Tasks' lists, Files' places, Code's files,
+  Photo's albums while no photo is open, Finance's accounts, Database's tables once there are two. Where one stays in one
+  thing (a document, a picture, a song) it only takes room, and the Desk already finds the next thing.
+- **On the page's own ground**: no gray column, no header, no line. What is chosen is `--row-pick`.
+- **It folds away** with Alt+L or Ctrl+\, and the app remembers that. It never folds away the only thing on the page.
+- **Below 800 px** (`LIST_FITS`), a split half included, it opens over the page as in every other app, and goes once something in it is chosen.
+- **In code** it is the app's own list panel with `stands` (`useLayout.tsx`); `PanelLayout.tsx` does the rest. An app's Search that is
+  in its list goes there with `panels.seek('list')`, so it never folds the list by mistake.
+
 ### The look
 
 Photo and Paint are the measure: Andrew, 31 December 2026, "Photo seems the most modern with its controls", then "We need to
@@ -122,7 +136,7 @@ A field on a card that already has a ground of its own says so with the class `b
 | Contacts | On who you were in touch with lately | As before | How to reach them first on the card |
 | Passwords | On the logins used lately | None, on purpose | Open and sign in first on the card |
 | Notes | On all its notes, as a wall of cards; a card, a tab, search or a link goes straight to the note | The note itself | Text tools at the foot; notebooks at the left, beside the wall and the open note (Andrew, December 31), under the name in a small window |
-| Code | On its last file, or the project | As before | Run, the tests, changes and Terminal in one capsule at the foot; files and branches under the name; Mobius's changes answered under their own lines; the list, Changes and the bottom panels can stay open |
+| Code | On its last file, or the project | As before | Run, the tests, changes and Terminal in one capsule at the foot; files and branches at the left; Mobius's changes answered under their own lines; the list, Changes and the bottom panels can stay open |
 | Video | On its last film | None yet | Cut, words, voice and Add over the timeline, the shot's settings beside it, words to cross out once what was said is known |
 | Motion | On its last animation | None yet | Text, shapes and Add over the timeline, the chosen move's line, bounce and length beside the stage |
 | Recorder | On what will be recorded, with the newest at the foot; the list, a tab or search goes straight to a recording | None yet | One row under the picture: what, camera, voice, sound, Record; marks at the foot of a screenshot; the rest under the name |

@@ -230,7 +230,8 @@ Your whole workspace as a drive.
   things each holds, then the rest, newest first until you choose an order. **Pictures** or **List** is at the right of the bar. The field at the foot
   (Ctrl+F) finds any file or folder by the words in its name; a folder's path and Enter goes there, and inside a folder
   you can look in that folder only. The name at the top left holds the places: all files, Recents, Made by Mobius, the Trash, your
-  drives and the tags you use, with **Go to folder** and **As columns**. **Places…** (Alt+L) has the full list, with your Favorites. What follows
+  drives and the tags you use, with **Go to folder** and **As columns**. The full list, with your Favorites, stands at the left; Alt+L
+  folds it away and brings it back. In a small window Alt+L opens it over the files. What follows
   is the same either way, but for where these stand.
 - **The drive** is a list like Finder's: Name, Kind and Size columns (click one to sort; folders stay first; the pictures view
   is sorted from **Sort** over the files), and each

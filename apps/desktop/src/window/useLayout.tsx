@@ -174,10 +174,14 @@ export function useLayout(w: WithWorkTabs) {
   // Messages keeps its conversations beside the open one: going from one to the next is the work.
   const deskNow = useDeskOn() && !ALONE && !WORK_WINDOW;
   const noSide = (id: string): boolean => deskNow && newLook && NO_SIDE_APPS.has(id);
+  // Where there are many places of one's own to go between, the list stands at the left and folds away (Andrew, 31 December
+  // 2026, docs/design/apps-and-the-desk.md): Finance's are its accounts. Photo's albums only while no photo is open; one table needs no list.
+  const manyTables = databases.list.reduce((sum, d) => sum + d.tables.length, 0) > 1;
+  const stands = (id: string): boolean => id === 'tasks' || id === 'files' || id === 'code' || (id === 'money' && Boolean(books.page)) || (id === 'photo' && (photos.browsing || !photos.open)) || (id === 'database' && manyTables);
   const openIn: Partial<Record<string, string>> = { [app]: openHere, mail: JSON.stringify(mail.view), photo: `${photos.album ?? ''}|${photos.open?.path ?? ''}|${photos.browsing}` };
   const ownListPanels = useMemo(() => Object.fromEntries(Object.entries(OWN_LIST).map(([id, name]) => [id, [
     { id: 'list', name: id === 'agent' ? homeListName : id === 'browser' && workBeside && !newLook ? 'Saved' : name, dock: 'left', shown: listShown(id), ...(id in tuckedNow ? { reveal: listAsked } : {}), render: () => ownListRef.current(id as AppId) },
-  ].map((p): PanelSpec => (noSide(id) ? { ...p, dock: 'left', name: deskList(id as AppId, name), ...(id === 'messages' ? {} : { over: openIn[id] ?? '' }) } : p as PanelSpec))])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, workBeside, newLook, tuckedNow.docs, tuckedNow.notes, tuckedNow.sheets, listAsked, deskNow, app, openHere, openIn.mail, openIn.photo]); // eslint-disable-line react-hooks/exhaustive-deps
+  ].map((p): PanelSpec => (noSide(id) ? { ...p, dock: 'left', name: id === 'money' && books.page ? 'Accounts' : deskList(id as AppId, name), ...(id === 'messages' ? {} : { over: openIn[id] ?? '' }), ...(stands(id) ? { stands: true } : {}) } : p as PanelSpec))])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, workBeside, newLook, tuckedNow.docs, tuckedNow.notes, tuckedNow.sheets, listAsked, deskNow, app, openHere, openIn.mail, openIn.photo, manyTables, Boolean(books.page)]); // eslint-disable-line react-hooks/exhaustive-deps
   // The agent panel sits beside the Browser and Notes; the Agent app is the conversation itself.
   // With the Agent app open in a pane, the conversation is already on screen.
   const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inHealth || inForms || inCards || inType || app === 'pdf' || app === 'contacts' || app === 'media' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inMusic || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')

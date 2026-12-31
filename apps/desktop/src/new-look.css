@@ -182,6 +182,17 @@
 .app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .db-table)[aria-current] { background: var(--pick); color: var(--ink); font-weight: var(--fw-semibold); }
 .app[data-one] .ui-dock[data-dock="left"] .ui-panel :is(.list-row, .note-row) svg:not(.mobius-mark) { color: var(--side-icon); }
 .app[data-one] .ui-dock[data-dock="left"] .side-search { border-radius: 10px; background-color: color-mix(in srgb, var(--raised) 65%, transparent); }
+/* A list that stands beside the page and folds away (`stands`, docs/design/apps-and-the-desk.md, The list at the left): one
+   ground with the page, as Contacts and Notes have it, with no column of its own and no header. */
+:root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-stands], .app[data-one] .ui-dock[data-stands] { padding: calc(var(--bar-h) + var(--sp-2)) var(--sp-1) var(--sp-2) var(--sp-2); border: 0; background: var(--page-light, var(--page)); }
+:root:not([data-panels="flat"]) .app[data-one] .ui-panels:not([data-app="files"]) > .ui-dock[data-stands] { background: var(--paper); }
+.ui-dock[data-stands] > .ui-panel > .ui-panel-head { display: none; }
+:root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-stands] + .ui-panels-main > .ui-panels-content { box-shadow: none; }
+.app[data-one] .ui-dock[data-stands] .ui-panel :is(.list-row, .note-row, .db-table, .side-new-row) { min-height: 36px; border-radius: 12px; }
+.app[data-one] .ui-dock[data-stands] .ui-panel :is(.list-row, .note-row, .db-table):hover { background: var(--group); }
+.app[data-one] .ui-dock[data-stands] .ui-panel :is(.list-row, .note-row, .db-table)[aria-current] { background: var(--row-pick); font-weight: var(--fw-medium, 500); }
+.app[data-one] .ui-dock[data-stands] .side-search { height: 36px; border: 0; border-radius: 18px; background-color: var(--soft); box-shadow: none; }
+.ui-dock[data-stands] > .ui-dock-edge:not(:hover, :focus-visible)::after { opacity: 0; }
 .work-tiles-row { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 4px 4px 10px; margin-bottom: var(--sp-2); border-bottom: 1px solid var(--one-line); }
 .work-tiles-list { display: contents; }
 .work-tile { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 11px; background: none; color: var(--ink); cursor: default; transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }

@@ -87,3 +87,5 @@
   .money-now-where { margin-bottom: 28px; }
 }
 @container money (max-width: 520px) { .money-tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
+/* The accounts at the left (MoneySide.tsx): two lines each, so taller than the views under them. */
+.app[data-one] .money-side .ui-side-section:first-child .list-row.list-row { min-height: 48px; }

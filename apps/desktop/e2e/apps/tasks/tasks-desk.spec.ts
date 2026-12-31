@@ -126,7 +126,7 @@ test('one field at the foot takes the day in words, from any list, and Ctrl+N go
   await expect(field()).toBeFocused();
 });
 
-test('a task’s own tools are beside it, and the lists, Show and Sort are under the name', async () => {
+test('a task’s own tools are beside it, the lists stand at the left and fold away', async () => {
   aDay();
   await start();
   const details = shell().getByRole('complementary', { name: 'Details' });
@@ -139,14 +139,28 @@ test('a task’s own tools are beside it, and the lists, Show and Sort are under
   await expect.poll(() => read('Inbox')).toContain('- [x] New bike lights');
   await expect(details).toBeHidden();
 
-  // The search and the lists are under the name; choosing one shows it.
+  // The lists stand at the left; choosing one shows it, and the key folds them away and brings them back, also after a restart.
   await shell().getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Search tasks' }).click();
   const lists = shell().getByRole('navigation', { name: 'Lists' });
-  await expect(lists).toBeVisible();
-  await shot('name-menu');
+  await expect(shell().getByRole('searchbox', { name: 'Search tasks' })).toBeFocused();
   await lists.getByRole('button', { name: /^P2 build/ }).click();
   await expect(page().getByRole('heading', { level: 1 })).toContainText('P2 build');
+  await expect(lists).toBeVisible();
+  await shell().keyboard.press('Alt+l');
   await expect(lists).toBeHidden();
+  await shot('folded');
+  await shell().reload();
+  await expect(page()).toBeVisible();
+  await expect(lists).toBeHidden();
+  await shell().keyboard.press('Alt+l');
+  await expect(lists).toBeVisible();
+  // In a small window they open over the page, and go once one is chosen.
+  await resizeWindow(mobius!.app, 720, 800);
+  await expect(lists).toBeHidden();
+  await shell().keyboard.press('Alt+l');
+  await lists.getByRole('button', { name: /^Today/ }).click();
+  await expect(lists).toBeHidden();
+  await expect(page().getByRole('heading', { level: 1 })).toContainText('Today');
 });
 
 test('in a small window, what is next is under the day', async () => {

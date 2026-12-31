@@ -513,7 +513,7 @@ export function FilesSidebar({ files, pin }: { files: FilesState; pin?: ReactNod
   const counts = tagCounts(files.tags);
   const one = useOneBar();
   // With the Desk on, the one field at the foot of the files finds things (FilesFind).
-  const noSide = useNoSide();
+  const noSide = useNoSide(), shownTags = TAGS.filter((t) => !noSide || counts[t.id] > 0 || (files.place.kind === 'tag' && files.place.colour === t.id));
   return (
     <AppSidebar label="Places">
       {!noSide && <SidebarSearch label={findLabel(files)} value={files.query} onChange={files.setQuery} {...(one ? { placeholder: 'Search or type a folder', onEnter: () => goToTyped(files) } : {})} />}
@@ -546,13 +546,13 @@ export function FilesSidebar({ files, pin }: { files: FilesState; pin?: ReactNod
         </SidebarSection>
       )}
       {files.drives.available && <SidebarSection title="Drives" action={<AddPlace label="Add a drive" title="Add a drive: Nextcloud or another WebDAV server" pressed={files.place.kind === 'add-drive'} onAdd={() => files.setPlace({ kind: 'add-drive' })} />}><DriveRows files={files} /></SidebarSection>}
-      {/* Finder's Tags: every colour, each a place listing what wears it. */}
-      <SidebarSection title="Tags">
-        {TAGS.map((t) => (
+      {/* Finder's Tags: every colour, each a place listing what wears it. With the Desk on only those in use, as under the name. */}
+      {(!noSide || shownTags.length > 0) && <SidebarSection title="Tags">
+        {shownTags.map((t) => (
           <SidebarRow key={t.id} icon={<span className="files-tag-icon"><Dot color={t.tone} /></span>} label={t.name} count={counts[t.id]} title={counts[t.id] === 1 ? `1 item tagged ${t.name}` : `${counts[t.id]} items tagged ${t.name}`}
             current={files.place.kind === 'tag' && files.place.colour === t.id} onSelect={() => files.setPlace({ kind: 'tag', colour: t.id })} />
         ))}
-      </SidebarSection>
+      </SidebarSection>}
       <SidebarSection title="From Mobius">
         <SidebarRow icon={placeIcon('made')} label="Made by Mobius" count={files.made.files.length} title={files.made.files.length === 1 ? '1 file Mobius made or changed' : `${files.made.files.length} files Mobius made or changed`} current={files.place.kind === 'made'} onSelect={() => files.setPlace({ kind: 'made' })} />
       </SidebarSection>

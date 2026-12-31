@@ -1,5 +1,6 @@
 // The main window, part 12: each app's own list at the side, and the pieces of other apps beside the work.
 import { deskOn } from './desk/desk-on';
+import { MoneySide } from '../apps/money/MoneySide';
 import { type ReactNode, useRef, useMemo, useState, useEffect } from 'react';
 import { botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
 import { type AppId, homeApp } from '../apps';
@@ -151,7 +152,10 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
         case 'health':
           return <HealthSidebar health={health} pin={null} starts={later.current.startsFor('health')} onStart={later.current.startWithMobius} />;
         case 'money':
-          return <MoneySidebar books={books} pin={null} starts={later.current.startsFor('money')} onStart={later.current.startWithMobius} />;
+          {
+            const shelf = <MoneySidebar books={books} pin={null} starts={later.current.startsFor('money')} onStart={later.current.startWithMobius} />;
+            return deskOn() && books.page ? <MoneySide>{books.notebooks.reduce((n, nb) => n + nb.pages.length, 0) > 1 && shelf}</MoneySide> : shelf;
+          }
         case 'code':
         case 'notebook':
           return <CodeSidebar code={code} notebooks={guest('notebook', nbooks, NOTEBOOK_WORDS)} onCode={inNotebook ? () => openApp('code') : undefined} pin={null} changed={liveMarks.code} starts={later.current.startsFor('code')} onStart={later.current.startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />

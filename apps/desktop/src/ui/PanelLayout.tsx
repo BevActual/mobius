@@ -58,6 +58,10 @@ export interface PanelSpec {
    *  like any other until it is hidden, which the app remembers. The value is what is open now: once it
    *  changes, the choice was made. */
   over?: string;
+  /** With `over`: it stands at the side from the start wherever there is room (LIST_FITS), on the page's own ground, and folds
+   *  away with one button or the dock's key, which the app remembers. In less room it opens over the page as above
+   *  (docs/design/apps-and-the-desk.md, The list at the left). */
+  stands?: boolean;
   /** How wide it is over the page, where a list needs more than one column (320 unless said). */
   overWidth?: number;
 }
@@ -196,10 +200,28 @@ export function pressIs(keys: string, e: { key: string; ctrlKey: boolean; metaKe
   return e.key.toLowerCase() === key && (mac ? e.metaKey : e.ctrlKey) === mod && (mac ? !e.ctrlKey : !e.metaKey) && e.shiftKey === parts.includes('shift') && e.altKey === parts.includes('alt');
 }
 
+/** Whether the layout is wide enough for a list that stands beside the page. */
+function useRoomy(root: RefObject<HTMLDivElement | null>): boolean {
+  const [roomy, setRoomy] = useState(() => typeof window === 'undefined' || window.innerWidth >= LIST_FITS);
+  useLayoutEffect(() => {
+    const node = root.current;
+    if (!node || typeof ResizeObserver === 'undefined') return undefined;
+    // Out of sight (another app in front) it has no width, which says nothing about the room.
+    const read = () => { if (node.clientWidth > 0) setRoomy(node.clientWidth >= LIST_FITS); };
+    read();
+    const seen = new ResizeObserver(read);
+    seen.observe(node);
+    return () => seen.disconnect();
+  }, [root]);
+  return roomy;
+}
+
 /** What the toolbar's Panels menu needs from the open app's layout. */
 export interface PanelsOfApp {
-  panels: { id: string; name: string; dock: PanelDock; shown: boolean; keys?: string; /** It opens over the page (`over`). */ over?: boolean }[];
+  panels: { id: string; name: string; dock: PanelDock; shown: boolean; keys?: string; /** It opens over the page (`over`). */ over?: boolean; /** The app's list, standing beside the page or folded away. */ stands?: boolean }[];
   toggle: (id: string) => void;
+  /** Goes to a panel's search, showing the panel first (an app's Search, where the box is in its list). */
+  seek?: (id: string) => void;
   /** Puts a panel in another dock, shown; its own dock again forgets the move. */
   move?: (id: string, dock: PanelDock) => void;
   /** Pops a panel out to float over the page (where it floated last, or a place of its own). */
@@ -207,6 +229,9 @@ export interface PanelsOfApp {
   /** Back to the app's own layout: its panels as declared, its docks at their default sizes. */
   reset: () => void;
 }
+
+/** The least width an app needs for its list to stand beside its page. */
+export const LIST_FITS = 800;
 
 const Registry = createContext<((app: PanelsOfApp | null) => void) | null>(null);
 
@@ -246,11 +271,14 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   // Each panel where it is now: in the dock the person moved it to, or its own.
   // One that opens over the page is a panel like the others while it is kept open; hiding it lets it go again.
   const letGo = useRef<(id: string) => void>(() => undefined);
+  const root = useRef<HTMLDivElement>(null);
+  const roomy = useRoomy(root);
   const panels = useMemo(() => placedPanels(declared, saved.dock).map((p) => {
+    if (p.over !== undefined && p.stands && roomy) { const { over: _over, ...rest } = p; return { ...rest, shown: true }; }
     if (p.over === undefined || !saved.kept?.[p.id]) return p;
     const { over: _over, ...rest } = p;
     return { ...rest, shown: true, onHide: () => letGo.current(p.id) };
-  }), [declared, saved.dock, saved.kept]);
+  }), [declared, saved.dock, saved.kept, roomy]);
   // Another app's layout is read when the app changes; not again on mount, which would draw everything a second time.
   const readFor = useRef(app);
   useEffect(() => {
@@ -328,15 +356,26 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
     if (now.length > 0) update((was) => ({ ...withFront(was, now), shown: { ...was.shown, ...Object.fromEntries(now.map((p) => [p.id, true])) } }));
   }, [panels, update]);
 
+  // The search of a panel that stands: one that is folded away is drawn a moment later, so look for its box a few times.
+  const seek = useCallback((id: string) => {
+    const p = panels.find((x) => x.id === id);
+    if (!p) return;
+    if (p.over !== undefined || !isShown(p)) toggle(id);
+    if (p.over !== undefined) return;
+    const go = (tries: number) => { const box = root.current?.querySelector<HTMLInputElement>(`:scope > .ui-dock [data-panel="${id}"] input[type="search"]`); if (box) { box.focus(); box.select(); } else if (tries > 0) afterPaint(() => go(tries - 1)); };
+    go(30);
+  }, [panels, isShown, toggle]);
+
   // The frame lists this app's panels in its Panels menu while the app is on screen.
   const register = useContext(Registry);
   const listed = useMemo<PanelsOfApp>(() => ({
-    panels: panels.filter((p) => !p.fixed).map((p) => ({ id: p.id, name: p.name, dock: p.dock, shown: isShown(p), ...(p.keys ? { keys: p.keys } : {}), ...(p.over !== undefined ? { over: true } : {}) })),
+    panels: panels.filter((p) => !p.fixed).map((p) => ({ id: p.id, name: p.name, dock: p.dock, shown: isShown(p), ...(p.keys ? { keys: p.keys } : {}), ...(p.over !== undefined ? { over: true } : p.stands ? { stands: true } : {}) })),
     toggle,
+    seek,
     reset,
     move,
     float: (id: string) => floatPanel(id),
-  }), [panels, isShown, toggle, reset, move, floatPanel]);
+  }), [panels, isShown, toggle, seek, reset, move, floatPanel]);
   useEffect(() => { register?.(listed); }, [register, listed]);
   useEffect(() => () => register?.(null), [register]);
 
@@ -375,7 +414,6 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
 
   // Ctrl+F in an app with no find of its own goes to its search box, showing the app's list first when that is where the
   // box is. An app that finds in its own way (a page's words, a sheet's cells) has answered the key before this.
-  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onFind = (e: KeyboardEvent) => {
       const node = root.current;
@@ -467,7 +505,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   return (
     <div ref={root} className="ui-panels" data-app={appId} data-left={l.panels.length > 0 || undefined} {...(mode ? { 'data-mode': mode } : {})} {...(moving ? { 'data-moving-panel': moving.id } : {})}>
       {l.panels.length > 0 && (
-        <div ref={leftDock} className="ui-dock" data-dock="left" style={{ width: l.size }} {...leaving(l)}>
+        <div ref={leftDock} className="ui-dock" data-dock="left" data-stands={l.panels.every((p) => p.stands) || undefined} style={{ width: l.size }} {...leaving(l)}>
           {workSide && <div className="work-side-slot" ref={workSide.slot} />}
           {draw(l.panels)}
           <DockEdge dock="left" size={l.size} onSize={(n) => resize('left', n)} />

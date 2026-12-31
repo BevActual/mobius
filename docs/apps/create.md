@@ -239,7 +239,7 @@ Your pictures, with edits you can always take back.
   and the few that are always there: **Compare**, **Copy edits** and **Paste edits**. **Revert to original** is under the photo's name. Over an album it has
   **Add**, **Make pictures** and **Play slideshow**. With photos picked (Ctrl+click): **Compare**, **Rate**, **Move** and **Delete**, done to
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
-  their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
+  their size stand over the album, and your albums at the left until a photo is opened (Alt+L folds them away). **Export**, at the right, asks for the format and size, set as they were last time;
   Enter saves.
 - There is no side bar, and the ways to edit stand in a card at the photo's right, as icons: **Adjust**,
   **Filters**, **Crop** and **Retouch**, with **Fill**, **Snapshots** and **Show clipping** behind **⋯**. Adjust starts with
@@ -899,7 +899,7 @@ A code editor for projects in your workspace.
 - Code opens on the file alone. One capsule at the foot has **Run** (it runs what you ran last, or asks;
   the arrow beside it has the other ways: another task, Debug, the page, the console), what the last test run found, how many
   files changed since the last commit, and **Terminal**. Each opens what it names, and what you leave open is open next time.
-  Files, the branch and earlier versions are in the list under the name (Alt+L), and Split and Compare are in the name's menu.
+  Files, the branch and earlier versions are in the list at the left (Alt+L folds it away and brings it back), and Split and Compare are in the name's menu.
   What Mobius changed is marked on its lines, with **Why**, **Undo**, **Try another** and **Keep** under each change.
 - **The open file's name** in the bar opens its menu: your other projects, **Revert** and **Close file**, and the panels. A row of
   tabs shows once a second file is open, and **Save** at the right while something is not saved.

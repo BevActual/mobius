@@ -10,10 +10,11 @@ import { EmptyState } from '../../common/basics/EmptyState';
 import type { NotesState } from '../../common/library/useNotes';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { useUndoKeys } from '../../common/basics/undo-keys';
-import { AppMenu, BAR_ICONS, Button, Chart, Checkbox, Dialog, ONE_BAR, OneBarTools, OverViews, Segmented, ToolbarControls, useNoSide, useOneBar, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../ui';
+import { AppMenu, BAR_ICONS, Button, Chart, Checkbox, Dialog, ONE_BAR, OneBarTools, OverViews, Segmented, SidebarRow, SidebarSection, ToolbarControls, useNoSide, useOneBar, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Thing, type Txn } from './money-format';
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
 import { balances, categoryFor, goalProgress, learn, lookAhead, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, thingWorth, unfiledPart, upcoming, worthByMonth, type Subscription } from './money-logic';
+import { InMoneySide, useMoneySide } from './MoneySide';
 import { AccountIcon, CategoryTile, MoneyGlance, groupColor } from './MoneyGlance';
 import { isTrades } from './invest-import';
 import { MoneyInvesting, type InvestAsk } from './MoneyInvesting';
@@ -77,6 +78,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const [month, setMonth] = useState(() => todayText().slice(0, 7));
   const [account, setAccount] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const beside = useMoneySide();
   const [adding, setAdding] = useState<AddStart | null>(null);
   const [receipts, setReceipts] = useState<DroppedReceipt[]>([]);
   const [found, setFound] = useState<string | null>(null);
@@ -299,6 +301,20 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
       ))}
     </aside>
   );
+  /** The same at the left, with the views that are not in the bar. */
+  const side = noSide && (
+    <InMoneySide>
+      <SidebarSection title="Accounts">
+        <SidebarRow label="All accounts" sub={money([...bal.values()].reduce((a, b) => a + b, 0), cur)} current={account === null && at !== 'transactions' && at !== 'budget' && at !== 'subscriptions'} onSelect={() => { setAccount(null); setView('month'); }} />
+        {book.accounts.map((a) => <SidebarRow key={a.id} icon={<AccountIcon kind={a.kind} />} label={a.name} sub={money(bal.get(a.id) ?? 0, cur)} current={account === a.id} onSelect={() => setAccount(a.id)} />)}
+      </SidebarSection>
+      <SidebarSection title="Views">
+        <SidebarRow label="All transactions" current={at === 'transactions'} onSelect={() => payments({})} />
+        <SidebarRow label="Budget" current={at === 'budget'} onSelect={() => setView('budget')} />
+        <SidebarRow label="Subscriptions" current={at === 'subscriptions'} onSelect={() => setView('subscriptions')} />
+      </SidebarSection>
+    </InMoneySide>
+  );
   const views = <Segmented<View> label="Show" value={at} onChange={setView} choices={(noSide ? ['month', 'investing', 'goals', 'reports'] as const : ['transactions', 'budget', 'goals', 'subscriptions', 'investing', 'reports'] as const).map((v) => ({ value: v, label: VIEW_NAME[v] }))} />;
   const invest = (what: InvestAsk['what']) => { setView('investing'); setInvestAsk((a) => ({ what, n: (a?.n ?? 0) + 1 })); };
   const payments = (l: Look) => { setLook(l); setView('transactions'); };
@@ -344,9 +360,10 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
       {bankFile}
       <input ref={receiptPicker} type="file" hidden multiple aria-label="Receipt to find the payment of" accept="image/*,.pdf" onChange={(e) => { drop([...(e.target.files ?? [])]); e.target.value = ''; }} />
 
+      {side}
       <div className="money-main">
         {one && !(noSide && roomy) && <OverViews>{views}</OverViews>}
-        {at !== 'month' && at !== 'investing' && accounts}
+        {at !== 'month' && at !== 'investing' && !beside && accounts}
         {txns === null ? null
           : at === 'investing' ? <MoneyInvesting key={path} book={book} today={todayText()} ask={investAsk} expects={expects} file={tradesFile} onFile={setTradesFile} onPickFile={() => picker.current?.click()} onBook={(b) => change({ book: b })} onNote={setNote} onAsk={onAsk && ((words, about) => onAsk(`${moneyPrompt(words, path, book, all, month)}\n${about}`))} />
           : all.length === 0 && at !== 'budget' && at !== 'goals' ? <Welcome onBringIn={() => picker.current?.click()} onAdd={() => setAdding({})} />

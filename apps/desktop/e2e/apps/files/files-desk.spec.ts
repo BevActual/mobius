@@ -94,7 +94,7 @@ test('a small window keeps the order with fewer side by side, and dark stays rea
   await start();
   await shell().emulateMedia({ colorScheme: 'dark' });
   await shot('dark');
-  for (const [wide, across] of [[1000, 4], [720, 3]] as const) {
+  for (const [wide, across] of [[1000, 3], [720, 3]] as const) {
     await resizeWindow(mobius!.app, wide, 760);
     await expect(line('Lately')).toHaveCount(across);
     await shot(`dark-${wide}`);
