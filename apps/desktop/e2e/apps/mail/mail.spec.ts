@@ -744,7 +744,7 @@ test('rules: one made from a message runs on the inbox now, and another files ne
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'mail-rules.png') }); }
   await dialog.getByRole('button', { name: 'Done' }).click();
   await page().getByRole('button', { name: 'More for this email' }).click();
-  await expect(shell().getByRole('menuitemcheckbox', { name: 'Flag' })).toBeChecked();
+  await expect(shell().getByRole('menuitem', { name: 'Unflag' })).toBeVisible();
   await shell().keyboard.press('Escape');
   held.push({ uid: 9, flags: '', raw: 'From: Design Weekly <hello@design.example>\r\nTo: Ana <ana@example.com>\r\nSubject: Issue 212\r\nList-Unsubscribe: <mailto:u@design.example>\r\nDate: Mon, 09 Nov 2026 07:00:00 +0000\r\n\r\nThis week: glass.\r\n' });
   await runTool(shell(), 'Check for mail');

@@ -101,7 +101,7 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
     // Reply goes on with the one already begun: this starts a second.
     ...(!mail.editing && mail.drafts.some((d) => d.by === 'you' && d.replyTo === id && !d.sendAtMs) ? [{ label: 'Write another reply', run: () => void mail.reply(open, false, true) }] : []),
     { label: 'Forward', icon: I.forward, keys: 'F', run: () => mail.forward(open) },
-    { label: 'Flag', icon: I.flag, keys: 'S', checked: flagged, separated: true, run: flag },
+    { label: flagged ? 'Unflag' : 'Flag', icon: I.flag, keys: 'S', separated: true, run: flag },
     { label: 'Mark as unread', icon: I.unread, keys: 'U', run: unread },
     { label: 'Print…', keys: 'Ctrl+P', run: () => printMessage(open) },
     { label: 'Read aloud', run: () => setReading(id) },
