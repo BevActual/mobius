@@ -1145,6 +1145,14 @@ fn a_first_question_the_model_cannot_hold_fails_in_plain_words() {
     let (mut turn, step) = w.engine.start(&w.core, vec![], "what is in this sheet?", 1);
     let Step::Failed { message } = drive(&mut w, &mut turn, &provider, step) else { panic!("it should fail") };
     assert!(message.contains("Context size") && !message.contains("16803"), "{message}");
+    // The server says meanwhile how little its model holds: asked once more, with fewer tools.
+    w.core.register_tool(ToolSpec::new("show.card", &"x".repeat(40_000), "show.card").unwrap(), Box::new(|_| Ok(json!([])))).unwrap();
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "what is in this sheet?", 3);
+    assert!(request_of(&step).tools.iter().any(|t| t.name == "show.card"));
+    w.engine.set_context_window(Some(8_192));
+    let step = w.engine.on_model(&mut turn, &mut w.core, refused());
+    assert!(!request_of(&step).tools.iter().any(|t| t.name == "show.card"));
+    assert!(matches!(w.engine.on_model(&mut turn, &mut w.core, refused()), Step::Failed { message } if message.contains("Context size")), "once only");
     // Refused again after making room: the same words.
     let provider = ScriptedProvider::new(vec![refused(), text("A summary."), refused()]);
     let history = vec![Message::user("a"), Message::Assistant { text: "b".into(), tool_calls: vec![] }];
