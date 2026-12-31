@@ -373,9 +373,9 @@ mod tests {
 
     #[test]
     fn the_key_and_the_feed_are_the_ones_every_mobius_has() {
-        let conf: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        assert_eq!(conf["plugins"]["updater"]["pubkey"], KEY);
-        assert_eq!(conf["plugins"]["updater"]["endpoints"][0], FEED);
+        // Written out again on purpose: a change to either leaves everyone who has Mobius without updates.
+        assert_eq!(KEY, "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJGRjREMEZCNDk4MTI4QzkKUldUSktJRkorOUQwTCtLcHhpWUI5QlpreTRWajc2N3dWeGVXRklmUXlmcnVxYklWQ3dJV2kvazkK");
+        assert_eq!(FEED, "https://github.com/BevActual/mobius/releases/latest/download/latest.json");
     }
 
     /// The real address, by hand: through this computer's proxy and with its certificates.

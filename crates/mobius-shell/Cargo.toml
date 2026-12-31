@@ -6,7 +6,7 @@ publish.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The Mobius desktop shell (Tauri)."
+description = "The Mobius desktop shell."
 
 # A library with the whole shell, and the plain program that starts it (src/main.rs). On Windows the library is also
 # built as a DLL, which the installer ships as mobius-shell.dll for CEF's bootstrap program to start with the sandbox.
@@ -14,6 +14,10 @@ description = "The Mobius desktop shell (Tauri)."
 [lib]
 name = "mobius_shell_lib"
 crate-type = ["rlib", "cdylib"]
+
+[[test]]
+name = "framed_page"
+harness = false
 
 [dependencies]
 mobius-save = { path = "../mobius-save" }
@@ -26,9 +30,19 @@ ureq.workspace = true
 url = "2"
 serde_json.workspace = true
 keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
-tauri = { version = "2", features = ["unstable", "webview-data-url", "tray-icon", "image-png"] }
-# What Tauri's plugins did, asked of the libraries under them (docs/design/tauri-exit.md): work away from the main thread
-# (MIT), choosing files (MIT), shortcuts from anywhere and notices (MIT or Apache-2.0).
+# The event loop and the windows (Apache-2.0), the menu bar and the tray (MIT or Apache-2.0): src/desk, src/menu.rs,
+# src/tray.rs. The web view on macOS and Linux is wry's, below.
+tao = { version = "0.38", default-features = false, features = ["rwh_06", "x11"] }
+muda = "0.22"
+tray-icon = "0.27"
+png = "0.18"
+serde.workspace = true
+dirs = "7"
+http = "1"
+# The interface's files, which build.rs puts in the program (MIT or BSD-3-Clause; MIT or Apache-2.0).
+brotli-decompressor = "6"
+percent-encoding = "2"
+# Work away from the main thread (MIT), choosing files (MIT), shortcuts from anywhere and notices (MIT or Apache-2.0).
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "time", "sync"] }
 rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 global-hotkey = "0.8"
@@ -38,7 +52,7 @@ zeroize = "1"
 # Checking that an update is signed as Mobius (MIT), and which version is newer (MIT or Apache-2.0): src/update_feed.rs.
 minisign-verify = "0.2"
 semver = "1"
-# Fetching it as Tauri's updater did: through the proxy set in the system, trusting the certificates the system trusts
+# Fetching it through the proxy set in the system, trusting the certificates the system trusts
 # (an office's own, too), with the same cryptography. MIT or Apache-2.0; ISC for ring. Already used by the phone's part.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy", "http2"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
@@ -55,9 +69,17 @@ cef = "156.3"
 cef-dll-sys = "156.3"
 windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Power", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_UI_HiDpi", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_Globalization", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Threading", "Win32_Graphics_Dwm", "Win32_System_Ole", "Win32_System_Variant", "Win32_Storage_Xps", "Win32_Media_MediaFoundation", "Win32_System_Diagnostics_Debug", "Win32_Storage_FileSystem", "Win32_System_Kernel", "Win32_System_Memory", "Win32_System_Console"] }
 
-# Placing the window's web views on Linux (see src/linux_views.rs); the same versions Tauri uses.
+# The system web view, WKWebView or WebKitGTK (MIT or Apache-2.0): src/desk/view.rs.
+[target.'cfg(not(windows))'.dependencies]
+wry = { version = "0.58", default-features = false, features = ["os-webview", "linux-body", "x11"] }
+
+# A screen without its menu bar and Dock (src/desk/window.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSScreen", "objc2-core-foundation"] }
+
+# The room the web views share in a window (src/desk/room.rs), and reading pages (src/linux_page.rs).
 [target.'cfg(target_os = "linux")'.dependencies]
-gtk = "0.19"
+gtk = { version = "0.19", features = ["v3_24"] }
 webkit2gtk = { version = "3", features = ["v2_40"] }
 javascriptcore-rs = "2"
 cairo-rs = { version = "0.22", features = ["png"] }
@@ -70,9 +92,10 @@ tempfile = "3"
 minisign = "0.11"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+brotli = "9"
+embed-resource = "3"
 
-# Tauri's generated code uses `unsafe`, so this crate cannot take the workspace's `forbid(unsafe_code)`.
+# Asking the systems themselves takes `unsafe`, so this crate cannot take the workspace's `forbid(unsafe_code)`.
 [lints.clippy]
 unwrap_used = "warn"
 expect_used = "warn"

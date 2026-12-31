@@ -70,7 +70,7 @@ The workflow needs the repository variables `AZURE_SIGNING_ENDPOINT`, `AZURE_SIG
 
 ## The updater
 
-Mobius uses `tauri-plugin-updater`, reading `releases/latest/download/latest.json` from this repository.
+The shell's own updater (`crates/mobius-shell/src/update_feed.rs`, `updater.rs`) reads `releases/latest/download/latest.json` from this repository.
 
 - The shell checks 20 seconds after start and then every four hours. When an update is ready, the toolbar shows
   **Update available · Restart to install**.
@@ -82,8 +82,7 @@ Mobius uses `tauri-plugin-updater`, reading `releases/latest/download/latest.jso
 
 ### Updater signatures
 
-Every update is signed with a key whose public half is in `crates/mobius-shell/tauri.conf.json`
-(`plugins.updater.pubkey`). The Release workflow needs the secrets `TAURI_SIGNING_PRIVATE_KEY` and
+Every update is signed with a key whose public half is `KEY` in `crates/mobius-shell/src/update_feed.rs`. The Release workflow needs the secrets `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (empty if the key has none). The updater signature is made **after** Authenticode
 signing, because signing changes the file.
 

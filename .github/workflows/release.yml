@@ -14,7 +14,7 @@
 # (SmartScreen warns about it).
 #
 # Updater signature: the secrets TAURI_SIGNING_PRIVATE_KEY (the key from `npx tauri signer generate`; its public half is
-# in crates/mobius-shell/tauri.conf.json, plugins.updater.pubkey) and TAURI_SIGNING_PRIVATE_KEY_PASSWORD (empty if it
+# KEY in crates/mobius-shell/src/update_feed.rs) and TAURI_SIGNING_PRIVATE_KEY_PASSWORD (empty if it
 # has none). It is made after Authenticode signing, because signing changes the file and an earlier signature would
 # not verify.
 name: Release

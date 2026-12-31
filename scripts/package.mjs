@@ -17,7 +17,7 @@
 // target/release; the build stage copies the ones that ship into target/cef-bundle (where the release workflow signs the
 // DLLs that are not already signed), and the bundle stage installs them beside the shell.
 //
-// The updater only accepts what is signed with the key whose public half is in crates/mobius-shell/tauri.conf.json:
+// The updater only accepts what is signed with the key whose public half is KEY in crates/mobius-shell/src/update_feed.rs:
 // set TAURI_SIGNING_PRIVATE_KEY (the key itself, or the path to its file) and TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 // (empty if it has none). Without it the installer is still built, but not the files the updater reads.
 import { execFileSync } from 'node:child_process';
@@ -170,7 +170,7 @@ const sandboxShell = async () => {
 
 // The shell's program alone; the core, mobius-inert-mcp, mobius-cad and mobius-plugins are already in binaries/, where the bundler takes them from.
 if (stage === 'build' || stage === 'all') {
-  run('npx', ['tauri', 'build', '--no-bundle', ...configs, ...(process.platform === 'win32' ? ['--', '--lib'] : [])], shell, env);
+  run('cargo', ['build', '--release', '-p', 'mobius-shell', process.platform === 'win32' ? '--lib' : '--bins']);
   stageChromium();
   await sandboxShell();
 }

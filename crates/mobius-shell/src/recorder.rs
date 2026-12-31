@@ -9,7 +9,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use tauri::{AppHandle, Emitter, Manager, Window};
+use crate::desk::{App, Window};
 
 #[cfg(windows)]
 use crate::recorder_watch as watch;
@@ -43,8 +43,8 @@ fn used(allowed: &mut Option<Instant>, now: Instant) -> bool {
     allowed.take().is_some_and(|until| now < until)
 }
 
-fn build(app: &AppHandle) -> tauri::Result<Window> {
-    crate::surface::interface_window!(app, LABEL, String::new(), |window| window
+fn build(app: &App) -> crate::desk::Result<Window> {
+    crate::surface::interface_window(app, LABEL, "", |window| window
         .title("Mobius Recorder")
         .inner_size(WIDTH, HEIGHT)
         .resizable(false)
@@ -66,47 +66,47 @@ fn frame(left: i32, top: i32, width: u32, height: u32, scale: f64) -> ((u32, u32
 }
 
 /// The bar, on the screen that holds what is recorded.
-fn show(app: &AppHandle, middle: Option<(f64, f64)>) -> Result<Window, Value> {
-    let window = match app.get_window(LABEL) {
+fn show(app: &App, middle: Option<(f64, f64)>) -> Result<Window, Value> {
+    let window = match app.window(LABEL) {
         Some(window) => window,
         None => build(app).map_err(|e| invalid(&format!("Recorder's bar could not open: {e}")))?,
     };
-    let monitor = middle.and_then(|(x, y)| app.monitor_from_point(x, y).ok().flatten()).or_else(|| crate::live_float::work_monitor(app));
+    let monitor = middle.and_then(|(x, y)| app.screen_at(x, y)).or_else(|| crate::live_float::work_monitor(app));
     if let Some(monitor) = monitor {
-        let area = monitor.work_area();
-        let ((w, h), (x, y)) = frame(area.position.x, area.position.y, area.size.width, area.size.height, monitor.scale_factor());
+        let area = monitor.work;
+        let ((w, h), (x, y)) = frame(area.position.x, area.position.y, area.size.width, area.size.height, monitor.scale);
         // Moved first, then sized, as the Live bar is: the system sizes a window anew as it crosses to another scale.
-        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
-        let _ = window.set_size(tauri::PhysicalSize::new(w, h));
+        let _ = window.set_position(crate::desk::PhysicalPosition::new(x, y));
+        let _ = window.set_size(crate::desk::PhysicalSize::new(w, h));
     }
     #[cfg(windows)]
-    if let Ok(handle) = window.hwnd() {
-        watch::leave_out(handle.0 as usize);
+    if let Some(handle) = window.hwnd() {
+        watch::leave_out(handle as usize);
     }
     let _ = window.show();
     Ok(window)
 }
 
 /// Puts the bar away and stops listening to the mouse: a recording ended, failed, or Mobius's window closed.
-pub fn over(app: &AppHandle) {
+pub fn over(app: &App) {
     *ALLOWED.lock().unwrap_or_else(PoisonError::into_inner) = None;
     *LAST.lock().unwrap_or_else(PoisonError::into_inner) = Value::Null;
     #[cfg(windows)]
     drop(CLICKS.lock().unwrap_or_else(PoisonError::into_inner).take());
-    if let Some(window) = app.get_window(LABEL) {
+    if let Some(window) = app.window(LABEL) {
         let _ = window.destroy();
     }
 }
 
-fn come_forward(app: &AppHandle) {
-    let Some(main) = app.get_window("main") else { return };
+fn come_forward(app: &App) {
+    let Some(main) = app.window("main") else { return };
     let _ = main.unminimize();
     let _ = main.show();
     #[cfg(windows)]
-    if let Ok(handle) = main.hwnd() {
-        let _ = crate::computer::win::bring_forward(windows::Win32::Foundation::HWND(handle.0 as _));
+    if let Some(handle) = main.hwnd() {
+        let _ = crate::computer::win::bring_forward(windows::Win32::Foundation::HWND(handle as _));
     }
-    let _ = main.set_focus();
+    let _ = main.focus();
     if let Some(page) = crate::surface::Surface::of(app, "main") {
         page.focus();
     }
@@ -180,7 +180,7 @@ fn sources() -> Value {
 }
 
 /// Recorder's shell calls. From the main window: `sources`, `allow`, `aside`, `begin`, `push`, `end`, `forward`; from the bar's: `last`, `act`.
-pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Value> {
+pub fn call(app: &App, method: &str, args: &[Value]) -> Result<Value, Value> {
     let text = |i: usize| args.get(i).and_then(Value::as_str);
     match method {
         "sources" => Ok(sources()),
@@ -190,7 +190,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
         }
         // For a screenshot: Mobius steps out of the picture, and `forward` brings it back.
         "aside" => {
-            if let Some(main) = app.get_window("main") {
+            if let Some(main) = app.window("main") {
                 let _ = main.minimize();
             }
             Ok(Value::Null)
@@ -205,12 +205,12 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             #[cfg(not(windows))]
             let middle = text(0).and(None);
             let bar = show(app, middle)?;
-            if let Some(main) = app.get_window("main").filter(|_| args.get(1).and_then(Value::as_bool) == Some(true)) {
+            if let Some(main) = app.window("main").filter(|_| args.get(1).and_then(Value::as_bool) == Some(true)) {
                 let _ = main.minimize();
             }
             #[cfg(windows)]
             if args.get(2).and_then(Value::as_bool) != Some(false) {
-                let handle = bar.hwnd().map_or(0, |h| h.0 as usize);
+                let handle = bar.hwnd().map_or(0, |h| h as usize);
                 *CLICKS.lock().unwrap_or_else(PoisonError::into_inner) = watch::watch(source, handle);
             }
             #[cfg(not(windows))]

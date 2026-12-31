@@ -1855,14 +1855,13 @@ impl CefEngine {
     }
 
     /// Draws the interface in `window`, starting Chromium if it is not running. On the application's main thread.
-    pub fn draw(&self, window: &tauri::Window, label: &str, script: &str, dark: Option<bool>) -> bool {
-        use tauri::Manager as _;
+    pub fn draw(&self, window: &crate::desk::Window, label: &str, script: &str, dark: Option<bool>) -> bool {
         let start = lock(&self.shared.start).take();
         if let Some(start) = start {
             start();
         }
-        let Ok(handle) = window.hwnd() else { return false };
-        !self.shared.failed.load(Ordering::SeqCst) && interface::show(&self.shared, window.app_handle(), handle.0 as isize, label, script, dark)
+        let Some(handle) = window.hwnd() else { return false };
+        !self.shared.failed.load(Ordering::SeqCst) && interface::show(&self.shared, window.app(), handle, label, script, dark)
     }
     pub fn draws(&self, label: &str) -> bool {
         interface::drawn(&self.shared, label)

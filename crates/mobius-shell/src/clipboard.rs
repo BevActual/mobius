@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
-use tauri::{AppHandle, Emitter, Manager};
+use crate::desk::App;
 
 /// How many pieces of text the history keeps.
 pub const KEEP: usize = 50;
@@ -103,7 +103,7 @@ fn changes() -> u64 {
 
 impl Clipboard {
     /// Turns watching on or off. Turning it off also forgets what was kept.
-    pub fn watch(&self, app: &AppHandle, on: bool) {
+    pub fn watch(&self, app: &App, on: bool) {
         self.on.store(on, Ordering::SeqCst);
         if !on {
             self.history.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
@@ -198,8 +198,8 @@ pub fn copy_secret(secret: &str) -> bool {
 }
 
 /// The bridge's `clipboard` calls.
-pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Value> {
-    let Some(clipboard) = app.try_state::<Clipboard>() else {
+pub fn call(app: &App, method: &str, args: &[Value]) -> Result<Value, Value> {
+    let Some(clipboard) = app.kept::<Clipboard>() else {
         return Err(json!({ "kind": "not_available", "message": "The clipboard is not available." }));
     };
     let history = || clipboard.history.lock().unwrap_or_else(std::sync::PoisonError::into_inner);

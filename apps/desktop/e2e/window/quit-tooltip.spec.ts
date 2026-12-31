@@ -21,7 +21,7 @@ public static class Pointer{
  [DllImport("user32.dll")]static extern IntPtr GetWindow(IntPtr h,uint c);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr h,StringBuilder s,int n);
  static string Name(IntPtr h){var s=new StringBuilder(80);GetClassName(h,s,80);return s.ToString();}
- static int Tips(){int n=0;EnumWindows((h,l)=>{if(IsWindowVisible(h)&&Name(h)=="Chrome_WidgetWin_1"&&Name(GetWindow(h,4))=="Tauri Window")n++;return true;},IntPtr.Zero);return n;}
+ static int Tips(){int n=0;EnumWindows((h,l)=>{if(IsWindowVisible(h)&&Name(h)=="Chrome_WidgetWin_1"&&Name(GetWindow(h,4))=="Mobius Window")n++;return true;},IntPtr.Zero);return n;}
  public static int At(int x,int y){SetProcessDpiAwarenessContext(new IntPtr(-4));for(int d=6;d>=0;d-=2){SetCursorPos(x+d,y);Thread.Sleep(60);}for(int i=0;i<50;i++){if(Tips()>0)return Tips();Thread.Sleep(100);}return 0;}
 }
 '@

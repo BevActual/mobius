@@ -48,7 +48,7 @@ All but `tokio`'s users above are what Tauri itself is built on and already in t
 
 ## Order
 
-Each step is one or more commits that work by themselves, with Tauri still running Mobius until step 5.
+Each step is one or more commits that work by themselves, with Tauri running Mobius until step 5.
 
 1. **Small parts out:** choosing files, shortcuts, notices, background work, one Mobius at a time.
 2. **Our own updater.** Same feed, key and way of starting the installer.
@@ -58,10 +58,12 @@ Each step is one or more commits that work by themselves, with Tauri still runni
    After that its pages were redrawn: Mobius's picture and icon, one page over a Mobius that is there, no more offer to
    uninstall it first, and an uninstaller that asks Mobius to quit and says what deleting the work means.
 4. **One way between page and Rust.** Done: `/__ipc/` on macOS and Linux too (`web_view_door.rs`), at the address the
-   page has always had there, so what it keeps stays. `@tauri-apps/api` left package.json. The files are still those
-   Tauri builds in, and its script still drags the window on macOS and Linux; both go with step 5.
-5. **Our own windows, event loop, tray and menus.** The last and largest step, on its own, with its own full run of the
-   Windows tests. `tauri`, `tauri-build` and the plugins leave Cargo.toml here.
+   page has always had there, so what it keeps stays. `@tauri-apps/api` left package.json. 5. **Our own windows, event loop, tray and menus.** The last and largest step, on its own, with its own full run of the
+   Windows tests. Written: `src/desk/` (loop, windows, web views), `src/icon.rs`, `src/interface_files.rs` with
+   `build.rs` (the built interface, packed with brotli), `tray.rs` on `tray-icon`, `menu.rs` on `muda`. `tauri` and
+   `tauri-build` left Cargo.toml. Better than before: on Linux the window is resized at its edges, a second start hands
+   over what it was given before anything is opened, and the tray no longer asks a question while it holds what the main
+   thread may need. `tests/framed_page.rs` holds that a page framed in the window gets no key.
 6. **Packing and signing without Tauri's tool.** `@tauri-apps/cli` leaves package.json.
 
 Changes to release.yml, package.mjs and the CI files are shown to the Builder before they are joined. Launch tries step 5

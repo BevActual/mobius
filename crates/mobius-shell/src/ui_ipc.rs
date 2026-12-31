@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use tauri::{AppHandle, Listener};
+use crate::desk::App;
 
 /// Where the interface's calls go, under the page's own origin.
 pub const IPC_PREFIX: &str = "/__ipc/";
@@ -66,8 +66,8 @@ impl Reply {
 pub type Sink = Arc<dyn Fn(String) + Send + Sync>;
 
 pub struct UiIpc {
-    app: AppHandle,
-    window: tauri::Window,
+    app: App,
+    window: crate::desk::Window,
     label: String,
     sink: Sink,
     /// The events the page listens for: one Rust listener each, however many listeners the page has.
@@ -78,7 +78,7 @@ pub struct UiIpc {
 }
 
 impl UiIpc {
-    pub fn new(app: AppHandle, window: tauri::Window, label: &str, sink: Sink) -> Arc<UiIpc> {
+    pub fn new(app: App, window: crate::desk::Window, label: &str, sink: Sink) -> Arc<UiIpc> {
         Arc::new(UiIpc { app, window, label: label.to_owned(), sink, listening: Mutex::new(HashSet::new()), sent: Arc::default() })
     }
 
@@ -95,7 +95,7 @@ impl UiIpc {
             "maximize" => {
                 #[cfg(windows)]
                 crate::front::title_row_pressed(window, false);
-                let _ = if window.is_maximized().unwrap_or(false) { window.unmaximize() } else { window.maximize() };
+                let _ = window.toggle_maximize();
                 Reply::empty(204)
             }
             _ => {
@@ -165,11 +165,11 @@ impl UiIpc {
         let name = event.clone();
         // What Rust sends this window, or every window, reaches this page; what it sends another window does not.
         let sent = self.sent.clone();
-        self.window.listen(event, move |e| {
+        self.window.listen(&event, move |payload| {
             // Held while the script is handed over, so the numbers arrive in order.
             let mut sent = sent.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             *sent += 1;
-            sink(emit_script(&name, e.payload(), *sent));
+            sink(emit_script(&name, payload, *sent));
         });
     }
 
@@ -179,36 +179,34 @@ impl UiIpc {
     }
 }
 
-/// A file of the interface, from what is built into the program (or the dev server's build, in development). A window's
-/// own page can be given the script it runs first.
-pub fn asset(app: &AppHandle, path: &str, first_script: Option<&str>) -> Reply {
-    let path = if path.is_empty() || path == "/" { "/index.html" } else { path };
-    let Some(asset) = app.asset_resolver().get_for_scheme(path.to_owned(), false) else { return Reply::failed(404, "Not part of Mobius.") };
-    let mut policy = asset.csp_header;
-    let mut body = asset.bytes;
+/// A file of the interface, from what is built into the program. A window's own page can be given the script it runs
+/// first.
+pub fn asset(path: &str, first_script: Option<&str>) -> Reply {
+    let Some(crate::interface_files::File { mut body, kind }) = crate::interface_files::at(path) else { return Reply::failed(404, "Not part of Mobius.") };
+    let mut policy = (kind == "text/html").then(|| crate::interface_files::POLICY.to_owned());
     if let Some(script) = first_script {
         // The page's rules allow no script written in the page, so this one is let in by a number used once.
         let Some(nonce) = random_key() else { return Reply::failed(500, "The system gave no random number.") };
         policy = policy.map(|p| p.replacen("script-src ", &format!("script-src 'nonce-{nonce}' "), 1));
-        body = with_first_script(&body, &nonce, script);
+        body = with_first_script(&body, &nonce, script).into();
     }
-    let mut reply = Reply::new(200, &asset.mime_type, body);
+    let mut reply = Reply::new(200, kind, body.into_owned());
     reply.headers.extend(policy.map(|p| ("Content-Security-Policy".to_owned(), p)));
     reply
 }
 
-/// What a window's page runs first (`first.js`): its key and name, and then `then`. `title_row`: the page itself sees to
-/// the title row that drags the window.
-pub fn first_script(label: &str, key: &str, title_row: bool, then: &str) -> String {
-    format!("{}({}, {}, {title_row});\n{then}", include_str!("first.js").trim_end(), json!(label), json!(key))
+/// What a window's page runs first (`first.js`): its key and name, and then `then`.
+pub fn first_script(label: &str, key: &str, then: &str) -> String {
+    let system = if cfg!(target_os = "macos") { "mac" } else if cfg!(windows) { "windows" } else { "linux" };
+    format!("{}({}, {}, {});\n{then}", include_str!("first.js").trim_end(), json!(label), json!(key), json!(system))
 }
 
-/// Event names are Tauri's: letters, digits, `-`, `/`, `:` and `_`.
+/// Event names are letters, digits, `-`, `/`, `:` and `_`.
 fn is_event_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 128 && name.chars().all(|c| c.is_ascii_alphanumeric() || "-/:_".contains(c))
 }
 
-/// The script that hands one event to the page. `payload` is JSON already (Tauri keeps it as text), which is a script
+/// The script that hands one event to the page. `payload` is JSON already (the desk keeps it as text), which is a script
 /// expression as it stands; anything else becomes null rather than script.
 fn emit_script(name: &str, payload: &str, number: u64) -> String {
     let payload = if serde_json::from_str::<Value>(payload).is_ok() { payload } else { "null" };
@@ -247,9 +245,9 @@ mod tests {
     }
 
     #[test]
-    fn only_tauri_event_names_are_listened_for() {
+    fn only_event_names_are_listened_for() {
         assert!(is_event_name("mobius:core-status"));
-        assert!(is_event_name("tauri://focus"));
+        assert!(is_event_name("mobius://focus"));
         for bad in ["", "a b", "a\"b", "x);alert(1", &"a".repeat(129)] {
             assert!(!is_event_name(bad), "{bad}");
         }
@@ -257,8 +255,8 @@ mod tests {
 
     #[test]
     fn the_first_script_leaves_the_key_and_the_name_as_words_and_never_as_script() {
-        let script = first_script("work-1", "k\"1", false, "window.x=1");
-        assert!(script.ends_with("})(\"work-1\", \"k\\\"1\", false);\nwindow.x=1"), "{script}");
+        let script = first_script("work-1", "k\"1", "window.x=1");
+        assert!(script.contains("})(\"work-1\", \"k\\\"1\", ") && script.ends_with(");\nwindow.x=1"), "{script}");
     }
 
     #[test]

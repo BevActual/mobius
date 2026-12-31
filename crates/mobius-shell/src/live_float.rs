@@ -18,7 +18,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager, Window};
+use crate::desk::{App, Window};
 
 pub const LABEL: &str = "live-bar";
 const WIDTH: f64 = 600.0;
@@ -144,8 +144,8 @@ fn invalid(message: &str) -> Value {
     serde_json::json!({ "kind": "invalid", "message": message })
 }
 
-fn build(app: &AppHandle) -> tauri::Result<Window> {
-    crate::surface::interface_window!(app, LABEL, String::new(), |window| window
+fn build(app: &App) -> crate::desk::Result<Window> {
+    crate::surface::interface_window(app, LABEL, "", |window| window
         .title("Mobius Live")
         .inner_size(WIDTH, HEIGHT)
         .resizable(false)
@@ -169,9 +169,9 @@ pub(crate) struct Screen {
 }
 
 impl Screen {
-    pub(crate) fn of(monitor: &tauri::Monitor) -> Self {
-        let area = monitor.work_area();
-        Self { left: area.position.x, top: area.position.y, width: area.size.width, height: area.size.height, scale: monitor.scale_factor() }
+    pub(crate) fn of(monitor: &crate::desk::Monitor) -> Self {
+        let area = monitor.work;
+        Self { left: area.position.x, top: area.position.y, width: area.size.width, height: area.size.height, scale: monitor.scale }
     }
 }
 
@@ -206,21 +206,21 @@ pub(crate) fn top_of(screen: Screen, (width, height): (f64, f64)) -> ((u32, u32)
 
 /// The screen the person is working on: the one holding the program in front, else the one with the pointer, else the
 /// one Mobius is on.
-pub(crate) fn work_monitor(app: &AppHandle) -> Option<tauri::Monitor> {
+pub(crate) fn work_monitor(app: &App) -> Option<crate::desk::Monitor> {
     #[cfg(windows)]
     if let Some((x, y)) = front_program_centre()
-        && let Ok(Some(monitor)) = app.monitor_from_point(x, y)
+        && let Some(monitor) = app.screen_at(x, y)
     {
         return Some(monitor);
     }
-    if let Ok(at) = app.cursor_position()
-        && let Ok(Some(monitor)) = app.monitor_from_point(at.x, at.y)
+    if let Some(at) = app.pointer()
+        && let Some(monitor) = app.screen_at(at.x, at.y)
     {
         return Some(monitor);
     }
-    app.get_window("main")
-        .and_then(|main| main.current_monitor().ok().flatten())
-        .or_else(|| app.primary_monitor().ok().flatten())
+    app.window("main")
+        .and_then(|main| main.screen())
+        .or_else(|| app.first_screen())
 }
 
 /// The middle of the program in front, in physical pixels, when it is another program's (not Mobius's own card or bar).
@@ -262,31 +262,31 @@ fn corner(scale: f64, shape: Shape, (width, height): (u32, u32)) -> i32 {
 pub(crate) fn round_off(window: &Window, (width, height): (u32, u32), corner: i32) {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
-    let Ok(handle) = window.hwnd() else { return };
+    let Some(handle) = window.hwnd() else { return };
     let (Ok(width), Ok(height)) = (i32::try_from(width), i32::try_from(height)) else { return };
     // SAFETY: plain GDI on Mobius's own window; the system owns the region once it is set. A region leaves out its last
     // row and column, so it is made one larger.
     unsafe {
         let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, corner * 2, corner * 2);
-        let _ = SetWindowRgn(HWND(handle.0 as _), Some(region), true);
+        let _ = SetWindowRgn(HWND(handle as _), Some(region), true);
     }
 }
 
 /// Puts the bar on the screen the person is working on, sized for what it shows.
-fn place(app: &AppHandle, window: &Window, shape: Shape) {
+fn place(app: &App, window: &Window, shape: Shape) {
     let Some(screen) = work_monitor(app).map(|m| Screen::of(&m)) else { return };
     let ((width, height), (x, y)) = frame(screen, shape);
     // Moved first, then sized: sized on its old screen, a window crossing to one with another scale is resized again by
     // the system as it arrives.
-    let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
-    let _ = window.set_size(tauri::PhysicalSize::new(width, height));
+    let _ = window.set_position(crate::desk::PhysicalPosition::new(x, y));
+    let _ = window.set_size(crate::desk::PhysicalSize::new(width, height));
     #[cfg(windows)]
     round_off(window, (width, height), corner(screen.scale, shape, (width, height)));
     *PLACED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((screen, shape));
 }
 
 /// The bar is where it belongs: on the screen the person is working on, at that screen's scale, in its shape.
-fn placed_right(app: &AppHandle, shape: Shape) -> bool {
+fn placed_right(app: &App, shape: Shape) -> bool {
     let now = work_monitor(app).map(|m| Screen::of(&m));
     now.is_none() || *PLACED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) == now.map(|screen| (screen, shape))
 }
@@ -311,12 +311,12 @@ fn in_the_way(full_screen: bool, card: bool, state: &Value) -> bool {
     card || (full_screen && !needs_you(state))
 }
 
-fn out_of_the_way(app: &AppHandle, state: &Value) -> bool {
+fn out_of_the_way(app: &App, state: &Value) -> bool {
     in_the_way(full_screen_in_front(), crate::float::showing(app), state)
 }
 
 /// While the bar is wanted: put it out of the way while a program is full screen, and back when it no longer is.
-fn keep_out_of_the_way(app: &AppHandle) {
+fn keep_out_of_the_way(app: &App) {
     if LOOKING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -338,10 +338,10 @@ fn keep_out_of_the_way(app: &AppHandle) {
 }
 
 /// Off the screen or back on it, and on the right screen, for what is in front now.
-fn look(app: &AppHandle) {
+fn look(app: &App) {
     let away = out_of_the_way(app, &last());
-    let Some(window) = app.get_window(LABEL) else { return };
-    let shown = window.is_visible().unwrap_or(false);
+    let Some(window) = app.window(LABEL) else { return };
+    let shown = window.is_visible();
     // The person moved to a program on another screen, or a screen's scale or size changed: it follows.
     if shown && !away && !placed_right(app, shape_of(&last())) {
         place(app, &window, shape_of(&last()));
@@ -358,27 +358,27 @@ fn look(app: &AppHandle) {
 }
 
 /// The floating Mobius just opened or closed in the bar's place: the bar steps aside, or comes back, at once.
-pub fn look_now(app: &AppHandle) {
+pub fn look_now(app: &App) {
     if WANTED.load(Ordering::SeqCst) {
         look(app);
     }
 }
 
 /// Puts the bar away.
-pub fn hide(app: &AppHandle) {
+pub fn hide(app: &App) {
     WANTED.store(false, Ordering::SeqCst);
     // Mobius is in front again, or Live ended: the card no longer shows Live's state.
     *LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Value::Null;
     let _ = app.emit_to(crate::float::LABEL, "mobius:live-bar", Value::Null);
     let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
-    if let Some(window) = app.get_window(LABEL) {
+    if let Some(window) = app.window(LABEL) {
         crate::front::hide(&window);
         // Unloaded a while after it's put away, unless shown again by then; `show` builds it anew.
         let app = app.clone();
         std::thread::spawn(move || {
             std::thread::sleep(UNLOAD_AFTER);
             if TURN.load(Ordering::SeqCst) == turn {
-                if let Some(window) = app.get_window(LABEL) {
+                if let Some(window) = app.window(LABEL) {
                     let _ = window.destroy();
                 }
             }
@@ -403,18 +403,18 @@ fn own_area(window: Option<&Window>) {
 }
 
 /// The Live bar's calls: from the main window `show`, `hide` and `push`; from the bar's window `last` and `act`.
-pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Value> {
+pub fn call(app: &App, method: &str, args: &[Value]) -> Result<Value, Value> {
     match method {
         "show" => {
             TURN.fetch_add(1, Ordering::SeqCst);
-            let window = match app.get_window(LABEL) {
+            let window = match app.window(LABEL) {
                 Some(window) => window,
                 None => build(app).map_err(|e| invalid(&format!("The Live bar could not open: {e}")))?,
             };
             WANTED.store(true, Ordering::SeqCst);
             keep_out_of_the_way(app);
             let state = last();
-            if !window.is_visible().unwrap_or(false) && !out_of_the_way(app, &state) {
+            if !window.is_visible() && !out_of_the_way(app, &state) {
                 place(app, &window, shape_of(&state));
                 crate::front::show_behind(&window);
                 own_area(Some(&window));
@@ -432,17 +432,17 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             }
             let shape = shape_of(&state);
             let before = std::mem::replace(&mut *LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner), state.clone());
-            if let Some(window) = app.get_window(LABEL) {
+            if let Some(window) = app.window(LABEL) {
                 if shape_of(&before) != shape {
                     place(app, &window, shape);
                 }
                 // Something now waits on the person: shown at once, even over a full-screen program.
-                let shown = window.is_visible().unwrap_or(false);
+                let shown = window.is_visible();
                 if WANTED.load(Ordering::SeqCst) && !shown && !out_of_the_way(app, &state) {
                     place(app, &window, shape);
                     crate::front::show_behind(&window);
                 }
-                own_area(window.is_visible().unwrap_or(false).then_some(&window));
+                own_area(window.is_visible().then_some(&window));
             }
             let _ = app.emit_to(LABEL, "mobius:live-bar", state.clone());
             let _ = app.emit_to(crate::float::LABEL, "mobius:live-bar", state);
@@ -456,8 +456,8 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             *FIT.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(fit);
             let shape = shape_of(&state);
             if shape != before
-                && let Some(window) = app.get_window(LABEL)
-                && window.is_visible().unwrap_or(false)
+                && let Some(window) = app.window(LABEL)
+                && window.is_visible()
             {
                 place(app, &window, shape);
                 own_area(Some(&window));
@@ -466,7 +466,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
         }
         // The keyboard's way to the bar: its card, in front with the keyboard in it.
         "card" => {
-            if let Some(window) = app.get_window(LABEL) {
+            if let Some(window) = app.window(LABEL) {
                 crate::front::hide(&window);
             }
             own_area(None);
@@ -479,7 +479,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             };
             // The card: the bar steps aside for it (still wanted), and nothing is sent to the main window.
             if action == "card" {
-                if let Some(window) = app.get_window(LABEL) {
+                if let Some(window) = app.window(LABEL) {
                     crate::front::hide(&window);
                 }
                 own_area(None);
@@ -487,16 +487,16 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             }
             if action == "open" {
                 hide(app);
-                if let Some(main) = app.get_window("main") {
+                if let Some(main) = app.window("main") {
                     let _ = main.unminimize();
                     let _ = main.show();
                     // The bar never takes focus, so Mobius is not the program in front when Open is pressed, and Windows
                     // refuses a plain request to come forward; bring_forward works around that the supported ways.
                     #[cfg(windows)]
-                    if let Ok(handle) = main.hwnd() {
-                        let _ = crate::computer::win::bring_forward(windows::Win32::Foundation::HWND(handle.0 as _));
+                    if let Some(handle) = main.hwnd() {
+                        let _ = crate::computer::win::bring_forward(windows::Win32::Foundation::HWND(handle as _));
                     }
-                    let _ = main.set_focus();
+                    let _ = main.focus();
                 }
                 // The window coming forward is not enough: on Windows the keyboard stays with the outer window until the
                 // page inside it is focused too, and keys typed then go nowhere.

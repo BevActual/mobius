@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use serde_json::{Value, json};
-use tauri::{AppHandle, Manager, Window};
+use crate::desk::{App, Window};
 
 use mobius_host::Bridge;
 
@@ -80,7 +80,7 @@ fn stepped((width, height): (f64, f64), bigger: bool, screen: (f64, f64)) -> (f6
 }
 
 /// Opens one, from the main window.
-pub fn pin(app: &AppHandle, bridge: &Bridge, name: &str) -> Result<Value, Value> {
+pub fn pin(app: &App, bridge: &Bridge, name: &str) -> Result<Value, Value> {
     let failed = |message: &str| Ok(json!({ "ok": false, "message": message }));
     let Some(size) = picture(bridge, name).as_deref().and_then(size_of) else { return failed("That screenshot could not be opened.") };
     let label = format!("{PREFIX}{}", NEXT.fetch_add(1, Ordering::Relaxed));
@@ -101,8 +101,8 @@ pub fn pin(app: &AppHandle, bridge: &Bridge, name: &str) -> Result<Value, Value>
     }
 }
 
-fn open(app: &AppHandle, label: &str, picture: (u32, u32), before: usize) -> tauri::Result<()> {
-    let window: Window = crate::surface::interface_window!(app, label, String::new(), |window| window
+fn open(app: &App, label: &str, picture: (u32, u32), before: usize) -> crate::desk::Result<()> {
+    let window: Window = crate::surface::interface_window(app, label, "", |window| window
         .title("Pinned screenshot")
         .resizable(false)
         .maximizable(false)
@@ -112,37 +112,37 @@ fn open(app: &AppHandle, label: &str, picture: (u32, u32), before: usize) -> tau
         .focused(false)
         .visible(false))?;
     let gone = label.to_owned();
-    window.on_window_event(move |event| {
-        if matches!(event, tauri::WindowEvent::Destroyed) {
+    window.on_event(move |event| {
+        if matches!(event, crate::desk::WindowEvent::Destroyed) {
             pins().remove(&gone);
         }
     });
     if let Some(monitor) = crate::live_float::work_monitor(app) {
-        let (area, scale) = (monitor.work_area(), monitor.scale_factor());
+        let (area, scale) = (monitor.work, monitor.scale);
         let (width, height) = first_size(picture, (f64::from(area.size.width) / scale, f64::from(area.size.height) / scale), scale);
         let px = |logical: f64| (logical * scale).round() as i32;
         // At the upper right, clear of the edge, each a little further in than the one before.
         let off = px(APART * (before as f64 + 1.0));
         let across = i32::try_from(area.size.width).unwrap_or(i32::MAX);
         // Moved first, then sized: the system sizes a window anew as it crosses to another scale.
-        let _ = window.set_position(tauri::PhysicalPosition::new(area.position.x + (across - px(width) - off).max(0), area.position.y + off));
-        let _ = window.set_size(tauri::PhysicalSize::new(px(width).unsigned_abs(), px(height).unsigned_abs()));
+        let _ = window.set_position(crate::desk::PhysicalPosition::new(area.position.x + (across - px(width) - off).max(0), area.position.y + off));
+        let _ = window.set_size(crate::desk::PhysicalSize::new(px(width).unsigned_abs(), px(height).unsigned_abs()));
     }
     // Left out of recordings and screenshots, as Recorder's bar is.
     #[cfg(windows)]
-    if let Ok(handle) = window.hwnd() {
-        crate::recorder_watch::leave_out(handle.0 as usize);
+    if let Some(handle) = window.hwnd() {
+        crate::recorder_watch::leave_out(handle as usize);
     }
     window.show()
 }
 
 /// A pinned window's own calls, and the only ones it has. It never says which picture: that goes by its label.
-pub fn call(app: &AppHandle, bridge: &Bridge, label: &str, namespace: &str, method: &str, args: &[Value]) -> Result<Value, Value> {
+pub fn call(app: &App, bridge: &Bridge, label: &str, namespace: &str, method: &str, args: &[Value]) -> Result<Value, Value> {
     let refused = || json!({ "kind": "not_available", "message": "Not a call for this window." });
     if namespace != "recording" {
         return Err(refused());
     }
-    let window = app.get_window(label).ok_or_else(|| invalid("That window is closed."))?;
+    let window = app.window(label).ok_or_else(|| invalid("That window is closed."))?;
     match method {
         "pinned" => {
             let name = pins().get(label).cloned();
@@ -150,12 +150,12 @@ pub fn call(app: &AppHandle, bridge: &Bridge, label: &str, namespace: &str, meth
         }
         "sizePin" => {
             let bigger = args.first().and_then(Value::as_i64).unwrap_or(0) > 0;
-            if let (Ok(size), Ok(at), Ok(Some(monitor))) = (window.inner_size(), window.outer_position(), window.current_monitor()) {
-                let (scale, area) = (monitor.scale_factor(), monitor.work_area());
+            if let (Ok(size), Ok(at), Some(monitor)) = (window.inner_size(), window.outer_position(), window.screen()) {
+                let (scale, area) = (monitor.scale, monitor.work);
                 let (width, height) = stepped((f64::from(size.width) / scale, f64::from(size.height) / scale), bigger, (f64::from(area.size.width) / scale, f64::from(area.size.height) / scale));
-                let to = tauri::PhysicalSize::new((width * scale).round() as u32, (height * scale).round() as u32);
+                let to = crate::desk::PhysicalSize::new((width * scale).round() as u32, (height * scale).round() as u32);
                 // The corner with the buttons stays under the pointer.
-                let _ = window.set_position(tauri::PhysicalPosition::new(at.x + size.width as i32 - to.width as i32, at.y));
+                let _ = window.set_position(crate::desk::PhysicalPosition::new(at.x + size.width as i32 - to.width as i32, at.y));
                 let _ = window.set_size(to);
             }
             Ok(Value::Null)
@@ -170,10 +170,10 @@ pub fn call(app: &AppHandle, bridge: &Bridge, label: &str, namespace: &str, meth
 }
 
 /// Closes them all: Mobius's window is gone.
-pub fn over(app: &AppHandle) {
+pub fn over(app: &App) {
     let labels: Vec<String> = std::mem::take(&mut *pins()).into_keys().collect();
     for label in labels {
-        if let Some(window) = app.get_window(&label) {
+        if let Some(window) = app.window(&label) {
             let _ = window.destroy();
         }
     }
