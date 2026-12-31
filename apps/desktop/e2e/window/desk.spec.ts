@@ -444,6 +444,7 @@ test('the same question asks again, Ctrl+K in an app is answered in the thread b
   expect(await answer.locator('li', { hasText: 'One call.' }).evaluate((li) => getComputedStyle(li).listStyleType)).toBe('disc');
   await answer.getByRole('button', { name: 'Close', exact: true }).click();
   await launchApp('Docs');
+  await shelf('Docs').getByRole('button', { name: /^Build brief/ }).click();
   await expect(shell().getByRole('region', { name: 'Document: Build brief' })).toBeVisible();
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('How many packs are in the brief?');
