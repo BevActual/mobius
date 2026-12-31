@@ -58,6 +58,22 @@ test('the first morning is a greeting, the field and the apps; what is asked is 
   await expect(field()).toBeFocused();
 });
 
+test('All apps finds Settings by name too, and Ctrl+K goes on from it to the field that finds everything', async () => {
+  await start();
+  await desk().getByRole('button', { name: 'All apps' }).click();
+  const all = desk().getByRole('dialog', { name: 'All apps' }), find = desk().getByRole('textbox', { name: 'Find an app' });
+  await find.fill('sett');
+  await expect(all.locator('.dk-all-grid').getByRole('button', { name: 'Settings' })).toBeVisible();
+  await shell().keyboard.press('Control+k');
+  await expect(all).toHaveCount(0);
+  await expect(field()).toBeFocused();
+  await expect(field()).toHaveValue('');
+  await desk().getByRole('button', { name: 'All apps' }).click();
+  await find.fill('sett');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('region', { name: 'Settings' }).first()).toBeVisible();
+});
+
 test('what is asked before an AI is chosen stays in the field through setup, and is asked once there is one', async () => {
   mobius = await launch(fixture.origin + '/', { userData, desk: true });
   await toDesk(shell());
