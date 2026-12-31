@@ -168,7 +168,7 @@ People move between pieces of work, not between apps, so what is open is one lis
 ## The suite
 
 Wherever apps are listed they are in seven groups, in this order: **Communication** (Mail, Calendar, Messages, Contacts),
-**Essentials** (Tasks, Notes, Files, Browser, Passwords, Media), **Business** (Docs, Sheets, Slides, Whiteboard, Money),
+**Essentials** (Tasks, Notes, Files, Browser, Passwords, Media), **Business** (Docs, Sheets, Slides, Whiteboard, Finance),
 **Engineering and architecture** (CAD, Circuits, Rooms), **Software and data** (Code, Database), **Design and art** (Design, Photo,
 Paint, 3D) and **Film and music** (Video, Music). Each app is in one group (`APP_GROUPS` in `apps.ts`), and a smaller app
 is in the group of the app it became part of. **Fields of work** in Store cut across the groups: the apps that suit
@@ -374,7 +374,7 @@ Names in use (a panel not here is in the app's spec):
 
 | Where | Names |
 | --- | --- |
-| Left | Mailboxes, Conversations, Calendars, Lists (Tasks), Notebooks, Documents, Workbooks, Decks, Tables, Places (Files), Address book, Vaults, Shelves (Media), Books (Money), Albums, Pictures (Paint), Layers and Assets (Design), Explorer (Code), Browser (Music, as in Live), Sections (Settings, fixed) |
+| Left | Mailboxes, Conversations, Calendars, Lists (Tasks), Notebooks, Documents, Workbooks, Decks, Tables, Places (Files), Address book, Vaults, Shelves (Media), Books (Finance), Albums, Pictures (Paint), Layers and Assets (Design), Explorer (Code), Browser (Music, as in Live), Sections (Settings, fixed) |
 | Right | Outline, Comments, Details, Record, Inspector, Adjust, Format, Layers (Paint) |
 | Bottom | Timeline, Filmstrip, Mixer, Presenter notes, Query, Tests, Console |
 
@@ -553,7 +553,7 @@ moved on to [the new look](#the-new-look).
 ## Lists, grids and empty states
 
 - **The content comes first** (Andrew, 23 December 2026: "Our other apps need modernization as well"). A page opens on
-  one clear thing, large: the month's spending in Money, the person in Contacts, the film in Media. Color comes from the
+  one clear thing, large: the month's spending in Finance, the person in Contacts, the film in Media. Color comes from the
   content, never from decoration. Space and size set parts apart; a box or a line is the last resort.
 - **A thing opens to be read, then changed.** An event, a contact or a sign-in opens as a page about it, not as a form.
   Pressing a part changes that part, and Edit (Enter) opens all of them.

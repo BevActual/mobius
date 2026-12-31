@@ -90,6 +90,16 @@ export interface MoneyPractice {
   open: boolean | null; opens: string | null; closes: string | null;
 }
 
+/** How likely the people betting on a prediction market think an answer is, from 0 to 1. */
+export interface MoneyChance {
+  chance: number | null;
+  /** Few are trading it, so the chance is only a rough one. */
+  rough: boolean;
+  over: boolean; result: 'yes' | 'no' | null;
+}
+/** One answer of a question there: `name` says it whole, `answer` beside the others of its event ("By March"). */
+export interface MoneyAnswer extends MoneyChance { slug: string; name: string; answer: string }
+
 /** What the bridge does for this area (a part of `MobiusBridge`). */
 export interface SheetsBridge {
   /** The Sheets app: workbooks of CSV sheets in `sheets/<workbook>/`. Only the Tauri shell has it. */
@@ -164,6 +174,15 @@ export interface SheetsBridge {
     practiceOrder?(order: { id: string; symbol: string; side: 'buy' | 'sell'; kind: 'now' | 'limit' | 'stop'; shares?: number; dollars?: number; price?: number }): Promise<MoneyOrder | NotesFailure>;
     /** Takes back an order that waits, or all of them. */
     cancelPractice?(id?: string): Promise<{ ok: true } | NotesFailure>;
+    /** Whether this version shows what people expect, from a prediction market. It is read only: no bets. */
+    questions?(): Promise<{ on: boolean } | NotesFailure>;
+    findQuestions?(words: string): Promise<(MoneyAnswer & { event: string })[] | NotesFailure>;
+    /** All the answers of one event, each with how it is decided, and how many shares of one of them (`slug`) were traded. */
+    question?(event: string, slug: string): Promise<{ title: string | null; traded: number | null; answers: (MoneyAnswer & { rules: string | null; ends: string | null })[] } | NotesFailure>;
+    /** By question; one the market no longer has is left out. */
+    chances?(slugs: string[]): Promise<Record<string, MoneyChance> | NotesFailure>;
+    /** `[time in ms, chance]` by question, oldest first. */
+    chanceLines?(slugs: string[], span: 'day' | 'week' | 'month' | 'all'): Promise<Record<string, [number, number][]> | NotesFailure>;
   };
   /** The Views app: dashboards kept like notes, as JSON in `views/<folder>/<view>.json`. Only the Tauri shell has it. */
   views?: NonNullable<MobiusBridge['notes']>;

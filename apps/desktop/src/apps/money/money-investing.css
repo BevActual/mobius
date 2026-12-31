@@ -36,6 +36,7 @@ button.invest-row:hover { background: var(--hover); }
 .invest-spark { display: block; width: 100%; height: 24px; }
 .invest-spark path { fill: none; stroke: var(--success); stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .invest-spark[data-down] path { stroke: var(--danger); }
+.invest-spark[data-plain] path { stroke: var(--muted); }
 .invest-under { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); font-size: 14px; color: var(--muted); }
 
 .invest-spread { display: flex; gap: 3px; height: 12px; }
@@ -83,6 +84,7 @@ button.invest-row:hover { background: var(--hover); }
 .invest-main > .invest-empty { flex: 1; display: grid; place-items: center; }
 .invest-line[data-full] { flex: 1; height: auto; min-height: 220px; margin: 26px 58px 14px 0; }
 .invest-line[data-full] .invest-plot { bottom: 92px; }
+.invest-line[data-full][data-bare] .invest-plot { bottom: 32px; }
 .invest-volume { position: absolute; bottom: 28px; left: 0; width: 100%; height: 48px; }
 .invest-volume rect { stroke: none; fill: color-mix(in srgb, var(--ink) 15%, transparent); }
 .invest-dates { position: absolute; bottom: 0; left: 0; right: 0; height: 18px; margin: 0; }
@@ -119,6 +121,19 @@ button.invest-row:hover { background: var(--hover); }
 .invest-trades small, .invest-waiting small { display: block; font-size: 13.5px; color: var(--muted); }
 .invest-trades b { font-weight: 550; }
 .invest-waiting li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 40px; }
+
+/* What people expect: questions, each with its chance. */
+.invest-row[data-question] { grid-template-columns: minmax(0, 1fr) 64px 58px; min-height: 52px; }
+.invest-row[data-question] > span:first-child { line-height: 1.3; }
+.invest-row[data-question] > b { font-size: 17px; font-weight: 600; text-align: right; }
+.invest-row[data-question] > b[data-word] { font-size: 14px; font-weight: 500; color: var(--muted); }
+.invest-answers button { display: grid; grid-template-columns: minmax(0, 1fr) 92px 52px; align-items: center; gap: 12px; width: calc(100% + 16px); min-height: 36px; margin: 0 -8px; padding: 4px 8px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.invest-answers button:hover { background: var(--hover); }
+.invest-answers button[aria-current] { font-weight: 600; }
+.invest-answers i { height: 8px; border-radius: 4px; background: var(--field); overflow: hidden; }
+.invest-answers i i { display: block; background: var(--app-money); }
+.invest-answers b { font-weight: 560; text-align: right; }
+.invest-rules { line-height: 1.5; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
 
 /* Finding a company, and the steps to connect. */
 .invest-find ul { list-style: none; min-height: 60px; max-height: 320px; margin: var(--sp-2) -8px 0; padding: 0; overflow-y: auto; }

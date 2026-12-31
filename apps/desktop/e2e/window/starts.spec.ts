@@ -119,8 +119,8 @@ test('Publish with nothing in it starts a flyer', async () => {
   await shot('publish-made');
 });
 
-test('Money with nothing in it brings in a bank file, making the book it goes in', async () => {
-  await start('Money');
+test('Finance with nothing in it brings in a bank file, making the book it goes in', async () => {
+  await start('Finance');
   const empty = shell().getByRole('region', { name: 'No book open' });
   await expect(empty.getByRole('button')).toHaveText(['Bring in a bank file…', 'Start an empty book']);
   await shot('money');
