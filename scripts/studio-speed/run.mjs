@@ -74,7 +74,7 @@ async function startShell(o, data, env) {
     throw new Error(`${exe} did not open a window in a minute`);
   })()]);
   const stop = async () => {
-    await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'main' })).catch(() => undefined);
+    await page.evaluate(() => window.mobius.window.close()).catch(() => undefined);
     for (const until = Date.now() + 8000; Date.now() < until && child.exitCode === null;) await sleep(200);
     // Only the copy this script started.
     if (child.exitCode === null) child.kill();
@@ -83,11 +83,11 @@ async function startShell(o, data, env) {
 }
 
 async function startBridge(o, data, env) {
-  const { startDevBridge, tauriStandIn } = await import(pathToFileURL(path.join(desktop, 'e2e', 'dev-bridge.ts')).href);
+  const { startDevBridge, shellStandIn } = await import(pathToFileURL(path.join(desktop, 'e2e', 'dev-bridge.ts')).href);
   const bridge = await startDevBridge(data, env);
   const own = '/opt/pw-browsers/chromium';
   const browser = await chromium.launchPersistentContext(path.join(data, 'webview'), { ...(fs.existsSync(own) ? { executablePath: own } : {}), args: ['--no-sandbox', '--disable-dev-shm-usage'], viewport: { width: 1440, height: 900 }, bypassCSP: true });
-  await browser.addInitScript(tauriStandIn, { url: bridge.url, token: bridge.token });
+  await browser.addInitScript(shellStandIn, { url: bridge.url, token: bridge.token });
   const page = browser.pages()[0] ?? await browser.newPage();
   await page.goto(o.page);
   return { page, stop: async () => { await browser.close(); await bridge.stop(); } };
