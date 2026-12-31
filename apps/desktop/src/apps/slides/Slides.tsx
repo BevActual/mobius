@@ -23,6 +23,7 @@ import { fillTemplate } from '../../common/pages/docs-view';
 import { DECK_STARTS } from '../../common/library/starts';
 import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, boxFor, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, newOnSlide, slideBefore, MAX_TABLE_COLS, MAX_TABLE_ROWS, MOST_MINUTES, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeSlide, type Slide, type SlideStyle, tableBox } from './slides-format';
 import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, layoutOf, dropIndex, laidOut, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
+import { DECK_WORDS, inDeckWords, keepCaret } from './slides-undo';
 import { pageKey, type NotesState } from '../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { onCommand } from '../../common/basics/commands';
@@ -847,8 +848,24 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     s.when = now;
     deck.edit(text);
   };
-  const undo = () => { const s = steps(); const was = s.undo.pop(); if (was === undefined) return; s.redo.push(deck.text); s.tag = ''; setDraft(null); deck.edit(was); };
-  const redo = () => { const s = steps(); const next = s.redo.pop(); if (next === undefined) return; s.undo.push(deck.text); s.tag = ''; setDraft(null); deck.edit(next); };
+  // The step taken, with the caret left where the words changed; a step on another slide shows that slide.
+  const caret = useRef<(() => void) | null>(null);
+  useEffect(() => { caret.current?.(); caret.current = null; }, [deck.text]);
+  const take = (from: 'undo' | 'redo', to: 'undo' | 'redo') => {
+    const s = steps();
+    const text = s[from].pop();
+    if (text === undefined) return;
+    s[to].push(deck.text);
+    s.tag = '';
+    const next = parseDeck(text);
+    const on = next.length === slides.length ? changedSlides(slides, next) : null;
+    if (on?.size && !on.has(at)) setAt(Math.min(...on));
+    else caret.current = keepCaret();
+    setDraft(null);
+    deck.edit(text);
+  };
+  const undo = () => take('undo', 'redo');
+  const redo = () => take('redo', 'undo');
   // What the bar's Undo and Redo can do, read after each drawing, as the steps are kept outside it.
   const [can, setCan] = useState({ undo: false, redo: false });
   useEffect(() => {
@@ -1203,7 +1220,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   useEffect(() => onFindKey(() => pageRef.current, () => setFinding(true)), []);
   const onPageKey = (e: ReactKeyboardEvent) => {
     const mod = e.ctrlKey || e.metaKey;
-    if (typing(e.target)) return;
+    if (typing(e.target) && !inDeckWords(e.target)) return;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
     else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
   };
@@ -1246,7 +1263,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     { action: 'delete', label: 'Delete slide', keys: 'Delete', danger: true, disabled: slides.length <= 1, run: () => remove(i), separated: true },
   ];
   // The presenter notes sit in the bottom detail area under the slide, as in Keynote; the panel draws what is here.
-  notesView.current = <textarea key={`notes ${key}`} className="slides-notes" aria-label="Presenter notes" value={current.notes} placeholder={strip ? 'What you’ll say' : 'What to say on this slide'} rows={strip ? 1 : undefined} onChange={(e) => change({ notes: e.target.value }, 'notes')} />;
+  notesView.current = <textarea key={`notes ${key}`} {...DECK_WORDS} className="slides-notes" aria-label="Presenter notes" value={current.notes} placeholder={strip ? 'What you’ll say' : 'What to say on this slide'} rows={strip ? 1 : undefined} onChange={(e) => change({ notes: e.target.value }, 'notes')} />;
 
   // The picked box's tools in the one-row bar (SlidesBar.tsx).
   const pickedTools: BoxTools | null = one && pickedBox !== null && current.boxes[pickedBox] ? (() => {
@@ -1375,7 +1392,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
           onShow={(key) => { setFinding(false); setAt(Number(key)); }}
           onClose={() => setFinding(false)} />
       )}
-      <ToolbarUndoFrom canUndo={can.undo} canRedo={can.redo} />
+      <ToolbarUndoFrom undo={undo} redo={redo} canUndo={can.undo} canRedo={can.redo} />
       {one && <SlidesBar strip={strip} layouts={newSlides}
         boxes={(['text', 'rect', 'ellipse', 'line', 'chart', 'table'] as const).map((k) => ({ kind: k, label: BOX_NAMES[k], run: () => addBox(k) }))}
         picture={canPicture ? [...(current.picture ? pictureFrom('Replace picture', 'replace') : pictureFrom('Picture', 'on')), ...(current.picture ? [{ label: 'Remove the picture', run: () => change({ picture: '' }) }] : [])] : []}
@@ -1567,7 +1584,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         <main className="slides-main">
           {one && notices}
           <div className="slides-stage">
-            <div ref={canvasRef} className="slides-canvas" data-bare={!(current.kicker || current.title || current.text || current.bullets.length || current.picture || current.background || current.boxes.length) || undefined} data-proposed={proposing && changed.has(at) ? true : undefined}
+            <div ref={canvasRef} {...DECK_WORDS} className="slides-canvas" data-bare={!(current.kicker || current.title || current.text || current.bullets.length || current.picture || current.background || current.boxes.length) || undefined} data-proposed={proposing && changed.has(at) ? true : undefined}
               onPointerDown={(e) => { if (pickedBox !== null && !(e.target as Element).closest('.slide-box')) pickBox(null); }}
               data-dropping={dropPicture || undefined}
               onDragOver={(e) => { if (canPicture && dragFrom === null && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropPicture(true); } }}
