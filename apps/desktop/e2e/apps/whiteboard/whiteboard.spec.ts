@@ -2,10 +2,10 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { deskFrom, launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
-type Item = { id: string; type: string; x?: number; y?: number; w?: number; text?: string; color?: string; from?: string; to?: string };
+type Item = { id: string; type: string; x?: number; y?: number; w?: number; text?: string; color?: string; from?: string; to?: string; route?: string; by?: string };
 const IDEAS: { version: 1; items: Item[] } = {
   version: 1,
   items: [
@@ -66,10 +66,10 @@ async function start(replies: ModelReply[] = [], empty = false): Promise<void> {
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  // By its name: the same with the Desk on, where no list stands at the left.
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Whiteboard');
-  await shell().keyboard.press('Enter');
-  await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Ideas');
+  await shell().getByRole('option', { name: /^Ideas/ }).first().click();
   if (empty) await expect(board()).toBeVisible(); else await expect(board().getByLabel('Sticky: Walkable')).toBeVisible();
 }
 
@@ -525,4 +525,78 @@ test('with no board open, the boards stand there as pictures; All boards shows t
   await expect(wall.getByRole('button', { name: /^Ideas/ }).locator('img')).toBeVisible();
   await wall.getByRole('button', { name: /^Ideas/ }).click();
   await expect(board().getByLabel('Sticky: Walkable')).toBeVisible();
+});
+
+test('with the Desk on, the tools are at the foot, a note says who wrote it, and things to do are found when asked for', async () => {
+  const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) }); } };
+  const note = (id: string, x: number, y: number, color: string, text: string, by?: string) => ({ id, type: 'sticky', x, y, w: 200, h: 170, color, text, ...(by ? { by } : {}) });
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, items: [
+    { id: 'c1', type: 'section', x: 0, y: 0, w: 440, h: 380, color: 'grey', text: 'Kept us going' }, { id: 'c2', type: 'section', x: 560, y: 0, w: 440, h: 380, color: 'grey', text: 'Slowed us down' }, { id: 'c3', type: 'section', x: 1120, y: 0, w: 440, h: 380, color: 'grey', text: 'To do' },
+    note('s1', 0, 0, 'yellow', 'Walkable', 'Priya'), note('s2', 220, 0, 'green', 'Demo day', 'Tom'), note('s3', 0, 190, 'green', 'Everyone brought one idea'), note('s4', 560, 0, 'pink', 'Three rooms, one key', 'Lena'), note('s5', 780, 0, 'pink', 'Slides after dinner', 'Tom'),
+    note('s6', 560, 190, 'pink', 'Get a second key cut by Friday', 'Nora'), note('s7', 1120, 0, 'blue', 'Book two nights', 'Priya'), { id: 'b1', type: 'shape', shape: 'pill', x: 840, y: 480, w: 240, h: 120, color: 'white', text: 'Pick a wet weather room' },
+    { id: 'a1', type: 'arrow', from: 's6', to: 'b1', route: 'curve' }, { id: 'i1', type: 'ink', color: 'ink', points: [[40, 560], [90, 470], [150, 590], [210, 480], [280, 540]] },
+  ] }));
+  deskFrom(userData);
+  await start();
+  await shell().evaluate(() => localStorage.setItem('mobius.share.from', 'Ada'));
+  const foot = shell().getByRole('toolbar', { name: 'Whiteboard tools' });
+  await expect(foot.getByRole('button')).toHaveCount(8);
+  await expect(tools().getByRole('button', { name: 'Sticky note' })).toHaveCount(0);
+  await expect(shell().getByRole('button', { name: 'Vote', exact: true })).toHaveCount(0);
+  await expect(board().getByLabel('Sticky: Walkable, by Priya')).toContainText('Priya');
+  await shot('board-desk.png');
+
+  // Asked for, what is to be done is read from the notes: a day, and what lies under To do. Nothing goes to Tasks before Add.
+  await foot.getByRole('button', { name: 'More' }).click();
+  await shell().getByRole('menuitem', { name: /^Find things to do/ }).click();
+  const found = board().getByRole('region', { name: 'Things to do' });
+  await expect(found.getByRole('listitem')).toHaveCount(2);
+  await expect(found).toContainText('7 notes, 2 things to do');
+  await expect(found).toContainText('Get a second key cut');
+  await shot('board-desk-todo.png');
+  await found.getByRole('button', { name: 'Add to Tasks' }).click();
+  await expect(shell().getByText('2 tasks added to Inbox')).toBeVisible();
+  await expect(found).toHaveCount(0);
+
+  // The note in hand has its colors after the tools, and is put down with the name of who wrote it.
+  await foot.getByRole('button', { name: 'Sticky note' }).click();
+  await foot.getByRole('radio', { name: 'purple' }).click();
+  await expect(foot.getByRole('button', { name: 'Sticky note' })).toHaveAttribute('aria-pressed', 'true');
+  await shot('board-desk-note.png');
+  const box = (await board().boundingBox())!;
+  await shell().mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.72);
+  await shell().keyboard.type('Bring a second key');
+  await shell().keyboard.press('Escape');
+  await expect(board().getByLabel('Sticky: Bring a second key, by you')).toContainText('You');
+  await expect.poll(() => saved().items.find((x) => x.text === 'Bring a second key')).toMatchObject({ color: 'purple', by: 'Ada' });
+  await shot('board-desk-chosen.png');
+
+  // An arrow runs as its setting at the foot says.
+  await foot.getByRole('button', { name: 'Arrow' }).click();
+  await expect(foot.getByRole('button', { name: 'Route: Curved' })).toBeVisible();
+  const from = (await board().getByLabel('Sticky: Walkable').boundingBox())!, to = (await board().getByLabel('Sticky: Three rooms').boundingBox())!;
+  await shell().mouse.move(from.x + 30, from.y + 60);
+  await shell().mouse.down();
+  await shell().mouse.move(to.x + 30, to.y + 60, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => saved().items.find((x) => x.from === 's1')).toMatchObject({ to: 's4', route: 'curve' });
+
+  // Shapes, the timer, voting and the inspector are all still at hand.
+  await foot.getByRole('button', { name: 'Shape', exact: true }).click();
+  await expect(foot.getByRole('button', { name: 'Shape kind: Box' })).toBeVisible();
+  await shot('board-desk-shape.png');
+  await foot.getByRole('button', { name: 'More' }).click();
+  await shell().getByRole('menuitem', { name: 'Timer…' }).click();
+  await shell().getByRole('menuitem', { name: '5 minutes' }).click();
+  await expect(shell().getByRole('timer')).toBeVisible();
+  await foot.getByRole('button', { name: 'More' }).click();
+  await shot('board-desk-more.png');
+  await shell().getByRole('menuitemcheckbox', { name: 'Vote' }).click();
+  await expect(foot).toHaveCount(0);
+  await shell().getByRole('group', { name: 'Voting' }).getByRole('button', { name: 'Done' }).click();
+  await expect(foot).toBeVisible();
+  await board().getByLabel('Sticky: Walkable').click();
+  await showInspector();
+  await expect(shell().getByLabel('About Sticky')).toContainText('Priya');
+  await shot('board-desk-inspector.png');
 });

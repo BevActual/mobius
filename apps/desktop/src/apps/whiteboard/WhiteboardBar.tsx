@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { BAR_ICONS as I, barIcon, Menu, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from '../../ui';
-import { ARROW_ROUTES, BOARD_COLORS, COLOR_NAMES, type Arrow, type ArrowHeads, type BoardColor, type Rect, type ShapeKind } from './board-format';
+import { BAR_ICONS as I, barIcon, Button, FootTools, Menu, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from '../../ui';
+import { ARROW_ROUTES, BOARD_COLORS, COLOR_NAMES, type Arrow, type ArrowHeads, type ArrowRoute, type BoardColor, type Rect, type ShapeKind } from './board-format';
+import { dueWords } from '../../common/time/make-tasks';
+import type { SaidTask } from '../../common/time/said-tasks';
 import { BoardTimer } from './board-timer';
 import type { Tool } from './Whiteboard';
 import './whiteboard-bar.css';
@@ -29,8 +31,17 @@ const SHAPE_ICONS: Record<ShapeKind, ReactNode> = {
 };
 export const shapeIcon = (id: ShapeKind) => <svg viewBox="0 0 20 20" aria-hidden="true">{SHAPE_ICONS[id]}</svg>;
 
-export function WhiteboardBar({ tools, tool, onTool, onPicture, voting, onVote, onPresent, sections, onTimeUp, name, share, more }: {
-  tools: readonly { id: Tool; label: string; key: string }[];
+type Tools = readonly { id: Tool; label: string; key: string }[];
+/** The tools that go on the board, the same in the bar and at the foot. */
+const toolOf = (tools: Tools, tool: Tool, onTool: (tool: Tool) => void) => (id: Tool): BarTool => { const t = tools.find((x) => x.id === id)!; return { label: t.label, title: `${t.label} (${t.key.toUpperCase()})`, icon: ICONS[id], pressed: tool === id, run: () => onTool(id) }; };
+const pictureTool = (run: () => void): BarTool => ({ label: 'Add picture', title: 'Picture: from this computer, or paste one', icon: I.picture, run });
+
+export function WhiteboardBar({ foot, timer, tools, tool, onTool, onPicture, voting, onVote, onPresent, sections, onTimeUp, name, share, more }: {
+  /** The tools are at the foot of the board (`BoardFoot`): the bar only knows them by name, for Ctrl+K. */
+  foot: boolean;
+  /** Given what starts the timer, where it is started from the foot. */
+  timer: { current: (minutes: number) => void };
+  tools: Tools;
   tool: Tool;
   onTool: (tool: Tool) => void;
   onPicture: () => void;
@@ -44,20 +55,19 @@ export function WhiteboardBar({ tools, tool, onTool, onPicture, voting, onVote, 
   /** What has no place in the bar, for Ctrl+K. */
   more: readonly MenuEntry[];
 }) {
-  const does = (id: Tool): BarTool => { const t = tools.find((x) => x.id === id)!; return { label: t.label, title: `${t.label} (${t.key.toUpperCase()})`, icon: ICONS[id], pressed: tool === id, run: () => onTool(id) }; };
-  const picture: BarTool = { label: 'Add picture', title: 'Picture: from this computer, or paste one', icon: I.picture, run: onPicture };
+  const does = toolOf(tools, tool, onTool), picture = pictureTool(onPicture), shareAs = foot ? 'Share' : 'Export';
   const groups = [[does('select')], [does('sticky'), does('shape'), does('text')], [does('section'), does('arrow'), does('pen'), picture]];
   return <>
-    <OneBarTools app="board" name={name} groups={groups} tools={[
+    <OneBarTools app="board" name={name} groups={foot ? [] : groups} tools={[
       { label: 'Board', entries: [...groups.flat().map((t) => ({ label: t.label, icon: t.icon, run: t.run! })), { label: 'Vote', icon: vote, run: onVote }, ...(sections ? [{ label: 'Present', icon: present, run: onPresent }] : []), ...more] },
-      { label: 'Export', entries: share },
+      { label: shareAs, entries: share },
     ]} />
     <OneBarEnd><span data-board>
-      <BoardTimer one onDone={onTimeUp} />
-      <OneTool align="end" tool={{ label: 'Vote', title: 'Vote: click an idea to give it a dot, Shift-click to take one back', icon: vote, pressed: voting, run: onVote }} />
-      <OneTool align="end" tool={{ label: 'Present', title: sections ? 'Present: the sections one at a time' : 'Present: add a section first', icon: present, run: onPresent, disabled: !sections }} />
+      <BoardTimer one onDone={onTimeUp} {...(foot ? { starts: timer } : {})} />
+      {!foot && <><OneTool align="end" tool={{ label: 'Vote', title: 'Vote: click an idea to give it a dot, Shift-click to take one back', icon: vote, pressed: voting, run: onVote }} />
+      <OneTool align="end" tool={{ label: 'Present', title: sections ? 'Present: the sections one at a time' : 'Present: add a section first', icon: present, run: onPresent, disabled: !sections }} /></>}
     </span></OneBarEnd>
-    <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', title: 'Export: by email, as a picture or a drawing', icon: I.share, menu: share }} /></OneBarEnd>
+    <OneBarEnd last><OneTool align="end" tool={{ label: shareAs, title: `${shareAs}: by email, as a picture or a drawing`, icon: I.share, menu: share }} /></OneBarEnd>
   </>;
 }
 
@@ -99,7 +109,9 @@ const HELD = {
 };
 
 /** What can be done with what is chosen, in one capsule just under it (over it where there is no room below). */
-export function BoardChosen({ chosen, shapes, onColor, onShape, onSize, onArrow, onLabel, onVote, onTidy, onDelete, arrange, ask }: {
+export function BoardChosen({ room = 60, chosen, shapes, onColor, onShape, onSize, onArrow, onLabel, onVote, onTidy, onDelete, arrange, ask }: {
+  /** What the foot of the view keeps for itself. */
+  room?: number;
   chosen: Chosen;
   shapes: readonly { id: ShapeKind; label: string }[];
   onColor: (c: BoardColor) => void;
@@ -120,7 +132,7 @@ export function BoardChosen({ chosen, shapes, onColor, onShape, onSize, onArrow,
     if (!own || !view) return;
     const w = own.offsetWidth, h = own.offsetHeight, W = view.clientWidth, H = view.clientHeight, { at } = chosen;
     const below = at.y + at.h + 14, above = at.y - h - 14;
-    const top = below + h <= H - 60 ? below : above >= 64 ? above : H - 60 - h;
+    const top = below + h <= H - room ? below : above >= 64 ? above : H - room - h;
     own.style.left = `${Math.max(12, Math.min(W - w - 12, at.x + at.w / 2 - w / 2))}px`;
     own.style.top = `${Math.max(64, top)}px`;
   });
@@ -158,6 +170,42 @@ export function BoardPaint({ tool, hint, shapes, shape, paint, onShape, onColor 
       {tool !== 'arrow' && tool !== 'text' && <Colors now={paint} onColor={onColor} />}
       <span className="board-count">{hint}</span>
     </div>
+  );
+}
+
+/**
+ * With the Desk on, the tools stand at the foot of the board (docs/design/apps-and-the-desk.md): the note in the color it
+ * will have, then after them how the one in hand works, and under + what is used now and then.
+ */
+export function BoardFoot({ tools, tool, onTool, onPicture, more, shapes, shape, paint, route, onShape, onColor, onRoute }: {
+  tools: Tools; tool: Tool; onTool: (tool: Tool) => void; onPicture: () => void; more: readonly MenuEntry[];
+  shapes: readonly { id: ShapeKind; label: string }[]; shape: ShapeKind; paint: BoardColor; route: ArrowRoute;
+  onShape: (s: ShapeKind) => void; onColor: (c: BoardColor) => void; onRoute: (r: ArrowRoute) => void;
+}) {
+  const does = toolOf(tools, tool, onTool), note = BOARD_COLORS[paint === 'ink' ? 'yellow' : paint];
+  const settings = tool === 'arrow' ? <Pick label="Route" now={route} options={ARROW_ROUTES} onPick={onRoute} />
+    : tool === 'select' || tool === 'text' ? null
+      : <>{tool === 'shape' && <Pick label="Shape kind" now={shape} options={shapes.map((s) => ({ ...s, icon: shapeIcon(s.id) }))} onPick={onShape} />}<Colors now={paint} onColor={onColor} /></>;
+  return (
+    <div className="board-foot" {...HELD}>
+      <FootTools label="Whiteboard tools" tools={[
+        { ...does('select'), title: 'Select (V): drag to move around, Shift-drag to choose several, double-click to add a note' }, does('pen'),
+        { ...does('sticky'), icon: <span className="board-swatch" style={{ background: note.fill }} /> }, does('shape'), does('text'),
+        { ...does('arrow'), icon: route === 'curve' ? barIcon('M4.500 15.500c6 0 3-9 10-9.500M11.500 3.500 15 6l-2.500 3.500') : ICONS.arrow },
+        pictureTool(onPicture), { label: 'More', title: 'More for the board', icon: barIcon('M10 4.500v11M4.500 10h11'), menu: more, ...(tool === 'section' ? { pressed: true } : {}) },
+      ]}>{settings}</FootTools>
+    </div>
+  );
+}
+
+/** What the notes say is to be done, found when it was asked for; nothing goes to Tasks before Add. */
+export function BoardToDo({ notes, found, onAdd, onLeave }: { notes: number; found: readonly SaidTask[]; onAdd: () => void; onLeave: () => void }) {
+  return (
+    <section className="board-todo" aria-label="Things to do" {...HELD}>
+      <b role="status">{notes} {notes === 1 ? 'note' : 'notes'}, {found.length} {found.length === 1 ? 'thing' : 'things'} to do</b>
+      <ul>{found.map((t, i) => <li key={i}>{t.text}{t.due && <span>{dueWords(t)}</span>}</li>)}</ul>
+      <div><Button kind="primary" onClick={onAdd}>Add to Tasks</Button><Button onClick={onLeave}>Leave it</Button></div>
+    </section>
   );
 }
 
