@@ -537,11 +537,26 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
     only fills the card in. An order that waits is in whole shares, lasts until the market closes, and can be **taken back**.
   - Mobius can't place orders, and there is no way to trade real money here. Shares and funds listed in the US only, in US
     dollars, with prices from one exchange (IEX), so they can differ a little from your broker's.
+- **Your rules** (in Investing, once prices are connected; **+**, **Buying rule…**): what to buy and when, as a sentence. Press
+  a part to change it: a fall or a rise over some days, a high or a low, an average, growing sales, or the start of a month; the
+  500 most traded US companies, or ones you choose; how much each time; when to sell; and the most it may have in shares.
+  - **What fits now** lists what fits it at the last closing prices, and why.
+  - **Test** follows the rule through past years since 2016, beside simply holding a fund of the whole US market. The last three
+    years stand apart, since those say most about whether it held up. It buys the next morning, never knowing more than was
+    known that day; takes out 0.1% for each trade; and counts companies that have left the market since where Alpaca has them. **What to
+    know** says what to weigh it by, such as how many versions you tried. The first test reads years of prices and takes a few minutes.
+  - **When something fits**, it tells you, or places a practice order with pretend money, which needs a test of that very rule first.
+    **At work** shows what it made beside the fund, what it holds, and what it did and why. It never has more than its limit in
+    shares and stops by itself at a loss of a tenth of the limit. **Stop the rule** and **Stop all rules** also take back orders that wait.
+  - It looks once a day after the market closes, while Mobius is open. Never with real money. Mobius can change a rule's words
+    when you ask, but only you can start one. Past prices come from Alpaca and sales from the SEC, and are kept on this computer.
 - **What people expect** (in Investing; built, and off in every release until Polymarket agrees to it, see
   `AGREED` in `crates/mobius-host/src/apps/money/expect.rs`): **+**, **Question to follow…** finds a question on Polymarket US,
   such as whether the Fed will cut rates by March. Its chance then sits beside your shares, and pressing it shows the chance
   through time, the event's other answers, how it is decided, and how your largest holding did on the days the chance rose
-  most. Following only: there is no way to bet.
+  most. **Practice bet** beside it puts pretend money on yes or no at the odds of the moment, with your own guess; it is settled
+  by what comes of it. After ten, **How good your guesses are** says how often what you call 80% comes true, and whether you
+  or the people betting guessed better. There is no way to place a real bet.
 - **Accounts** (across the top): every account's balance, and all of them together; choose one to see only its
   transactions. **Accounts and currency…** (under the book's name) renames them, sets each one's opening balance and the book's currency.
 - **Finance with Mobius…** (under the book's name, or Ctrl+K): ask where the money went, to file what is not filed, to
@@ -549,7 +564,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   you to keep.
 - Undo takes back a whole step: filing a payee, its rule and the others it filed go back together.
 
-**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals, what you own and owe, shares bought and sold, companies you watch, questions you follow), with each year's
+**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals, what you own and owe, shares bought and sold, companies you watch, your rules, questions you follow, practice bets), with each year's
 transactions and the receipts beside it in `<book> files/` (`<year>.csv`), which opens in Sheets or any spreadsheet. See the agent guide,
 [docs/agent/money.md](../agent/money.md), and the plan, [new-apps.md](../design/new-apps.md).
 

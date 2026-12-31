@@ -45,6 +45,14 @@ so they open in Sheets or any spreadsheet as they are.
   `"sold":true` for a sale. `shares` is how many on that day, before any later split (Finance works splits in). `amount` is the
   whole of what was paid, or received for a sale, with fees, in US cents. Only the person or their broker's file knows these: never
   guess one. `watching` is `[{"symbol":"VTI","name":"…"}]`. Leave either out when there are none.
+- `plans` holds the buying rules of Finance, Investing, one a line (`rules` is something else: it files payees):
+  `{"id":"p1","name":"Good company, bad week","of":{"kind":"traded","most":500},"when":[{"kind":"moved","by":-8,"days":5},{"kind":"sales","by":0}],"buy":20000,"limit":100000,"sell":{"days":30,"down":10}}`.
+  `of` is the `most` traded US companies (1 to 500), or `{"kind":"these","companies":[{"symbol":"VTI","name":"…"}]}`. Every part of
+  `when` must fit: `moved` (`by` percent, negative for a fall, over `days`), `edge` (`high` true or false: at its highest or lowest in `days`),
+  `average` (`above` true or false: against its average of `days`), `sales` (grew more than `by` percent in a year), or `monthly` alone.
+  `days` there are trading days, 1 to 260: 5 is a week, 21 a month, 252 a year. `buy` (each time) and `limit` (the most in shares at once) are US
+  cents. `sell` has any of `days` (calendar days), `down` and `up` (percent); none means never. A rule with a part Finance can't read is left
+  out, so keep to these. When asked to change one, change only its line. It starts nothing: the person tests and starts it.
 - `"tax":true` on a category means it counts for taxes (gifts to charity, work costs, medical): a year's report
   lists its payments apart. `fine` (a list of transaction ids) holds the charges the person looked at and called fine;
   leave it as it is.
@@ -76,6 +84,6 @@ t3,2026-03-04,a1,COSTCO WHOLESALE,-120.00,groceries,,,eating-out:-30.00,Receipt 
 - To explain investments: work from `trades`; what is held cost its average price. Prices and the practice account are not in the
   files, and you cannot place orders: the person does that in Finance, Investing.
 - `following` holds questions on a prediction market the person follows (`slug`, `event`, `name`). Leave them as they are. A chance
-  there is what people bet, not a fact; you cannot place bets, and do not say whether to.
+  there is what people bet, not a fact; you cannot place bets, and do not say whether to. `bets` holds the person's practice bets, with pretend money: a record, so never change it.
 - To explain spending: read the CSV rows of the months asked about and answer with totals by category; say which
   payees made the most of it. Do not move money, sign in to banks, or give investment advice.

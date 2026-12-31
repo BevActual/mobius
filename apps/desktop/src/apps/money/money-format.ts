@@ -4,6 +4,8 @@
  * one CSV a year (`<book> files/<year>.csv`), so they open in Sheets or any spreadsheet. Amounts are whole cents in
  * memory and decimals in the files; money out is negative.
  */
+import { readBets, type Bet } from './bets';
+import { readPlans, type Plan } from './plan';
 
 export type AccountKind = 'checking' | 'savings' | 'credit' | 'cash' | 'other';
 export interface Account { id: string; name: string; kind: AccountKind; /** The balance before the first transaction, in cents. */ opening: number }
@@ -39,6 +41,10 @@ export interface Followed { slug: string; event: string; name: string }
 export interface Book {
   version: 1; currency: string; accounts: Account[]; categories: Category[]; rules: Rule[]; goals?: Goal[]; things?: Thing[];
   trades?: Trade[]; watching?: Watched[]; following?: Followed[];
+  /** Buying rules (plan.ts). What one may do is not here: the person starts it, and Mobius keeps that apart from the book. */
+  plans?: Plan[];
+  /** Practice bets, with pretend money (bets.ts). */
+  bets?: Bet[];
   /** Transactions the person looked at and said are fine (by id), so "Worth a look" stops showing them. */
   fine?: string[];
   /** What is left of a budget (or overspent) carries into the next month, as YNAB does. */
@@ -157,14 +163,15 @@ export function parseBook(text: string): { book: Book } | { problem: string } {
     const slug = str(o.slug), event = str(o.event);
     return slug && event ? [{ slug, event, name: str(o.name) || slug }] : [];
   });
+  const plans = readPlans(r.plans), bets = readBets(r.bets);
   const fine = [...new Set((Array.isArray(r.fine) ? r.fine : []).filter((x): x is string => typeof x === 'string' && !!x))];
-  return { book: { version: 1, currency: /^[A-Z]{3}$/.test(str(r.currency)) ? str(r.currency) : 'USD', accounts, categories, rules, ...(goals.length ? { goals } : {}), ...(things.length ? { things } : {}), ...(trades.length ? { trades } : {}), ...(watching.length ? { watching } : {}), ...(following.length ? { following } : {}), ...(fine.length ? { fine } : {}), ...(r.rollover === true ? { rollover: true } : {}) } };
+  return { book: { version: 1, currency: /^[A-Z]{3}$/.test(str(r.currency)) ? str(r.currency) : 'USD', accounts, categories, rules, ...(goals.length ? { goals } : {}), ...(things.length ? { things } : {}), ...(trades.length ? { trades } : {}), ...(watching.length ? { watching } : {}), ...(following.length ? { following } : {}), ...(plans.length ? { plans } : {}), ...(bets.length ? { bets } : {}), ...(fine.length ? { fine } : {}), ...(r.rollover === true ? { rollover: true } : {}) } };
 }
 
 /** The book's file text: one account, category or rule a line, so a change reads as one line in history. */
 export function writeBook(b: Book): string {
   const list = (items: readonly unknown[]) => (items.length ? `[\n${items.map((i) => `    ${JSON.stringify(i)}`).join(',\n')}\n  ]` : '[]');
-  return `{\n  "version": 1,\n  "currency": ${JSON.stringify(b.currency)},\n  "accounts": ${list(b.accounts)},\n  "categories": ${list(b.categories)},\n  "rules": ${list(b.rules)}${b.goals?.length ? `,\n  "goals": ${list(b.goals)}` : ''}${b.things?.length ? `,\n  "things": ${list(b.things)}` : ''}${b.trades?.length ? `,\n  "trades": ${list(b.trades)}` : ''}${b.watching?.length ? `,\n  "watching": ${list(b.watching)}` : ''}${b.following?.length ? `,\n  "following": ${list(b.following)}` : ''}${b.fine?.length ? `,\n  "fine": ${JSON.stringify(b.fine)}` : ''}${b.rollover ? ',\n  "rollover": true' : ''}\n}\n`;
+  return `{\n  "version": 1,\n  "currency": ${JSON.stringify(b.currency)},\n  "accounts": ${list(b.accounts)},\n  "categories": ${list(b.categories)},\n  "rules": ${list(b.rules)}${b.goals?.length ? `,\n  "goals": ${list(b.goals)}` : ''}${b.things?.length ? `,\n  "things": ${list(b.things)}` : ''}${b.trades?.length ? `,\n  "trades": ${list(b.trades)}` : ''}${b.watching?.length ? `,\n  "watching": ${list(b.watching)}` : ''}${b.following?.length ? `,\n  "following": ${list(b.following)}` : ''}${b.plans?.length ? `,\n  "plans": ${list(b.plans)}` : ''}${b.bets?.length ? `,\n  "bets": ${list(b.bets)}` : ''}${b.fine?.length ? `,\n  "fine": ${JSON.stringify(b.fine)}` : ''}${b.rollover ? ',\n  "rollover": true' : ''}\n}\n`;
 }
 
 /** Cents as the files write them: "-12.50". */
