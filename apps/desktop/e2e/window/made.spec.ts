@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
+import { launch, toDesk, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
 import { callsTool, says, startModel, type ModelFixture } from '../model-fixture';
 
 /** Cards Mobius makes of the person's own things (docs/design/made-for-you.md): in the Desk's spot and under an answer. */
@@ -41,13 +41,9 @@ const day = (days: number) => { const d = new Date(Date.now() + days * 86_400_00
 
 async function start(replies: Parameters<typeof startModel>[0]): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Back to the Desk');
-  await shell().getByRole('option', { name: /^Back to the Desk/ }).click();
-  await expect(desk()).toBeVisible();
+  await toDesk(shell());
 }
 
 test('a card asked for on the Desk is used there, kept as a widget, and is there after a restart', async () => {

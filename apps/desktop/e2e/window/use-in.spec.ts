@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { barShare, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
+import { barShare, launch, resizeWindow, startFixture, toDesk, type Fixture, type Launched, removeTestData } from '../harness';
 import { startMailServers } from '../mail-fixture';
 import { says, startModel, type ModelFixture } from '../model-fixture';
 
@@ -36,7 +36,7 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 const where = (): Locator => shell().getByRole('dialog', { name: /^Use / });
 async function start(): Promise<void> {
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
 }
@@ -96,9 +96,7 @@ test('something new is made for it, named after it', async () => {
 test('a photo goes from its card on the Desk', async () => {
   await start();
   await openFound('Red', 'Photo');
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Back to the Desk');
-  await shell().getByRole('option', { name: /^Back to the Desk/ }).click();
+  await toDesk(shell());
   const desk = shell().getByRole('region', { name: 'The Desk' });
   await desk.getByRole('radio', { name: 'Open' }).click();
   await desk.getByRole('button', { name: /^More for Red/ }).click();

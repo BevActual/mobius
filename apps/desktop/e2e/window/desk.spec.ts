@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startMailServers } from '../mail-fixture';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
+import { launch, toDesk, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
 import { callsTool, says, startModel, type ModelFixture } from '../model-fixture';
 
 /** The Desk in Home's place (docs/design/desk.md): off until chosen, then Overview, Open, spaces, the field and the person's apps. */
@@ -37,9 +37,7 @@ const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await s
 async function start(url = fixture.origin + '/'): Promise<void> {
   mobius = await launch(url, { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
-  await expect(desk().or(shell().getByRole('button', { name: 'Back to Desk' })).first()).toBeVisible({ timeout: 15_000 });
-  await expect(async () => { if (!(await desk().isVisible())) { await shell().keyboard.press('Alt+Home'); } await expect(desk()).toBeVisible({ timeout: 1_000 }); }).toPass({ timeout: 10_000 });
-  await expect(desk()).toBeVisible();
+  await toDesk(shell());
 }
 
 test('the first morning is a greeting, the field and the apps; what is asked is answered there', async () => {
