@@ -9,6 +9,7 @@ pub mod docs;
 pub mod files;
 pub mod media;
 pub mod messages;
+pub mod money;
 pub mod music;
 pub mod notes;
 pub mod paint;

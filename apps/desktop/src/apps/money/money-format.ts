@@ -29,8 +29,14 @@ export interface Goal { id: string; name: string; target: number; by?: string; a
 /** Something owned (a house, a car, a pension) or owed (a loan, a mortgage) that no account here holds: what it was worth
  * on the days the person said, oldest first, in cents above zero. It counts towards net worth from the first of them. */
 export interface Thing { id: string; name: string; owe?: boolean; worth: { on: string; amount: number }[] }
+/** Shares bought or sold, as the person or their broker's file says: how many on the day, and the whole of what was paid or
+ * received for them with its fees, in US cents. Later splits of the shares are not written in; they are worked out. */
+export interface Trade { id: string; /** YYYY-MM-DD. */ on: string; symbol: string; name: string; sold?: boolean; shares: number; amount: number }
+/** A company the person keeps an eye on. */
+export interface Watched { symbol: string; name: string }
 export interface Book {
   version: 1; currency: string; accounts: Account[]; categories: Category[]; rules: Rule[]; goals?: Goal[]; things?: Thing[];
+  trades?: Trade[]; watching?: Watched[];
   /** Transactions the person looked at and said are fine (by id), so "Worth a look" stops showing them. */
   fine?: string[];
   /** What is left of a budget (or overspent) carries into the next month, as YNAB does. */
@@ -131,14 +137,27 @@ export function parseBook(text: string): { book: Book } | { problem: string } {
     }).sort((a, b) => a.on.localeCompare(b.on));
     return id && worth.length ? [{ id, name: str(o.name, id), ...(o.owe === true ? { owe: true } : {}), worth }] : [];
   });
+  const trades = (Array.isArray(r.trades) ? r.trades : []).flatMap((x): Trade[] => {
+    if (!x || typeof x !== 'object') return [];
+    const o = x as Record<string, unknown>;
+    const id = str(o.id), on = str(o.on), symbol = str(o.symbol).trim().toUpperCase(), amount = cents(o.amount);
+    const shares = typeof o.shares === 'number' && Number.isFinite(o.shares) ? o.shares : 0;
+    if (!id || !/^\d{4}-\d{2}-\d{2}$/.test(on) || !symbol || shares <= 0 || amount === undefined || amount < 0) return [];
+    return [{ id, on, symbol, name: str(o.name) || symbol, ...(o.sold === true ? { sold: true } : {}), shares, amount }];
+  });
+  const watching = (Array.isArray(r.watching) ? r.watching : []).flatMap((x): Watched[] => {
+    const o = (x ?? {}) as Record<string, unknown>;
+    const symbol = str(o.symbol).trim().toUpperCase();
+    return symbol ? [{ symbol, name: str(o.name) || symbol }] : [];
+  });
   const fine = [...new Set((Array.isArray(r.fine) ? r.fine : []).filter((x): x is string => typeof x === 'string' && !!x))];
-  return { book: { version: 1, currency: /^[A-Z]{3}$/.test(str(r.currency)) ? str(r.currency) : 'USD', accounts, categories, rules, ...(goals.length ? { goals } : {}), ...(things.length ? { things } : {}), ...(fine.length ? { fine } : {}), ...(r.rollover === true ? { rollover: true } : {}) } };
+  return { book: { version: 1, currency: /^[A-Z]{3}$/.test(str(r.currency)) ? str(r.currency) : 'USD', accounts, categories, rules, ...(goals.length ? { goals } : {}), ...(things.length ? { things } : {}), ...(trades.length ? { trades } : {}), ...(watching.length ? { watching } : {}), ...(fine.length ? { fine } : {}), ...(r.rollover === true ? { rollover: true } : {}) } };
 }
 
 /** The book's file text: one account, category or rule a line, so a change reads as one line in history. */
 export function writeBook(b: Book): string {
   const list = (items: readonly unknown[]) => (items.length ? `[\n${items.map((i) => `    ${JSON.stringify(i)}`).join(',\n')}\n  ]` : '[]');
-  return `{\n  "version": 1,\n  "currency": ${JSON.stringify(b.currency)},\n  "accounts": ${list(b.accounts)},\n  "categories": ${list(b.categories)},\n  "rules": ${list(b.rules)}${b.goals?.length ? `,\n  "goals": ${list(b.goals)}` : ''}${b.things?.length ? `,\n  "things": ${list(b.things)}` : ''}${b.fine?.length ? `,\n  "fine": ${JSON.stringify(b.fine)}` : ''}${b.rollover ? ',\n  "rollover": true' : ''}\n}\n`;
+  return `{\n  "version": 1,\n  "currency": ${JSON.stringify(b.currency)},\n  "accounts": ${list(b.accounts)},\n  "categories": ${list(b.categories)},\n  "rules": ${list(b.rules)}${b.goals?.length ? `,\n  "goals": ${list(b.goals)}` : ''}${b.things?.length ? `,\n  "things": ${list(b.things)}` : ''}${b.trades?.length ? `,\n  "trades": ${list(b.trades)}` : ''}${b.watching?.length ? `,\n  "watching": ${list(b.watching)}` : ''}${b.fine?.length ? `,\n  "fine": ${JSON.stringify(b.fine)}` : ''}${b.rollover ? ',\n  "rollover": true' : ''}\n}\n`;
 }
 
 /** Cents as the files write them: "-12.50". */

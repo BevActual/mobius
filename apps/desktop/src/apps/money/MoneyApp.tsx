@@ -15,6 +15,8 @@ import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYea
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
 import { balances, categoryFor, goalProgress, learn, lookAhead, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, thingWorth, unfiledPart, upcoming, worthByMonth, type Subscription } from './money-logic';
 import { AccountIcon, CategoryTile, MoneyGlance, groupColor } from './MoneyGlance';
+import { isTrades } from './invest-import';
+import { MoneyInvesting, type InvestAsk } from './MoneyInvesting';
 import { MoneyMonth, type Look } from './MoneyMonth';
 import { isReceipt, keepReceipt, ReceiptCard, type DroppedReceipt } from './ReceiptCard';
 import './money-app.css';
@@ -29,8 +31,8 @@ export function MoneySidebar(props: { books: NotesState; pin: ReactNode; changed
   return <NotesSidebar notes={books} words={MONEY_WORDS} {...rest} />;
 }
 
-type View = 'month' | 'transactions' | 'budget' | 'goals' | 'subscriptions' | 'reports';
-const VIEW_NAME: Record<View, string> = { month: 'Month', transactions: 'Transactions', budget: 'Budget', goals: 'Goals', subscriptions: 'Subscriptions', reports: 'Reports' };
+type View = 'month' | 'investing' | 'transactions' | 'budget' | 'goals' | 'subscriptions' | 'reports';
+const VIEW_NAME: Record<View, string> = { month: 'Month', investing: 'Investing', transactions: 'Transactions', budget: 'Budget', goals: 'Goals', subscriptions: 'Subscriptions', reports: 'Reports' };
 const EVERY_WORD: Record<Subscription['every'], string> = { week: 'Weekly', fortnight: 'Every 2 weeks', month: 'Monthly', quarter: 'Every 3 months', year: 'Yearly' };
 const KIND_WORD: Record<AccountKind, string> = { checking: 'Checking', savings: 'Savings', credit: 'Credit card', cash: 'Cash', other: 'Other' };
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'NZD', 'JPY', 'CHF', 'SEK', 'NOK', 'DKK', 'INR', 'ZAR', 'BRL', 'MXN', 'SGD', 'HKD'];
@@ -80,6 +82,8 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const [dropping, setDropping] = useState(false);
   const [editingAccounts, setEditingAccounts] = useState(false);
   const [importing, setImporting] = useState<{ name: string; text: string } | null>(null);
+  const [investAsk, setInvestAsk] = useState<InvestAsk | null>(null);
+  const [tradesFile, setTradesFile] = useState<{ name: string; text: string } | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -102,7 +106,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
     }
   }, []);
   useEffect(() => {
-    setTxns(null); setAccount(null); setNote(null); setDetail(null); setReceipts([]); setFound(null); stack.current = { undo: [], redo: [] };
+    setTxns(null); setAccount(null); setNote(null); setDetail(null); setReceipts([]); setFound(null); setInvestAsk(null); setTradesFile(null); stack.current = { undo: [], redo: [] };
     if (path) void load(path);
   }, [path, load]);
   useEffect(() => {
@@ -165,6 +169,9 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
       const folder = notes.notebooks[0]?.name ?? (await notes.createNotebook(MONEY_WORDS.defaultGroup ?? 'Money'));
       if (!folder || !(await notes.createPage(folder, 'My money'))) return;
     }
+    // A broker's list of what was bought and sold goes to Investing; anything else is a bank's.
+    if (isTrades(text)) { setView('investing'); setTradesFile({ name: f.name, text }); return; }
+    if (view === 'investing') { setNote('That file does not say which shares were bought and sold, so it was read as a bank’s.'); }
     setImporting({ name: f.name, text });
   };
   const bankFile = <input ref={picker} type="file" hidden aria-label="Bank file to bring in" accept=".csv,.ofx,.qfx,.qif,.txt,text/csv" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />;
@@ -267,6 +274,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
     { label: 'Bring in a bank file…', run: () => picker.current?.click(), separated: !!onAsk },
     { label: 'Add a transaction…', run: () => setAdding({}) },
     { label: 'Add a receipt…', run: () => receiptPicker.current?.click() },
+    { label: 'Add shares you own…', run: () => invest('add') },
     { label: 'File what is not filed', run: fileAllNow },
     { label: 'Budgets from the last 3 months', run: budgetsFromSpending, separated: true },
     { label: CARRY, checked: !!book.rollover, run: setRollover },
@@ -288,7 +296,8 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
       ))}
     </aside>
   );
-  const views = <Segmented<View> label="Show" value={at} onChange={setView} choices={(noSide ? ['month', 'goals', 'reports'] as const : ['transactions', 'budget', 'goals', 'subscriptions', 'reports'] as const).map((v) => ({ value: v, label: VIEW_NAME[v] }))} />;
+  const views = <Segmented<View> label="Show" value={at} onChange={setView} choices={(noSide ? ['month', 'investing', 'goals', 'reports'] as const : ['transactions', 'budget', 'goals', 'subscriptions', 'investing', 'reports'] as const).map((v) => ({ value: v, label: VIEW_NAME[v] }))} />;
+  const invest = (what: InvestAsk['what']) => { setView('investing'); setInvestAsk((a) => ({ what, n: (a?.n ?? 0) + 1 })); };
   const payments = (l: Look) => { setLook(l); setView('transactions'); };
   /** What the side bar and the row of views had, under the book's name: which account it is about, and the other views. */
   const places: MenuEntry[] = !noSide ? [] : [
@@ -301,8 +310,8 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   return (
     <section {...dropped} className="money-view" aria-label={`Money: ${notes.page.title}`}>
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={stack.current.undo.length > 0} canRedo={stack.current.redo.length > 0} />
-      {one && <OneBarTools app="money" add={[{ label: 'Transaction…', run: () => setAdding({}) }, { label: 'Receipt…', run: () => receiptPicker.current?.click() }, { label: 'Bank file…', run: () => picker.current?.click() }]}
-        {...(noSide ? { fixed: [{ label: 'Find', name: 'Find transactions', title: 'Find transactions', icon: BAR_ICONS.find, run: () => payments({ find: true }) }] } : {})}
+      {one && <OneBarTools app="money" add={[{ label: 'Transaction…', run: () => setAdding({}) }, { label: 'Receipt…', run: () => receiptPicker.current?.click() }, { label: 'Bank file…', run: () => picker.current?.click() }, { label: 'Shares you own…', run: () => invest('add') }]}
+        {...(noSide ? { fixed: [{ label: 'Find', name: 'Find transactions', title: 'Find transactions', icon: BAR_ICONS.find, run: () => payments({ find: true }) }].map((f) => (at === 'investing' ? { ...f, name: 'Find a company', title: 'Find a company', run: () => invest('find') } : f)) } : {})}
         name={[
           ...places,
           { label: 'Accounts and currency…', run: () => setEditingAccounts(true), separated: noSide },
@@ -334,8 +343,9 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
 
       <div className="money-main">
         {one && !(noSide && roomy) && <OverViews>{views}</OverViews>}
-        {at !== 'month' && accounts}
+        {at !== 'month' && at !== 'investing' && accounts}
         {txns === null ? null
+          : at === 'investing' ? <MoneyInvesting key={path} book={book} today={todayText()} ask={investAsk} file={tradesFile} onFile={setTradesFile} onPickFile={() => picker.current?.click()} onBook={(b) => change({ book: b })} onNote={setNote} onAsk={onAsk && ((words, about) => onAsk(`${moneyPrompt(words, path, book, all, month)}\n${about}`))} />
           : all.length === 0 && at !== 'budget' && at !== 'goals' ? <Welcome onBringIn={() => picker.current?.click()} onAdd={() => setAdding({})} />
           : at === 'month' ? <MoneyMonth book={book} txns={shown} all={all} month={month} today={todayText()} account={account} onMonth={setMonth} onAccount={setAccount} onFile={file} onOpen={(t) => setDetail(t.id)} onPayments={payments} onBudget={() => setView('budget')} onSubscriptions={() => setView('subscriptions')}
               category={(value, label, onChange) => <CategorySelect book={book} value={value} label={label} onChange={onChange} />} />
