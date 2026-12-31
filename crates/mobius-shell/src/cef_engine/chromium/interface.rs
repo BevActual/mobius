@@ -645,7 +645,7 @@ fn answer(shared: &Arc<Shared>, browser: Option<i32>, asked: Asked, give: impl F
         let ipc = lock(&shared.interface.pages).values().find(|p| p.key == key).map(|p| p.ipc.clone());
         let Some(ipc) = ipc.filter(|_| asked.method == "POST") else { return give(Answer::empty(403)) };
         let command = command.to_owned();
-        tauri::async_runtime::spawn(async move { give(called(&ipc, &command, asked).await) });
+        crate::background::spawn(async move { give(called(&ipc, &command, asked).await) });
         return;
     }
     // The interface's files are the same for every window; a window's own page also gets what it runs first.
