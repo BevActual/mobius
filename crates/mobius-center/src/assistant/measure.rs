@@ -41,8 +41,16 @@ const UNITS: &[(&str, Kind, f64)] = &[
     ("w", Kind::Power, 1.0), ("watt", Kind::Power, 1.0), ("watts", Kind::Power, 1.0), ("kw", Kind::Power, 1000.0), ("wh", Kind::Energy, 1.0), ("kwh", Kind::Energy, 1000.0),
     ("%", Kind::Percent, 1.0), ("percent", Kind::Percent, 1.0),
 ];
-const SIGNS: [char; 6] = ['$', '£', '€', '¥', '￥', '₹'];
-const MONEY_WORDS: [&str; 7] = ["usd", "eur", "gbp", "kr", "zł", "chf", "円"];
+pub const SIGNS: [char; 6] = ['$', '£', '€', '¥', '￥', '₹'];
+const MONEY_WORDS: [&str; 11] = ["usd", "eur", "gbp", "kr", "zł", "chf", "円", "euro", "euros", "dollar", "dollars"];
+
+/// The sign of a money given by its code, its name or the sign itself.
+pub fn sign_of(money: &str) -> Option<char> {
+    match money.trim().to_lowercase().as_str() {
+        "usd" | "cad" | "aud" | "nzd" | "dollar" | "dollars" => Some('$'), "gbp" => Some('£'), "eur" | "euro" | "euros" => Some('€'), "jpy" | "円" => Some('¥'), "inr" => Some('₹'),
+        other => other.chars().next().filter(|c| SIGNS.contains(c)),
+    }
+}
 const WORDS: [&str; 13] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 
 /// The number written at the start of `text`, and how long it is: `1,399.00`, `1.399,00`, `13 1/2`, `13½`.
@@ -139,7 +147,7 @@ mod tests {
     #[test]
     fn an_amount_is_read_however_it_is_written() {
         for (said, kind, base, words) in [
-            ("$1,399.00", Kind::Money, 139_900.0, "$1,399.00"), ("1.399,00 €", Kind::Money, 139_900.0, "1.399,00 €"), ("From $38 one way", Kind::Money, 3800.0, "$38"), ("USD 429", Kind::Money, 42_900.0, "USD 429"),
+            ("$1,399.00", Kind::Money, 139_900.0, "$1,399.00"), ("1.399,00 €", Kind::Money, 139_900.0, "1.399,00 €"), ("From $38 one way", Kind::Money, 3800.0, "$38"), ("USD 429", Kind::Money, 42_900.0, "USD 429"), ("20 euros", Kind::Money, 2_000.0, "20 euros"),
             ("3 h 10 min, no changes", Kind::Time, 11_400.0, "3 h 10 min"), ("90 seconds", Kind::Time, 90.0, "90 seconds"), ("1 hour and 5 minutes", Kind::Time, 3900.0, "1 hour and 5 minutes"),
             ("12.2 in tall", Kind::Length, 309.88, "12.2 in"), ("13½ in", Kind::Length, 342.9, "13½ in"), ("5 ft 2 in", Kind::Length, 1574.8, "5 ft 2 in"), ("31cm", Kind::Length, 310.0, "31cm"),
             ("0.125 in", Kind::Length, 3.175, "0.125 in"), ("14 lb", Kind::Weight, 6350.288, "14 lb"), ("12,000 reviews", Kind::Count, 12_000.0, "12,000"), ("Two bags included", Kind::Count, 2.0, "Two bags included"), ("85%", Kind::Percent, 85.0, "85%"),

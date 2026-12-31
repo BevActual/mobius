@@ -17,7 +17,7 @@ export interface ComparedThing { name: string; /** For each fact, what was found
 /** A page read, and why nothing came from it when nothing did. */
 export interface ComparedSource { n: number; url: string; title: string; why?: string }
 /** What the person has to stay within, slid on the card: `value` in `unit`, one of which is `per` of the base unit. */
-export interface ComparedLimit { label: string; fact: number; value: number; per: number; unit: string; kind: string; most: boolean }
+export interface ComparedLimit { label: string; fact: number; value: number; per: number; unit: string; kind: string; most: boolean; /** What they said first, once it is kept slid to another. */ was?: number }
 /** Things from the web side by side, as the engine found them on the pages (assistant/compared.rs). */
 export interface ComparedTable {
   title: string;
