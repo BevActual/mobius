@@ -152,7 +152,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
   const w = { ...w11, ...layersTree(w11) };
   Object.assign(later, w);
   const {
-    selected, one, zoomTo, zoom, fit, history, newLook, part, setPart, pickedGroup, rulers, setRulers, showGrids,
+    selected, one, zoomTo, zoom, fit, history, part, setPart, pickedGroup, rulers, setRulers, showGrids,
     setShowGrids, tool, setTool, add, pickFile, ungroupPicked, groupPicked, picked, maskPicked, createComponent,
     present, presentStart, asReact, arrange, siteWidth, setSiteWidth, trySite, site, setVersionsOpen, versionsOpen,
     change, setPageId, reactFile, setFindOpen, frameParcel, exportPng, exportAs, shownFrames, pages, page, aside, at, importReact,
@@ -203,75 +203,21 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
   return (
     <section className="design-page" aria-label="Design">
       <ToolbarUndoFrom canUndo={history.canUndo} canRedo={history.canRedo} />
-      {newLook ? <DesignBar part={part} onPart={setPart} grouped={!!pickedGroup(doc)} view={viewRows} draw={hands} shapes={shapes} act={act} site={{ width: siteWidth, onWidth: setSiteWidth, open: { run: () => void trySite(), off: !site.site?.pages.length || site.busy } }}
+      <DesignBar part={part} onPart={setPart} grouped={!!pickedGroup(doc)} view={viewRows} draw={hands} shapes={shapes} act={act} site={{ width: siteWidth, onWidth: setSiteWidth, open: { run: () => void trySite(), off: !site.site?.pages.length || site.busy } }}
         arrange={[{ label: 'Bring to front', keys: 'Ctrl+Alt+]', disabled: picked.length === 0, run: () => arrange('front') }, { label: 'Send to back', keys: 'Ctrl+Alt+[', disabled: picked.length === 0, run: () => arrange('back') }]}
         versions={window.mobius.designs?.versions ? { run: () => setVersionsOpen((o) => !o), on: versionsOpen } : null}
         add={[{ label: 'Frame', keys: 'F', icon: <Icon d={ICON.frame} />, run: () => add('frame') }, newPage, picture, component]}
         name={foot ? [...pages.map((x) => ({ label: x.name, checked: x.id === page && !siteOn, run: () => { setPart('draw'); setPageId(x.id); } })), { ...newPage, label: 'New page' }, { label: 'Colors', separated: true, run: () => { setSelected([]); setPart('draw'); showPanel('inspector'); } },
           { label: 'Copy as React', disabled: act.react.off, run: act.react.run }, { label: 'Open in Code', disabled: act.code.off, run: act.code.run }, { label: 'Make it a website', checked: siteOn, run: () => setPart(siteOn ? 'draw' : 'site') },
           ...own.map((e, i) => ({ ...e, ...(i === 0 ? { label: 'Designs as pictures' } : {}), separated: i === 0 })), ...viewRows.filter((e) => !/^Zoom (in|out)/.test(e.label)).map((e, i) => ({ ...e, separated: i === 0 }))] : own}
-        share={share} desk={foot ? { comments: said > 0 ? { label: 'Comments', title: `Comments: ${said}`, icon: BAR_ICONS.comment, count: said, run: () => { setSelected([]); showPanel('inspector'); } } : undefined } : undefined} /> : <>
-      <DesignTabs />
-      {/* Draw: the tools, how the picked layers sit, and the zoom. */}
-      <ToolbarControls label="Designs">
-        {barText('Designs', 'Show your designs, to open another one', aside.show)}
-        <button type="button" className="strip-btn design-tool" aria-label="Find and replace" title="Find and replace text in every layer of this design" disabled={doc.frames.length === 0} onClick={() => setFindOpen(true)}><Icon d={ICON.find} /></button>
-      </ToolbarControls>
-      <ToolbarControls label="Tools">
-        <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'move'} aria-label="Move" title="Move (V)" onClick={() => setTool('move')}><Icon d={ICON.move} /></button>
-        <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'frame'} aria-label="Frame" title="Frame (F): click to add one, or press F and drag on the canvas" onClick={() => add('frame')}><Icon d={ICON.frame} /></button>
-        <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'rect'} aria-label="Rectangle" title="Rectangle (R): click to add one, or press R and drag" disabled={doc.frames.length === 0} onClick={() => add('rect')}><Icon d={ICON.rect} /></button>
-        <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'ellipse'} aria-label="Ellipse" title="Ellipse (O): click to add one, or press O and drag" disabled={doc.frames.length === 0} onClick={() => add('ellipse')}><Icon d={ICON.ellipse} /></button>
-        <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'polygon'} aria-label="Polygon" title="Polygon: click or drag on a frame (Shift keeps it even); set its sides on the right" disabled={doc.frames.length === 0} onClick={() => setTool('polygon')}><Icon d={ICON.polygon} /></button>
-        <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'star'} aria-label="Star" title="Star: click or drag on a frame (Shift keeps it even); set its points on the right" disabled={doc.frames.length === 0} onClick={() => setTool('star')}><Icon d={ICON.star} /></button>
-        <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'line'} aria-label="Line" title="Line (L): click to add one, or press L and drag; Shift keeps it to 45°" disabled={doc.frames.length === 0} onClick={() => add('line')}><Icon d={ICON.line} /></button>
-        <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'pen'} aria-label="Pen" title="Pen (P): click to add points, drag for curves" disabled={doc.frames.length === 0} onClick={() => setTool('pen')}><Icon d={ICON.pen} /></button>
-        <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'text'} aria-label="Text" title="Text (T): click to add one, or press T and drag" disabled={doc.frames.length === 0} onClick={() => add('text')}><Icon d={ICON.text} /></button>
-        <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'comment'} aria-label="Comment" title="Comment (C): click where it should go" onClick={() => setTool(tool === 'comment' ? 'move' : 'comment')}><Icon d={ICON.comment} /></button>
-        <button type="button" className="strip-btn design-tool" aria-label="Image" title="Image (Ctrl+Shift+K): pick a picture, or paste or drop one on a frame" disabled={doc.frames.length === 0} onClick={() => pickFile.current?.click()}><Icon d={ICON.image} /></button>
-      </ToolbarControls>
-      <ToolbarControls label="Arrange">
-        {pickedGroup(doc)
-          ? barText('Ungroup', 'Ungroup (Ctrl+Shift+G)', ungroupPicked)
-          : barText('Group', 'Group the picked layers (Ctrl+G)', groupPicked, picked.length === 0)}
-        {barText('Use as mask', 'The back layer clips the others (Ctrl+Alt+M)', maskPicked, picked.length < 2 && !pickedGroup(doc))}
-        {barText('Bring to front', 'Bring to front (Ctrl+Alt+])', () => arrange('front'), picked.length === 0)}
-        {barText('Send to back', 'Send to back (Ctrl+Alt+[)', () => arrange('back'), picked.length === 0)}
-        {barText('Make component', 'The picked layers become a component (Ctrl+Alt+K)', createComponent, !picked.some((x) => x.node.type !== 'instance'))}
-      </ToolbarControls>
-      <ToolbarControls label="Zoom">
-        {zoomTools}
-      </ToolbarControls>
-      {/* Prototype: play the design; a layer's link and transition are set in its panel. */}
-      <ToolbarControls label="Play" tab="prototype">
-        {barText('Present', 'Present (Ctrl+Alt+Enter): play the design, its links clickable', present, !presentStart())}
-      </ToolbarControls>
-      <ToolbarControls label="Links" tab="prototype">
-        <span className="design-tab-note">{one && at?.node && at.node.type !== 'line' ? 'Set where this layer goes on click under Prototype, in the panel on the right.' : 'Pick a layer, then set where it goes on click in the panel on the right.'}</span>
-      </ToolbarControls>
-      {/* Hand off: export, code, and the design's versions. */}
-      <ToolbarControls label="Export" tab="handoff">
-        {barText('PNG', 'Export the picked frame as PNG', () => { if (one) void exportPng(one, 'png'); }, !oneFrame)}
-        {barText('SVG', 'Export the picked frame as SVG', () => { if (one) void exportAs('svg', [one]); }, !oneFrame)}
-        {barText('PDF', 'Export the picked frames, or the page, as PDF (a page each)', () => void exportAs('pdf', pickedFrames.length ? pickedFrames : shownFrames.map((f) => f.id), pages.find((x) => x.id === page)?.name), shownFrames.length === 0)}
-      </ToolbarControls>
-      <ToolbarControls label="Code" tab="handoff">
-        {barText('Copy as React', 'Copy the picked frame as a React component', () => { if (one) void asReact(one, 'copy'); }, !oneFrame)}
-        {barText('Open in Code', 'Open the picked frame as React in Code', () => { if (one) void asReact(one, 'code'); }, !oneFrame || !onOpenInCode)}
-      </ToolbarControls>
-      {window.mobius.designs?.versions && (
-        <ToolbarControls label="Versions" tab="handoff">
-          {barText('Version history', 'Version history: name this version, look back at earlier ones and restore one', () => setVersionsOpen((o) => !o), false, versionsOpen)}
-        </ToolbarControls>
-      )}
-      </>}
+        share={share} desk={foot ? { comments: said > 0 ? { label: 'Comments', title: `Comments: ${said}`, icon: BAR_ICONS.comment, count: said, run: () => { setSelected([]); showPanel('inspector'); } } : undefined } : undefined} />
       <input ref={reactFile} type="file" accept=".tsx,.jsx,.js,.ts" hidden aria-hidden="true" tabIndex={-1} data-testid="react-file" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void file.text().then((t) => importReact(t, file.name.replace(/\.[jt]sx?$/i, ''))); }} />
       <input ref={pickFile} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" multiple hidden aria-hidden="true" tabIndex={-1} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void placePictures(files); }} />
       <PanelLayout app="design" mode="edit" panels={[...aside.panels, layersPanel, assets, ...panels]}>
       <div className="design-body" data-foot={foot || undefined}>
         {siteOn && <SiteStage state={site} width={siteWidth} onWidth={setSiteWidth} say={setNotice} />}
         {siteOn && notice && <span className="design-tool-hint" role="status" data-bad>{notice}</span>}
-        {newLook && !foot && !siteOn && <div className="design-zoom-over" role="group" aria-label="Zoom">{zoomTools}</div>}
+        {!foot && !siteOn && <div className="design-zoom-over" role="group" aria-label="Zoom">{zoomTools}</div>}
         <div
           className="design-view"
           hidden={siteOn}

@@ -16,7 +16,7 @@ import type { WithAssetsList } from './assetsList';
 export function inspectorPanels(w: WithAssetsList) {
   const {
     siteOn, site, doc, pictures, trySite, change, setPart, setSelected, selected, tool, showResolved, setShowResolved,
-    viewSize, setPan, zoom, setCommentOpen, newLook, part, saveTokens, shownFrames, picked, line, spread, pickedGroup,
+    viewSize, setPan, zoom, setCommentOpen, part, saveTokens, shownFrames, picked, line, spread, pickedGroup,
     ungroupPicked, groupPicked, toggleLayout, boolPicked, createComponent, remove, one, at, setFrame, showGrids,
     setShowGrids, insertCopy, exportScale, setExportScale, exportFormat, setExportFormat, exportPng, exported, setNode,
     goToComponent, detachCopy, designs, textContrast, onAskMobius, rebuildPicture, pointsOf, setPointsOf, setNotice,
@@ -48,8 +48,8 @@ export function inspectorPanels(w: WithAssetsList) {
                   }} />
                 </section>
               )}
-              {newLook && part === 'prototype' && <p className="design-hint">Pick a layer, then set where it goes on a click under Prototype here.</p>}
-              {newLook && part === 'handoff' && <p className="design-hint">Pick a frame to export it or take it into Code, or a layer to read its sizes and CSS.</p>}
+              {part === 'prototype' && <p className="design-hint">Pick a layer, then set where it goes on a click under Prototype here.</p>}
+              {part === 'handoff' && <p className="design-hint">Pick a frame to export it or take it into Code, or a layer to read its sizes and CSS.</p>}
               <section className="design-section" aria-label="Color styles list">
               <SectionHead title="Color styles" add={{ label: 'Add style', run: () => change((d) => { let n = d.styles.length + 1; while (d.styles.some((s) => s.name === `Color ${n}`)) n++; d.styles.push({ name: `Color ${n}`, color: '#5856d6' }); }) }} />
               {doc.styles.length === 0 && <p className="design-hint">None yet. A style is a named color layers can use, so changing it changes them all.</p>}

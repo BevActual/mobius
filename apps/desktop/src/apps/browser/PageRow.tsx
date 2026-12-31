@@ -135,8 +135,6 @@ function PageTab({ tab, drag, onShow, onMenu }: { tab: BrowserTabState; drag: Ta
 export function PageIcon({ app, tab, url, title, onMenu }: { app: string; tab: BrowserTabState | undefined; url: string; title: string; onMenu: (x: number, y: number) => void }) {
   const icon = url ? <SiteChip url={url} icon={tab?.url === url ? tab.icon : null} /> : <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 3.500a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zM13 13l3.500 3.500" /></svg>;
   return (
-    <OneBarName app={app} trigger={
-      <button type="button" className="page-icon" aria-label={`File: ${title}`} title={`${title}: what you can do with this page`} onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}>{icon}</button>
-    } />
+    <OneBarName app={app} trigger={<button type="button" className="page-icon" aria-label={`File: ${title}`} title={`${title}: what you can do with this page`} onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}>{icon}</button>} />
   );
 }

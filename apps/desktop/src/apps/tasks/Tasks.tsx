@@ -468,9 +468,7 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
   const waiting = isWaiting(task) ? task.waiting! : null;
   const note = (task.notes ?? '').split('\n')[0] ?? '';
   const subsDone = subtasks.filter((s) => s.done).length;
-  // With no side bar a row says where it is from under its words, and only its day, count and flag at the right.
-  const noSide = useNoSide();
-  const under = noSide ? upperFirst([showList && list, task.from && task.parent == null && FROM[task.from.kind], note].filter(Boolean).join(', ')) : note;
+  const under = upperFirst([showList && list, task.from && task.parent == null && FROM[task.from.kind], note].filter(Boolean).join(', '));
   return (
     <li ref={completing.row} className="task" data-chosen={chosen || undefined} data-done={task.done || completing.on || undefined} data-task={taskKey(list, task.text)} data-proposed={proposed || undefined} data-picked={isPicked || undefined} data-waiting={waiting ? true : undefined}
       data-color={listColor(list)} data-sub={task.parent != null || undefined} data-drop={dropBefore || undefined}
@@ -502,14 +500,13 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
         </div>
         {/* The trailing edge, as in Linear: the subtask count, the list (in views across lists), the flag, then the
             due date in tabular figures, grey unless overdue. */}
-        {((task.due && (!hideDue || task.time || task.repeat)) || task.repeat || (showList && !noSide) || subtasks.length > 0 || task.flagged || waiting || (task.when && !hideWhen)) && (
+        {((task.due && (!hideDue || task.time || task.repeat)) || task.repeat || false || subtasks.length > 0 || task.flagged || waiting || (task.when && !hideWhen)) && (
           <span className="task-meta">
             {waiting && <span className="task-waits" title={`Waits for ${waiting.join(', ')}`}>{waitsWords(waiting)}</span>}
             {subtasks.length > 0 && <span className="task-subcount" title={`${subsDone} of ${subtasks.length} subtasks done`}>{subsDone}/{subtasks.length}</span>}
-            {showList && !noSide && <span className="task-list"><span className="list-dot" data-color={listColor(list)} aria-hidden="true" />{list}</span>}
             {task.flagged && <span className="task-flagged" role="img" aria-label="Flagged" title="Flagged"><FlagGlyph /></span>}
             {task.when && !hideWhen && <span className="task-plan" title={task.when === SOMEDAY ? 'Put off to Someday' : `Planned for ${whenLabel(task.when, now)}`}>{whenLabel(task.when, now)}</span>}
-            {task.due ? <Due due={task.due} time={task.time} repeat={task.repeat} now={now} dayShown={!hideDue} deadline={!noSide || task.due >= isoDay(now)} /> : task.repeat && <Due due="" repeat={task.repeat} now={now} dayShown={false} />}
+            {task.due ? <Due due={task.due} time={task.time} repeat={task.repeat} now={now} dayShown={!hideDue} deadline={task.due >= isoDay(now)} /> : task.repeat && <Due due="" repeat={task.repeat} now={now} dayShown={false} />}
           </span>
         )}
         <span className="task-tools">
@@ -589,9 +586,6 @@ function quickDays(now: Date): { label: string; day: string }[] {
 /** A task's details beside the list: words, notes, when, the flag, which list, its subtasks, and Mobius's starts. */
 function TaskInspector({ tasks, list, task, onAsk, onOpen }: { onOpen?: ((target: HubTarget) => void) | undefined; tasks: TasksState; list: string; task: TaskItem; onAsk?: ((prompt: string) => void) | undefined }) {
   const now = new Date();
-  // The one-row bar has the picked task's day, flag, list and Delete, so they are not here a second time. (With no side
-  // bar it is TaskCard that stands beside the task.)
-  const inBar = useOneBar();
   const [title, setTitle] = useState(task.text);
   const [notes, setNotes] = useState(task.notes ?? '');
   const [sub, setSub] = useState('');
@@ -640,11 +634,6 @@ function TaskInspector({ tasks, list, task, onAsk, onOpen }: { onOpen?: ((target
             : <span className="inspector-date"><DateField label="When" hideLabel placeholder="Anytime" value={task.when ? dayOf(task.when) : null}
                 onChange={(day) => void tasks.change(list, task, { when: day ? isoDay(day) : null })} /></span>}
         </div>
-        {!inBar && <div className="inspector-chips" role="group" aria-label="When">
-            {quickDays(now).map((q) => <button key={q.label} type="button" className="chip" aria-pressed={task.when === q.day} onClick={() => void tasks.change(list, task, { when: q.day })}>{q.label}</button>)}
-            <button type="button" className="chip" aria-pressed={task.when === SOMEDAY} onClick={() => void tasks.change(list, task, { when: SOMEDAY })}>Someday</button>
-            <button type="button" className="chip" aria-pressed={!task.when} onClick={() => void tasks.change(list, task, { when: null })}>Anytime</button>
-          </div>}
         <div className="inspector-row">
           <span className="inspector-label">Deadline</span>
           {/* The shared date field: words, a month and quick picks; typing "fri 3pm" sets the time too. */}
@@ -671,7 +660,6 @@ function TaskInspector({ tasks, list, task, onAsk, onOpen }: { onOpen?: ((target
         </div>
         {customRepeat && <TaskRepeatDialog open repeat={task.repeat} onClose={() => setCustomRepeat(false)} onSet={(r) => void tasks.change(list, task, { repeat: r })} />}
         {task.repeat && <p className="inspector-hint">{!task.due && planDay(task) ? 'Ticking it off moves When to its next day.' : 'Ticking it off moves it to its next day.'}</p>}
-        {!inBar && task.due && <div className="inspector-chips"><button type="button" className="chip" onClick={() => void tasks.change(list, task, { due: null })}>No deadline</button></div>}
       </section>
       {(after.length > 0 || could.length > 0) && (
         <section className="inspector-group inspector-waits" aria-label="Waits for">
@@ -695,16 +683,6 @@ function TaskInspector({ tasks, list, task, onAsk, onOpen }: { onOpen?: ((target
           )}
         </section>
       )}
-      {!inBar && <section className="inspector-group">
-        <div className="inspector-row inspector-switch">
-          <span className="inspector-label"><span className="task-flagged"><FlagGlyph /></span>Flagged</span>
-          <Switch label="Flagged" hideLabel checked={task.flagged ?? false} onChange={(on) => void tasks.change(list, task, { flagged: on })} />
-        </div>
-        <div className="inspector-row">
-          <span className="inspector-label">List</span>
-          <Select label="List" hideLabel value={list} onChange={(to) => void tasks.move(list, task, to)} choices={tasks.lists.map((l) => ({ value: l.name, label: l.name }))} />
-        </div>
-      </section>}
       {task.parent == null && (
         <section className="inspector-group" aria-label="Subtasks">
           <h3 className="inspector-heading">Subtasks</h3>
@@ -732,9 +710,6 @@ function TaskInspector({ tasks, list, task, onAsk, onOpen }: { onOpen?: ((target
           <button type="button" className="side-start" onClick={() => ask(`Help me get “${task.text}” done${task.due ? ` by ${task.due}` : ''}: what do I need, and what should I do first?`)}>Help me do it</button>
         </section>
       )}
-      {!inBar && <footer className="task-inspector-foot">
-        <button type="button" className="btn danger" onClick={() => void tasks.remove(list, task)}>Delete task</button>
-      </footer>}
     </aside>
   );
 }
@@ -749,7 +724,6 @@ function remembered<T extends string>(key: string, allowed: readonly T[], fallba
 }
 
 export function TasksPage({ tasks, focusToken = 0, review = null, working = false, onAsk, onOpen, listPanels = [], goal, milestones }: { /** The milestones of the space a list belongs to, for its timeline. */ milestones?: (list: string) => readonly ProjectMilestone[]; /** Opens what a task was made from. */ onOpen?: (target: HubTarget) => void; /** The goal of the space a list belongs to, shown at the list's head (tasks-goal.tsx); nothing for a list that is no space's. */ goal?: (list: string, done: number, total: number) => ReactNode; tasks: TasksState; focusToken?: number; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Mobius's last turn changed the open list, and it waits to be kept. */ review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; onAsk?: (prompt: string) => void }) {
-  const one = useOneBar(), noSide = useNoSide();
   const [showDone, setShowDone] = useState(false);
   const [dropEnd, setDropEnd] = useState(false);
   // The tool row's Sort and Filter, kept on this device.
@@ -762,7 +736,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // With no side bar Ctrl+N is for a task as well: the field is all there is to press.
-      const make = noSide && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n' && !e.defaultPrevented;
+      const make = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n' && !e.defaultPrevented;
       if (make) { e.preventDefault(); setNewToken((n) => n + 1); return; }
       if (e.key !== 'n' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
       if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]')) return;
@@ -771,11 +745,11 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [noSide]);
+  }, []);
   const view = tasks.view;
   const query = tasks.query.trim();
   // Today with no side bar is the day itself: tasks between the events, what comes next beside them, what is done last.
-  const day = noSide && !query && view.kind === 'smart' && view.id === 'today';
+  const day = !query && view.kind === 'smart' && view.id === 'today';
   useMinute(day);
   const now = new Date();
   const { events, calendars } = useEventsToday(day, isoDay(now));
@@ -948,7 +922,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
             <div className="tasks-done-head">
               <button type="button" className="notebook-toggle" aria-expanded={showDone} onClick={() => setShowDone((v) => !v)}>
                 <svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3 7.5 6 4.5 9" /></svg>
-                <span>{noSide ? `Done ${done.length}` : `Completed · ${done.length}`}</span>
+                <span>{`Done ${done.length}`}</span>
               </button>
               <Menu label="Completed" align="end" entries={[{ label: `Clear ${done.length} completed`, run: () => void tasks.clearDone(view.name) }]}
                 trigger={<button type="button" className="strip-btn tasks-done-more" aria-label="More for Completed" title="More"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.2" /><circle cx="10" cy="10" r="1.2" /><circle cx="15" cy="10" r="1.2" /></svg></button>} />
@@ -1030,17 +1004,15 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
   // Details (right dock): there while a task is picked. Hiding it puts the task down, so the next one opens it again.
   // With no side bar they stand beside the task instead (`PanelTab`), and hiding them there puts the task down as well.
   const inspector = useInspector();
-  const besideOpen = noSide && inspector.open;
+  const besideOpen = inspector.open;
   const wasBeside = useRef(false);
   const { pick } = tasks;
-  useEffect(() => { if (wasBeside.current && !besideOpen && noSide) pick(null); wasBeside.current = besideOpen; }, [besideOpen, noSide, pick]);
-  const panels: readonly PanelSpec[] = picked && !noSide ? [...listPanels, { id: 'details', name: 'Details', dock: 'right', shown: true, onHide: () => tasks.pick(null), render: () => (
-    <TaskInspector key={`${picked.list}:${picked.task.text}`} tasks={tasks} list={picked.list} task={picked.task} onAsk={ask} onOpen={onOpen} />
-  ) }] : listPanels;
+  useEffect(() => { if (wasBeside.current && !besideOpen) pick(null); wasBeside.current = besideOpen; }, [besideOpen, pick]);
+  const panels: readonly PanelSpec[] = listPanels;
   const adding = {
     tasks, target: addTo?.list ?? target, heading: addTo?.heading, focusToken: focusToken + newToken + (addTo?.token ?? 0),
     defaultWhen: addTo?.when ?? (view.kind === 'smart' ? (view.id === 'today' ? isoDay(now) : view.id === 'someday' ? SOMEDAY : null) : null),
-    placeholder: addTo ? `Add a task ${addTo.label}` : noSide ? 'Call the bank tomorrow at 9' : view.kind === 'list' ? `Add to ${view.name}` : view.id === 'today' ? 'Add something for today' : view.id === 'someday' ? 'Add something for someday' : `Add to ${DEFAULT_LIST_NAME}`,
+    placeholder: addTo ? `Add a task ${addTo.label}` : 'Call the bank tomorrow at 9',
   };
   const filters: MenuEntry[] = TASK_FILTERS.map((f) => ({ label: f.name, checked: filter === f.id, run: () => choose<TaskFilter>(FILTER_KEY, setFilter)(f.id) }));
   const sorts: MenuEntry[] = TASK_SORTS.map((o) => ({ label: o.name, checked: sort === o.id, run: () => choose<TaskSort>(SORT_KEY, setSort)(o.id) }));
@@ -1051,8 +1023,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     as: view.kind === 'list' && !query ? { now: as, set: choose<ListAs>(AS_KEY, setAs) } : null,
     sort: sorts, sorted: sort === 'manual' ? null : TASK_SORTS.find((o) => o.id === sort)?.name ?? null,
   };
-  const bar = one ? (
-    <TasksBar onAdd={() => setNewToken((n) => n + 1)} look={look} looks={!query && (view.kind === 'list' || view.id === 'today')}
+  const bar = <TasksBar onAdd={() => setNewToken((n) => n + 1)} look={look} looks={!query && (view.kind === 'list' || view.id === 'today')}
       days={[...quickDays(now), { label: 'Someday', day: SOMEDAY }, { label: 'Anytime', day: null }]}
       lists={tasks.lists.map((l) => l.name).filter((l) => many || l !== picked?.list)}
       picked={many ? {
@@ -1064,52 +1035,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
         onDone: () => void tasks.change(picked.list, picked.task, { done: !picked.task.done }), onWhen: (when) => void tasks.change(picked.list, picked.task, { when }),
         onFlag: () => void tasks.change(picked.list, picked.task, { flagged: !picked.task.flagged }), onMove: (to) => void tasks.move(picked.list, picked.task, to),
         onDelete: () => void tasks.remove(picked.list, picked.task), onClear: () => tasks.pick(null),
-      } : null} />
-  ) : (
-    <>
-      <ToolbarControls label="Tasks">
-        <div className="tasks-tools">
-          <button type="button" className="strip-btn bar-tool-btn" aria-label="New task" title="New task (N)" onClick={() => setNewToken((n) => n + 1)}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg><span>Task</span>
-          </button>
-          {view.kind === 'list' && !query && (
-            <button type="button" className="strip-btn bar-tool-btn" aria-label="New heading" title="New heading: a section in this list" onClick={() => setNaming(true)}>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v10M12 5v10M4 10h8M15 9.5h2.5M16.2 8.3v2.4" /></svg><span>Heading</span>
-            </button>
-          )}
-          <Menu label="Filter" entries={filters}
-            trigger={<button type="button" className="strip-btn bar-tool-btn" aria-label="Filter" title={filter === 'all' ? 'Filter' : `Filter: ${TASK_FILTERS.find((f) => f.id === filter)?.name ?? ''}`} aria-pressed={filter !== 'all'}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M6.5 10h7M9 14h2" /></svg><span>{filter === 'all' ? 'Filter' : TASK_FILTERS.find((f) => f.id === filter)?.name ?? 'Filter'}</span></button>} />
-          <Menu label="Sort" entries={sorts}
-            trigger={<button type="button" className="strip-btn bar-tool-btn" aria-label="Sort" title={sort === 'manual' ? 'Sort' : `Sorted by ${TASK_SORTS.find((o) => o.id === sort)?.name.toLowerCase() ?? ''}`} aria-pressed={sort !== 'manual'}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4v12M4.5 13.5 7 16l2.5-2.5M13 16V4M10.5 6.5 13 4l2.5 2.5" /></svg><span>Sort</span></button>} />
-        </div>
-      </ToolbarControls>
-      <TasksTabs />
-      {/* The picked task: when it is due, its flag, done or gone, without going to Details. */}
-      {/* Many chosen (Ctrl/⌘- or Shift-click): one thing to all of them. */}
-      {tasks.chosen.length > 0 ? (
-        <ToolbarControls label="Selection">
-          <span className="tasks-chosen-count" role="status">{tasks.chosen.length} chosen</span>
-          {barText('Done', 'Tick them all off', () => void tasks.bulk({ change: { done: true } }))}
-          {barText('Today', 'Do them today', () => void tasks.bulk({ change: { when: isoDay(new Date()) } }))}
-          {barText('Someday', 'Put them off to someday', () => void tasks.bulk({ change: { when: SOMEDAY } }))}
-          {barText('Flag', 'Flag them all', () => void tasks.bulk({ change: { flagged: true } }))}
-          <Menu label="Move to" entries={tasks.lists.map((l) => ({ label: l.name, run: () => void tasks.bulk({ move: l.name }) }))}
-            trigger={<button type="button" className="strip-btn bar-text-btn" title="Move them to another list">Move to…</button>} />
-          {barText('Delete', 'Delete them all', () => void tasks.bulk({ remove: true }))}
-          <button type="button" className="strip-btn" aria-label="Clear the selection" title="Clear the selection (Esc)" onClick={() => tasks.setChosen([])}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
-          </button>
-        </ToolbarControls>
-      ) : picked && (
-        <ToolbarControls label="Task">
-          {quickDays(new Date()).slice(0, 2).map((q) => <Fragment key={q.label}>{barText(q.label, `Do it ${q.label.toLowerCase()}`, () => void tasks.change(picked.list, picked.task, { when: q.day }), picked.task.when === q.day)}</Fragment>)}
-          {barText('Someday', 'Put it off to someday', () => void tasks.change(picked.list, picked.task, { when: SOMEDAY }), picked.task.when === SOMEDAY)}
-          {barText('Flag', 'Flag the task', () => void tasks.change(picked.list, picked.task, { flagged: !picked.task.flagged }), picked.task.flagged ?? false)}
-          {barText('Delete', 'Delete the task', () => void tasks.remove(picked.list, picked.task))}
-        </ToolbarControls>
-      )}
-    </>
-  );
+      } : null} />;
   const work = (
     <>
       {/* The list's name leads the page, as in Things, with how many are left beside it (subtasks not counted on their own, as in the top bar). */}
@@ -1118,9 +1044,9 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
         <h1 className="tasks-title" data-view={view.kind === 'smart' ? view.id : undefined}>{view.kind === 'list' ? <ListRing done={(tasks.all[view.name] ?? []).filter((t) => t.done).length} total={(tasks.all[view.name] ?? []).length} /> : <SmartIcon id={view.id} />}<span>{title}</span>{view.kind === 'list' && (() => { const left = nest(tasks.all[view.name] ?? []).filter((n) => !n.task.done).length; return <span className="tasks-title-count">{left === 0 ? 'All done' : `${left} to do`}</span>; })()}{day && left > 0 && <span className="tasks-title-count">{left} left</span>}</h1>
         );
         // With no side bar Show and Sort are under the page's name, and stand here only while they are on.
-        const over = !noSide || look.filtered !== null || look.sorted !== null;
-        if (one && over) return <div className="tasks-head">{name}<TasksOver {...look} onHeading={noSide ? null : look.onHeading} /></div>;
-        return one || look.as ? <div className="tasks-head">{name}{look.as && <TasksAs as={look.as} />}</div> : name;
+        const over = look.filtered !== null || look.sorted !== null;
+        if (over) return <div className="tasks-head">{name}<TasksOver {...look} onHeading={null} /></div>;
+        return <div className="tasks-head">{name}{look.as && <TasksAs as={look.as} />}</div>;
       })()}
       {!query && view.kind === 'list' && goal?.(view.name, (tasks.all[view.name] ?? []).filter((t) => t.done).length, (tasks.all[view.name] ?? []).length)}
       {review && !working && view.kind === 'list' && !changeShown && (
@@ -1132,7 +1058,6 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
         </div>
       )}
       {query && <p className="tasks-searching">{tagSearched(query) ? `Tagged #${tagSearched(query)}` : `Results for “${query}”`} <button type="button" className="btn" onClick={() => tasks.setQuery('')}>Clear</button></p>}
-      {!noSide && !query && !(view.kind === 'smart' && view.id === 'completed') && !(timeline && asked === quiet) && <NewTask {...adding} />}
       {tasks.message && <p className="tasks-message" role="alert">{tasks.message}</p>}
       {body}
       {empty && <p className="tasks-empty">{empty}</p>}
@@ -1146,15 +1071,15 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     <PanelLayout app="tasks" panels={panels}>
       {bar}
       <ToolbarUndoFrom canUndo={!!(tasks.deleted || tasks.finished || tasks.moved)} canRedo={false} />
-      <section className="tasks-page" aria-label={query ? 'Search results' : title} data-inspecting={picked ? true : undefined} data-desk={noSide || undefined} data-day={day || undefined} data-as={timeline ? 'timeline' : undefined}>
+      <section className="tasks-page" aria-label={query ? 'Search results' : title} data-inspecting={picked ? true : undefined} data-desk data-day={day || undefined} data-as={timeline ? 'timeline' : undefined}>
         <div ref={main} className="tasks-main" data-color={view.kind === 'list' && !query ? listColor(view.name) : undefined}>
           {day ? <div className="tasks-day-page"><div className="tasks-day-work">{work}</div><TasksNext tasks={tasks} now={now} /></div> : work}
         </div>
-        {noSide && <NewTaskFoot {...adding} onEscape={() => setAddTo(null)} />}
-        {noSide && <PanelTab id="details" name="Details" shown beside={picked?.task.text ?? null} sayHint="Ask Mobius to do it"
+        <NewTaskFoot {...adding} onEscape={() => setAddTo(null)} />
+        <PanelTab id="details" name="Details" shown beside={picked?.task.text ?? null} sayHint="Ask Mobius to do it"
           onSay={picked && ask ? (words) => ask(`About my task “${picked.task.text}” (in my ${picked.list} list${picked.task.due ? `, due ${picked.task.due}` : ''}): ${words}`) : undefined}>{picked
           ? <TaskCard key={`${picked.list}:${picked.task.text}`} tasks={tasks} list={picked.list} task={picked.task} onAsk={ask} onOpen={onOpen} />
-          : <p className="tasks-empty">Choose a task to see its details.</p>}</PanelTab>}
+          : <p className="tasks-empty">Choose a task to see its details.</p>}</PanelTab>
         {tasks.finished && !tasks.deleted && (
           <UndoToast text={`Completed “${tasks.finished.text}”.${tasks.finished.freed.length === 1 ? ` “${tasks.finished.freed[0]}” can start` : tasks.finished.freed.length > 1 ? ` ${tasks.finished.freed.length} tasks can start` : ''}`.replace(/\.$/, '')} onUndo={() => void tasks.undoComplete()} onDismiss={tasks.dismissFinished} />
         )}

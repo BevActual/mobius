@@ -299,12 +299,10 @@ function FormatButtons({ editor, onLink, onAttach, table, onUseTable }: { editor
         { label: 'Code', checked: state.code, run: run((c) => c.toggleCode()) },
         { label: 'Numbered list', checked: state.ordered, run: run((c) => c.toggleOrderedList()) },
         { label: 'Quote', checked: state.quote, run: run((c) => c.toggleBlockquote()) },
-      ]} trigger={
-        <button type="button" className="doc-tool text note-style-btn" aria-label={`Text style: ${STYLE_NAMES[state.style]}`} title="Text style">
+      ]} trigger={<button type="button" className="doc-tool text note-style-btn" aria-label={`Text style: ${STYLE_NAMES[state.style]}`} title="Text style">
           <span>{STYLE_NAMES[state.style]}</span>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6.5 8.5 3.5 3.5 3.5-3.5" /></svg>
-        </button>
-      } />
+        </button>} />
       <span className="note-tool-group" role="group" aria-label="Marks">
         <button type="button" className="doc-tool" aria-label="Bold" aria-pressed={state.bold} title={`Bold (${mod}+B)`} onPointerDown={keep} onClick={run((c) => c.toggleBold())}><b>B</b></button>
         <button type="button" className="doc-tool" aria-label="Italic" aria-pressed={state.italic} title={`Italic (${mod}+I)`} onPointerDown={keep} onClick={run((c) => c.toggleItalic())}><i>I</i></button>
@@ -361,7 +359,6 @@ export function untitledHeading(editor: Editor): { from: number; to: number } | 
  * `review`: the agent's last turn changed this page; the editor offers to show what changed and to put it back.
  */
 export function NoteEditor({ pinned, ...props }: Parameters<typeof NoteEditorNow>[0] & { /** The pinned notes' paths, for the list at the left. */ pinned?: ReadonlySet<string> }) {
-  const one = useOneBar(), places = useNoSide() && one;
   // The editor is made two frames after the visit's first, once the app and its notebooks are drawn: making it (its
   // extensions, the page read from Markdown) was most of the first frames of a switch to Notes, with ten pages as with
   // two thousand (the speed test's "open a long list"). The pane keeps its place meanwhile, so nothing moves.
@@ -386,7 +383,7 @@ export function NoteEditor({ pinned, ...props }: Parameters<typeof NoteEditorNow
     };
   }, []);
   const page = ready ? <NoteEditorNow {...props} /> : <section className="note-editor" aria-label="Note" aria-busy="true" />;
-  return places ? <NotesWithPlaces notes={props.notes} pinned={pinned} onOpen={props.onOpen} onWiki={props.onWiki}>{page}</NotesWithPlaces> : page;
+  return <NotesWithPlaces notes={props.notes} pinned={pinned} onOpen={props.onOpen} onWiki={props.onWiki}>{page}</NotesWithPlaces>;
 }
 
 function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoFocus = true, onSelection, onAsk, recordToken = 0, review, working = false }: { /** Opens a deck from the wall of notes. */ onOpen?: ((target: HubTarget) => void) | undefined; /** Opens a page of Knowledge from there. */ onWiki?: ((path: string, title: string) => void) | undefined; /** Mail has an account and can take a made file: Share offers Email. */ canEmail?: boolean; /** Shows an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined; notes: NotesState; /** Changed to start recording a meeting into the open page (Calendar's Record meeting). */ recordToken?: number; autoFocus?: boolean; onSelection?: (action: SelectionAction, text: string) => void; /** Puts a message in Mobius's box, ready to send: after a meeting, the summary and actions. */ onAsk?: (prompt: string) => void; /** Mobius's turn is still running: its changes show as they come, and their answers wait for the end. */ working?: boolean; review?: { conversation: string } | null }) {
@@ -411,11 +408,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
   const focusOnOpen = useRef(autoFocus);
   focusOnOpen.current = autoFocus;
   const [source, setSource] = useState(readSource);
-  // Find (Ctrl+F) and Replace (Ctrl+H) in the page; not in the Markdown source, which is a plain text area.
-  const one = useOneBar();
-  // With the Desk on, all notes stand as cards while none is open, and an open one goes back to its card.
-  const wall = useNoSide() && one;
-  useStepBack('notes', wall && notes.page ? { label: 'Notes', run: () => void toWall(notes, section.current) } : null);
+  useStepBack('notes', notes.page ? { label: 'Notes', run: () => void toWall(notes, section.current) } : null);
   // Read aloud, from Ctrl+K: its button stands in the bar while it reads, to stop it.
   const [reading, setReading] = useState(false);
   useEffect(() => setReading(false), [path]);
@@ -811,7 +804,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
     setShared('saved' in done ? `Saved to ${done.saved}.` : `The copy could not be saved: ${done.message}.`);
   };
   // Opened from its card on the wall, the page grows out of it.
-  useLayoutEffect(() => { if (wall && path) arrived(`notes/${path}`, section.current, true); }, [wall, path]);
+  useLayoutEffect(() => { if (path) arrived(`notes/${path}`, section.current, true); }, [ path]);
   // A page that opens settles in (see notes.css; off with reduced motion).
   const [entering, setEntering] = useState(false);
   useEffect(() => { if (path) setEntering(true); }, [path]);
@@ -1213,18 +1206,9 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
     // The editor stays mounted (hidden), so it is ready the moment a page opens.
     const action = { label: 'New note', run: () => newItemIn(notes, null, 'Notes') };
     const starts = NOTE_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(notes, s, 'Notes') }));
-    if (wall) return (
+    return (
       <section className="note-editor" aria-label="All notes">
         <NotesWall notes={notes} starts={starts} onOpen={onOpen} onWiki={onWiki} />
-        <EditorContent editor={editor} hidden />
-        {notes.justTrashed && <UndoToast text={notes.justTrashed.text} onUndo={() => void notes.restore(notes.justTrashed!.id)} onDismiss={notes.clearJustTrashed} />}
-      </section>
-    );
-    return (
-      <section className="note-editor empty" aria-label="Note">
-        {notes.notebooks.some((n) => n.pages.some((p) => !isTemplate(p.path)))
-          ? <CarryOn notes={notes} label="No note open" action={action} starts={starts} />
-          : <EmptyState app="notes" label="No note open" title="No notes yet" line="Start a new one." action={action} starts={starts} />}
         <EditorContent editor={editor} hidden />
         {notes.justTrashed && <UndoToast text={notes.justTrashed.text} onUndo={() => void notes.restore(notes.justTrashed!.id)} onDismiss={notes.clearJustTrashed} />}
       </section>
@@ -1359,49 +1343,12 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
         </div>
       )}
       {history === 'list' && path && <NoteHistory path={path} text={notes.text} onRestore={restore} onClose={() => setHistory(false)} />}
-      {one && diff === null && !history && <>
+      {diff === null && !history && <>
         {filePicker}
-        <NotesBar editor={source ? null : editor} mod={MOD()} foot={wall ? { all: () => void toWall(notes, section.current), make: () => newItemIn(notes, folderForNew(path ?? undefined, notes.notebooks), 'Notes'), dictate: listening ? null : dictate, meeting: listening ? null : startMeeting } : null} add={adds} share={shares} onChecklist={checklist} onUseTable={tableOut} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
+        <NotesBar editor={source ? null : editor} mod={MOD()} foot={{ all: () => void toWall(notes, section.current), make: () => newItemIn(notes, folderForNew(path ?? undefined, notes.notebooks), 'Notes'), dictate: listening ? null : dictate, meeting: listening ? null : startMeeting }} add={adds} share={shares} onChecklist={checklist} onUseTable={tableOut} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
           comments={commentState.available && !source ? { count: openComments, open: inspector.open && inspector.active === 'comments', toggle: () => (inspector.open && inspector.active === 'comments' ? inspector.setOpen(false) : inspector.show('comments')) } : null}
           stops={<>{stops}{reading && <ListenButton id={`note:${path ?? ''}`} className="one-tool one-listen" startNow text={() => notes.text} />}</>} />
       </>}
-      {!one && diff === null && !history && (
-        // The page's controls sit in the window's toolbar (ui/AppFrame), not in a row of their own above the page.
-        <ToolbarControls label="Notes">
-        <div className="note-format" role="toolbar" aria-label="Format">
-          {editor && !source && <FormatButtons editor={editor} onLink={() => setLinking('')} onAttach={attach} table={insertTable} onUseTable={tableOut} />}
-          {source && <button type="button" className="doc-tool text" onPointerDown={keep} onClick={() => put(CHECKLIST)}>Checklist</button>}
-          {insertMenu}
-          {stops}
-          {filePicker}
-          <ListenButton id={`note:${path ?? ''}`} text={() => notes.text} />
-          <Menu label="Share" align="end" entries={shares} trigger={
-            <button type="button" className="doc-tool" aria-label="Share" title="Share">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12.5V3.5M6.8 6.5 10 3.3l3.2 3.2M6.5 9H5.5A1.5 1.5 0 0 0 4 10.5v5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5v-5A1.5 1.5 0 0 0 14.5 9h-1" /></svg>
-            </button>
-          } />
-          {source && <button type="button" className="doc-tool text note-source" aria-pressed title="Show formatted" onClick={toggleSource}>Markdown</button>}
-        </div>
-        </ToolbarControls>
-      )}
-      {!one && diff === null && !history && (
-        <>
-        <NoteTabs />
-        <ToolbarControls label="Add" tab="insert">
-          {barText('Table', 'A table', insertTable)}
-          {!source && editor && barText('Link', `Link (${MOD()}+K)`, () => setLinking(''))}
-          {!source && editor && barText('Divider', 'A line across the note', () => editor.chain().focus().setHorizontalRule().run())}
-          {barText('Checklist', 'A checklist', checklist)}
-          {window.mobius.notes?.attach && barText(adding > 0 ? 'Adding…' : 'Picture or file…', 'Attach a picture or file', () => picker.current?.click(), adding > 0)}
-          {barText('Clip a web page…', 'The words of a web page, kept in this note', () => setClipping(''))}
-        </ToolbarControls>
-        <ToolbarControls label="Listen" tab="insert">
-          {barText('Dictate', 'Say it; Mobius writes it down here', dictate, recording.state !== 'idle' || meeting.state !== 'idle')}
-          {barText('Record a meeting', 'Mobius listens and writes up the meeting in this note', startMeeting, recording.state !== 'idle' || meeting.state !== 'idle')}
-          {stops}
-        </ToolbarControls>
-        </>
-      )}
       {diff === null && !history && (clipping !== null || (linking !== null && !linkAt) || meetingDone || (insertProblem ?? recording.problem ?? meeting.problem)) && (
         <div className="note-forms">
           {clipping !== null && (
@@ -1487,7 +1434,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
         {/* Linked from (A5): one quiet line at the end of the page, opened to list the notes that link here. */}
         {backlinks.length > 0 && (
           <section className="note-backlinks" aria-label="Linked from" data-open={linkedOpen || undefined}>
-            {wall && backlinks.length <= 4 ? <p className="note-backlinks-names">Linked from {backlinks.map((pg, i) => <span key={pg.path}>{i === 0 ? '' : i === backlinks.length - 1 ? ' and ' : ', '}<button type="button" title={pg.notebook} onClick={() => void notes.open(pg.path, pg.title)}>{pg.title}</button></span>)}</p> : <button type="button" className="note-backlinks-line" aria-expanded={linkedOpen} onClick={() => setLinkedOpen((o) => !o)}>
+            {backlinks.length <= 4 ? <p className="note-backlinks-names">Linked from {backlinks.map((pg, i) => <span key={pg.path}>{i === 0 ? '' : i === backlinks.length - 1 ? ' and ' : ', '}<button type="button" title={pg.notebook} onClick={() => void notes.open(pg.path, pg.title)}>{pg.title}</button></span>)}</p> : <button type="button" className="note-backlinks-line" aria-expanded={linkedOpen} onClick={() => setLinkedOpen((o) => !o)}>
               Linked from {backlinks.length}
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 6.5 3.5 3.5-3.5 3.5" /></svg>
             </button>}
@@ -1506,7 +1453,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
       </div>
       {selection && onSelection && (
         <div className="selection-bar" role="toolbar" aria-label="Selected text" style={{ top: selection.top, left: selection.left }}>
-          {one && editor && !source && <NoteMarks editor={editor} mod={MOD()} onLink={() => setLinking('')} />}
+          {editor && !source && <NoteMarks editor={editor} mod={MOD()} onLink={() => setLinking('')} />}
           {commentState.available && (
             <button type="button" className="selection-btn" data-action="comment" title="Comment on these words"
               onPointerDown={(e) => e.preventDefault()}

@@ -25,9 +25,6 @@ export function useEditorState(w: MusicEditorGiven) {
   const {
     songs, review, working,
   } = w;
-  const one = useOneBar();
-  /** With the Desk on: the song takes the window, and the chosen track's sound stands at its foot (docs/apps/create.md). */
-  const noSide = useNoSide();
   /** The full set of tools in the bar and on the tracks, until it is put away again; kept on this computer. */
   const [full, setFullNow] = useState(() => kept(FULL_KEY) === '1');
   const setFull = useCallback((on: boolean) => { keptOn(FULL_KEY, on ? '1' : '0'); setFullNow(on); }, []);
@@ -36,7 +33,7 @@ export function useEditorState(w: MusicEditorGiven) {
   const setAside = useCallback((what: 'mixer' | 'device', on: boolean) => setAsideNow((was) => { const next = { ...was, [what]: on }; keptOn(ASIDE_KEY, [next.mixer && 'mixer', next.device && 'device'].filter(Boolean).join(' ')); return next; }), []);
   /** Speed and key is open, from the capsule or the song's name. */
   const [speedAsked, setSpeedAsked] = useState(false);
-  const headW = noSide ? (full ? DESK_HEAD_FULL_W : DESK_HEAD_W) : HEAD_W;
+  const headW = full ? DESK_HEAD_FULL_W : DESK_HEAD_W;
   const parsed = useMemo(() => (songs.page ? parseSong(songs.text) : null), [songs.page, songs.text]);
   const song = parsed && 'song' in parsed ? parsed.song : null;
   const [selected, setSelected] = useState<string | null>(null);
@@ -210,18 +207,18 @@ export function useEditorState(w: MusicEditorGiven) {
   // Whether the notes editor is open under the tracks; a double-click on a clip opens it.
   const [opened, setOpened] = useState(false);
   /** What the bottom area shows for the chosen track: its notes or its devices, and with the Desk on its main knobs or the mixer. */
-  const [detail, setDetailNow] = useState<Detail>(() => { const was = kept(FOOT_KEY); return noSide ? (footTabs.find((t) => t.value === was)?.value ?? 'sound') : 'notes'; });
-  const setDetail = useCallback((to: Detail | ((was: Detail) => Detail)) => setDetailNow((was) => { const next = typeof to === 'function' ? to(was) : to; if (noSide) keptOn(FOOT_KEY, next); return next; }), [noSide]);
+  const [detail, setDetailNow] = useState<Detail>(() => { const was = kept(FOOT_KEY); return footTabs.find((t) => t.value === was)?.value ?? 'sound'; });
+  const setDetail = useCallback((to: Detail | ((was: Detail) => Detail)) => setDetailNow((was) => { const next = typeof to === 'function' ? to(was) : to; keptOn(FOOT_KEY, next); return next; }), []);
   // Opening a track's notes or devices brings the Detail tab in front of the Mixer beside it.
   const [detailReveal, setDetailReveal] = useState(0);
-  useEffect(() => { if (opened && !noSide) setDetailReveal((n) => n + 1); }, [opened, selected, detail, noSide]);
+  useEffect(() => { }, [opened, selected, detail]);
   // With the Desk on it is always there in Arrange, put away and brought back by the person; asked for, it comes back.
-  const setEditing = useCallback((on: boolean) => { if (on && noSide) setDetailReveal((n) => n + 1); setOpened(on); }, [noSide]);
+  const setEditing = useCallback((on: boolean) => { if (on) setDetailReveal((n) => n + 1); setOpened(on); }, []);
   /** The effect open in the Workbench, in place of the track's devices: on which track, and its id. */
   const [bench, setBench] = useState<{ track: string; fx: string } | null>(null);
   /** Which view of the song is shown: its clips (Session) or the song from start to end (Arrange). */
   const [view, setView] = useState<'session' | 'arrange'>('arrange');
-  const editing = opened || (noSide && view === 'arrange');
+  const editing = opened || view === 'arrange';
   /** The chosen clip's slot on the chosen track, in the Session view; its notes are the ones in the bottom area. */
   const [clipAt, setClipAt] = useState<number | null>(null);
   /** The Arrange clip opened from its block (double-click or Enter): its loop and start marker show in the Clip toolbar. */
@@ -314,7 +311,7 @@ export function useEditorState(w: MusicEditorGiven) {
     setSelected(soundOnly); setEditing(true); setDetail('device');
   }, [soundOnly]);
   return {
-    one, noSide, pageW, speedAsked, setSpeedAsked, full, setFull, aside, setAside, headW, parsed, song, selected, setSelected, shownWith, setShownWith, focusOthers, setFocusOthers, chosenRows,
+    one: true, noSide: true, pageW, speedAsked, setSpeedAsked, full, setFull, aside, setAside, headW, parsed, song, selected, setSelected, shownWith, setShownWith, focusOthers, setFocusOthers, chosenRows,
     setRows, picked, setPicked, wordRun, setWordRun, playing, setPlaying, loop, setLoop, range, setRange, naming,
     setNaming, loopDrag, lastZonePress, menu, setMenu, click, setClick, beat, setBeat, timePiece, setTimePiece,
     recording, setRecording, heardInput, setHeardInput, audioArms, setAudioArms, counts, setCounts, counting,

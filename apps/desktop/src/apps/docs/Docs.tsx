@@ -371,7 +371,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
   // The tabs (the window's top bar, docs/design/guide.md): Home for writing, Insert, Layout for the page, and Review for
   // the document's mode, suggestions, comments, versions and Mobius's read of it.
   // While the caret is in a table, the Table tab comes and is chosen; leaving the table goes back to the tab before.
-  const one = useOneBar() && inFrame;
+  const one = inFrame;
   // Read aloud, chosen from Review: its button stands in the bar while it is wanted.
   const [reading, setReading] = useState(false);
   useContextualTab({ id: 'table', label: 'Table', icon: tableIcon, key: 'T', when: inFrame && !one && state.table });
@@ -764,11 +764,9 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
         extras.font === 'serif'
           ? { label: 'Use the sans-serif font', run: () => extras.onFont('sans'), separated: true }
           : { label: 'Use a serif font', run: () => extras.onFont('serif'), separated: true },
-      ]} trigger={
-        <button type="button" className="doc-tool" aria-label="Document options" title="Outline, comments, earlier versions and the typeface">
+      ]} trigger={<button type="button" className="doc-tool" aria-label="Document options" title="Outline, comments, earlier versions and the typeface">
           <Icon><path d="M4 6.5h6M14 6.5h2M4 13.5h2M10 13.5h6" /><circle cx="12" cy="6.5" r="1.8" /><circle cx="8" cy="13.5" r="1.8" /></Icon>
-        </button>
-      } />
+        </button>} />
       {onTool && (
         <Menu label="Writing tools" align="end" entries={WRITING_TOOLS.map((t) => ({ label: t.label, disabled: busy, run: () => onTool(t.id, t.id === 'summarise' ? null : selectedText()) }))}
           trigger={<button type="button" className="doc-tool doc-tool-writing" aria-label="Writing tools" title={`Ask Mobius to proofread, rewrite or summarize. It sees ${state.empty ? 'the whole document' : 'the selected text'}.`}><Icon d="m4.5 15.5 1-3.5 7.8-7.8a1.6 1.6 0 0 1 2.3 2.3l-7.8 7.8zM12 5.5 14.5 8" /><span className="doc-tool-mobius">Writing tools</span></button>} />
@@ -1192,8 +1190,8 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     }, 60);
   };
   // The one-row bar (Docs in the window): comments stand beside their words, not in a panel (DocMargin.tsx).
-  const oneBar = useOneBar() && !!inFrame;
-  const noSide = useNoSide() && oneBar;
+  const oneBar = !!inFrame;
+  const noSide = oneBar;
   const [activeComment, setActiveComment] = useState<string | null>(null);
   const openThreads = commentState.comments.filter((c) => !c.resolved && !c.replyTo);
   /** The words a comment is about, brought into view without taking the keyboard from where it is. */

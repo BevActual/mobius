@@ -96,9 +96,8 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
     lastEdit.current = typing ?? null;
     notes.edit(text);
   }, [notes, history]);
-  const one = useOneBar(), desk = useNoSide() && one;
   const formName = notes.page?.title ?? '';
-  useStepBack('forms', desk && path && view !== 'edit' ? { label: formName, run: () => setView('edit') } : null);
+  useStepBack('forms', path && view !== 'edit' ? { label: formName, run: () => setView('edit') } : null);
   useUndoKeys('.forms-view', () => { lastEdit.current = null; history.undo(); }, () => { lastEdit.current = null; history.redo(); });
 
   if (!notes.page || !path) {
@@ -192,7 +191,6 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
       read ? `Brought in ${added} answer${added === 1 ? '' : 's'}${read > added ? ` (${read - added} already here)` : ''}.` : '',
       bad ? `${bad} file${bad === 1 ? ' was' : 's were'} not a form's answers.` : '',
     ].filter(Boolean).join(' '));
-    if (!desk) setView('answers');
   };
 
   /** The meeting time a poll picked, put in Calendar (the first calendar) with the poll's name. */
@@ -234,61 +232,30 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
 
   const views = <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'edit', label: 'Edit' }, { value: 'fill', label: 'Fill in' }, { value: 'answers', label: `Answers${table.rows.length ? ` ${table.rows.length}` : ''}` }]} />;
   return (
-    <section className="forms-view" data-desk={desk || undefined} aria-label={`Forms: ${title}`}>
+    <section className="forms-view" data-desk aria-label={`Forms: ${title}`}>
       <ToolbarUndoFrom undo={() => { lastEdit.current = null; history.undo(); }} redo={() => { lastEdit.current = null; history.redo(); }} canUndo={history.canUndo} canRedo={history.canRedo} />
-      {one && <>
-        <OneBarTools app="forms" add={desk ? [
+      <OneBarTools app="forms" add={[
           { label: 'New form', run: () => newItemIn(notes, folder, FORMS_WORDS.defaultGroup) },
           ...templates.map((t, i) => ({ label: `New from ${t.label}`, run: t.run, separated: i === 0 })),
           ...polls.map((t, i) => ({ label: `New poll: ${t.label}`, run: t.run, separated: i === 0 })),
-        ] : kinds.map((k) => ({ ...k, run: () => { setView('edit'); k.run(); } }))} name={[
-          ...(desk ? [
-            ...(view !== 'fill' ? [{ label: 'Fill it in yourself', run: () => setView('fill') }] : []),
+        ]} name={[
+          ...(view !== 'fill' ? [{ label: 'Fill it in yourself', run: () => setView('fill') }] : []),
             ...(view !== 'answers' ? [{ label: 'All answers as a table', run: () => setView('answers') }] : []),
-          ] : []),
           { label: 'Bring in answers…', run: () => picker.current?.click() },
           ...menu.filter((m) => m.checked !== undefined || /quiz|plain form/.test(m.label)).map((m, i) => ({ ...m, separated: i === 0 })),
-          ...(desk ? [] : templates.map((t, i) => ({ label: `New from ${t.label}`, run: t.run, separated: i === 0 }))),
-          ...(desk ? [] : polls.map((t) => ({ label: `New poll: ${t.label}`, run: t.run }))),
           ...(onAsk ? [{ label: 'Forms with Mobius…', run: () => setAsking(true), separated: true }] : []),
-        ]} tools={[...(desk ? [{ label: 'Add a question', entries: kinds }] : []), { label: 'Share', entries: shares }]} />
-        {desk ? <OneBarAct label="Share" title="Share: a page to fill in, and where answers go" menu={shares} />
-          : <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: a page to fill in, and where answers go', icon: BAR_ICONS.share, menu: shares }} /></OneBarEnd>}
-      </>}
-      {!one && <>
-      <ToolbarControls label="Add">
-        <Menu label="Add a question" entries={kinds}
-          trigger={<button type="button" className="strip-btn bar-tool-btn" title="Add a question after the one chosen"><Icon><path d="M10 4v12M4 10h12" /></Icon><span>Question</span></button>} />
-        <Menu label="New from a template" entries={templates}
-          trigger={<button type="button" className="strip-btn bar-tool-btn" title="Start a new form from a template: event sign-up, feedback, job application, inspection, contact"><Icon><path d="M5 3.5h7l3 3v10H5z" /><path d="M12 3.5v3h3M7.5 10h5M7.5 13h5" /></Icon><span>Template</span></button>} />
-        <Menu label="New poll" entries={polls}
-          trigger={<button type="button" className="strip-btn bar-tool-btn" title="Start a new poll: a quick question, meeting times, or a ranking"><Icon><path d="M4 16V9M8.5 16V5M13 16v-5M17 16H3" /></Icon><span>Poll</span></button>} />
-        <button type="button" className="strip-btn bar-tool-btn" title="Save the form as one web page anyone can fill in, with no server" onClick={() => void saveWebPage()}>
-          <Icon><path d="M3.5 5.5h13v10h-13z" /><path d="M3.5 8h13M6 6.8h.01M8 6.8h.01" /></Icon><span>Web page</span>
-        </button>
-        <button type="button" className="strip-btn bar-tool-btn" title="Bring in answer files sent back from the form's web page" onClick={() => picker.current?.click()}>
-          <Icon><path d="M10 3v9M6 8.5 10 12.5l4-4M4 15.5h12" /></Icon><span>Bring in</span>
-        </button>
-      </ToolbarControls>
-      <ToolbarControls label="Show" place="view">
-        {views}
-      </ToolbarControls>
-      {onAsk && <ToolbarControls label="Mobius">
-        <button type="button" className="strip-btn bar-text-btn" title="Say what the form is for; Mobius writes or changes the questions, or sums up the answers" onClick={() => setAsking(true)}>With Mobius…</button>
-      </ToolbarControls>}
-      <AppMenu label="Forms" entries={menu} />
-      </>}
+        ]} tools={[{ label: 'Add a question', entries: kinds }, { label: 'Share', entries: shares }]} />
+        <OneBarAct label="Share" title="Share: a page to fill in, and where answers go" menu={shares} />
       <input ref={picker} type="file" hidden multiple aria-label="Answer files to bring in" accept=".json,application/json" onChange={(e) => { void bringIn(e.target.files); e.target.value = ''; }} />
 
       <div className="forms-main">
-        {one && !desk && <OverViews>{views}</OverViews>}
-        {view === 'edit' && desk ? <FormsDesk key={path} form={form} title={title} chosen={chosen} table={answers} onChoose={setChosen} onChange={change} onAnswers={() => setView('answers')} onAddEvent={addEvent}
+        {view === 'edit' ? <FormsDesk key={path} form={form} title={title} chosen={chosen} table={answers} onChoose={setChosen} onChange={change} onAnswers={() => setView('answers')} onAddEvent={addEvent}
           onSumUp={onAsk && ((q) => onAsk(withSteps(`Say in a few lines what people answered to "${q.title}", and change nothing`, formsPrompt(`Say in a few lines what people answered to "${q.title}", and change nothing`, path, form, table))))} />
           : view === 'edit' ? <Editor form={form} title={title} chosen={chosen} onChoose={setChosen} onChange={change} onAdd={add} />
           : view === 'fill' ? <Fill key={path} form={form} title={title} onSubmit={submit} results={table} onAddEvent={addEvent} />
-          : <AnswersView first={desk ? 'each' : 'summary'} form={form} table={table} loading={answers === null} onSend={() => setSending(true)} onFill={() => setView('fill')} onSave={() => void saveWebPage()} onPresent={() => setPresenting(true)} onAddEvent={addEvent} onDelete={(row) => void deleteAnswer(row)} />}
+          : <AnswersView first="each" form={form} table={table} loading={answers === null} onSend={() => setSending(true)} onFill={() => setView('fill')} onSave={() => void saveWebPage()} onPresent={() => setPresenting(true)} onAddEvent={addEvent} onDelete={(row) => void deleteAnswer(row)} />}
       </div>
-      {desk && view === 'edit' && <FootTools label="Add to the form" tools={[{ label: 'Add a question', title: 'Add a question after the one chosen', icon: <span className="forms-add-word">{BAR_ICONS.add ?? null}Add a question</span>, menu: kinds }]} />}
+      {view === 'edit' && <FootTools label="Add to the form" tools={[{ label: 'Add a question', title: 'Add a question after the one chosen', icon: <span className="forms-add-word">{BAR_ICONS.add ?? null}Add a question</span>, menu: kinds }]} />}
       {note && <p className="forms-note" role="status">{note}{putBack && note === 'Deleted one answer.' && <button type="button" className="forms-note-undo" onClick={() => { const t = putBack; setPutBack(null); setNote(null); void writeAnswers(t); }}>Undo</button>}</p>}
       {presenting && <Present form={form} title={title} table={table} onClose={() => setPresenting(false)} />}
 

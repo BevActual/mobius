@@ -20,7 +20,7 @@ export function useTextState(w: CodeTextGiven) {
   // Indents as the project's .editorconfig asks (two spaces when it says nothing).
   const TAB = code.style.size;
   // With the Desk on, what floats at the foot (CodeFoot.tsx) lies over the last rows: the text ends, and the cursor stays, above it.
-  const footRoom = useNoSide() ? 60 : 0;
+  const footRoom = 60;
   const UNIT = code.style.tabs ? '\t' : ' '.repeat(TAB);
   const [keyMap, setKeyMap] = useState<KeyMap>(readKeyMap);
   const [emmetOn, setEmmetOnState] = useState<boolean>(() => { try { return window.localStorage.getItem(EMMET_KEY) !== '0'; } catch { return true; } });

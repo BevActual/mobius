@@ -124,7 +124,7 @@ export function App() {
     settings, coreStatus, sendAsked, driveTasks, pieceCards, app, tasks, calendar, code, debugTest, inMail, mail,
     triageMail, projects, bots, openApp, handBack, saveSettings, setSetup, focusToken, talkToken, incoming,
     openSettingsAt, openSettings, closeSettings, preferences, reloadSettings, settingsOpen, openHub, appearance,
-    hideRight, toggleMini, openListening, spaceChat, spaceInfo, askHint, onOneBar, openFind, browser, active, saved,
+    hideRight, toggleMini, openListening, spaceChat, spaceInfo, askHint, openFind, browser, active, saved,
     selectionMenu, setSelectionMenu, cover, webSelection, clipTarget, clipPages, clipToPage, address, addressDraft, setAddressDraft,
     notice, setNotice, submit, setAddressSuggesting, findOpen, finding, setFindOpen, inReader, reading, setToast,
     hasRight, chatOpen, setChatOpen, shows, notes, docs, slides, wiki, setWikiPlace, lastWaiting, keysReady, inDocs,
@@ -213,7 +213,7 @@ export function App() {
   // The browser's own controls: back, forward, reload and the address, in the toolbar's middle (five zones).
   const browserChrome = (
     <BrowserChrome
-      {...(onOneBar ? { one: { app, onFind: openFind, tabs: browser.tabs, split: browser.split ?? null } } : {})}
+      one={{ app, onFind: openFind, tabs: browser.tabs, split: browser.split ?? null }}
       active={active}
       saved={saved}
       selectionMenu={selectionMenu}
@@ -277,13 +277,13 @@ export function App() {
   // Home with no chat begun, which is what the open work's + makes.
   const freshHome = inAgent && !settingsOpen && !inActivity && !inChanges && !inAgents && conversation.state.items.length === 0;
   // The Desk in Home's place (docs/design/desk.md): off until it is turned on.
-  const deskHere = useDeskOn() && !ALONE && !WORK_WINDOW;
+  const deskHere = !ALONE && !WORK_WINDOW;
   const deskThread = useDeskThread(w, deskHere, keysReady && bindings.newTab ? describeCombo(bindings.newTab, window.mobius.platform) : undefined);
   // It covers Home with a thread begun too, which is then a page of it; only a split keeps the thread in its pane.
   const desk = deskHere && (freshHome || deskThread.shape !== 'none');
   const deskBack = { waiting: waitingTotal, ...(keysReady ? { keys: describeCombo(bindings.desk, window.mobius.platform), findKeys: describeCombo(bindings.launcher, window.mobius.platform) } : {}) };
   // What is for all of Mobius (Settings, Store, the window), on the right button at the top left.
-  const allMenu: MenuEntry[] = onOneBar ? [...moreEntries(fileMenu.items), ...menus.filter((m) => m.id === 'view' || m.id === 'window').flatMap((m) => moreEntries(m.items).map((e, i) => ({ ...e, ...(i === 0 ? { separated: true } : {}) })))] : [];
+  const allMenu: MenuEntry[] = [...moreEntries(fileMenu.items), ...menus.filter((m) => m.id === 'view' || m.id === 'window').flatMap((m) => moreEntries(m.items).map((e, i) => ({ ...e, ...(i === 0 ? { separated: true } : {}) })))];
 
   // Under the open document's name: out into a window of its own, or from there back to the main window.
   const windowRow: MenuEntry | undefined = settingsOpen || !work.active || !window.mobius.windows?.front || !((inDocs && docs.page) || (inNotes && notes.page)) ? undefined
@@ -292,7 +292,7 @@ export function App() {
 
   // What the cards Mobius makes read and press, wherever one shows.
   const kept = useKeepOnDesk(space, spaceInfo?.name, app === 'agent' && !settingsOpen ? undefined : stepDesk);
-  const madeWorld: MadeWorld = { parts: APP_PARTS, keep: deskOn() && !WORK_WINDOW ? kept.keep : undefined, tasks: tasks.all, events: calendar.events, tick: (list, task, done) => tasks.change(list, task, { done }), open: openTarget, say: (words, card) => { if (!shows('agent')) setChatOpen(true); sendAsked(words, [madeItem(card)]); } };
+  const madeWorld: MadeWorld = { parts: APP_PARTS, keep: !WORK_WINDOW ? kept.keep : undefined, tasks: tasks.all, events: calendar.events, tick: (list, task, done) => tasks.change(list, task, { done }), open: openTarget, say: (words, card) => { if (!shows('agent')) setChatOpen(true); sendAsked(words, [madeItem(card)]); } };
 
   return (
     <MadeWorldContext.Provider value={madeWorld}>
@@ -308,8 +308,7 @@ export function App() {
         // Settings has no tools of its own: the title row only, with the Mobius button in it.
         plain: settingsOpen,
         // The one-row bar: the app's own tools, Ask, and the shell's tools for Ctrl+K.
-        ...(onOneBar ? {
-          one: {
+        one: {
             ask: hasRight ? <AskBox name={inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : inMail && mail.open ? mail.open.subject || 'this message' : place || appName(app)} chat={conversation.state.conversation} items={conversation.state.items} busy={conversation.state.busy && !liveOn} activity={activity} offers={askOffers} onAsk={askFromBox} onStop={conversation.stop} onResume={() => handBack()}
               panelOpen={rightOpen} onPanel={(on) => { if (on) { openRight(); setFocusToken((n) => n + 1); } else hideRight(); }}
               ready={settings?.configured === true && coreStatus === 'ready'}
@@ -321,7 +320,6 @@ export function App() {
             more: [...['view', 'window'].flatMap((id) => { const m = menus.find((x) => x.id === id); return m ? [{ label: m.label, entries: moreEntries(m.items) }] : []; }), ...(projects.available ? [{ label: 'Spaces', entries: [{ label: 'New space…', run: () => setSpaceSheet('new') }] }] : [])],
             panels: shellPanels,
           },
-        } : {}),
         altKeys: window.mobius.platform !== 'darwin',
         // File, in the title row (macOS: in the system menu bar with the rest).
         ...(nativeMenus ? {} : { file: <MenuBar menus={[fileMenu]} compact={false} onOpenChange={setMenuOpen} /> }),
@@ -367,26 +365,26 @@ export function App() {
           ...((app === 'docs' || app === 'notes' || app === 'sheets') && !settingsOpen && tucked(app) ? { list: { label: app === 'docs' ? 'All documents' : app === 'notes' ? 'All notes' : 'All workbooks', show: () => setListAsked((n) => n + 1) } } : {}),
           ...(keysReady && bindings.closeTab ? { closeKeys: describeCombo(bindings.closeTab, window.mobius.platform) } : {}),
         },
-        ...(deskHere && onOneBar ? { corner: { places: deskPlaces(w, deskBack.keys, deskBack.findKeys), draw: (page: React.ReactNode) => <DeskBack w={w} menu={allMenu} {...deskBack} page={page} /> } } : {}),
+        ...(deskHere ? { corner: { places: deskPlaces(w, deskBack.keys, deskBack.findKeys), draw: (page: React.ReactNode) => <DeskBack w={w} menu={allMenu} {...deskBack} page={page} /> } } : {}),
         lead: <>
           {/* The Go button (docs/design/panel-layouts.md): where you are, and the way to anywhere else (the launcher). */}
           {deskHere ? <DeskBack w={w} menu={allMenu} {...deskBack} />
-          : <GoButton app={settingsOpen ? 'settings' : homeApp(app)} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={() => openLauncher(true)} {...(onOneBar ? { menu: allMenu } : {})} />}
+          : <GoButton app={settingsOpen ? 'settings' : homeApp(app)} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={() => openLauncher(true)} menu={allMenu} />}
         </>,
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
         // only the app's icon (Andrew, 21 November 2026), so the title names Home, Messages and Research too.
         // Files inside a nested folder: the path as a breadcrumb, each part opening its folder.
-        title: inFiles && !settingsOpen && !onOneBar ? <FilesCrumbs files={files} /> : settingsOpen ? place : deskHere && inCalendar ? calendarRange(calendar.mode === 'year' ? 'year' : 'month', calendar.anchor) : onOneBar && inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : onOneBar && inNotes && notes.page ? liveTitle(notes.text, notes.page.title || appName('notes')) : onOneBar && inCode && code.open ? code.open.path.split('/').pop()! : place || (app === 'agent' ? (inAgents ? 'Agents' : 'Home') : appName(app)),
+        title: settingsOpen ? place : deskHere && inCalendar ? calendarRange(calendar.mode === 'year' ? 'year' : 'month', calendar.anchor) : inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : inNotes && notes.page ? liveTitle(notes.text, notes.page.title || appName('notes')) : inCode && code.open ? code.open.path.split('/').pop()! : place || (app === 'agent' ? (inAgents ? 'Agents' : 'Home') : appName(app)),
         // Settings (marked, panel look): "Settings", then the section in grey.
         sub: settingsOpen ? (settingsTitle !== 'Settings' ? settingsTitle : undefined) : inAgents ? (shownAgent ? agentWhen(shownAgent, agentSchedulesList) : undefined)
           : inActivity ? activitySub(activityFeed, conversation.list) // Activity: what happened today, what waits
           // Home: when the open conversation was last active; the model lives in the composer.
           : inAgent ? (!settings?.configured ? 'No model connected' : ((c) => (c ? agoLabel(c.updated_ms, new Date()) : undefined))(conversation.list.find((c) => c.id === conversation.id)))
           // Code: the open file is the title, so its project and branch stand under it.
-          : onOneBar && inCode && code.project ? [code.open ? code.project : '', code.git.repo ? code.git.branch || 'no branch' : ''].filter(Boolean).join(' · ') || undefined
+          : inCode && code.project ? [code.open ? code.project : '', code.git.repo ? code.git.branch || 'no branch' : ''].filter(Boolean).join(' · ') || undefined
           : inNotes && notes.page ? <>{notes.page.path.split('/')[0]} · <span className="note-status" role="status" data-status={notes.status}>{notes.message || statusText(notes.status)}</span></>
           // Docs (marked, Docs' own line): the document's folder and whether it is saved, as Notes has it.
-          : onOneBar && inDocs && docs.page ? <span className="note-status" role="status" data-status={docs.status}>{statusText(docs.status)}</span>
+          : inDocs && docs.page ? <span className="note-status" role="status" data-status={docs.status}>{statusText(docs.status)}</span>
           : inDocs && docs.page ? <>{liveTitle(docs.text, docs.page.title || appName(app))} · <span className="note-status" role="status" data-status={docs.status}>{statusText(docs.status)}</span></>
           // A page that could not be opened (moved or deleted elsewhere) says so, with nothing else open in its place.
           : (inNotes || inDocs) && !(inNotes ? notes : docs).page && (inNotes ? notes : docs).message ? <span className="note-status" role="status" data-status="error">{(inNotes ? notes : docs).message}</span>
@@ -425,7 +423,7 @@ export function App() {
         },
         edit: (command) => menuContext.do.edit(command),
         // The Browser's Back and Forward stand there; Home has nothing to take back.
-        history: !inBrowser && !(onOneBar && (settingsOpen || NO_UNDO_APPS.has(app))),
+        history: !inBrowser && !(settingsOpen || NO_UNDO_APPS.has(app)),
         trail: (appMenu) => { sheetOwn.current = appMenu; return <>
           <CommentButton on={commenting} count={openComments.length} suggestions={openSuggestions} onToggle={() => setCommenting((on) => !on)} />
           {/* Agents app (marked): Run now, the one filled button, before the More menu. */}
@@ -442,10 +440,10 @@ export function App() {
     >
       <div className="body" style={layout}>
         {/* An app's own controls go in the toolbar's middle from wherever the app is drawn (ui/AppFrame). */}
-        {onOneBar && (settingsOpen || !inAgent) && <OneBarTools app={settingsOpen ? 'settings' : app} bare />}
+        {(settingsOpen || !inAgent) && <OneBarTools app={settingsOpen ? 'settings' : app} bare />}
         {/* Comments pinned on cells, slides and boards start from the bar's end, as a document's do. */}
-        {onOneBar && !settingsOpen && ((inSheets && sheets.data) || (inSlides && slides.page) || (inWhiteboard && boards.page)) && <OneBarEnd><OneTool tool={{ label: 'Comments', title: 'Comments: click where one goes (C)', icon: BAR_ICONS.comment, pressed: commenting, count: openComments.length, run: () => setCommenting((on) => !on) }} /></OneBarEnd>}
-        {onOneBar && inAgent && !settingsOpen && <HomeBar onNew={() => homeTab.current()} {...(spaceInfo && !inAgents && !inActivity && !inChanges ? { space: { name: spaceInfo.name, onThread: () => threadIn(spaceInfo.id) } } : {})} {...(inActivity && activityFeed.place !== 'needs' ? { who: activityFeed.who, onWho: activityFeed.setWho } : {})} />}
+        {!settingsOpen && ((inSheets && sheets.data) || (inSlides && slides.page) || (inWhiteboard && boards.page)) && <OneBarEnd><OneTool tool={{ label: 'Comments', title: 'Comments: click where one goes (C)', icon: BAR_ICONS.comment, pressed: commenting, count: openComments.length, run: () => setCommenting((on) => !on) }} /></OneBarEnd>}
+        {inAgent && !settingsOpen && <HomeBar onNew={() => homeTab.current()} {...(spaceInfo && !inAgents && !inActivity && !inChanges ? { space: { name: spaceInfo.name, onThread: () => threadIn(spaceInfo.id) } } : {})} {...(inActivity && activityFeed.place !== 'needs' ? { who: activityFeed.who, onWho: activityFeed.setWho } : {})} />}
         {(inBrowser || inReader) && !settingsOpen && <Boundary name="The Browser's tools" resetKey={`${app}:${active?.id ?? ''}`}>{browserChrome}</Boundary>}
         <main className="stage" tabIndex={-1} data-split={split || undefined} data-mobius-here={mobiusHere} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>
           {/* Settings' sections are its own left panel, as an app's list is. */}

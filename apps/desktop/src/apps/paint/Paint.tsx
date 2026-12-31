@@ -163,23 +163,20 @@ function useLayersAt(): [LayersAt, (at: LayersAt) => void] {
 export function PaintEditor({ paint, toVideo, listPanels, onOpenVoice }: { /** Opens Settings where who listens is chosen. */ onOpenVoice?: () => void; paint: PaintState; toVideo?: ToVideo; listPanels: readonly PanelSpec[] }) {
   const animated = !!paint.open?.animation;
   const timeline: PanelSpec = useMemo(() => ({ id: 'timeline', name: 'Timeline', dock: 'bottom', shown: true, size: 236, min: { height: 150 }, reveal: paint.revealTimeline, render: () => <PaintTimeline paint={paint} /> }), [paint]);
-  const desk = useNoSide();
   const [layersAt, setLayersAt] = useLayersAt();
   const putAt = useRef(setLayersAt);
   putAt.current = setLayersAt;
-  const layersPanel: PanelSpec = useMemo(() => ({ ...(desk ? { id: 'layers-side', onHide: () => putAt.current('card'), hideLabel: 'Back to a small card' } : { id: 'layers' }), name: 'Layers', dock: 'right', shown: true, size: 280, render: () => <LayersPanel paint={paint} />, ...(animated ? { group: 'paint-side' } : {}) }), [paint, animated, desk]);
+  const layersPanel: PanelSpec = useMemo(() => ({ id: 'layers-side', onHide: () => putAt.current('card'), hideLabel: 'Back to a small card', name: 'Layers', dock: 'right', shown: true, size: 280, render: () => <LayersPanel paint={paint} />, ...(animated ? { group: 'paint-side' } : {}) }), [paint, animated]);
   const voice = useVoiceWords(paint);
   const { reveal } = paint.mouthsPanel;
   const mouths: PanelSpec = useMemo(() => ({ id: 'mouths', name: 'Mouths', dock: 'right', size: 280, group: 'paint-side', reveal, render: () => <PaintMouths paint={paint} voice={voice} onOpenVoice={onOpenVoice} /> }), [paint, voice, onOpenVoice, reveal]);
   // A picture open is Paint's studio layout: the list of pictures steps aside, and Pictures in the tool row shows it.
   const aside = useListAside(listPanels);
-  // In the new look the list stays: the left panel is there anyway, with the open work.
-  const one = useOneBar();
-  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open && !one ? aside.panels : listPanels), ...(paint.open && (!desk || layersAt === 'side') ? [layersPanel] : []), ...(animated ? [mouths, timeline] : [])]}><PaintPage paint={paint} toVideo={toVideo} onPictures={aside.show} layersAt={layersAt} onLayers={setLayersAt} /></PanelLayout>;
+  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...listPanels, ...(paint.open && layersAt === 'side' ? [layersPanel] : []), ...(animated ? [mouths, timeline] : [])]}><PaintPage paint={paint} toVideo={toVideo} onPictures={aside.show} layersAt={layersAt} onLayers={setLayersAt} /></PanelLayout>;
 }
 
 function PaintPage({ paint, toVideo, onPictures, layersAt, onLayers }: { paint: PaintState; toVideo?: ToVideo; layersAt: LayersAt; onLayers: (at: LayersAt) => void; /** Shows the list of pictures, put aside while one is open. */ onPictures: () => void }) {
-  const listAt = useListPlace(), desk = useNoSide() && !!paint.open;
+  const listAt = useListPlace(), desk = !!paint.open;
   /** The picture is behind the bar, so the glass on it turns dark (new-look.css). */
   const [covered, setCovered] = useState(false);
   const [making, setMaking] = useState(false);

@@ -148,9 +148,8 @@ const TABS = [{ id: 'home', label: 'Draw', key: 'D' }] as const;
 function CircuitTabs() { useToolbarTabs(TABS); return null; }
 
 function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAll, kicad }: ViewProps & BringIn & { onAll: () => void }) {
-  const one = useOneBar();
   // With the Desk on (docs/design/apps-and-the-desk.md): parts at the foot, a card beside the circuit, Run in the bar.
-  const foot = useNoSide(), showPanel = useShowPanelTab(), panelOpen = useInspector().open;
+  const showPanel = useShowPanelTab(), panelOpen = useInspector().open;
   const aside = useListAside(listPanels);
   const path = notes.page?.path ?? null;
   const parsed = useMemo(() => parseCircuit(notes.text), [notes.text]);
@@ -222,21 +221,21 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
     see();
     return () => watch.disconnect();
   }, []);
-  const [scopeShown, setScopeShown] = useState(!foot);
+  const [scopeShown, setScopeShown] = useState(false);
   const scoped = mode === 'try' && scopeShown;
   const following = useRef(true);
   const fit = useCallback(() => {
     if (size[0] < 2) return;
     const { min, max } = boundsOf(c, paths);
     // Clear of the bar over it and of what is at its foot: the scope, the parts.
-    const top = one ? barHeight(svg.current) + 8 : 16, under = (scoped ? Math.min(230, size[1] * 0.36) + 24 : 40) + (foot ? scoped ? 76 : 56 : 0);
+    const top = barHeight(svg.current) + 8, under = (scoped ? Math.min(230, size[1] * 0.36) + 24 : 40) + (scoped ? 76 : 56);
     const h = Math.max(80, size[1] - top - under), fits = (w: number) => Math.max(5, Math.min(24, w / Math.max(1, max[0] - min[0]), h / Math.max(1, max[1] - min[1])));
     // In the middle, or to the left of where the card stands when it would be under it. The same before and after Run.
-    const middle = fits(size[0] - 72), covered = foot && wide && size[0] / 2 + ((max[0] - min[0]) / 2 + 2) * middle > size[0] - CARD;
+    const middle = fits(size[0] - 72), covered = wide && size[0] / 2 + ((max[0] - min[0]) / 2 + 2) * middle > size[0] - CARD;
     const w = covered ? size[0] - CARD : size[0], k = covered ? fits(w - 72) : middle;
     setView({ k, x: w / 2 - ((min[0] + max[0]) / 2) * k, y: top + h / 2 - ((min[1] + max[1]) / 2) * k });
-  }, [size, c, paths, scoped, one, foot, wide]);
-  useEffect(() => { if (following.current && !gesture) fit(); }, [size, scoped, one, wide]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [size, c, paths, scoped, wide]);
+  useEffect(() => { if (following.current && !gesture) fit(); }, [size, scoped, wide]); // eslint-disable-line react-hooks/exhaustive-deps
   const v = view ?? { x: size[0] / 2, y: size[1] / 2, k: 20 };
   const toGrid = (clientX: number, clientY: number): Vec2 => { const r = svg.current!.getBoundingClientRect(); return [(clientX - r.left - v.x) / v.k, (clientY - r.top - v.y) / v.k]; };
   const vNow = useRef(v);
@@ -596,7 +595,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
   });
 
   // The board is a page of the same circuit: a step back goes to the drawing.
-  useStepBack('circuits', foot && onBoard ? { label: 'Drawing', run: () => chooseMode('circuit') } : null);
+  useStepBack('circuits', onBoard ? { label: 'Drawing', run: () => chooseMode('circuit') } : null);
 
   if (!file || !notes.page) return (
     <PanelLayout app="circuits" panels={listPanels}><section className="circ-view" aria-label="Circuits"><p className="circ-problem" role="alert">{'problem' in parsed ? parsed.problem : 'This circuit could not be read.'}</p></section></PanelLayout>
@@ -697,11 +696,11 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
   ], ...(some ? [[{ label: 'Turn', title: 'Turn (R)', icon: ICONS.turn, run: () => turnRound() }, { label: 'Mirror', title: 'Mirror (M)', icon: ICONS.flip, run: mirror }]] : [])];
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Circuits with Mobius…', run: () => setAsking(true) }] : []),
-    { label: 'New circuit', run: () => newCircuit(notes) }, ...(foot ? [] : [{ label: 'Open a KiCad schematic…', run: kicad }]), { label: foot ? 'All circuits as pictures' : 'All circuits', run: onAll }, ...(foot ? [] : [{ label: 'Show the list of circuits', run: aside.show }]),
-    ...(foot ? [{ label: 'Drawing', separated: true, checked: !onBoard, run: () => { if (onBoard) chooseMode('circuit'); } }, { label: 'Board', checked: onBoard, run: () => chooseMode('board') },
+    { label: 'New circuit', run: () => newCircuit(notes) }, { label: 'All circuits as pictures', run: onAll },
+    { label: 'Drawing', separated: true, checked: !onBoard, run: () => { if (onBoard) chooseMode('circuit'); } }, { label: 'Board', checked: onBoard, run: () => chooseMode('board') },
       ...(onSheet ? [{ label: 'Shopping list', disabled: rows.length < 2, run: partsList }] : []),
-      { label: 'Open a KiCad schematic…', separated: true, run: kicad }] : []),
-    ...share.filter((e) => !foot || e.label !== 'Parts list in Sheets').map((e, i) => ({ ...e, separated: i === 0 && !foot })),
+      { label: 'Open a KiCad schematic…', separated: true, run: kicad },
+    ...share.filter((e) => e.label !== 'Parts list in Sheets').map((e, i) => ({ ...e, separated: false })),
     { label: 'Fit it in the window', keys: 'F', separated: true, disabled: onBoard, run: () => { following.current = true; fit(); } },
   ];
   const show = (p: Problem) => {
@@ -724,7 +723,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
       <Checks problems={onBoard ? board.look?.problems ?? [] : problems} fine={onBoard ? board.look ? 'Everything is joined' : undefined : 'Everything is connected'} empty={!listed.length} known={!!window.mobius.circuits?.look} onShow={show} />
     </div>
   );
-  const partsPanel: PanelSpec = { id: 'parts', name: 'Parts', dock: 'left', group: 'side', shown: !foot, render: () => list };
+  const partsPanel: PanelSpec = { id: 'parts', name: 'Parts', dock: 'left', group: 'side', shown: false, render: () => list };
   const ghostPart: Part | null = placing && hover ? newPart(c, placing.kind, snap(hover), placing.turn, placing.flip) : null;
   const marked = new Set(problems.filter((p) => p.stops).flatMap((p) => [p.part, p.wire, p.joint].filter((x): x is string => !!x)));
   const probeNet = probe && look.nets.findIndex((n) => n.name === probe.net);
@@ -740,7 +739,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
   const beside = onBoard ? placedPart?.id ?? (wide ? 'Board' : null) : chosenPart ? kindOf(chosenPart.kind)!.quiet ? kindOf(chosenPart.kind)!.name : `${chosenPart.id}, ${kindOf(chosenPart.kind)!.name}`
     : running ? (wide && canRun ? 'While it runs' : null) : chosen.size > 1 ? `${chosen.size} chosen` : chosen.size ? 'Wire' : null;
   // Where there is no room for the card, its sentence stands over the parts and opens it.
-  const does = foot && running && !beside && !panelOpen && r ? doesWords(c, look, r) : null;
+  const does = running && !beside && !panelOpen && r ? doesWords(c, look, r) : null;
   const turning = {
     onDraft: (id: string, key: string, value: number) => { const n = structuredClone(file); n.parts.find((p) => p.id === id)![key] = value; setDraft(n); }, onDone: () => { if (draft) { const n = structuredClone(draft); change((x) => { Object.assign(x, n); }); setDraft(null); } },
     onSet: (id: string, key: string, value: number | string | boolean) => editPart(id, (p) => { p[key] = value; }), onHold: setHeld, held,
@@ -750,25 +749,13 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
     : wiring ? (wiring.from ? 'Click a pin or a wire to end it, or the page to turn a corner. Esc stops.' : 'Click a pin, a wire or the page to start.') : null;
 
   return (
-    <PanelLayout app="circuits" {...(one ? { mode: 'edit' } : {})} panels={one ? [...aside.panels, partsPanel] : listPanels}>
+    <PanelLayout app="circuits" mode={'edit'} panels={[...aside.panels, partsPanel]}>
       <section ref={root} className="circ-view" aria-label={`Circuit: ${title}`} tabIndex={-1}>
         <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
-        {one ? <>
-          {foot ? <OneBarTools app="circuits" name={menu} tools={[{ label: 'Run', entries: [{ label: running ? 'Stop' : 'Run', keys: running ? '1' : '2', disabled: !canRun || !listed.length, run: runOrStop }, ...asRows(running || onBoard ? groups.flat() : [])] }, { label: 'Add', entries: [wire, ...partRows] }, ...(onBoard ? [] : [{ label: 'Part', entries: partMenu }])]} />
-            : <OneBarTools app="circuits" add={partRows} name={menu} modes={{ label: 'Work on', now: mode, items: MODES, choose: (id) => chooseMode(id as Mode) }} groups={groups} tools={onBoard ? [] : [{ label: 'Part', entries: partMenu }]} />}
-          {foot && <OneBarAct label={running ? 'Stop' : 'Run'} icon={running ? ICONS.stop : ICONS.play} title={running ? 'Stop, and change it (1)' : 'Run: see what it does (2)'} disabled={!canRun || !listed.length} run={runOrStop} />}
+        <OneBarTools app="circuits" name={menu} tools={[{ label: 'Run', entries: [{ label: running ? 'Stop' : 'Run', keys: running ? '1' : '2', disabled: !canRun || !listed.length, run: runOrStop }, ...asRows(running || onBoard ? groups.flat() : [])] }, { label: 'Add', entries: [wire, ...partRows] }, ...(onBoard ? [] : [{ label: 'Part', entries: partMenu }])]} />
+          <OneBarAct label={running ? 'Stop' : 'Run'} icon={running ? ICONS.stop : ICONS.play} title={running ? 'Stop, and change it (1)' : 'Run: see what it does (2)'} disabled={!canRun || !listed.length} run={runOrStop} />
           <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: a picture of it, its parts list, or files for KiCad', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>
-        </> : <>
-          <CircuitTabs />
-          <ToolbarControls label="Work on"><Segmented label="Work on" value={mode} onChange={chooseMode} choices={MODES.map((m) => ({ value: m.id, label: m.label }))} /></ToolbarControls>
-          <ToolbarControls label="Tools">
-            <Menu label="Add a part" entries={partRows} trigger={<button type="button" className="strip-btn bar-text-btn">Add a part ▾</button>} />
-            {groups.flat().map((t) => (t.menu ? <Menu key={t.label} label={t.label} entries={t.menu} trigger={<button type="button" className="strip-btn bar-tool-btn" title={t.title} disabled={t.disabled}>{t.icon}<span>{t.label}</span></button>} />
-              : <button key={t.label} type="button" className="strip-btn bar-tool-btn" title={t.title} aria-pressed={t.pressed} disabled={t.disabled} onClick={t.run}>{t.icon}<span>{t.label}</span></button>))}
-          </ToolbarControls>
-          <AppMenu label="Circuits" entries={menu} />
-        </>}
-        <div className="circ-stage" data-one={one || undefined} data-foot={foot || undefined} data-mode={mode} data-busy={placing || wiring ? 'draw' : gesture?.moved ? gesture.kind : undefined}>
+        <div className="circ-stage" data-one data-foot data-mode={mode} data-busy={placing || wiring ? 'draw' : gesture?.moved ? gesture.kind : undefined}>
           <svg ref={svg} className="circ-page" role="application" aria-label="Circuit" data-view={`${v.x.toFixed(2)} ${v.y.toFixed(2)} ${v.k.toFixed(3)}`} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={release}
             onPointerLeave={() => { if (!gesture) setHover(null); }} onDoubleClick={doubleClick}
             onContextMenu={(e) => { e.preventDefault(); if (running || wiring || placing) { if (wiring || placing) letGo(); return; } const p = toGrid(e.clientX, e.clientY); const id = partAt(p)?.id ?? wireNear(p)?.id; if (id && !chosen.has(id)) setChosen(new Set([id])); setMenuAt({ x: e.clientX, y: e.clientY }); }}>
@@ -778,19 +765,19 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
               {[...paths].map(([id, way]) => { const net = running ? netOf(id) : undefined; return <path key={id} d={wirePath(way)} className="circ-wire" data-wire={id} data-chosen={chosen.has(id) || (probe && net?.name === probe.net) || undefined} data-wrong={marked.has(id) || undefined} style={net ? { stroke: colors.get(net.name) } : undefined} />; })}
               {dots(c).map((d) => { const net = running ? look.nets.find((n) => n.pins.includes(d.end) || n.joints.includes(d.end)) : undefined; return <circle key={d.end} cx={d.at[0]} cy={d.at[1]} r={0.2} className="circ-dot" style={net ? { fill: colors.get(net.name) } : undefined} />; })}
               {c.joints.filter((j) => c.wires.filter((w) => w.from === j.id || w.to === j.id).length < 2).map((j) => <circle key={j.id} cx={j.at[0]} cy={j.at[1]} r={0.22} className="circ-loose" data-chosen={chosen.has(j.id) || undefined} />)}
-              {c.parts.map((p) => <PartDrawing key={p.id} part={p} chosen={chosen.has(p.id)} valueFirst={foot} working={running ? { ...live.get(p.id), ...(p.kind === 'switch' || p.kind === 'button' ? { on: held === p.id || p.on === true } : {}) } : undefined} wrong={marked.has(p.id)} />)}
+              {c.parts.map((p) => <PartDrawing key={p.id} part={p} chosen={chosen.has(p.id)} valueFirst working={running ? { ...live.get(p.id), ...(p.kind === 'switch' || p.kind === 'button' ? { on: held === p.id || p.on === true } : {}) } : undefined} wrong={marked.has(p.id)} />)}
               {running && <Leads circuit={c} colorOf={(end) => { const n = look.nets.find((x) => x.pins.includes(end)); return n && (n.pins.length > 1 || n.ground) ? colors.get(n.name) : undefined; }} />}
               {!running && <PartMarks circuit={c} />}
               {ghostWire && <path d={wirePath(ghostWire)} className="circ-wire circ-ghost-wire" />}
-              {ghostPart && <PartDrawing part={ghostPart} valueFirst={foot} ghost />}
+              {ghostPart && <PartDrawing part={ghostPart} valueFirst ghost />}
               {target && <circle cx={target.at[0]} cy={target.at[1]} r={0.36} className="circ-target" data-on={target.end || target.wire ? true : undefined} />}
               {gesture?.kind === 'box' && <rect x={Math.min(gesture.from[0], gesture.to[0])} y={Math.min(gesture.from[1], gesture.to[1])} width={Math.abs(gesture.to[0] - gesture.from[0])} height={Math.abs(gesture.to[1] - gesture.from[1])} className="circ-box" />}
             </g>
           </svg>
-          {onBoard && <BoardPage state={board} circuit={c} chosen={chosen} onChoose={setChosen} back={below} bare={bare} root={root} one={!!one} foot={foot} wide={wide} onProblem={board.can ? board.problem : 'Laying out a board needs the Mobius app.'} />}
+          {onBoard && <BoardPage state={board} circuit={c} chosen={chosen} onChoose={setChosen} back={below} bare={bare} root={root} one foot wide={wide} onProblem={board.can ? board.problem : 'Laying out a board needs the Mobius app.'} />}
           {running && probe && probeNet !== null && probeNet >= 0 && r && <output className="circ-probe" style={{ left: v.x + probe.at[0] * v.k, top: v.y + probe.at[1] * v.k, ['--net' as string]: colors.get(probe.net) }}>{inWords(settledVolts(r.volts(probeNet)), 'V', 3)}</output>}
-          {!c.parts.length && !placing && !onBoard && <p className="circ-first">{foot ? 'Take a part from the foot and click where it goes.' : 'Add puts a part on the page.'} Drag from pin to pin to wire them.</p>}
-          {foot && <FootTools label={onBoard ? 'The board' : 'Parts'} words tools={footTools} />}
+          {!c.parts.length && !placing && !onBoard && <p className="circ-first">{'Take a part from the foot and click where it goes.'} Drag from pin to pin to wire them.</p>}
+          <FootTools label={onBoard ? 'The board' : 'Parts'} words tools={footTools} />
           {does && !alarm && <button type="button" className="circ-word circ-say" title="What it does, with its wave and values" onClick={() => showPanel('inspector')}>{does}</button>}
           {word && <p className="circ-word" role="status">{word}</p>}
           {running && !canRun && <p className="circ-word" role="alert">Trying a circuit needs the Mobius app.</p>}
@@ -803,11 +790,11 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
         <PanelTab id="inspector" name="Inspector" shown beside={beside} onSay={onAsk && chosen.size > 0 && !onBoard && !running ? (words) => onAsk(withSteps(words, circuitPrompt(words, c, [...chosen], problems))) : undefined}>
           {onBoard ? <BoardInspector state={board} part={placedPart} onMake={() => void makeBoard()} {...(onPart && window.mobius.circuits?.case ? { onCase: () => void makeCase() } : {})} onTurn={turnPlaced} />
             : running
-            ? foot && r && canRun ? <CircuitCard circuit={c} part={chosenPart} runner={r} look={look} colors={colors} measure={netMeasure} shape={shape} probe={probe?.net ?? null} problems={problems} tools={groups.flat()} onShow={show} {...turning} />
+            ? r && canRun ? <CircuitCard circuit={c} part={chosenPart} runner={r} look={look} colors={colors} measure={netMeasure} shape={shape} probe={probe?.net ?? null} problems={problems} tools={groups.flat()} onShow={show} {...turning} />
               : <TryPanel circuit={c} part={chosenPart} runner={canRun ? r : null} look={look} colors={colors} measure={netMeasure} probe={probe?.net ?? null} {...turning} />
             : chosenPart ? <PartInspector key={chosenPart.id} part={chosenPart} onEdit={(fn) => editPart(chosenPart.id, fn)} onPins={(pins) => change((n) => { const p = n.parts.find((x) => x.id === chosenPart.id)!; const was = p.pins ?? []; p.pins = pins; repin(n, p, was); })}
                 onRename={(now) => { let ok = false; change((n) => { ok = rename(n, chosenPart.id, now); }); if (ok) setChosen(new Set([now])); else setNote(`${now} can’t be its name: it is taken, or has a space or a point in it.`); }} onTurn={() => turnRound()} onMirror={mirror} onDelete={takeAway} />
-            : <CircuitInspector circuit={c} chosen={chosen.size} onDelete={takeAway} onTry={() => chooseMode('try')} canTry={canRun && listed.length > 0} more={foot && some ? <><Button onClick={() => turnRound()}>Turn</Button><Button onClick={mirror}>Mirror</Button></> : null} checks={one && !foot ? null : <Checks problems={problems} empty={!listed.length} known={!!window.mobius.circuits?.look} onShow={show} />} />}
+            : <CircuitInspector circuit={c} chosen={chosen.size} onDelete={takeAway} onTry={() => chooseMode('try')} canTry={canRun && listed.length > 0} more={some ? <><Button onClick={() => turnRound()}>Turn</Button><Button onClick={mirror}>Mirror</Button></> : null} checks={<Checks problems={problems} empty={!listed.length} known={!!window.mobius.circuits?.look} onShow={show} />} />}
         </PanelTab>
         {onAsk && <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk(withSteps(words, circuitPrompt(words, c, [...chosen], problems))); }} />}
       </section>

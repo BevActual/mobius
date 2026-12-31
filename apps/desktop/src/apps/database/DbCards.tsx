@@ -25,28 +25,13 @@ function chosenIn(got: DbResult & { ok: true }, rowid: number | null, looks: rea
 
 /** What a card says of its row under the title: states and dates as they are, other values after their column's name. */
 function CardFields({ columns, looks, row, fields, links = [] }: { columns: readonly string[]; looks: readonly ColumnLook[]; row: readonly DbCell[]; fields: readonly number[]; links?: readonly (GridLink | undefined)[] }) {
-  const desk = useNoSide();
   // With the Desk on the rest is beside the card once it is chosen: one line says who or what it goes with, and when.
-  if (desk) {
-    const words = (j: number) => (links[j] ? linkWords(links[j]!, row[j]!) : wordsIn(row[j]!, looks[j]));
-    const full = fields.filter((j) => row[j] !== null && row[j] !== undefined && row[j] !== '');
-    const first = full.find((j) => links[j] || (looks[j]?.look === 'plain' && typeof row[j] === 'string'));
-    const day = full.find((j) => looks[j]?.look === 'date');
-    const said = [first, day].filter((j): j is number => j !== undefined).map(words).join(', ');
-    return said ? <span className="db-card-line">{said}</span> : null;
-  }
-  const has = fields.filter((j) => row[j] !== null && row[j] !== undefined && row[j] !== '');
-  const marks = has.filter((j) => looks[j]?.look === 'state' || looks[j]?.look === 'date');
-  return (
-    <>
-      {has.filter((j) => !marks.includes(j)).map((j) => <span key={j} className="db-card-field"><span>{columns[j]}</span> <span>{wordsIn(row[j]!, looks[j])}</span></span>)}
-      {marks.length > 0 && (
-        <span className="db-card-marks">
-          {marks.map((j) => { const c = choiceOf(looks[j]?.states, row[j]!); return c ? <ChoiceChip key={j} choice={c} /> : <span key={j} className="db-card-date" title={`${columns[j]}: ${editText(row[j]!)}`}>{wordsIn(row[j]!, looks[j])}</span>; })}
-        </span>
-      )}
-    </>
-  );
+  const words = (j: number) => (links[j] ? linkWords(links[j]!, row[j]!) : wordsIn(row[j]!, looks[j]));
+  const full = fields.filter((j) => row[j] !== null && row[j] !== undefined && row[j] !== '');
+  const first = full.find((j) => links[j] || (looks[j]?.look === 'plain' && typeof row[j] === 'string'));
+  const day = full.find((j) => looks[j]?.look === 'date');
+  const said = [first, day].filter((j): j is number => j !== undefined).map(words).join(', ');
+  return said ? <span className="db-card-line">{said}</span> : null;
 }
 
 /** Board: the table's rows as cards in lanes, one lane for each value of a column; dragging a card to a lane sets it. */
@@ -55,7 +40,6 @@ export function BoardView({ db, onEmail }: { db: DatabasesState; onEmail?: ((to:
   const [menu, setMenu] = useState<{ x: number; y: number; row: number } | null>(null);
   const [over, setOver] = useState<number | null>(null);
   const types = columnsOf(db);
-  const desk = useNoSide();
   const [chosen, setChosen] = useState<number | null>(null);
   const names = types.map((t) => t.name);
   useEffect(() => {
@@ -108,7 +92,7 @@ export function BoardView({ db, onEmail }: { db: DatabasesState; onEmail?: ((to:
   return (
     <>
       <DbTools db={db} by={{ label: 'Group by', value: group, columns, none: false, pick: (c) => db.setGroup(c || null) }} />
-      {desk && <RowBeside named db={db} onEmail={onEmail} row={chosenIn(got, chosen, looks)} />}
+      <RowBeside named db={db} onEmail={onEmail} row={chosenIn(got, chosen, looks)} />
       <div className="db-board" aria-label="Board">
         {lanes.length === 0 && <div className="db-empty"><p>{rows.length === 0 ? 'No rows yet.' : 'Pick a column to group by.'}</p></div>}
         {lanes.map((lane, li) => (
@@ -120,7 +104,7 @@ export function BoardView({ db, onEmail }: { db: DatabasesState; onEmail?: ((to:
             <ul className="db-cards">
               {lane.rows.map((i) => (
                 <li key={rowid(i)}>
-                  <button type="button" className="db-card" draggable={!fixed} data-chosen={(desk && chosen === rowid(i)) || undefined} onClick={desk ? () => setChosen(rowid(i)) : undefined} aria-label={titleCol >= 0 ? showCell(rows[i]![titleCol] ?? null) || 'Untitled' : `Row ${i + 1}`}
+                  <button type="button" className="db-card" draggable={!fixed} data-chosen={chosen === rowid(i) || undefined} onClick={() => setChosen(rowid(i))} aria-label={titleCol >= 0 ? showCell(rows[i]![titleCol] ?? null) || 'Untitled' : `Row ${i + 1}`}
                     onDragStart={(e) => { e.dataTransfer.setData('application/x-mobius-row', String(i)); e.dataTransfer.effectAllowed = 'move'; }}
                     onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, row: i }); }}
                     onKeyDown={(e) => { if ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu') { e.preventDefault(); const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.left + 8, y: b.bottom, row: i }); } }}>
@@ -154,7 +138,6 @@ export function GalleryView({ db, onEmail }: { db: DatabasesState; onEmail?: ((t
   const [covers, setCovers] = useState<{ key: string; urls: Record<string, string> }>({ key: '', urls: {} });
   const undo = db.undo && db.undo.db === db.open && db.undo.table === db.table ? db.undo : null;
   const types = columnsOf(db);
-  const desk = useNoSide();
   const [chosen, setChosen] = useState<number | null>(null);
   const names = types.map((t) => t.name);
   useEffect(() => {
@@ -189,15 +172,11 @@ export function GalleryView({ db, onEmail }: { db: DatabasesState; onEmail?: ((t
   const urls = covers.key === coverKey ? covers.urls : {};
   const typeOf = (x: string) => types.find((t) => t.name === x)?.type ?? '';
   const at = chosen === null ? -1 : rows.findIndex((_, i) => rowid(i) === chosen);
-  const shownRow: RecordRow | null = at >= 0 && !desk ? {
-    key: `${db.table}:${chosen}`, at, columns, values: rows[at]!,
-    fixed: columns.map((x) => Boolean(types.find((t) => t.name === x)?.works)),
-    save: db.editable ? (j, text) => void db.setCell(chosen!, columns[j]!, rows[at]![j] ?? null, typedValue(text, typeOf(columns[j]!))) : undefined,
-  } : null;
+  const shownRow: RecordRow | null = null;
   return (
     <>
       <DbTools db={db} by={{ label: 'Pictures from', value: cover, columns, none: true, pick: db.setCover }} />
-      {desk && <RowBeside named db={db} onEmail={onEmail} row={chosenIn(got, chosen, looks, urls[String(chosen)])} />}
+      <RowBeside named db={db} onEmail={onEmail} row={chosenIn(got, chosen, looks, urls[String(chosen)])} />
       <div className="db-gallery" aria-label="Gallery">
         {rows.length === 0 && <div className="db-empty"><p>No rows yet.</p></div>}
         <ul className="db-gallery-cards">
@@ -205,7 +184,7 @@ export function GalleryView({ db, onEmail }: { db: DatabasesState; onEmail?: ((t
             const url = urls[String(rowid(i))];
             return (
               <li key={rowid(i)}>
-                <button type="button" className="db-gallery-card" data-chosen={(desk && chosen === rowid(i)) || undefined} aria-label={title(i)} onClick={() => setChosen(rowid(i))}>
+                <button type="button" className="db-gallery-card" data-chosen={chosen === rowid(i) || undefined} aria-label={title(i)} onClick={() => setChosen(rowid(i))}>
                   {cover && <span className="db-gallery-cover" data-empty={!url || undefined}>{url ? <img src={url} alt="" draggable={false} /> : null}</span>}
                   <span className="db-card-title">{title(i)}</span>
                   <CardFields columns={columns} looks={looks} row={r} fields={extra} links={links} />
@@ -239,7 +218,6 @@ export function CalendarView({ db, onEmail }: { db: DatabasesState; onEmail?: ((
   const [over, setOver] = useState<string | null>(null);
   const undo = db.undo && db.undo.db === db.open && db.undo.table === db.table ? db.undo : null;
   const types = columnsOf(db);
-  const desk = useNoSide();
   const [chosen, setChosen] = useState<number | null>(null);
   const names = types.map((t) => t.name);
   useEffect(() => {
@@ -278,7 +256,7 @@ export function CalendarView({ db, onEmail }: { db: DatabasesState; onEmail?: ((
   return (
     <>
       <DbTools db={db} by={{ label: 'Dates from', value: dateCol, columns, none: !dateCol, pick: (c) => db.setDateCol(c || null) }} />
-      {desk && <RowBeside named db={db} onEmail={onEmail} row={chosenIn(got, chosen, looks)} />}
+      <RowBeside named db={db} onEmail={onEmail} row={chosenIn(got, chosen, looks)} />
       <div className="db-calendar" aria-label="Calendar">
         <header className="db-cal-head">
           <button type="button" className="strip-btn" aria-label="Previous month" onClick={() => setMonth(monthOf(`${key}-01`, -1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5" /></svg></button>
@@ -302,7 +280,7 @@ export function CalendarView({ db, onEmail }: { db: DatabasesState; onEmail?: ((
                   <ul className="db-cal-cards">
                     {here.map((i) => (
                       <li key={rowid(i)}>
-                        <button type="button" className="db-cal-card" data-chosen={(desk && chosen === rowid(i)) || undefined} onClick={desk ? () => setChosen(rowid(i)) : undefined} draggable={!fixed} data-tone={toneOf(i) ? true : undefined} style={toneOf(i)?.style} title={[title(i), toneOf(i)?.name].filter(Boolean).join(', ')}
+                        <button type="button" className="db-cal-card" data-chosen={chosen === rowid(i) || undefined} onClick={() => setChosen(rowid(i))} draggable={!fixed} data-tone={toneOf(i) ? true : undefined} style={toneOf(i)?.style} title={[title(i), toneOf(i)?.name].filter(Boolean).join(', ')}
                           onDragStart={(e) => { e.dataTransfer.setData('application/x-mobius-row', String(i)); e.dataTransfer.effectAllowed = 'move'; }}>{title(i)}</button>
                       </li>
                     ))}

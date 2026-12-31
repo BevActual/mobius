@@ -204,12 +204,7 @@ export function SideThreads({ projects, conversation, bots, onOpen }: { projects
 /** New thread in the tool row while a space's Home shows. */
 function SpaceToolbar({ project, onNewThread }: { project: ProjectInfo; onNewThread: () => void }) {
   // The one-row bar has New thread itself (HomeBar).
-  if (useOneBar()) return null;
-  return (
-    <ToolbarControls label="Space">
-      <button type="button" className="btn" title={`New thread in ${project.name}`} onClick={onNewThread}>New thread</button>
-    </ToolbarControls>
-  );
+  return null;
 }
 
 /**

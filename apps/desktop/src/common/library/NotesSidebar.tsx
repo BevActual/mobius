@@ -305,11 +305,9 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
         <button type="button" className="side-space" title={`List only the ${words.items} that are in ${space.name}`} onClick={() => setOnly(true)}>Only {space.name}</button>
       )}
       {narrowed && space && hits === null && tag === null ? (
-        <SidebarSection title={space.name} action={
-          <button type="button" className="strip-btn notes-tag-clear" aria-label={`Show every ${words.item}`} title={`Show every ${words.item}, not only those in ${space.name}`} onClick={() => setOnly(false)}>
+        <SidebarSection title={space.name} action={<button type="button" className="strip-btn notes-tag-clear" aria-label={`Show every ${words.item}`} title={`Show every ${words.item}, not only those in ${space.name}`} onClick={() => setOnly(false)}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
-          </button>
-        }>
+          </button>}>
           {inSpace.length === 0 && <li className="side-empty">No {words.items} are in {space.name} yet. A {words.item}’s menu adds it.</li>}
           {inSpace.map((pg) => pageRow(pg, pg.notebook, `space:${pg.path}`))}
         </SidebarSection>

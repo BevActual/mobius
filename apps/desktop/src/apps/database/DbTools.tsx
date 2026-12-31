@@ -70,12 +70,10 @@ export function Conditions({ db, columns }: { db: DatabasesState; columns: reado
   const active = db.prefs.where.filter((c) => columns.includes(c.column) && (!COND_OPS.find((o) => o.op === c.op)?.needsValue || c.value.trim() !== '')).length;
   return (
     <Popover label="Conditions" className="db-conds"
-      trigger={
-        <button type="button" className="strip-btn db-cond-btn" aria-label={active ? `Conditions, ${active} on` : 'Conditions'} title="Show only rows that meet conditions" data-on={active > 0 || undefined}>
+      trigger={<button type="button" className="strip-btn db-cond-btn" aria-label={active ? `Conditions, ${active} on` : 'Conditions'} title="Show only rows that meet conditions" data-on={active > 0 || undefined}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5h13l-5 6v4.5l-3 1.5v-6z" /></svg>
           {active > 0 && <span className="db-cond-count">{active}</span>}
-        </button>
-      }>
+        </button>}>
       <PopoverTitle>Show rows where</PopoverTitle>
       <ConditionRows db={db} columns={columns} />
     </Popover>
@@ -137,12 +135,10 @@ function SavedViews({ db }: { db: DatabasesState }) {
   const { current } = savedHere(db);
   return (
     <Popover label="Saved views" className="db-saved" open={open} onOpenChange={setOpen}
-      trigger={
-        <button type="button" className="strip-btn bar-tool-btn db-saved-btn" aria-label={current ? `Saved views, showing ${current.name}` : 'Saved views'} title="Open a saved view, or save this one" data-on={current !== undefined || undefined}>
+      trigger={<button type="button" className="strip-btn bar-tool-btn db-saved-btn" aria-label={current ? `Saved views, showing ${current.name}` : 'Saved views'} title="Open a saved view, or save this one" data-on={current !== undefined || undefined}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 3.5h9v13L10 13.5l-4.5 3z" /></svg>
           <span>{current ? current.name : 'Views'}</span>
-        </button>
-      }>
+        </button>}>
       <PopoverTitle>{savedTitle(db)}</PopoverTitle>
       <SavedList db={db} onDone={() => setOpen(false)} />
     </Popover>
@@ -159,12 +155,10 @@ const NO_ADD: readonly MenuEntry[] = [];
  * words at the foot.
  */
 export function DbTools({ db, children, by, add = NO_ADD, from = 'data' }: { db: DatabasesState; children?: ReactNode; by?: ColumnPick; /** The way of showing the table that Done goes back to. */ from?: DbView; /** What Add makes here, first: a row, a column. */ add?: readonly MenuEntry[] }) {
-  const one = useOneBar(), desk = useNoSide();
   const [ask, setAsk] = useState<'conditions' | 'saved' | 'column' | null>(null);
   const page = PAGES.find((p) => p.id === db.view);
   // With the Desk on the way back is the button at the top left, which says the table's name.
-  useStepBack('database', desk && page && db.table ? { label: db.table, run: () => db.show(from) } : null);
-  const back = page && !desk && <button type="button" className="btn db-page-done" onClick={() => db.show(from)}>Done</button>;
+  useStepBack('database', page && db.table ? { label: db.table, run: () => db.show(from) } : null);
   const rows = VIEWS.some((v) => v.id === db.view);
   const names = db.list.find((d) => d.name === db.open)?.tables.find((t) => t.name === db.table)?.columns.map((c) => c.name) ?? [];
   const own = rows && <>
@@ -181,48 +175,37 @@ export function DbTools({ db, children, by, add = NO_ADD, from = 'data' }: { db:
     {children}
   </>;
   // The one-row bar has Add and Share; how the table shows, and what of it, stands over the table.
-  if (one) {
-    const send = (format: 'csv' | 'xlsx') => () => { if (db.open && db.table) void db.exportTable(db.open, db.table, format); };
-    const share: MenuEntry[] = [useInEntry(() => (db.open && db.table ? tableParcel(db, db.open, db.table) : null), { detail: 'The table, with all its rows' }), { label: 'Export as Excel', run: send('xlsx') }, { label: 'Export as CSV', run: send('csv') }];
-    const pages: MenuEntry[] = PAGES.map((p) => ({ label: p.row, run: () => db.show(p.id) }));
-    const { mine, current } = savedHere(db);
-    const under: MenuEntry[] = !desk ? pages : [
-      ...pages,
-      ...(rows ? [{ label: 'Conditions…', separated: true, run: () => setAsk('conditions') }] : []),
-      ...(rows && by ? [{ label: `${by.label}…`, ...(by.value ? { detail: by.value } : {}), run: () => setAsk('column') }] : []),
-      ...(rows && db.canSaveViews ? [...mine.map((v, i): MenuEntry => ({ label: v.name, checked: current?.id === v.id, separated: i === 0, run: () => db.openView(v.id) })), { label: 'Saved views…', run: () => setAsk('saved') }] : []),
-      // Named as in the window's own menu, which has them too, so each is there once.
-      { ...share[0]!, separated: true }, { label: 'Export table as CSV', run: send('csv') }, { label: 'Export table as Excel (.xlsx)', run: send('xlsx') },
-    ];
-    return <>
-      {db.undo && <ToolbarUndoFrom undo={() => void db.undoLast()} canRedo={false} />}
-      {db.table && !desk && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: export this table', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>}
-      <OneBarTools app="database" add={[...add, { label: 'Table…', separated: add.length > 0, run: () => sendCommand('new-table') }, { label: 'Import a CSV file…', run: () => window.dispatchEvent(new Event(IMPORT_CSV)) }]}
-        {...(desk && db.table && rows ? { modes: { label: 'View', now: db.view, items: DESK_VIEWS, choose: (id: string) => db.show(id as DbView) } } : {})}
-        name={db.table ? under : undefined}
-        tools={[{ label: 'View', entries: (desk ? DESK_VIEWS.map((v) => ({ id: v.id, name: v.label })) : VIEWS).map((v) => ({ label: `${v.name} view`, checked: db.view === v.id, run: () => db.show(v.id) })) }]} />
-      {(!desk || page) && <div className="db-over" role="group" aria-label="How the table shows">
-        {page ? <h2 className="db-page-name">{page.name}</h2> : <ViewSwitch label="View" views={VIEWS} value={db.view} onChange={db.show} />}
-        <span className="db-over-own">{back}{own}{db.table && rows && db.canSaveViews && <SavedViews db={db} />}</span>
-      </div>}
-      {desk && db.table && rows && <DbFind key={`${db.open}/${db.table}`} db={db} onEdit={() => setAsk('conditions')} />}
-      {ask === 'conditions' && <Dialog open onOpenChange={(o) => { if (!o) setAsk(null); }} title="Show rows where" className="db-ask" actions={<Button kind="primary" onClick={() => setAsk(null)}>Done</Button>}><ConditionRows db={db} columns={names} /></Dialog>}
-      {ask === 'saved' && <Dialog open onOpenChange={(o) => { if (!o) setAsk(null); }} title={savedTitle(db)} className="db-ask" actions={<Button onClick={() => setAsk(null)}>Done</Button>}><SavedList db={db} onDone={() => setAsk(null)} /></Dialog>}
-      {ask === 'column' && by && (
-        <Dialog open onOpenChange={(o) => { if (!o) setAsk(null); }} title={by.label} className="db-ask" actions={<Button onClick={() => setAsk(null)}>Cancel</Button>}>
-          <ul className="db-saved-list" aria-label={by.label}>
-            {[...(by.none ? [''] : []), ...by.columns].map((c) => <li key={c}><button type="button" className="db-saved-open" aria-current={(by.value ?? '') === c ? 'true' : undefined} onClick={() => { by.pick(c); setAsk(null); }}><span className="db-name">{c || 'None'}</span></button></li>)}
-          </ul>
-        </Dialog>
-      )}
-    </>;
-  }
-  return (
-    <ToolbarControls label="Database">
-      {own}
-      {db.table && rows && db.canSaveViews && <SavedViews db={db} />}
-      {rows && <span className="db-tools-sep" aria-hidden="true" />}
-      <ViewSwitch label="View" views={[...VIEWS, ...PAGES]} value={db.view} onChange={db.show} />
-    </ToolbarControls>
-  );
+  const send = (format: 'csv' | 'xlsx') => () => { if (db.open && db.table) void db.exportTable(db.open, db.table, format); };
+  const share: MenuEntry[] = [useInEntry(() => (db.open && db.table ? tableParcel(db, db.open, db.table) : null), { detail: 'The table, with all its rows' }), { label: 'Export as Excel', run: send('xlsx') }, { label: 'Export as CSV', run: send('csv') }];
+  const pages: MenuEntry[] = PAGES.map((p) => ({ label: p.row, run: () => db.show(p.id) }));
+  const { mine, current } = savedHere(db);
+  const under: MenuEntry[] = [
+    ...pages,
+    ...(rows ? [{ label: 'Conditions…', separated: true, run: () => setAsk('conditions') }] : []),
+    ...(rows && by ? [{ label: `${by.label}…`, ...(by.value ? { detail: by.value } : {}), run: () => setAsk('column') }] : []),
+    ...(rows && db.canSaveViews ? [...mine.map((v, i): MenuEntry => ({ label: v.name, checked: current?.id === v.id, separated: i === 0, run: () => db.openView(v.id) })), { label: 'Saved views…', run: () => setAsk('saved') }] : []),
+    // Named as in the window's own menu, which has them too, so each is there once.
+    { ...share[0]!, separated: true }, { label: 'Export table as CSV', run: send('csv') }, { label: 'Export table as Excel (.xlsx)', run: send('xlsx') },
+  ];
+  return <>
+    {db.undo && <ToolbarUndoFrom undo={() => void db.undoLast()} canRedo={false} />}
+    <OneBarTools app="database" add={[...add, { label: 'Table…', separated: add.length > 0, run: () => sendCommand('new-table') }, { label: 'Import a CSV file…', run: () => window.dispatchEvent(new Event(IMPORT_CSV)) }]}
+      {...(db.table && rows ? { modes: { label: 'View', now: db.view, items: DESK_VIEWS, choose: (id: string) => db.show(id as DbView) } } : {})}
+      name={db.table ? under : undefined}
+      tools={[{ label: 'View', entries: DESK_VIEWS.map((v) => ({ id: v.id, name: v.label })).map((v) => ({ label: `${v.name} view`, checked: db.view === v.id, run: () => db.show(v.id) })) }]} />
+    {page && <div className="db-over" role="group" aria-label="How the table shows">
+      {page ? <h2 className="db-page-name">{page.name}</h2> : <ViewSwitch label="View" views={VIEWS} value={db.view} onChange={db.show} />}
+      <span className="db-over-own">{own}{db.table && rows && db.canSaveViews && <SavedViews db={db} />}</span>
+    </div>}
+    {db.table && rows && <DbFind key={`${db.open}/${db.table}`} db={db} onEdit={() => setAsk('conditions')} />}
+    {ask === 'conditions' && <Dialog open onOpenChange={(o) => { if (!o) setAsk(null); }} title="Show rows where" className="db-ask" actions={<Button kind="primary" onClick={() => setAsk(null)}>Done</Button>}><ConditionRows db={db} columns={names} /></Dialog>}
+    {ask === 'saved' && <Dialog open onOpenChange={(o) => { if (!o) setAsk(null); }} title={savedTitle(db)} className="db-ask" actions={<Button onClick={() => setAsk(null)}>Done</Button>}><SavedList db={db} onDone={() => setAsk(null)} /></Dialog>}
+    {ask === 'column' && by && (
+      <Dialog open onOpenChange={(o) => { if (!o) setAsk(null); }} title={by.label} className="db-ask" actions={<Button onClick={() => setAsk(null)}>Cancel</Button>}>
+        <ul className="db-saved-list" aria-label={by.label}>
+          {[...(by.none ? [''] : []), ...by.columns].map((c) => <li key={c}><button type="button" className="db-saved-open" aria-current={(by.value ?? '') === c ? 'true' : undefined} onClick={() => { by.pick(c); setAsk(null); }}><span className="db-name">{c || 'None'}</span></button></li>)}
+        </ul>
+      </Dialog>
+    )}
+  </>;
 }

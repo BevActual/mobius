@@ -32,10 +32,9 @@ const KINDS: { place: RecordingKind; label: string }[] = [{ place: 'screen', lab
 const collectionsOf = (all: readonly Recording[]) => [...new Set(all.map((r) => r.about.collection).filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b));
 
 export function RecorderSidebar({ recorder: r }: { recorder: RecorderState }) {
-  const noSide = useNoSide();
   const collections = collectionsOf(r.all);
   const count = (p: RecorderPlace) => shownOf(r.all, p, '').length;
-  const row = (place: RecorderPlace, label: string, icon: ReactNode) => <SidebarRow key={place} icon={<span className="side-icon rec-side">{icon}</span>} label={label} count={count(place)} current={r.place === place && !r.open && (!noSide || r.browsing)} onSelect={() => r.setPlace(place)} />;
+  const row = (place: RecorderPlace, label: string, icon: ReactNode) => <SidebarRow key={place} icon={<span className="side-icon rec-side">{icon}</span>} label={label} count={count(place)} current={r.place === place && !r.open && r.browsing} onSelect={() => r.setPlace(place)} />;
   return (
     <AppSidebar label="Recorder" className="rec-sidebar">
       <SidebarSearch label="Search recordings" value={r.query} onChange={(q) => { r.setQuery(q); r.setBrowsing(true); if (r.open) r.openRecording(null); }} />
@@ -72,11 +71,9 @@ export function RecorderView({ recorder: r, to }: { recorder: RecorderState; to:
   const { message, setMessage } = r;
   useEffect(() => { if (!message) return undefined; const t = window.setTimeout(() => setMessage(''), 8000); return () => window.clearTimeout(t); }, [message, setMessage]);
   const busy = r.state !== 'idle';
-  // With the Desk on there is a page to record from, so Record is on it and not in the bar.
-  const noSide = useNoSide();
   const { choosing, setChoosing, openRecording, setBrowsing, setPlace, setQuery } = r;
   const home = useCallback(() => { setPlace('all'); setQuery(''); setBrowsing(false); }, [setPlace, setQuery, setBrowsing]);
-  useEffect(() => { if (noSide && choosing === 'record') { setChoosing(null); home(); } }, [noSide, choosing, setChoosing, home]);
+  useEffect(() => { if (choosing === 'record') { setChoosing(null); home(); } }, [ choosing, setChoosing, home]);
   const entries = (rec: Recording): MenuEntry[] => [
     { label: 'Rename…', run: () => setNaming({ rec, what: 'name' }) },
     { label: rec.about.collection ? 'Move to another collection…' : 'Put in a collection…', run: () => setNaming({ rec, what: 'collection' }) },
@@ -90,29 +87,29 @@ export function RecorderView({ recorder: r, to }: { recorder: RecorderState; to:
 
   const second = pair && r.open?.name === pair.first ? r.all.find((x) => x.name === pair.second) : undefined;
 
-  useStepBack('recorder', !noSide || busy || r.fresh ? null
+  useStepBack('recorder', busy || r.fresh ? null
     : second ? { label: 'Screenshot', run: () => setPair(null) }
       : r.open ? (r.browsing ? { label: 'Recordings', run: () => openRecording(null) } : { label: 'Recorder', run: () => openRecording(null) })
         : r.browsing ? { label: 'Recorder', run: home } : null);
   const starts = [{ label: 'Recorder', entries: [{ label: 'Record', icon: record.icon, disabled: busy, run: record.run }, { label: 'Screenshot', icon: shoot.icon, disabled: busy, run: shoot.run }] }];
-  const base = noSide ? [] : [record, shoot];
+  const base = [];
 
   let body: ReactNode;
   if (r.fresh) body = <PartChooser r={r} />;
   else if (busy) body = <RecordingNow r={r} />;
-  else if (r.open && second) body = <div className="rec-page"><OneBarTools app="recorder" groups={[base]} tools={noSide ? starts : undefined} /><CompareShots key={`${r.open.name}\n${second.name}`} r={r} first={r.open} second={second} onClose={() => setPair(null)} /></div>;
-  else if (r.open?.kind === 'screenshot') body = <ShotPage key={r.open.name} r={r} rec={r.open} to={to} base={base} starts={noSide ? starts : undefined} more={entries(r.open)} />;
-  else if (r.open) body = <FilmPage key={r.open.name} r={r} rec={r.open} to={to} base={base} starts={noSide ? starts : undefined} more={entries(r.open)} />;
-  else if (noSide && !r.browsing) body = <RecorderHome r={r} bar={{ tools: starts }} onMenu={(x, y, rec) => setMenu({ x, y, rec })} />;
+  else if (r.open && second) body = <div className="rec-page"><OneBarTools app="recorder" groups={[base]} tools={starts} /><CompareShots key={`${r.open.name}\n${second.name}`} r={r} first={r.open} second={second} onClose={() => setPair(null)} /></div>;
+  else if (r.open?.kind === 'screenshot') body = <ShotPage key={r.open.name} r={r} rec={r.open} to={to} base={base} starts={starts} more={entries(r.open)} />;
+  else if (r.open) body = <FilmPage key={r.open.name} r={r} rec={r.open} to={to} base={base} starts={starts} more={entries(r.open)} />;
+  else if (!r.browsing) body = <RecorderHome r={r} bar={{ tools: starts }} onMenu={(x, y, rec) => setMenu({ x, y, rec })} />;
   else body = <Library r={r} onMenu={(x, y, rec) => setMenu({ x, y, rec })} />;
 
   return (
     <section className="rec-view" aria-label="Recorder">
-      {(r.fresh || busy || (!r.open && (!noSide || r.browsing))) && <OneBarTools app="recorder" groups={[base]} tools={noSide ? starts : undefined} />}
-      {noSide && !busy && !r.fresh && <OneBarEnd><OneTool align="end" tool={shoot} /></OneBarEnd>}
+      {(r.fresh || busy || (!r.open && r.browsing)) && <OneBarTools app="recorder" groups={[base]} tools={starts} />}
+      {!busy && !r.fresh && <OneBarEnd><OneTool align="end" tool={shoot} /></OneBarEnd>}
       {body}
       {message && <p className="rec-toast" role="status">{message}{/Settings, Voice/.test(message) && <button type="button" className="rec-link" onClick={to.settings}>Open Settings</button>}</p>}
-      {r.choosing && !(noSide && r.choosing === 'record') && <ChooseDialog r={r} what={r.choosing} />}
+      {r.choosing && !(r.choosing === 'record') && <ChooseDialog r={r} what={r.choosing} />}
       {menu && <PointMenu x={menu.x} y={menu.y} label={menu.rec.name} entries={entries(menu.rec)} onClose={() => setMenu(null)} />}
       {pairing && <ChooseOther r={r} rec={pairing} cover={(x) => <Cover rec={x} />} onClose={() => setPairing(null)} onChoose={(other) => { setPair({ first: pairing.name, second: other }); setPairing(null); r.openRecording(pairing.name); }} />}
       {naming && <NameDialog r={r} {...naming} onClose={() => setNaming(null)} />}
@@ -165,7 +162,6 @@ function Library({ r, onMenu }: { r: RecorderState; onMenu: (x: number, y: numbe
 
 /** A recording being made, as Mobius's own window shows it. */
 function RecordingNow({ r }: { r: RecorderState }) {
-  const noSide = useNoSide();
   const [, tick] = useState(0);
   useEffect(() => { const t = window.setInterval(() => tick((n) => n + 1), 250); return () => window.clearInterval(t); }, []);
   const on = r.state === 'running' || r.state === 'paused';
@@ -177,7 +173,7 @@ function RecordingNow({ r }: { r: RecorderState }) {
       <div className="rec-now-tools"><Button kind="primary" autoFocus onClick={() => void r.stop()}>Done</Button><Button kind="quiet" onClick={() => void r.discard()}>Discard</Button></div>
     </div>
   );
-  if (noSide && on && now) {
+  if (on && now) {
     const seen = now.picture ? <LiveLook track={now.picture} /> : now.camera ? <CameraLook stream={now.camera} /> : <div className="rec-stage-voice"><Level track={now.heard} bars={40} still={r.state === 'paused'} /></div>;
     return (
       <div className="rec-live" data-state={r.state}>

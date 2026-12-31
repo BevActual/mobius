@@ -17,7 +17,7 @@ export function usePanes(w: WithAppData) {
     preferences, conversation, setChatOpen, appearance, startedUp, tasks, setOpened, sideMode, agentView, bots, botIds,
     agentRun, setAgentRun,
   } = w;
-  const [firstDesk] = useState(() => !WORK_WINDOW && deskOn() && firstOnDesk());
+  const [firstDesk] = useState(() => !WORK_WINDOW && firstOnDesk());
   const [eventToken, setEventToken] = useState(0);
   const [meetWith, setMeetWith] = useState<EventFor>({ who: '', n: 0 });
   // An event to open in Calendar, from the Inbox's Answer: its id and day, and a count so the same one opens again.
@@ -73,7 +73,7 @@ export function usePanes(w: WithAppData) {
   const underDesk = useRef<readonly [AppId, AppId] | null>(null);
   const setApp = useCallback((id: AppId) => {
     const { panes: [a, b], focused: f } = panesNow.current;
-    if (deskOn() && !WORK_WINDOW) {
+    if (!WORK_WINDOW) {
       const kept = underDesk.current;
       if (id === 'agent') {
         if (b !== null && a !== 'agent' && b !== 'agent') underDesk.current = [a, b];
@@ -106,7 +106,7 @@ export function usePanes(w: WithAppData) {
     setPanes(f === 0 ? [id, b] : [a, id]);
   }, []);
   // The Desk just chosen, or Mobius opened again on a split it left beside the conversation.
-  const desk = useDeskOn() && !WORK_WINDOW;
+  const desk = !WORK_WINDOW;
   useEffect(() => {
     if (desk && panesNow.current.panes[1] !== null && panesNow.current.panes.includes('agent')) { setPanes((p) => [p[panesNow.current.focused] ?? p[0], null]); setFocused(0); }
   }, [desk]);
@@ -228,16 +228,7 @@ export function usePanes(w: WithAppData) {
   const showBeside = useCallback((id: AppId): boolean => {
     const { panes: [a, b], focused: f } = panesNow.current;
     // On the Desk what was changed is marked, and stands beside the thread as a card.
-    if (here.current.narrow || deskOn()) return false;
-    const focusedApp = f === 1 && b !== null ? b : a;
-    const otherApp = f === 1 ? a : b;
-    if (focusedApp !== 'agent') return false;
-    if (otherApp === id) return true;
-    if (otherApp !== null) return false;
-    splitByMobius.current = true;
-    saveByMobius(true);
-    setPanes([a, id]);
-    return true;
+    return false;
   }, []);
   return {
     eventToken, setEventToken, meetWith, setMeetWith, showEvent, setShowEvent, bindings, settingsOpen, setSettingsOpen,

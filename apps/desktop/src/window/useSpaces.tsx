@@ -30,8 +30,8 @@ export function useSpaces(w: WithHandedWork) {
   useEffect(() => {
     const were = knownWork.current, bar = loadBar();
     knownWork.current = new Map(work.tabs.map((t) => [t.id, { key: deskThing(t).key, loose: !t.ref || !!t.passing }]));
-    if (!were || !space || (!deskOn() && (!bar.work || bar.workAt !== 'left'))) return;
-    const known = new Set(work.tabs.filter((t) => { const was = were.get(t.id); return was && !(deskOn() && t.ref && was.loose && was.key !== deskThing(t).key); }).map((t) => t.id));
+    if (!were || !space) return;
+    const known = new Set(work.tabs.filter((t) => { const was = were.get(t.id); return was && !(t.ref && was.loose && was.key !== deskThing(t).key); }).map((t) => t.id));
     const next = workJoined(work, known, space, workProjects);
     if (next !== work) setWork(next);
   }, [work, space, workProjects]);
@@ -52,7 +52,7 @@ export function useSpaces(w: WithHandedWork) {
   };
   // With the Desk on, the space goes with the thing: one opened or chosen that another space holds is that space's, so the
   // way back leads to where it is kept.
-  const deskNow = useDeskOn() && !WORK_WINDOW;
+  const deskNow = !WORK_WINDOW;
   const followed = useRef(work.active);
   useEffect(() => {
     if (followed.current === work.active) return;
@@ -167,7 +167,7 @@ export function useSpaces(w: WithHandedWork) {
   // An event made from a message or a note while a space shows is the space's too, whichever calendar it went in.
   useEffect(() => {
     const event = (e: Event) => (e as CustomEvent<CalendarEvent>).detail;
-    const made = (e: Event) => { if (space && deskOn()) void projects.addItem(space, 'calendar', JSON.stringify(eventTarget(event(e))), event(e).title); };
+    const made = (e: Event) => { if (space) void projects.addItem(space, 'calendar', JSON.stringify(eventTarget(event(e))), event(e).title); };
     const gone = (e: Event) => { for (const p of projects.list) for (const i of p.items ?? []) if (i.app === 'calendar' && i.ref === JSON.stringify(eventTarget(event(e)))) void projects.removeItem(p.id, i.id); };
     window.addEventListener(EVENT_MADE, made);
     window.addEventListener(EVENT_GONE, gone);

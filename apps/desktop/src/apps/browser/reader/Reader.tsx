@@ -228,7 +228,7 @@ export function ReaderPage({ reading, review, tab, onAsk }: { reading: NotesStat
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const inBar = useOneBar() ? { tab: ONE_BAR } : {};
+  const inBar = { tab: ONE_BAR };
   const startAdding = () => { setAdding(true); window.setTimeout(() => field.current?.focus(), 0); };
   const saveBar = (
     <form className="reader-save" onSubmit={submit} aria-label="Save to read later" onKeyDown={(e) => { if (e.key === 'Escape' && page) { e.preventDefault(); setAdding(false); setLink(''); setMessage(''); } }}>

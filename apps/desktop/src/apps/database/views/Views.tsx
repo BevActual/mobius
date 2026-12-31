@@ -232,7 +232,6 @@ interface Props {
 
 /** One view: its tiles in a grid, each live from its app. Edit rearranges them; Mobius's changes come dashed. */
 export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases = [] }: Props) {
-  const one = useOneBar();
   const schedules = useSchedules();
   const pinned = usePinnedView();
   const parsed = useMemo(() => (views.page ? parseView(views.text) : null), [views.page, views.text]);
@@ -322,26 +321,10 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
   return (
     <section className="views-page" aria-label={views.page.title} data-editing={editing || undefined}>
       {removed && <ToolbarUndoFrom undo={undoRemove} canRedo={false} />}
-      {one ? <OneBarTools app="views" tools={[{ label: 'Dashboard', entries: [...tiles, { label: 'Move and remove tiles', run: () => setEditing((e) => !e) }, { label: pinTool.label, run: pinTool.run! }] }]} groups={[
+      <OneBarTools app="views" tools={[{ label: 'Dashboard', entries: [...tiles, { label: 'Move and remove tiles', run: () => setEditing((e) => !e) }, { label: pinTool.label, run: pinTool.run! }] }]} groups={[
         [{ label: 'Add tile', icon: BAR_ICONS.add, menu: tiles }],
         [...(view.tiles.length > 0 ? [{ label: editing ? 'Done' : 'Edit', title: editing ? 'Done' : 'Edit: move and remove tiles', icon: editing ? BAR_ICONS.tick : BAR_ICONS.write, pressed: editing, run: () => setEditing((e) => !e) }] : []), pinTool],
-      ]} /> : (<div className="views-bar" role="toolbar" aria-label="View">
-        <span className="views-bar-gap" />
-        <button type="button" className="btn" aria-pressed={onDesk} title={pinTool.title} onClick={() => showOnDesk(views.page!.path, !onDesk)}>{pinTool.label}</button>
-        <div className="views-add">
-          <button ref={addButton} type="button" className="btn" aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>Add tile</button>
-          {adding && (
-            <ContextMenu
-              x={Math.max(8, (addButton.current?.getBoundingClientRect().right ?? 0) - 200)}
-              y={(addButton.current?.getBoundingClientRect().bottom ?? 0) + 4}
-              label="Add tile"
-              items={TILE_KINDS.map((k) => ({ label: kindName(k), run: () => add(k.kind) }))}
-              onClose={() => setAdding(false)}
-            />
-          )}
-        </div>
-        {view.tiles.length > 0 && <button type="button" className={editing ? 'btn primary' : 'btn'} aria-pressed={editing} onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Edit'}</button>}
-      </div>)}
+      ]} />
       {views.message && <p className="views-message" role="alert">{views.message}</p>}
       <div className="views-scroll">
       <header className="views-head">

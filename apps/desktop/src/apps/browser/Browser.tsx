@@ -1028,7 +1028,7 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
     </button>
   );
   // With no side bar the pages stand in the bar, and the open one is its address (PageRow.tsx).
-  const inRow = useNoSide() && one !== undefined;
+  const inRow = one !== undefined;
   const reload = (
       <button type="button" className="strip-btn" aria-label="Reload" title="Reload (Ctrl+R)" disabled={!active} onClick={() => active && window.mobius.browser.reload(active.id)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4" /></svg>

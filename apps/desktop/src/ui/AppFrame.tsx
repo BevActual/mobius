@@ -345,7 +345,7 @@ export const useNoSide = (): boolean => useContext(NoSideContext);
 /** Where an app's list is, for a line that sends someone to it: "Choose one on the left", or under the name. */
 export const useListPlace = (): string => {
   const mac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
-  return useNoSide() ? `under the name at the top left (${mac ? '⌘' : 'Ctrl+'}\\)` : 'on the left';
+  return `under the name at the top left (${mac ? '⌘' : 'Ctrl+'}\\)`;
 };
 // On its own, not in OneBarShell: that is new on every drawing of the frame, and an app that hears it would be drawn
 // again each time, tell the bar its tools again, and so draw the frame again without end.

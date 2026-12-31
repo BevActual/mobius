@@ -19,7 +19,6 @@ import './passwords-app.css';
 
 export function PasswordsSidebar({ pw }: { pw: PasswordsState }) {
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; entries: MenuEntry[] } | null>(null);
-  const noSide = useNoSide();
   const v = pw.vaults;
   const c = pw.contents;
   const vaultMenu = (i: number, name: string) => (e: ReactMouseEvent) => {
@@ -59,7 +58,7 @@ export function PasswordsSidebar({ pw }: { pw: PasswordsState }) {
       {v && !v.vaults.length && <p className="side-empty">No vaults yet.</p>}
       {!!v?.vaults.length && <SidebarSection title="Vaults">
         {v.vaults.map((vault, i) => (
-          <SidebarRow key={vault.path} label={vault.name} sub={`${!vault.there ? 'Not there now' : v.open === i ? 'Open' : 'Locked'}${vault.synced ? ' · Synced' : ''}`} title={vault.path} current={v.open === i} onSelect={() => { if (noSide && v.open !== i) void pw.askFor(i); }} onContextMenu={vaultMenu(i, vault.name)} />
+          <SidebarRow key={vault.path} label={vault.name} sub={`${!vault.there ? 'Not there now' : v.open === i ? 'Open' : 'Locked'}${vault.synced ? ' · Synced' : ''}`} title={vault.path} current={v.open === i} onSelect={() => { if (v.open !== i) void pw.askFor(i); }} onContextMenu={vaultMenu(i, vault.name)} />
         ))}
       </SidebarSection>}
       {menu && <PointMenu x={menu.x} y={menu.y} label={menu.label} entries={menu.entries} onClose={() => setMenu(null)} />}
@@ -92,9 +91,6 @@ function useRoom(least: number): [(node: HTMLElement | null) => void, boolean] {
 const PLACE_NAMES = { otp: 'One-time codes', check: 'Weak or used twice', bin: 'Recycle bin' } as const;
 
 export function PasswordsView({ pw }: { pw: PasswordsState }) {
-  const one = useOneBar();
-  // With the Desk on (docs/design/apps-and-the-desk.md): the list and one login, and what stood in the side bar is under the name.
-  const desk = useNoSide() && one;
   const [body, roomy] = useRoom(BESIDE);
   const [finding, setFinding] = useState(false);
   const findBox = useRef<HTMLInputElement>(null);
@@ -117,16 +113,16 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
   const [emptying, setEmptying] = useState(false);
   const picked = c?.entries.find((e) => e.id === pw.chosen) ?? null;
   const sections = useMemo(() => {
-    if (!desk || pw.query || pw.place === 'check') return [{ title: null, entries: shown }];
+    if (pw.query || pw.place === 'check') return [{ title: null, entries: shown }];
     const { lately, rest } = usedLately(shown);
     if (!lately.length) return [{ title: null, entries: rest }];
     return [{ title: 'Used lately', entries: lately }, ...(rest.length ? [{ title: 'Everything else', entries: rest }] : [])];
-  }, [desk, shown, pw.query, pw.place]);
+  }, [ shown, pw.query, pw.place]);
   // Beside the list there is always a login to see. In a small window the list comes first.
-  const chosen = picked ?? (desk && roomy ? sections[0]?.entries[0] ?? null : null);
-  const alone = desk && !roomy;
+  const chosen = picked ?? (roomy ? sections[0]?.entries[0] ?? null : null);
+  const alone = !roomy;
   // Finding brings the list back while it lasts, and what a check found stays in sight.
-  const folded = useListFolded('passwords', desk && roomy && !finding && !pw.query && pw.place !== 'bin' && pw.place !== 'check' && (chosen !== null || editing !== null));
+  const folded = useListFolded('passwords', roomy && !finding && !pw.query && pw.place !== 'bin' && pw.place !== 'check' && (chosen !== null || editing !== null));
   const list = useRef<HTMLUListElement>(null);
   const leave = () => {
     const was = pw.chosen;
@@ -143,12 +139,12 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
   const findNow = useRef(find);
   findNow.current = find;
   const isOpen = c !== null;
-  useEffect(() => (desk && isOpen ? onFindKey(() => document.querySelector('.pw-view'), () => findNow.current()) : undefined), [desk, isOpen]);
+  useEffect(() => (isOpen ? onFindKey(() => document.querySelector('.pw-view'), () => findNow.current()) : undefined), [ isOpen]);
   useEffect(() => { if (!isOpen) setFinding(false); }, [isOpen]);
   // What was used since stands in its new place when the person comes back, not while they are looking at the list.
   const { refresh } = pw;
   const wasOpen = useRef(isOpen);
-  useEffect(() => { if (desk && wasOpen.current) void refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (wasOpen.current) void refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const newEntry = () => setEditing({ title: '', username: '', password: generate(DEFAULT_GENERATOR), url: '', notes: '', tags: [], group: pw.place.startsWith('group:') ? pw.place.slice(6) : null });
 
@@ -184,34 +180,16 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
     { label: PLACE_NAMES.check, checked: pw.place === 'check', run: go('check') },
     { label: PLACE_NAMES.bin, checked: pw.place === 'bin', run: go('bin') },
   ];
-  const own = menu.filter((m) => !['New entry', 'New group…', 'Lock'].includes(m.label)).map((m, i) => ({ ...m, separated: desk && i === 0 }));
+  const own = menu.filter((m) => !['New entry', 'New group…', 'Lock'].includes(m.label)).map((m, i) => ({ ...m, separated: i === 0 }));
   const placeName = pw.place.startsWith('group:') ? c.groups.find((g) => `group:${g.id}` === pw.place)?.name ?? '' : pw.place === 'all' ? '' : PLACE_NAMES[pw.place as keyof typeof PLACE_NAMES];
 
   const placeHead = <div className="pw-place"><h3>{placeName}</h3><button type="button" className="pw-text-btn" onClick={go('all')}>All logins</button></div>;
 
   return (
-    <section ref={body} className="pw-view" aria-label={`Passwords: ${c.name}`} data-desk={desk || undefined} data-alone={alone ? (editing || chosen ? 'login' : 'list') : undefined}>
-      {desk && <>
-        <OneBarTools app="passwords" add={[{ label: 'Entry', run: newEntry }, { label: 'Group…', run: () => setNaming(true) }]} fixed={[findTool]} name={[...named, ...own]}
+    <section ref={body} className="pw-view" aria-label={`Passwords: ${c.name}`} data-desk data-alone={alone ? (editing || chosen ? 'login' : 'list') : undefined}>
+      <OneBarTools app="passwords" add={[{ label: 'Entry', run: newEntry }, { label: 'Group…', run: () => setNaming(true) }]} fixed={[findTool]} name={[...named, ...own]}
           tools={[{ label: 'Passwords', entries: [lockTool, findTool].map((t) => ({ label: t.name!, icon: t.icon, run: t.run! })) }]} />
         <OneBarEnd last><OneTool align="end" tool={lockTool} /></OneBarEnd>
-      </>}
-      {one && !desk && <OneBarTools app="passwords" add={[{ label: 'Entry', run: newEntry }, { label: 'Group…', run: () => setNaming(true) }]}
-        fixed={[lockTool]} name={own} />}
-      {!one && <>
-      <ToolbarControls label="Add">
-        <button type="button" className="strip-btn bar-tool-btn" title="Add an entry to this vault" onClick={newEntry}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Entry</span>
-        </button>
-        <button type="button" className="strip-btn bar-tool-btn" title="Lock the vault now" onClick={() => void pw.lock()}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.5" y="9" width="11" height="8" rx="1.5" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /></svg><span>Lock</span>
-        </button>
-        <button type="button" className="strip-btn bar-tool-btn" title="Bring in sign-ins exported from another password manager (CSV)" onClick={() => void bringIn()}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5 10 12.5l4-4M4 15.5h12" /></svg><span>Bring in</span>
-        </button>
-      </ToolbarControls>
-      <AppMenu label="Passwords" entries={menu} />
-      </>}
       {pw.place === 'check' && (
         <div className="pw-check-head" role="region" aria-label="Security check">
           <p>
@@ -225,7 +203,7 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
       {pw.place === 'bin' ? (
         <div className="pw-body" data-bin>
           <div className="pw-side-list">
-          {desk && placeHead}
+          {placeHead}
           <ul className="pw-list" aria-label="Recycle bin">
             {pw.binned.length === 0 && <li className="pw-empty">Deleted entries wait here until you empty the bin.</li>}
             {pw.binned.map((e) => (
@@ -247,11 +225,11 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
       ) : (
       <div className="pw-body" data-list-folded={folded || undefined}>
         <div className="pw-side-list">
-          {desk && (finding || pw.query) && (
+          {(finding || pw.query) && (
             <input ref={findBox} type="search" className="side-search pw-find" aria-label="Search passwords" placeholder="Search" value={pw.query} onChange={(e) => pw.setQuery(e.target.value)} onBlur={() => { if (!pw.query) setFinding(false); }}
               onKeyDown={(e) => { if (e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); if (pw.query) pw.setQuery(''); else setFinding(false); }} />
           )}
-          {desk && placeName && placeHead}
+          {placeName && placeHead}
           <ul ref={list} className="pw-list" aria-label="Entries">
             {shown.length === 0 && <li className="pw-empty">{pw.query ? 'Nothing matches.' : pw.place === 'check' ? 'Nothing needs attention.' : pw.place === 'otp' ? 'No entries with one-time codes.' : 'No entries here yet. Add one with Entry, or Bring in sign-ins exported from another password manager.'}</li>}
             {sections.map((part) => (
@@ -262,7 +240,7 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
                     <button type="button" className="pw-row" data-id={e.id} aria-current={chosen?.id === e.id || undefined} onClick={() => { pw.setChosen(e.id); setEditing(null); }}>
                       <SiteMark name={entryTitle(e)} />
                       <span className="pw-row-text"><span className="pw-row-title">{entryTitle(e)}</span><span className="pw-row-sub">{e.username || siteOf(e.url)}</span></span>
-                      {pw.place === 'check' ? <span className="pw-chip pw-chip-warn" title={issuesOf(pw.checks.get(e.id)).join(' · ')}>{issueChip(pw.checks.get(e.id))}</span> : !desk && e.hasOtp && <span className="pw-chip" title="Has a one-time code">Code</span>}
+                      {pw.place === 'check' ? <span className="pw-chip pw-chip-warn" title={issuesOf(pw.checks.get(e.id)).join(' · ')}>{issueChip(pw.checks.get(e.id))}</span> : false}
                     </button>
                   </li>
                 ))}
@@ -413,7 +391,6 @@ function EntryCard({ pw, entry, groups, onEdit }: { pw: PasswordsState; entry: P
     if (got && 'password' in got) setShown(got.password); else if (got) pw.setMessage(got.message);
   };
   const group = groups.find((g) => g.id === entry.group);
-  const desk = useNoSide();
   const page = pageOf(entry.url);
   const signIn = async () => { if (page && !(await openAndSignIn(entry.id, page))) pw.setMessage('The page could not be opened.'); };
   const findings = issuesOf(pw.checks.get(entry.id));
@@ -426,62 +403,33 @@ function EntryCard({ pw, entry, groups, onEdit }: { pw: PasswordsState; entry: P
   const changed = entry.modified && new Date(entry.modified).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   const history = window.mobius.passwords?.history && <EntryHistory key={`${entry.id} ${entry.modified ?? ''}`} pw={pw} entry={entry} />;
   const foot = <div className="pw-card-foot"><Button kind="quiet" onClick={() => void pw.remove(entry.id)}>Delete entry</Button></div>;
-  if (desk) {
-    const copy = (label: string, field: CopyField) => <button type="button" className="pw-pill" aria-label={label} onClick={() => void pw.copy(entry.id, field)}>Copy</button>;
-    return (
-      <article className="pw-card pw-login" aria-label={entryTitle(entry)}>
-        <header className="pw-card-head">
-          <SiteMark name={entryTitle(entry)} big />
-          <div><h2>{entryTitle(entry)}</h2><p className="pw-faint">{[siteOf(entry.url), group?.name].filter(Boolean).join(' · ')}</p></div>
-        </header>
-        <div className="pw-login-do">
-          {page && <button type="button" className="pw-main-btn" title="Opens the page and fills in what is saved here. You press Sign in there." onClick={() => void signIn()}>Open and sign in</button>}
-          <button type="button" className="pw-pill" onClick={onEdit}>Edit</button>
-        </div>
-        {about}
-        <dl className="pw-lines">
-          {entry.username && <Line label="User name" acts={copy('Copy user name', 'username')}>{entry.username}</Line>}
-          {entry.hasPassword && (
-            <Line label="Password" acts={<><button type="button" className="pw-pill" onClick={() => void reveal()}>{shown === null ? 'Show' : 'Hide'}</button>{copy('Copy password', 'password')}</>}>{secret}</Line>
-          )}
-          {entry.hasOtp && <Line label="Code" acts={copy('Copy code', 'otp')}><OtpCode pw={pw} id={entry.id} plain /></Line>}
-          {entry.notes && <Line label="Note" acts={copy('Copy note', 'notes')}><span className="pw-notes">{entry.notes}</span></Line>}
-          {entry.url && <Line label="Website">{entry.url}</Line>}
-          {entry.tags.length > 0 && <Line label="Tags">{entry.tags.join(', ')}</Line>}
-        </dl>
-        <div className="pw-login-end">
-          {changed && <p className="pw-faint">Changed {changed}</p>}
-          {history}
-          {foot}
-        </div>
-      </article>
-    );
-  }
+  const copy = (label: string, field: CopyField) => <button type="button" className="pw-pill" aria-label={label} onClick={() => void pw.copy(entry.id, field)}>Copy</button>;
   return (
-    <article className="pw-card" aria-label={entryTitle(entry)}>
+    <article className="pw-card pw-login" aria-label={entryTitle(entry)}>
       <header className="pw-card-head">
         <SiteMark name={entryTitle(entry)} big />
         <div><h2>{entryTitle(entry)}</h2><p className="pw-faint">{[siteOf(entry.url), group?.name].filter(Boolean).join(' · ')}</p></div>
-        <Button onClick={onEdit}>Edit</Button>
       </header>
+      <div className="pw-login-do">
+        {page && <button type="button" className="pw-main-btn" title="Opens the page and fills in what is saved here. You press Sign in there." onClick={() => void signIn()}>Open and sign in</button>}
+        <button type="button" className="pw-pill" onClick={onEdit}>Edit</button>
+      </div>
       {about}
-      {entry.hasOtp && <div className="pw-code"><OtpCode pw={pw} id={entry.id} /></div>}
-      <dl className="pw-fields">
-        {entry.username && <Row label="User name"><span className="pw-value">{entry.username}</span><CopyButton label="Copy user name" onCopy={() => void pw.copy(entry.id, 'username')} /></Row>}
+      <dl className="pw-lines">
+        {entry.username && <Line label="User name" acts={copy('Copy user name', 'username')}>{entry.username}</Line>}
         {entry.hasPassword && (
-          <Row label="Password">
-            {secret}
-            <button type="button" className="pw-text-btn" onClick={() => void reveal()}>{shown === null ? 'Show' : 'Hide'}</button>
-            <CopyButton label="Copy password" onCopy={() => void pw.copy(entry.id, 'password')} />
-          </Row>
+          <Line label="Password" acts={<><button type="button" className="pw-pill" onClick={() => void reveal()}>{shown === null ? 'Show' : 'Hide'}</button>{copy('Copy password', 'password')}</>}>{secret}</Line>
         )}
-        {entry.url && <Row label="Website"><span className="pw-value">{entry.url}</span></Row>}
-        {entry.notes && <Row label="Notes"><span className="pw-value pw-notes">{entry.notes}</span></Row>}
-        {entry.tags.length > 0 && <Row label="Tags"><span className="pw-value">{entry.tags.join(', ')}</span></Row>}
-        {changed && <Row label="Changed"><span className="pw-value pw-faint">{changed}</span></Row>}
+        {entry.hasOtp && <Line label="Code" acts={copy('Copy code', 'otp')}><OtpCode pw={pw} id={entry.id} plain /></Line>}
+        {entry.notes && <Line label="Note" acts={copy('Copy note', 'notes')}><span className="pw-notes">{entry.notes}</span></Line>}
+        {entry.url && <Line label="Website">{entry.url}</Line>}
+        {entry.tags.length > 0 && <Line label="Tags">{entry.tags.join(', ')}</Line>}
       </dl>
-      {history}
-      {foot}
+      <div className="pw-login-end">
+        {changed && <p className="pw-faint">Changed {changed}</p>}
+        {history}
+        {foot}
+      </div>
     </article>
   );
 }

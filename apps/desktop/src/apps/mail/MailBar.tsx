@@ -46,8 +46,7 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
   useEffect(() => setReading(null), [open?.id]);
   // With no side bar (docs/design/desk.md) the search is with the folders, over the page.
   const shell = useOneBarShell();
-  const noSide = useNoSide();
-  const look = noSide && shell.panels ? [[{ label: 'Search', name: 'Search mail', title: 'Search mail (Ctrl+F)', icon: I.find, run: () => shell.panels?.toggle('list') } satisfies BarTool]] : [];
+  const look = shell.panels ? [[{ label: 'Search', name: 'Search mail', title: 'Search mail (Ctrl+F)', icon: I.find, run: () => shell.panels?.toggle('list') } satisfies BarTool]] : [];
   // The message being written has the bar to itself (MailDraftBar).
   if (mail.editing) return null;
 
@@ -57,7 +56,7 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
     { label: mail.syncing ? 'Checking for mail…' : 'Check for mail', icon: I.check, disabled: none || mail.syncing, run: () => void mail.sync() },
     { label: 'Rules…', disabled: none, separated: true, run: () => onRules() },
     { label: 'Away reply…', disabled: none, run: onAway },
-    ...(noSide && mail.splits.length < 8 ? [{ label: 'New split…', disabled: none, run: onSplit }] : []),
+    ...(mail.splits.length < 8 ? [{ label: 'New split…', disabled: none, run: onSplit }] : []),
   ];
   if (chosen > 0) return (
     <OneBarTools app="mail" first={write} note={`${chosen} chosen`} name={place} groups={[[
@@ -115,8 +114,8 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
   return <>
     {reading === id && <OneBarEnd><ListenButton id={`mail:${id}`} className="one-tool one-listen" startNow text={() => `${open.subject || ''}.\n\n${open.text}`} /></OneBarEnd>}
     {/* With no side bar a reply starts at the foot of the email, and what puts the email away stands over it, at the bar's end. */}
-    {noSide && shell.app === 'mail' && <OneBarEnd><span className="one-group mail-put-away">{groups[0]!.slice(1).map((t) => <OneTool key={t.label} tool={t} align="end" />)}</span></OneBarEnd>}
-    <OneBarTools app="mail" first={write} groups={noSide ? look : [...look, ...groups]} name={place} tools={tools} />
+    {shell.app === 'mail' && <OneBarEnd><span className="one-group mail-put-away">{groups[0]!.slice(1).map((t) => <OneTool key={t.label} tool={t} align="end" />)}</span></OneBarEnd>}
+    <OneBarTools app="mail" first={write} groups={look} name={place} tools={tools} />
   </>;
 }
 

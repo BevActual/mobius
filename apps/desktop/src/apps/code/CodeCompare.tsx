@@ -19,12 +19,12 @@ export type FileParts = { unstaged: CodePart[]; staged: CodePart[] };
 export function Compare({ before, after, lang, parts, onStage, onPutBack, onEdit }: { before: string; after: string; lang: Lang; /** The file's changes as git has them, when some can be staged alone. */ parts?: FileParts | null; onStage: (ids: string[], on: boolean) => void; onPutBack: (text: string) => void; onEdit: () => void }) {
   const rows = useMemo(() => lineDiff(before, after), [before, after]);
   const side = useMemo(() => sideBySide(rows), [rows]);
-  const groups = changeGroups(rows), desk = useNoSide();
+  const groups = changeGroups(rows);
   const staging = useMemo(() => (parts ? groupParts(rows, parts.unstaged, parts.staged) : null), [rows, parts]);
   const putBack = (g: number) => onPutBack(applyGroups(rows, new Set(groups.map((_, i) => i).filter((i) => i !== g)), after.endsWith('\n')));
   return (
     <div className="code-compare" role="region" aria-label="Compare with the last commit" tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onEdit(); } }}>
-      <div className="code-compare-head"><span aria-hidden="true">Last commit</span><span aria-hidden="true">Now</span>{desk && <button type="button" className="btn" title="Back to the file (Esc)" onClick={onEdit}>Done</button>}</div>
+      <div className="code-compare-head"><span aria-hidden="true">Last commit</span><span aria-hidden="true">Now</span><button type="button" className="btn" title="Back to the file (Esc)" onClick={onEdit}>Done</button></div>
       {groups.length === 0 && <p className="note-empty">No changes since the last commit.</p>}
       {side.map((r, i) => (
         <Fragment key={i}>

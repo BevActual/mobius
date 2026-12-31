@@ -294,13 +294,12 @@ export function SkillsToolbar({ skills, onRun }: { skills: SkillsState; onRun: (
   const pick = () => picker.current?.click();
 
   const open = skills.open;
-  const one = useOneBar();
   const file = <input ref={picker} type="file" accept=".md,text/markdown,text/plain" hidden aria-label="Choose a SKILL.md" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void f.text().then(setShared); }} />;
   const sheets = <>
     {shared !== null && <InstallDialog text={shared} skills={skills} onClose={() => setShared(null)} />}
     {bringing && <BringInDialog onClose={() => setBringing(false)} />}
   </>;
-  if (one) return <>
+  return <>
     <OneBarTools app="skills" first={{ label: 'New skill', title: 'New skill (Ctrl+N)', icon: BAR_ICONS.add, run: requestNewSkill, disabled: !skills.available }} groups={[
       open ? [
         { label: 'Run', title: `Run /${open.name}`, icon: RUN, run: () => onRun(open.name) },
@@ -313,17 +312,6 @@ export function SkillsToolbar({ skills, onRun }: { skills: SkillsState; onRun: (
     ]} />
     {file}{sheets}
   </>;
-  return (
-    <ToolbarControls label="Skills">
-      <button type="button" className="strip-btn abl-tool" onClick={requestNewSkill} disabled={!skills.available} title="New skill (Ctrl+N)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg><span>New skill</span></button>
-      {open && <button type="button" className="strip-btn abl-tool" onClick={() => onRun(open.name)} title={`Run /${open.name}`}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5.5v9l7-4.5z" /></svg><span>Run</span></button>}
-      {open && <button type="button" className="strip-btn abl-tool" onClick={() => void skills.remove()} aria-label="Delete skill" title={`Delete /${open.name}`}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.7 9.5h6.6L14 6" /></svg></button>}
-      <button type="button" className="strip-btn abl-tool" onClick={pick} disabled={!skills.available} title="Install a skill from a file"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v8M6.5 8.5 10 12l3.5-3.5M4.5 13.5v2h11v-2" /></svg><span>Install a skill…</span></button>
-      {file}
-      {window.mobius.skills?.found && <button type="button" className="strip-btn abl-tool" onClick={() => setBringing(true)} disabled={!skills.available} title="Bring in skills from Claude Code, Codex or Hermes on this computer"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6.5h5l1.5 1.5h6.5v7.5h-13z" /><path d="M10 9.5v4M8 11.5h4" /></svg><span>From other agents…</span></button>}
-      {sheets}
-    </ToolbarControls>
-  );
 }
 
 function MoreGlyph() {
@@ -487,7 +475,6 @@ function ConnectorsLoading() {
 
 /** The MCP servers Mobius starts from mcp.json, as plain rows: what each is doing, and Remove in its ⋯ menu. */
 function Connectors() {
-  const one = useOneBar();
   const api = window.mobius.extensions;
   const { status, reload } = useConnectors();
   const [q] = useAbilitiesQuery();
@@ -553,12 +540,7 @@ function Connectors() {
   };
   return (
     <>
-      {api?.addConnector && one && <OneBarTools app="skills" first={{ label: 'Add a connector', icon: BAR_ICONS.add, run: () => addingConnector.set(true) }} />}
-      {api?.addConnector && !one && (
-        <ToolbarControls label="Connectors">
-          <button type="button" className="strip-btn abl-tool" onClick={() => addingConnector.set(true)} title="Add a connector"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg><span>Add a connector…</span></button>
-        </ToolbarControls>
-      )}
+      {api?.addConnector && true && <OneBarTools app="skills" first={{ label: 'Add a connector', icon: BAR_ICONS.add, run: () => addingConnector.set(true) }} />}
       {!api && <p className="abl-empty">Only the desktop app runs connectors.</p>}
       {status?.problem && <p className="field-error abl-problem" role="alert">{status.problem}</p>}
       {problem && <p className="field-error abl-problem" role="alert">{problem}</p>}

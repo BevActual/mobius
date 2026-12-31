@@ -106,8 +106,6 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
       read: (name, q) => name.startsWith(SHEET_SQL) ? sheets!.sql!(name.slice(SHEET_SQL.length), q) : db!.read!(name, q),
     };
   }, []);
-
-  const one = useOneBar();
   // Ctrl+F finds across the cells; inside a cell's code, the code's own find bar answers first.
   const canFind = !!notes.page;
   useEffect(() => (canFind ? onFindKey(() => document.querySelector('.notebook-view'), () => setFinding(true)) : undefined), [canFind]);
@@ -146,8 +144,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
     return (
       <>
         <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
-        {one && <>
-          <OneBarTools app="notebook" add={[{ label: 'Code cell', run: () => c.add('code') }, { label: 'SQL cell', run: () => c.add('sql') }, { label: 'Text cell', run: () => c.add('markdown') }]}
+        <OneBarTools app="notebook" add={[{ label: 'Code cell', run: () => c.add('code') }, { label: 'SQL cell', run: () => c.add('sql') }, { label: 'Text cell', run: () => c.add('markdown') }]}
             fixed={[c.busy ? { label: 'Stop', icon: STOP_ICON, run: c.stop } : { label: 'Run all', title: 'Run every cell, top to bottom', icon: RUN_ICON, run: c.runAll }]}
             groups={[[
               { label: 'Contents', title: 'Contents: go to a heading', icon: BAR_ICONS.list, pressed: showContents, run: toggleContents },
@@ -161,32 +158,6 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
             ]}
             tools={[{ label: 'Notebook', entries: [{ label: 'Run all', disabled: c.busy, run: c.runAll }, ...menu.filter((m) => /^(Stop|Show|Hide)/.test(m.label))] }, { label: 'Share', entries: exports.map((m) => ({ ...m, separated: false })) }]} />
           <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: export the notebook', icon: BAR_ICONS.share, menu: exports.map((m) => ({ ...m, separated: false })) }} /></OneBarEnd>
-        </>}
-        {!one && <>
-        <AppMenu label="Notebook" entries={menu} />
-        <ToolbarControls label="Run">
-          <button type="button" className="strip-btn bar-tool-btn" disabled={c.busy} title="Run every cell, top to bottom" onClick={c.runAll}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4.5v11l9-5.5z" /></svg><span>Run all</span></button>
-          {c.busy
-            ? <button type="button" className="strip-btn bar-text-btn" onClick={c.stop}>Stop</button>
-            : <button type="button" className="strip-btn bar-text-btn" title={`Start ${LANG_NAMES[c.lang]} again, the notebook's variables cleared`} onClick={c.restart}>Restart</button>}
-        </ToolbarControls>
-        <ToolbarControls label="Add">
-          <button type="button" className="strip-btn bar-tool-btn" title="A cell of code, at the end" onClick={() => c.add('code')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Code</span></button>
-          <button type="button" className="strip-btn bar-tool-btn" title="A query on one of your databases or workbooks, read-only" onClick={() => c.add('sql')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>SQL</span></button>
-          <button type="button" className="strip-btn bar-tool-btn" title="A cell of Markdown text" onClick={() => c.add('markdown')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Text</span></button>
-        </ToolbarControls>
-        <ToolbarControls label="Language">
-          <Segmented<NbLang> label="Language" value={c.lang} onChange={c.setLang} choices={[{ value: 'python', label: 'Python' }, { value: 'javascript', label: 'JavaScript' }]} />
-        </ToolbarControls>
-        <ToolbarControls label="Show">
-          <button type="button" className="strip-btn bar-text-btn" disabled={!parsed} title="Find and replace text in every cell" onClick={() => setFinding(true)}>Find</button>
-          <button type="button" className="strip-btn bar-text-btn" aria-pressed={showContents} title="The notebook's headings: go to a part" onClick={toggleContents}>Contents</button>
-          <button type="button" className="strip-btn bar-text-btn" aria-pressed={showVars} title="The notebook's variables: names, types, sizes and values" onClick={toggleVars}>Variables</button>
-        </ToolbarControls>
-        {onAsk && <ToolbarControls label="Mobius">
-          <button type="button" className="strip-btn bar-text-btn" title="Say what to find out or do; Mobius writes the cells" onClick={() => setAsking(true)}>With Mobius…</button>
-        </ToolbarControls>}
-        </>}
       </>
     );
   };

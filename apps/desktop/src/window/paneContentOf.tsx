@@ -347,7 +347,7 @@ export function paneContentOf(w: WithRequests) {
             variant="full"
             {...(chatAgent ? { hint: `Message ${chatAgent}` } : spaceChat && spaceInfo ? { hint: ways.open ? 'Ask about the two, or change one' : `Message Mobius in ${spaceInfo.name}` } : {})}
             spaceRules={spaceChat && spaceInfo ? { name: spaceInfo.name, rules: spaceInfo.rules } : null}
-            home={(starters) => (deskOn() && !ALONE && !WORK_WINDOW ? null : (
+            home={(starters) => (!ALONE && !WORK_WINDOW ? null : (
               <Home
                 starters={starters}
                 // Tasks due are under Today, each with Done and Later, so In your apps does not say them again.

@@ -71,7 +71,6 @@ export function DatabaseSidebar({ db, pin, changed, views, forms, onDatabase }: 
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [asList, setAsList] = useState(false);
-  const one = useOneBar();
   // Sharing is a folder's: a list in a folder shares that folder; one beside the others first moves into a folder of
   // its own name, which is then shared.
   const sharing = useFolderSharing();
@@ -151,11 +150,11 @@ export function DatabaseSidebar({ db, pin, changed, views, forms, onDatabase }: 
   return (
     <aside className="side db-side" aria-label="Tables">
       {/* In Views, and with the one-row bar, the list holds its own New row (else the frame gives Database's); then the search every app's list has. */}
-      {(one || onDatabase) && <SideNew item="database" onNew={() => { onDatabase?.(); setNaming(true); }} others={[
+      <SideNew item="database" onNew={() => { onDatabase?.(); setNaming(true); }} others={[
         ...(forms ? [{ label: 'New form', icon: forms.icon, run: () => void makeGuest(forms, forms.showing ? forms.state.page?.path.split('/')[0] : null) }] : []),
         ...(views ? [{ label: 'New dashboard', icon: <ViewIcon />, run: views.onNew }] : []),
         ...(forms ? [{ label: 'New folder for forms…', icon: BAR_ICONS.newFolder, separated: true, run: () => setFormFolder(true) }] : []),
-      ]} />}
+      ]} />
       <SidebarSearch label={views ? 'Search databases, forms and dashboards' : 'Search databases and tables'} value={query} onChange={setQuery} />
       <div className="side-head">
         <span className="side-title">Databases</span>
@@ -322,7 +321,6 @@ function useDbReview(review: { conversation: string } | null | undefined, name: 
 
 
 function DataView({ db, wide, onRecord, onEmail }: { db: DatabasesState; onEmail?: ((to: string) => void) | undefined; /** Room for the chosen row beside the table. */ wide: boolean; onRecord?: (row: RecordRow | null) => void }) {
-  const one = useOneBar(), desk = useNoSide();
   const [filter, setFilter] = useState(db.browse.filter);
   const [editing, setEditing] = useState<At | null>(null);
   const [cell, setActive] = useState<At>({ row: 0, col: 0 });
@@ -355,7 +353,7 @@ function DataView({ db, wide, onRecord, onEmail }: { db: DatabasesState; onEmail
   const works = columns.map((c) => types.find((t) => t.name === c)?.works);
   const looks = looksOf(columns, types, rows);
   // With the Desk on the key is of use to few: it is the last line of the row's card.
-  const hidden = (j: number) => desk && looks[j]?.look === 'key' && columns.length > 1;
+  const hidden = (j: number) => looks[j]?.look === 'key' && columns.length > 1;
   const active = hidden(cell.col) ? { row: cell.row, col: cell.col === 0 ? 1 : 0 } : cell;
   /** The card of a column that works itself out: the one being changed, or '' for a new one. */
   const [working, setWorking] = useState<string | null>(null);
@@ -432,7 +430,7 @@ function DataView({ db, wide, onRecord, onEmail }: { db: DatabasesState; onEmail
     save, editing, setEditing, active, onKey, paste, openWork: db.canWork ? setWorking : undefined,
     setActive: (to) => {
       setActive(to);
-      if (!desk || wide) return;
+      if (wide) return;
       const name = looks[to.col]?.look === 'title';
       if (name && picked === to.row) showCard('record');
       setPicked(name ? to.row : null);
@@ -448,7 +446,7 @@ function DataView({ db, wide, onRecord, onEmail }: { db: DatabasesState; onEmail
       : { label: `Edit ${columns[m.col]}`, keys: 'Enter', run: () => setEditing({ row: m.row, col: m.col }) },
     { label: 'Copy value', keys: 'Ctrl+C', run: () => void navigator.clipboard?.writeText(copyText(m.row, m.col)) },
     { label: 'Clear', keys: 'Delete', disabled: Boolean(works[m.col]) || rows[m.row]![m.col] === null, run: () => setNull(m.row, m.col) },
-    ...(desk ? [{ label: 'Use in…', separated: true, run: () => { const at: ChosenRow = { rowid: rowid(m.row), at: m.row, columns, values: rows[m.row]!, looks }; useIn([rowParcel(titleOf(at, db), at, (j) => copyText(m.row, j))]); } }] : []),
+    { label: 'Use in…', separated: true, run: () => { const at: ChosenRow = { rowid: rowid(m.row), at: m.row, columns, values: rows[m.row]!, looks }; useIn([rowParcel(titleOf(at, db), at, (j) => copyText(m.row, j))]); } },
     { label: 'Delete row', keys: 'Ctrl+Delete', danger: true, separated: true, run: () => removeRow(m.row) },
   ];
   // A new row opens its first cell for typing once it is on the page.
@@ -509,7 +507,7 @@ function DataView({ db, wide, onRecord, onEmail }: { db: DatabasesState; onEmail
   }, [r, at, db.table, links.map((l) => Object.keys(l?.labels ?? {}).length).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onRecord?.(null), []); // eslint-disable-line react-hooks/exhaustive-deps
   // The first row is chosen until another is, so there is always one to read; its card gives way to a column's own.
-  const card: ChosenRow | null = desk && working === null && rows[at] && (wide || picked === at) ? { rowid: rowid(at), at: db.browse.page * PAGE_ROWS + at, columns, values: rows[at]!, looks } : null;
+  const card: ChosenRow | null = working === null && rows[at] && (wide || picked === at) ? { rowid: rowid(at), at: db.browse.page * PAGE_ROWS + at, columns, values: rows[at]!, looks } : null;
   const line = r?.ok && shown > 0 && (
     <footer className="db-foot">
       <span className="db-foot-line" role="status">
@@ -530,19 +528,9 @@ function DataView({ db, wide, onRecord, onEmail }: { db: DatabasesState; onEmail
   );
   return (
     <>
-      {desk && <RowBeside db={db} row={card} onEmail={onEmail} />}
+      <RowBeside db={db} row={card} onEmail={onEmail} />
       <DbTools db={db} add={hasId ? [{ label: 'Row', run: () => void db.addRow().then((id) => setFresh(id)) }, { label: 'Column', run: () => setAdding(true) }, ...(db.canWork ? [{ label: 'Worked-out column…', run: () => setWorking('') }] : [])] : undefined}>
         <input className="side-search db-filter" type="search" aria-label="Filter rows" placeholder="Filter rows" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setFilter(''); }} />
-        {!one && hasId && (
-          <button type="button" className="strip-btn db-add" aria-label="Add row" title="Add a row at the end" onClick={() => void db.addRow().then((id) => setFresh(id))}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-          </button>
-        )}
-        {!one && hasId && (
-          <button type="button" className="strip-btn db-add" aria-label="Add column" title="Add a column at the end" aria-pressed={adding} onClick={() => setAdding((a) => !a)}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4" width="8" height="12" rx="1.5" /><path d="M15 7.5v5M12.5 10h5" /></svg>
-          </button>
-        )}
       </DbTools>
       <div className="db-result" aria-label="Result">
         {r && !r.ok && <p className="db-error" role="alert">{r.message}</p>}
@@ -568,14 +556,13 @@ function DataView({ db, wide, onRecord, onEmail }: { db: DatabasesState; onEmail
             onDone={(to, add) => { const c = linking; setLinking(null); void db.setLink(c, to, add); }} />
         )}
         {r?.ok && <Grid works={works} picked={working} looks={looks} choices={choices} links={links} columns={columns} rows={rows} sort={db.browse.sort} onSort={(c) => db.setBrowse({ sort: nextSort(db.browse.sort, c) })} edit={edit} head={head}
-          foot={summarised && (shown > 0 || db.browse.page > 0) ? <SummaryRow db={db} columns={columns} numeric={numeric} /> : undefined} after={desk ? line : undefined} />}
+          foot={summarised && (shown > 0 || db.browse.page > 0) ? <SummaryRow db={db} columns={columns} numeric={numeric} /> : undefined} after={line} />}
         {r?.ok && shown === 0 && db.browse.page === 0 && (
           <div className="db-empty">
             <p>{filtered ? 'No rows match.' : 'No rows yet.'}</p>
             {!filtered && hasId && <button type="button" className="btn" onClick={() => void db.addRow().then((id) => setFresh(id))}>Add row</button>}
           </div>
         )}
-        {!desk && line}
       </div>
       {working !== null && db.open && db.table && <WorkCard key={`${db.table}:${working}`} db={db} was={working} onClose={() => { setWorking(null); document.querySelector<HTMLElement>('.db-grid td[tabindex="0"]')?.focus(); }} />}
       {undo && <UndoToast text={undo.label} onUndo={() => void db.undoLast()} onDismiss={() => db.setUndo(null)} />}
@@ -869,7 +856,6 @@ export function DatabasePage({ db, review, onEmail, onAsk, listPanels = [] }: { 
   const daily = useRef<DbView>('data');
   if (VIEWS.some((v) => v.id === db.view)) daily.current = db.view;
   const listPlace = useListPlace();
-  const desk = useNoSide();
   // Whether the page has room for the chosen row beside its table (the same width as in db-desk.css).
   const [page, setPage] = useState<HTMLElement | null>(null);
   const [wide, setWide] = useState(true);
@@ -883,7 +869,7 @@ export function DatabasePage({ db, review, onEmail, onAsk, listPanels = [] }: { 
     return (
       <PanelLayout app="database" panels={listPanels}>
       <section className="db-page empty" aria-label="Database">
-        {desk && <DbStart db={db} />}
+        <DbStart db={db} />
         <EmptyState app="database" label="No database open" title={db.list.length ? 'No database open' : 'No databases yet'}
           line={db.list.length ? `Choose one ${listPlace}, or start a new one.` : 'Keep lists of things and what you know about them, as a table, a board, cards or a calendar. Ask Mobius about them in words.'}
           action={{ label: 'New database', run: () => sendCommand('new-database') }}
@@ -901,12 +887,12 @@ export function DatabasePage({ db, review, onEmail, onAsk, listPanels = [] }: { 
   const queryPanel: PanelSpec = { id: 'query', name: 'Query', dock: 'bottom', shown: false, render: () => <div className="db-query"><SqlView db={db} placeholder={placeholder} /></div> };
   // Record (right dock, hidden until asked for): the grid's active row, one column to a line.
   const recordPanel: PanelSpec = { id: 'record', name: 'Record', dock: 'right', shown: false, render: () => <RecordPanel row={record} /> };
-  const panels = !table || view === 'sql' ? listPanels : view === 'data' && !desk ? [...listPanels, recordPanel, queryPanel] : [...listPanels, queryPanel];
+  const panels = !table || view === 'sql' ? listPanels : [...listPanels, queryPanel];
   return (
     <AskOfRow.Provider value={onAsk ?? null}>
     <PanelLayout app="database" panels={panels}>
-    <section ref={setPage} className="db-page" aria-label="Database" data-desk={desk || undefined}>
-      {desk && <DbStart db={db} />}
+    <section ref={setPage} className="db-page" aria-label="Database" data-desk>
+      <DbStart db={db} />
       {show && (
         <div className="note-review db-review" role="status">
           <span className="review-dot" aria-hidden="true" />
@@ -918,7 +904,7 @@ export function DatabasePage({ db, review, onEmail, onAsk, listPanels = [] }: { 
       {table && view !== 'data' && view !== 'board' && view !== 'gallery' && view !== 'calendar' && <DbTools db={db} from={daily.current} />}
       {db.message && <p className="db-message" role="alert">{db.message}</p>}
       {db.notice && !db.message && <p className="db-notice" role="status">{db.notice}</p>}
-      {view === 'data' && <DataView db={db} wide={wide} onEmail={onEmail} onRecord={desk ? undefined : setRecord} />}
+      {view === 'data' && <DataView db={db} wide={wide} onEmail={onEmail} />}
       {view === 'board' && <BoardView db={db} onEmail={onEmail} />}
       {view === 'gallery' && <GalleryView db={db} onEmail={onEmail} />}
       {view === 'calendar' && <CalendarView db={db} onEmail={onEmail} />}

@@ -649,7 +649,6 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   }, [state.conversation, state.items.length, conversations]);
   const [actionProblem, setActionProblem] = useState<string | null>(null);
   const preferences = usePreferences();
-  const one = useOneBar();
   const [starterSlot, setStarterSlot] = useState<HTMLDivElement | null>(null);
   // Reading replies aloud: a Speak button on each, and, when chosen in Settings, Voice, each new reply by itself.
   const { speech, speak, stream: speakStream, stop: stopSpeaking, dismiss: dismissSpeech } = useSpeech();
@@ -1141,7 +1140,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
           {state.items.length === 0 && configured && home && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
           {!homeWithout && <Composer
             dropped={incoming?.pictures ? { token: incoming.token, pictures: incoming.pictures } : null}
-            tidy={one || variant === 'panel'}
+            tidy
             talkToken={talkToken}
             onTalk={setTalking}
             onAsked={(spoken) => { askedAloud.current = spoken; }}

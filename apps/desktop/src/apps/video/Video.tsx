@@ -312,14 +312,9 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
   const titleField = useRef<HTMLInputElement>(null);
   // The chosen shot's details: a tab in the right panel, before Mobius.
   const showTab = useShowPanelTab();
-  // The new look's four ways to work on the film: each shows its own part of the Shot panel.
-  const one = useOneBar();
-  // Without a side bar (docs/design/apps-and-the-desk.md): what is chosen has a card beside the film, and the tools and
-  // play stand over the timeline. The parts are pages of that card, after the first with what is used most.
-  const foot = useNoSide();
   const [chosenPart, setPart] = useState<VideoPart>('quick');
-  const part = !foot && chosenPart === 'quick' ? 'cut' : chosenPart;
-  const inPart = (...parts: VideoPart[]) => !one || parts.includes(part);
+  const part = chosenPart;
+  const inPart = (...parts: VideoPart[]) => parts.includes(part);
   const beside = useInspector();
   // Make a shot and Words are in the card once they are asked for, until it is put away.
   const [asked, setAsked] = useState<'make-shot' | 'words' | null>(null), front = asked !== null && beside.open && beside.active === asked;
@@ -472,7 +467,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
     return () => { live = false; };
   }, [soundClips, video.project]); // eslint-disable-line react-hooks/exhaustive-deps
   // Each sound's shape, drawn in its block in the lane, as every editor shows audio.
-  const waves = useWaves(video.project, [...new Set([...cut.shots.filter((s) => !isCard(s)).map((s) => s.clip), ...soundClips.split('\n').filter(Boolean), ...(foot && cut.music ? [cut.music.clip] : [])])]);
+  const waves = useWaves(video.project, [...new Set([...cut.shots.filter((s) => !isCard(s)).map((s) => s.clip), ...soundClips.split('\n').filter(Boolean), ...(cut.music ? [cut.music.clip] : [])])]);
   useEffect(() => {
     for (const a of heard) {
       const el = soundPlayers.current.get(a.id);
@@ -640,7 +635,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
     ] });
   };
   /** The page a thing has its settings on; with a card beside what is chosen, it has them in the card already. */
-  const partFor = (p: VideoPart) => { if (!foot) setPart(p); };
+  const partFor = (p: VideoPart) => { };
   const setShot = (id: string, tag: string, fn: (s: Shot) => void) => edit({ ...cut, shots: cut.shots.map((s) => { if (s.id !== id) return s; const n = { ...s }; fn(n); n.out = Math.max(n.in + 0.1, n.out); return n; }) }, `${tag}:${id}`);
   const playheadIn = (id: string) => cut.shots[index]?.id === id && player.current && !isCard(cut.shots[index]!) ? Math.round(player.current.currentTime * 100) / 100 : null;
   /** A title card after the chosen shot, else at the end; chosen, its title ready to type. */
@@ -682,7 +677,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
     else if (e.key === 'Escape' && sel) setSelected(null);
     else if (e.key === 'Escape' && soundSel) setSoundSel(null);
     else if (e.key === 'Escape' && overlaySel) setOverlaySel(null);
-    else if (e.key === 'Escape' && foot && captionSel) setCaptionSel(null);
+    else if (e.key === 'Escape' && captionSel) setCaptionSel(null);
   };
   useEffect(() => {
     const down = (e: KeyboardEvent) => keys.current(e);
@@ -961,7 +956,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
   } : {};
   // The chosen shot's own picture, for its looks and moves to be seen on.
   const stillOf = (s: Shot) => frame(s.clip, Math.round(((s.in + s.out) / 2) * 4) / 4);
-  const still = sel && !isCard(sel) && (part === 'look' || part === 'titles' || (foot && part === 'quick')) ? stillOf(sel) : undefined;
+  const still = sel && !isCard(sel) && (part === 'look' || part === 'titles' || part === 'quick') ? stillOf(sel) : undefined;
   const others = sel && !isCard(sel) && inPart('look') ? cut.shots.flatMap((s, i) => (s.id === sel.id || isCard(s) ? [] : [{ name: `Shot ${i + 1}`, shot: s, still: stillOf(s) }])) : [];
   const pictured = (src: string | undefined): HTMLImageElement | null => {
     if (!src) return null;
@@ -993,16 +988,16 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
   );
   const partHead = <header className="video-inspector-head" data-page><button type="button" className="strip-btn" aria-label="Back to the shot" title="Back" onClick={() => setPart('quick')}><Icon d="M12.5 4.5 7 10l5.5 5.5" /></button><h2>{PARTS.find((p) => p.id === part)?.label}</h2></header>;
   /** The film's own settings: with no side bar they are all in one card, when nothing is chosen. */
-  const inFilm = (p: VideoPart) => inPart(p) || (foot && !sel && part === 'quick');
+  const inFilm = (p: VideoPart) => inPart(p) || (!sel && part === 'quick');
   const inspector = (
     <section className="video-inspector" aria-label="Shot">
       {sel ? (
         <>
-          {foot && part !== 'quick' ? partHead : <header className="video-inspector-head" data-quick={foot || undefined}>
+          {part !== 'quick' ? partHead : <header className="video-inspector-head" data-quick>
             <h2 data-own-name>{shotLabel(selIndex)}</h2>
-            <span title={sel.clip}>{foot ? `${(Math.round(shotLength(sel) * 10) / 10).toString()} seconds, ${isCard(sel) ? 'title card' : sel.clip.replace(/\.[^.]+$/, '')}` : isCard(sel) ? 'Title card' : sel.clip}</span>
+            <span title={sel.clip}>{`${(Math.round(shotLength(sel) * 10) / 10).toString()} seconds, ${isCard(sel) ? 'title card' : sel.clip.replace(/\.[^.]+$/, '')}`}</span>
           </header>}
-          {foot && part === 'quick' && <VideoShotQuick cut={cut} index={selIndex} still={still} set={(tag, change) => setShot(sel.id, tag, change)} setNext={(tag, change) => setShot(cut.shots[selIndex + 1]!.id, tag, change)} onPart={setPart} card={cardDetails} />}
+          {part === 'quick' && <VideoShotQuick cut={cut} index={selIndex} still={still} set={(tag, change) => setShot(sel.id, tag, change)} setNext={(tag, change) => setShot(cut.shots[selIndex + 1]!.id, tag, change)} onPart={setPart} card={cardDetails} />}
           {inPart('cut', 'titles') && cardDetails}
           {!isCard(sel) && <>
           {inPart('cut') && madeFrom && <section className="video-group" aria-label="Made by Mobius">
@@ -1023,8 +1018,8 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
             </div>
             <p className="video-note">{`${timecode(shotLength(sel))} of ${video.lengthOf(sel.clip) ? timecode(video.lengthOf(sel.clip)!) : 'the clip'}`}</p>
           </section>}
-          {inPart('cut', 'sound') && <section className="video-group" aria-label={!one ? 'Speed and sound' : part === 'cut' ? 'Speed' : 'Shot volume'}>
-            <h3>{!one ? 'Speed and sound' : part === 'cut' ? 'Speed' : 'This shot'}</h3>
+          {inPart('cut', 'sound') && <section className="video-group" aria-label={part === 'cut' ? 'Speed' : 'Shot volume'}>
+            <h3>{part === 'cut' ? 'Speed' : 'This shot'}</h3>
             <div className="video-fields">
               {inPart('cut') && <label className="video-field"><span>Speed</span>
                 <select aria-label="Speed" value={speedOf(sel)} onChange={(e) => setShot(sel.id, 'speed', (s) => { const v = Number(e.target.value); if (v === 1) delete s.speed; else s.speed = v; })}>
@@ -1138,10 +1133,10 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
         </>
       ) : selSound ? soundDetails : selOverlay ? overlayDetails : null}
       {/* The film's own: with nothing chosen, and in Titles and Sound beside the shot's. */}
-      {((!sel && !selSound && !selOverlay) || (sel && one && (part === 'titles' || part === 'sound'))) && (
+      {((!sel && !selSound && !selOverlay) || (sel && true && (part === 'titles' || part === 'sound'))) && (
         <>
           <header className="video-inspector-head" data-second={sel ? true : undefined}><h2 data-own-name={!sel || undefined}>Film</h2><span>{timecode(total)}</span></header>
-          {!sel && <p className="video-inspector-empty">{!one ? 'Choose a shot in the timeline to trim, speed up, color or title it.' : PART_HINTS[part]}</p>}
+          {!sel && <p className="video-inspector-empty">{PART_HINTS[part]}</p>}
           {inFilm('cut') && <section className="video-group" aria-label="Shape">
             <h3>Shape</h3>
             <div className="video-looks" role="radiogroup" aria-label="Shape" title="Pictures of another shape sit inside it, with black around">
@@ -1241,10 +1236,10 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
     </section>
   );
   const names = [...changed].map((id) => { const i = cut.shots.findIndex((s) => s.id === id); return i >= 0 ? `shot ${i + 1}` : id; });
-  const ruler = rulerMarks(Math.max(spread, width / pxPerSec), foot ? pxPerSec / 2 : pxPerSec);
+  const ruler = rulerMarks(Math.max(spread, width / pxPerSec), pxPerSec / 2);
   const canSplit = splitAt(cut, t) !== null;
   // The music under the film: its shape, over again for as long as the film is.
-  const musicWave = foot && cut.music ? waves[cut.music.clip] : undefined;
+  const musicWave = cut.music ? waves[cut.music.clip] : undefined;
   const musicBars = musicWave && musicWave.duration > 0 ? (() => {
     const all = waveBars(musicWave, 0, musicWave.duration, Math.max(1, Math.min(4000, Math.round((musicWave.duration * pxPerSec) / 3))));
     return Array.from({ length: Math.max(1, Math.min(4000, Math.floor((total * pxPerSec) / 3))) }, (_, k) => all[k % all.length]!);
@@ -1284,7 +1279,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
         <div className="video-track" role="listbox" aria-label="Timeline" onClick={(e) => { if (e.target === e.currentTarget) setSelected(null); }}>
           {cut.shots.map((s, i) => (
             <ShotBlock key={s.id} shot={s} index={i} wave={waves[s.clip]} width={Math.max(12, shotLength(s) * pxPerSec)} selected={selected === s.id} playing={index === i} proposed={changed.has(s.id)} frame={frame}
-              onSelect={() => { setSelected(s.id); seek(shotStart(cut, i)); if (foot && !sel) setPart('quick'); if (!making.current && !(foot && beside.active === 'shot')) showTab('shot'); }}
+              onSelect={() => { setSelected(s.id); seek(shotStart(cut, i)); if (!sel) setPart('quick'); if (!making.current && !(beside.active === 'shot')) showTab('shot'); }}
               onPoint={(at) => seekPoint(i, at)}
               onTrim={trimDown(s.id)}
               onDragStart={(e) => { e.dataTransfer.setData(SHOT_TYPE, s.id); e.dataTransfer.effectAllowed = 'move'; }}
@@ -1292,7 +1287,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
           ))}
           {dropAt !== null && <span className="video-drop" style={{ left: shotStart(cut, dropAt) * pxPerSec }} aria-hidden="true" />}
         </div>
-        {foot && cut.music && total > 0 && (
+        {cut.music && total > 0 && (
           <div className="video-sounds" role="group" aria-label="Music under the film">
             <button type="button" className="video-sound video-music" style={{ left: 0, width: total * pxPerSec }} title={`${cut.music.clip} plays under the whole film. Press for how loud it is.`}
               onClick={() => { setSelected(null); setSoundSel(null); setOverlaySel(null); setPart('sound'); showTab('shot'); }}>
@@ -1328,7 +1323,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
             {cut.captions!.map((c) => (
               <div key={c.id} role="option" tabIndex={0} aria-selected={captionSel === c.id} className="video-sound video-caption-block" aria-label={`Caption at ${timecode(c.at)}: ${c.text || 'empty'}`}
                 title={`${timecode(c.at)}–${timecode(c.end)} · ${c.text}`} style={{ left: c.at * pxPerSec, width: Math.max(6, (c.end - c.at) * pxPerSec) }}
-                onClick={() => { setCaptionSel(c.id); setSelected(null); setSoundSel(null); setPart('titles'); if (foot) showTab('shot'); seek(c.at); }}>
+                onClick={() => { setCaptionSel(c.id); setSelected(null); setSoundSel(null); setPart('titles'); showTab('shot'); seek(c.at); }}>
                 <span className="video-sound-name">{c.text || '…'}</span>
               </div>
             ))}
@@ -1392,7 +1387,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
     onTitleCard: addCard,
     onCaption: captionHere,
     onWrite: cut.shots.length > 0 && writer.working === null ? () => { setPart('titles'); setSoundSel(null); setOverlaySel(null); showTab('shot'); writer.write(); } : null,
-    footage: (foot ? pictureClips : video.clips).map((c) => ({ label: c.name, run: () => { if (c.kind === 'audio') putSound(c.name); else edit(insertClip(cut, c.name, video.lengthOf(c.name))); } })),
+    footage: pictureClips.map((c) => ({ label: c.name, run: () => { if (c.kind === 'audio') putSound(c.name); else edit(insertClip(cut, c.name, video.lengthOf(c.name))); } })),
     onAddClips: () => clipsInput.current?.click(),
     onWords: () => { setAsked('words'); showTab('words'); },
     onMake: () => openMake(),
@@ -1408,7 +1403,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
       .map((e) => ({ ...e, disabled: cut.shots.length === 0 || (cut.overlays?.length ?? 0) >= MAX_OVERLAYS })),
     voice, onEditTitle: sel ? () => nameIt(sel.id) : null,
   };
-  const wordsKnown = foot && filmLines(cut, film.words).length > 0;
+  const wordsKnown = filmLines(cut, film.words).length > 0;
   const nameRows = [
     { label: 'Film settings…', run: () => { setSelected(null); setSoundSel(null); setOverlaySel(null); setPart('quick'); showTab('shot'); } },
     { label: 'Full screen', keys: 'F', disabled: !shot, run: fullScreen },
@@ -1436,51 +1431,10 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
       </span>
     ) : filmSpeaks(planned) && video.project ? <FilmStatus project={video.project} film={planned} /> : null;
   return (
-    <section ref={page} className="video-page" aria-label="Video" data-foot={foot || undefined} data-beside={(foot && beside.open) || undefined} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+    <section ref={page} className="video-page" aria-label="Video" data-foot data-beside={beside.open || undefined} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* Undo and Redo are the shell's: they press the cut's own. */}
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={history.current.past.length > 0} canRedo={history.current.future.length > 0} />
-      {one ? <VideoBar {...tools} foot={foot} name={nameRows} /> : <>
-      <ToolbarControls label="Edit">
-        {/* Each group on its own, so a short toolbar moves them into the ⋯ menu: zoom first, then the
-            cut's tools. Export always stays. */}
-        <ToolbarItem menu={[
-          { label: 'Split at the playhead', keys: 'S', disabled: !canSplit, run: split },
-          { label: 'Cut the pauses', disabled: cut.shots.length === 0 || pauses.working !== null, run: () => { setExported(null); pauses.start(sel?.id ?? null); } },
-          { label: 'Duplicate shot', keys: `${MOD()}D`, disabled: !sel, run: () => { if (sel) duplicate(sel.id); } },
-          { label: 'Remove shot', keys: 'Delete', disabled: !sel, run: () => { if (sel) remove(sel.id); } },
-          { label: 'Title card', keys: 'T', run: addCard },
-        ]}>
-        {cutTools}
-        </ToolbarItem>
-        <ToolbarItem priority="low" menu={[
-          { label: 'Zoom in', run: () => setZoom(Math.min(240, Math.round(pxPerSec * 1.5))) },
-          { label: 'Zoom out', run: () => setZoom(Math.max(10, Math.round(pxPerSec / 1.5))) },
-          { label: 'Fit the cut', disabled: zoom === null, run: () => setZoom(null) },
-        ]}>
-        {zoomGroup}
-        </ToolbarItem>
-        <ToolbarItem priority="keep">{exportButton}</ToolbarItem>
-      </ToolbarControls>
-      <VideoTabs shot={sel !== null} />
-      {/* Shot, while one is chosen: trim it to the playhead, move it, title it. */}
-      {sel && (
-        <>
-          <ToolbarControls label="Cut" tab="shot">{cutTools}</ToolbarControls>
-          {!isCard(sel) && <ToolbarControls label="Trim" tab="shot">
-            {barText('Start at playhead', 'Start the shot at the playhead (I)', () => { const at = playheadIn(sel.id); if (at !== null) setShot(sel.id, 'in', (x) => { x.in = at; }); }, playheadIn(sel.id) === null)}
-            {barText('End at playhead', 'End the shot at the playhead (O)', () => { const at = playheadIn(sel.id); if (at !== null) setShot(sel.id, 'out', (x) => { x.out = at; }); }, playheadIn(sel.id) === null)}
-          </ToolbarControls>}
-          <ToolbarControls label="Order" tab="shot">
-            {barText('Move earlier', 'Move the shot earlier', () => edit(moveShot(cut, sel.id, selIndex - 1)), selIndex <= 0)}
-            {barText('Move later', 'Move the shot later', () => edit(moveShot(cut, sel.id, selIndex + 1)), selIndex >= cut.shots.length - 1)}
-          </ToolbarControls>
-          <ToolbarControls label="Shot title" tab="shot">
-            {barText(sel.title ? 'Edit title' : 'Add title', 'A title over the shot', () => nameIt(sel.id))}
-          </ToolbarControls>
-          <ToolbarControls label="Export" tab="shot">{exportButton}</ToolbarControls>
-        </>
-      )}
-      </>}
+      <VideoBar {...tools} foot name={nameRows} />
       <PanelLayout app="video" panels={[...listPanels, timelinePanel]}>
       <div className="video-main">
       <div ref={viewer} className="video-viewer" data-full={full || undefined}>
@@ -1518,47 +1472,46 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
           )}
         </div>
         <div className="video-transport" role="toolbar" aria-label="Transport">
-          <div className={foot ? 'video-capsule glass-over' : 'video-row'}>
+          <div className="video-capsule glass-over">
           <span className="video-time" aria-label="Time">{timecode(t)}</span>
           <span className="video-buttons">
-            <button type="button" className="strip-btn" aria-label="Previous edit" title="Previous edit (↑)" disabled={!shot} onClick={() => { const to = nextEdit(cut, t, -1); seek(to ?? 0); }}><Icon d={foot ? 'M12.5 5l-5 5 5 5' : 'M5 5v10M15.5 5.5 8 10l7.5 4.5z'} /></button>
+            <button type="button" className="strip-btn" aria-label="Previous edit" title="Previous edit (↑)" disabled={!shot} onClick={() => { const to = nextEdit(cut, t, -1); seek(to ?? 0); }}><Icon d="M12.5 5l-5 5 5 5" /></button>
             <button type="button" className="video-play" aria-label={playing ? 'Pause' : 'Play'} title={`${playing ? 'Pause' : 'Play'} (Space)`} disabled={!shot} onClick={toggle}><Icon d={playing ? PAUSE : PLAY} fill /></button>
-            <button type="button" className="strip-btn" aria-label="Next edit" title="Next edit (↓)" disabled={!shot} onClick={() => { const to = nextEdit(cut, t, 1); if (to !== null) seek(to); }}><Icon d={foot ? 'M7.5 5l5 5-5 5' : 'M15 5v10M4.5 5.5 12 10l-7.5 4.5z'} /></button>
-            {(!foot || full) && <button type="button" className="strip-btn" aria-label={full ? 'Exit full screen' : 'Full screen'} title={`${full ? 'Exit full screen' : 'Full screen'} (F)`} disabled={!shot} onClick={fullScreen}><Icon d={full ? EXIT_FULL : FULL} /></button>}
+            <button type="button" className="strip-btn" aria-label="Next edit" title="Next edit (↓)" disabled={!shot} onClick={() => { const to = nextEdit(cut, t, 1); if (to !== null) seek(to); }}><Icon d="M7.5 5l5 5-5 5" /></button>
+            {full && <button type="button" className="strip-btn" aria-label={full ? 'Exit full screen' : 'Full screen'} title={`${full ? 'Exit full screen' : 'Full screen'} (F)`} disabled={!shot} onClick={fullScreen}><Icon d={full ? EXIT_FULL : FULL} /></button>}
           </span>
-          {foot && <span className="video-of" aria-hidden="true">of</span>}
+          <span className="video-of" aria-hidden="true">of</span>
           <span className="video-time video-length" aria-label="Length">{timecode(total)}</span>
           </div>
-          {foot && !full && <VideoFoot {...tools} />}
-          {one && !foot && !full && <span className="video-timeline-tools">{stillFrame}{zoomGroup}</span>}
+          {!full && <VideoFoot {...tools} />}
         </div>
       </div>
       {video.message && <p className="tasks-message" role="alert">{video.message}</p>}
       {changed.size > 0 && (
         <div className="studio-review" role="group" aria-label="Mobius's change">
           <span className="review-dot" aria-hidden="true" />
-          <span>{`Mobius ${before === null ? 'made the cut' : `changed ${names.join(', ')}`}${one ? ', marked' : '; dashed'} below. The clips are untouched.`}{review && <WhyThis conversation={review.conversation} />}</span>
+          <span>{`Mobius ${before === null ? 'made the cut' : `changed ${names.join(', ')}`}${', marked'} below. The clips are untouched.`}{review && <WhyThis conversation={review.conversation} />}</span>
           <ReviewActions onKeep={keep} onDiscard={discard} />
         </div>
       )}
       {exportError && <p className="tasks-message" role="alert">{`That could not be saved: ${exportError}`}</p>}
-      {(!foot || saying) && <footer className="video-status">{saying ?? <span>{status}</span>}</footer>}
+      {saying && <footer className="video-status">{saying ?? <span>{status}</span>}</footer>}
       </div>
       </PanelLayout>
       <input ref={srtInput} type="file" accept=".srt,.vtt,text/vtt,application/x-subrip" hidden aria-label="Caption file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void readSrt(f); }} />
       <input ref={clipsInput} type="file" accept="video/*,audio/*" multiple hidden aria-label="Clips to add" onChange={(e) => { const found = [...e.target.files ?? []]; e.target.value = ''; if (found.length) void video.addFiles(found); }} />
       <Menu menu={menu} onClose={() => setMenu(null)} />
-      <PanelTab id="shot" name={foot && !sel && !selSound && !selOverlay ? 'Film' : 'Shot'} beside={sel ? shotLabel(selIndex) : selSound ? 'Sound' : selOverlay ? drawnSel ?? 'Over the shots' : null}
+      <PanelTab id="shot" name={!sel && !selSound && !selOverlay ? 'Film' : 'Shot'} beside={sel ? shotLabel(selIndex) : selSound ? 'Sound' : selOverlay ? drawnSel ?? 'Over the shots' : null}
         onSay={onAsk && sel && video.project ? (words) => onAsk(withSteps(words, shotPrompt(words, video.project!, selIndex, sel))) : undefined}>{inspector}</PanelTab>
-      {(!foot || asked === 'make-shot') && <PanelTab id="make-shot" name="Make a shot">
+      {asked === 'make-shot' && <PanelTab id="make-shot" name="Make a shot">
         <MakeShot showing={making} video={video} shots={shots} cut={cut} index={selIndex >= 0 ? selIndex : index} t={t} aspect={aspect} frame={frame} onServices={onServices}
           onTry={(take) => void tryIt(take, cut.shots[selIndex >= 0 ? selIndex : index]?.id ?? null)}
           onKeep={(take) => { edit(keepDraft(cut)); void shots.keep(take.id); }}
           onDiscard={(take) => { const d = draftOf(cut); if (d) { edit({ ...cut, shots: cut.shots.filter((x) => x.id !== d.id) }); setSelected(null); } void shots.forget(take.id); }} />
       </PanelTab>}
       {/* Beside the film it is there once what was said is known, or when it is asked for. */}
-      {(!foot || asked === 'words' || wordsKnown) && <PanelTab id="words" name="Words">
-        <WordsPanel key={video.project} beside={foot} cut={cut} film={film} t={t} playing={playing} away={writer.away} onOpenVoice={onOpenVoice} onSeek={seek} onPlay={() => { if (!playing) toggle(); }}
+      {(asked === 'words' || wordsKnown) && <PanelTab id="words" name="Words">
+        <WordsPanel key={video.project} beside cut={cut} film={film} t={t} playing={playing} away={writer.away} onOpenVoice={onOpenVoice} onSeek={seek} onPlay={() => { if (!playing) toggle(); }}
           onTakeOut={(lines) => {
             const got = takeOutLines(cut, film.words, lines);
             if (!got) { setExported(null); setExportError('The film has as many shots as it can hold, so nothing more can be cut out of its middle.'); return; }

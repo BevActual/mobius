@@ -71,9 +71,9 @@ export function HealthView({ health: notes, onAsk }: { health: NotesState; onAsk
   const picker = useRef<HTMLInputElement>(null), camera = useRef<HTMLInputElement>(null), bringingNow = useRef(0);
   const date = day ?? today, live = record.now, saying = (words: string) => window.mobius.health?.readMeal(words);
   useUndoKeys('.health-view', undo, redo);
-  const one = useOneBar(), noSide = useNoSide() && one, roomy = useWideWindow(900);
+  const roomy = useWideWindow(900);
   const nutrients = view === 'today' && inNutrients;
-  useStepBack('health', noSide && nutrients ? { label: 'Today', run: () => setInNutrients(false) } : null);
+  useStepBack('health', nutrients ? { label: 'Today', run: () => setInNutrients(false) } : null);
   useEffect(() => { setMeal(null); setNutrient(null); setExercise(null); setDay(null); setText(''); setAsked(null); }, [path]);
   useEffect(() => { setText(''); }, [view]);
 
@@ -224,12 +224,11 @@ export function HealthView({ health: notes, onAsk }: { health: NotesState; onAsk
   return (
     <section {...drops} className="health-view" aria-label={`Health: ${notes.page.title}`}>
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} />
-      {one && <OneBarTools app="health" add={add} fixed={[{ label: 'Find', name: 'Find a food', title: 'Find a food', icon: BAR_ICONS.find, run: () => setAsked({ is: 'find' }) }]} name={menu} />}
-      {noSide && roomy && <ToolbarControls label="Show" tab={ONE_BAR}><div className="one-bar-field health-bar-views">{views}</div></ToolbarControls>}
-      {!one && <><ToolbarControls label="Show" place="view">{views}</ToolbarControls><AppMenu label="Health" entries={[...add, ...menu]} /></>}
+      <OneBarTools app="health" add={add} fixed={[{ label: 'Find', name: 'Find a food', title: 'Find a food', icon: BAR_ICONS.find, run: () => setAsked({ is: 'find' }) }]} name={menu} />
+      {roomy && <ToolbarControls label="Show" tab={ONE_BAR}><div className="one-bar-field health-bar-views">{views}</div></ToolbarControls>}
       <div className="health-scroll">
-        {one && !(noSide && roomy) && <OverViews>{views}</OverViews>}
-        {nutrients ? <>{!noSide && <button type="button" className="health-link health-back" onClick={() => setInNutrients(false)}>‹ Today</button>}<HealthNutrients record={record} happened={happened} date={date} range={range} chosen={nutrient} onChoose={setNutrient} /></>
+        {!roomy && <OverViews>{views}</OverViews>}
+        {nutrients ? <><HealthNutrients record={record} happened={happened} date={date} range={range} chosen={nutrient} onChoose={setNutrient} /></>
           : view === 'today' ? <HealthToday record={record} happened={happened} date={date} today={today} onDate={(d) => { setDay(d >= today ? null : d); setMeal(null); }} onMeal={(k) => setMeal(k === meal ? null : k)} onKeep={keep} onSameAgain={() => addRows(again(happened.food.filter((r) => r.date === addDays(date, -1)), date), false)} onGoals={() => setAsked({ is: 'goals' })} onNumber={(id) => setAsked({ is: 'number', id })} onNutrients={() => setInNutrients(true)} onStart={startRoutine} onWorkout={(key) => setAsked({ is: 'workout', key })} onWorkouts={() => setView('workouts')} />
             : view === 'trends' ? <HealthTrends record={record} happened={happened} today={today} onNumber={(id) => setAsked({ is: 'number', id })} onTrack={() => setAsked({ is: 'track' })} onPast={pastOf} />
               : live ? <DuringWorkout record={record} happened={happened} live={live} open={at2} onOpen={setExercise} onLive={(l) => { const was = live.exercises.map((e) => e.sets.every((s) => s.done)), done = l.exercises.findIndex((e, i) => !was[i] && e.sets.length > 0 && e.sets.every((s) => s.done)); if (done >= 0 || l.exercises.some((e) => e.with)) setExercise(null); setLive(l); }} onFinish={endWorkout} />

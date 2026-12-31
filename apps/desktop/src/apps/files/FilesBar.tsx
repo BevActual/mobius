@@ -49,7 +49,7 @@ function placesOf(files: FilesState): MenuEntry[] {
 
 export function FilesBar({ files, shownAs, onNewFolder, onAdd, look, sorts, chosen, trail, own = [] }: FilesBarParts & { files: FilesState; shownAs: (path: string) => string }) {
   const [goTo, setGoTo] = useState(false);
-  const noSide = useNoSide(), shown = useOneBarShell().app === 'files';
+  const shown = useOneBarShell().app === 'files';
   const top = files.place.kind === 'folder' && files.place.path === '';
   // Ctrl+Shift+G, as Finder's Go to Folder.
   useEffect(() => {
@@ -75,32 +75,29 @@ export function FilesBar({ files, shownAs, onNewFolder, onAdd, look, sorts, chos
   // Files takes back what was done here, step by step; there is no way to do it again, so there is no Redo.
   const undo: BarTool = { label: 'Undo', title: 'Undo (Ctrl+Z)', disabled: !files.undoable, run: files.undoLast, icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 6 4 9.5 7.5 13M4.5 9.5H12a4 4 0 0 1 0 8h-2" /></svg> };
   const columns = looks.find(([id]) => id === 'columns');
-  const name: MenuEntry[] = noSide ? [...placesOf(files), { ...goEntry, separated: true }, ...(look && columns ? [{ label: 'As columns', checked: look.now === 'columns', icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d={columns[2]} /></svg>, run: () => look.set('columns') }] : [])] : [goEntry];
+  const name: MenuEntry[] = [...placesOf(files), { ...goEntry, separated: true }, ...(look && columns ? [{ label: 'As columns', checked: look.now === 'columns', icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d={columns[2]} /></svg>, run: () => look.set('columns') }] : [])];
   const tools: ToolList[] = [
     ...(chosen ? [{ label: chosen.count > 1 ? `${chosen.count} chosen` : 'Chosen', entries: chosen.entries.map(({ separated: _line, ...e }) => e) }] : []),
     { label: 'Folder', entries: [
       { label: 'Back', keys: 'Alt+Left', disabled: !files.canBack, run: files.back }, { label: 'Forward', keys: 'Alt+Right', disabled: !files.canForward, run: files.forward },
       ...own.map((t) => ({ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}) }))] },
     ...(sorts ? [{ label: 'Sort by', entries: [...sortRows, ...turn.map(({ separated: _line, ...e }) => e)] }] : []),
-    ...(look ? [{ label: 'Look', entries: looks.map(([id, label, d]) => ({ label: `As ${id === 'grid' ? (noSide ? 'pictures' : 'a grid') : id === 'list' ? 'a list' : 'columns'}`, checked: look.now === id, icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>, run: () => look.set(id) })) }] : []),
+    ...(look ? [{ label: 'Look', entries: looks.map(([id, label, d]) => ({ label: `As ${id === 'grid' ? 'pictures' : id === 'list' ? 'a list' : 'columns'}`, checked: look.now === id, icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>, run: () => look.set(id) })) }] : []),
   ];
   return <>
     {goTo && <GoToFolderDialog here={files.place.kind === 'folder' ? files.place.path : ''} shownAs={shownAs} onGo={(path) => { setGoTo(false); files.setPlace({ kind: 'folder', path }); }} onClose={() => setGoTo(false)} />}
-    <OneBarTools app="files" add={add} {...(noSide ? { fixed: [undo] } : {})} tools={tools} name={name} groups={chosen && picks.length ? [picks] : [own]} {...(chosen && chosen.count > 1 ? { note: `${chosen.count} chosen` } : {})} />
-    {noSide && look && shown && <OneBarEnd><span role="group" aria-label="Look" className="files-looks">{([['grid', 'Pictures'], ['list', 'List']] as const).map(([id, label]) => (
+    <OneBarTools app="files" add={add} fixed={[undo]} tools={tools} name={name} groups={chosen && picks.length ? [picks] : [own]} {...(chosen && chosen.count > 1 ? { note: `${chosen.count} chosen` } : {})} />
+    {look && shown && <OneBarEnd><span role="group" aria-label="Look" className="files-looks">{([['grid', 'Pictures'], ['list', 'List']] as const).map(([id, label]) => (
       <OneTool key={id} tool={{ label, title: id === 'grid' ? 'As pictures' : 'As a list', pressed: look.now === id, icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d={LOOKS.find(([l]) => l === id)![2]} /></svg>, run: () => look.set(id) }} />))}</span></OneBarEnd>}
     <div className="files-over">
-      {!(noSide && top) && <span className="files-steps" role="group" aria-label="Back and forward">
+      {!top && <span className="files-steps" role="group" aria-label="Back and forward">
         <button type="button" aria-label="Back" title="Back (Alt+Left)" disabled={!files.canBack} onClick={files.back}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5" /></svg></button>
         <button type="button" aria-label="Forward" title="Forward (Alt+Right)" disabled={!files.canForward} onClick={files.forward}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5" /></svg></button>
       </span>}
       {/* With the Desk on the name is in the corner's menu, so the page says itself which place it is; a folder's path does. */}
-      {noSide && !trail && <h2 className="files-place">{filesTitle(files)}</h2>}
+      {!trail && <h2 className="files-place">{filesTitle(files)}</h2>}
       {trail}
-      {sorts && !(noSide && top) && <Menu label="Sort by" align="end" entries={[...sortRows, ...turn]} trigger={<button type="button" className="files-sort" aria-label={`Sort: ${sortNow}`} title="How this folder is sorted">Sort: {sortNow}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3" /></svg></button>} />}
-      {look && !noSide && <span className="seg files-view" role="radiogroup" aria-label="View">
-        {looks.map(([id, label, d]) => <button key={id} type="button" role="radio" className="seg-btn" aria-checked={look.now === id} title={id === 'columns' ? 'In columns' : `As a ${id}`} aria-label={label} onClick={() => look.set(id)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg></button>)}
-      </span>}
+      {sorts && !top && <Menu label="Sort by" align="end" entries={[...sortRows, ...turn]} trigger={<button type="button" className="files-sort" aria-label={`Sort: ${sortNow}`} title="How this folder is sorted">Sort: {sortNow}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3" /></svg></button>} />}
     </div>
   </>;
 }

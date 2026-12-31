@@ -30,7 +30,7 @@ import type { WithMenus } from './useMenus';
 export function useRequests(w: WithMenus) {
   const {
     notes, appearance, setSelectionMenu, setNotice, tasks, settings, coreStatus, conversation, shows, setChatOpen,
-    setIncoming, projects, openApp, newLook, settingsOpen, app, split, other, surface, docs, slides, startWithMobius, wiki,
+    setIncoming, projects, openApp, settingsOpen, app, split, other, surface, docs, slides, startWithMobius, wiki,
     research, setToast,
   } = w;
   /** On-canvas actions for the web: what to do with the text selected on the page. */
@@ -73,7 +73,7 @@ export function useRequests(w: WithMenus) {
   /** A new thread kept in a space, and open. */
   const threadIn = (space: string) => { const id = conversationIdFor(MAIN_BOT_ID, crypto.randomUUID()); void projects.addThread(space, id).then((ok) => { if (ok) { conversation.select(id); openApp('agent'); } }); };
   // Settings has it from every app: opening it must not change the window's frame.
-  const onOneBar = (newLook || !!ALONE) && (settingsOpen || NEW_LOOK_APPS.has(app)) && !split && other === null;
+  const onOneBar = (settingsOpen || NEW_LOOK_APPS.has(app)) && !split && other === null;
   // The open app's own tools, by name (the one-row bar shows only a few of them).
   const findTool = useFreshCallback((query: string) => (onOneBar && query.trim().length >= 2 ? findTools(oneBarNow().tools, query).slice(0, 5).map(({ group, entry }) => ({ id: `tool-${group}-${entry.label}`, app, label: entry.label.replace(/…$/, ''), detail: entry.keys ? `${group} · ${entry.keys}` : group, run: entry.run })) : []), [onOneBar, app]);
   /** A question from the Ask box, with the open document and the words chosen in it; the answer and its steps show in the box. */

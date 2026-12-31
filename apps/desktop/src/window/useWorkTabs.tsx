@@ -96,7 +96,7 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
     if (settingsOpen || (app === 'browser' && !browserIsOpened)) return;
     const before = lastShown.current;
     lastShown.current = { app, ref: workRef };
-    setWork((w) => withoutLookedAt(workShowing(w, app, workLabel, workRef, (tab) => workStill.current(tab), before, deskOn() ? later.current.space : undefined)));
+    setWork((w) => withoutLookedAt(workShowing(w, app, workLabel, workRef, (tab) => workStill.current(tab), before, later.current.space)));
     // Chosen in its app's own list while it is in a window of its own: that window comes forward, and it is put away here.
     if (workRef && (app === 'docs' || app === 'notes') && windowForwardNow.current(app, workRef)) {
       const path = (app === 'docs' ? docs : notes).page?.path;

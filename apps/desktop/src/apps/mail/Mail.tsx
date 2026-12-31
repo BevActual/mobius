@@ -204,7 +204,6 @@ function FolderIcon({ of }: { of: MailBox | 'drafts' | 'label' }) {
 
 /** Mailboxes, labels and what Mobius wrote, as plain rows. Accounts are in Settings › Mail. */
 export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
-  const one = useOneBar();
   const v = mail.view;
   // Another mailbox opens with nothing read beside it: a message of the one before would look like part of it.
   const go = (to: typeof v) => { mail.setOpen(null); mail.setView(to); };
@@ -212,12 +211,10 @@ export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; s
   // Inbox opens on Important, and stays the current row on any of its split tabs.
   const box = (b: MailBox, count?: number) => <SidebarRow icon={<FolderIcon of={b} />} label={BOX_NAMES[b]} {...(count ? { count } : {})} current={b === 'inbox' ? splitOf(v) !== null || inBox('inbox') : inBox(b)} onSelect={() => go(b === 'inbox' ? IMPORTANT : { kind: 'box', box: b, category: 'all' })} />;
   const suggested = mail.drafts.filter((d) => d.by === 'mobius').length;
-  const noSide = useNoSide();
   const [adding, setAdding] = useState(false);
   return (
     <AppSidebar label="Mailboxes">
       {/* The one-row bar starts with Write. */}
-      {!one && <SideNew item="message" onNew={mail.compose} disabled={mail.accounts.length === 0} title={mail.accounts.length === 0 ? 'Add a mail account first' : 'New message'} />}
       <SidebarSearch label="Search mail" value={mail.query} onChange={mail.setQuery} />
       {/* Searching: the operators it also takes, until one is used. */}
       {mail.query.trim() && !mail.query.includes(':') && <p className="side-empty mail-search-hint">Also: from:, to:, subject:, has:attachment, is:unread, before:2026-12-01</p>}
@@ -229,7 +226,7 @@ export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; s
       </>}>
         {box('inbox', mail.counts.all)}
         {box('later')}
-        {noSide && <SidebarRow icon={<FolderIcon of="sent" />} label="Waiting for a reply" current={v.kind === 'waiting'} onSelect={() => go({ kind: 'waiting' })} />}
+        <SidebarRow icon={<FolderIcon of="sent" />} label="Waiting for a reply" current={v.kind === 'waiting'} onSelect={() => go({ kind: 'waiting' })} />
         <SidebarRow icon={<FolderIcon of="drafts" />} label="Drafts" {...(mail.counts.drafts ? { count: mail.counts.drafts } : {})} current={v.kind === 'drafts' && !v.only} onSelect={() => go({ kind: 'drafts' })} />
         {box('sent')}
         {box('flagged')}
@@ -237,13 +234,13 @@ export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; s
         {box('trash')}
       </SidebarSection>
       {/* Mobius sorts the Inbox into these; a message moves to another from its toolbar or right-click menu. */}
-      <SidebarSection title="Labels" {...(one ? { foldable: true, defaultOpen: v.kind === 'box' && v.box === 'inbox' && v.category !== 'primary' && v.category !== 'all' } : {})}>
+      <SidebarSection title="Labels" foldable defaultOpen={v.kind === 'box' && v.box === 'inbox' && v.category !== 'primary' && v.category !== 'all'}>
         {/* What Primary holds is the one list itself, which Inbox opens. */}
         {CATEGORIES.filter((c) => c.id !== 'all' && !(mail.grouped && c.id === 'primary')).map((c) => (
           <SidebarRow key={c.id} icon={<FolderIcon of="label" />} label={c.label} {...(mail.counts[c.id as MailCategory] ? { count: mail.counts[c.id as MailCategory] } : {})} current={c.id !== 'primary' && inBox('inbox', c.id)} onSelect={() => go(c.id === 'primary' ? IMPORTANT : { kind: 'box', box: 'inbox', category: c.id })} />
         ))}
       </SidebarSection>
-      {noSide && mail.accounts.length > 0 && (
+      {mail.accounts.length > 0 && (
         <SidebarSection title="Accounts">
           {/* With more than one, a press shows that one's mail alone, and again all of it. */}
           {mail.accounts.map((a) => <SidebarRow key={a.id} icon={<FolderIcon of="inbox" />} label={a.email} title={a.problem ?? (mail.accounts.length > 1 ? (mail.only === a.id ? 'Show mail from every account' : 'Show only this account’s mail') : a.email)} current={mail.only === a.id} onSelect={() => { mail.setOpen(null); mail.setOnly(mail.accounts.length > 1 && mail.only !== a.id ? a.id : null); }} />)}
@@ -425,7 +422,6 @@ const SAVE_EVERY_MS = 3000;
 const wordsOf = (m: MailDraft): string => JSON.stringify([m.to, m.cc, m.subject, m.body]);
 
 function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: MailDraft; inline?: boolean }) {
-  const one = useOneBar();
   const [d, setD] = useState(() => written.get(draft) ?? draft);
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -587,20 +583,8 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
   const heading = d.replyTo ? `Reply to ${answering ? answering.from.name || answering.from.email : d.to || 'message'}` : 'New message';
   return (
     <>
-    {one ? <MailDraftBar marks={marks} format={format} saved={!!d.id} canSend={!sending && !!d.to.trim()} onSend={() => void send()} onClose={close} onDiscard={discard}
-      {...(window.mobius.mail?.attach ? { onAttach: () => picker.current?.click(), onAttachWork: () => void attachWork() } : {})} onSnippet={() => { const r = document.querySelector<HTMLElement>('.mail-compose .mail-body')?.getBoundingClientRect(); openSnippets(r?.left ?? 320, (r?.top ?? 200) + 24); }} /> : <>
-    <DraftTab />
-    <ToolbarControls label="Send" tab="draft">
-      {mailText(sending ? 'Sending…' : 'Send', 'Send it now (Ctrl+Enter)', () => void send(), { disabled: sending || !d.to.trim() })}
-      {mailText('Close', 'Close and keep it as a draft (Esc)', close)}
-    </ToolbarControls>
-    <ToolbarControls label="Draft" tab="draft">
-      <ToolGroup label="Format">
-        {FORMATS.map((f) => <IconButton key={f.how} label={f.label} keys={f.keys} icon={<svg viewBox="0 0 16 16" aria-hidden="true">{f.icon}</svg>} pressed={!!marks[f.how]} onClick={() => format(f.how)} />)}
-      </ToolGroup>
-      {mailText(d.id ? 'Delete draft' : 'Discard', 'Throw this message away', discard, { danger: true })}
-    </ToolbarControls>
-    </>}
+    <MailDraftBar marks={marks} format={format} saved={!!d.id} canSend={!sending && !!d.to.trim()} onSend={() => void send()} onClose={close} onDiscard={discard}
+      {...(window.mobius.mail?.attach ? { onAttach: () => picker.current?.click(), onAttachWork: () => void attachWork() } : {})} onSnippet={() => { const r = document.querySelector<HTMLElement>('.mail-compose .mail-body')?.getBoundingClientRect(); openSnippets(r?.left ?? 320, (r?.top ?? 200) + 24); }} />
     {checking && createPortal(<SecondLookCard title="Before you send" checks={checking.checks} goText="Send" anywayText="Send anyway" onFix={putRight} onUndo={putBack} onLeave={(c) => second.leave(c.key)}
       onGo={() => { const go = checking.go; setChecking(null); if (go) go(); else void sendNow(); }} onClose={() => { setChecking(null); body.current?.focus(); }} />, document.body)}
     <form ref={form} className="mail-compose" data-inline={inline || undefined} data-drop={dropping || undefined} aria-label={d.replyTo ? 'Reply' : 'New message'} onSubmit={(e) => e.preventDefault()}
@@ -662,8 +646,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
           {/* Close sits next to Send: Send later appears once the draft is saved, and must not move Close under the pointer. */}
           <button type="button" className="btn" title="Close (Esc)" onClick={close}>Close</button>
           {window.mobius.mail?.attach && <>
-            <Menu label="Attach" side="top" entries={[{ label: 'From this computer…', run: () => picker.current?.click() }, { label: 'From Mobius…', run: () => void attachWork() }]} trigger={
-              <button type="button" className="btn mail-attach" aria-label="Attach files" title="Attach files (or drop or paste them here)">
+            <Menu label="Attach" side="top" entries={[{ label: 'From this computer…', run: () => picker.current?.click() }, { label: 'From Mobius…', run: () => void attachWork() }]} trigger={<button type="button" className="btn mail-attach" aria-label="Attach files" title="Attach files (or drop or paste them here)">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 5 6 9.5a1.2 1.2 0 0 0 1.7 1.7l4.6-4.6a2.6 2.6 0 0 0-3.7-3.7L4 7.5a4 4 0 0 0 5.7 5.7L13 9.9" /></svg>
               </button>} />
             <input ref={picker} type="file" multiple hidden aria-label="Files to attach" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void attach(files); }} />
@@ -941,7 +924,6 @@ function Earlier({ content }: { content: MailContent }) {
   const [list, setList] = useState<MailMessage[]>([]);
   const [shown, setShown] = useState<Record<string, string>>({});
   const [summary, setSummary] = useState('');
-  const noSide = useNoSide();
   useEffect(() => {
     const api = window.mobius.mail;
     setShown({});
@@ -975,7 +957,7 @@ function Earlier({ content }: { content: MailContent }) {
       {list.map((m) => (
         <li key={m.id}>
           <button type="button" className="mail-earlier-head" aria-expanded={shown[m.id] !== undefined} onClick={() => void toggle(m)}>
-            {noSide && <Face name={shownName(m.from)} size={26} />}
+            <Face name={shownName(m.from)} size={26} />
             <b>{m.box === 'sent' ? 'You' : shownName(m.from)}</b>
             <span className="mail-earlier-preview">{shown[m.id] === undefined ? m.preview : ''}</span>
             <span className="mail-when">{when(m.dateMs)}</span>
@@ -1042,7 +1024,6 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAs
   }, [eventAsked, content]); // eslint-disable-line react-hooks/exhaustive-deps
   // Ctrl+P prints the open message, whichever bar is above it.
   useEffect(() => onPrintKey(() => document.querySelector('.mail-reader'), () => printMessage(content)), [content]);
-  const one = useOneBar(), noSide = useNoSide();
   const suggestions = mail.drafts.filter((d) => d.by === 'mobius' && d.replyTo === content.id);
   const kept = mail.drafts.filter((d) => d.by === 'you' && d.replyTo === content.id);
   const [showHtml, setShowHtml] = useState(true);
@@ -1070,7 +1051,7 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAs
         </div>
         {content.unsubscribe && window.mobius.mail?.unsubscribe && <Unsubscribe mail={mail} content={content} />}
         {content.html && <button type="button" className="btn mail-format" aria-pressed={!showHtml} onClick={() => setShowHtml((s) => !s)}>{showHtml ? 'Plain text' : 'Formatted'}</button>}
-        {one && <EmailMore />}
+        <EmailMore />
       </header>
       {content.invite && <Invite mail={mail} content={content} invite={content.invite} />}
       {held && (
@@ -1104,9 +1085,9 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAs
       {onOpen && <TakenCare key={content.id} content={content} onOpen={onOpen} />}
       {/* What Mobius wrote, and what the person kept, come after the message, where a reply goes; with no side bar at the
           foot of the page, over the message, whatever its length. */}
-      <div className={noSide && one ? 'mail-foot' : 'mail-replies'}>
+      <div className="mail-foot">
         {/* While a reply is being written here, its saved copy is that reply: it is not shown again above it. */}
-        {!(noSide && one && replying) && suggestions.map((d) => (noSide && one ? <KeptReply key={d.id} mail={mail} draft={d} /> : <Suggested key={d.id} mail={mail} draft={d} />))}
+        {!replying && suggestions.map((d) => <KeptReply key={d.id} mail={mail} draft={d} />)}
         {!replying && kept.map((d) => <KeptReply key={d.id} mail={mail} draft={d} />)}
         {replying ? <DraftEditor key={replying.id || (replying.replyAll ? 'reply-all' : 'reply')} mail={mail} draft={replying} inline />
           : suggestions.length === 0 && kept.length === 0 && <ReplyBox mail={mail} content={content} onDraftReply={onDraftReply} />}
@@ -1138,7 +1119,6 @@ function WaitingList({ mail, waiting, onStop }: { mail: MailState; waiting: read
  * and Later sit at its end, as in Superhuman; the keyboard has E and H, and the row's menu has both.
  */
 function Row({ t, on, ready, grouped = false, onOpen, onMenu, onDone, onLater, chosen = false, onChoose, onDelete, many = false }: { /** Some are chosen: E and # act on all of them, not on this row. */ many?: boolean; t: Thread; on: boolean; /** The reply written to it and not sent. */ ready?: MailDraft | undefined; /** In the one list: what needs an answer stands together, so no row says it. */ grouped?: boolean; onOpen: () => void; onMenu: (x: number, y: number) => void; onDone?: (() => void) | undefined; onLater?: (() => void) | undefined; /** Chosen for an action on many (Ctrl+click, Shift+click or X). */ chosen?: boolean; onChoose?: (range: boolean) => void; onDelete?: (() => void) | undefined }) {
-  const noSide = useNoSide();
   const m = t.latest;
   const n = t.messages.length;
   const face = m.box === 'sent' ? m.to[0] : m.from;
@@ -1160,7 +1140,7 @@ function Row({ t, on, ready, grouped = false, onOpen, onMenu, onDone, onLater, c
         else if (key === 'h' && onLater) { e.preventDefault(); onLater(); }
         else if (key === 'x' && onChoose) { e.preventDefault(); onChoose(false); }
       }}>
-      <Face name={face?.name || face?.email || '?'} size={noSide ? 40 : 34} className="mail-row-face" />
+      <Face name={face?.name || face?.email || '?'} size={40} className="mail-row-face" />
       {onChoose && <span className="mail-row-check" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" /></svg>}</span>}
       <span className="mail-row-who">{who}{n > 1 && <span className="mail-row-count"><span aria-hidden="true">{n}</span><span className="sr-only">, {n} messages, </span></span>}</span>
       <span className="mail-row-what"><span className="mail-row-subject">{m.subject || '(no subject)'}</span>{m.needsReply && !grouped && <span className="mail-needs-reply"> · Reply</span>}{ready ? <span className="mail-row-preview mail-row-ready">{ready.by === 'mobius' ? <><MobiusMark size={13} />Reply ready</> : 'Your reply, not sent'}</span> : <span className="mail-row-preview">{previewFor(m.subject, m.preview)}</span>}</span>
@@ -1382,13 +1362,12 @@ function SplitDialog({ was, splits, onClose, onSave }: { was: string | null; spl
 
 /** The Mail app: the list with its split tabs, and the message (with its reply box) or a draft beside it. */
 export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpen?: (t: HubTarget) => void; mail: MailState; onDraftReply?: (m: MailContent) => void; /** What is still on today, for the page with no message open. */ today?: readonly CalendarEvent[]; onEvent?: (e: CalendarEvent) => void }) {
-  const one = useOneBar(), desk = useNoSide() && one;
-  const listFolded = useListFolded('mail', desk && !mail.query.trim() && Boolean(mail.open || mail.editing));
+  const listFolded = useListFolded('mail', !mail.query.trim() && Boolean(mail.open || mail.editing));
   const { group } = mail;
   const { panels } = useOneBarShell();
   const openSearch = useRef(() => {});
   openSearch.current = () => panels?.toggle('list');
-  useEffect(() => { group(desk); }, [group, desk]);
+  useEffect(() => { group(true); }, [group]);
   const [splitAsked, setSplitAsked] = useState<SplitAsked>(undefined);
   const v = mail.view;
   // The bar's button at the top left goes back inside Mail first: from an email that has taken the list's place in a
@@ -1397,14 +1376,13 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
   const [narrow, setNarrow] = useState(false);
   const ready = mail.available && mail.accounts.length + mail.drafts.length > 0;
   useEffect(() => {
-    if (!desk || !page.current) return undefined;
+    if (!page.current) return undefined;
     const look = new ResizeObserver(([e]) => setNarrow((e?.contentRect.width ?? 999) <= 700));
     look.observe(page.current);
     return () => look.disconnect();
-  }, [desk, ready]);
+  }, [ ready]);
   const folded = v.kind === 'waiting' || (v.kind === 'box' && v.box === 'inbox' && v !== IMPORTANT);
-  useStepBack('mail', !desk ? null
-    : narrow && (mail.open || mail.editing) ? { label: mailPlace(v), run: () => { if (mail.editing) mail.setEditing(null); else mail.setOpen(null); } }
+  useStepBack('mail', narrow && (mail.open || mail.editing) ? { label: mailPlace(v), run: () => { if (mail.editing) mail.setEditing(null); else mail.setOpen(null); } }
     : mail.query.trim() ? { label: mailPlace(v), run: () => { mail.setOpen(null); mail.setQuery(''); } }
     : folded ? { label: 'Inbox', run: () => { mail.setOpen(null); mail.setView(IMPORTANT); } } : null);
   const [adding, setAdding] = useState(false);
@@ -1554,17 +1532,6 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
   const pickLater = (at: number) => { const id = laterFor; setLaterFor(null); if (id) void outOfList(id, () => mail.later(id, at)); };
   return (
     <>
-    {chosenIds.length > 0 && !one && (
-      <ToolbarControls label="Chosen">
-        <span className="mail-chosen-count" role="status">{chosenIds.length} chosen</span>
-        {mailText('Done', 'Done with all of them (E)', () => onMany('done'))}
-        {mailText('Delete', 'Delete all of them (#)', () => onMany('delete'))}
-        {mailText('Read', 'Mark all of them read', () => onMany('read'))}
-        {mailText('Unread', 'Mark all of them unread', () => onMany('unread'))}
-        {mailText('Flag', 'Flag all of them', () => onMany('flag'))}
-        {mailText('Clear', 'Choose none (Esc)', () => setChosen(new Set()))}
-      </ToolbarControls>
-    )}
     <section ref={page} className="mail-page" aria-label="Mail" data-open={mail.open || mail.editing ? true : undefined} data-list-folded={listFolded || undefined}>
       <div className="mail-list-pane">
         <ListHead mail={mail} waiting={waiting.length} setEditing={setSplitAsked} />
@@ -1593,14 +1560,13 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
       </div>
       <div className="mail-reading-pane">
         {/* Too narrow for the list and a readable message side by side: the message takes the list's place, with Back. */}
-        {(mail.open || (mail.editing && !inPiece)) && !desk && <button type="button" className="btn mail-back" onClick={() => { if (mail.editing) mail.setEditing(null); else mail.setOpen(null); }}>‹ Back to {mailPlace(v)}</button>}
         {mail.message && <p className="tasks-message" role="alert">{mail.message}</p>}
         {mail.editing && !replying && !inPiece ? <DraftEditor key={mail.editing.id || 'new'} mail={mail} draft={mail.editing} />
           : mail.open ? <Reader mail={mail} content={mail.open} taskAsked={taskAsked} eventAsked={mail.open.id === eventFor} onEventAsked={() => setEventFor(null)} replying={replying} onEvent={onEvent} onOpen={onOpen} {...(onDraftReply ? { onDraftReply } : {})} />
             : mail.accounts.length === 0
               ? <AppEmptyState app="mail" title="No account yet" line="Drafts are kept here on this computer. Add an account to send them." action={{ label: 'Add a mail account…', run: () => setAdding(true) }} />
               // Nothing open: the list says where things stand; the reading panel waits quietly with the keys.
-              : mail.opening ? <Coming m={mail.messages.find((m) => m.id === mail.opening)} /> : one && !mail.query.trim() && onEvent ? <MailDay mail={mail} today={today ?? []} onEvent={onEvent} />
+              : mail.opening ? <Coming m={mail.messages.find((m) => m.id === mail.opening)} /> : !mail.query.trim() && onEvent ? <MailDay mail={mail} today={today ?? []} onEvent={onEvent} />
               : count > 0 && <p className="mail-reading-idle">Choose a message to read it here</p>}
         {laterFor && <LaterPicker onPick={pickLater} onClose={() => {
           // Closed without a choice: the keys go back to the row it was for.
@@ -1611,7 +1577,6 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
         {adding && mail.accounts.length === 0 && <AccountDialog connect={mail.connect} onClose={() => setAdding(false)} />}
         {/* The keys act on the open message, so their bar sits at the foot of the pane that shows it, and only then. */}
         {/* Not under the Undo toast: both sit at the foot of the message. */}
-        {!one && mail.open && !mail.editing && !mail.undo && <KeyHintBar id="mail" label="Mail keys" hints={MAIL_KEYS} />}
       </div>
       {rowMenu && <PointMenu x={rowMenu.x} y={rowMenu.y} label={`${rowMenu.m.subject || 'Message'} menu`} onClose={() => setRowMenu(null)} entries={rowItems(mail, rowMenu.m, setLaterFor, (id) => {
         setEventFor(id);
@@ -1626,8 +1591,8 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
       {splitAsked !== undefined && <SplitDialog was={splitAsked} splits={mail.splits} onClose={() => setSplitAsked(undefined)} onSave={(next) => { const was = splitAsked; setSplitAsked(undefined); void mail.setSplit(was, next); }} />}
       {rules && <RulesDialog start={rules.start} onClose={() => setRules(null)} onRan={() => void mail.refresh()} />}
       {awaySet && <AwayDialog accounts={mail.accounts} onClose={() => setAwaySet(false)} />}
-      {one ? <MailBar mail={mail} chosen={chosenIds.length} onMany={onMany} onClear={() => setChosen(new Set())} moveItems={(id, now, then) => moveItems(mail, id, now, then)} outOfList={(id, work) => void outOfList(id, work)}
-        onLater={setLaterFor} onTask={() => setTaskAsked((n) => n + 1)} onEvent={() => setEventFor(mail.open?.id ?? null)} onRules={(start) => setRules(start ? { start } : {})} onAway={() => setAwaySet(true)} onSplit={() => setSplitAsked(null)} rowFor={rowFor} /> : <MailToolbar mail={mail} onLater={setLaterFor} onRules={(start) => setRules({ start })} onAway={() => setAwaySet(true)} />}
+      <MailBar mail={mail} chosen={chosenIds.length} onMany={onMany} onClear={() => setChosen(new Set())} moveItems={(id, now, then) => moveItems(mail, id, now, then)} outOfList={(id, work) => void outOfList(id, work)}
+        onLater={setLaterFor} onTask={() => setTaskAsked((n) => n + 1)} onEvent={() => setEventFor(mail.open?.id ?? null)} onRules={(start) => setRules(start ? { start } : {})} onAway={() => setAwaySet(true)} onSplit={() => setSplitAsked(null)} rowFor={rowFor} />
     </section>
     </>
   );

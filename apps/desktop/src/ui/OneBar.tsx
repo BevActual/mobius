@@ -54,9 +54,9 @@ const DOWN = <svg viewBox="0 0 12 12" className="one-down" aria-hidden="true"><p
 /** One icon button of the bar, the same at both its ends. */
 export function OneTool({ tool, align = 'start' }: { tool: BarTool; align?: 'start' | 'end' }) {
   const [open, setOpen] = useState(false);
-  const beside = useInspector(), noSide = useNoSide(), atSide = tool.side !== undefined && beside.open && beside.active === tool.side;
+  const beside = useInspector(), atSide = tool.side !== undefined && beside.open && beside.active === tool.side;
   if (atSide) return <OneTool align={align} tool={{ label: tool.label, icon: tool.icon, title: `Put ${tool.label} away from the side`, pressed: true, run: () => beside.setOpen(false) }} />;
-  if (noSide && tool.card && beside.panels.some((p) => p.id === tool.side)) return <OneTool align={align} tool={{ label: tool.label, icon: tool.icon, title: tool.title ?? tool.label, pressed: false, run: () => beside.show(tool.side!) }} />;
+  if (tool.card && beside.panels.some((p) => p.id === tool.side)) return <OneTool align={align} tool={{ label: tool.label, icon: tool.icon, title: tool.title ?? tool.label, pressed: false, run: () => beside.show(tool.side!) }} />;
   const opens = tool.menu || tool.panel;
   const button = (
     <button type="button" className="one-tool" aria-label={tool.name ?? tool.label} title={tool.title ?? tool.name ?? tool.label} disabled={tool.disabled}
@@ -65,7 +65,7 @@ export function OneTool({ tool, align = 'start' }: { tool: BarTool; align?: 'sta
     </button>
   );
   if (tool.panel) return <Popover label={tool.name ?? tool.label} align={align} trigger={button} open={open} onOpenChange={setOpen}>{tool.panel(() => setOpen(false))}
-    {noSide && tool.side !== undefined && beside.panels.some((p) => p.id === tool.side) && <button type="button" className="one-side" onClick={() => { setOpen(false); beside.show(tool.side!); }}>{SIDE}Keep open at the side</button>}
+    {tool.side !== undefined && beside.panels.some((p) => p.id === tool.side) && <button type="button" className="one-side" onClick={() => { setOpen(false); beside.show(tool.side!); }}>{SIDE}Keep open at the side</button>}
   </Popover>;
   return tool.menu ? <Menu label={tool.name ?? tool.label} align={align} entries={tool.menu} trigger={button} /> : button;
 }
