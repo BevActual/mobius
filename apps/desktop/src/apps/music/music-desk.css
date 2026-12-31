@@ -152,3 +152,8 @@
 .studio-library[data-slim] .studio-browser-foot { border: 0; padding: var(--sp-2) var(--sp-3); }
 /* No header row of its own: the button beside the song's name folds it. */
 .ui-dock .ui-panel[data-panel="library"]:has(.studio-library[data-slim]) > .ui-panel-head { display: none; }
+/* No line between the sounds and the song, as in Notes: the space parts them. The handle to make it wider shows when pointed at. */
+.studio-library[data-slim] .studio-library-head { padding-top: var(--sp-2); }
+.app[data-one] .ui-panels:has(> .ui-dock[data-dock="left"] .studio-library[data-slim]) :is(.ui-panels-content, .ui-dock[data-dock="bottom"], .ui-dock[data-dock="bottom"] > .ui-panel) { box-shadow: none; }
+.ui-dock[data-dock="left"]:has(.studio-library[data-slim]) > .ui-dock-edge:not(:hover, :focus-visible, [data-dragging])::after { opacity: 0; }
+.app[data-one] .ui-panels:has(> .ui-dock[data-dock="left"] .studio-library[data-slim]) .studio-track[aria-current] .studio-track-head { border-radius: 12px 0 0 12px; }
