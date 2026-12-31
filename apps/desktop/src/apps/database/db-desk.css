@@ -81,11 +81,6 @@
 .db-find-now li svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .db-find-edit { flex: none; height: var(--sp-6); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink); font: inherit; font-weight: var(--fw-medium); }
 .db-find-edit:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-.db-find-problem { margin: 0 0 var(--sp-2); color: var(--danger); font-size: var(--fs-sm); }
-.db-find-mic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
-.db-find-mic:hover { background: color-mix(in srgb, var(--ink) 11%, transparent); }
-.db-find-mic[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-.db-find-mic svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 .db-ask .db-saved-list { max-height: 50vh; overflow: auto; }
 .db-start { display: flex; flex-direction: column; gap: var(--sp-3); }

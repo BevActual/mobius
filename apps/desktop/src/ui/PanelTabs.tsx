@@ -141,12 +141,14 @@ export function PanelTabsProvider({ children, app = '', open: openMobius, mobius
  * give the chosen thing's name, or null while nothing is chosen. The panel then stands over the work at its right, comes
  * with the choice and goes with it, and the person can keep it in its column at the side. Elsewhere it changes nothing.
  */
-export function PanelTab({ id, name, shown, beside, title, onSay, children }: {
+export function PanelTab({ id, name, shown, beside, title, onSay, sayHint, children }: {
   id: string; name: string; shown?: boolean; beside?: string | null;
   /** What a card that comes only when asked for is headed with: what is chosen. */
   title?: string | undefined;
   /** Asks Mobius to change what is chosen: given while something is, the card ends with the field to say what. */
   onSay?: ((words: string) => void) | undefined;
+  /** What stands in that field while it is empty, where it is not a change that is asked for. */
+  sayHint?: string;
   children: ReactNode;
 }) {
   const api = useContext(PanelTabsContext);
@@ -161,7 +163,7 @@ export function PanelTab({ id, name, shown, beside, title, onSay, children }: {
   }, [add, remove, id, name, starts, stands, title]);
   useEffect(() => (remove ? () => remove(id) : undefined), [remove, id]);
   const host = api?.hosts[id];
-  return host ? createPortal(<>{children}{stands !== undefined && onSay && <div className="beside-last"><SayWhat label={`Ask Mobius to change ${beside ?? title ?? 'this'}`} onAsk={onSay} /></div>}</>, host) : null;
+  return host ? createPortal(<>{children}{stands !== undefined && onSay && <div className="beside-last"><SayWhat label={`Ask Mobius to change ${beside ?? title ?? 'this'}`} {...(sayHint ? { hint: sayHint } : {})} onAsk={onSay} /></div>}</>, host) : null;
 }
 
 /**

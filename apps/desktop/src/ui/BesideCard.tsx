@@ -55,12 +55,12 @@ export function Colors({ label, choices, value, onPick }: { label: string; choic
 }
 
 /** What to change, in words, for Mobius: its change comes back marked, to keep or discard. */
-export function SayWhat({ onAsk, busy = false, label = 'Say what to change' }: { onAsk: (words: string) => void; busy?: boolean; /** What a screen reader hears, where it says which thing. */ label?: string }) {
+export function SayWhat({ onAsk, busy = false, label = 'Say what to change', hint = 'Say what to change' }: { hint?: string; onAsk: (words: string) => void; busy?: boolean; /** What a screen reader hears, where it says which thing. */ label?: string }) {
   const [words, setWords] = useState('');
   const send = (e: FormEvent) => { e.preventDefault(); const said = words.trim(); if (!said || busy) return; setWords(''); onAsk(said); };
   return (
     <form className="beside-say" aria-label="Ask Mobius for a change" onSubmit={send}>
-      <input type="text" aria-label={label} placeholder="Say what to change" value={words} maxLength={2000} onChange={(e) => setWords(e.target.value)} />
+      <input type="text" className="bare" aria-label={label} placeholder={hint} value={words} maxLength={2000} onChange={(e) => setWords(e.target.value)} />
       <button type="submit" aria-label="Ask Mobius" title={busy ? 'Mobius is working' : 'Ask Mobius (Enter)'} disabled={!words.trim() || busy}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15.5V5M5.500 9 10 4.500 14.500 9" /></svg></button>
     </form>
   );

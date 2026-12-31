@@ -368,3 +368,4 @@
 @media (min-width: 861px) { .app:has(.dock.inspector[data-beside]:not([hidden])) .cad-body[data-desk] .cad-stage { margin-right: calc(var(--beside-w) + var(--sp-3)); } }
 .dock.inspector[data-beside] .cad-made { min-height: 0; padding-bottom: var(--sp-3); }
 .dock.inspector[data-beside] .cad-ready { border-top: 0; }
+.dock.inspector[data-beside] .cad-made .cad-lines input { background: none; }

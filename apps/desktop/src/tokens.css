@@ -71,20 +71,20 @@
    * Mobius is ink at rest and a travelling colour only while it works (marked by its dashed edge), red is record, error or delete, and colour belongs to the person's content.
    * A theme is only these values; Light is here, Dark under prefers-color-scheme, Mid grey and Cool dark below.
    */
-  --frame: #f4f3ef;
+  --frame: #f5f5f5;
   --paper: #ffffff;
   --raised: #ffffff;
   --ink: #1b1b1a;
   --body: #2a2a28;
-  --muted: #676661; /* 4.6:1 on --sel, the tint behind chips and segmented choices (WCAG AA) */
-  --faint: #a3a29c;
+  --muted: #666666; /* 4.7:1 on --sel, the tint behind chips and segmented choices (WCAG AA) */
+  --faint: #a2a2a2;
   --on-ink: #ffffff;
-  --line: #e3e1da;
-  --line-soft: #efede7;
+  --line: #e2e2e2;
+  --line-soft: #eeeeee;
   /* A panel's own edge on the frame, and the light along its top. */
   --panel-edge: var(--line);
   --panel-highlight: rgba(255, 255, 255, 0.6);
-  --sel: #e9e7e0;
+  --sel: #e8e8e8;
   /* Mobius has no colour of its own at rest: its mark and what it touched are ink, told apart by the dashed edge.
      While it works (:root[data-mobius-working]) --mobius takes a soft colour that travels slowly round the hues; the
      lightness and chroma below keep that colour readable as text on this theme's paper. */
@@ -144,7 +144,8 @@
   --shell: var(--frame);
   --sidebar: var(--frame);
   --toolbar: var(--frame);
-  --soft: var(--sel);
+  /* The soft ground of buttons, fields and tiles: see-through, so it shows on the page and on the frame alike. */
+  --soft: color-mix(in srgb, var(--ink) 6%, transparent);
   --hairline: var(--line);
   --line-strong: var(--faint);
   --accent: var(--ink);
@@ -359,6 +360,7 @@
     --panel-edge: rgba(255, 255, 255, 0.06);
     --panel-highlight: rgba(255, 255, 255, 0.04);
     --sel: #232327;
+    --soft: color-mix(in srgb, var(--ink) 9%, transparent);
     --mobius-l: 0.78;
     --mobius-c: 0.12;
     --link: #8fb3e8;

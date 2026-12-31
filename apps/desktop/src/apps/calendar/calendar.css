@@ -574,13 +574,6 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 .cal-foot-said { display: flex; align-items: center; gap: var(--sp-2); }
 .cal-foot-said > p { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .cal-foot-said > p b { color: var(--ink); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
-.cal-foot-problem { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
-.cal-foot-mic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--fill); color: var(--ink); cursor: default; }
-.cal-foot-mic:hover { background: var(--fill-hover); }
-.cal-foot-mic[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
-.cal-foot-mic:disabled { opacity: 0.5; }
-.cal-foot-mic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.cal-foot-mic:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .cal-more-to svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 .cal-view-pick { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 12px; border-radius: 14px; }
 .cal-view-pick svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

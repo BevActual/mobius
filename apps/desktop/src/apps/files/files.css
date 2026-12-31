@@ -314,45 +314,49 @@
 .files-looks { display: contents; }
 .files-find input:not([type='checkbox'], [type='radio']):focus-visible { outline: 0; box-shadow: none; }
 .files-table[data-view="pictures"] > .files-head { display: none; }
-.files-lately { margin: 0 0 var(--sp-4); font-size: 17px; font-weight: var(--fw-semibold); letter-spacing: -0.01em; }
+.files-lately { margin: 0 0 var(--sp-4); font-size: 30px; line-height: 38px; font-weight: 700; letter-spacing: -0.025em; }
 .files-line { display: grid; grid-template-columns: repeat(var(--files-n, 5), minmax(0, 1fr)); gap: var(--sp-6); align-items: end; }
 [role="rowgroup"] + .files-line, [role="rowgroup"] + .files-head { margin-top: var(--sp-8); }
 .app[data-one] .files-table .files-thing { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-width: 0; min-height: 0; padding: 0; background: none; box-shadow: none; }
 .files-thing-main { display: flex; flex-direction: column; overflow: visible; }
-.files-pic { position: relative; display: block; border-radius: var(--radius-small); overflow: hidden; background: var(--raised); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 16%, transparent), 0 8px 20px -14px rgba(20, 24, 40, 0.4); }
-.files-pic[data-shape="page"] { aspect-ratio: 31 / 36; }
-.files-pic[data-shape="cells"] { aspect-ratio: 4 / 3; }
-.files-pic[data-shape="deck"] { aspect-ratio: 16 / 9; }
-.files-pic[data-shape="plain"], .files-pic[data-shape="picture"]:not(:has(img)) { aspect-ratio: 5 / 4; }
-.files-pic[data-shape="picture"]:has(img) { max-height: 320px; }
-.files-pic > .files-recent-look { width: 100%; height: 100%; margin: 0; }
-.files-pic[data-shape="picture"] > .files-recent-look:has(> img) { height: auto; }
-.files-pic[data-shape="picture"] > .files-recent-look > img { display: block; height: auto; max-height: 320px; }
-.files-pic[data-shape="page"] > .files-recent-look:not(:has(> .files-icon)), .files-pic[data-shape="cells"] > .files-recent-look:not(:has(> .files-icon)) { background: none; }
-.files-pic > .files-recent-look[data-kind="pdf"] > img { width: 100%; margin: 0; border-radius: 0; box-shadow: none; }
-.files-pic > .files-recent-look:is([data-kind="designs"], [data-kind="cad"], [data-kind="boards"]) > img { box-sizing: border-box; padding: var(--sp-2); object-fit: contain; }
-/* The page itself fills the picture, its words at three quarters of their size. */
-.files-pic .files-recent-page { left: 0; top: 0; width: 133.34%; height: 133.34%; margin: 0; padding: 22px 24px; border-radius: 0; box-shadow: none; transform: scale(0.75); }
+/* Every picture is one size, on the soft color of the app it is of: a page and a table stand in it from its foot, a deck
+   lies in it, a photo fills it. */
+.files-pic { --look: var(--app-tile, #7d8db0); position: relative; display: block; aspect-ratio: 13 / 10; border-radius: 18px; overflow: hidden; background: color-mix(in srgb, var(--look) 15%, var(--raised)); }
+.files-pic:has(> [data-kind="pdf"]) { --look: var(--danger); }
+.files-pic > .files-recent-look { width: 100%; height: 100%; margin: 0; background: none; }
+.files-pic > .files-recent-look > img { display: block; }
+.files-pic > .files-recent-look .files-icon { color: color-mix(in srgb, var(--look) 80%, var(--ink)); }
+.files-pic > .files-recent-look:is([data-kind="designs"], [data-kind="cad"], [data-kind="boards"], [data-kind="circuits"]) > img { box-sizing: border-box; padding: 9%; object-fit: contain; }
+.files-pic > .files-recent-look > .wall-cover { width: 83%; border-radius: 8px; }
+.files-pic > .files-recent-look > :is(.wall-cover, .files-recent-page), .files-pic > .files-recent-look[data-kind="pdf"] > img { box-shadow: 0 10px 28px -8px color-mix(in srgb, var(--look) 45%, rgba(20, 24, 40, 0.4)); }
+.files-pic > .files-recent-look[data-kind="pdf"] > img { width: 73%; margin: 11.5% auto 0; border-radius: 8px 8px 0 0; }
+/* The page's words at three quarters of their size. */
+.files-pic .files-recent-page { left: 13.5%; top: 15%; width: 97.34%; height: 120%; margin: 0; padding: 20px 24px; border-radius: 11px 11px 0 0; transform: scale(0.75); }
 .files-pic .files-recent-page[data-cells] { padding: 0; }
-/* Paper is white in every theme, so a page is told from the window it stands in. */
-.files-pic:is([data-shape="page"], [data-shape="cells"]):has(.files-recent-page) { background: #fff; }
-.files-pic .files-recent-page { --ink: #1b1c20; --muted: #63666e; --line: #e2e3e7; background: #fff; color: #1b1c20; }
+.files-pic .files-recent-page[data-cells] > span { height: 30px; padding: 5px 12px; border-right: 0; }
+.files-pic .files-recent-page :is(ul, ol) { padding-left: 1.3em; }
+/* Paper is white in every theme, so a page is told from what it stands on. */
+.files-pic .files-recent-page { --ink: #1b1c20; --muted: #63666e; --line: #e8e9ec; background: #fff; color: #1b1c20; }
 .files-thing-name { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; color: var(--ink); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
 .files-thing .files-thing-name { margin-top: var(--sp-3); }
 .files-about { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .app[data-one] .files-table .files-thing[aria-selected="true"] { background: none; }
-.files-thing:hover .files-pic { box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 30%, transparent), 0 12px 26px -14px rgba(20, 24, 40, 0.5); }
-.files-thing:focus-visible .files-pic { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink) 45%, transparent); }
-.files-thing:is([aria-selected="true"], [data-drop]) .files-pic { box-shadow: 0 0 0 2px var(--ink); }
+.files-thing:hover:not([aria-selected="true"], [data-drop]) .files-pic { background-color: color-mix(in srgb, var(--look) 22%, var(--raised)); }
+.files-thing:focus-visible .files-pic { box-shadow: 0 0 0 2px var(--page, var(--bg)), 0 0 0 3.5px color-mix(in srgb, var(--ink) 45%, transparent); }
+.files-thing:is([aria-selected="true"], [data-drop]) .files-pic { box-shadow: 0 0 0 2px var(--page, var(--bg)), 0 0 0 4px var(--ink); }
 .files-thing:focus-visible, .files-folder:focus-visible { box-shadow: none; }
 .files-thing[data-proposed] { outline: 0; }
 .files-thing[data-proposed]:not([aria-selected="true"]) .files-pic { outline: 1px dashed var(--mobius); outline-offset: 3px; overflow: visible; }
-.app[data-one] .files-table .files-folder { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-3); align-content: center; align-items: center; min-width: 0; height: 60px; padding: 0 var(--sp-4); border-radius: 16px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
-.files-line:has(> .files-folder) { gap: var(--sp-3); }
-.files-folder > .files-icon { grid-row: 1 / 3; width: 30px; height: 30px; }
+.app[data-one] .files-table .files-folder { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-3); align-content: center; align-items: center; min-width: 0; height: 64px; padding: 0 var(--sp-2); border-radius: 16px; background: none; }
+.files-line:has(> .files-folder) { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp-1) var(--sp-3); margin-inline: calc(var(--sp-2) * -1); }
+.files-folder-look { grid-row: 1 / 3; width: 46px; height: 36px; stroke: none; }
+.files-folder-look > * { stroke: none; }
+.files-folder-look > path { fill: color-mix(in srgb, var(--app-tile) 68%, #fff); }
+.files-folder-look > path:first-child { fill: color-mix(in srgb, var(--app-tile) 86%, #fff); }
+.files-folder-look > rect { fill: #fff; opacity: 0.92; }
 .files-folder .files-thing-name { align-self: end; line-height: 1.3; }
 .files-folder .files-about { align-self: start; line-height: 1.3; }
-.files-folder:hover:not([aria-selected="true"]) { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.app[data-one] .files-table .files-folder:hover:not([aria-selected="true"]) { background: var(--soft); }
 .app[data-one] .files-table .files-folder:focus-visible { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 45%, transparent); }
 .app[data-one] .files-table .files-folder[aria-selected="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
 .files-folder[data-drop] { box-shadow: inset 0 0 0 2px var(--ink); }

@@ -32,6 +32,7 @@ import { foldWhile } from '../../common/basics/app-motion';
 import { FADE_MS, GROW_MS } from '../../common/basics/motion';
 import { AppGlance, useGlanceSlot } from '../../common/basics/PanelSlots';
 import { TaskRepeatDialog } from './TaskRepeatDialog';
+import { clockOf, dayOf, minutesOf, TaskCard } from './TaskCard';
 
 /** The Repeat menu's last choice: opens the custom repeat sheet. */
 const CUSTOM = '__custom';
@@ -579,11 +580,6 @@ function useListReview(conversation: string | null, list: string | null) {
   };
 }
 
-/** A due "YYYY-MM-DD" as a day, and "HH:MM" to and from minutes, for the shared date and time fields. */
-const dayOf = (due: string): Date => { const [y, m, d] = due.split('-').map(Number); return new Date(y!, m! - 1, d!); };
-const minutesOf = (clock: string): number => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
-const clockOf = (minutes: number): string => `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-
 /** Quick days for a due date: today, tomorrow, the next Monday. */
 function quickDays(now: Date): { label: string; day: string }[] {
   const plus = (n: number) => isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
@@ -593,9 +589,9 @@ function quickDays(now: Date): { label: string; day: string }[] {
 /** A task's details beside the list: words, notes, when, the flag, which list, its subtasks, and Mobius's starts. */
 function TaskInspector({ tasks, list, task, onAsk, onOpen }: { onOpen?: ((target: HubTarget) => void) | undefined; tasks: TasksState; list: string; task: TaskItem; onAsk?: ((prompt: string) => void) | undefined }) {
   const now = new Date();
-  // The one-row bar has the picked task's day, flag, list and Delete, so they are not here a second time. With no side
-  // bar they are here, beside the task, and not in the bar.
-  const one = useOneBar(), noSide = useNoSide(), inBar = one && !noSide;
+  // The one-row bar has the picked task's day, flag, list and Delete, so they are not here a second time. (With no side
+  // bar it is TaskCard that stands beside the task.)
+  const inBar = useOneBar();
   const [title, setTitle] = useState(task.text);
   const [notes, setNotes] = useState(task.notes ?? '');
   const [sub, setSub] = useState('');
@@ -737,7 +733,6 @@ function TaskInspector({ tasks, list, task, onAsk, onOpen }: { onOpen?: ((target
         </section>
       )}
       {!inBar && <footer className="task-inspector-foot">
-        {noSide && <button type="button" className="btn" onClick={() => { if (!task.done) tasks.pick(null); void (task.done ? tasks.change(list, task, { done: false }) : tasks.complete(list, task)); }}>{task.done ? 'Mark not done' : 'Mark done'}</button>}
         <button type="button" className="btn danger" onClick={() => void tasks.remove(list, task)}>Delete task</button>
       </footer>}
     </aside>
@@ -1156,8 +1151,9 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
           {day ? <div className="tasks-day-page"><div className="tasks-day-work">{work}</div><TasksNext tasks={tasks} now={now} /></div> : work}
         </div>
         {noSide && <NewTaskFoot {...adding} onEscape={() => setAddTo(null)} />}
-        {noSide && <PanelTab id="details" name="Details" shown beside={picked?.task.text ?? null}>{picked
-          ? <TaskInspector key={`${picked.list}:${picked.task.text}`} tasks={tasks} list={picked.list} task={picked.task} onAsk={ask} onOpen={onOpen} />
+        {noSide && <PanelTab id="details" name="Details" shown beside={picked?.task.text ?? null} sayHint="Ask Mobius to do it"
+          onSay={picked && ask ? (words) => ask(`About my task “${picked.task.text}” (in my ${picked.list} list${picked.task.due ? `, due ${picked.task.due}` : ''}): ${words}`) : undefined}>{picked
+          ? <TaskCard key={`${picked.list}:${picked.task.text}`} tasks={tasks} list={picked.list} task={picked.task} onAsk={ask} onOpen={onOpen} />
           : <p className="tasks-empty">Choose a task to see its details.</p>}</PanelTab>}
         {tasks.finished && !tasks.deleted && (
           <UndoToast text={`Completed “${tasks.finished.text}”.${tasks.finished.freed.length === 1 ? ` “${tasks.finished.freed[0]}” can start` : tasks.finished.freed.length > 1 ? ` ${tasks.finished.freed.length} tasks can start` : ''}`.replace(/\.$/, '')} onUndo={() => void tasks.undoComplete()} onDismiss={tasks.dismissFinished} />
