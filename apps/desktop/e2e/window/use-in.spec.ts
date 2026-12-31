@@ -35,8 +35,8 @@ test.afterEach(async () => {
 });
 const shell = () => mobius!.shell;
 const where = (): Locator => shell().getByRole('dialog', { name: /^Use / });
-async function start(): Promise<void> {
-  mobius = await launch(fixture.origin + '/', { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+async function start(onDesk = false): Promise<void> {
+  mobius = await launch(fixture.origin + '/', { userData, desk: onDesk, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
 }
@@ -94,7 +94,7 @@ test('something new is made for it, named after it', async () => {
 });
 
 test('a photo goes from its card on the Desk', async () => {
-  await start();
+  await start(true);
   await openFound('Red', 'Photo');
   await toDesk(shell());
   const desk = shell().getByRole('region', { name: 'The Desk' });
