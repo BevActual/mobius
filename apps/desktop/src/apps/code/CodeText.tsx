@@ -25,6 +25,7 @@ import { drawnLines } from './text/drawnLines';
 import { drawnBoxes } from './text/drawnBoxes';
 import { drawnEdges } from './text/drawnEdges';
 import type { Later } from './text/later';
+import { EditorUndo } from './text/EditorUndo';
 
 interface FindProps {
   mode: BarMode;
@@ -268,7 +269,7 @@ function ReferencesPicker({ word, places, here, onGo, onClose, kind = 'Reference
 
 export { type BarMode } from './text/parts';
 
-export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, onShowTools, base, runner, onFix, debug, canEdit = false, onHistory, onLocalHistory, coverage }: { /** Shows the open file's saved versions (Local history). */ onLocalHistory?: () => void; /** The lines the last run with coverage ran and missed (from 0), marked in the margin. */ coverage?: FileCoverage | null; /** Shows the file's history (from the blame at the caret: with that commit open). */ onHistory?: (commit?: string) => void; /** Edit with Mobius (Ctrl+I) is offered: a model is set up and the file is in a project. */ canEdit?: boolean; /** Shows Language tools, where a missing server is added. */ onShowTools?: () => void; /** Breakpoints in the gutter (lines from 0; a click on a line's number sets or clears one), and the line a stopped program is at. */ debug?: { breakpoints: readonly Breakpoint[]; at: number | null; toggle: (line: number) => void; /** Opens a breakpoint's condition and message (a right-click on the line's number). */ edit: (line: number) => void }; /** Asks Mobius to fix a problem (the hover's Fix with Mobius, Ctrl+.); left out while Mobius is busy. */ onFix?: (problem: CodeProblem) => void; /** Run buttons beside the file's tests. */ runner?: { results: ReadonlyMap<string, TestResult>; running: boolean; keyOf: (mark: TestMark) => string; run: (mark: TestMark) => void; label: (mark: TestMark) => string }; code: CodeState; lang: Lang; bar: BarMode | null; setBar: (bar: BarMode | null) => void; /** Set to Go to line, for the Outline panel. */ jump?: MutableRefObject<((line: number) => void) | null>; /** Language smarts, when the project has them. */ lsp?: LanguageState; onShowProblems?: () => void; /** The file as the last commit has it, for the change marks; undefined when there is none. */ base?: string }) {
+export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, onShowTools, base, runner, onFix, debug, canEdit = false, onHistory, onLocalHistory, coverage, first = false }: { /** The first editor: the bar's Undo and Redo are its until one beside it is typed in. */ first?: boolean; /** Shows the open file's saved versions (Local history). */ onLocalHistory?: () => void; /** The lines the last run with coverage ran and missed (from 0), marked in the margin. */ coverage?: FileCoverage | null; /** Shows the file's history (from the blame at the caret: with that commit open). */ onHistory?: (commit?: string) => void; /** Edit with Mobius (Ctrl+I) is offered: a model is set up and the file is in a project. */ canEdit?: boolean; /** Shows Language tools, where a missing server is added. */ onShowTools?: () => void; /** Breakpoints in the gutter (lines from 0; a click on a line's number sets or clears one), and the line a stopped program is at. */ debug?: { breakpoints: readonly Breakpoint[]; at: number | null; toggle: (line: number) => void; /** Opens a breakpoint's condition and message (a right-click on the line's number). */ edit: (line: number) => void }; /** Asks Mobius to fix a problem (the hover's Fix with Mobius, Ctrl+.); left out while Mobius is busy. */ onFix?: (problem: CodeProblem) => void; /** Run buttons beside the file's tests. */ runner?: { results: ReadonlyMap<string, TestResult>; running: boolean; keyOf: (mark: TestMark) => string; run: (mark: TestMark) => void; label: (mark: TestMark) => string }; code: CodeState; lang: Lang; bar: BarMode | null; setBar: (bar: BarMode | null) => void; /** Set to Go to line, for the Outline panel. */ jump?: MutableRefObject<((line: number) => void) | null>; /** Language smarts, when the project has them. */ lsp?: LanguageState; onShowProblems?: () => void; /** The file as the last commit has it, for the change marks; undefined when there is none. */ base?: string }) {
   const later = {} as Later;
   const before1 = { code, lang, bar, setBar, jump, lsp, onShowProblems, onShowTools, base, runner, onFix, debug, canEdit, onHistory, onLocalHistory, coverage };
   const w1 = { ...before1, ...useTextState(before1) };
@@ -293,10 +294,11 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     hoverBox, sigBox, completeBox, renameBox, peekBox, inlineBox, ghostBox, nextBox, swatches, picker, pickColour,
     blameBox, lensBoxes, caretCol, xOf, completes, choices, complete, onKey, setFocused, mapShown, rows, mapColour,
     TAB, foundLines, rulerClick, rulerMarks, picked, multi, state, vimPending, note, nextEdit, nextPlace, starts,
-    nextCount, grammar, extras, openOptions,
+    nextCount, grammar, extras, openOptions, putBack, history, doc,
   } = w;
   return (
     <div className="code-editor">
+      <EditorUndo first={first} focused={focused} undo={() => putBack(history.current.undo(doc.current))} redo={() => putBack(history.current.redo(doc.current))} canUndo={history.current.canUndo} canRedo={history.current.canRedo} />
       {bar && <EditorBar key={bar} mode={bar} text={text} onClose={closeBar} onFind={onFind} onLine={goLine} onReplace={onReplace} onReplaceAll={onReplaceAll} onSelectAll={onSelectAll} />}
       {refs && <ReferencesPicker word={refs.word} places={refs.places} kind={refs.kind} here={path} onGo={(p) => void lsp?.goTo(p)} onClose={() => { setRefs(null); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }} />}
       {menu && <ContextMenu key={menu.id} x={menu.x} y={menu.y} label={menu.label} items={menu.items} onClose={() => { const id = menu.id; setMenuState((m) => (m?.id === id ? null : m)); }} />}

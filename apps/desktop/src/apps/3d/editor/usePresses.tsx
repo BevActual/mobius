@@ -14,8 +14,10 @@ export function usePresses(had: WithMeshCommands, later: Later) {
     editObj, topo, canvas, editMode, world, rayFor, viewCam, viewFov, editing, pickedSet, picked, setPicked,
     startEditModal, baseEditable, doc, geometry, chosen, setChosen, startModal, setModal, modalNow, finishNow, wrap,
     pointer, local, modal, finishModal, setGesture, sculpting, startStroke, hand, loopOf, gesture, setThrough,
-    following, setCam, setThing, worldNow, softReach, through, path, placeRing,
+    following, setCam, setThing, worldNow, softReach, through, path, placeRing, standing,
   } = had;
+  /** What can be pressed on: not the camera the view stands at. */
+  const pressable = doc?.objects.filter((o) => o.id !== standing) ?? [];
   /** The corner, edge or face under the pointer that can be seen, or null. */
   const elementAt = (clientX: number, clientY: number): number | null => {
     if (!editObj?.mesh || !topo) return null;
@@ -33,6 +35,11 @@ export function usePresses(had: WithMeshCommands, later: Later) {
     return near.find((c) => { const [a, b] = topo.edges[c.i]!; return seenFrom(world, idx, eye, middleOf([world[a]!, world[b]!])); })?.i ?? null;
   };
 
+  /** Let go anywhere, outside the view too, keeps it; a press that did not move only chooses. */
+  const letGoKeeps = (pointerId: number) => {
+    canvas.current?.setPointerCapture(pointerId);
+    window.addEventListener('pointerup', () => { const m = modalNow.current; if (m?.drag) finishNow.current(Math.hypot(m.x - m.x0, m.y - m.y0) > 3 || m.typed !== ''); }, { once: true });
+  };
   /**
    * Move, Turn or Size in the hand: the object pressed on (or, while editing, the corner, edge or face) is chosen and
    * follows the drag until it is let go. False where there is nothing under the pointer: the drag turns the view.
@@ -46,16 +53,14 @@ export function usePresses(had: WithMeshCommands, later: Later) {
       setPicked(corners);
       startEditModal(kind, baseEditable, corners);
     } else {
-      const hit = pickObject(doc!.objects, geometry, rayFor(e.clientX, e.clientY));
+      const hit = pickObject(pressable, geometry, rayFor(e.clientX, e.clientY));
       if (!hit) return false;
       const ids = chosen.includes(hit.id) ? chosen : withGroups(doc!.objects, [hit.id]);
       setChosen(ids);
       startModal(kind, ids);
     }
     setModal((m) => m && { ...m, drag: true });
-    // Let go anywhere, outside the view too, keeps it; a press that did not move only chooses.
-    canvas.current?.setPointerCapture(e.pointerId);
-    window.addEventListener('pointerup', () => { const m = modalNow.current; if (m?.drag) finishNow.current(Math.hypot(m.x - m.x0, m.y - m.y0) > 3 || m.typed !== ''); }, { once: true });
+    letGoKeeps(e.pointerId);
     return true;
   };
 
@@ -80,7 +85,7 @@ export function usePresses(had: WithMeshCommands, later: Later) {
       setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false, corners: [...next] });
       return;
     }
-    const hit = pickObject(doc.objects, geometry, rayFor(e.clientX, e.clientY));
+    const hit = pickObject(pressable, geometry, rayFor(e.clientX, e.clientY));
     // A click chooses (Shift or Ctrl adds or takes away); a drag turns the view.
     const ray = rayFor(e.clientX, e.clientY), far = hit?.place && hitObject(hit, geometry(hit), ray);
     setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false, pick: { thing: hit && far ? thingOf(hit, add3(ray.o, scale3(ray.d, far))) : null, id: hit?.id ?? null, add: e.shiftKey || e.ctrlKey || e.metaKey } });
@@ -137,7 +142,7 @@ export function usePresses(had: WithMeshCommands, later: Later) {
   /** A double click on something in a group chooses it alone. */
   const pressTwice = (e: ReactMouseEvent) => {
     if (!doc || editing || sculpting || modal) return;
-    const hit = pickObject(doc.objects, geometry, rayFor(e.clientX, e.clientY));
+    const hit = pickObject(pressable, geometry, rayFor(e.clientX, e.clientY));
     if (hit?.group && !hit.place) setChosen([hit.id]);
   };
   const wheel = (e: WheelEvent) => {
@@ -171,7 +176,7 @@ export function usePresses(had: WithMeshCommands, later: Later) {
     if (modal) setModal({ ...modal, x: pointer.current.x, y: pointer.current.y, snap: e.ctrlKey, free: e.altKey });
   };
   return {
-    elementAt, press, pressTwice, hover,
+    elementAt, letGoKeeps, press, pressTwice, hover,
   };
 }
 

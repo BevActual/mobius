@@ -309,6 +309,11 @@ test('cells picked in a sheet become a table in a document, on a slide and on a 
   await expect.poll(() => read('sheets/Other/Costs.csv')).toBe('Part,Price\nLamp,1200\nWire,4500\n');
   expect(read('sheets/Other/Sheet 1.csv')).toBe('Mine,1\n');
   await expect(cell('A3')).toHaveText('Wire');
+  // One undo takes the sheet out again; what was there opens in its place.
+  await cell('A3').click();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => fs.existsSync(at('sheets/Other/Costs.csv'))).toBe(false);
+  await expect(cell('A1')).toHaveText('Mine');
   // The whole sheet, from Share.
   await openFound('Costs', 'Sheets');
   await cell('A4').click();
@@ -323,6 +328,17 @@ test('cells picked in a sheet become a table in a document, on a slide and on a 
   await shell().getByRole('menuitem', { name: 'Use in…' }).click();
   await where().getByRole('button', { name: 'A new workbook' }).click();
   await expect.poll(() => read('sheets/orders/Sheet 1.csv')).toContain('Lamp,12.5');
+  // Typed in since: undo takes back the typing first, then the whole workbook, to the Trash.
+  await expect(cell('A2')).toHaveText('Lamp');
+  await cell('D1').click();
+  await shell().keyboard.type('Mine');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => read('sheets/orders/Sheet 1.csv')).toContain('Mine');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => read('sheets/orders/Sheet 1.csv')).not.toContain('Mine');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => fs.existsSync(at('sheets/orders'))).toBe(false);
+  await expect(shell().getByText('Moved “orders” to the Trash')).toBeVisible();
 });
 
 test('a table and lines picked in a document, and what a slide says, go on into the other apps', async () => {

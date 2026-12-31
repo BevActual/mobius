@@ -1,19 +1,21 @@
 /** Pictures, films and files, out and in. */
+import { useRef } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { PictureMaker, renderShape } from '../scene-render';
 import { DEFAULT_MATERIAL } from '../scene-format';
 import { solidsReady } from '../scene-solids';
 import { momentOf, recordScene, base64Of, filmSeconds } from '../scene-film';
 import { cutWithClip } from '../../video/motion/motion-render';
-import { posedScene, DEFAULT_ANIMATION } from '../scene-anim';
+import { DEFAULT_ANIMATION } from '../scene-anim';
 import { FOV } from '../../cad/cad-view';
 import { throughCamera, cameraFrame, PICTURE, geometryCache } from '../scene-view';
-import { type PictureBytes, toGlb, fromGltf, GLTF_PICTURE } from '../scene-gltf';
+import { fromGltf, GLTF_PICTURE } from '../scene-gltf';
 import { finishOf } from '../scene-model';
-import { ourPicture, asPng } from '../scene-people';
-import { grownScene } from '../scene-places';
-import { fallen, keptAsKeys } from '../scene-falls';
+import { fallen } from '../scene-falls';
 import { SENT } from '../scene-finish';
+import { sceneGlb } from '../scene-give';
+import { inPlaceOfTheCube, isUntouched } from '../scene-arrive';
+import { useHanded } from '../../../common/between/useHanded';
 import { samples } from './parts';
 import type { WithSceneKeys } from './useSceneKeys';
 
@@ -21,7 +23,7 @@ export function savingScene(had: WithSceneKeys) {
   const {
     view, look, path, doc, scene, drawn, geometry, viewCam, canvas, drawNow, setNote, taking, filming, setTaking,
     pictureOf, pictures, saved, frameNo, chosen, shaped, change, setPlaying, setFilming, anim, finish, camera, showTab,
-    keptHangingNow, setChosen, frameNow,
+    setChosen, frameNow,
   } = had;
   /** A picture through the scene's camera, in the Lit look (or as the view has it, Rendered), saved as a PNG with the scene's files (F12). */
   const savePicture = async () => {
@@ -161,27 +163,14 @@ export function savingScene(had: WithSceneKeys) {
     const api = window.mobius.scene;
     if (!api?.keep || !path || !doc || !scene.page) return;
     if (!doc.objects.some((o) => !o.hidden)) { setNote('Add an object first: there is nothing to export yet.'); return; }
-    await solidsReady(doc);
-    // The pictures materials show, read from the scene's files to go inside the file.
-    const kept = new Map<string, PictureBytes>();
-    for (const ref of new Set(doc.objects.flatMap((o) => (o.material?.texture && !o.hidden ? [o.material.texture] : [])))) {
-      const ours = ourPicture(ref), got = await (ours ? asPng(ours) : api.asset?.(path, ref))?.catch(() => null);
-      if (!got || isNotesFailure(got)) continue;
-      const m = /^data:([^;,]*)[^,]*;base64,(.*)$/.exec(got.dataUrl);
-      if (m) kept.set(ref, { mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) });
-    }
-    // Characters go out as they were built, with their bones, their weights and every frame of what they do.
-    const goes = grownScene(posedScene(keptHangingNow(keptAsKeys(await fallen(saved!))), frameNo, true));
-    // Wood, brick and the rest become pictures, so they look the same there.
-    const { bakeSurfaces } = await import('../scene-bake');
-    const bytes = toGlb(goes, geometry, scene.page.title, (ref) => kept.get(ref) ?? null, await bakeSurfaces(goes, geometry));
+    const bytes = await sceneGlb(path, saved!, scene.page.title, frameNo);
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     const got = await api.keep(path, `${scene.page.title}.glb`, btoa(bin));
     setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files.`);
   };
   /** A glTF file from this computer: its meshes, lights and cameras added to the scene, and chosen. */
-  const bringIn = async (file: File) => {
+  const bringIn = async (file: File, /** From another app, so it is what the person looks at next. */ handed = false) => {
     if (!doc) return;
     if (file.size > 64 * 1024 * 1024) { setNote('That file is too big: 64 MB at most.'); return; }
     try {
@@ -204,6 +193,7 @@ export function savingScene(had: WithSceneKeys) {
         if (ref) o.material!.texture = ref; else delete o.material!.texture;
       }
       change((d) => {
+        if (handed && isUntouched(d)) inPlaceOfTheCube(d, objects, geometry);
         d.objects.push(...objects);
         if (characters.length) d.characters = [...(d.characters ?? []), ...characters];
         if (!d.camera) { const cam = objects.find((o) => o.kind === 'camera'); if (cam) d.camera = cam.id; }
@@ -211,12 +201,16 @@ export function savingScene(had: WithSceneKeys) {
         if (animation) { const had = d.animation ?? DEFAULT_ANIMATION; if (animation.end > had.end) d.animation = { ...had, end: animation.end }; }
       });
       setChosen(objects.filter((o) => o.kind === 'mesh').map((o) => o.id));
-      window.setTimeout(() => frameNow.current(null, true), 0);
+      window.setTimeout(() => frameNow.current(null, !handed), 0);
       setNote(`Brought in ${objects.length} object${objects.length === 1 ? '' : 's'} from ${file.name}${inside.length ? ` with ${inside.length} picture${inside.length === 1 ? '' : 's'}` : ''}${animation ? `, moving over ${animation.end} frames` : ''}${skipped.length ? `; left out ${skipped.join(', ')}` : ''}.`);
     } catch (e) {
       setNote(e instanceof Error && e.message.startsWith('This glTF') ? e.message : `${file.name} could not be read as glTF.`);
     }
   };
+  // Shapes from another app ("Use in…"), one after the other: each finds the scene as the one before left it.
+  const bringNow = useRef(bringIn);
+  bringNow.current = bringIn;
+  useHanded('scene', path, !!doc, ({ files }) => void (async () => { for (const f of files) { await bringNow.current(f, true); await new Promise((next) => { window.setTimeout(next, 0); }); } })());
   return {
     savePicture, saveRendered, putPicture, makeFilm, makeReal, sendTake, openFinish, exportGlb, bringIn,
   };

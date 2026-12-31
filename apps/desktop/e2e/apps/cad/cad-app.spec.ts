@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { deskFrom, launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 type Shape = { id: string; name: string; kind: string; size?: number[]; r?: number; r2?: number; h?: number; at: number[]; op?: string; hidden?: boolean };
@@ -82,8 +82,7 @@ async function setNumber(label: string, value: number | string): Promise<void> {
 }
 
 async function start(replies: ModelReply[] = []): Promise<void> {
-  // The harness's own start, with the Desk on: it writes nothing where there is a file already.
-  if (DESK) fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ desk: 'on', agentPrivateUrls: true, setupDone: true, approvalMode: 'manual', morningBrief: false, foresight: 'off' }));
+  if (DESK) deskFrom(userData);
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(DESK ? shell().getByRole('button', { name: 'Back to Desk' }) : shell().getByRole('textbox', { name: 'Message Mobius' })).toBeVisible({ timeout: 15_000 });

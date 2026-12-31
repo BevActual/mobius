@@ -13,7 +13,7 @@ import type { Baked } from './scene-bake';
 import { BONE_NAMES, BONE_ON, characterAt, jointsNamed, rigOf, type Character } from './scene-character';
 import { shapeOf } from './scene-modifiers';
 import { DEFAULT_ANIMATION, MAX_FRAME, MAX_KEYS, poseAt, type Animation, type Key } from './scene-anim';
-import { DEFAULT_MATERIAL, KIND_NAMES, MAX_MESH_CORNERS, freshGroup, freshId, freshName, withUvs, type Geometry, type LightKind, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { corners as corners3, DEFAULT_MATERIAL, KIND_NAMES, MAX_MESH_CORNERS, freshGroup, freshId, freshName, withUvs, type Geometry, type LightKind, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { turnMatrix, turnOf } from './scene-turn';
 import { PICTURE, cameraFrame } from './scene-view';
 
@@ -612,7 +612,7 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
           for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, q[k]!); max[k] = Math.max(max[k]!, q[k]!); }
         }
         const mid: Vec3 = meshKeys ? [0, 0, 0] : [0, 1, 2].map((k) => round4((min[k]! + max[k]!) / 2)) as Vec3;
-        for (let i = 0; i < positions.length; i++) positions[i] = round4(positions[i]! - mid[i % 3]!);
+        const about = corners3(positions.map((v, i) => v - mid[i % 3]!));
         // A mirroring node turns the triangles inside out: put them back the right way round.
         const det = corners[0]! * (corners[5]! * corners[10]! - corners[9]! * corners[6]!) - corners[4]! * (corners[1]! * corners[10]! - corners[9]! * corners[2]!) + corners[8]! * (corners[1]! * corners[6]! - corners[5]! * corners[2]!);
         if (!bent && det < 0) for (let t = 0; t + 2 < indices.length; t += 3) [indices[t + 1], indices[t + 2]] = [indices[t + 2]!, indices[t + 1]!];
@@ -638,7 +638,7 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
           if (got.length === (raw.length / 3) * 2) uvs = got.map((v) => Math.round(v * scale * 1e5) / 1e5);
         }
         const pose = meshKeys?.[0];
-        add({ kind: 'mesh', at: pose?.at ?? mid, turn: pose?.turn ?? [0, 0, 0], scale: pose?.scale ?? [1, 1, 1], ...(meshKeys && meshKeys.length > 1 ? { keys: meshKeys } : {}), material, smooth: true, mesh: { positions, indices: indices.map((i) => Math.min(Math.max(0, i), raw.length / 3 - 1)), ...(uvs ? { uvs } : {}) } }, label);
+        add({ kind: 'mesh', at: pose?.at ?? mid, turn: pose?.turn ?? [0, 0, 0], scale: pose?.scale ?? [1, 1, 1], ...(meshKeys && meshKeys.length > 1 ? { keys: meshKeys } : {}), material, smooth: true, mesh: { positions: about, indices: indices.map((i) => Math.min(Math.max(0, i), raw.length / 3 - 1)), ...(uvs ? { uvs } : {}) } }, label);
         if (bent) skinned.set(made.at(-1)!.id, n.skin!);
         const finish = pbr?.metallicRoughnessTexture?.index, from = finish === undefined ? undefined : json.textures?.[finish]?.source, bytesIn = from === undefined ? null : bytesOf(from);
         if (bytesIn) finishes.push({ id: made.at(-1)!.id, picture: bytesIn });

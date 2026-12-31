@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { marksOf } from '../../common/time/task-days';
 import { isNotesFailure, type Contact, type CalendarAccount, type CalendarDraft, type CalendarEvent, type CalendarSource, type CalendarSuggestion, type NotesFailure, type RepeatScope, type TaskItem } from '@mobius/shared';
 import { BIRTHDAYS, birthdayAlert, birthdayEvents, setBirthdayAlert } from './birthday-events';
-import { CALENDAR_ACCOUNTS_EVENT, daysFor, hiddenCalendars, isoDay, keepHidden, keyOf, onCalendarColors, onCalendarPrefs, setCalendarColor, suggestedId, type CalendarMode } from '../../common/time/calendar-view';
+import { addDays, CALENDAR_ACCOUNTS_EVENT, daysFor, hiddenCalendars, isoDay, keepHidden, keyOf, onCalendarColors, onCalendarPrefs, setCalendarColor, suggestedId, type CalendarMode } from '../../common/time/calendar-view';
 
 const MODE_KEY = 'mobius.calendar.mode';
-/** Whether tasks with a due date are shown on their days, per device; shown unless turned off. */
+/** Whether tasks with a day are shown on their days, per device; shown unless turned off. */
 const TASKS_KEY = 'mobius.calendar.tasks';
-/** A task from Tasks with a due date, shown on its day. */
+/** A task from Tasks with a day: the one it is planned for, its deadline, or both. */
 export interface DueTask { list: string; task: TaskItem }
 function rememberedMode(): CalendarMode {
   try {
@@ -69,7 +70,9 @@ export function useCalendar() {
     if (!api) return [];
     const mine = ++reads.current;
     const days = daysFor(live.current.mode, live.current.anchor, true);
-    const [names, got, where, kept, waiting] = await Promise.all([api.calendars(), api.events(isoDay(days[0]!), isoDay(days[days.length - 1]!)), api.sources(), api.accounts(), api.suggestions()]);
+    // Day has the next one too: a small window shows it beside (calendar-desk.ts).
+    const last = live.current.mode === 'day' ? addDays(days[0]!, 1) : days[days.length - 1]!;
+    const [names, got, where, kept, waiting] = await Promise.all([api.calendars(), api.events(isoDay(days[0]!), isoDay(last)), api.sources(), api.accounts(), api.suggestions()]);
     // Contacts read again with the events: at start the address book may not have been read yet.
     void loadPeople();
     if (!isNotesFailure(waiting)) setSuggestions(waiting);
@@ -93,7 +96,7 @@ export function useCalendar() {
 
   useEffect(() => { void refresh(); }, [mode, anchor, refresh, view]);
 
-  /** Every task with a due date, from every list: few enough to read whole, and ticked off here as in Tasks. */
+  /** Every task planned for a day or with a deadline, from every list: few enough to read whole, and ticked off here as in Tasks. */
   const tasksApi = window.mobius.tasks;
   const loadDue = useCallback(async () => {
     const lists = await tasksApi?.lists();
@@ -101,7 +104,7 @@ export function useCalendar() {
     const found: DueTask[] = [];
     await Promise.all(lists.map(async (l) => {
       const got = await tasksApi!.read(l.name);
-      if (!isNotesFailure(got)) for (const task of got.tasks) if (task.due) found.push({ list: l.name, task });
+      if (!isNotesFailure(got)) for (const task of got.tasks) if (marksOf(task).length > 0) found.push({ list: l.name, task });
     }));
     setDue(found);
   }, [tasksApi]);

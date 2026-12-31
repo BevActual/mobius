@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { Recording, RecordingKind, RecordingSource } from '@mobius/shared';
 import { isNotesFailure } from '@mobius/shared';
 import { EmptyState } from '../../common/basics/EmptyState';
+import { fileNamed, useIn, type Make } from '../../common/between/handing';
+import { aboutClip } from '../../common/media/clip-about';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { cutLength, locate, overlayTimeAt, shotStart, shotTimeAt, type Cut } from '../../common/media/cut-format';
 import { captionAt } from '../../common/media/cut-captions';
@@ -368,16 +370,6 @@ function PartChooser({ r }: { r: RecorderState }) {
 
 interface PageProps { r: RecorderState; rec: Recording; to: RecorderTo; base: React.ComponentProps<typeof OneTool>['tool'][]; more: MenuEntry[] }
 
-/** How wide a film is for its height. */
-const ratioOf = (film: Blob) => new Promise<number>((ok) => {
-  const el = document.createElement('video'), url = URL.createObjectURL(film);
-  const done = (n: number) => { URL.revokeObjectURL(url); ok(n); };
-  el.preload = 'metadata';
-  el.onloadedmetadata = () => done(el.videoWidth && el.videoHeight ? el.videoWidth / el.videoHeight : 16 / 9);
-  el.onerror = () => done(16 / 9);
-  el.src = url;
-});
-
 function UseIn({ rows }: { rows: { app: string; label: string; run: () => void; disabled?: boolean }[] }) {
   return (
     <div className="rec-use">
@@ -400,8 +392,16 @@ function FilmPage({ r, rec, to, base, more }: PageProps) {
     const got = await r.makeFilm(rec, here);
     if (!got) return;
     if (got.film.size > MOST) { r.setMessage('It is too big for that (20 MB at most). Use it in Video, or save it as a file.'); return; }
-    const problem = await use({ name: `${rec.name}.${got.ext}`, data: await toBase64(got.film), picture: false, ratio: rec.kind === 'voice' ? 1 : await ratioOf(got.film) });
+    const problem = await use({ name: `${rec.name}.${got.ext}`, data: await toBase64(got.film), picture: false, ratio: rec.kind === 'voice' ? 1 : (await aboutClip(got.film)).ratio });
     if (problem) r.setMessage(problem);
+  };
+  // As another app is given it ("Use in…"): a voice is a sound, the rest are films.
+  const from = { title: rec.name };
+  const made: Make = async ({ signal }) => {
+    signal.addEventListener('abort', r.stopExporting, { once: true });
+    const got = await r.makeFilm(rec, true);
+    if (!got) throw new Error('The recording could not be made ready.');
+    return new File([got.film], fileNamed(rec.name, got.ext, 'Recording'), { type: `${rec.kind === 'voice' ? 'audio' : 'video'}/${got.ext}` });
   };
   const sound = rec.about.sound !== false;
   const save = { label: 'Save as a file', name: 'Save the film as a file', title: 'Save the film as a file', icon: BAR_ICONS.share, disabled: !!working || !seconds, run: () => void r.exportFilm(rec) };
@@ -432,6 +432,7 @@ function FilmPage({ r, rec, to, base, more }: PageProps) {
           { app: 'slides', label: 'A slide', disabled: !!working || rec.kind === 'voice', run: () => void film((f) => to.slide(rec.name, f)) },
           { app: 'notes', label: 'A note', disabled: !!working, run: () => void film((f) => to.note(rec.name, f, words)) },
           { app: 'mail', label: 'An email', disabled: !!working, run: () => void film((f) => to.mail(rec.name, f), false) },
+          { app: rec.kind === 'voice' ? 'studio' : 'video', label: 'Something you have…', disabled: !!working, run: () => useIn([rec.kind === 'voice' ? { from, sound: made } : { from, film: made }]) },
         ].filter((x) => !(rec.kind === 'voice' && x.app === 'slides'))} />
       </aside>
     </div>

@@ -6,19 +6,22 @@ import { MOTION_WORDS } from '../../../common/people/guest-words';
 import { EmptyState } from '../../../common/basics/EmptyState';
 import { useUndo } from '../../../common/basics/useUndo';
 import type { NotesState } from '../../../common/library/useNotes';
-import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, useShowPanelTab, type MenuEntry } from '../../../ui';
+import { AppMenu, BAR_ICONS, Button, Dialog, FootTools, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, useInspector, useNoSide, useOneBar, useShowPanelTab, type MenuEntry } from '../../../ui';
 import {
   MAX_LAYERS, PRESETS, SIZES, applyPreset, boxOf, frameAt, newLayer, parseComposition, setValue, toFrame, toggleKey, valueAt, writeComposition,
   type Composition, type Drawn, type Layer, type LayerKind, type PropName, type Stage,
 } from './motion-format';
 import { VideoDialog } from '../../../common/media/VideoDialog';
 import './motion-app.css';
+import './motion-foot.css';
 import { fromLottie, reId, toLottie } from './motion-lottie';
 import { MotionPanel, usePanelPage } from './MotionPanel';
 import { Timeline, shortTime } from './MotionTimeline';
-import { moveOf, type Phase } from './motion-moves';
+import { moveOf, moveWords, type Phase } from './motion-moves';
 import { ANIMATE_IDEAS, animatePrompt, fromSlide } from './motion-from';
-import { cutWithClip, loadPictures, recordMotion } from './motion-render';
+import { cutWithClip } from './motion-render';
+import { filmMotion, motionFilm } from './motion-give';
+import { useInEntry } from '../../../common/between/handing';
 import { parseDeck, parseTheme } from '../../slides/slides-format';
 
 type Tool = 'select' | 'rect' | 'ellipse' | 'text';
@@ -29,6 +32,8 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
   { id: 'ellipse', label: 'Ellipse', key: 'e', icon: <ellipse cx="10" cy="10" rx="6.5" ry="5" /> },
   { id: 'text', label: 'Text', key: 't', icon: <path d="M5 5h10M10 5v11" /> },
 ];
+const REPLAY = <path d="M15.5 10a5.5 5.5 0 1 1-1.8-4.05M15.5 3.8v3.2h-3.2" />;
+const PLUS = <path d="M10 4.5v11M4.5 10h11" />;
 /** A shape with its trail: a ready-made move. */
 const MOVE = <><path d="M13 5.500 17.500 10 13 14.500 8.500 10z" /><path d="M2.500 8h3.500M3.500 12H6" /></>;
 const FONTS = { sans: 'var(--font, Inter), system-ui, sans-serif', serif: "'Iowan Old Style', Charter, Georgia, serif", mono: "'JetBrains Mono', ui-monospace, monospace" } as const;
@@ -120,6 +125,9 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
   const kept = parsed && 'comp' in parsed ? parsed.comp : null;
   const comp = kept && (draft ?? kept);
   const one = useOneBar();
+  // Without a side bar (docs/design/apps-and-the-desk.md): the chosen move has a card beside the stage, and play and the
+  // tools stand over the timeline.
+  const foot = useNoSide(), beside = useInspector();
   const [tool, setTool] = useState<Tool>('select');
   const [selected, setSelected] = useState<string | null>(null);
   const [keySel, setKeySel] = useState<{ layer: string; prop: PropName; t: number } | null>(null);
@@ -334,13 +342,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
     setPlaying(false);
     setRecording({ project, done: 0, stop });
     try {
-      const urls: Record<string, string> = {};
-      for (const l of comp.layers) {
-        if (l.kind !== 'picture' || !l.src || urls[l.src]) continue;
-        const kept = pictureCache.get(`${path}|${l.src}`) ?? await window.mobius.motion?.asset?.(path!, l.src).then((g) => (isNotesFailure(g) ? undefined : g.dataUrl)).catch(() => undefined);
-        if (kept) urls[l.src] = kept;
-      }
-      const film = await recordMotion(comp, await loadPictures(urls), (done) => setRecording((r) => (r ? { ...r, done } : r)), stop.signal);
+      const film = await filmMotion(path!, comp, { progress: (done) => setRecording((r) => (r ? { ...r, done } : r)), signal: stop.signal }, (ref) => pictureCache.get(`${path}|${ref}`));
       const data = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(film.blob); });
       const added = await video.addClip(project, `${motion.page.title || 'Animation'}.${film.ext}`, data.slice(data.indexOf(',') + 1));
       if (isNotesFailure(added)) throw new Error(added.message || 'Video could not keep the film.');
@@ -462,12 +464,14 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
   };
   const selDrawn = sel ? frame.find((d) => d.layer.id === sel.id) : undefined;
   const presetEntries: MenuEntry[] = PRESETS.map((p) => ({ label: p.name, disabled: !sel, run: () => { if (!sel) return; const id = sel.id; change((c) => { const l = c.layers.find((x) => x.id === id); if (l) applyPreset(c.stage, l, p.id, time); }); setPhase(p.id === 'fade-out' ? 'out' : 'in'); } }));
+  const useFilm = useInEntry(() => (path ? { from: { title: motion.page?.title ?? 'Animation', path: `motion/${path}` }, film: (how) => motionFilm(path, comp, motion.page?.title ?? 'Animation', how) } : null), { detail: 'As a film: in Video, on a slide or in a note', disabled: !comp.layers.length || !!recording });
   const fileEntries: MenuEntry[] = [
     { label: 'Animation settings…', run: () => setSettingUp(true) },
     { label: 'Add a picture…', run: () => picker.current?.click() },
     ...(onAsk ? [{ label: 'Animate with Mobius…', run: () => setAsking(true), separated: true }] : []),
     { label: 'Start from a slide…', run: () => setFromSlides(true) },
-    { label: 'Send to Video…', disabled: !comp.layers.length || !!recording, run: () => setToVideo(true), separated: true },
+    { ...useFilm, separated: true },
+    { label: 'Send to Video…', disabled: !comp.layers.length || !!recording, run: () => setToVideo(true) },
     { label: 'Export as Lottie…', run: () => void exportLottie() },
     { label: 'Bring in a Lottie file…', run: () => lottiePicker.current?.click() },
     { label: 'Duplicate the layer', disabled: !sel, run: () => { if (!sel) return; change((c) => { const l = c.layers.find((x) => x.id === sel.id); if (!l) return; const copy = structuredClone(l); copy.id = `l${Date.now().toString(36)}`; copy.name = `${l.name} copy`; c.layers.splice(c.layers.indexOf(l) + 1, 0, copy); }); }, separated: true },
@@ -476,25 +480,34 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
     { label: 'Delete the layer', disabled: !sel, danger: true, run: () => { if (!sel) return; change((c) => { c.layers = c.layers.filter((l) => l.id !== sel.id); }); setSelected(null); } },
   ];
   const shareEntries: MenuEntry[] = [
+    useFilm,
     { label: 'Send to Video…', disabled: !comp.layers.length || !!recording, run: () => setToVideo(true) },
     { label: 'Export as Lottie…', run: () => void exportLottie() },
   ];
+  const again = () => { setUntil(null); setTime(0); setPlaying(true); };
+  const chosenMove = sel ? moveOf(sel, phase) : null;
   const transport = <>
-    <button type="button" className="mo-start" aria-label="Go to the start" title="Go to the start (Home)" onClick={() => { setTime(0); }}><Icon><path d="M5.5 5v10M15 5.5 8.5 10l6.5 4.5z" /></Icon></button>
+    {foot ? null : <button type="button" className="mo-start" aria-label="Go to the start" title="Go to the start (Home)" onClick={() => { setTime(0); }}><Icon><path d="M5.5 5v10M15 5.5 8.5 10l6.5 4.5z" /></Icon></button>}
     <button type="button" className="mo-play" aria-label={playing ? 'Stop' : 'Play'} title={`${playing ? 'Stop' : 'Play'} (Space)`} aria-pressed={playing} onClick={() => setPlaying((p) => !p)}><Icon>{playing ? <path d="M6.5 5h2.5v10H6.5zM11 5h2.5v10H11z" /> : <path d="M7 4.800 15 10l-8 5.200z" />}</Icon></button>
+    {foot && <button type="button" className="mo-start" aria-label="Play from the start" title="Play from the start" onClick={again}><Icon>{REPLAY}</Icon></button>}
     <span className="mo-clock" aria-label="Time">{playing ? time.toFixed(1) : shortTime(time)} <span className="muted">of {shortTime(comp.stage.duration)} s</span></span>
   </>;
+  const addEntries: MenuEntry[] = [{ label: 'Picture…', run: () => picker.current?.click() }, { label: 'From a slide…', run: () => setFromSlides(true) }];
+  /** For Ctrl+K, where the bar has no tools. */
+  const footLists = [
+    { label: 'Tools', entries: [...TOOLS.map((t) => ({ label: t.label, keys: t.key.toUpperCase(), checked: tool === t.id, run: () => setTool(t.id) })), { label: 'Go to the start', keys: 'Home', run: () => setTime(0) }] },
+    { label: 'Animate', entries: [...presetEntries, ...(onAsk ? [{ label: 'Animate with Mobius…', run: () => setAsking(true), separated: true }] : [])] },
+  ];
   const draw = gesture?.kind === 'draw' ? gesture : null;
 
   return (
-    <section className="mo-view" aria-label={`Animation: ${motion.page.title}`} data-tool={tool}>
+    <section className="mo-view" aria-label={`Animation: ${motion.page.title}`} data-tool={tool} data-foot={foot || undefined} data-beside={(foot && beside.open) || undefined}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
       {one ? <>
-        <OneBarTools app="motion" name={fileEntries} add={[{ label: 'Picture…', run: () => picker.current?.click() }, { label: 'From a slide…', run: () => setFromSlides(true) }]}
-          groups={[
+        <OneBarTools app="motion" name={fileEntries} {...(foot ? { tools: footLists } : { add: addEntries, groups: [
             TOOLS.map((t) => ({ label: t.label, title: `${t.label} (${t.key.toUpperCase()})`, icon: <Icon>{t.icon}</Icon>, pressed: tool === t.id, run: () => setTool(t.id) })),
             [{ label: 'Animate', title: sel ? 'A ready-made move for the chosen layer, at the playhead' : 'A ready-made move: choose a layer first', icon: <Icon>{MOVE}</Icon>, disabled: !sel && !onAsk, menu: [...presetEntries, ...(onAsk ? [{ label: 'Animate with Mobius…', run: () => setAsking(true), separated: true }] : [])] }],
-          ]} />
+          ] })} />
         <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: send it to Video, or save it for other apps', icon: BAR_ICONS.share, menu: shareEntries }} /></OneBarEnd>
       </> : <>
         <ToolbarControls label="Tools">
@@ -536,11 +549,18 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
           {draw && <rect className="mo-drawing" x={Math.min(draw.x0, draw.x1)} y={Math.min(draw.y0, draw.y1)} width={Math.abs(draw.x1 - draw.x0)} height={Math.abs(draw.y1 - draw.y0)} strokeWidth={1.5 / zoom} />}
         </svg>
       </div>
-      {one && <div className="mo-transport glass-over" role="group" aria-label="Play">{transport}</div>}
+      {foot ? <div className="mo-foot">
+        <div className="mo-transport glass-over" role="group" aria-label="Play">{transport}</div>
+        <FootTools label="Draw and add" tools={[
+          ...(['text', 'rect', 'ellipse'] as const).map((id) => { const t = TOOLS.find((x) => x.id === id)!; return { label: t.label, title: `${t.label} (${t.key.toUpperCase()})`, icon: <Icon>{t.icon}</Icon>, pressed: tool === id, run: () => setTool(tool === id ? 'select' : id) }; }),
+          { label: 'Add', name: 'Add to the animation', title: 'Add a picture, a slide or a ready-made move', icon: <Icon>{PLUS}</Icon>, menu: [...addEntries, { label: 'From a Lottie file…', run: () => lottiePicker.current?.click() }, ...presetEntries.map((p, i) => ({ ...p, separated: i === 0 })), ...(onAsk ? [{ label: 'Animate with Mobius…', run: () => setAsking(true), separated: true }] : [])] },
+        ]} />
+      </div> : one && <div className="mo-transport glass-over" role="group" aria-label="Play">{transport}</div>}
 
       <Timeline comp={comp} time={time} all={page === 'all'} setTime={(t) => { setPlaying(false); setTime(t); }} selected={selected} keySel={keySel} opened={opened}
         onSelect={(id) => { setSelected(id); setKeySel(null); }} onOpen={(id) => setOpened((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
-        onKey={(k) => { setKeySel(k); if (k) { setSelected(k.layer); setPage('all'); } }} change={change} />
+        onKey={(k) => { setKeySel(k); if (k) { setSelected(k.layer); setPage('all'); } }} change={change}
+        moves={foot ? { phase, choose: (id, p) => { setSelected(id); setKeySel(null); setPhase(p); setPage('moves'); if (id === selected && !beside.open) showPanel('inspector'); } } : undefined} />
 
       <input ref={lottiePicker} type="file" accept=".json,application/json" hidden aria-label="Lottie file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringInLottie(f); }} />
       <input ref={picker} type="file" accept="image/*" hidden aria-label="Picture for a layer" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void putPicture(f); }} />
@@ -553,8 +573,8 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
       )}
       {note && <div className="mo-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
 
-      <PanelTab id="inspector" name="Inspector" shown>
-        <MotionPanel comp={comp} sel={sel} time={time} keySel={keySel} page={page} phase={phase} onPage={setPage} onPhase={setPhase} change={change} onKey={setKeySel}
+      <PanelTab id="inspector" name="Inspector" shown beside={sel ? `${sel.name}${chosenMove ? `, ${moveWords(phase, chosenMove).toLowerCase()}` : ''}` : null}>
+        <MotionPanel card={foot} comp={comp} sel={sel} time={time} keySel={keySel} page={page} phase={phase} onPage={setPage} onPhase={setPhase} change={change} onKey={setKeySel}
           onPlay={(from, to) => { setTime(Math.max(0, from - 0.15)); setUntil(Math.min(comp.stage.duration, to + 0.15)); setPlaying(true); }}
           onSettings={() => setSettingUp(true)} onSlide={() => setFromSlides(true)} onMobius={onAsk ? () => setAsking(true) : undefined} />
       </PanelTab>

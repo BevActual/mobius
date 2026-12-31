@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, removeTestData, runInPage, barTools, runTool, startFixture, views, type Fixture, type Launched } from '../../harness';
+import { deskFrom, launch, removeTestData, runInPage, barTools, resizeWindow, runTool, startFixture, views, type Fixture, type Launched } from '../../harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -342,4 +342,131 @@ test('an entry keeps its earlier versions, and an old password shows only when a
   await shot('20-earlier-versions.png');
   await versions.first().getByRole('button', { name: /^Hide the password from/ }).click();
   await expect(versions.first().getByLabel('Hidden old password')).toBeVisible();
+});
+
+/** A vault with a few logins in it, brought in from a list, with the Desk on. */
+async function startOnDesk(origin = 'https://mail.northway.example'): Promise<void> {
+  deskFrom(userData);
+  const list = path.join(userData, 'bitwarden_export.csv');
+  fs.writeFileSync(list, [
+    'folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp',
+    `,0,login,Northway Mail,Shared with nobody.,,0,${origin}/sign-in,me@northway.example,Mail-pass-1!x,JBSWY3DPEHPK3PXP`,
+    ',0,login,Harbour Clinic,,,0,https://harbour.example,a.harbour,Clinic-pass-22,',
+    ',0,login,City Power & Water,,,0,https://power.example,4471,password1,',
+    ',0,login,Axion Motors,,,0,https://axion.example,me@northway.example,password1,',
+    ',0,login,Home Wi-Fi,,,0,,Kestrel-5G,Wifi-pass-333,',
+  ].join('\n'));
+  await start({ MOBIUS_TEST_PASSWORDS_CSV: list });
+  const make = view().getByRole('form', { name: 'Make a vault' });
+  await make.getByRole('textbox', { name: 'Name' }).fill('Personal');
+  await make.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
+  await make.getByLabel('Again').fill('Maple-otter-violin-quartz7');
+  await make.getByRole('button', { name: 'Make vault' }).click();
+  await runTool(shell(), 'Bring in from another app…');
+  await shell().getByRole('dialog', { name: 'Bring in bitwarden_export.csv' }).getByRole('button', { name: 'Bring in 5' }).click();
+  await shell().getByRole('dialog', { name: '5 entries brought in' }).getByRole('button', { name: 'Keep the file' }).click();
+  await runTool(shell(), 'All logins');
+}
+const entries = () => view().getByRole('list', { name: 'Entries' });
+const names = () => entries().locator('.pw-row-title').allTextContents();
+
+test('with the Desk on, those used lately are first, a login is one card, and vaults and the check are under the name', async () => {
+  await startOnDesk();
+  await resizeWindow(mobius!.app, 1440, 900);
+  // Nothing used yet: by name, with the first one beside the list. Its password is not on the page.
+  expect(await names()).toEqual(['Axion Motors', 'City Power & Water', 'Harbour Clinic', 'Home Wi-Fi', 'Northway Mail']);
+  await expect(entries().getByRole('heading')).toHaveCount(0);
+  await expect(view().getByRole('article', { name: 'Axion Motors' })).toBeVisible();
+  expect(await shell().content()).not.toContain('password1');
+
+  await entries().getByRole('button', { name: /^Northway Mail/ }).click();
+  const card = view().getByRole('article', { name: 'Northway Mail' });
+  await expect(card.getByRole('button', { name: 'Open and sign in' })).toBeVisible();
+  await expect(card.locator('dt')).toHaveText(['User name', 'Password', 'Code', 'Note', 'Website']);
+  await expect(card.getByRole('button', { name: /^Copy/ })).toHaveCount(4);
+  await expect(card.getByText(/^\d+ seconds? left$/)).toBeVisible();
+  await expect(card.getByLabel('Hidden password')).toHaveText('••••••••••••');
+  await card.getByRole('button', { name: 'Show' }).click();
+  await expect(card.getByLabel('Password', { exact: true })).toHaveText('Mail-pass-1!x');
+  await card.getByRole('button', { name: 'Hide' }).click();
+  await entries().getByRole('button', { name: /^Home Wi-Fi/ }).click();
+  // No website: nothing to open.
+  await expect(view().getByRole('button', { name: 'Open and sign in' })).toHaveCount(0);
+
+  // Lock is at the right of the bar. Opened again, the one that was shown leads the list.
+  const unlock = async () => {
+    const form = view().getByRole('form', { name: 'Unlock' });
+    await form.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
+    await form.getByRole('button', { name: 'Unlock' }).click();
+  };
+  await shell().locator('.one-end').getByRole('button', { name: 'Lock the vault' }).click();
+  await expect(view()).toContainText('Personal is locked');
+  await unlock();
+  await expect(entries().getByRole('heading')).toHaveText(['Used lately', 'Everything else']);
+  expect((await names())[0]).toBe('Northway Mail');
+  await expect(view().getByRole('article', { name: 'Northway Mail' })).toBeVisible();
+  await shot('desk-login.png');
+
+  // Search narrows the list where it is, and goes on Esc.
+  await barTools(shell()).getByRole('button', { name: 'Search passwords' }).click();
+  await shell().keyboard.type('harb');
+  await expect(entries().getByRole('button')).toHaveCount(1);
+  await shell().keyboard.press('Escape');
+  await expect(entries().getByRole('button')).toHaveCount(5);
+  await shell().keyboard.press('Escape');
+  await expect(view().getByRole('searchbox')).toHaveCount(0);
+
+  // Under the name: the vaults, the check and the bin.
+  await shell().locator('.one-bar').getByRole('button', { name: /^File: / }).click();
+  await expect(shell().getByRole('menuitemcheckbox', { name: 'Personal' })).toBeVisible();
+  await shot('desk-name.png');
+  await shell().keyboard.press('Escape');
+  await runTool(shell(), 'Weak or used twice');
+  await expect(view().getByRole('region', { name: 'Security check' })).toContainText('2 entries need a new password');
+  await expect(entries().getByRole('button')).toHaveCount(2);
+  await shot('desk-check.png');
+  await view().getByRole('button', { name: 'All logins' }).click();
+  await expect(entries().getByRole('button')).toHaveCount(5);
+
+  // A second vault: the open one locks, and each asks for its own main password.
+  await runTool(shell(), 'Make a new vault…');
+  const make = view().getByRole('form', { name: 'Make a vault' });
+  await make.getByRole('textbox', { name: 'Name' }).fill('Work');
+  await make.getByLabel('Main password').fill('Another-long-one-8');
+  await make.getByLabel('Again').fill('Another-long-one-8');
+  await make.getByRole('button', { name: 'Make vault' }).click();
+  await expect(view()).toHaveAttribute('aria-label', 'Passwords: Work');
+  await runTool(shell(), 'Personal');
+  await expect(view()).toContainText('Personal is locked');
+  await unlock();
+  await expect(view()).toHaveAttribute('aria-label', 'Passwords: Personal');
+});
+
+test('with the Desk on, a small window shows the list or the login, never both', async () => {
+  await startOnDesk();
+  await resizeWindow(mobius!.app, 1000, 700);
+  await expect(entries()).toBeVisible();
+  await expect(view().getByRole('article')).toBeVisible();
+  await shot('desk-1000.png');
+  await resizeWindow(mobius!.app, 720, 700);
+  await expect(entries()).toBeVisible();
+  await expect(view().getByRole('article')).toHaveCount(0);
+  await shot('desk-720-list.png');
+  await entries().getByRole('button', { name: /^Northway Mail/ }).click();
+  await expect(entries()).toBeHidden();
+  await expect(view().getByRole('article', { name: 'Northway Mail' })).toBeVisible();
+  await shot('desk-720.png');
+  await view().getByRole('button', { name: 'Personal' }).click();
+  await expect(entries().getByRole('button', { name: /^Northway Mail/ })).toBeFocused();
+});
+
+test('Open and sign in opens the page and fills it from the host, and leaves pressing Sign in to the person', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
+  await startOnDesk(fixture.origin);
+  await entries().getByRole('button', { name: /^Northway Mail/ }).click();
+  await view().getByRole('button', { name: 'Open and sign in' }).click();
+  const page = async () => (await views(mobius!.app)).find((v) => v.url.endsWith('/sign-in'));
+  await expect.poll(async () => { const tab = await page(); return tab ? runInPage(mobius!.app, tab.id, 'document.getElementById("p")?.value ?? ""').catch(() => '') : ''; }, { timeout: 20_000 }).toBe('Mail-pass-1!x');
+  const tab = (await page())!;
+  expect(await runInPage(mobius!.app, tab.id, 'document.getElementById("u").value')).toBe('me@northway.example');
+  expect(await shell().content()).not.toContain('Mail-pass-1!x');
 });

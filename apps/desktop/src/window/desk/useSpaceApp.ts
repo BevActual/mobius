@@ -32,6 +32,8 @@ export function useSpaceApp(w: WithOpening) {
   const openInSpace = (id: AppId): boolean => {
     // An app whose work is started on the Desk, with nothing to open: what it can start from shows there. A split keeps its two sides.
     if (desk && !split && app !== id && hasShelf(id) && (on ? !last(id) : !lastIn(id) && !work.tabs.some((t) => t.app === id && t.ref))) { showShelf(id); if (app !== 'agent') homeTab.current(); return true; }
+    // Notes opens on all its notes, a space's own in a space; a note's card, tab, link or search goes straight to it.
+    if (desk && !split && id === 'notes' && app !== id) { void notes.clear().finally(() => openApp(id)); return true; }
     if (!on) return false;
     if (id === 'tasks' && spaceInfo.list) { openTarget({ app: 'tasks', list: spaceInfo.list }); return true; }
     const store = stores[id];

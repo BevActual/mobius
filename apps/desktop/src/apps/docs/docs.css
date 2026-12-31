@@ -325,3 +325,16 @@
 @container doc-body (max-width: 860px) { .doc-ticks { display: none; } }
 @container doc-body (max-width: 1080px) { .doc-ticks:has(~ .doc-scroll .doc-sheet[data-comments]) { display: none; } }
 @media print { .doc-ticks { display: none; } }
+
+/* With the Desk on (docs/design/desk.md), what Mobius changed keeps its place in the page: the words stay in line with
+   those around them, the colored edge hangs in the margin, and the change's answers start where the words do. */
+.app[data-no-side] .doc-editor .doc-page :is(.doc-change-new, .doc-change-old) { margin-left: -22px; margin-right: -12px; }
+.app[data-no-side] .doc-editor .doc-page :is(ul, ol).doc-change-new { padding-left: calc(22px + 1.4em); }
+.app[data-no-side] .doc-editor .doc-page :is(ul, ol)[data-type="taskList"].doc-change-new { padding-left: 24px; }
+.app[data-no-side] .doc-editor .doc-page .doc-change-old :is(ul, ol) { padding-left: 1.4em; }
+.app[data-no-side] .doc-editor .doc-page .doc-change { align-items: flex-start; margin: 10px 0 1.2em; }
+.app[data-no-side] .doc-editor .doc-page .change-float-why { padding: 2px 14px; text-align: left; }
+/* A comment stands in the margin and the page keeps the middle, where there is room for both; with less, the page gives
+   way by as much as the comment needs. */
+.app[data-no-side] .doc-sheet[data-comments]:not(:has(> .doc-beside[data-narrow])) { padding-left: clamp(0px, calc(100% - min(var(--doc-text-w, var(--reading-w)), 100%) - var(--beside) - 28px), calc(var(--beside) + 28px)); }
+.app[data-no-side] .doc-sheet[data-comments] > .doc-beside:not([data-narrow]) { margin-left: 12px; }

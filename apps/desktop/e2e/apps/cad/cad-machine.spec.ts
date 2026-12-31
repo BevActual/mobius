@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { deskFrom, launch, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
 /** A part of several components: listed, chosen, cut away, taken apart and run (docs/apps/create.md, CAD). */
@@ -35,8 +35,7 @@ test.afterEach(async () => { await mobius?.close(); mobius = undefined; await mo
 async function start(part: object): Promise<void> {
   fs.mkdirSync(path.dirname(file()), { recursive: true });
   fs.writeFileSync(file(), JSON.stringify(part));
-  // The harness's own start, with the Desk on: it writes nothing where there is a file already.
-  if (DESK) fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ desk: 'on', agentPrivateUrls: true, setupDone: true, approvalMode: 'manual', morningBrief: false, foresight: 'off' }));
+  if (DESK) deskFrom(userData);
   model = await startModel([]);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(DESK ? shell().getByRole('button', { name: 'Back to Desk' }) : shell().getByRole('textbox', { name: 'Message Mobius' })).toBeVisible({ timeout: 15_000 });

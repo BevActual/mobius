@@ -17,6 +17,10 @@ describe('lines from another app become a new event', () => {
     expect(of(['Keys tomorrow 4pm'], mail)).toMatchObject({ title: 'Keys', start: '2026-03-04T16:00', goesWith: [mail.with] });
     expect(of(['Keys tomorrow 4pm'], { ...mail, written: new Date(2026, 1, 1).getTime() }).start).toBeNull();
   });
+  it('a day gone by is taken when its day of the week says it is meant, and a day that does not fit is told', () => {
+    expect(of(['Call Sam on Monday March 2 at 10am'])).toMatchObject({ title: 'Call Sam', start: '2026-03-02T10:00' });
+    expect(of(['Call Sam on Friday March 9 at 10am'])).toMatchObject({ start: '2026-03-09T10:00', odd: 'March 9, 2026 is a Monday' });
+  });
   it('a sentence is its notes, and the thing it is from its name', () => {
     const said = 'Could we go over the plan for the whole move together on Friday at 3pm, so that everyone knows what to pack and when the van comes round to the back door?';
     const e = of([said]);

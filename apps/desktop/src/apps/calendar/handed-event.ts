@@ -10,7 +10,7 @@ import { eventWhen } from './event-words';
 
 /** Past this a line is a sentence, not a name. */
 const NAME = 60;
-export interface NewEvent { title: string; start: string | null; end: string; allDay: boolean; where: string; notes: string; repeat: string; goesWith: CalendarWith[] }
+export interface NewEvent { title: string; start: string | null; end: string; allDay: boolean; where: string; notes: string; repeat: string; goesWith: CalendarWith[]; /** The day of the week a line says is not that day's: what it is, to show. */ odd?: string }
 
 /** What it goes with: the page or the email it is from. */
 function goesWith({ from }: Pick<Handed, 'from'>): CalendarWith[] {
@@ -19,7 +19,7 @@ function goesWith({ from }: Pick<Handed, 'from'>): CalendarWith[] {
 }
 
 /**
- * The event these lines are about: the first line that says a day still to come is its name, without the day, the time
+ * The event these lines are about: the first line that says a day still to come (or one gone by, by its day of the week and date) is its name, without the day, the time
  * and the place; the other lines are its notes. `start` is null when no line says when.
  */
 export function eventOf({ lines, title, from }: Pick<Handed, 'lines' | 'title' | 'from'>, now = new Date()): NewEvent {
@@ -27,7 +27,7 @@ export function eventOf({ lines, title, from }: Pick<Handed, 'lines' | 'title' |
   let when: (EventSaid & { location?: string }) | null = null, at = -1, named = false;
   for (const [i, line] of lines.entries()) {
     const said = line.length <= NAME * 2 ? parseEventWithPlace(line.replace(/[.!?]+$/, ''), written, parseWhen) : null;
-    if (said && said.start.slice(0, 10) >= today) { when = said; at = i; named = said.title.length <= NAME; break; }
+    if (said && (said.gone || said.start.slice(0, 10) >= today)) { when = said; at = i; named = said.title.length <= NAME; break; }
   }
   const text = lines.join('\n'), time = when ? undefined : saidTimes(text, written, now)[0];
   const spoken = time && lines.find((l) => l.includes(text.slice(time.from, time.to)));
@@ -36,7 +36,7 @@ export function eventOf({ lines, title, from }: Pick<Handed, 'lines' | 'title' |
   return {
     title: own[0] ? own[0].toUpperCase() + own.slice(1) : own,
     start: when?.start ?? time?.start ?? null, end: when?.end ?? time?.end ?? '', allDay: when?.allDay ?? false,
-    where: when?.location ?? (time ? placeFor(text, time.from, time.to) : ''), notes: rest.join('\n'), repeat: when?.repeat ?? '', goesWith: goesWith({ ...(from ? { from } : {}) }),
+    where: when?.location ?? (time ? placeFor(text, time.from, time.to) : ''), notes: rest.join('\n'), repeat: when?.repeat ?? '', goesWith: goesWith({ ...(from ? { from } : {}) }), ...(when?.odd ? { odd: when.odd } : {}),
   };
 }
 
