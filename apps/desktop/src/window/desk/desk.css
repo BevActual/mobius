@@ -8,6 +8,9 @@
 .dk-scroll { flex: 1; min-height: 0; overflow: auto; padding: 48px var(--dk-edge) 132px; }
 .dk-page { max-width: 1296px; margin: 0 auto; container-type: inline-size; }
 .dk-head { display: flex; align-items: center; justify-content: space-between; height: 40px; margin-bottom: 34px; }
+/* Whose Mobius this is, with more than one profile: before the switch, and in the corner while there is only a greeting. */
+.dk .dk-head > .work-profile { width: 28px; height: 28px; margin: 0 12px 0 auto; line-height: 28px; background: hsl(var(--profile-hue, 220) 45% 46%); color: #fff; }
+.dk[data-empty] .dk-head > .work-profile { position: fixed; top: 44px; right: 24px; margin: 0; }
 .dk h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
 .dk h2 { margin: 0; font-size: 15px; font-weight: 600; line-height: 22px; }
 .dk-space { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 0; border: 0; border-radius: var(--radius-pill); background: none; }
