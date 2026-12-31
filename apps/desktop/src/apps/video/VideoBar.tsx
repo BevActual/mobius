@@ -1,12 +1,16 @@
 import type { ReactNode } from 'react';
-import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from '../../ui';
+import { BAR_ICONS as I, barIcon, FootTools, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from '../../ui';
 
 /**
  * Video's tools in the one-row bar (docs/design/guide.md, The top bar): four ways to work on the film as words to switch
  * between, each with its own part of the Shot panel and its own tools, then what is done to the chosen shot in all of
  * them. Playing, the still frame and the timeline's zoom are in the row between the picture and the timeline.
+ *
+ * Without a side bar (docs/design/apps-and-the-desk.md) the bar has only the film's name and Export: the tools stand
+ * over the timeline (`VideoFoot`), the four parts are pages of the chosen shot's card, and Ctrl+K finds every one.
  */
-export type VideoPart = 'cut' | 'look' | 'titles' | 'sound';
+/** `quick`: without a side bar, what a shot is changed by most, before one of the four. */
+export type VideoPart = 'quick' | 'cut' | 'look' | 'titles' | 'sound';
 const ICONS = {
   split: barIcon('M10 3.500v13M6.500 7 3.500 10l3 3M13.500 7l3 3-3 3'),
   start: barIcon('M6 4v12M16 10H9.500M12 7l-3 3 3 3'),
@@ -21,16 +25,20 @@ const ICONS = {
   mute: barIcon('M4 8v4h2.500L10 15V5L6.500 8zM13 8l4 4M17 8l-4 4'),
   clips: barIcon('M7 5v10M13 5v10M3.500 10H7M13 10h3.500', <rect x="3.500" y="5" width="13" height="10" rx="1.500" />),
   make: barIcon('M13.500 11.500v3.500h-10V7h5M16.500 13.500l-3-1.700M14.500 3l.9 2.600 2.600.9-2.600.9-.9 2.600-.9-2.600-2.600-.9 2.600-.9z'),
+  scissors: barIcon('M7.200 7.500 16 14.500M7.200 12.500 16 5.500', <><circle cx="5.500" cy="6" r="2" /><circle cx="5.500" cy="14" r="2" /></>),
+  text: barIcon('M5 7V5h10v2M10 5v10M8 15h4'),
+  mic: barIcon('M5.500 10a4.500 4.500 0 0 0 9 0M10 14.500V17', <rect x="7.700" y="3" width="4.600" height="9" rx="2.300" />),
+  plus: barIcon('M10 4.500v11M4.500 10h11'),
   sound: barIcon('M8 14.500v-9l7-1.500v8.500', <><circle cx="6.300" cy="14.500" r="1.700" /><circle cx="13.300" cy="12.500" r="1.700" /></>),
 };
-const PARTS: readonly { id: VideoPart; label: string; title: string }[] = [
+export const PARTS: readonly { id: Exclude<VideoPart, 'quick'>; label: string; title: string }[] = [
   { id: 'cut', label: 'Cut', title: 'Cut: trim, split and order the shots' }, { id: 'look', label: 'Look', title: 'Look: color, movement and fades' },
   { id: 'titles', label: 'Titles', title: 'Titles, title cards and captions' }, { id: 'sound', label: 'Sound', title: 'Sound: music, sounds and how loud a shot is' },
 ];
 const row = (t: BarTool): MenuEntry => ({ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) });
 const nothing = () => undefined;
 
-export function VideoBar({ part, onPart, shot, onSplit, onStart, onEnd, onTitleCard, onCaption, onWrite, onPauses, onWords, onMake, footage, onAddClips, look, sound, onExport, exportTitle, exporting, more, mod }: {
+export interface VideoTools {
   part: VideoPart;
   onPart: (part: VideoPart) => void;
   /** What can be done to the chosen shot; null while none is chosen. */
@@ -62,7 +70,9 @@ export function VideoBar({ part, onPart, shot, onSplit, onStart, onEnd, onTitleC
   exporting: ReactNode;
   more: readonly MenuEntry[];
   mod: string;
-}) {
+}
+/** Every tool there is, wherever it stands. */
+function toolsOf({ shot, onSplit, onStart, onEnd, onTitleCard, onCaption, onWrite, onPauses, onWords, onMake, look, sound, mod }: VideoTools) {
   const split: BarTool = { label: 'Split', name: 'Split at the playhead', title: 'Split at the playhead (S)', icon: ICONS.split, disabled: !onSplit, run: onSplit ?? nothing };
   const starts: BarTool = { label: 'Start here', name: 'Start at playhead', title: 'Start the shot at the playhead (I)', icon: ICONS.start, disabled: !onStart, run: onStart ?? nothing };
   const ends: BarTool = { label: 'End here', name: 'End at playhead', title: 'End the shot at the playhead (O)', icon: ICONS.end, disabled: !onEnd, run: onEnd ?? nothing };
@@ -74,11 +84,17 @@ export function VideoBar({ part, onPart, shot, onSplit, onStart, onEnd, onTitleC
   const write: BarTool = { label: 'Write captions', title: 'Write captions from what is said', icon: ICONS.write, disabled: !onWrite, run: onWrite ?? nothing };
   const plainLook: BarTool = { label: 'Reset look', title: 'Reset look: as it was filmed', icon: ICONS.reset, disabled: !look, run: look ?? nothing };
   const mute: BarTool = { label: 'Mute shot', title: 'Mute the chosen shot’s own sound', icon: sound?.muted ? ICONS.mute : ICONS.loud, pressed: sound?.muted ?? false, disabled: !sound, run: sound?.toggle ?? nothing };
-  const own: Record<VideoPart, BarTool[]> = { cut: [split, starts, ends, pauses, words, make], look: [plainLook], titles: [card, caption, write], sound: [mute] };
+  const own: Record<Exclude<VideoPart, 'quick'>, BarTool[]> = { cut: [split, starts, ends, pauses, words, make], look: [plainLook], titles: [card, caption, write], sound: [mute] };
   const chosen: BarTool[] = [
     { label: 'Duplicate shot', title: `Duplicate the chosen shot (${mod}D)`, icon: I.copy, disabled: !shot, run: shot?.duplicate ?? nothing },
     { label: 'Remove shot', title: 'Remove the chosen shot (Delete)', icon: I.trash, disabled: !shot, run: shot?.remove ?? nothing },
   ];
+  return { split, starts, ends, pauses, words, make, card, caption, write, plainLook, mute, own, chosen };
+}
+
+export function VideoBar({ foot, name, ...film }: VideoTools & { /** Without a side bar: the tools stand elsewhere. */ foot: boolean; /** What the film's name offers there. */ name: readonly MenuEntry[] }) {
+  const { part, onPart, shot, onAddClips, onMake, onTitleCard, onCaption, footage, more, onExport, exportTitle, exporting } = film;
+  const { split, starts, ends, pauses, words, make, write, plainLook, mute, own, chosen } = toolsOf(film);
   const add: MenuEntry[] = [
     { label: 'Clips from this computer…', icon: ICONS.clips, run: onAddClips },
     { label: 'Make a shot…', icon: ICONS.make, run: onMake },
@@ -86,8 +102,9 @@ export function VideoBar({ part, onPart, shot, onSplit, onStart, onEnd, onTitleC
     ...footage.map((f, i) => ({ ...f, separated: i === 0 })),
   ];
   return <>
-    <OneBarTools app="video" add={add} modes={{ label: 'Edit', now: part, items: PARTS, choose: (id) => onPart(id as VideoPart) }} groups={[own[part], chosen]}
+    <OneBarTools app="video" {...(foot ? { name } : { add, modes: { label: 'Edit', now: part, items: PARTS, choose: (id: string) => onPart(id as VideoPart) }, groups: [part === 'quick' ? [] : own[part], chosen] })}
       tools={[
+        ...(foot ? [{ label: 'Add', entries: add }] : []),
         { label: 'Shot', entries: [split, starts, ends, pauses, words, make, plainLook, mute, ...chosen].map(row).concat(shot ? [
           { label: 'Edit title', run: shot.title }, { label: 'Move earlier', disabled: !shot.earlier, run: shot.earlier ?? nothing }, { label: 'Move later', disabled: !shot.later, run: shot.later ?? nothing }] : []) },
         { label: 'Edit', entries: PARTS.map((p) => ({ label: p.label, checked: p.id === part, run: () => onPart(p.id) })) },
@@ -95,4 +112,32 @@ export function VideoBar({ part, onPart, shot, onSplit, onStart, onEnd, onTitleC
       ]} />
     <OneBarEnd last>{exporting ?? <OneTool align="end" tool={{ label: 'Export', title: exportTitle, icon: I.share, disabled: !onExport, run: onExport ?? nothing }} />}</OneBarEnd>
   </>;
+}
+
+/** The tools over the timeline's right end: cut, words, voice and add. */
+export function VideoFoot({ over, sounds, voice, onEditTitle, ...film }: VideoTools & {
+  /** Clips and drawings to lay over the shots at the playhead. */
+  over: readonly MenuEntry[];
+  /** The project's sounds, to put under the film at the playhead. */
+  sounds: readonly MenuEntry[];
+  voice: { seconds: number | null; start: () => void; stop: () => void };
+  onEditTitle: (() => void) | null;
+}) {
+  const { split, pauses, words, make, card, caption, write } = toolsOf(film), { seconds } = voice;
+  const said: MenuEntry[] = [
+    { label: 'Title card', keys: 'T', icon: ICONS.title, run: card.run! }, { label: 'Title on this shot', icon: ICONS.text, disabled: !onEditTitle, run: onEditTitle ?? nothing },
+    { label: 'Caption at the playhead', icon: ICONS.caption, run: caption.run! }, { ...row(write), label: 'Write captions from what is said' },
+    { ...row(words), separated: true }, row(pauses),
+  ];
+  const put: MenuEntry[] = [
+    { label: 'Clips from this computer…', icon: ICONS.clips, run: film.onAddClips }, { ...row(make), label: 'Make a shot…' },
+    ...film.footage.map((f, i) => ({ ...f, icon: ICONS.clips, separated: i === 0 })), ...sounds.map((f, i) => ({ ...f, icon: ICONS.sound, separated: i === 0 })), ...over.map((f, i) => ({ ...f, separated: i === 0 })),
+  ];
+  return (
+    <FootTools label="Edit the film" tools={[
+      { ...split, icon: ICONS.scissors }, { label: 'Words', title: 'Titles, captions and what is said', icon: ICONS.text, menu: said },
+      { label: 'Voice', name: seconds === null ? 'Speak over the film' : 'Stop recording', title: seconds === null ? 'Speak over the film, from the playhead' : 'Stop recording', icon: ICONS.mic, pressed: seconds !== null, run: seconds === null ? voice.start : voice.stop },
+      { label: 'Add', name: 'Add to the film', title: 'Add clips, sounds and drawings', icon: ICONS.plus, menu: put },
+    ]}>{seconds !== null && <span className="video-voice" role="status" aria-label="Recording your voice">{`${seconds.toFixed(1)} s`}</span>}</FootTools>
+  );
 }

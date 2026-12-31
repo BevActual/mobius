@@ -429,3 +429,90 @@
 .browser-code { animation: browser-code-in var(--dur-med) var(--ease); }
 @keyframes browser-code-in { from { opacity: 0; transform: translateX(-8px) scale(0.96); } }
 @media (prefers-reduced-motion: reduce) { .browser-code { animation: none; } }
+
+/* ---- The pages in the bar (PageRow.tsx), where the Browser has no side bar: one capsule with the open page as the address
+   and the others beside it. The page's own icon has the menu the name has in other apps, so the name is not said twice. */
+.app[data-no-side] .browser-chrome[data-pages] { gap: var(--sp-2); }
+.page-row { flex: 1 1 auto; min-width: 0; box-sizing: border-box; height: 38px; display: flex; align-items: center; gap: 2px; padding: 0 3px; border-radius: 19px; background: var(--glass); box-shadow: var(--lit-edge); -webkit-app-region: no-drag; }
+.page-tabs { display: contents; list-style: none; margin: 0; padding: 0; }
+.page-open { position: relative; flex: 1 0 300px; min-width: 0; display: flex; }
+.page-row:is([data-small], [data-alone]) .page-open { flex: 1 1 auto; }
+.page-row[data-small] .address-rest .address-host { max-width: 100%; }
+.page-row[data-small] .address-path { display: none; }
+.browser-chrome[data-pages] > .selection-menu-wrap:empty { display: none; }
+.app[data-one] .page-open .address { flex: 1 1 auto; max-width: none; margin: 0; }
+.app[data-one] .page-open .address input { height: 32px; border-radius: 16px; padding: 0 12px 0 40px; }
+.app[data-one] .page-open .address:not([data-editing]) input { padding-right: 40px; background: color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: none; }
+.app[data-one] .page-open .address:not([data-editing]) input:hover { background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.page-open .address-rest { padding: 0 40px 0 40px; }
+.page-open .address-rest .address-host { max-width: 80%; font-weight: var(--fw-semibold); }
+.address-unsafe { flex: none; color: var(--danger); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.page-open .address-suggestions { min-width: min(420px, 80vw); }
+.page-row :is(.page-icon, .page-main, .page-sound, .page-close, .page-new, .page-all) { display: inline-grid; place-items: center; flex: none; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: default; }
+.page-row :is(.page-icon, .page-main, .page-sound, .page-close, .page-new, .page-all) svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.one-slot .page-row .page-icon { position: absolute; z-index: 1; left: 5px; top: 2px; width: 28px; height: 28px; border-radius: 9px; }
+.page-row .page-icon:is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.page-row .tab-icon { width: 18px; height: 18px; border-radius: 5px; }
+.page-row .tab-icon.placeholder { display: grid; place-items: center; font-size: 11px; font-weight: var(--fw-semibold); line-height: 1; color: #fff; background: var(--chip, var(--muted)); box-shadow: none; }
+.page-row .tab-icon.placeholder:empty { background: var(--sel); }
+/* The address's end: Reload is always there; the shield and Reader come with the pointer or the keyboard, and stay while they say something. */
+.address-end { position: absolute; right: 3px; top: 2px; height: 28px; display: flex; align-items: center; }
+.app[data-one] .page-open .address-end .strip-btn { position: static; transform: none; min-width: 28px; width: 28px; height: 28px; border-radius: 14px; color: var(--muted); }
+.app[data-one] .page-open .address-end .strip-btn:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
+.page-open .address-end :is(.address-ads:not([data-off]), .address-reader:not([aria-pressed="true"])) { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.page-open .address:is(:hover, :focus-within) .address-end :is(.address-ads, .address-reader) { opacity: 1; }
+.app[data-one] .page-open .address:is(:hover, :focus-within, :has([data-off], .address-reader[aria-pressed="true"])) .address-rest { padding-right: 100px; }
+.app[data-one] .page-open .address:has(.address-end) .address-zoom { right: 96px; }
+.app[data-one] .page-open .address:has(.address-zoom) .address-rest { padding-right: 148px; }
+
+.page-tab { position: relative; flex: 0 1 auto; min-width: 0; max-width: 150px; display: flex; align-items: center; height: 32px; border-radius: 16px; }
+.page-tab:not([data-pinned]) { min-width: 64px; }
+.page-tab[data-pinned] { flex: none; }
+.page-tab:hover, .one-slot .page-row :is(.page-new, .page-all):hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+.one-slot .page-tab .page-main { flex: 1 1 auto; min-width: 0; height: 32px; display: flex; align-items: center; gap: 7px; padding: 0 10px 0 9px; border-radius: 16px; }
+.page-tab[data-pinned] .page-main { justify-content: center; min-width: 36px; }
+.page-chip { position: relative; flex: none; display: grid; }
+.page-tab[data-resting] .page-chip { opacity: 0.55; }
+.page-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); }
+.page-tab:hover .page-name { color: var(--ink); }
+.page-loading { position: absolute; right: -3px; bottom: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1.5px var(--raised); animation: tab-pulse var(--dur-loop) var(--ease) infinite; }
+.page-tab :is(.tab-private, .page-driver) { flex: none; display: inline-grid; place-items: center; }
+.one-slot .page-tab .page-sound { width: 24px; height: 28px; margin-left: -6px; margin-right: 4px; border-radius: 12px; }
+.page-tab .page-sound svg { width: 14px; height: 14px; }
+/* Close comes with the pointer or the keyboard, over the name's end, which makes room for it. */
+.one-slot .page-tab .page-close { position: absolute; right: 4px; width: 24px; height: 24px; border-radius: 12px; opacity: 0; pointer-events: none; }
+.page-tab .page-close svg { width: 13px; height: 13px; }
+.page-tab:is(:hover, :focus-within) .page-close { opacity: 1; pointer-events: auto; }
+.one-slot .page-tab:not([data-pinned]):is(:hover, :focus-within) .page-main { padding-right: 28px; }
+.page-tab:not([data-pinned]):is(:hover, :focus-within) .page-sound { margin-right: 28px; margin-left: -24px; }
+.page-tab .page-close:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.page-row :is(.page-icon, .page-main, .page-sound, .page-close, .page-new, .page-all):focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.one-slot .page-row :is(.page-new, .page-all) { min-width: 34px; height: 32px; padding: 0 8px; border-radius: 16px; }
+.one-slot .page-row .page-all { font-size: var(--fs-sm); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; color: var(--ink); }
+.page-row .page-new svg { width: 18px; height: 18px; }
+.page-tab[data-dragging] { opacity: 0.4; }
+.page-row [data-drop]::after { content: ''; position: absolute; top: 5px; bottom: 5px; width: 2px; border-radius: 1px; background: var(--ink); pointer-events: none; }
+.page-row [data-drop="before"]::after { left: -2px; }
+.page-row [data-drop="after"]::after { right: -2px; }
+/* What stands in the address's place: Find, and what a page asks. */
+.app[data-one] .page-open > .findbar { flex: 1 1 auto; min-width: 0; height: 32px; margin: 0; padding-left: 40px; border-radius: 16px; }
+.app[data-one] .page-open > .site-ask { box-sizing: border-box; flex: 1 1 auto; min-width: 0; max-width: none; padding-left: 40px; border-radius: 16px; }
+.page-open > .site-ask .btn { border-radius: 12px; }
+.one-tray [aria-label="Remove bookmark"].one-tool { background: none; box-shadow: none; }
+.one-tray [aria-label="Remove bookmark"].one-tool svg { fill: currentColor; }
+.one-slot:has(.browser-chrome[data-pages]) { container-name: bar; }
+@container bar (max-width: 560px) { .browser-chrome:has(> .page-row[data-alone]) > .cap-group { display: none; } }
+@container bar (max-width: 560px) { .browser-chrome[data-pages] > .cap-group > [aria-label="Forward"] { display: none; } }
+@media (max-width: 860px) { .app[data-no-side]:has(.browser-chrome[data-pages]) .one-tray :is([aria-label="Bookmark this page"], [aria-label="Remove bookmark"]) { display: none; } }
+@media (prefers-reduced-motion: reduce) { .page-loading { animation: none; } }
+@media (forced-colors: active) { .page-row { border: 1px solid CanvasText; } .page-open { outline: 2px solid Highlight; border-radius: 16px; } }
+
+/* The list of all pages, opened over the page: the pages at the left, what is kept at the right. Kept open at the side, or
+   in a small window, it is one column as before. */
+.tab-half { display: contents; }
+@media (min-width: 641px) {
+  .ui-over:has(.browser-side:not(.browser-history) .tab-half + .tab-half > *) { width: min(520px, calc(100% - 24px)); }
+  .ui-over .browser-side .tab-lists:has(> .tab-half + .tab-half > *) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--sp-3); align-items: start; }
+  .ui-over .browser-side .tab-half { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+}
+.page-open > .findbar input:focus-visible { outline: none; box-shadow: none; }

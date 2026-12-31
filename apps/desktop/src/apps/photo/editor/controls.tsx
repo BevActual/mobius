@@ -3,7 +3,7 @@ import { useRef, useState, type PointerEvent as ReactPointerEvent, type Keyboard
 import { AMOUNT_NAMES, type Band, type CurvePoints, type Channel, MAX_CURVE_POINTS, curveAt, CHANNEL_NAMES, type AreaKind, sameLook, takeSnapshot, MAX_SNAPSHOTS, changeSnapshot, withSnapshot } from '../photo-edit';
 import { type PhotosState, spansLibrary, albumTitle } from '../usePhotos';
 import { Slider as UiSlider, useToolbarTabs, type MenuEntry, ToolbarControls, ToolbarItem } from '../../../ui';
-import { LIBRARY_TAB, EDIT_TAB, OUTPUT_TAB, Icon } from './parts';
+import { FLAG, LIBRARY_TAB, EDIT_TAB, OUTPUT_TAB, Icon } from './parts';
 import { useThumbs, RenameField } from './grid';
 
 
@@ -172,6 +172,7 @@ export function Filmstrip({ photos, changed }: { photos: PhotosState; changed?: 
           <li key={p.path}>
             <button type="button" className="photo-film" aria-label={p.name} title={p.name} aria-current={photos.open?.path === p.path ? 'true' : undefined} data-proposed={changed?.has(p.path) || undefined} onClick={() => void photos.openPhoto(p.path)}>
               {src ? <img src={src} alt="" draggable={false} /> : null}
+              {p.flag === 'pick' && <span className="photo-film-pick" aria-hidden="true"><Icon d={FLAG} fill /></span>}
             </button>
           </li>
         );

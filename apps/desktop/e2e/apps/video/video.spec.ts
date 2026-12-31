@@ -4,8 +4,9 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { barTools, graphicsCardEncoder, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { barTools, deskFrom, graphicsCardEncoder, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
+import { webmSeconds } from '../../../src/common/media/webm-length';
 
 // Five seconds of colour bars, 160 × 90, VP8.
 const BARS = Buffer.from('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', 'base64');
@@ -245,6 +246,33 @@ test('where the window encodes H.264 on the graphics card, the system’s MP4 wr
   expect(got.sound).toBeGreaterThan(0);
 });
 
+for (const late of [false, true]) {
+  test(`a film of title cards alone, with no sound, is made whole where only WebM can be made${late ? ', also when the recorder begins late' : ''}`, async () => {
+    fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 'c1', card: '#1d2b53', in: 0, out: 1, title: 'Lisbon' }, { id: 'c2', card: '#f4efe6', in: 0, out: 1, title: 'Day two' }] }));
+    await start();
+    await expect(timeline().getByRole('option')).toHaveCount(2);
+    await shell().evaluate((late) => {
+      (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = undefined;
+      const Real = window.MediaRecorder;
+      let films = 0;
+      window.MediaRecorder = class extends Real {
+        private readonly nth = ++films;
+        static override isTypeSupported(mime: string): boolean { return mime.startsWith('video/webm') && Real.isTypeSupported(mime); }
+        override start(slice?: number): void {
+          document.documentElement.dataset.filmsMade = String(this.nth);
+          super.start(slice);
+          // Nothing is kept of the first film until most of its first card has played.
+          if (late && this.nth === 1) { super.pause(); window.setTimeout(() => super.resume(), 900); }
+        }
+      };
+    }, late);
+    await shell().getByRole('button', { name: 'Export', exact: true }).click();
+    await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.webm' })).toBeVisible({ timeout: 30_000 });
+    expect(await shell().evaluate(() => document.documentElement.dataset.filmsMade)).toBe(late ? '2' : '1');
+    expect(webmSeconds(fs.readFileSync(path.join(project(), 'Exports', 'Offsite recap.webm')))).toBeGreaterThan(1.5);
+  });
+}
+
 test('when the window’s MP4 recorder fails part way (as on some graphics drivers), the film is made again as WebM', { tag: '@shell', annotation: { type: 'needs the shell', description: "clips play through the shell's media address" } }, async () => {
   fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'sunset.webm', in: 0, out: 0.6 }, { id: 's2', clip: 'terrace.webm', in: 1, out: 1.6 }] }));
   await start();
@@ -302,6 +330,97 @@ test('Cut, Look, Titles and Sound each bring their own tools and their part of t
   await runTool(shell(), 'Edit title');
   await expect(panel.getByRole('textbox', { name: 'Title' })).toBeFocused();
   await expect(shell().getByRole('button', { name: 'Export', exact: true })).toBeVisible();
+});
+
+/** Opens the film with the Desk on: Video has no side bar then, and its tools stand over the timeline. */
+async function onTheDesk(cut: unknown, options: Parameters<typeof startModel>[1] = {}): Promise<void> {
+  fs.writeFileSync(cutFile(), JSON.stringify(cut));
+  deskFrom(userData);
+  model = await startModel([], options);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Video');
+  await shell().getByRole('option', { name: 'Video', exact: true }).first().click();
+  await expect(timeline()).toBeVisible();
+}
+const card = () => shell().getByRole('complementary', { name: 'Inspector' });
+const filmTools = () => shell().getByRole('toolbar', { name: 'Edit the film' });
+
+test('with the Desk on, the chosen shot has its settings beside the film, a page for each part, and the tools stand over the timeline', async () => {
+  await onTheDesk(ROUGH);
+  // Nothing chosen: only the film, play and the tools.
+  await expect(card()).toBeHidden();
+  await expect(shell().getByRole('radiogroup', { name: 'Edit' })).toHaveCount(0);
+  await timeline().getByRole('option', { name: /^Shot 1: sunset\.webm/ }).click();
+  await expect(card().getByRole('heading', { name: 'Shot 1' })).toBeVisible();
+  await expect(card().getByText('2 seconds, sunset')).toBeVisible();
+  const slide = async (name: string, value: string) => { await card().getByRole('slider', { name, exact: true }).fill(value); };
+  await slide('Speed', '3'); await slide('Volume', '20'); await slide('Warmth', '10');
+  await card().getByRole('combobox', { name: 'Into the next shot' }).selectOption('Wipe');
+  await expect.poll(() => saved().shots).toMatchObject([{ speed: 1.5, volume: 0.2, grade: { temp: 10 } }, { dissolve: 1, between: 'wipe' }]);
+  await card().getByRole('combobox', { name: 'Into the next shot' }).selectOption('Cut');
+  await expect.poll(() => 'dissolve' in saved().shots[1]!).toBe(false);
+  // Everything else a shot has is a page of the same card.
+  const panel = shell().getByRole('region', { name: 'Shot' });
+  for (const [part, holds] of [['Cut', panel.getByRole('region', { name: 'Trim' })], ['Look', panel.getByRole('radiogroup', { name: 'Look' })], ['Titles', panel.getByRole('textbox', { name: 'Title' })], ['Sound', panel.getByRole('combobox', { name: 'Music' })]] as const) {
+    await card().getByRole('group', { name: 'More for this shot' }).getByRole('button', { name: part }).click();
+    await expect(holds).toBeVisible();
+    await card().getByRole('button', { name: 'Back to the shot' }).click();
+  }
+  // It goes with the choice; the film's own settings are under its name.
+  await shell().keyboard.press('Escape');
+  await expect(card()).toBeHidden();
+  await runTool(shell(), 'Film settings');
+  await expect(card().getByRole('radiogroup', { name: 'Shape' })).toBeVisible();
+  await expect(card().getByRole('radiogroup', { name: 'Export size' })).toBeVisible();
+  await card().getByRole('button', { name: 'Hide the inspector' }).click();
+  // Words: a title card, ready to type.
+  await filmTools().getByRole('button', { name: 'Words' }).click();
+  await shell().getByRole('menuitem', { name: 'Title card' }).click();
+  await expect(panel.getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await expect(timeline().getByRole('option')).toHaveCount(3);
+  // Add: the project's own clips.
+  await filmTools().getByRole('button', { name: 'Add to the film' }).click();
+  await shell().getByRole('menuitem', { name: 'terrace.webm', exact: true }).click();
+  await expect(timeline().getByRole('option')).toHaveCount(4);
+});
+
+test('with the Desk on, a voice is spoken over the film from the playhead and kept as a sound under it', async () => {
+  await onTheDesk({ version: 1, shots: [{ id: 's1', clip: '', in: 0, out: 6, title: 'Lisbon', card: '#1d2b53' }] });
+  await filmTools().getByRole('button', { name: 'Speak over the film' }).click();
+  await expect(shell().getByRole('status', { name: 'Recording your voice' })).toBeVisible();
+  // The film plays meanwhile, to speak along with.
+  await expect(shell().getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect(shell().getByRole('status', { name: 'Recording your voice' })).toHaveText(/^[1-9]\.\d s$/);
+  await filmTools().getByRole('button', { name: 'Stop recording' }).click();
+  await expect(shell().getByRole('listbox', { name: 'Sounds' }).getByRole('option')).toHaveCount(1);
+  await expect(card().getByRole('heading', { name: 'Sound', exact: true })).toBeVisible();
+  await expect.poll(() => (saved() as { sounds?: { clip: string; at: number; out: number }[] }).sounds?.[0]).toMatchObject({ clip: 'Voice.wav', at: 0 });
+  expect((saved() as unknown as { sounds: { out: number }[] }).sounds[0]!.out).toBeGreaterThan(0.8);
+  expect(fs.statSync(path.join(project(), 'Voice.wav')).size).toBeGreaterThan(50_000);
+  await shell().keyboard.press('Control+z');
+  await expect(shell().getByRole('listbox', { name: 'Sounds' })).toHaveCount(0);
+});
+
+test('with the Desk on, Words is beside the film once what was said is known', async () => {
+  fs.writeFileSync(path.join(project(), 'voice.wav'), wav(4));
+  const cut = { version: 1, shots: [{ id: 's1', clip: 'voice.wav', in: 0, out: 4, title: 'Ana' }] };
+  await onTheDesk(cut, { transcript: ['We opened in the spring.'] });
+  await timeline().getByRole('option').click();
+  await expect(card().getByRole('tab')).toHaveCount(0);
+  await filmTools().getByRole('button', { name: 'Words' }).click();
+  await shell().getByRole('menuitem', { name: 'Cut by its words' }).click();
+  const words = card().getByRole('region', { name: 'Words', exact: true });
+  await words.getByRole('button', { name: 'Write down what is said' }).click();
+  await expect(words.getByRole('option', { name: 'We opened in the spring.' })).toBeVisible({ timeout: 15_000 });
+  await expect(words.getByText('Cross out words to cut them')).toBeVisible();
+  // Put away and back: it stays one of the card's two pages.
+  await card().getByRole('button', { name: 'Hide the inspector' }).click();
+  await shell().keyboard.press('Escape');
+  await timeline().getByRole('option').click();
+  await expect(card().getByRole('tab')).toHaveText(['Shot', 'Words']);
 });
 
 test('a shot gets a speed, a volume, a look, fades and a placed title; the film gets music and a shape', async () => {

@@ -5,6 +5,11 @@
   "things": [
     { "kind": "cut", "label": "Cut", "one": "cut", "many": "cuts", "folder": "video", "isFolder": true, "ends": [], "page": false, "calls": "video", "tells": "project", "sync": true }
   ],
+  "gives": ["film"],
+  "takes": [
+    { "form": "film", "as": "At the end", "new": "A new film" },
+    { "form": "sound", "as": "Under the film", "new": "A new film" }
+  ],
   "mobius": {
     "read": [{ "can": "files.read", "in": "video/*" }],
     "change": [{ "can": "files.write", "in": "video/*" }],

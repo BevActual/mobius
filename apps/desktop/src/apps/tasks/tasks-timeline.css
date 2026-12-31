@@ -1,0 +1,72 @@
+/* A list as a timeline (TasksTimeline.tsx): the names at the left, the days across the page, each task a bar in the list's colour. */
+.tasks-page[data-as="timeline"] > .tasks-main > * { max-width: none; }
+.tasks-page[data-as="timeline"] > .tasks-main { padding-inline: 44px; }
+.tasks-as { margin-right: var(--sp-2); }
+/* The milestones that have a day stand on the timeline itself. */
+.tasks-page[data-as="timeline"] .tasks-goal-milestones:not(:has(li > label:only-child)) { display: none; }
+
+.tl { position: relative; margin-top: var(--sp-5); font-size: 13px; }
+.tl-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; padding-bottom: 64px; }
+.tl-in { position: relative; }
+.tl-top { position: absolute; inset: 0 0 auto; height: 50px; }
+.tl-month, .tl-day, .tl-weekend, .tl-today { position: absolute; }
+.tl-month { top: 0; }
+.tl-month b { position: sticky; left: calc(var(--tl-name) + 6px); display: inline-block; max-width: 100%; box-sizing: border-box; margin-left: 6px; overflow: hidden; font-weight: 600; white-space: nowrap; }
+.tl-day { top: 26px; width: var(--tl-day); color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+.tl-day b { display: inline-block; min-width: 26px; padding: 1px 0; border-radius: var(--radius-pill); font-weight: 400; }
+.tl-day[data-today] b { background: var(--ink); color: var(--paper); }
+.tl-weekend { top: 50px; bottom: 0; width: calc(var(--tl-day) * 2); background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.tl-today { top: 50px; bottom: 0; width: 1.5px; margin-left: -0.75px; background: var(--ink); opacity: .55; }
+
+.tl-row { position: relative; display: flex; align-items: center; }
+.tl-head { height: 40px; }
+/* The names stay while the days go by under them, and hide what is above them there. */
+.tl-name { position: sticky; z-index: 3; left: 0; flex: none; display: flex; align-items: center; gap: 10px; width: var(--tl-name); height: 100%; box-sizing: border-box; margin: 0; padding-right: var(--sp-3); background: var(--bg); }
+.tl-in::before { content: ""; position: sticky; z-index: 3; left: 0; display: block; width: var(--tl-name); height: 50px; margin-bottom: -50px; background: var(--bg); }
+h2.tl-name { align-items: flex-end; padding-bottom: 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.tl-head .tl-milestone { bottom: 6px; }
+.tl-name[data-sub] { padding-left: 26px; }
+.tl-name .task-check { flex: none; margin: 0; }
+.tasks-page .tl .task-check:not([aria-checked="true"]) { border-color: color-mix(in srgb, var(--lc, var(--faint)) 80%, var(--ink)); }
+.tasks-page .tl .task-check[aria-checked="true"] { border-color: transparent; background: color-mix(in srgb, var(--lc, var(--ink)) 72%, var(--ink)); color: var(--paper); }
+.tl-text { min-width: 0; height: 28px; padding: 0; overflow: hidden; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.tl-row:is([data-done], [data-waiting]) .tl-text { color: var(--muted); }
+.tl-row[data-picked] .tl-text { font-weight: 600; }
+
+.tl-bar, .tl-old, .tl-ghost { position: absolute; top: 9px; height: 18px; box-sizing: border-box; border: 0; border-radius: 9px; background: color-mix(in srgb, var(--lc, var(--faint)) 38%, var(--bg)); }
+.tl-bar { z-index: 1; min-width: 18px; padding: 0; cursor: grab; touch-action: pan-y; }
+.tl-bar::before { content: ""; position: absolute; inset: -9px 0; }
+.tl-bar:is([data-done], [data-toolate]) { cursor: pointer; }
+.tl-bar[data-due]::after, .tl-old[data-due]::after, .tl-due { content: ""; position: absolute; top: 0; right: 0; width: 18px; height: 18px; border-radius: 9px; background: var(--lc, var(--muted)); pointer-events: none; }
+.tl-due { top: 9px; right: auto; }
+.tl-bar:hover:not([data-new]) { background: color-mix(in srgb, var(--lc, var(--faint)) 52%, var(--bg)); }
+.tl-bar:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.tl-bar[data-done] { opacity: .45; }
+.tl-old { opacity: .35; }
+.tl-bar[data-new] { background: transparent; border: 1.5px dashed var(--ink); }
+.tl-bar[data-new]::after { content: none; }
+.tl-bar[data-held] { z-index: 2; box-shadow: var(--shadow-2); }
+.tl-bar[data-held]:active { cursor: grabbing; }
+/* Planned for after its deadline: the planned day is outlined in the colour of what is late, and the deadline stands alone. */
+.tl-bar[data-toolate] { box-shadow: inset 0 0 0 1.5px var(--danger); cursor: grab; }
+.tl-grip { position: absolute; z-index: 1; inset-block: -9px; width: 9px; cursor: ew-resize; }
+.tl-grip[data-part="start"] { left: -2px; }
+.tl-grip[data-part="end"] { right: -2px; }
+.tl-says { position: absolute; z-index: 4; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--ink); color: var(--paper); font-size: var(--fs-sm); white-space: nowrap; pointer-events: none; }
+.tl-empty { position: relative; align-self: stretch; flex: 1; min-width: 0; cursor: pointer; }
+.tl-ghost { width: calc(var(--tl-day) - 8px); opacity: .6; pointer-events: none; }
+
+.tl-milestone { position: absolute; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.tl-milestone i { flex: none; width: 12px; height: 12px; border-radius: 2px; background: var(--ink); transform: rotate(45deg) scale(.9); }
+.tl-milestone span { overflow: hidden; text-overflow: ellipsis; }
+.tl-milestone[data-done] { color: var(--muted); }
+.tl-milestone[data-done] i { background: var(--muted); }
+.tl-lines { position: absolute; z-index: 2; inset: 0; pointer-events: none; }
+.tl-lines path { fill: none; stroke: var(--muted); stroke-width: 1.2; opacity: .75; }
+
+.tl-ask { position: sticky; z-index: 5; bottom: var(--sp-4); display: flex; align-items: center; gap: var(--sp-2); width: max-content; max-width: 100%; box-sizing: border-box; margin: -56px auto 0; padding: 6px 6px 6px 16px; border-radius: var(--radius-pill); background: var(--panel); box-shadow: var(--shadow-2), 0 0 0 var(--hairline-w) var(--hairline); font-weight: 500; }
+.tl-ask .ui-button { border-radius: var(--radius-pill); }
+/* One question at a time: Undo comes once this one is answered. */
+.tasks-page:has(.tl-ask) > .ui-undo { display: none; }
+@media (max-width: 720px) { .tasks-page[data-as="timeline"] > .tasks-main { padding-inline: var(--sp-4); } }
+.tasks-page[data-as="timeline"] > .tasks-main > .note-review { margin-inline: 0; }

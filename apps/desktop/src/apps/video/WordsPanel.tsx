@@ -7,7 +7,9 @@ import type { FilmWords } from './useFilmWords';
  * Video's Words: the film to read, a phrase at a time. A phrase chosen is where the film goes; taken out, the film
  * closes up and its words stay here crossed out, to be put back. Choosing works as in text: drag, or Shift, for more.
  */
-export function WordsPanel({ cut, film, t, playing, away, onOpenVoice, onSeek, onPlay, onTakeOut, onPutBack }: {
+export function WordsPanel({ beside = false, cut, film, t, playing, away, onOpenVoice, onSeek, onPlay, onTakeOut, onPutBack }: {
+  /** In the card beside the film, which says what it is for. */
+  beside?: boolean;
   cut: Cut;
   film: FilmWords;
   /** Where the film is, in seconds. */
@@ -107,6 +109,7 @@ export function WordsPanel({ cut, film, t, playing, away, onOpenVoice, onSeek, o
         </div>
       ) : (
         <>
+          {beside && <p className="video-words-say">Cross out words to cut them</p>}
           <div ref={list} className="video-words-text" role="listbox" aria-label="What is said" aria-multiselectable="true" tabIndex={0}
             aria-activedescendant={b >= 0 ? `film-line-${b}` : undefined} onKeyDown={press} onPointerDown={down} onPointerMove={over} onPointerUp={() => { drawing.current = false; }}
             onDoubleClick={(e) => { if (at(e.target) >= 0) onPlay(); }}>

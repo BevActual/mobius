@@ -1,6 +1,6 @@
 /** Changes to the photo: turning, the lens, adjustments, retouched spots, copying, exporting. */
 import { pictureFile, type Parcel } from '../../../common/between/handing';
-import { type Geometry, isPlain, plainLens, type Lens, isPlainLens, FILTER_ID, blankAdjustment, autoAmounts, MAX_SPOTS, toSource, lensToPhoto, pickSource, type Spot, fromSource, photoToLens, turnedSize, coverScale, type CopyPart, copyEdits, withMarks } from '../photo-edit';
+import { type Amount, type Geometry, isPlain, plainLens, type Lens, isPlainLens, FILTER_ID, blankAdjustment, autoAmounts, MAX_SPOTS, toSource, lensToPhoto, pickSource, type Spot, fromSource, photoToLens, turnedSize, coverScale, type CopyPart, copyEdits, withMarks } from '../photo-edit';
 import { turnedCrop, exportMax, photoFileName } from '../photo-view';
 import { render, retouched, EXPORT_MAX, placedFor, copyPicture, COPY_MAX } from '../photo-file';
 import { PREVIEW_MAX, PAINT_MAX } from './parts';
@@ -43,7 +43,7 @@ export function photoChanges(w: WithFill) {
   // The basic sliders, shown when no layer is picked: they work on the photo straight away, through one "Basic" layer
   // made on the first move (and left unpicked, so the sliders stay put while they are dragged).
   const basic = edits.adjustments.find((a) => a.id === 'basic');
-  const setBasic = (k: 'exposure' | 'contrast' | 'warmth', v: number) => {
+  const setBasic = (k: Amount, v: number) => {
     const next = structuredClone(edits);
     let a = next.adjustments.find((x) => x.id === 'basic');
     if (!a) { a = blankAdjustment('basic', 'Basic'); next.adjustments.push(a); }

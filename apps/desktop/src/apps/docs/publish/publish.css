@@ -53,12 +53,12 @@
 .pub-story table { border-collapse: collapse; font-size: 0.92em; margin: 0 0 0.6em; }
 .pub-story :is(td, th) { border: 0.5pt solid #b8c0ca; padding: 2px 5px; }
 .pub-overset { position: absolute; right: -6px; bottom: -6px; width: 13px; height: 13px; display: grid; place-items: center; border: 1px solid #d93025; background: #fff; color: #d93025; font: 700 11px/1 var(--font, system-ui), sans-serif; }
-.pub-picture-clip { position: absolute; inset: 0; overflow: hidden; }
+.pub-picture-clip { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
 .pub-picture { width: 100%; height: 100%; display: block; }
 .pub-view .pub-item[data-cropping] { z-index: 2; cursor: grab; touch-action: none; }
 .pub-view .pub-item[data-cropping]:active { cursor: grabbing; }
 .pub-crop-ghost { position: absolute; max-width: none; opacity: 0.3; pointer-events: none; }
-.pub-picture-empty { position: absolute; inset: 0; background:
+.pub-picture-empty { position: absolute; inset: 0; border-radius: inherit; background:
   linear-gradient(to top right, transparent calc(50% - 0.5px), #b8c0ca calc(50% - 0.5px), #b8c0ca calc(50% + 0.5px), transparent calc(50% + 0.5px)),
   linear-gradient(to bottom right, transparent calc(50% - 0.5px), #b8c0ca calc(50% - 0.5px), #b8c0ca calc(50% + 0.5px), transparent calc(50% + 0.5px)), #f1f3f5; }
 .pub-item[data-kind="shape"] { border-style: solid; }
@@ -171,3 +171,38 @@
 /* On the one-row bar the desk runs up under it, and the zoom stands on the desk's corner. */
 .app[data-one] .pub-desk { margin-top: calc(-1 * var(--bar-h)); padding-top: calc(var(--bar-h) + 24px); background: color-mix(in srgb, var(--ink) 5%, var(--page)); }
 .pub-zooms { position: absolute; right: 16px; bottom: 16px; z-index: 2; display: flex; align-items: center; gap: 2px; padding-inline: 4px; }
+
+/* With the Desk on (docs/design/publish.md): each spread whole on the desk, which runs to the window's edges, and the
+   pages along its foot. */
+.pub-view[data-strip] { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: color-mix(in srgb, var(--ink) 5%, var(--page)); }
+.app[data-one] .pub-view[data-strip] .pub-desk { grid-area: 1 / 1; container-type: size; gap: calc(var(--bar-h) + 24px); padding: calc(var(--bar-h) + 12px) 24px 12px; background: color-mix(in srgb, var(--ink) 5%, var(--page)); scroll-snap-type: y proximity; scroll-padding: calc(var(--bar-h) + 12px) 0 12px; }
+.pub-view[data-strip] .pub-spread { min-height: 100cqh; align-items: center; scroll-snap-align: center; }
+.pub-view[data-strip] .pub-master-bar { top: 0; align-self: center; margin: 0; border: 0; border-radius: var(--radius-float); background: var(--raised); box-shadow: var(--shadow-2); }
+.app[data-one] .pub-view[data-strip] .pub-desk:has(> .pub-master-bar) { gap: 12px; scroll-snap-type: none; }
+.pub-view[data-strip] .pub-master-bar + .pub-spread { min-height: 0; }
+.pub-view[data-strip] .pub-page-number { display: none; }
+.pub-view[data-strip] .pub-pages { grid-area: 2 / 1; flex-direction: row; align-items: center; justify-content: safe center; gap: 8px; min-width: 0; padding: 4px 132px 12px; border: 0; overflow: auto hidden; scrollbar-width: thin; }
+.pub-strip-spread { flex: none; display: flex; gap: 2px; padding: 5px; border-radius: 9px; }
+.pub-strip-spread[data-current] { box-shadow: inset 0 0 0 2px var(--ink); }
+.pub-view[data-strip] .pub-thumb { width: auto; padding: 0; border-radius: 3px; }
+.pub-view[data-strip] .pub-thumb svg { width: auto; height: 56px; max-height: none; }
+.pub-view[data-strip] .pub-thumb[aria-current="true"] { background: none; }
+.pub-view[data-strip] .pub-thumb[aria-current="true"] svg { box-shadow: 0 0 0 0.5px var(--line-strong); }
+.pub-view[data-strip] .pub-thumb:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pub-strip-add { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-left: 4px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--muted); }
+.pub-strip-add:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); }
+.pub-strip-add svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.pub-view[data-strip] .pub-zooms { right: 12px; bottom: 26px; padding: 0; color: var(--muted); }
+.pub-view[data-strip] .pub-zoom { height: 28px; padding: 0; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.pub-view[data-strip] .pub-zoom:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+.pub-view[data-strip] .pub-note { bottom: 96px; }
+/* A small window: what is chosen has its tools where the pages were. */
+.pub-view[data-small] .pub-pages { justify-content: safe center; padding-inline: 16px 124px; }
+.pub-view[data-small]:has(> .ui-foot-tools) > :is(.pub-pages, .pub-zooms) { visibility: hidden; }
+.pub-pair { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--sp-2); }
+.pub-rest { display: grid; gap: var(--sp-3); }
+.pub-rest > summary { color: var(--muted); cursor: default; }
+.pub-rest > .pub-box { margin-top: var(--sp-3); }
+.pub-inspector[data-stands] .ui-slider-name { color: var(--muted); font-size: var(--fs-sm); }
+/* What is chosen, on paper that stays white in every theme. */
+.pub-view[data-strip] .pub-page { --accent: #2f6fde; }

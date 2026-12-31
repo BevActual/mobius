@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { ProjectHealth, ProjectInfo, ProjectPriority, ProjectStatus } from '@mobius/shared';
 import { ContextMenu } from '../../common/basics/ContextMenu';
+import { useNoSide } from '../../ui';
 import type { ProjectsState } from '../../common/work/Projects';
 import { healthName, latestUpdate, milestoneLine, PROJECT_HEALTHS, PROJECT_PRIORITIES, PROJECT_STATUSES, targetLine } from '../../common/work/projects-view';
 
@@ -11,6 +12,7 @@ import { healthName, latestUpdate, milestoneLine, PROJECT_HEALTHS, PROJECT_PRIOR
  * under "Details", and a milestone or an earlier update is renamed or deleted from its own menu.
  */
 export function TasksGoal({ project, projects, done, total, now = new Date() }: { project: ProjectInfo; projects: Pick<ProjectsState, 'setDetails' | 'addMilestone' | 'editMilestone' | 'removeMilestone' | 'postUpdate' | 'removeUpdate'>; /** Tasks done, and all tasks, in the list. */ done: number; total: number; now?: Date }) {
+  const noSide = useNoSide();
   const due = targetLine(project.target, project.status, now);
   const milestones = project.milestones ?? [];
   const [adding, setAdding] = useState(false);
@@ -64,6 +66,8 @@ export function TasksGoal({ project, projects, done, total, now = new Date() }: 
           <button type="button" className="link-btn tasks-goal-add" aria-expanded={adding} onClick={() => setAdding((on) => !on)}>Add milestone</button>
         </span>
       </div>
+      {/* The words above say the same, so the bar is only for the eye. */}
+      {noSide && total > 0 && <span className="tasks-goal-bar" aria-hidden="true"><i style={{ width: `${(done / total) * 100}%` }} /></span>}
       {details && (
         <div className="tasks-goal-more">
           <div className="tasks-goal-line">

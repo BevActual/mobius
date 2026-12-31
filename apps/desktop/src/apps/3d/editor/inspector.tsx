@@ -1,7 +1,7 @@
 // The inspector: numbers, material, modifiers, editing, sculpting and the world.
 import { useState, type ReactNode, type CSSProperties, useRef, useEffect } from 'react';
 import { Slider, Button, Switch, Segmented, Select, Menu } from '../../../ui';
-import { SCENE_MATERIALS, isMaterial, sizeOf, sized } from '../scene-materials';
+import { SCENE_MATERIALS, isMaterial, materialName, sizeOf, sized } from '../scene-materials';
 import { type Vec3, type SceneObject, DEFAULT_MATERIAL, KIND_NAMES, type LightKind, lightSize, type Letters, MAX_LETTERS, LETTER_STYLES, type LetterStyle, type ModifierType, newModifier, IN_METRES, type Modifier, MAX_MODIFIERS, MODIFIER_NAMES, MAX_SUBDIVIDE, type SolidOp, SOLID_NAMES, type SceneDoc, type SkyKind } from '../scene-format';
 import { shapeOf } from '../scene-modifiers';
 import { letterProblem } from '../scene-letters';
@@ -13,7 +13,8 @@ import { modifierEntries, ReshapeLines } from '../SceneReshape';
 import { SurfaceBalls, SurfaceLines } from '../SceneSurface';
 import { withSurface } from '../scene-surface';
 import { HairGroup } from '../SceneHair';
-import { type Light, LightAndWeather } from '../ScenePlaces';
+import { hourWords } from '../scene-weather';
+import { type Light, HourSlider, LightAndWeather } from '../ScenePlaces';
 import { AXES, nameOfRef, round, Icon } from './parts';
 
 
@@ -46,10 +47,14 @@ export function GroupName({ group }: { group: { name: string; names: string[]; r
 
 /** Exact numbers shown or put away: kept for the next object chosen, on this device. */
 export const NUMBERS = 'mobius.scene.numbers';
+/** Every setting of what is chosen shown in its card, or only the first few. */
+const ALL = 'mobius.scene.all';
+const allOpen = () => { try { return localStorage.getItem(ALL) === '1'; } catch { return false; } };
 export const numbersOpen = () => { try { return localStorage.getItem(NUMBERS) === '1'; } catch { return false; } };
 
 /** What is chosen, short: its name and size, what it is made of, how it stands; exact numbers under one heading. */
-export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, animate, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture, focus, onTakeOut, problem, group, falls }: {
+export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, animate, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture, focus, onTakeOut, problem, group, falls, light = null }: {
+  /** The scene's light, where the settings are a card beside what is chosen (docs/design/apps-and-the-desk.md): the card has the name, the finish and the light, and the rest once All settings is pressed. */ light?: Light | null;
   /** What it does when the scene plays, while animating. */ falls: ReactNode; /** How large one is along its own x, y and z. */ sidesOf: (o: SceneObject) => Vec3;
   /** Every part of one group is chosen: its name, and how to let its parts go. */ group: { name: string; names: string[]; rename: (name: string) => void; ungroup: () => void } | null;
   /** A part of a join or a cut back as a shape of its own. */ onTakeOut: (mod: number, part: number) => void; /** Why its joins and cuts cannot be done. */ problem: string | null;
@@ -62,14 +67,19 @@ export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, 
   const mat = o.material ?? DEFAULT_MATERIAL;
   const [numbers, setNumbers] = useState(numbersOpen);
   const showNumbers = (on: boolean) => { setNumbers(on); try { localStorage.setItem(NUMBERS, on ? '1' : '0'); } catch { /* not remembered */ } };
+  const [all, setAll] = useState(allOpen);
+  /** Left out of the short card (three-d-app.css). */
+  const full = { 'data-full': true };
+  const showAll = (on: boolean) => { setAll(on); try { localStorage.setItem(ALL, on ? '1' : '0'); } catch { /* not remembered */ } };
   const finish = (label: string, value: number, max: number, set: (m: SceneObject['material'] & object, v: number) => void) => (
-    <Slider label={label} value={value} min={0} max={max} step={0.05} hideValue onChange={(v) => edit((x) => { if (x.material) set(x.material, v); }, label)} />
+    <Slider label={label} value={value} min={0} max={max} step={0.05} {...(light && max === 1 ? { format: (v: number) => `${Math.round(v * 100)}%` } : { hideValue: true })} onChange={(v) => edit((x) => { if (x.material) set(x.material, v); }, label)} />
   );
   return (
-    <div className="scene-inspector" aria-label={`About ${o.name}`}>
+    <div className="scene-inspector" aria-label={`About ${o.name}`} data-short={(light && !all) || undefined}>
       <div className="scene-title">
         {group ? <GroupName key={group.name} group={group} /> : <input type="text" className="scene-name" aria-label="Name" value={o.name} maxLength={80} onChange={(e) => editOne((x) => { x.name = e.target.value.slice(0, 80) || KIND_NAMES[x.kind]; }, 'name')} />}
-        <p className="muted">{group ? `Group of ${count}. Material changes go to all of them; double-click one to change it alone.` : count > 1 ? `${count} chosen. Material changes go to all of them.` : size ?? KIND_NAMES[o.kind]}</p>
+        {light && o.material && !group && count === 1 && <p className="scene-made-of muted">{materialName(mat)}</p>}
+        <p className="muted"{...full}>{group ? `Group of ${count}. Material changes go to all of them; double-click one to change it alone.` : count > 1 ? `${count} chosen. Material changes go to all of them.` : size ?? KIND_NAMES[o.kind]}</p>
       </div>
       {!group && o.line && <LineGroup line={o.line} chosen={linePoint} onLine={(fn, drag) => editOne((x) => { if (x.line) fn(x.line); }, drag)} />}
       {falls}
@@ -82,13 +92,13 @@ export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, 
                 onClick={() => edit((x) => { if (x.material) { x.material.colour = m.colour; x.material.metal = m.metal; x.material.rough = m.rough; if (m.glass) x.material.glass = m.glass; else delete x.material.glass; if (m.coat) x.material.coat = m.coat; else delete x.material.coat; delete x.material.surface; delete x.material.soft; } })} />
             ))}
           </div>
-          <SurfaceBalls now={mat.surface?.kind} onPick={(kind) => edit((x) => {
+          <div className="scene-more" {...full}><SurfaceBalls now={mat.surface?.kind} onPick={(kind) => edit((x) => {
             if (!x.material) return;
             x.material = withSurface(x.material, kind, sidesOf(x));
           })} />
-          <label className="scene-line"><span>Color</span><input type="color" aria-label="Color" value={mat.colour} onChange={(e) => edit((x) => { if (x.material) x.material.colour = e.target.value; }, 'colour')} /></label>
+          <label className="scene-line"><span>Color</span><input type="color" aria-label="Color" value={mat.colour} onChange={(e) => edit((x) => { if (x.material) x.material.colour = e.target.value; }, 'colour')} /></label></div>
           {mat.surface && <SurfaceLines surface={mat.surface} onSurface={(to, drag) => edit((x) => { if (x.material?.surface) x.material.surface = { ...x.material.surface, ...to }; }, drag)} />}
-          <div className="scene-line"><span>Picture</span>
+          <div className="scene-line" {...full}><span>Picture</span>
             {mat.texture ? <span className="scene-picture">
               <span className="scene-picture-name" title={nameOfRef(mat.texture)}>{nameOfRef(mat.texture)}</span>
               <Button kind="quiet" onClick={onPicture}>Change…</Button>
@@ -103,14 +113,14 @@ export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, 
           <strong>Finish</strong>
           {finish('Rough', mat.rough, 1, (m, v) => { m.rough = v; })}
           {finish('Metal', mat.metal, 1, (m, v) => { m.metal = v; })}
-          {finish('Glass', mat.glass ?? 0, 1, (m, v) => { if (v > 0) m.glass = v; else delete m.glass; })}
+          <div className="scene-more" {...full}>{finish('Glass', mat.glass ?? 0, 1, (m, v) => { if (v > 0) m.glass = v; else delete m.glass; })}
           {finish('Soft', mat.soft ?? 0, 1, (m, v) => { if (v > 0) m.soft = v; else delete m.soft; })}
           {finish('Coat', mat.coat ?? 0, 1, (m, v) => { if (v > 0) m.coat = v; else delete m.coat; })}
           {finish('Glow', mat.emit ?? 0, 10, (m, v) => { if (v > 0) m.emit = v; else delete m.emit; })}
-          <Switch label="Shade smooth" checked={!!o.smooth} onChange={(on) => edit((x) => { if (on) x.smooth = true; else delete x.smooth; })} />
+          <Switch label="Shade smooth" checked={!!o.smooth} onChange={(on) => edit((x) => { if (on) x.smooth = true; else delete x.smooth; })} /></div>
         </div>
       )}
-      {!group && o.material && !o.person && !animate && <HairGroup hair={o.hair} size={Math.max(...sidesOf(o))} edit={(fn, drag) => edit((x) => { const hair = fn(x.hair); if (hair) x.hair = hair; else delete x.hair; }, drag)} />}
+      {!group && o.material && !o.person && !animate && <div className="scene-more" {...full}><HairGroup hair={o.hair} size={Math.max(...sidesOf(o))} edit={(fn, drag) => edit((x) => { const hair = fn(x.hair); if (hair) x.hair = hair; else delete x.hair; }, drag)} /></div>}
       {!group && o.letters && <LettersGroup key={o.id} o={o} letters={o.letters} editOne={editOne} />}
       {o.light && (
         <div className="scene-group" role="group" aria-label="Light">
@@ -142,8 +152,8 @@ export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, 
           {!isCamera && <Button onClick={onUseCamera}>Take pictures through this camera</Button>}
         </div>
       )}
-      {group && <div className="scene-row"><Button keys="Ctrl+Shift+G" onClick={group.ungroup}>Ungroup</Button></div>}
-      {!group && <div className="scene-group" role="group" aria-label="Place">
+      {group && <div className="scene-row" {...full}><Button keys="Ctrl+Shift+G" onClick={group.ungroup}>Ungroup</Button></div>}
+      {!group && <div className="scene-group" role="group" aria-label="Place" {...full}>
         <strong>Place</strong>
         {o.kind !== 'light' && o.kind !== 'camera' && <>
           <Slider label="Turn" value={round(((o.turn[2] + 180) % 360 + 360) % 360 - 180, 0.1)} min={-180} max={180} format={(v) => `${v}°`} onChange={(v) => editOne((x) => { x.turn[2] = v; }, 'turn')} />
@@ -168,7 +178,12 @@ export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, 
           <Button keys="I" onClick={onKey}>Key at frame {frame}</Button>
         </>}
       </div>}
-      <div className="scene-row">
+      {light && o.material && <div className="scene-group scene-hour" role="group" aria-label="Light">
+        <div className="scene-line"><strong>Light</strong>{light.hour !== null && <span className="muted">{hourWords(light.hour)}</span>}</div>
+        <HourSlider {...light} />
+      </div>}
+      {light && <button type="button" className="scene-all" aria-expanded={all} onClick={() => showAll(!all)}>{all ? 'Fewer settings' : 'All settings'}</button>}
+      <div className="scene-row" {...full}>
         <Button kind="quiet" onClick={onDelete}>Delete</Button>
       </div>
     </div>

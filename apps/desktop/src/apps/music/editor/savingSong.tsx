@@ -6,6 +6,8 @@ import { engineReady } from '../music-engine';
 import { balanceParts, applyBalance, FINISHES, readyToFinish, FINISH_PEAK, FINISH_RELEASE, applyFinish, lufsText } from '../music-mix';
 import { type SongSize, cannotBuild, buildSong, songBars } from '../music-build';
 import { type OwnTemplate, OWN_TEMPLATES_KEY, saveOwnTemplate, applyOwnTemplate, applyTemplate, TEMPLATES } from '../music-templates';
+import { useInEntry } from '../../../common/between/handing';
+import { songSound } from '../music-give';
 import type { MenuEntry } from '../../../ui';
 import type { RenderStems } from './parts';
 import type { WithRecordingKeys } from './recordingKeys';
@@ -84,6 +86,7 @@ export function savingSong(w: WithRecordingKeys) {
   const browserTemplates = [...TEMPLATES.map((t) => ({ id: t.id, name: t.name, line: `${t.line}`, own: false })), ...ownTemplates.map((t) => ({ id: `own:${t.name}`, name: t.name, line: 'Your template: its tracks, devices, notes and mix', own: true }))];
   const format = EXPORT_FORMATS.find((f) => f.id === exportFormat)!;
   const exportEntries: MenuEntry[] = [
+    useInEntry(() => { const page = songs.page; return page && { from: { title: page.title, path: `studio/${page.path}` }, sound: () => songSound(page.path, song, page.title) }; }, { detail: 'The song as one sound: under a film, in another song or a note', disabled: exporting || song.tracks.length === 0 }),
     { label: `Export Main as ${format.word}`, keys: 'Ctrl+Shift+E', disabled: exporting || song.tracks.length === 0, run: () => void exportWav() },
     { label: `Export all tracks as ${format.word}s (stems)`, disabled: exporting || song.tracks.length === 0, run: () => void exportStems() },
     { label: 'Export song as MIDI file', disabled: !song.tracks.some((t) => t.kind !== 'audio' && t.clips.some((c) => c.notes.length > 0)), run: () => void exportMidi() },
