@@ -66,6 +66,28 @@ function daysIn(text: string, said: Date): Day[] {
   return out.sort((a, b) => a.from - b.from);
 }
 
+/** The days named in `text`, with or without a time, as `YYYY-MM-DD`: `last` is the end of "January 4 to 6", else the same day. Quoted mail is passed over. */
+export function daysNamed(text: string, said: Date): { from: number; to: number; first: string; last: string }[] {
+  const inQuote = quotedIn(text), iso = (d: Date) => isoTime(d).slice(0, 10);
+  const days = daysIn(text, said);
+  const out: { from: number; to: number; first: string; last: string }[] = [];
+  for (const day of days) {
+    if (!day.at || inQuote(day.from) || out.some((d) => day.from < d.to)) continue;
+    let to = day.to, last = day.at;
+    const joined = /^\s*(?:-|–|—|to|until|till|through)\s*/i.exec(text.slice(day.to));
+    if (joined) {
+      const start = day.to + joined[0].length;
+      const other = days.find((d) => d.from === start);
+      // "January 4 to 6": the second is of the same month. Not "to 6 pm" or "to 6:30", which are times.
+      const same = new RegExp(`${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?$`, 'i').test(text.slice(day.from, day.to)) ? /^(\d{1,2})(?:st|nd|rd|th)?(?![\w:/%]|[.,]\d|\s*[ap]\.?m\b)/i.exec(text.slice(start)) : null;
+      const end = other ? other.at : same ? valid(day.at.getFullYear(), day.at.getMonth(), Number(same[1])) : null;
+      if (end && end > day.at) { last = end; to = other ? other.to : start + same![0].length; }
+    }
+    out.push({ from: day.from, to, first: iso(day.at), last: iso(last) });
+  }
+  return out;
+}
+
 /** Minutes from midnight. Without am or pm, one to six o'clock is the afternoon, as people mean it at work. */
 function minutes(h: string, m: string | undefined, half: string | undefined): number | null {
   let hour = Number(h);

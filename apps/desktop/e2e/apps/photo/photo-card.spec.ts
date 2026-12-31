@@ -180,3 +180,16 @@ test('in light, dark and small windows the photo has the room, and a dark photo 
   await photo().dblclick();
   await expect(shell().locator('[data-under="dark"]')).toHaveCount(0);
 });
+
+test('the albums stand at the left of an album and fold away, and an open photo has the whole width', async () => {
+  const albums = shell().getByRole('button', { name: /^Austria \d/ });
+  await expect(shell().getByRole('button', { name: /the list$/ })).toBeHidden();
+  await shell().keyboard.press('Escape');
+  await expect(photo()).toBeHidden();
+  await expect(albums).toBeVisible();
+  await shot('album');
+  await shell().getByRole('button', { name: 'Hide the list' }).click();
+  await expect(albums).toBeHidden();
+  await shell().keyboard.press('Alt+l');
+  await expect(albums).toBeVisible();
+});

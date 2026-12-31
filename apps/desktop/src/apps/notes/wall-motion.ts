@@ -3,9 +3,9 @@
  * the motion tokens, and the note's own words come in on it. With Reduce Motion nothing goes anywhere.
  */
 interface Place { left: number; top: number; width: number; height: number }
-const calm = () => typeof Element.prototype.animate !== 'function' || document.visibilityState === 'hidden' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const ms = (name: string, or: number) => { const v = token(name); return (v.endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1000) || or; };
+export const calm = () => typeof Element.prototype.animate !== 'function' || document.visibilityState === 'hidden' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+export const ms = (name: string, or: number) => { const v = token(name); return (v.endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1000) || or; };
 
 let left: { key: string; from: Place; at: number } | null = null;
 let sheet: HTMLElement | null = null;

@@ -99,9 +99,42 @@ export interface MoneyChance {
   /** Few are trading it, so the chance is only a rough one. */
   rough: boolean;
   over: boolean; result: 'yes' | 'no' | null;
+  /** What yes came to when it was settled as neither, such as a game that was not played. */
+  settled?: number;
 }
 /** One answer of a question there: `name` says it whole, `answer` beside the others of its event ("By March"). */
 export interface MoneyAnswer extends MoneyChance { slug: string; name: string; answer: string }
+
+/** A buying rule as it is followed (crates/mobius-host/src/apps/money/plan.rs). Amounts are dollars, changes percent. */
+export interface MoneyRule {
+  of: { kind: 'traded'; most: number } | { kind: 'these'; symbols: string[] };
+  when: MoneyRuleWhen[];
+  buy: number; limit: number;
+  sell: { days?: number; down?: number; up?: number };
+}
+export type MoneyRuleWhen =
+  | { kind: 'moved'; by: number; days: number } | { kind: 'edge'; high: boolean; days: number } | { kind: 'average'; above: boolean; days: number }
+  | { kind: 'sales'; by: number } | { kind: 'monthly' };
+/** A long question still being worked out: ask again. */
+export interface MoneyWorking { working: number; doing: string }
+export interface MoneyMatches { on: string; looked: number; matches: { symbol: string; name: string; price: number | null; facts: number[]; /** It only began to fit on that day. */ fresh: boolean }[] }
+export interface MoneyStretch { from: string; /** Gains, as parts. */ rule: number; fund: number; sales: number }
+export interface MoneyTested {
+  /** Day, what the rule's money was worth, what the same in the fund was. */
+  line: [string, number, number][];
+  first: MoneyStretch; last: MoneyStretch;
+  worst: [number, number]; buys: number; sales: number; won: number; half: number; costs: number; looked: number; gone: number;
+  /** How many versions of this rule were tested so far. */
+  tried: number; fund: string;
+}
+export interface MoneyRun {
+  book: string; id: string; name: string; rule: MoneyRule; does: 'tell' | 'practice'; floor: number; started: string; looked: string | null; stopped: string | null;
+  used: number; made: number; line: [string, number, number][];
+  /** The newest first. */
+  record: { at: string; what: 'bought' | 'sold' | 'skipped' | 'fits' | 'note'; symbol?: string; name?: string; sum?: number; facts?: number[]; why?: 'days' | 'down' | 'up' | 'gone'; words?: string }[];
+  found: { symbol: string; name: string; price: number | null; facts: number[] }[];
+  holds: { symbol: string; name: string; shares: number; paid: number; worth: number; on: string; waits: boolean }[];
+}
 
 /** What the bridge does for this area (a part of `MobiusBridge`). */
 export interface SheetsBridge {
@@ -188,11 +221,24 @@ export interface SheetsBridge {
     practiceOrder?(order: { id: string; symbol: string; side: 'buy' | 'sell'; kind: 'now' | 'limit' | 'stop'; shares?: number; dollars?: number; price?: number }): Promise<MoneyOrder | NotesFailure>;
     /** Takes back an order that waits, or all of them. */
     cancelPractice?(id?: string): Promise<{ ok: true } | NotesFailure>;
+    /** What fits a rule at the last closing prices. */
+    ruleMatches?(rule: MoneyRule): Promise<MoneyMatches | MoneyWorking | NotesFailure>;
+    /** What a rule would have done since 2016. `id` is the rule's own, so its versions are counted. */
+    ruleTest?(id: string, rule: MoneyRule): Promise<MoneyTested | MoneyWorking | NotesFailure>;
+    /** The rules the person started: from one book, or all. */
+    rulesRunning?(book?: string): Promise<MoneyRun[] | NotesFailure>;
+    /** Starts a rule, or goes on with a changed one. It places practice orders only after it was tested as it is. */
+    runRule?(run: { book: string; id: string; name: string; rule: MoneyRule; does: 'tell' | 'practice'; floor?: number }): Promise<MoneyRun | NotesFailure>;
+    /** Stops a rule at once and takes back its orders that wait; `problem` when one could not be. */
+    stopRule?(book: string, id: string): Promise<{ ok: true; problem: string | null } | NotesFailure>;
+    stopRules?(): Promise<{ ok: true; problem: string | null } | NotesFailure>;
+    removeRule?(book: string, id: string): Promise<{ ok: true } | NotesFailure>;
+    onRules?(listener: () => void): () => void;
     /** Whether this version shows what people expect, from a prediction market. It is read only: no bets. */
     questions?(): Promise<{ on: boolean } | NotesFailure>;
     findQuestions?(words: string): Promise<(MoneyAnswer & { event: string })[] | NotesFailure>;
     /** All the answers of one event, each with how it is decided, and how many shares of one of them (`slug`) were traded. */
-    question?(event: string, slug: string): Promise<{ title: string | null; traded: number | null; answers: (MoneyAnswer & { rules: string | null; ends: string | null })[] } | NotesFailure>;
+    question?(event: string, slug: string): Promise<{ title: string | null; traded: number | null; answers: (MoneyAnswer & { rules: string | null; ends: string | null; /** What yes and no cost now; null when nobody offers it. */ yes: number | null; no: number | null })[] } | NotesFailure>;
     /** By question; one the market no longer has is left out. */
     chances?(slugs: string[]): Promise<Record<string, MoneyChance> | NotesFailure>;
     /** `[time in ms, chance]` by question, oldest first. */

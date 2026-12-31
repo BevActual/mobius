@@ -221,7 +221,7 @@ test('a doc is laid out as a new publication: its title, its words in columns, i
   fs.writeFileSync(path.join(docs, 'Fair files', 'green.png'), Buffer.from(DOT_PNG, 'base64'));
   fs.writeFileSync(path.join(docs, 'Fair.md'), `# The spring fair\n\n${LONG.replace('# Spring fair\n\n', '')}\n\n![The green](Fair%20files/green.png)\n`);
   await start();
-  await shell().getByRole('heading', { name: 'Flyer' }).getByRole('button').click();
+  await shell().getByRole('button', { name: 'File: Flyer' }).click();
   await shell().getByRole('menuitem', { name: 'Lay out a doc…' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Lay out a doc' });
   await dialog.getByRole('option', { name: /spring fair/ }).click();
@@ -256,7 +256,7 @@ test('Fit the copy asks Mobius to rewrite the story to fit its frames', async ()
 
 test('a publication starts from a template, and prints with crop marks when asked', async () => {
   await start();
-  await shell().getByRole('heading', { name: 'Flyer' }).getByRole('button').click();
+  await shell().getByRole('button', { name: 'File: Flyer' }).click();
   await shell().getByRole('menuitem', { name: 'New from a template…' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Start from a template' });
   await expect(dialog.getByRole('listitem')).toHaveCount(5);
@@ -451,7 +451,7 @@ test('with the Desk on, the pages are a strip at the foot, a spread fills the de
   await expect(beside.getByRole('heading', { name: 'Shape' })).toBeVisible();
 
   // The rest is under the name: a master is made and changed there.
-  await shell().getByRole('heading', { name: 'Flyer' }).getByRole('button').click();
+  await shell().getByRole('button', { name: 'File: Flyer' }).click();
   await expect(shell().getByRole('menuitem', { name: 'Page setup…' })).toBeVisible();
   await expect(shell().getByRole('menuitem', { name: 'Print or save as PDF…' })).toBeVisible();
   await shell().getByRole('menuitem', { name: 'New master' }).click();

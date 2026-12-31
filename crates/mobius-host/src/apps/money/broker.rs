@@ -15,8 +15,8 @@ use serde_json::{Map, Value, json};
 type Res<T> = Result<T, String>;
 
 const SECRET: &str = "alpaca-practice";
-const PRACTICE: &str = "https://paper-api.alpaca.markets";
-const PRICES: &str = "https://data.alpaca.markets";
+pub(super) const PRACTICE: &str = "https://paper-api.alpaca.markets";
+pub(super) const PRICES: &str = "https://data.alpaca.markets";
 const MOST: u64 = 24 << 20;
 /// How many companies one call may ask about.
 const SYMBOLS: usize = 100;
@@ -26,7 +26,7 @@ const FOUND: usize = 8;
 /// How old the list of companies may be before it is asked for again.
 const LIST_DAYS: u64 = 7;
 /// Free keys may read every exchange's prices once they are this old, and only one exchange's (IEX) until then.
-const LATE_MINUTES: i64 = 16;
+pub(super) const LATE_MINUTES: i64 = 16;
 
 const REFUSED: &str = "Alpaca did not accept that key. Make one in its practice account (it says Paper), and copy both parts.";
 
@@ -54,12 +54,12 @@ fn agent() -> &'static ureq::Agent {
     AGENT.get_or_init(|| ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_connect(Some(Duration::from_secs(8))).timeout_global(Some(Duration::from_secs(25))).user_agent("Mobius").build().into())
 }
 
-fn escaped(s: &str) -> String {
+pub(super) fn escaped(s: &str) -> String {
     url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
 }
 
 /// A company's letters as an exchange writes them ("BRK.B").
-fn symbol_of(v: &Value) -> Option<String> {
+pub(super) fn symbol_of(v: &Value) -> Option<String> {
     let s = v.as_str()?.trim().to_ascii_uppercase();
     (!s.is_empty() && s.len() <= 12 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') && s.starts_with(|c: char| c.is_ascii_alphabetic())).then_some(s)
 }
@@ -75,12 +75,12 @@ fn symbols_of(v: Option<&Value>) -> Res<Vec<String>> {
 }
 
 /// Alpaca writes amounts as text in accounts and orders, and as numbers in prices.
-fn number(v: &Value) -> Option<f64> {
+pub(super) fn number(v: &Value) -> Option<f64> {
     v.as_f64().or_else(|| v.as_str()?.parse().ok()).filter(|n| n.is_finite())
 }
 
 /// "Harbor Semiconductors, Inc. Common Stock" said as people say it: "Harbor Semiconductors, Inc."
-fn tidy(name: &str) -> String {
+pub(super) fn tidy(name: &str) -> String {
     let mut s = name.trim();
     for end in [" Common Stock", " Common Shares", " Ordinary Shares", " Ordinary Share", " American Depositary Shares", " Capital Stock"] {
         if let Some(at) = s.find(end).filter(|at| *at > 0) {
@@ -128,7 +128,7 @@ fn order_body(said: &Value) -> Res<Value> {
     Ok(Value::Object(body))
 }
 /// Up to nine decimals, as Alpaca keeps shares, rounded down so a sale never asks for more than there is.
-fn plain(n: f64) -> String {
+pub(super) fn plain(n: f64) -> String {
     let s = format!("{n:.12}");
     let cut = &s[..s.len() - 3];
     cut.trim_end_matches('0').trim_end_matches('.').to_owned()
@@ -171,10 +171,10 @@ impl<'a> Broker<'a> {
         Ok((status, serde_json::from_str(&text).unwrap_or(Value::Null)))
     }
 
-    fn get(&self, service: &str, path: &str) -> Res<Value> {
+    pub(super) fn get(&self, service: &str, path: &str) -> Res<Value> {
         self.send("GET", service, path, None)
     }
-    fn send(&self, method: &str, service: &str, path: &str, body: Option<&Value>) -> Res<Value> {
+    pub(super) fn send(&self, method: &str, service: &str, path: &str, body: Option<&Value>) -> Res<Value> {
         let key = self.key().ok_or("Connect a practice account first.")?;
         let (status, said) = Self::ask(&key, method, service, path, body)?;
         match status {
@@ -214,7 +214,7 @@ impl<'a> Broker<'a> {
     }
 
     /// The latest prices, by company: now, what it closed at the day before, and when.
-    fn quotes(&self, symbols: &[String]) -> Res<Value> {
+    pub(super) fn quotes(&self, symbols: &[String]) -> Res<Value> {
         let said = self.get(PRICES, &format!("/v2/stocks/snapshots?symbols={}&feed=iex", escaped(&symbols.join(","))))?;
         // Newer answers may hold the companies under `snapshots`.
         let by = said["snapshots"].as_object().or_else(|| said.as_object()).cloned().unwrap_or_default();
@@ -251,7 +251,7 @@ impl<'a> Broker<'a> {
     }
 
     /// The days a company's shares were split since a date, and how many each became.
-    fn splits(&self, symbols: &[String], from: &str) -> Res<Value> {
+    pub(super) fn splits(&self, symbols: &[String], from: &str) -> Res<Value> {
         if chrono::NaiveDate::parse_from_str(from, "%Y-%m-%d").is_err() {
             return Err("since when?".into());
         }
@@ -277,7 +277,7 @@ impl<'a> Broker<'a> {
 
     /// Every US share and fund Alpaca knows, as `[letters, name, whether parts of a share can be bought]`; kept on this
     /// computer and asked for again each week.
-    fn companies(&self) -> Res<Vec<(String, String, bool)>> {
+    pub(super) fn companies(&self) -> Res<Vec<(String, String, bool)>> {
         static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
         let _held = ONE_AT_A_TIME.lock();
         let kept = || mobius_save::read_json::<Vec<(String, String, bool)>>(&self.list).filter(|l| !l.is_empty());

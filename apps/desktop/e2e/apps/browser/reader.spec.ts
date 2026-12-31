@@ -72,7 +72,7 @@ test('a link is kept as just its words, read with Mobius, and archived when done
   await article.getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: /Highlight/ }).click();
   await expect(article.locator('mark')).toHaveText('Breakfast included.');
   // Highlights collect in their own panel in the inspector, shown from the article's name.
-  await shell.locator('.one-file').click();
+  await shell.locator('.one-file, .one-page').first().click();
   await shell.getByRole('menuitemcheckbox', { name: 'Highlights' }).click();
   await expect(shell.getByRole('region', { name: 'Highlights' })).toContainText('Breakfast included.');
   await expect.poll(() => fs.readFileSync(file, 'utf8')).toContain('==Breakfast included.==');

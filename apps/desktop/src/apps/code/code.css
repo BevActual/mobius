@@ -183,7 +183,7 @@
 .code-page .code-none-face { display: block; height: 100%; padding: 6cqw; box-sizing: border-box; overflow: hidden; color: var(--ink); font: 4.4cqw/1.5 var(--font-mono); text-align: left; white-space: pre; }
 
 /* Quick open (Ctrl+P): a field and a list, raised over the editor. */
-.code-page .code-quick-wrap { position: absolute; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding-top: 72px; }
+.code-page .code-quick-wrap { position: absolute; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding-top: calc(var(--bar-h, 56px) + var(--sp-4)); }
 .code-page .code-quick { width: min(560px, calc(100% - var(--sp-8))); max-height: 60%; display: flex; flex-direction: column; border-radius: var(--radius-sheet); overflow: hidden; box-shadow: var(--shadow-3); }
 .code-page .code-quick input { height: var(--control-h-lg); padding: 0 var(--sp-4); border: 0; border-bottom: var(--hairline-w) solid var(--line); outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-lg); }
 .code-page .code-quick ul { list-style: none; margin: 0; padding: var(--sp-1); overflow-y: auto; }

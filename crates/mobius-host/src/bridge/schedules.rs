@@ -236,6 +236,19 @@ impl Bridge {
                 std::thread::sleep(Duration::from_secs(60));
             }
         });
+        // Finance's rules, on a thread of their own: reading past prices can take minutes.
+        let rules = Arc::downgrade(self);
+        std::thread::spawn(move || {
+            while let Some(bridge) = rules.upgrade() {
+                let (keys, data_dir, emit) = (bridge.secrets.clone(), bridge.data_dir.clone(), bridge.emit.clone());
+                drop(bridge);
+                let told = crate::apps::money::runs::look(&keys, &data_dir);
+                if !told.is_empty() {
+                    emit("mobius:money-rules", json!({ "told": told }));
+                }
+                std::thread::sleep(crate::apps::money::runs::every());
+            }
+        });
         self.watch_mail();
         let weak = Arc::downgrade(self);
         std::thread::spawn(move || {

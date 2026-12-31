@@ -40,7 +40,7 @@
 .money-now .money-tile[data-unfiled] { background: color-mix(in srgb, var(--ink) 7%, transparent); box-shadow: none; }
 .money-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 14px; box-sizing: border-box; width: calc(100% + 20px); min-height: 54px; margin: 0 -10px; padding: 6px 10px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; font-size: 15px; line-height: 1.35; text-align: left; cursor: default; }
 .money-row:hover { background: var(--hover); }
-.money-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.money-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-variant-numeric: normal; }
 .money-row-name small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; font-weight: 400; color: var(--muted); }
 .money-row-sum { font-weight: 550; }
 .money-row-sum[data-in] { color: var(--success); }
@@ -87,3 +87,5 @@
   .money-now-where { margin-bottom: 28px; }
 }
 @container money (max-width: 520px) { .money-tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
+/* The accounts at the left (MoneySide.tsx): two lines each, so taller than the views under them. */
+.app[data-one] .money-side .ui-side-section:first-child .list-row.list-row { min-height: 48px; }

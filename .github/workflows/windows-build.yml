@@ -1,5 +1,5 @@
 # Mobius for Windows as its app tests drive it: a debug build of every program, with the interface inside. The app tests
-# (windows-e2e.yml) call this once and hand the result to their six machines, which used to build it each for themselves.
+# (windows-e2e.yml) call this once and hand the result to their seven machines, which used to build it each for themselves.
 #
 # It also runs by itself on main, to save what the crates of others compile to: a pull request can only read what its
 # own branch or main saved, and main's app tests are often cancelled (the same code just passed on its pull request),

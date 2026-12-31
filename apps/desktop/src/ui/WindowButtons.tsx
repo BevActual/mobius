@@ -32,6 +32,13 @@ export function WindowButtons() {
     void w.getState?.().then((s) => setMaximized(s.maximized)).catch(() => undefined);
     try { return w.onState((s) => setMaximized(s.maximized)); } catch { return undefined; }
   }, []);
+  // What the rest of the window goes by: dialogs keep their shade under the buttons, and the shell knows there is a top
+  // edge to pull (first.js).
+  useEffect(() => {
+    if (!ownsTitleBar()) return;
+    document.documentElement.setAttribute('data-own-buttons', '');
+    document.documentElement.toggleAttribute('data-top-edge', !maximized);
+  }, [maximized]);
   if (!ownsTitleBar()) return null;
   const w = calls()!;
   return (

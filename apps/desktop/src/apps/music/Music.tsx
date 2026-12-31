@@ -294,7 +294,7 @@ export function MusicEditor({ songs, review, working = false, listPanels = [], o
         {keysAt}
       </ToolbarControls>
       </>}
-      <PanelLayout app="studio" panels={[...(noSide ? listPanels : []), libraryPanel, detailPanel, mixerPanel, groovePanel, midiMapPanel, wordsPanel, devicePanel].filter((p) => p !== null)}>
+      <PanelLayout app="studio" panels={[libraryPanel, ...(noSide ? listPanels : []), detailPanel, mixerPanel, groovePanel, midiMapPanel, wordsPanel, devicePanel].filter((p) => p !== null)}>
       <div className="studio-main">
         {!noSide && (one || (view === 'arrange' && song.tracks.length > 0)) && (
           <header className="studio-arrange-head" data-over={one || undefined}>

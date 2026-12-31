@@ -15,6 +15,7 @@ import { SpaceWays } from '../spaces/SpaceWays';
 import { waysChoice } from '../spaces/useWays';
 import { useAddWidgets } from './desk-add';
 import { DeskBar } from './DeskBar';
+import { UNASKED } from '../../launcher/unasked';
 import { DeskOpen } from './DeskOpen';
 import { splitBody } from '../../apps/mail/mail-body';
 import { AboutContext, DeskOverview } from './DeskOverview';
@@ -136,7 +137,8 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   };
   const ask = (text: string, about?: MadeCard) => {
     if (!text.trim()) return;
-    if (settings?.configured !== true) { setSetup('open'); return; }
+    if (settings?.configured !== true) { UNASKED.current = text.trim(); setSetup('open'); return; }
+    UNASKED.current = '';
     // The thread in hand still works, though nothing of it shows (begun elsewhere, or before Mobius was opened again): this
     // is a new one, and the other goes on.
     if (conversation.state.busy || conversation.list.some((c) => c.id === conversation.id && c.activity === 'working')) { setNext({ text, after: conversation.id, ...(about ? { about } : {}) }); conversation.startFresh(); return; }

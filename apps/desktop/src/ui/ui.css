@@ -10,6 +10,7 @@
   /* A long menu (Music's Add effect) scrolls within the room the window has, as a select's list does. */
   max-height: var(--available-height); overflow-y: auto;
 }
+.ui-menu:focus-visible { outline: 0; }
 .ui-menu-item {
   display: flex; flex: none; align-items: center; gap: var(--sp-2); height: var(--menu-row-h); padding: 0 var(--sp-2);
   border-radius: calc(var(--radius-float) - var(--menu-pad)); font-size: var(--fs-md); color: var(--ink);
@@ -23,6 +24,11 @@
   content: ""; position: absolute; left: var(--sp-2); right: var(--sp-2); top: calc(var(--menu-pad) / -2 - var(--hairline-w));
   border-top: var(--hairline-w) solid var(--hairline);
 }
+.ui-menu-heading { flex: none; padding: var(--sp-2) var(--sp-2) var(--sp-1); font-size: var(--fs-xs); color: var(--muted); }
+.ui-menu-heading[data-separated] { margin-top: var(--menu-pad); border-top: var(--hairline-w) solid var(--hairline); }
+.ui-menu-head { flex: none; display: grid; max-width: var(--card-w); padding: var(--sp-2); font-size: var(--fs-md); color: var(--ink); }
+.ui-menu-head > b { font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.ui-menu-head > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
 .ui-menu-icon { flex: none; width: var(--sp-4); height: var(--sp-4); }
 .ui-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-menu-keys { margin-left: auto; padding-left: var(--sp-4); }

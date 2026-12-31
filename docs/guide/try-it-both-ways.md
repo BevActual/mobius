@@ -15,7 +15,7 @@ one you want. Nothing real changes until you do.
 ## Look at both
 
 While another way is being tried, a switch says which one every app shows: **As planned** or, say, **In March**. It is on the
-space's Desk, and beside the space's name at the top left of every app. Your apps then open the files that way, and in Docs and Notes the words that differ from
+space's Desk, and beside the page icon at the top left of every app. Your apps then open the files that way, and in Docs and Notes the words that differ from
 the real page are marked.
 
 You can type in either. What you type while **In March** shows goes in that copy, and so does what you ask Mobius for.

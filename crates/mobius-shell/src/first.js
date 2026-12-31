@@ -27,6 +27,11 @@
     }
     return false;
   };
+  // Windows: the page is drawn right up to the window's top edge, so the page answers for it. `data-top-edge` is there
+  // while there is an edge to pull (WindowButtons.tsx); what can be pressed keeps its press up to the edge.
+  const EDGE = 6;
+  const onEdge = (e) => system === 'windows' && e.clientY < EDGE && document.documentElement.hasAttribute('data-top-edge') && drags(e.composedPath());
+  if (system === 'windows') document.addEventListener('mousemove', (e) => document.documentElement.toggleAttribute('data-at-edge', e.buttons === 0 && onEdge(e)), { passive: true });
   // macOS zooms as the second click is let go of, if the pointer has not moved since; elsewhere the press does it.
   let pressed = null;
   document.addEventListener('mousedown', (e) => {
@@ -37,7 +42,7 @@
     }
     e.preventDefault();
     e.stopImmediatePropagation();
-    void ask(e.detail === 2 ? 'maximize' : 'drag');
+    void ask(onEdge(e) ? 'resize-top' : e.detail === 2 ? 'maximize' : 'drag');
   });
   if (system === 'mac') {
     document.addEventListener('mouseup', (e) => {

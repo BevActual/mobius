@@ -9,7 +9,7 @@ import type { HubTarget } from '../work/search-hub';
 import { emailFile } from './email-file';
 import { MOST_ATTACHED_TO_PAGE, MOST_BYTES, workbookOf } from './file-out';
 import { markdownTable, noRoom, onNewSheets, type HandTable } from './hand-table';
-import { formOf, goesInto, handTo, isFileForm, NEW_EVENT, onUseIn, waysFor, type Asked, type FileForm, type Handed, type Making, type Parcel, type Takes } from './handing';
+import { formOf, goesInto, handTo, isFileForm, NEW_EVENT, onUseIn, underTitle, waysFor, type Asked, type FileForm, type Handed, type Making, type Parcel, type Takes } from './handing';
 import { WorkTiles } from './PickFromMobius';
 import './pick-from-mobius.css';
 
@@ -187,7 +187,7 @@ function Where({ parcels, space, onClose, onOpen }: { parcels: readonly Parcel[]
       if (!target) throw new Error('That could not be opened.');
       onClose();
       onOpen(target);
-      if (app !== 'sheets') handTo(path, what);
+      if (app !== 'sheets') handTo(path, typeof place === 'string' || parcels.length > 1 ? what : { ...what, words: underTitle(what.words, title) });
     } catch (e) {
       if (!closed.current) { setProblem(e instanceof Error ? e.message : 'That could not be made.'); setBusy(false); setFar(null); }
     }

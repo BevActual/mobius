@@ -59,13 +59,16 @@ const CODE_PANEL_EVENT = 'mobius:code-panel';
 const askPanel = (panel: 'changes' | 'history') => window.dispatchEvent(new CustomEvent(CODE_PANEL_EVENT, { detail: panel }));
 
 /** Projects, and the open project's files as a tree, with the ones the agent changed in its last turn marked. */
-export function CodeSidebar({ code: own, notebooks, onCode, pin, changed, starts, onStart, onReview }: { code: CodeState; /** Notebooks, listed under the files (guest-pages.ts). */ notebooks?: Guest; /** Brings Code back on screen, while a notebook is. */ onCode?: () => void; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void; /** Sends Review with Mobius (answered, nothing changed). */ onReview?: (prompt: string, item: ContextItem) => void }) {
+export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed, starts, onStart, onReview }: { code: CodeState; /** The space the window is in: its projects are listed, and the others a press away. */ space?: { name: string; projects: readonly string[] } | undefined; /** Notebooks, listed under the files (guest-pages.ts). */ notebooks?: Guest; /** Brings Code back on screen, while a notebook is. */ onCode?: () => void; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void; /** Sends Review with Mobius (answered, nothing changed). */ onReview?: (prompt: string, item: ContextItem) => void }) {
   // With a notebook on screen no file is the open one, and opening or making one brings Code back.
   const code = useMemo((): CodeState => {
     if (!onCode) return own;
     const back = <A extends unknown[], R>(run: (...args: A) => R) => (...args: A): R => { onCode(); return run(...args); };
     return { ...own, open: null, openIn: back(own.openIn), openFile: back(own.openFile), openProject: back(own.openProject), openFolder: back(own.openFolder), openRemote: back(own.openRemote), createProject: back(own.createProject), createFile: back(own.createFile), cloneRepo: back(own.cloneRepo) };
   }, [own, onCode]);
+  const [everywhere, setEverywhere] = useState(false);
+  useEffect(() => setEverywhere(false), [space?.name]);
+  const listed = space && !everywhere ? code.projects.filter((p) => space.projects.includes(p.name) || p.name === code.project) : code.projects;
   const [notebookFolder, setNotebookFolder] = useState(false);
   const [naming, setNaming] = useState<'project' | 'file' | null>(null);
   const [name, setName] = useState('');
@@ -135,7 +138,9 @@ export function CodeSidebar({ code: own, notebooks, onCode, pin, changed, starts
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
           </button>
         </>}>
-          {code.projects.map((p) => <SidebarRow key={p.name} label={p.name} {...(p.folder ? { title: p.folder } : {})} current={p.name === code.project} onSelect={() => { if (p.name !== code.project) void code.openProject(p.name); }} />)}
+          {listed.map((p) => <SidebarRow key={p.name} label={p.name} {...(p.folder ? { title: p.folder } : {})} current={p.name === code.project} onSelect={() => { if (p.name !== code.project) void code.openProject(p.name); }} />)}
+          {space && listed.length === 0 && <li className="side-empty">No projects in {space.name} yet.</li>}
+          {space && listed.length < code.projects.length && <li><button type="button" className="side-space" onClick={() => setEverywhere(true)}>Show every project</button></li>}
         </SidebarSection>
       )}
       {code.project && code.git.repo && (!one || part === 'changes') && <GitBar code={code} {...(onReview ? { onReview } : {})} />}

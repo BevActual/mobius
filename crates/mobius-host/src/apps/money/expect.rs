@@ -86,7 +86,12 @@ fn chance_of(m: &Value) -> Value {
         (None, None) => false,
     };
     let result = (status == "MARKET_STATUS_RESOLVED").then_some(chance).flatten().and_then(|c| if c >= 0.99 { Some("yes") } else if c <= 0.01 { Some("no") } else { None });
-    json!({ "chance": chance, "rough": !over && !near, "over": over, "result": result })
+    let mut out = json!({ "chance": chance, "rough": !over && !near, "over": over, "result": result });
+    // Settled as neither: a game that was not played gives each side a part back.
+    if status == "MARKET_STATUS_RESOLVED" && result.is_none() && let Some(paid) = chance {
+        out["settled"] = json!(paid);
+    }
+    out
 }
 
 /// A market as the window shows it. One that asks more than yes or no of its event ("By March") is named with it.
@@ -149,6 +154,11 @@ fn question(event: &str, slug: &str) -> Res<Value> {
         let mut a = answer_of(m, event, all.len() == 1)?;
         let rules = words(&m["description"]).or_else(|| words(&event["description"]));
         a["rules"] = rules.map(|r| r.chars().take(RULES).collect::<String>()).into();
+        // What each side costs now: yes at what is asked for it, no at the rest of what is offered for yes.
+        let real = |p: f64| (0.001..=0.999).contains(&p).then_some((p * 10_000.0).round() / 10_000.0);
+        let open = a["over"] != true;
+        a["yes"] = json!(chance_in(&m["bestAskQuote"]["value"]).filter(|_| open).and_then(real));
+        a["no"] = json!(chance_in(&m["bestBidQuote"]["value"]).filter(|_| open).and_then(|b| real(1.0 - b)));
         a["ends"] = words(&event["endDate"]).or_else(|| words(&m["endDate"])).into();
         Some(a)
     }).collect();
@@ -228,6 +238,8 @@ mod tests {
         let done = |price: &str, status: &str| chance_of(&market(json!({ "status": status, "marketSides": [{ "long": true, "price": price }] })));
         assert_eq!(done("1.00", "MARKET_STATUS_RESOLVED"), json!({ "chance": 1.0, "rough": false, "over": true, "result": "yes" }));
         assert_eq!(done("0", "MARKET_STATUS_RESOLVED")["result"], "no");
+        assert_eq!(done("0.5", "MARKET_STATUS_RESOLVED")["settled"], 0.5);
+        assert_eq!(done("0.5", "MARKET_STATUS_RESOLVING")["settled"], Value::Null);
         // Closed but not settled says neither.
         assert_eq!(done("0.99", "MARKET_STATUS_RESOLVING")["result"], Value::Null);
     }

@@ -3,6 +3,7 @@ import type { CalendarEvent, ProjectInfo } from '@mobius/shared';
 import { calendarColor, hiddenCalendars, onCalendarColors, CALENDAR_ACCOUNTS_EVENT } from '../../common/time/calendar-view';
 import { dayLabel, timeLabel, weekdayLabel } from '../../common/time/dates';
 import type { Located } from '../../common/time/tasks-view';
+import { TICK } from './TaskCard';
 import type { TasksState } from './useTasks';
 import { comingDays, dayPlan, eventsLeft, undated, type Coming } from './tasks-day';
 
@@ -130,7 +131,7 @@ export function TasksNext({ tasks, now }: { tasks: TasksState; now: Date }) {
       {free.length > 0 && (
         <section aria-label="No date">
           <h2><button type="button" title="Everything that can be done any time" onClick={() => tasks.setView({ kind: 'smart', id: 'all' })}>No date<span> {free.length}</span></button></h2>
-          <div className="next-free">{free.slice(0, NAMED).map(name)}</div>
+          <div className="next-free">{free.slice(0, NAMED).map((at) => <div key={`${at.list}:${at.task.line}:${at.task.text}`}><button type="button" role="checkbox" aria-checked={false} aria-label={at.task.text} title="Mark done" className="task-check" onClick={() => void tasks.complete(at.list, at.task)}>{TICK}</button>{name(at)}</div>)}</div>
         </section>
       )}
     </aside>

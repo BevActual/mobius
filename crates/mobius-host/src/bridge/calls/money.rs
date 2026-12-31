@@ -32,6 +32,13 @@ impl Bridge {
             }),
             // Investing: prices and pretend-money orders, from the person's own practice account (apps/money/broker.rs).
             ("money", _) if let Some(said) = crate::apps::money::broker::Broker::new(self.secrets.as_ref(), &self.data_dir).call(method, args) => Ok(said),
+            // Rules: tested on the past, and followed with practice money (apps/money/runs.rs).
+            ("money", _) if let Some(said) = crate::apps::money::runs::call(&self.secrets, &self.data_dir, method, args) => {
+                if matches!(method, "runRule" | "stopRule" | "stopRules" | "removeRule") {
+                    (self.emit)("mobius:money-rules", Value::Null);
+                }
+                Ok(said)
+            }
             // What people expect: a prediction market's questions, read and never bet on (apps/money/expect.rs).
             ("money", _) if let Some(said) = crate::apps::money::expect::call(method, args) => Ok(said),
             ("money", _) => Ok(self.notes_call(&self.money, "mobius:money-changed", method, args)),

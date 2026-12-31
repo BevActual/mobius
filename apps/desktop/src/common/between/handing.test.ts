@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_CARDS } from '@mobius/shared';
-import { answerTitle, fits, formOf, givesOf, goesInto, handTo, linesOf, listOf, pictureFile, takeFor, takersOf, waysFor } from './handing';
+import { answerTitle, fits, formOf, givesOf, goesInto, handTo, linesOf, listOf, pictureFile, takeFor, takersOf, underTitle, waysFor } from './handing';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -95,4 +95,10 @@ it('a picture is a file named after the thing, without what a file name can’t 
 it('a new document of an answer is named by its own heading, or after the thread', () => {
   expect(answerTitle('Here it is.\n\n## **Next** steps\n\n- One', 'Plan')).toBe('Next steps');
   expect(answerTitle('Just words, 5 # 3.', ' Plan the move ')).toBe('Plan the move');
+});
+
+it('a page named after an email does not say its name twice', () => {
+  expect(underTitle('## Re: Lamp \\*new\\*\n\n*From Ruth*\n\nHello', 'Re: Lamp *new*')).toBe('*From Ruth*\n\nHello');
+  expect(underTitle('## Plan\n\nHello', 'Lamp')).toBe('## Plan\n\nHello');
+  expect(underTitle('## Lamp', 'Lamp')).toBe('## Lamp');
 });

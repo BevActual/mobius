@@ -547,6 +547,10 @@
 :root .app[data-one][data-no-side] .ui-dock[data-dock="bottom"]:has(.photo-filmstrip) > .ui-panel { background: var(--photo-stage); box-shadow: none; }
 .app[data-no-side] .ui-dock[data-dock="bottom"]:has(.photo-filmstrip) .ui-panel-head { display: none; }
 .app[data-no-side] .photo-filmstrip { padding: var(--sp-2) var(--sp-4) var(--sp-3); }
+/* In the middle of the photo, not of the window, while the card stands at the right. */
+.app[data-no-side]:has(.dock.inspector[data-beside]:not([hidden])) .photo-filmstrip { padding-right: calc(var(--beside-w) + var(--sp-3) + var(--sp-5)); }
+/* So is the grip over it. */
+.app[data-no-side]:has(.dock.inspector[data-beside]:not([hidden])) .ui-dock[data-dock="bottom"]:has(.photo-filmstrip) > .ui-dock-edge { right: calc(var(--beside-w) + var(--sp-3) + var(--sp-5)); }
 .app[data-no-side] .photo-filmstrip > :first-child { margin-left: auto; }
 .app[data-no-side] .photo-filmstrip > :last-child { margin-right: auto; }
 
@@ -625,6 +629,7 @@
 @media (max-width: 900px) {
   .app[data-one][data-no-side][data-no-side]:has(.photo-stage) .dock.inspector[data-beside][data-beside] { top: auto; right: var(--sp-6); bottom: calc(88px + var(--sp-2)); left: var(--sp-6); width: auto; max-width: none; max-height: min(252px, 44%); }
   .app[data-no-side]:has(.dock.inspector[data-beside]:not([hidden])) .stage .photo-page .photo-stage:not([data-zoomed]) { padding-right: var(--sp-6); padding-bottom: calc(min(252px, 44cqh) + var(--sp-5)); }
+  .app[data-no-side]:has(.dock.inspector[data-beside]:not([hidden])) .photo-filmstrip { padding-right: var(--sp-4); }
   .app[data-no-side]:has(.dock.inspector[data-beside]:not([hidden])) .photo-page .photo-step.next { right: var(--sp-2); }
   .app[data-no-side]:has(.dock.inspector[data-beside]:not([hidden])) .stage .photo-page .photo-info[data-floats] { right: var(--sp-6); bottom: calc(252px + var(--sp-6)); }
   .app:has(.dock.inspector[data-beside]) .photo-dock[data-few] .photo-panel { flex-flow: row wrap; align-content: flex-start; }

@@ -478,8 +478,9 @@ test('wherever the bar is empty it moves the window, in every app: no gap that t
     await goTo(shell(), app);
     await expect(shell().locator('.one-bar')).toBeVisible();
     const dead = () => shell().locator('.one-bar').evaluate((bar) => {
-      const box = bar.getBoundingClientRect(), y = box.top + box.height / 2, found = new Set<string>();
-      for (let x = box.left + 2; x < box.right - 2; x += 3) {
+      const box = bar.getBoundingClientRect(), tools = bar.querySelector('.one-start')!.getBoundingClientRect(), found = new Set<string>();
+      // Through the middle of the tools, and of the strip the window's buttons have over them.
+      for (const y of [tools.top + tools.height / 2, box.top + 14]) for (let x = box.left + 2; x < box.right - 2; x += 3) {
         const el = document.elementFromPoint(x, y);
         // A control, the glass a control sits on, or a place that moves the window.
         if (!el || !bar.contains(el) || el.closest('button, a, input, textarea, select, .one-group, .one-history, .one-modes, .cap-group') || el.hasAttribute('data-tauri-drag-region')) continue;

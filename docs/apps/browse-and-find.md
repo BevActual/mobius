@@ -137,7 +137,7 @@ Everyone you know in one address book: the same one Mail offers names from and C
   also show in Calendar, in its own **Birthdays** calendar.
 - **Duplicates**: cards that share an email address, a phone number or a full name. **Merge** keeps the fullest card and
   adds everything the others have.
-- **Bring in contacts**, under the name Contacts at the top, takes a `.vcf` file from a phone, Google Contacts or Outlook: a person whose email address is already here, or
+- **Bring in contacts**, under the page icon at the top left, takes a `.vcf` file from a phone, Google Contacts or Outlook: a person whose email address is already here, or
   whose name is already in that book, is left out, so the same file twice adds nobody. **Export**, in the same menu, saves the chosen
   people (Ctrl or Shift click to choose more), or everyone shown, as one `.vcf` in `Exports`.
 - **Undo** puts back any change: an edit, a delete, a move, a merge or a bring in.
@@ -229,8 +229,9 @@ Your whole workspace as a drive.
   one line, with when each changed and whether Mobius changed it. One click opens one. Then come the folders with how many
   things each holds, then the rest, newest first until you choose an order. **Pictures** or **List** is at the right of the bar. The field at the foot
   (Ctrl+F) finds any file or folder by the words in its name; a folder's path and Enter goes there, and inside a folder
-  you can look in that folder only. The name at the top left holds the places: all files, Recents, Made by Mobius, the Trash, your
-  drives and the tags you use, with **Go to folder** and **As columns**. **Places…** (Alt+L) has the full list, with your Favorites. What follows
+  you can look in that folder only. The page icon at the top left holds the places: all files, Recents, Made by Mobius, the Trash, your
+  drives and the tags you use, with **Go to folder** and **As columns**. The full list, with your Favorites, stands at the left; Alt+L
+  folds it away and brings it back. In a small window Alt+L opens it over the files. What follows
   is the same either way, but for where these stand.
 - **The drive** is a list like Finder's: Name, Kind and Size columns (click one to sort; folders stay first; the pictures view
   is sorted from **Sort** over the files), and each
@@ -239,7 +240,7 @@ Your whole workspace as a drive.
 - **Select, then open.** A click selects, a double-click or Enter opens: folders in place, files in their own app. The
   arrow keys move, Backspace (or Alt+Up) goes up a folder, and Back and Forward (Alt+Left, Alt+Right) walk the folders you visited.
 - **The bar** has **Add** (a new folder, or files from this computer), and what you can do with what is picked. The open
-  folder's name and how many items it holds are at the top left; **Go to folder** is under the name. Back and Forward,
+  folder's name and how many items it holds come first in the menu of the page icon at the top left, and **Go to folder** is there too. Back and Forward,
   the path, **Sort** and the ways to look (list, grid, columns) are over the files. Files opens with your recent work: each
   as a picture of what is in it, under its own title.
 - **The grid** shows what is inside each file: a picture or painting, a deck's first slide, a PDF's first page, the start
@@ -354,7 +355,7 @@ in KeePassXC, KeePassDX on Android, Strongbox on iPhone and other KeePass apps.
 - The logins used lately are first in the list, then the rest by name, and the chosen one is a card:
   **Open and sign in**, then its user name, password, code (with the seconds it has left) and note, each with **Copy**.
   Lock is at the right of the bar and Search beside Add. Your vaults, **Weak or used twice**, one-time codes and the
-  Recycle bin are under **Passwords** at the top left; groups open from **Vaults** there. In a small window the list
+  Recycle bin are under the page icon at the top left; groups open from **Vaults** there. In a small window the list
   and the login take turns.
 - **Open and sign in** opens the login's website in a new tab and fills in the user name and password once the form is
   there, by the same rules as [filling in the Browser](#passwords): only its own site, only over https. You press Sign in
@@ -363,7 +364,7 @@ in KeePassXC, KeePassDX on Android, Strongbox on iPhone and other KeePass apps.
   KeePass has for it, and nowhere else. It is written when the vault locks, or after two minutes without use.
 - **One-time codes**: paste the setup key a site gives when you turn on two-step sign-in, and the entry shows its
   six-digit code, with how long it has left. **One-time codes** in the sidebar lists every entry that has one.
-- **Bring in from another app…** (under **Passwords** at the top left) moves you over from another password manager: export its sign-ins as CSV (Chrome or Edge,
+- **Bring in from another app…** (under the page icon at the top left) moves you over from another password manager: export its sign-ins as CSV (Chrome or Edge,
   Firefox, Safari, Bitwarden, 1Password, LastPass, KeePassXC, Dashlane, Proton Pass or NordPass) and choose the file.
   The list is read by Mobius's own process, not the page: you see each sign-in's name, user name, site and folder,
   never a password. They come in to a new group **From <app>**, with a group for each of its folders, and ones already

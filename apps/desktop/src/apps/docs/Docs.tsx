@@ -66,7 +66,7 @@ import { linkTo, pageOfLink, pagesMatching } from '../../common/pages/note-links
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from '../notes/knowledge/wiki-links';
 import { isTemplate, acceptGroup, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from '../../common/pages/docs-view';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
-import { AppMenu, BAR_ICONS, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useNoSide, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from '../../ui';
+import { AppMenu, BAR_ICONS, barHeight, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, PointMenu, Segmented, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useNoSide, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from '../../ui';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { timeLabel } from '../../common/time/dates';
 import { relativeTime } from '../../common/time/relative-time';
@@ -855,6 +855,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const setSetup = (next: PageSetup) => { setSetupState(next); saveSetup(next); };
   const [settingUp, setSettingUp] = useState(false);
   const [goalOpen, setGoalOpen] = useState(false);
+  const [moving, setMoving] = useState<{ x: number; y: number } | null>(null);
   const [goal, setGoalState] = useState<number | null>(() => wordGoal(path));
   useEffect(() => { setGoalState(wordGoal(path)); }, [path]);
   const setGoal = (n: number | null) => { if (!path) return; setWordGoal(path, n); setGoalState(wordGoal(path)); };
@@ -1526,11 +1527,15 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const saving = docs.status === 'saving' || docs.status === 'unsaved' ? 'Saving…' : docs.status === 'error' ? 'Not saved' : 'Saved';
   // Under the document's name in the one-row bar: what is done to the whole of it.
   const folderNow = path?.split('/')[0];
+  // A few spaces are rows of their own; with more, one row opens them all, where typing a name goes to it.
+  const movesTo: MenuEntry[] = docs.move && path ? docs.notebooks.filter((nb) => nb.name !== folderNow).map((nb) => ({ label: nb.name, run: () => void docs.move!(path, nb.name) })) : [];
+  const moveRows: MenuEntry[] = movesTo.length <= 4 ? movesTo.map((row) => ({ ...row, label: `Move to ${row.label}` }))
+    : [{ label: 'Move to…', run: () => { const at = section.current?.getBoundingClientRect(); setMoving({ x: (at?.left ?? 0) + 12, y: (at?.top ?? 0) + barHeight(section.current) }); } }];
   const wholeDocument: MenuEntry[] = !oneBar || !path || !editor ? [] : [
     { label: 'Rename', icon: BAR_ICONS.rename, run: () => { const first = editor.state.doc.firstChild; if (first) editor.chain().focus().setTextSelection({ from: 1, to: Math.max(1, first.nodeSize - 1) }).scrollIntoView().run(); } },
     { label: 'Duplicate', icon: BAR_ICONS.duplicate, run: () => void docs.duplicate(path) },
     ...(keepOnDesk && docChecks(docs.text).length > 0 ? [{ label: 'Keep its checklist on the Desk', icon: BAR_ICONS.task, run: () => keepOnDesk({ title: title.slice(0, 60), shows: { from: 'docs/list', of: `docs/${path}` } }) }] : []),
-    ...(docs.move ? docs.notebooks.filter((nb) => nb.name !== folderNow).slice(0, 8).map((nb, i) => ({ label: `Move to ${nb.name}`, ...(i === 0 ? { separated: true } : {}), run: () => void docs.move!(path, nb.name) })) : []),
+    ...moveRows.map((row, i) => ({ ...row, ...(i === 0 ? { separated: true } : {}) })),
     ...(docs.trash ? [{ label: 'Move to Trash', icon: BAR_ICONS.trash, separated: true, run: () => void docs.trash!(path) }] : []),
   ];
   // Beside the page: what is there is what is open, being written, or can be commented on (some words are chosen).
@@ -1542,6 +1547,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       style={inFrame ? { '--doc-text-w': `${textWidth(setup)}px` } as CSSProperties : undefined}
       onKeyDown={(e) => { const k = findKeyOf(e); if (!k || !editor || e.defaultPrevented) return; e.preventDefault(); e.stopPropagation(); setFinding((f) => ({ replacing: k === 'replace' || (f?.replacing ?? false), token: (f?.token ?? 0) + 1 })); }}>
       {inFrame && <style>{pageRule(setup, docTitle())}</style>}
+      {moving && <PointMenu {...moving} label="Move to" entries={movesTo} onClose={() => setMoving(null)} />}
       {goalOpen && <WordGoalDialog goal={goal} words={stats.words} onSet={(n) => { setGoal(n); setGoalOpen(false); }} onClose={() => setGoalOpen(false)} />}
       {inFrame && (
         <Dialog open={settingUp} onOpenChange={setSettingUp} title="Page setup" description="The page is as wide as the paper's text. Printing, PDFs and Word copies use the same paper, numbers and title. For every document on this device."

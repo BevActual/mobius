@@ -38,10 +38,16 @@ test('the pages stand in the bar, the open one as its address; what does not fit
   await others().click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Pin tab' }).click();
   await expect(others().getByRole('button', { name: 'Second page, pinned' })).toBeVisible();
-  // A small window has the address and how many pages there are, which opens the list of them all.
+  // In the smallest window more pages than fit are left out, and the bar says how many there are, which opens the list of them all.
+  for (const [path, title] of [['/', 'Fixture home'], ['/second', 'Second page'], ['/', 'Fixture home']] as const) {
+    await row().getByRole('button', { name: 'New tab' }).click();
+    await expect(address()).toBeFocused();
+    await go(path);
+    await expect(row().locator('.address-rest')).toContainText(title);
+  }
   await resizeWindow(mobius!.app, 720, 700);
-  await expect(others()).toHaveCount(0);
-  await row().getByRole('button', { name: 'All 2 pages' }).click();
+  await expect.poll(() => others().count()).toBeLessThan(4);
+  await row().getByRole('button', { name: 'All 5 pages' }).click();
   await expect(list().getByRole('list', { name: 'Pinned tabs' })).toContainText('Second page');
 });
 

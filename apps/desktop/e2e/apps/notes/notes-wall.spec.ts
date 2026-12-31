@@ -181,3 +181,108 @@ test('a deck and a page of Knowledge opened from the wall go back to their cards
     await expect(card(name).getByRole('button', { name })).toBeFocused();
   }
 });
+
+const places = () => shell().getByRole('navigation', { name: 'Places in Notes' });
+const place = (name: RegExp) => places().getByRole('button', { name });
+
+test('the notebooks stand at the left: one shows its own notes, takes what is written, and stays beside an open note', async () => {
+  put('notes/Notes/Tagged.md', '# Tagged\n\nAsk about #packs.\n', 5 * DAY);
+  await start();
+  await toNotes();
+  await expect(place(/^All notes/)).toHaveAttribute('aria-current', 'page');
+  await expect(place(/^All notes/)).toContainText('6');
+  await place(/^Kestrel P2/).click();
+  await expect(wall().getByRole('article')).toHaveCount(3);
+  await expect(card(/^Groceries/)).toHaveCount(0);
+  // What is written while it shows goes in it.
+  await wall().getByRole('textbox', { name: 'Write something' }).fill('Ring Priya');
+  await shell().keyboard.press('Control+Enter');
+  await expect.poll(() => fs.existsSync(at('notes', 'Kestrel P2', 'Ring Priya.md'))).toBe(true);
+  // A note opened from the list stands beside it, and the next one is a click away.
+  await place(/^Supplier notes/).click();
+  await expect(text()).toContainText('The price hold lasts');
+  await expect(place(/^Supplier notes/)).toHaveAttribute('aria-current', 'page');
+  await place(/^Build plan/).click();
+  await expect(text()).toContainText('The build week starts');
+  // Back goes to the same notebook.
+  await back();
+  await expect(place(/^Kestrel P2/)).toHaveAttribute('aria-current', 'page');
+  await expect(wall().getByRole('article')).toHaveCount(4);
+  await place(/^#packs/).click();
+  await expect(wall().getByRole('article')).toHaveCount(2);
+  await place(/^All notes/).click();
+  await expect(card(/^Groceries/)).toBeVisible();
+  // In a small window there is only the wall, which says itself what it shows.
+  await place(/^Kestrel P2/).click();
+  await resizeWindow(mobius!.app, 720, 760);
+  await expect(places()).toHaveCount(0);
+  await expect(shell().getByRole('button', { name: 'Hide the list' })).toHaveCount(0);
+  await expect(wall().getByRole('heading', { name: 'Kestrel P2', level: 2 })).toBeVisible();
+  await expect(card(/^Groceries/)).toHaveCount(0);
+  await wall().getByRole('button', { name: 'Show all notes' }).click();
+  await expect(card(/^Groceries/)).toBeVisible();
+});
+
+test('the list folds away and comes back, by its button and its key, and stays as it was left', async () => {
+  await start();
+  await toNotes();
+  await place(/^Kestrel P2/).click();
+  const wide = async () => (await wall().boundingBox())!.width;
+  const before = await wide();
+  await shell().getByRole('button', { name: 'Hide the list' }).click();
+  await expect(places()).toHaveCount(0);
+  await expect.poll(wide).toBeGreaterThan(before + 200);
+  // What shows does not change with it.
+  await expect(wall().getByRole('heading', { name: 'Kestrel P2', level: 2 })).toBeVisible();
+  await expect(card(/^Groceries/)).toHaveCount(0);
+  await card(/^Build plan/).getByRole('button', { name: /^Build plan/ }).click();
+  await expect(text()).toContainText('The build week starts');
+  await expect(places()).toHaveCount(0);
+  await shell().keyboard.press('Alt+l');
+  await expect(place(/^Build plan/)).toHaveAttribute('aria-current', 'page');
+  await shell().keyboard.press('Control+\\');
+  await expect(places()).toHaveCount(0);
+  await shell().reload();
+  await expect(shell().getByRole('button', { name: 'Show the list' })).toBeVisible({ timeout: 15_000 });
+  await expect(places()).toHaveCount(0);
+  await shell().getByRole('button', { name: 'Show the list' }).click();
+  await expect(places()).toBeVisible();
+  // In a small window the button opens the notebooks over the page.
+  await resizeWindow(mobius!.app, 720, 800);
+  await expect(places()).toHaveCount(0);
+  await shell().getByRole('button', { name: 'Show the list' }).click();
+  await expect(shell().getByRole('button', { name: 'Hide the list' })).toBeVisible();
+  await expect(shell().getByRole('button', { name: /^Kestrel P2/ }).first()).toBeVisible();
+  await shell().getByRole('button', { name: 'Hide the list' }).click();
+  await expect(shell().getByRole('button', { name: 'Show the list' })).toBeVisible();
+});
+
+test('a note moves to another notebook from its card or by dragging it there, and a notebook is made and renamed at the left', async () => {
+  await start();
+  await toNotes();
+  await places().getByRole('button', { name: 'New notebook' }).click();
+  await shell().getByRole('textbox', { name: 'Notebook name' }).fill('Home');
+  await shell().keyboard.press('Enter');
+  await expect(place(/^Home/)).toHaveAttribute('aria-current', 'page');
+  await place(/^All notes/).click();
+  await card(/^Groceries/).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Move to Home' }).click();
+  await expect.poll(() => fs.existsSync(at('notes', 'Home', 'Groceries.md'))).toBe(true);
+  // The wall shows the first move before the next card is picked up: it lays its cards out again for it.
+  await expect(shell().getByText('Moved “Groceries” to Home')).toBeVisible();
+  await expect(card(/^Groceries/).locator('.nwall-foot')).toContainText('Home');
+  await card(/^Build plan/).getByRole('button', { name: /^Build plan/ }).dragTo(place(/^Home/));
+  await expect.poll(() => fs.existsSync(at('notes', 'Home', 'Build plan.md'))).toBe(true);
+  await expect(place(/^Home/)).toContainText('2');
+  // Undo puts it back where it was.
+  await expect(shell().getByText('Moved “Build plan” to Home')).toBeVisible();
+  await shell().getByRole('status').filter({ hasText: 'Moved “Build plan”' }).getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => fs.existsSync(at('notes', 'Kestrel P2', 'Build plan.md'))).toBe(true);
+  await expect(place(/^Home/)).toContainText('1');
+  await place(/^Home/).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Rename…' }).click();
+  await shell().getByRole('textbox', { name: 'New name for Home' }).fill('House');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => fs.existsSync(at('notes', 'House', 'Groceries.md'))).toBe(true);
+  await expect(place(/^House/)).toBeVisible();
+});
