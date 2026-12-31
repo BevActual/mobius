@@ -1178,7 +1178,7 @@ test('a film on a background keeps it through a transition, under the bars and a
   expect(name).toBe('Offsite recap.webm');
   const seen = await shell().evaluate(async ({ data, type }) => {
     const v = document.createElement('video');
-    // Not fetched as a data address: the window's own rules (connect-src in tauri.conf.json) don't allow one.
+    // Not fetched as a data address: the window's own rules (connect-src in interface_files.rs) don't allow one.
     v.muted = true; v.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type }));
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; });
     const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, out: Record<string, number[]>[] = [];

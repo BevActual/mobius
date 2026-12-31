@@ -77,6 +77,8 @@ The picture is the window. What is needed to paint lies over it on glass, and no
   last button puts them away.
 - **In a small view** (under 760 px wide or 700 px tall) the tools lie along the foot and the brush's capsule stays at the
   left. Under 900 px wide the layers wait to be asked for.
+- **Beside the open thread** Paint keeps to the room the thread leaves, also where the thread slides over the page (under
+  1100 px wide), and the layers' column takes its room from the picture while there are 640 px for both.
 
 ## What it shares with Photo
 

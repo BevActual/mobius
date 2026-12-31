@@ -16,5 +16,6 @@
     "guideNone": "Its tools say all there is to know, and mail is no file",
     "tools": { "own": ["mail"], "with": ["calendar", "tasks"] },
     "checksNone": "The dates and sums in each draft are checked as it is written, by the tool that writes it"
-  }
+  },
+  "modes": [{ "id": "triage", "reads": [{ "tool": "tasks.list", "arguments": {} }], "tools": ["mail", "tasks", "calendar"], "effort": "low", "caps": { "mail.draft": 5 } }]
 }

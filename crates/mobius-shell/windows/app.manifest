@@ -1,5 +1,5 @@
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <!-- Tauri's own manifest, and the Windows versions the program is made for. Without that second part Windows tells
+  <!-- Common controls 6 for dialogs and menus, and the Windows versions the program is made for. Without that second part Windows tells
        Chromium it runs on an old Windows, and its GPU process crashes as it starts. CEF's bootstrap program, which the
        installed app starts with, says the same. -->
   <dependency>

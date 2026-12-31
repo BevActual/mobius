@@ -21,10 +21,10 @@ pub enum State {
     UpToDate { at_ms: u64 },
     /// A newer version is coming down quietly.
     Downloading { version: String, percent: Option<u8> },
-    /// Downloaded and checked: restart to install.
-    Ready { version: String },
-    /// The last check or download did not work. Mobius tries again at the next check.
-    Failed { error: String },
+    /// Downloaded and checked: restart to install. `problem` is why that did not work when it was tried.
+    Ready { version: String, problem: Option<String> },
+    /// The last check did not work, or getting the `version` it found. Mobius tries again at the next check.
+    Failed { error: String, version: Option<String> },
 }
 
 /// What happened, as the shell reports it.
@@ -36,6 +36,10 @@ pub enum Event {
     Progress { downloaded: u64, total: Option<u64> },
     Downloaded,
     Failed { error: String },
+    /// The version that was waiting is no longer what was downloaded, so it was thrown away.
+    Spoiled { error: String },
+    /// The installer did not start.
+    NotStarted { error: String },
 }
 
 impl State {
@@ -54,8 +58,12 @@ impl State {
                 let percent = total.filter(|t| *t > 0).map(|t| u8::try_from((downloaded.saturating_mul(100) / t).min(100)).unwrap_or(100));
                 State::Downloading { version: version.clone(), percent }
             }
-            (State::Downloading { version, .. }, Event::Downloaded) => State::Ready { version: version.clone() },
-            (_, Event::Failed { error }) => State::Failed { error: error.clone() },
+            (State::Downloading { version, .. }, Event::Downloaded) => State::Ready { version: version.clone(), problem: None },
+            (State::Ready { version, .. }, Event::NotStarted { error }) => State::Ready { version: version.clone(), problem: Some(error.clone()) },
+            (State::Downloading { version, .. }, Event::Failed { error }) | (State::Ready { version, .. }, Event::Spoiled { error }) => {
+                State::Failed { error: error.clone(), version: Some(version.clone()) }
+            }
+            (_, Event::Failed { error }) => State::Failed { error: error.clone(), version: None },
             _ => self.clone(),
         }
     }
@@ -81,8 +89,10 @@ impl State {
             State::Checking => ("checking", "Checking for updates…".to_owned(), json!({})),
             State::UpToDate { at_ms } => ("upToDate", "Mobius is up to date.".to_owned(), json!({ "checkedMs": at_ms })),
             State::Downloading { version, percent } => ("downloading", match percent { Some(p) => format!("Downloading Mobius {version}… {p}%"), None => format!("Downloading Mobius {version}…") }, json!({ "version": version, "percent": percent })),
-            State::Ready { version } => ("ready", format!("Mobius {version} is ready. Restart to install it."), json!({ "version": version })),
-            State::Failed { error } => ("failed", format!("Could not check for updates: {error}"), json!({})),
+            State::Ready { version, problem: None } => ("ready", format!("Mobius {version} is ready. Restart to install it."), json!({ "version": version })),
+            State::Ready { version, problem: Some(problem) } => ("ready", format!("Mobius {version} is ready, but was not installed: {problem}"), json!({ "version": version, "problem": problem })),
+            State::Failed { error, version: None } => ("failed", format!("Could not check for updates: {error}"), json!({})),
+            State::Failed { error, version: Some(version) } => ("failed", format!("Could not update to Mobius {version}: {error}"), json!({})),
         };
         let mut out = json!({ "state": kind, "status": status, "current": current });
         if let (Some(o), Some(e)) = (out.as_object_mut(), extra.as_object()) {
@@ -109,14 +119,14 @@ mod tests {
         s = s.next(&Event::Progress { downloaded: 10, total: None });
         assert_eq!(s, State::Downloading { version: "0.2.0".into(), percent: None });
         s = s.next(&Event::Downloaded);
-        assert_eq!(s, State::Ready { version: "0.2.0".into() });
+        assert_eq!(s, State::Ready { version: "0.2.0".into(), problem: None });
         assert_eq!(s.to_json("0.1.0")["status"], "Mobius 0.2.0 is ready. Restart to install it.");
         assert_eq!(s.to_json("0.1.0")["current"], "0.1.0");
     }
 
     #[test]
     fn a_version_waiting_is_never_undone_and_nothing_moves_while_off() {
-        let ready = State::Ready { version: "0.2.0".into() };
+        let ready = State::Ready { version: "0.2.0".into(), problem: None };
         assert!(!ready.may_check());
         assert_eq!(ready.next(&Event::CheckStarted), ready);
         assert_eq!(ready.next(&Event::NothingNew { at_ms: 1 }), ready);
@@ -136,8 +146,25 @@ mod tests {
     }
 
     #[test]
+    fn what_could_not_be_brought_here_says_so_and_can_be_tried_again() {
+        let said = |s: &State| s.to_json("0.1.0")["status"].as_str().unwrap().to_owned();
+        let found = State::Checking.next(&Event::Found { version: "0.2.0".into() });
+        let cut = found.next(&Event::Failed { error: "The download stopped before its end.".into() });
+        assert_eq!(said(&cut), "Could not update to Mobius 0.2.0: The download stopped before its end.");
+        assert!(cut.may_check());
+        // Changed while it waited: no longer offered, and a check brings it anew.
+        let spoiled = State::Ready { version: "0.2.0".into(), problem: None }.next(&Event::Spoiled { error: "It isn't signed as Mobius.".into() });
+        assert_eq!(said(&spoiled), "Could not update to Mobius 0.2.0: It isn't signed as Mobius.");
+        assert!(spoiled.may_check() && !spoiled.install_on_quit(true));
+        // An installer that did not start is still there to be tried again.
+        let refused = State::Ready { version: "0.2.0".into(), problem: None }.next(&Event::NotStarted { error: "Access is denied.".into() });
+        assert_eq!(said(&refused), "Mobius 0.2.0 is ready, but was not installed: Access is denied.");
+        assert!(refused.install_on_quit(true));
+    }
+
+    #[test]
     fn quitting_installs_only_a_downloaded_version_and_only_when_chosen() {
-        let ready = State::Ready { version: "0.2.0".into() };
+        let ready = State::Ready { version: "0.2.0".into(), problem: None };
         assert!(ready.install_on_quit(true));
         assert!(!ready.install_on_quit(false));
         assert!(!State::Downloading { version: "0.2.0".into(), percent: None }.install_on_quit(true));

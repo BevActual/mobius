@@ -69,7 +69,7 @@ export function shellStandIn({ url, token }: { url: string; token: string }): vo
   window.fetch = async (from, how) => {
     const to = from instanceof Request ? from.url : String(from);
     // These pages run without the window's own rules (bypassCSP in harness.ts), which refuse to fetch a data address
-    // (connect-src in tauri.conf.json). Refused here too, so a local run fails where the app would.
+    // (connect-src in interface_files.rs). Refused here too, so a local run fails where the app would.
     if (/^data:/i.test(to)) throw new TypeError('Failed to fetch');
     const command = to.startsWith(`${location.origin}/__ipc/`) || to.startsWith('/__ipc/') ? to.split('/__ipc/')[1] : undefined;
     if (command === undefined) return fetched(from, how);

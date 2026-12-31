@@ -683,26 +683,58 @@ pub fn fenced(text: &str) -> String {
 /// One thing a space holds, for Mobius: its name, its app, and where its tools read it.
 fn thing_line(i: &Item) -> String {
     let r: Value = serde_json::from_str(&i.reference).unwrap_or(Value::Null);
-    let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|s| !s.is_empty() && !s.contains("..")).map(str::to_owned);
-    let at = match (text("path").and_then(|_| super::apart::place_of(&i.app, &i.reference)), text("workbook"), text("list"), text("url")) {
-        // A design and a board are .json files, whether or not the reference says so.
-        (Some(path), ..) if matches!(i.app.as_str(), "design" | "board") => format!(" (file {}.json)", path.trim_end_matches(".json")),
-        (Some(path), ..) => format!(" (file {path})"),
-        (_, Some(book), ..) if i.app == "sheets" => format!(" (workbook \"{book}\")"),
-        (_, _, Some(list), _) if i.app == "tasks" => format!(" (Tasks list \"{list}\")"),
-        (.., Some(url)) => format!(" ({url})"),
-        _ => String::new(),
+    let text = |k: &str| r[k].as_str().filter(|s| !s.is_empty() && !s.contains(".."));
+    let thing = mobius_apps::card(&i.app).and_then(|c| c.things.first());
+    let url = text("url");
+    let at = match thing.and_then(|t| Some((t, text(&t.tells)?))) {
+        Some((t, path)) if t.tells == "path" => {
+            // A page is a file of its app, whether or not the reference says its ending.
+            let end = t.ends.first().filter(|_| t.page && !t.ends.iter().any(|e| path.ends_with(e.as_str()))).map_or("", String::as_str);
+            format!(" (file {}{end})", t.place(path))
+        }
+        Some((t, name)) if t.is_named() => format!(" ({} \"{name}\")", word_for(t)),
+        _ => url.map(|url| format!(" ({url})")).unwrap_or_default(),
+    };
+    let what = match thing {
+        Some(t) => a(word_for(t)),
+        None if i.app == "agent" => "a chat".into(),
+        None if url.is_some() => "a page".into(),
+        None => i.app.clone(),
     };
     let label = if i.label.trim().is_empty() { "Untitled" } else { i.label.trim() };
-    format!("\"{label}\", {}{at}", app_word(&i.app))
+    format!("\"{label}\", {what}{at}")
 }
 
-fn app_word(app: &str) -> &str {
-    match app { "docs" => "a document", "notes" => "a note", "slides" => "a deck", "sheets" => "a workbook", "design" => "a design", "board" => "a board", "tasks" => "a task list", "browser" => "a page", "agent" => "a chat", other => other }
+/// What one is called. Of a folder of files that is the whole of it, not one file: a code project.
+fn word_for(t: &mobius_apps::Thing) -> &str {
+    if t.is_folder { &t.kind } else { &t.one }
+}
+
+fn a(word: &str) -> String {
+    format!("{} {word}", if word.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" })
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_thing_a_space_holds_is_called_what_its_app_calls_it() {
+        let said = |app: &str, reference: &str| thing_line(&Item { id: "i".into(), app: app.into(), reference: reference.into(), label: "One".into() });
+        for (app, reference, want) in [
+            ("notes", r#"{"path":"Home/Plan.md"}"#, "a note (file notes/Home/Plan.md)"),
+            ("slides", r#"{"path":"Work/Pitch"}"#, "a deck (file slides/Work/Pitch.md)"),
+            ("board", r#"{"path":"Work/Ideas"}"#, "a board (file boards/Work/Ideas.json)"),
+            ("tasks", r#"{"list":"Launch"}"#, "a task list (task list \"Launch\")"),
+            ("code", r#"{"project":"site"}"#, "a project (project \"site\")"),
+            ("motion", r#"{"path":"Work/Logo.json"}"#, "an animation (file motion/Work/Logo.json)"),
+            ("photo", r#"{"path":"Trip/a.jpg"}"#, "a photo (file photos/Trip/a.jpg)"),
+            ("browser", r#"{"url":"https://example.com"}"#, "a page (https://example.com)"),
+            ("agent", r#"{"conversation":"c-1"}"#, "a chat"),
+            ("notes", r#"{"path":"../secret.md"}"#, "a note"),
+        ] {
+            assert_eq!(said(app, reference), format!("\"One\", {want}"));
+        }
+    }
+
     #[test]
     fn a_space_tells_mobius_its_goal_and_where_each_thing_it_holds_is_read() {
         let item = |app: &str, reference: &str, label: &str| Item { id: format!("i-{label}"), app: app.into(), reference: reference.into(), label: label.into() };

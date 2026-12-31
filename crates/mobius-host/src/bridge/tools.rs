@@ -1,6 +1,12 @@
 //! The tools the agent uses in Mobius, run here.
 use super::*;
 
+/// A tool as the core takes it: what only the host reads of it stays here.
+pub(super) fn for_the_core(mut tool: Value) -> Value {
+    if let Some(tool) = tool.as_object_mut() { tool.remove(crate::spaces::apart::NAMES); }
+    tool
+}
+
 impl Bridge {
     /// A tool the core has allowed and the application must run: only the browser's, and only while a window is open.
     pub fn host_request(&self, method: &str, params: &Value) -> Result<Value, String> {
@@ -474,7 +480,7 @@ impl Bridge {
 
     pub(super) fn register_tools(&self) {
         for tool in host_tools() {
-            let _ = self.core.call("tools.register_external", tool, Duration::from_secs(5));
+            let _ = self.core.call("tools.register_external", for_the_core(tool), Duration::from_secs(5));
         }
         self.mcp.begin(self.data_dir.join("mcp.json"), self.core.clone());
         // The search over everything the person wrote is built now, in the background, so the first question does not

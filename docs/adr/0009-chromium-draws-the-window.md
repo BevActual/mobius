@@ -28,4 +28,4 @@ the same speed ([the numbers](../design/cef-window.md#measured-18-december-2026)
 - Moving from WebView2 keeps the open tabs, layout and pane widths (`view-state-carry.ts`). Sites signed in to while the
   Browser's own tabs were on WebView2 (Chromium could not start there) ask to sign in again.
 - Chromium's security updates are ours to ship.
-- macOS and Linux still use Tauri and the system web view.
+- macOS and Linux still use the system web view. Tauri went from every system at the end of December 2026.

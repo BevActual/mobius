@@ -9,7 +9,7 @@ import type { CalendarState } from './useCalendar';
  * The one field at the foot of Calendar (docs/design/apps-and-the-desk.md, The parts): an event said in a sentence. Over
  * it stands what was understood, and the hours it would take are drawn on the day, before Enter adds it.
  */
-export function CalendarFoot({ calendar, into: first, choices, focus, onSaid, onAdded, onDetails }: {
+export function CalendarFoot({ calendar, into: first, choices, focus, onSaid, onAdded, onTakeBack, onDetails }: {
   calendar: CalendarState;
   /** The calendar it goes in unless another is chosen. */
   into: string;
@@ -19,6 +19,8 @@ export function CalendarFoot({ calendar, into: first, choices, focus, onSaid, on
   /** What is said so far, or null: drawn on the grid. */
   onSaid: (at: { start: string; end: string; title: string } | null) => void;
   onAdded: (event: CalendarEvent) => void;
+  /** Ctrl+Z in the empty field, which has the keyboard after an event is added: the event is taken back. */
+  onTakeBack: () => void;
   /** The whole form instead, with what was said. */
   onDetails: (said: { title: string; into: string }) => void;
 }) {
@@ -32,6 +34,18 @@ export function CalendarFoot({ calendar, into: first, choices, focus, onSaid, on
   const at = said && !said.allDay ? `${said.start}|${said.end}|${said.title}` : '';
   useEffect(() => { onSaid(at ? { start: said!.start, end: said!.end, title: said!.title } : null); }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onSaid(null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const back = useRef(onTakeBack);
+  back.current = onTakeBack;
+  useEffect(() => {
+    const el = field.current;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || el?.value) return;
+      e.preventDefault();
+      back.current();
+    };
+    el?.addEventListener('keydown', onKey);
+    return () => el?.removeEventListener('keydown', onKey);
+  }, []);
   const add = async () => {
     if (!said || busy) return;
     setBusy(true);
