@@ -4,12 +4,12 @@ import { lengthWords } from './recorder-film';
 import { longWords } from './recorder-long';
 import { PAUSE, RECORD, STOP, TICK } from './recorder-icons';
 import { BAR_ICONS } from '../../ui';
+import { windowName } from '../../bridge/transport';
 import './recorder-app.css';
 
 /** True in Recorder's bar's own window. The shell gives it the label `recorder-bar`; `?view=recorder-bar` shows it in a plain browser. */
 export function isRecorderBarWindow(): boolean {
-  const meta = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata;
-  if (meta?.currentWindow?.label === 'recorder-bar') return true;
+  if (windowName() === 'recorder-bar') return true;
   try { return new URLSearchParams(window.location.search).get('view') === 'recorder-bar'; } catch { return false; }
 }
 

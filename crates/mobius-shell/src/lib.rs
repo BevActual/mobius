@@ -63,6 +63,8 @@ mod hang_watch;
 mod chromium_start;
 mod mp4_writer;
 mod ui_ipc;
+#[cfg(not(windows))]
+mod web_view_door;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -335,21 +337,9 @@ fn window_call(window: &tauri::Window, method: &str, args: &[Value]) -> Option<R
     Some(done.map(|()| Value::Null).map_err(|e| serde_json::json!({ "kind": "invalid", "message": e.to_string() })))
 }
 
-/// A frame (a JPEG, or H.264 the window encoded) or some sound (16-bit PCM) for a film being made, as raw bytes; the headers say which film
-/// (`mobius-job`), which (`mobius-kind`: video, h264 or audio) and when (`mobius-at`, microseconds). It waits while the encoder
-/// is behind, so the window cannot run ahead of it.
-#[tauri::command]
-async fn mp4_part(request: tauri::ipc::Request<'_>) -> Result<(), String> {
-    let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
-    let job = header("mobius-job").and_then(|v| v.parse::<u64>().ok()).ok_or("Which film?")?;
-    let at = header("mobius-at").and_then(|v| v.parse::<i64>().ok()).ok_or("At what time?")?;
-    let kind = header("mobius-kind").unwrap_or_default();
-    let key = header("mobius-key").as_deref() == Some("1");
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("A frame or sound comes as bytes.".into()) };
-    film_part(job, at, kind, key, bytes.clone()).await
-}
-
-/// A part of a film, however it came (Tauri's command above, or `ui_ipc` for a window drawn by Chromium).
+/// A frame (a JPEG, or H.264 the window encoded) or some sound (16-bit PCM) for a film being made: which film, when
+/// (microseconds) and which `kind` (video, h264 or audio). It waits while the encoder is behind, so the window cannot run
+/// ahead of it.
 pub(crate) async fn film_part(job: u64, at: i64, kind: String, key: bool, bytes: Vec<u8>) -> Result<(), String> {
     background::spawn_blocking(move || match kind.as_str() {
         "video" => mp4_writer::video(job, at, bytes),
@@ -362,12 +352,6 @@ pub(crate) async fn film_part(job: u64, at: i64, kind: String, key: bool, bytes:
 }
 
 /// Finishes a film and gives it back as bytes (the app saves it where its exports go); the shell's copy is removed.
-#[tauri::command]
-async fn mp4_finish(job: u64) -> Result<tauri::ipc::Response, String> {
-    film_finish(job).await.map(tauri::ipc::Response::new)
-}
-
-/// The finished film's bytes; the shell's copy is removed.
 pub(crate) async fn film_finish(job: u64) -> Result<Vec<u8>, String> {
     background::spawn_blocking(move || {
         let path = mp4_writer::finish(job)?;
@@ -379,14 +363,8 @@ pub(crate) async fn film_finish(job: u64) -> Result<Vec<u8>, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// The one door from the interface into Rust (and the two film calls above, which carry bytes).
-#[tauri::command]
-async fn bridge(app: tauri::AppHandle, webview: tauri::Webview, namespace: String, method: String, args: Vec<Value>) -> Result<Value, Value> {
-    bridge_call(app, webview.window(), webview.label().to_owned(), namespace, method, args).await
-}
-
-/// What `bridge` does, for the window `window` whose interface is `label`: also called by `ui_ipc` for an interface
-/// drawn by Chromium, which has no Tauri web view to name.
+/// The one call from the interface into Rust (beside the film's, which carry bytes), for the window `window` whose
+/// interface is `label`. It comes through `ui_ipc`.
 pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, label: String, namespace: String, method: String, args: Vec<Value>) -> Result<Value, Value> {
     let shell = app.state::<Shell>();
     // A pinned screenshot's window has three calls of its own and no others.
@@ -667,8 +645,13 @@ pub fn run() {
     // A delete Windows refuses in the workspace says which program holds the files.
     #[cfg(windows)]
     let _ = mobius_workspace::notes::FILE_HOLDERS.set(file_holders);
-    let app = tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![bridge, mp4_part, mp4_finish])
+    let builder = tauri::Builder::default();
+    // The interface and its door into Rust. On Windows Chromium serves both.
+    #[cfg(not(windows))]
+    let builder = builder.register_asynchronous_uri_scheme_protocol(web_view_door::SCHEME, |ctx, request, responder| {
+        web_view_door::serve(ctx.app_handle(), request, move |response| responder.respond(response));
+    });
+    let app = builder
         // Video clips for the window's player, streamed in parts as it asks: only clips in a Video project.
         .register_asynchronous_uri_scheme_protocol("media", |ctx, request, responder| {
             let shell = ctx.app_handle().try_state::<Shell>().map(|s| s.bridge.clone());
@@ -853,7 +836,7 @@ pub fn run() {
                 let web: Arc<dyn engine::PageEngine> = web_view_engine::WebViewEngine::new(window.clone());
                 let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
                 // Files dragged in from outside go to the page itself.
-                let interface_view = WebviewBuilder::new("main", WebviewUrl::default()).initialization_script(&system_script).disable_drag_drop_handler();
+                let interface_view = WebviewBuilder::new("main", WebviewUrl::default()).initialization_script(web_view_door::script("main", &system_script)).disable_drag_drop_handler();
                 #[cfg(target_os = "linux")]
                 let interface_view = match web_data() { Some(dir) => interface_view.data_directory(dir), None => interface_view };
                 let interface = window.add_child(interface_view, LogicalPosition::new(0.0, 0.0), size)?;

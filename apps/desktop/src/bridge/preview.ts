@@ -23,6 +23,7 @@ import { PREVIEW_PHOTOS } from './preview-photos';
 import { PREVIEW_PAINT } from './preview-paint';
 import { PREVIEW_VIDEO } from './preview-video';
 import { PREVIEW_BUDGET_BEFORE, PREVIEW_SHEETS } from './preview-sheets';
+import { inMobius } from './transport';
 import { PREVIEW_ACTIVITY } from './preview-activity';
 import { PREVIEW_STORES } from './preview-store';
 import { DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, type AdBlocking, type BrowserSettings, type DeviceMaker, type MailAway, type MailRule, type MobiusBridge, type SpaceStatus, type UsageRow } from '@mobius/shared';
@@ -418,8 +419,8 @@ function PREVIEW_USAGE(): UsageRow[] {
 }
 
 export function installPreviewBridge(): boolean {
-  const w = window as unknown as { __TAURI_INTERNALS__?: unknown; mobius?: MobiusBridge };
-  if (w.mobius || w.__TAURI_INTERNALS__) return false;
+  const w = window as unknown as { mobius?: MobiusBridge };
+  if (w.mobius || inMobius()) return false;
   const root = node('') as Record<string, unknown>;
   w.mobius = new Proxy(root, { get: (target, key) => (key === 'platform' ? 'win32' : target[key as string]) }) as unknown as MobiusBridge;
   return true;

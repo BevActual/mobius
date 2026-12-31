@@ -35,10 +35,8 @@ pub(crate) use interface_window;
 #[cfg(not(windows))]
 pub fn web_view_window<'a>(app: &'a tauri::AppHandle, label: &str, script: &str) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle> {
     // Files dragged in from outside go to the page itself, as in the main window.
-    let mut builder = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::default()).disable_drag_drop_handler();
-    if !script.is_empty() {
-        builder = builder.initialization_script(script);
-    }
+    let builder = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::default()).disable_drag_drop_handler();
+    let mut builder = builder.initialization_script(crate::web_view_door::script(label, script));
     #[cfg(target_os = "linux")]
     if let Some(dir) = crate::web_data() {
         builder = builder.data_directory(dir);
