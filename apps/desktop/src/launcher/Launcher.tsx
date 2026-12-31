@@ -442,7 +442,7 @@ export function Launcher({
   }, [again, open, view, switchView]);
   const [grown, setGrown] = useState(false);
   // The field and nothing else, until something is typed, chosen from its buttons, or asked for with the down arrow.
-  const alone = fieldAlone && (!inline || !!floating) && !grown && !query && view === 'start' && !scope && !actionsFor && !naming && !aboutNow;
+  const alone = fieldAlone && (!inline || !!floating) && !grown && (!query || (inline && !open)) && view === 'start' && !scope && !actionsFor && !naming && !aboutNow;
   const [status, setStatus] = useState('');
   // While a pinned app is dragged the order lives here; it is saved once, when it is let go.
   const [dragOrder, setDragOrder] = useState<AppId[] | null>(null);

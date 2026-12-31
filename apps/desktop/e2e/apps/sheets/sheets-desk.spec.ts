@@ -158,7 +158,7 @@ test('every row of the workbook\'s name that opens a box opens it, and a workboo
   const name = () => shell().getByRole('button', { name: /^File: / });
   await name().click();
   // A new row that opens something is tried here too.
-  await expect(shell().getByRole('menuitem').filter({ hasText: '…' })).toHaveText([/^All workbooks…/, /^Rename workbook…/, /^Names…/, /^Conditional formatting…/, /^Goal seek…/, /^Open an Excel file…/, /^Print or save as PDF…/, /^Find or open…/]);
+  await expect(shell().getByRole('menuitem').filter({ hasText: '…' })).toHaveText([/^Find or open…/, /^All workbooks…/, /^Rename workbook…/, /^Names…/, /^Conditional formatting…/, /^Goal seek…/, /^Open an Excel file…/, /^Print or save as PDF…/]);
   await shell().keyboard.press('Escape');
   const open = async (row: string) => { await expect(shell().getByRole('menu')).toHaveCount(0); await name().click(); await shell().getByRole('menuitem', { name: row }).click(); };
   await open('All workbooks…');
