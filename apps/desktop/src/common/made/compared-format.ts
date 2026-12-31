@@ -25,7 +25,7 @@ export function parseCompared(raw: unknown): ComparedTable | null {
   })).filter((t) => t.name);
   if (things.length < 2 || facts.length === 0 || sources.length === 0) return null;
   const l = isObject(raw.limit) ? raw.limit : null, value = number(l?.value), per = number(l?.per), fact = number(l?.fact);
-  const limit: ComparedLimit | undefined = l && value !== undefined && per && fact !== undefined && fact in facts ? { label: words(l.label, 60), fact, value, per, unit: words(l.unit, 12), kind: words(l.kind, 20), most: l.most !== false } : undefined;
+  const limit: ComparedLimit | undefined = l && value !== undefined && per && fact !== undefined && fact in facts ? { label: words(l.label, 60), fact, value, per, unit: words(l.unit, 12), kind: words(l.kind, 20), most: l.most !== false, ...(number(l.was) !== undefined ? { was: number(l.was)! } : {}) } : undefined;
   return { title: words(raw.title, 60), facts, things, sources, at: number(raw.at) ?? 0, asked: raw.asked, ...(limit ? { limit } : {}), ...(number(raw.reading) ? { reading: number(raw.reading)! } : {}) };
 }
 
@@ -62,11 +62,15 @@ export function stands(thing: ComparedThing, limit: ComparedLimit, fact: string,
 /** The ends and the step of the limit's slider: wide enough to pass everything found, on round steps the limit itself is on. */
 export function slide(table: ComparedTable): { min: number; max: number; step: number } {
   const l = table.limit!;
-  const all = [l.value, ...table.things.flatMap((t) => (t.cells[l.fact] ?? []).filter((f) => f.kind === l.kind).map((f) => f.base! / l.per))];
-  const top = Math.max(...all) * 1.15, low = Math.min(...all) * 0.85, on = (step: number) => Math.abs(l.value / step - Math.round(l.value / step)) < 1e-6;
+  const said = l.was ?? l.value;
+  const all = [said, ...table.things.flatMap((t) => (t.cells[l.fact] ?? []).filter((f) => f.kind === l.kind).map((f) => f.base! / l.per))];
+  const top = Math.max(...all) * 1.15, low = Math.min(...all) * 0.85, on = (step: number) => Math.abs(said / step - Math.round(said / step)) < 1e-6;
   const step = [100, 50, 10, 5, 1, 0.5, 0.25, 0.1, 0.05, 0.01].find((s) => s <= (top - low) / 12 && on(s)) ?? 0.01;
   return { min: Math.floor(low / step) * step, max: Math.ceil(top / step) * step, step };
 }
+
+/** The comparison with its limit where it was slid to. */
+export const slidTo = (table: ComparedTable, value: number): ComparedTable => (table.limit && table.limit.value !== value ? { ...table, limit: { ...table.limit, value, was: table.limit.was ?? table.limit.value } } : table);
 
 /** What goes along with a question asked from the card. */
 export const comparedWords = (t: ComparedTable): string[] => [

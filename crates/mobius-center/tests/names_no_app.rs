@@ -6,6 +6,7 @@ use std::{collections::BTreeMap, path::Path};
 
 const LEFT: &[(&str, usize, &str)] = &[
     ("assistant/made.rs", 1, "the sign of a currency, not the app"),
+    ("assistant/measure.rs", 1, "the Canadian dollar, not the app"),
     ("assistant/show.rs", 6, "the levels its tools ask for, each app's own, and the folders of the two pages it shows"),
     ("assistant/workspace_guide.rs", 1, "what a dashboard's tiles can show, told to the model"),
     ("making/shots.rs", 3, "a clip made by a model, whose tool Video has"),
