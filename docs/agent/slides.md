@@ -24,14 +24,16 @@ What to say on this slide.
 - **Theme** (the whole deck): one line before the first slide, `<!-- theme: {"palette":"ocean","heading":"serif",
   "body":"sans","accent":"#0a84ff"} -->`. `palette` is `classic` (the default), `paper`, `ocean`, `forest`, `ember` or
   `mono` and colours all four styles; `heading` (kicker and title) and `body` are `sans`, `serif` or `mono`; `accent`
-  (`#rrggbb`) replaces the Accent style's colour. Leave out what stays default; with nothing left, leave out the line.
+  (`#rrggbb`) replaces the Accent style's colour; `minutes` is how long the talk may take, which the presenter's view
+  keeps time by (set it only when the person says how long they have). Leave out what stays default; with nothing left, leave out the line.
 - **Style** `<!-- style: light|dark|warm|accent -->`, light when left out. Accent opens a deck, dark marks a section.
 - **Transition** `<!-- transition: none|dissolve|push|move-in -->`, dissolve when left out. `<!-- skip -->` leaves a slide out of Play. `<!-- build -->` brings the slide's bullets in one at a time in Play (and in PowerPoint, as a fade on each bullet per click): use it for a slide whose points are talked through in turn.
 - `### kicker` above the `##` title, `-` bullets, a picture `![](path)` on its own line (kept beside the deck), other lines body text.
 - **Boxes**: text boxes and shapes over the layout, one comment line each, back to front. `x`, `y`, `w`, `h` are percent
   of the slide's width and height (0–100). `kind` is `text`, `rect`, `ellipse` or `line` (a line runs from its box's top
   left to bottom right; `"flip": true` runs it bottom left to top right; `h: 0` is level). `text` is the words (shapes may
-  hold words too, centred), `size` their size against body text (1 when left out, 0.3–12), `fill` a shape's or line's
+  hold words too, centred), `size` their size against body text (1 when left out, 0.3–12), `font` `sans`, `serif` or
+  `mono` when it is not the deck's own, `fill` a shape's or line's
   colour and `color` the words' colour, both `#rrggbb`. Leave both out to take the slide style's colour.
 - **Charts** are boxes of `kind` `chart` with their numbers: `<!-- box: {"kind":"chart","x":20,"y":22,"w":60,"h":64,
   "chart":{"type":"column","labels":["Q1","Q2","Q3"],"series":[{"name":"Sales","values":[12,18,15]}]}} -->`. `type` is

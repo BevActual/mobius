@@ -33,6 +33,9 @@ struct Live {
     first: u64,
     /// Windows with the document open, longest first (the first one is the owner), and when each last spoke.
     clients: Vec<(String, Instant)>,
+    /// What the file held when the owner last read or wrote it: what the copy is a change of. A window taking the file
+    /// over goes on from it, so what another program did to the file meanwhile is seen as theirs and not written over.
+    file: Option<String>,
 }
 
 impl Live {
@@ -164,6 +167,19 @@ impl LiveDocs {
         }
         live.base = Some(doc);
         live.base_version = version;
+        json!({ "ok": true })
+    }
+
+    /// What the file of the copy last held, for the window taking it over; null when it was never said.
+    pub fn file(&self, path: &str) -> Value {
+        json!({ "text": self.docs().get(path).and_then(|live| live.file.clone()) })
+    }
+
+    /// The owner read or wrote the file, which holds `text` now. Not kept for a document that is not open live.
+    pub fn file_is(&self, path: &str, text: String) -> Value {
+        let mut docs = self.docs();
+        let Some(live) = docs.get_mut(path) else { return json!({ "ok": false }) };
+        live.file = Some(text);
         json!({ "ok": true })
     }
 
@@ -308,6 +324,23 @@ mod tests {
         assert_eq!(live.since("docs/A.md", 1)["steps"], json!([step(2), step(3)]));
         assert_eq!(live.since("docs/A.md", 9)["reset"], true);
         assert_eq!(live.compact("docs/A.md", &a, 7, json!({}), t)["ok"], false);
+    }
+
+    #[test]
+    fn a_window_taking_over_is_told_what_the_file_held_when_the_owner_last_had_it() {
+        let live = LiveDocs::new();
+        let t = Instant::now();
+        let a = live.join("slides/A.md", t)["client"].as_str().unwrap().to_owned();
+        assert_eq!(live.file("slides/A.md")["text"], Value::Null);
+        assert_eq!(live.file_is("slides/A.md", "one".into())["ok"], true);
+        let b = live.join("slides/A.md", t)["client"].as_str().unwrap().to_owned();
+        live.leave("slides/A.md", &a);
+        assert_eq!(live.file("slides/A.md")["text"], "one");
+        assert_eq!(live.file_is("slides/A.md", "two".into())["ok"], true);
+        // It goes with the copy.
+        live.leave("slides/A.md", &b);
+        assert_eq!(live.file("slides/A.md")["text"], Value::Null);
+        assert_eq!(live.file_is("slides/A.md", "two".into())["ok"], false);
     }
 
     #[test]

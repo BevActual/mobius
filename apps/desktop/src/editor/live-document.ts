@@ -25,6 +25,9 @@ export interface LiveApi {
   push(path: string, client: string, version: number, steps: unknown[]): Promise<{ ok: boolean; version?: number }>;
   since(path: string, version: number): Promise<LiveSince>;
   compact(path: string, client: string, version: number, doc: unknown): Promise<{ ok: boolean }>;
+  /** What the file held when the owner last read or wrote it: what the copy is a change of. */
+  file(path: string): Promise<{ text: string | null }>;
+  fileIs(path: string, text: string): Promise<unknown>;
   leave(path: string, client: string): Promise<unknown>;
   alive(clients: string[]): Promise<unknown>;
   onSteps(listener: (s: LiveSteps) => void): () => void;
@@ -43,6 +46,22 @@ export interface LiveEditor {
 export const ALIVE_MS = 5_000;
 /** Confirmed steps after which the owner gives the host its document, so a window opening it later starts there. */
 const COMPACT_EVERY = 200;
+
+const HELD = 'mobius.live-held';
+const heldNow = (): Record<string, string> => { try { return JSON.parse(window.sessionStorage.getItem(HELD) ?? '{}') as Record<string, string>; } catch { return {}; } };
+let heldBefore: Record<string, string> | null = null;
+/** This window has `path` as `client`. Loaded again, a page cannot say goodbye: the client it had here before would hold
+ *  the document until it is found silent. It is let go now that this one has the copy, with what was not saved in it. */
+export function heldHere(api: LiveApi, path: string, client: string): void {
+  try {
+    // Only after a reload: a window opened from this one starts with a copy of the list, and those are still in use.
+    heldBefore ??= (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload' ? heldNow() : {};
+    const was = heldBefore[path];
+    delete heldBefore[path];
+    window.sessionStorage.setItem(HELD, JSON.stringify({ ...heldNow(), [path]: client }));
+    if (was && was !== client) void api.leave(path, was).catch(() => {});
+  } catch { /* Not kept: the old client is dropped once it has been silent. */ }
+}
 
 const open = new Set<LiveDocument>();
 let beat: ReturnType<typeof setInterval> | null = null;
@@ -84,6 +103,7 @@ export class LiveDocument {
     }
     this.install(version);
     this.setOwner(joined.owner);
+    heldHere(this.api, this.path, joined.client);
   }
 
   /** Leaves the document (the tab or window closed): the owner passes on, or the copy goes with the last window. */
