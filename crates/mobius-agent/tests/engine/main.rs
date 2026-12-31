@@ -1107,6 +1107,62 @@ fn on_a_small_window_full_of_tools_a_turn_is_offered_its_apps_tools_and_the_ever
 }
 
 #[test]
+fn on_a_small_window_the_tools_leave_the_conversation_room() {
+    let mut w = world(10);
+    // The application's kinds at about their real size: on 16,384 tokens, Home's with Sheets' were refused (0.1.55).
+    for (name, chars) in [("calendar.list", 9_700), ("facts.calc", 1_900), ("files.read", 7_400), ("look.check", 1_900), ("mail.search", 2_800), ("memory.remember", 1_000), ("notes.search", 1_000), ("sheets.read", 9_600), ("show.card", 8_400), ("tasks.add", 6_000), ("web.search", 1_600)] {
+        w.core.register_tool(ToolSpec::new(name, &"x".repeat(chars), &format!("{}.read", name.split('.').next().unwrap())).unwrap(), Box::new(|_| Ok(json!([])))).unwrap();
+    }
+    let system = TurnSetup { system: Some("s".repeat(6_000)), ..TurnSetup::default() };
+    let size = |r: &ChatRequest| (r.system.len() + r.tools.iter().map(|t| t.name.len() + t.description.len() + t.input_schema.to_string().len()).sum::<usize>()) / 4;
+    let has = |r: &ChatRequest, name: &str| r.tools.iter().any(|t| t.name == name);
+
+    w.engine.set_context_window(Some(16_384));
+    let (_, step) = w.engine.start_with(&w.core, vec![], "In my Expenses sheet, April should be 1,695.", 1, system.clone());
+    let r = request_of(&step);
+    assert!(size(&r) < 16_384 * 7 / 10, "{}", size(&r));
+    assert!(has(&r, "sheets.read") && has(&r, "files.read") && has(&r, "tasks.add") && !has(&r, "show.card"));
+    let more = r.tools.iter().find(|t| t.name == "tools.add").unwrap();
+    assert!(more.description.contains("show (card)"), "it can still be asked for: {}", more.description);
+    // What the person names stays, whatever else has to go.
+    let (_, step) = w.engine.start_with(&w.core, vec![], "Search the web and email me the answer", 2, system.clone());
+    let r = request_of(&step);
+    assert!(has(&r, "web.search") && has(&r, "mail.search"));
+    // So do the app's own.
+    let (_, step) = w.engine.start_with(&w.core, vec![], "go", 3, TurnSetup { app: Some("mail".to_owned()), ..system.clone() });
+    assert!(has(&request_of(&step), "mail.search"));
+    // With room for all of them, nothing goes.
+    w.engine.set_context_window(Some(32_768));
+    let (_, step) = w.engine.start_with(&w.core, vec![], "In my Expenses sheet, April should be 1,695.", 4, system);
+    assert!(has(&request_of(&step), "show.card"));
+}
+
+#[test]
+fn a_first_question_the_model_cannot_hold_fails_in_plain_words() {
+    let mut w = world(10);
+    let refused = || Err(ProviderError::Http { status: 400, message: "request (16803 tokens) exceeds the available context size (16384 tokens), try increasing it".into() });
+    let provider = ScriptedProvider::new(vec![refused()]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "what is in this sheet?", 1);
+    let Step::Failed { message } = drive(&mut w, &mut turn, &provider, step) else { panic!("it should fail") };
+    assert!(message.contains("Context size") && !message.contains("16803"), "{message}");
+    let used = turn.drain_events().into_iter().filter_map(|e| if let AgentEvent::Context { used, limit } = e { Some((used, limit)) } else { None }).next_back().unwrap();
+    assert_eq!(used.0, used.1, "the ring shows a full window beside it");
+    // The server says meanwhile how little its model holds: asked once more, with fewer tools.
+    w.core.register_tool(ToolSpec::new("show.card", &"x".repeat(40_000), "show.card").unwrap(), Box::new(|_| Ok(json!([])))).unwrap();
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "what is in this sheet?", 3);
+    assert!(request_of(&step).tools.iter().any(|t| t.name == "show.card"));
+    w.engine.set_context_window(Some(8_192));
+    let step = w.engine.on_model(&mut turn, &mut w.core, refused());
+    assert!(!request_of(&step).tools.iter().any(|t| t.name == "show.card"));
+    assert!(matches!(w.engine.on_model(&mut turn, &mut w.core, refused()), Step::Failed { message } if message.contains("Context size")), "once only");
+    // Refused again after making room: the same words.
+    let provider = ScriptedProvider::new(vec![refused(), text("A summary."), refused()]);
+    let history = vec![Message::user("a"), Message::Assistant { text: "b".into(), tool_calls: vec![] }];
+    let (mut turn, step) = w.engine.start(&w.core, history, "and now?", 2);
+    assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::Failed { message } if message.contains("Context size")));
+}
+
+#[test]
 fn with_many_tools_a_turn_is_offered_its_apps_and_adds_others_by_kind_for_the_rest_of_the_conversation() {
     let mut w = world(10);
     // As many tools as the application has, on a large window: together they make every request long.

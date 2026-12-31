@@ -46,6 +46,8 @@ import { TurnStepsContext, useTurnStep, useTurnSteps } from './useTurnSteps';
 
 /** Why a step's Undo puts nothing back: what it changed was changed again since. Pressed even so, the host says why. */
 const LATER = 'That changed again after this step. Putting it back would lose those changes too.';
+/** The model could not hold the question (mobius-agent's TOO_LONG): the setting it names is one press away. */
+const tooLong = (text: string) => text.includes('larger Context size');
 
 const STATUS_TEXT: Record<ToolStatus, string> = {
   running: 'Running…',
@@ -511,7 +513,7 @@ export interface ChatPanelProps {
   activeConversation: string;
   onNewConversation: () => void;
   onSelectConversation: (id: string) => void;
-  onOpenSettings: (section?: 'safety') => void;
+  onOpenSettings: (section?: 'safety' | 'context-size') => void;
   /** Abilities, from the plus menu. */
   onOpenAbilities?: (() => void) | undefined;
   /** `full` is the Agent app: no conversation menu (the list is beside it) and a wide reading column. */
@@ -1082,6 +1084,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                   {settled && index === state.items.length - 1 && lastUser >= 0 && (
                     <div className="msg-actions assistant" data-last>
                       <button type="button" className="msg-action" aria-label="Try again" onClick={() => void retry()}>Try again</button>
+                      {tooLong(item.text) && <button type="button" className="msg-action" onClick={() => onOpenSettings('context-size')}>Context size</button>}
                     </div>
                   )}
                 </Fragment>

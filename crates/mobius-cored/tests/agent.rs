@@ -911,7 +911,7 @@ fn a_reviewer_that_cannot_answer_sends_the_question_to_the_person_unchanged() {
 
 #[test]
 fn the_effort_can_be_set_and_goes_to_the_model_and_only_known_values_are_accepted() {
-    let server = fake(vec![says(&["a"], 0), says(&["b"], 0), says(&["c"], 0)]);
+    let server = fake(vec![says(&["a"], 0), says(&["b"], 0), says(&["c"], 0), says(&["d"], 0)]);
     let mut d = Daemon::start(&[]);
     configure(&mut d, &server);
     assert!(d.call(5, "agent.set_effort", json!({ "effort": "medium" })).get("error").is_none());
@@ -925,13 +925,20 @@ fn the_effort_can_be_set_and_goes_to_the_model_and_only_known_values_are_accepte
     d.call(8, "agent.send", json!({ "conversation": "c1", "text": "again" }));
     d.until_event("done");
     assert!(server.bodies.lock().unwrap()[1].get("reasoning_effort").is_none());
+    assert_eq!(server.bodies.lock().unwrap()[1]["chat_template_kwargs"]["enable_thinking"], false, "a model on this computer answers straight away");
+    assert!(server.bodies.lock().unwrap()[0].get("chat_template_kwargs").is_none(), "and thinks when an effort was chosen");
     // Off: a model on this computer is told not to think, and no effort name is sent.
     assert!(d.call(9, "agent.set_effort", json!({ "effort": "none" })).get("error").is_none());
     d.call(10, "agent.send", json!({ "conversation": "c1", "text": "quick" }));
     d.until_event("done");
-    let off = &server.bodies.lock().unwrap()[2];
-    assert_eq!(off["chat_template_kwargs"]["enable_thinking"], false);
-    assert!(off.get("reasoning_effort").is_none());
+    // A mode that wants little thinking (Mail's Triage) gets none there.
+    d.call(11, "agent.set_effort", json!({ "effort": "" }));
+    d.call(12, "agent.send", json!({ "conversation": "c1", "text": "triage", "effort": "low" }));
+    d.until_event("done");
+    for off in &server.bodies.lock().unwrap()[2..] {
+        assert_eq!(off["chat_template_kwargs"]["enable_thinking"], false);
+        assert!(off.get("reasoning_effort").is_none());
+    }
 }
 
 #[test]
@@ -1006,7 +1013,7 @@ fn a_long_conversation_is_summarised_through_the_real_pipe_and_the_summary_is_ne
     assert!(bodies[1]["messages"].to_string().contains("checkpoint summary"));
     assert_eq!(bodies[1]["chat_template_kwargs"], json!({ "enable_thinking": false }), "a local server is asked not to reason");
     assert!(bodies[1]["max_tokens"].as_u64().is_some_and(|m| m <= 8_000));
-    assert!(bodies[2].get("max_tokens").is_none() && bodies[2].get("chat_template_kwargs").is_none(), "the real answer is not limited");
+    assert!(bodies[2].get("max_tokens").is_none(), "the real answer is not limited");
     assert!(bodies[2]["messages"][1]["content"].as_str().unwrap().contains("S-U-M"));
     let history = d.call(5, "agent.history", json!({ "conversation": "c1" }));
     assert_eq!(history["result"].as_array().unwrap().len(), 4, "the transcript keeps every message");
