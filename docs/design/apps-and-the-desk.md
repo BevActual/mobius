@@ -79,6 +79,9 @@ Shared by every app (`src/ui`), so none makes its own:
 - **A name the app draws itself** (`OneBarName`): the Browser's address stands where the name does, and opens the same menu.
   The app's list then opens under what is marked `data-list-from`, as wide as its panel's `overWidth`.
 
+- **The open thread** stands beside the app. From 861 to 1100 px the app ends where the thread begins (`foot.css`), so nothing
+  in it has to know; in a smaller window the thread slides over it, and what floats at the foot keeps to `--covered`.
+
 A tool that moves to the foot stays in the list Ctrl+K finds tools in. With the Desk off (`useNoSide()` is false) the tools are in the bar and
 the settings in their column, as before.
 

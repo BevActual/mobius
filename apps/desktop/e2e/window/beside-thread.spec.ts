@@ -64,3 +64,44 @@ for (const { app, page, seed } of WORK) test(`${app}: nothing lies under the ope
     if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `beside-${app.replace(' ', '-').toLowerCase()}-${width}.png`) }); }
   }
 });
+
+// Between the two, an app with no side bar ends where the thread begins, whatever it shows.
+const NEW: [string, string][] = [['New document', 'Docs'], ['New workbook', 'Sheets'], ['New note', 'Notes'], ['New design', 'Design'], ['New part', 'CAD'], ['New scene', '3D'], ['New home', 'Rooms'], ['New song', 'Music'], ['New animation', 'Motion'],
+  ['New form', 'Forms'], ['Calendar', 'Calendar']];
+// Recorder and Passwords have no thread beside them, on purpose.
+const LISTS = ['Tasks', 'Files', 'Contacts', 'Database', 'Money', 'Photo', 'Video', 'Paint', 'Messages', 'Mail', 'Code', 'Browser'];
+/** Buttons a person sees whose middle something else lies on, or that reach under the thread. */
+const covered = () => shell().evaluate(() => {
+  const edge = document.querySelector('.dock.right')!.getBoundingClientRect().left;
+  return [...document.querySelectorAll<HTMLElement>('.stage :is(button, input, select, textarea, [role="slider"])')].flatMap((el) => {
+    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || (el as HTMLButtonElement).disabled) return [];
+    const r = el.getBoundingClientRect(), name = `${el.getAttribute('aria-label') ?? el.textContent ?? ''} (${el.className})`;
+    if (r.width < 5 || r.height < 5 || r.bottom > innerHeight || r.top < 0) return [];
+    // Scrolled out of its own list is not covered: the list can be scrolled.
+    for (let up = el.parentElement; up && !up.matches('.stage'); up = up.parentElement) if (/auto|scroll/.test(getComputedStyle(up).overflow)) { const box = up.getBoundingClientRect(); if (r.right > box.right + 1 || r.left < box.left - 1 || r.bottom > box.bottom + 1 || r.top < box.top - 1) return []; }
+    if (r.right > edge + 1) return [`${name} is under the thread`];
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !top?.closest('.dock.right') ? [] : [`${name} is under the thread`];
+  });
+});
+test('every app ends where the thread begins in a narrow window', async () => {
+  test.setTimeout(150_000);
+  mobius = await launch(`${fixture.origin}/`, { userData });
+  await resizeWindow(mobius.app, 1087, 760);
+  const wrong: string[] = [];
+  for (const [ask, app] of [...NEW, ...LISTS.map((name): [string, string] => [name, name])]) {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(ask);
+    const row = shell().getByRole('option', { name: new RegExp(`^${ask}`) }).first();
+    await expect(row, app).toBeVisible();
+    await row.click();
+    await shell().waitForTimeout(500);
+    const thread = shell().locator('.dock.right');
+    if (!(await thread.isVisible())) { await shell().keyboard.press('Control+Shift+m'); await shell().waitForTimeout(500); }
+    if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `ends-${app.toLowerCase()}.png`) });
+    if (!(await thread.isVisible())) { wrong.push(`${app}: no thread`); continue; }
+    for (const said of await covered()) wrong.push(`${app}: ${said}`);
+    await shell().keyboard.press('Escape');
+  }
+  expect(wrong).toEqual([]);
+});
