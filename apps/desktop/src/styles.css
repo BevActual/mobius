@@ -1516,7 +1516,7 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .canvas-shape, .canvas-label { height: 28px; padding: 0 8px; border-radius: var(--radius-control); border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
 .canvas-label { width: 120px; }
 .canvas-count { color: var(--muted); font-size: var(--fs-sm); }
-.canvas-view { position: relative; flex: 1; min-height: 0; overflow: hidden; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; background-color: color-mix(in srgb, var(--ink) 3%, var(--bg)); background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 1.2px); }
+.canvas-view { position: relative; flex: 1; min-height: 0; overflow: clip; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; background-color: color-mix(in srgb, var(--ink) 3%, var(--bg)); background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 1.2px); }
 .canvas-page[data-tool="sticky"] .canvas-view, .canvas-page[data-tool="shape"] .canvas-view, .canvas-page[data-tool="text"] .canvas-view, .canvas-page[data-tool="pen"] .canvas-view, .canvas-page[data-tool="arrow"] .canvas-view { cursor: crosshair; }
 .canvas-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .canvas-lines { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }

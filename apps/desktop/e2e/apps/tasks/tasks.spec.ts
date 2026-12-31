@@ -39,13 +39,11 @@ const todo = (): Locator => page().getByRole('list', { name: 'To do' });
 const file = (list: string) => path.join(userData, 'workspace', 'tasks', `${list}.md`);
 const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-/** Tasks as Mobius now is, with the Desk on and the lists at the left. `old`: as it was before the Desk, which can still be chosen. */
-async function start(replies: ModelReply[] = [], { old = false } = {}): Promise<void> {
-  if (!old) {
-    // What a test's Mobius starts with (harness.ts), as those are only written where there are no choices yet.
-    fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ agentPrivateUrls: true, setupDone: true, approvalMode: 'manual', morningBrief: false, foresight: 'off' }));
-    deskFrom(userData);
-  }
+/** Tasks with the lists at the left. */
+async function start(replies: ModelReply[] = []): Promise<void> {
+  // What a test's Mobius starts with (harness.ts), as those are only written where there are no choices yet.
+  fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ agentPrivateUrls: true, setupDone: true, approvalMode: 'manual', morningBrief: false, foresight: 'off' }));
+  deskFrom(userData);
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   // Room for the whole toolbar: in a narrow window its controls move into the ⋯ menu.
@@ -55,7 +53,6 @@ async function start(replies: ModelReply[] = [], { old = false } = {}): Promise<
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
   await shell().keyboard.press('Enter');
   await expect(page()).toBeVisible();
-  if (old) return;
   await expect(lists()).toBeVisible();
 }
 
@@ -643,29 +640,6 @@ test('asked to, Mobius shows a list beside the work, and it stays as the person\
   await expect(piece).toBeVisible();
 });
 
-test('as Mobius was before the Desk, a picked task’s done, date, flag, list and delete are in the bar', async () => {
-  fs.mkdirSync(path.dirname(file('Home')), { recursive: true });
-  fs.writeFileSync(file('Home'), '# Home\n\n- [ ] Sweep the yard\n- [ ] Learn the banjo\n');
-  await start([], { old: true });
-  await lists().getByRole('button', { name: /^Home/ }).click();
-  await expect.poll(inBar).toEqual(['Add a task']);
-  await page().getByRole('button', { name: 'Sweep the yard', exact: true }).hover();
-  await page().getByRole('button', { name: 'Details for Sweep the yard' }).click();
-  await expect.poll(inBar).toEqual(['Add a task', 'Mark done', 'Date: choose when', 'Flag', 'Move to a list', 'Delete the task']);
-  await bar().getByRole('button', { name: 'Flag' }).click();
-  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toMatch(/- \[ \] Sweep the yard.*flag/i);
-  await expect(bar().getByRole('button', { name: 'Flag' })).toHaveAttribute('aria-pressed', 'true');
-  await bar().getByRole('button', { name: 'Date: choose when' }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Someday' }).click();
-  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toMatch(/- \[ \] Sweep the yard.*someday/i);
-  if (process.env.MOBIUS_SCREENS) {
-    await shell().waitForTimeout(400);
-    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-task.png') });
-  }
-  await bar().getByRole('button', { name: 'Delete the task' }).click();
-  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).not.toContain('Sweep the yard');
-});
-
 test('a task with a time reminds at that time: a pill with Open, and the system’s notice while Mobius is in the background', async () => {
   const now = new Date();
   const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -851,33 +825,6 @@ test('choose many tasks with Ctrl- and Shift-click, then do one thing to all of 
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n');
   await shell().locator('.ui-undo', { hasText: 'Deleted 3 tasks' }).getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] One\n- [ ] Two (flagged)\n- [ ] Four (flagged)\n');
-});
-
-test('with a menu open, a press on another menu’s button opens that one, and a press beside them only closes it', async () => {
-  // Show and Sort stand beside the name as they did before the Desk: two menus next to each other.
-  await start([], { old: true });
-  await lists().getByRole('button', { name: /^Inbox/ }).click();
-  const press = async (button: Locator) => {
-    const at = (await button.boundingBox())!;
-    await shell().mouse.click(at.x + at.width / 2, at.y + at.height / 2);
-  };
-  const menus = shell().getByRole('menu');
-  await press(shell().getByRole('button', { name: /^File: / }));
-  await expect(menus).toHaveCount(1);
-  const sort = shell().getByRole('button', { name: /^Sort by: /, includeHidden: true });
-  await press(sort);
-  await expect(shell().getByRole('menu', { name: 'Sort by' })).toBeVisible();
-  await expect(menus).toHaveCount(1);
-  await press(shell().getByRole('button', { name: /^Show: /, includeHidden: true }));
-  await expect(shell().getByRole('menu', { name: 'Show which tasks' })).toBeVisible();
-  await expect(menus).toHaveCount(1);
-  // Its own button closes it, and so does a press on nothing.
-  await press(shell().getByRole('button', { name: /^Show: /, includeHidden: true }));
-  await expect(menus).toHaveCount(0);
-  await press(sort);
-  await expect(menus).toHaveCount(1);
-  await shell().mouse.click(900, 700);
-  await expect(menus).toHaveCount(0);
 });
 
 test('a task waits for another: chosen in Details, said on its row, kept in the file, and free once the other is done', async () => {

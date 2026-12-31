@@ -162,7 +162,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     lights: ADD_LIGHTS.map((l) => ({ label: l.label, icon: <Icon>{KIND_ICON.light}</Icon>, run: () => addObject('light', l.type) })),
     add: [...addEntries, { label: 'Bring in glTF…', separated: true, run: () => picker.current?.click() }],
     share: exports,
-    name: [{ label: 'All scenes', run: onAll }, ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : [])],
+    name: [{ label: 'Scenes as pictures', run: onAll }, ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : [])],
     more: menu.filter((e) => !own.has(e.label) && e.label !== 'Scene with Mobius…').map((e, i) => (i ? e : { ...e, separated: false })),
   };
   // Over the view (SceneTools.tsx): the light with nothing chosen, and a drag along one axis by its arrow.

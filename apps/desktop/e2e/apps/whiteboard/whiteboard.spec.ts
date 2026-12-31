@@ -241,10 +241,8 @@ test('Mobius sorting the board shows dashed, and is kept or discarded', async ()
 
 test('the Inspector shows the picked item and changes its text and size', async () => {
   await start();
-  await showInspector();
-  const whole = shell().getByLabel('This board');
-  await expect(whole).toContainText('Sticky');
   await board().getByLabel('Sticky: Walkable').click();
+  await shell().getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: 'All settings' }).click();
   const about = shell().getByLabel('About Sticky');
   await about.getByRole('textbox', { name: 'Text' }).fill('Walkable and quiet');
   await expect.poll(() => saved().items.find((x) => x.id === 's1')?.text).toBe('Walkable and quiet');

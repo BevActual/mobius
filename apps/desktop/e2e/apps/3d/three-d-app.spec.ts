@@ -803,6 +803,7 @@ test('Edit mode, more: the knife cuts along a line drawn, faces are cut in four,
   await view().getByRole('button', { name: 'View from' }).click();
   await shell().getByRole('menuitem', { name: /^Front/ }).click();
   await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Home');
   await shell().keyboard.press('3');
   const status = () => view().locator('.scene-status'), box = (await canvas().boundingBox())!, mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const mesh = () => (object('Cube') as { mesh?: { positions: number[]; indices: number[]; faces?: number[] } }).mesh;
@@ -978,6 +979,7 @@ test('Sculpt mode: the cube cut fine, Draw raises its top, Ctrl digs, Grab pulls
   const lowTop = () => { const p = mesh().mesh!.positions; let low = Infinity; for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]!) < 0.5 && Math.abs(p[i + 1]!) < 0.5 && p[i + 2]! > 0) low = Math.min(low, p[i + 2]!); return low; };
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('7');
+  await shell().keyboard.press('Home');
   const box = (await canvas().boundingBox())!;
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const stroke = async (dx: number, dy: number, mods: string[] = []) => {
@@ -1043,6 +1045,7 @@ test('Sculpt mode, more: detail where the brush works, both sides at once, a mas
   await expect.poll(corners).toBeGreaterThanOrEqual(6000);
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('7');
+  await shell().keyboard.press('Home');
   const box = (await canvas().boundingBox())!, cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const drag = async (x0: number, y0: number, x1: number, y1: number) => { await shell().mouse.move(cx + x0, cy + y0); await shell().mouse.down(); await shell().mouse.move(cx + x1, cy + y1, { steps: 12 }); await shell().mouse.up(); };
   // How high the top stands on one side of the middle.
@@ -1149,6 +1152,7 @@ test('a shape just added takes the keys at once, is cut out of another, and can 
   const box = (await canvas().boundingBox())!;
   await shell().mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await shell().mouse.click(box.x + 20, box.y + box.height - 120);
+  await shell().keyboard.press('Home');
   await shell().keyboard.press('Shift+A');
   await shell().getByRole('menuitem', { name: 'Cylinder' }).click();
   await expect.poll(() => object('Cylinder')?.kind).toBe('cylinder');
@@ -1452,7 +1456,9 @@ test('things that fall: a ball pushed into a tower, its push drawn in the view, 
   const falls = (name: string) => (object(name) as unknown as { falls?: { made: string; kg?: number; push?: number[] } }).falls, keys = (name: string) => (object(name) as unknown as { keys?: { frame: number; at: number[] }[] }).keys;
   await outliner().getByRole('button', { name: 'Ball, sphere' }).click();
   await part('Animate');
+  await view().locator('.scene-stage').focus();
   await shell().keyboard.press('1');
+  await shell().keyboard.press('Home');
 
   // The bar's tool, or the choice at the right, and it plays as soon as it is known where things go.
   await expect(inspector().getByRole('radio', { name: /^Stays where it is/ })).toHaveAttribute('aria-checked', 'true');
@@ -1757,9 +1763,9 @@ test('a place made by rule: water, thicker pines, one tree moved, a clearing, a 
   expect(object('Cube')).toBeTruthy();
 });
 
-test('All scenes shows each scene through its camera, and a click goes back into it', async () => {
+test('Scenes as pictures shows each scene through its camera, and a click goes back into it', async () => {
   await start();
-  await runTool(shell(), 'All scenes');
+  await runTool(shell(), 'Scenes as pictures');
   const wall = shell().getByRole('group', { name: 'Your scenes' });
   await expect(wall.getByRole('button', { name: /^Still life/ }).locator('img')).toBeVisible();
   await shot('scene-wall.png');

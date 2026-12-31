@@ -76,7 +76,7 @@ const MARCH = [
 
 /** Asked from the space's menu, as a person does. */
 async function ask(answer = 'In March it costs 1,300 less.'): Promise<void> {
-  await shell().getByRole('button', { name: 'More for Kestrel P2 build' }).click();
+  await shell().getByRole('button', { name: 'Space: Kestrel P2 build' }).click();
   await shell().getByRole('menuitem', { name: 'Try it another way…' }).click();
   const box = shell().getByRole('textbox', { name: /Message/ });
   await expect(box).toBeFocused();

@@ -1443,3 +1443,28 @@ test('a sheet of thousands of rows draws the ones in view, and every one can be 
   await shell().getByLabel('Name box').press('Enter');
   await expect(grid().locator('[data-merged="D1000:D1030"]')).toHaveAttribute('rowspan', '31');
 });
+
+test('with a menu open, a press on another menu’s button opens that one, and a press beside them only closes it', async () => {
+  await start();
+  const press = async (button: Locator) => {
+    const at = (await button.boundingBox())!;
+    await shell().mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  };
+  const menus = shell().getByRole('menu');
+  await press(shell().getByRole('button', { name: /^File: / }));
+  await expect(menus).toHaveCount(1);
+  const sums = barTools(shell()).getByRole('button', { name: 'Sum', includeHidden: true }), arrange = barTools(shell()).getByRole('button', { name: 'Sort and filter', includeHidden: true });
+  await press(sums);
+  await expect(shell().getByRole('menu', { name: 'Sum' })).toBeVisible();
+  await expect(menus).toHaveCount(1);
+  await press(arrange);
+  await expect(shell().getByRole('menu', { name: 'Sort and filter' })).toBeVisible();
+  await expect(menus).toHaveCount(1);
+  // Its own button closes it, and so does a press on nothing.
+  await press(arrange);
+  await expect(menus).toHaveCount(0);
+  await press(sums);
+  await expect(menus).toHaveCount(1);
+  await shell().mouse.click(900, 700);
+  await expect(menus).toHaveCount(0);
+});

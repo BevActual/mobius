@@ -103,6 +103,7 @@ test('a publication is pages of frames: words flow through text frames, more pag
   await shot('publish-pages.png');
 
   // Delete takes it away again.
+  await page(1).getByRole('button', { name: 'Shape' }).click();
   await shell().keyboard.press('Delete');
   await expect.poll(() => saved().pages[0]!.items.filter((it) => it.kind === 'shape').length).toBe(0);
 
@@ -327,7 +328,7 @@ test('a picture is cropped in its frame: zoomed in, the part that shows moved, k
   await expect(frame).toHaveAttribute('data-selected', 'true');
   await sizes();
   const crop = shell().getByRole('group', { name: 'Crop' });
-  await crop.getByRole('spinbutton', { name: 'Zoom (%)' }).fill('200');
+  await shell().getByRole('complementary', { name: 'Inspector' }).getByRole('slider', { name: 'Zoom' }).fill('200');
   await expect.poll(() => (saved().pages[0]!.items[1] as Item & { zoom?: number }).zoom).toBe(2);
   await crop.getByRole('spinbutton', { name: 'Across (%)' }).fill('0');
   await expect.poll(() => (saved().pages[0]!.items[1] as Item & { focus?: { x: number; y: number } }).focus).toEqual({ x: 0, y: 0.5 });
