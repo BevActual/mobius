@@ -1319,6 +1319,7 @@ test('with the Desk on, today is the widest day and a sentence at the foot adds 
   await expect(block).toBeVisible();
   await expect(foot()).toHaveValue('');
   expect(fs.readFileSync(file('Calendar'), 'utf8')).toContain(`DTSTART:${ics(today())}T130000`);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-desk.png') });
   await page().getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(block).toHaveCount(0);
 });

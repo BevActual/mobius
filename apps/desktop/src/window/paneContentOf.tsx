@@ -122,7 +122,11 @@ export function paneContentOf(w: WithRequests) {
         // Terminal alone (Ctrl+K, New command): the terminal folded into Code, opened by itself.
         return <TerminalPage term={terminal} focusToken={terminalFocus} onAsk={askAboutTerminal} onFix={fixTerminal} />;
       case 'database':
-        return <DatabasePage db={databases} onEmail={(to) => { openApp('mail'); mail.compose(); mail.setEditing((e) => (e ? { ...e, to } : e)); }} listPanels={listFor('database')} review={databases.open && liveMarks.databases.has(databases.open) ? { conversation: conversation.state.conversation } : null} />;
+        return <DatabasePage onAsk={(prompt) => {
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (settings?.configured !== true || coreStatus !== 'ready' || conversation.state.busy) { startWithMobius(prompt); return; }
+          void conversation.send(prompt);
+        }} db={databases} onEmail={(to) => { openApp('mail'); mail.compose(); mail.setEditing((e) => (e ? { ...e, to } : e)); }} listPanels={listFor('database')} review={databases.open && liveMarks.databases.has(databases.open) ? { conversation: conversation.state.conversation } : null} />;
       case 'wiki':
         if (wikiPlace.kind === 'shared') return <SharedQueue incoming={wikiIncoming} />;
         if (wikiPlace.kind === 'drafts') return <FromMobius wiki={wiki} busy={conversation.state.busy} onAsk={(prompt) => askWiki(prompt, false)} onOpen={(path, title) => { setWikiPlace({ kind: 'page' }); void wiki.open(path, title); }} />;

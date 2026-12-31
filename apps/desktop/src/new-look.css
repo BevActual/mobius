@@ -161,6 +161,8 @@
   border: 0; border-radius: 0; background: var(--page-light, var(--page)); box-shadow: -1px 0 0 var(--one-line);
 }
 :root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-dock="bottom"] > .ui-panel { box-shadow: 0 -1px 0 var(--one-line); }
+/* The list of people and what they said are one white page, with no line between. */
+:root:not([data-panels="flat"]) .app[data-one]:has(.messages-side[data-desk]) .ui-panels-content.ui-panels-content.ui-panels-content { box-shadow: none; }
 :root:not([data-panels="flat"]) .app[data-one] .dock:is(.right, .inspector):not([data-floating]) { margin: 0; padding: var(--bar-h) 0 0; }
 .app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock[data-dock="right"], .dock.right:not([data-floating]), .dock.inspector) { position: relative; }
 .app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock[data-dock="right"], .dock.right:not([data-floating]), .dock.inspector)::before {
