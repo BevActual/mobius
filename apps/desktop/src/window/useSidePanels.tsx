@@ -44,7 +44,7 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
     reading, browser, newTab, surface, openRight, setFocusToken, downloads, pinnedPages, active, inReader, openApp,
     setNotice, workBeside, newLook, inActivity, activityFeed, conversation, inChanges, review, bots, archive, sideMode,
     setSideMode, agentView, setAgentView, botIds, wiki, inWiki, wikiPlace, setWikiPlace, wikiIncoming, inNotesList,
-    listSpace, syncedIn, notes, notesSort, liveMarks, pinnedNotes, files, mail, chat, inDocsList, docs, calendar,
+    listSpace, spaceInfo, syncedIn, notes, notesSort, liveMarks, pinnedNotes, files, mail, chat, inDocsList, docs, calendar,
     createFor, tasks, pinnedLists, extPlace, setExtPlace, skills, video, songs, photos, paint, terminal, databases,
     formsGuest, inViews, inForms, views, viewMarks, research, boards, motion, cad, scenes, homes, circuits, media, recorder, pw, faces,
     contacts, books, health, code, guest, nbooks, inNotebook, inMotion, shows, setChatOpen, sheets, designs, slides, inAgents,
@@ -158,7 +158,7 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
           }
         case 'code':
         case 'notebook':
-          return <CodeSidebar code={code} notebooks={guest('notebook', nbooks, NOTEBOOK_WORDS)} onCode={inNotebook ? () => openApp('code') : undefined} pin={null} changed={liveMarks.code} starts={later.current.startsFor('code')} onStart={later.current.startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
+          return <CodeSidebar code={code} space={spaceInfo ? { name: spaceInfo.name, projects: (spaceInfo.items ?? []).filter((i) => i.app === 'code').map((i) => { try { return String((JSON.parse(i.ref) as { project?: unknown }).project ?? ''); } catch { return ''; } }) } : undefined} notebooks={guest('notebook', nbooks, NOTEBOOK_WORDS)} onCode={inNotebook ? () => openApp('code') : undefined} pin={null} changed={liveMarks.code} starts={later.current.startsFor('code')} onStart={later.current.startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
         case 'sheets':
           return <SheetsSidebar space={listSpace('sheets')} sheets={sheets} pin={null} changed={liveMarks.sheets} starts={later.current.startsFor('sheets')} onStart={later.current.startWithMobius} />
         case 'design':

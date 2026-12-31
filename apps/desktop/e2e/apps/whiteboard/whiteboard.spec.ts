@@ -60,7 +60,7 @@ async function press(name: string): Promise<void> {
 }
 /** With the Desk on an app's list opens over the page, from the name or by its key; elsewhere it stands at the left. */
 async function openList(shown: Locator): Promise<Locator> {
-  if (await shell().getByRole('group', { name: 'The Desk' }).count() && !(await shown.isVisible())) { await shell().keyboard.press('Alt+l'); }
+  if (await shell().locator('.dk-back').count() && !(await shown.isVisible())) { await shell().keyboard.press('Alt+l'); }
   await expect(shown).toBeVisible();
   return shown;
 }
@@ -408,7 +408,7 @@ test('a workshop: dot votes kept in the file, a timer, and the sections presente
   await expect(shell().getByRole('list', { name: 'Most votes' }).getByRole('listitem')).toHaveText(['Under $6k2', 'Walkable1']);
 
   // A timer for the room: it counts down, pauses and stops.
-  if (await foot().count() || !(await shell().getByRole('group', { name: 'The Desk' }).count())) await press('Timer'); else await board().getByRole('group', { name: 'Voting' }).getByRole('button', { name: 'Timer' }).click();
+  if (await foot().count() || !(await shell().locator('.dk-back').count())) await press('Timer'); else await board().getByRole('group', { name: 'Voting' }).getByRole('button', { name: 'Timer' }).click();
   await shell().getByRole('menuitem', { name: '3 minutes' }).click();
   const timer = shell().getByRole('timer');
   await expect(timer).toHaveAttribute('aria-label', /^Timer, 2:5\d left$/);

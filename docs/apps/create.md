@@ -250,7 +250,7 @@ Your pictures, with edits you can always take back.
   **All settings** opens everything else (layers, curve, color mixer, grading, detail); **Fewer settings** goes back, and
   Photo remembers which you left. **Say what to change** asks Mobius in your own words; its change comes back to keep or
   discard. The card's first button keeps it open at the side; put away, the ways to edit are in the bar again. The
-  button at the top left goes back to the album by its name (**Esc**), other albums open from the photo's name (**Alt+L**), and
+  arrow at the top left goes back to the album (**Esc**), other albums open from the page icon (**Alt+L**), and
   **Pick** is in the bar beside Compare. Stars, info, keywords and
   people come up over the foot of the photo when you point at it. **Copy edits** and **Paste edits** are under the photo's name.
 - With no photos yet, **Add photos** (or dropping pictures on the window) copies them into a first album, **Photos**.
@@ -550,7 +550,7 @@ A studio for writing, recording and mixing songs.
   pin keeps Effects or the Mixer open at the window's side, and Music remembers that. **Add** has the kinds of track and
   **Sounds and loops…**, the library, which can be kept open at the side too. **Play it live** goes to Session and back
   (Alt+1, Alt+2). **All tools** brings back the whole set below: automation, split, loop, the mixer, export and the
-  tracks' own sliders. Without it, everything is still under the song's name at the top left, or with Ctrl+K. The rest of
+  tracks' own sliders. Without it, everything is still under the page icon at the top left, or with Ctrl+K. The rest of
   this page says what each does; where it names a side panel, All tools shows it.
 - **Songs** in the Songs panel, newest first, with **Sounds** below them: pick Drums, Bass, Piano, Pad or Lead to add a
   track of it to the open song. **Recorded** is real players: strings, violins, cellos, short strings, brass, horns,
@@ -848,7 +848,7 @@ Record your screen, your camera or your voice, take screenshots, and have them r
   Pause, Discard and Stop.
 - Recorder opens on a large picture of what will be recorded, with one row under it: the screen or
   window, your camera, your voice and the computer's sound, then Record. Your camera and microphone stay closed until you
-  press them. Waiting three seconds, and which camera or microphone, are under the name at the top left. While it records
+  press them. Waiting three seconds, and which camera or microphone, are under the page icon at the top left. While it records
   you see how loud it is, and Start again begins afresh. Your newest recordings are at the foot.
 - **The finished film** is there when you stop, with a few switches beside it: zoom in where you clicked, captions, cut
   the pauses, your camera in a round corner, and a background behind the screen. Change any of them at any time; the

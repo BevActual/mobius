@@ -671,7 +671,7 @@ export function deskFrom(userData: string, showsFirst = false): void {
 
 /** Goes to the Desk itself, whatever a window that starts there opened to (one with setup behind it and nothing kept opens in the Browser). */
 export async function toDesk(shell: Page): Promise<void> {
-  const desk = shell.getByRole('region', { name: 'The Desk' }), back = shell.getByRole('group', { name: 'The Desk' });
+  const desk = shell.getByRole('region', { name: 'The Desk' }), back = shell.locator('.dk-back');
   await expect(desk.or(back).first()).toBeVisible({ timeout: 15_000 });
   await expect(async () => { if (!(await desk.isVisible())) await shell.keyboard.press('Alt+Home'); await expect(desk).toBeVisible({ timeout: 1_000 }); }).toPass({ timeout: 10_000 });
 }

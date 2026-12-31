@@ -48,6 +48,8 @@
 .one-name { display: grid; min-width: 0; }
 .one-name .strip-title { margin: 0; min-width: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); line-height: 20px; letter-spacing: -0.005em; }
 .one-name .toolbar-sub { padding-left: 6px; color: color-mix(in srgb, var(--ink) 74%, transparent); font-size: var(--fs-xs); line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.one-name[data-quiet] :is(.strip-title, .toolbar-sub:not(:has([data-status="error"], [data-status="conflict"]))) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.one-name[data-quiet] .toolbar-sub { padding-left: 0; }
 .one-file { height: 22px; padding: 0 6px; gap: 5px; font-weight: inherit; }
 .one-file svg { flex: none; width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .one-file:hover, .one-file[data-popup-open] { background: color-mix(in srgb, var(--ink) 7%, transparent); }
@@ -63,7 +65,7 @@
 .one-slot:has(.one-tools:not([data-bare])) .one-tools[data-bare] { display: none; }
 .one-group { position: relative; display: flex; align-items: center; }
 /* .glass-over is for an app's own controls that stand over a picture, a film or a scene. */
-:is(.one-group, .one-history, .one-tray:has(button), .one-modes, .one-mode-now, .glass-over) { box-sizing: border-box; height: 38px; padding: 1px; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
+:is(.dk-back[data-page], .one-group, .one-history, .one-tray:has(button), .one-modes, .one-mode-now, .glass-over) { box-sizing: border-box; height: 38px; padding: 1px; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
 /* Over a dark picture, film or scene the glass is dark and its icons light, whatever the theme. The app says so with
    data-under="dark" on its view; the bar's right end stays the theme's own while a panel is docked under it. */
 .app[data-one]:not([data-settings]):has([data-under="dark"]) :is(.one-history, .one-place), .app[data-one]:not([data-settings]):has([data-under="dark"]):not(:has(:is(.dock.inspector:not([data-beside]), .dock.right, .ui-dock[data-dock="right"]):not([hidden]))) .one-end, .app[data-one] [data-under="dark"] .glass-over,

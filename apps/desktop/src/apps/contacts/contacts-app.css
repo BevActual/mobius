@@ -136,7 +136,8 @@
 li:first-child > .ct-group { padding-top: var(--sp-1); }
 .ct-view[data-calm] .ct-letter { padding-inline: var(--sp-3); }
 .ct-find { display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-3) var(--sp-1); }
-.ct-find .side-search { flex: 1; min-width: 0; margin: 0; }
+.ct-find > :first-child { flex: 1; min-width: 0; }
+.ct-find .side-search { box-sizing: border-box; width: 100%; min-width: 0; margin: 0; }
 .ct-place { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) var(--sp-5) var(--sp-1); font-size: var(--fs-sm); }
 .ct-place h2 { margin: 0; overflow: hidden; color: var(--muted); font-size: inherit; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 

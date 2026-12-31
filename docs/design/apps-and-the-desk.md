@@ -74,9 +74,9 @@ Shared by every app (`src/ui`), so none makes its own:
 - **One field at the foot** (`FootField`) where an app takes words: to add in Tasks and Calendar, to find in Files and
   Database. In it stands an example of what can be said. `SayField` is the same field with a
   microphone in it, so what is said is typed there. The last row ends above it (`--foot-room`).
-- **A step back of the app's own** (`useStepBack`): an open note goes back to all notes first. The button at the top left
-  then has that name; the keys for the Desk still go to the Desk, and the arrow beside it has the way back to the space.
-- **A name the app draws itself** (`OneBarName`): the Browser's address stands where the name does, and opens the same menu.
+- **A step back of the app's own** (`useStepBack`): an open note goes back to all notes first. The arrow at the top left
+  then goes there and says so when pointed at; the keys for the Desk still go to the Desk, which is also a row in the page icon's menu.
+- **A name the app draws itself** (`OneBarName`): the Browser's address opens the menu of the page, and the page icon has only what else is open.
   The app's list then opens under what is marked `data-list-from`, as wide as its panel's `overWidth`.
 
 - **The open thread** stands beside the app. From 861 to 1100 px the app ends where the thread begins (`foot.css`), so nothing
@@ -84,6 +84,21 @@ Shared by every app (`src/ui`), so none makes its own:
 
 A tool that moves to the foot stays in the list Ctrl+K finds tools in. With the Desk off (`useNoSide()` is false) the tools are in the bar and
 the settings in their column, as before.
+
+### The corner
+
+Andrew, 31 December 2026: "we have this desk button and the title of what we sre working on should we simplify that with
+buttons", then "Id go c" to three drawings: no name in any app.
+
+- **One capsule**: an arrow back, a thin line, and a page icon with a small arrow down. It is as wide in every app and with every
+  file, so the tools after it never move.
+- **The arrow** goes one step back: inside the app (`useStepBack`), else to the space or the Desk. Its tip says where.
+- **The page icon** says the name when pointed at and to a screen reader ("File: Build brief"). Its menu starts with the name, the
+  folder and whether it is saved; then what is done to the whole thing; then **Also open**, the Desk, and Find or open.
+- **Trouble shows by itself**: "Not saved" and "Changed elsewhere" stand beside the icon in words. Saved says nothing.
+- **The window's own title** keeps the name, for the taskbar.
+- A thread keeps its name in its own bar: it is a page of the Desk, not an app.
+- **In code**: `corner` of `AppFrame`, `DeskBack` with a `page`, `deskPlaces`.
 
 ### The list at the left
 

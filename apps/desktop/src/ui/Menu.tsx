@@ -1,5 +1,5 @@
 import { Menu as Base } from '@base-ui/react/menu';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import { growFrom, morphOut } from '../common/basics/motion';
 import { KeyCaps } from './Tooltip';
 
@@ -20,6 +20,8 @@ export interface MenuEntry {
   disabled?: boolean;
   /** A line before this row. */
   separated?: boolean;
+  /** Small gray words over this row, on what it and the ones after it are ("Also open"). */
+  heading?: string;
   /** A row that is on or off (a panel shown or hidden): a tick when on. */
   checked?: boolean;
   /** A grey line under the label on what it does ("Add effect" › "Echo: repeats that fade"); makes the row two lines. */
@@ -122,7 +124,7 @@ function Rows({ entries, pick }: { entries: readonly MenuEntry[]; pick: (run: ()
   const gutter = entries.some((e) => e.icon || e.checked !== undefined);
   // A detail describes the row; the row's name stays its label ("Delay"), for screen readers and for tests.
   const base = useId();
-  return entries.map((entry, i) => entry.checked !== undefined ? (
+  const row = (entry: MenuEntry, i: number) => entry.checked !== undefined ? (
     <Base.CheckboxItem
       key={`${entry.label}-${i}`}
       className="ui-menu-item"
@@ -164,7 +166,8 @@ function Rows({ entries, pick }: { entries: readonly MenuEntry[]; pick: (run: ()
       ) : <span className="ui-menu-label">{entry.label}</span>}
       {entry.keys && <KeyCaps className="ui-menu-keys" keys={entry.keys} />}
     </Base.Item>
-  ));
+  );
+  return entries.map((entry, i) => entry.heading ? <Fragment key={`${entry.label}-${i}`}><div className="ui-menu-heading" role="presentation" data-separated={i > 0 || undefined}>{entry.heading}</div>{row({ ...entry, separated: false }, i)}</Fragment> : row(entry, i));
 }
 
 /**
@@ -206,9 +209,11 @@ function openInstead(button: HTMLElement) {
  * A menu that opens from a button. `trigger` is the button (its own label, icon and class); the menu is named `label`
  * for screen readers and placed below it, or wherever there is room.
  */
-export function Menu({ label, entries, trigger, side = 'bottom', align = 'start' }: {
+export function Menu({ label, entries, head, trigger, side = 'bottom', align = 'start' }: {
   label: string;
   entries: readonly MenuEntry[];
+  /** What the menu is about, over its rows: a name and a gray line under it. */
+  head?: { name: ReactNode; about?: ReactNode };
   trigger: ReactElement;
   side?: 'top' | 'bottom' | 'left' | 'right';
   align?: 'start' | 'center' | 'end';
@@ -241,6 +246,7 @@ export function Menu({ label, entries, trigger, side = 'bottom', align = 'start'
       <Base.Portal>
         <Base.Positioner className="ui-menu-positioner" anchor={anchor} side={side} align={align} sideOffset={4} collisionPadding={8}>
           <Base.Popup ref={popupRef} finalFocus={finalFocus} className="ui-menu glass" aria-label={label}>
+            {head && <div className="ui-menu-head" role="presentation"><b>{head.name}</b>{head.about && <span>{head.about}</span>}</div>}
             <Rows entries={entries} pick={(run) => close(run)} />
           </Base.Popup>
         </Base.Positioner>

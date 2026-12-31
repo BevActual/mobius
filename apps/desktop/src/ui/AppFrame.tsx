@@ -230,6 +230,8 @@ export interface ToolbarParts {
   app?: string;
   /** At the title row's start: the app icon, which opens the launcher. */
   lead?: ReactNode;
+  /** The corner every app has with the Desk on (docs/design/apps-and-the-desk.md): the way back, drawn around the page icon it is given, and what else is open, which that icon's menu lists under the name. In place of `lead` and of the name in the bar. */
+  corner?: { places: readonly MenuEntry[]; draw: (page: ReactNode) => ReactNode };
   /** The File menu, after the app icon. Left out on macOS, whose File menu is in the system menu bar. */
   file?: ReactNode;
   /** What is open ("Quarterly review"), never the app's name alone unless nothing is open. */
@@ -364,6 +366,13 @@ function NameMenu({ title, words }: { title: ReactNode; words: string }) {
   const { name } = useSyncExternalStore(onBar, barNow, barNow);
   if (name.length === 0) return <>{title}</>;
   return <Menu label="File" entries={name} trigger={<button type="button" className="title-btn one-file" aria-label={words ? `File: ${words}` : 'File'} title={words || undefined}>{title}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg></button>} />;
+}
+
+/** The small page beside the way back: what is open says its name when pointed at, and first in this menu; then what is done to it, and what else is open. */
+function PageMenu({ title, words, about, own, places }: { title: ReactNode; words: string; about: ReactNode; /** The app draws the name itself, and its menu is there (the Browser's address). */ own: boolean; places: readonly MenuEntry[] }) {
+  const { name } = useSyncExternalStore(onBar, barNow, barNow);
+  return <Menu label={own ? 'Also open' : 'File'} entries={own ? places : [...name, ...places]} head={{ name: title, about }}
+    trigger={<button type="button" className="one-page" aria-label={own ? 'Also open' : words ? `File: ${words}` : 'File'} title={words || undefined}><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M5 2.750h5.250L13.500 6v9.250H5zM10 3v3.250h3.250" /></svg><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M5.500 7.500 9 11l3.500-3.500" /></svg></button>} />;
 }
 
 export function AppFrame({ toolbar, children, style, data, openRight, mobiusAsked }: FrameProps) {
@@ -576,11 +585,11 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
         {one ? (
           <header className="one-bar" data-tauri-drag-region>
             <div className="one-start" data-tauri-drag-region>
-              {toolbar.lead}
+              {toolbar.corner ? toolbar.corner.draw(<PageMenu title={title} words={typeof toolbar.title === 'string' ? toolbar.title : ''} about={toolbar.folder || toolbar.sub ? <>{toolbar.folder ? `In ${toolbar.folder}` : ''}{toolbar.folder && toolbar.sub ? ' · ' : ''}{toolbar.sub}</> : undefined} own={ownName} places={toolbar.corner.places} />) : toolbar.lead}
               {/* An app that draws the name itself (OneBarName) leaves it here for screen readers only. */}
-              {ownName ? <h1 className="sr-only">{title}</h1> : <div className="one-name" data-tauri-drag-region>
+              {ownName ? <h1 className="sr-only">{title}</h1> : <div className="one-name" data-quiet={toolbar.corner ? '' : undefined} data-tauri-drag-region>
                 <h1 className="strip-title" data-tauri-drag-region title={typeof toolbar.title === 'string' ? [toolbar.folder, toolbar.title].filter(Boolean).join(' › ') : undefined}>
-                  <NameMenu title={title} words={typeof toolbar.title === 'string' ? toolbar.title : ''} />
+                  {toolbar.corner ? title : <NameMenu title={title} words={typeof toolbar.title === 'string' ? toolbar.title : ''} />}
                 </h1>
                 {toolbar.sub && <span className="toolbar-sub" data-tauri-drag-region>{toolbar.sub}</span>}
               </div>}

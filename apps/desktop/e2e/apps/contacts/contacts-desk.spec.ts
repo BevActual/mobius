@@ -131,12 +131,12 @@ test('nothing Contacts can do is lost: search, places, edit, share, move and del
   await bar().getByRole('button', { name: 'Search contacts' }).click();
   await expect(app().getByRole('searchbox', { name: 'Search contacts' })).toBeFocused();
   await app().getByRole('button', { name: 'Close search' }).click();
-  const menu = async (row: string | RegExp) => { await expect(shell().getByRole('menu')).toHaveCount(0); await shell().locator('.one-name button').click(); await shell().getByRole('menuitem', { name: row }).or(shell().getByRole('menuitemcheckbox', { name: row })).first().click(); };
-  await shell().locator('.one-name button').click();
+  const menu = async (row: string | RegExp) => { await expect(shell().getByRole('menu')).toHaveCount(0); await shell().locator('.one-page').click(); await shell().getByRole('menuitem', { name: row }).or(shell().getByRole('menuitemcheckbox', { name: row })).first().click(); };
+  await shell().locator('.one-page').click();
   await shot('name-menu');
   await expect(shell().getByRole('menu')).toBeVisible();
   await shell().keyboard.press('Escape');
-  await expect(shell().locator('.one-name button')).toBeFocused();
+  await expect(shell().locator('.one-page')).toBeFocused();
   await menu('Friends');
   await expect(people().getByRole('option')).toHaveCount(1);
   await expect(app().getByRole('heading', { name: 'Friends' })).toBeVisible();

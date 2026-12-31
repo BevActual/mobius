@@ -168,7 +168,7 @@ test('places, the drives and the tags in use are under the name', async () => {
   await start();
   await tile('README.md').click({ button: 'right' });
   await shell().getByRole('menuitemcheckbox', { name: 'Blue' }).or(shell().getByRole('menuitem', { name: 'Blue' })).click();
-  const name = () => shell().getByRole('heading', { name: /All files|Blue|Trash|Recents/ }).getByRole('button');
+  const name = () => shell().getByRole('button', { name: /^File: (All files|Blue|Trash|Recents)/ });
   const row = (label: string | RegExp) => shell().getByRole('menuitemcheckbox', { name: label }).or(shell().getByRole('menuitem', { name: label }));
   await name().click();
   for (const label of [/^Places/, 'All files', 'Recents', /^Made by Mobius/, 'Trash', 'Add a drive…', /^Blue/, 'As columns']) await expect(row(label).first()).toBeVisible();

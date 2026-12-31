@@ -140,8 +140,10 @@ test('stepping back to the Desk and forward again, by key, by Esc and by the but
   await expect(desk()).toHaveCount(0);
   await expect(brief).toBeVisible();
   // What is open is one press away, without the Desk between.
-  await shell().getByRole('button', { name: 'Open in Desk' }).click();
-  await expect(shell().getByRole('menuitemcheckbox', { name: 'Build brief' })).toBeChecked();
+  await shell().getByRole('button', { name: 'File: Build brief' }).click();
+  await expect(shell().getByRole('menu', { name: 'File' }).locator('b')).toHaveText('Build brief');
+  await expect(shell().getByRole('menuitem', { name: 'Go to the Desk' })).toBeVisible();
+  await shot('corner-menu');
   await shell().keyboard.press('Escape');
   // While it is there a menu has the keyboard, and Home is its first row.
   await expect(shell().getByRole('menu')).toHaveCount(0);
@@ -496,13 +498,13 @@ test('Mail, Calendar and Photo have no side bar either: folders, calendars and a
   await shot('photo');
 });
 
-// Notes keeps its list beside the wall, and the keys fold it: e2e/apps/notes/notes-wall.spec.ts.
+// Notes, Tasks, Files and Code keep their list beside the page, and the keys fold it: notes-wall, tasks-desk, files-desk and code-desk.
 test('No other app has a side bar, and each one’s list opens from the keys and goes on Esc', async () => {
   test.setTimeout(180_000);
   await start();
   const lists: [string, string, string][] = [
-    ['Contacts', 'contacts', 'Address books'], ['Tasks', 'tasks', 'All lists'], ['Files', 'files', 'Places'], ['Finance', 'money', 'All books'], ['Health', 'health', 'All records'], ['Database', 'database', 'All tables'], ['Whiteboard', 'board', 'All boards'], ['Recorder', 'recorder', 'All recordings'],
-    ['Passwords', 'passwords', 'Vaults'], ['Media', 'media', 'Shelves'], ['Code', 'code', 'Explorer'], ['CAD', 'cad', 'All parts'], ['Circuits', 'circuits', 'All circuits'], ['Rooms', 'rooms', 'All homes'], ['3D', 'scene', 'All scenes'], ['Video', 'video', 'All videos'], ['Paint', 'canvas', 'All pictures'], ['Design', 'design', 'All designs'], ['Browser', 'browser', 'Tabs'],
+    ['Contacts', 'contacts', 'Address books'], ['Finance', 'money', 'All books'], ['Health', 'health', 'All records'], ['Database', 'database', 'All tables'], ['Whiteboard', 'board', 'All boards'], ['Recorder', 'recorder', 'All recordings'],
+    ['Passwords', 'passwords', 'Vaults'], ['Media', 'media', 'Shelves'], ['CAD', 'cad', 'All parts'], ['Circuits', 'circuits', 'All circuits'], ['Rooms', 'rooms', 'All homes'], ['3D', 'scene', 'All scenes'], ['Video', 'video', 'All videos'], ['Paint', 'canvas', 'All pictures'], ['Design', 'design', 'All designs'], ['Browser', 'browser', 'Tabs'],
   ];
   const side = shell().getByRole('button', { name: /open work$/ });
   for (const [app, id, name] of lists) {
@@ -935,11 +937,12 @@ test('every app that keeps files opens on the space’s own thing, and on nothin
         }
         await open(app);
         await shot(`space-${one}-${space.split(' ')[0]}`);
-        // What the space has open, the one showing first and marked; the space with nothing in it shows nothing of the others'.
-        await shell().getByRole('button', { name: `Open in ${space}` }).click();
-        const list = shell().getByRole('menu', { name: `Open in ${space}` });
+        // The menu says what is showing and lists what else the space has open; the space with nothing in it shows nothing of the others'.
+        await shell().getByRole('button', { name: /^(File|Also open)/ }).click();
+        const list = shell().getByRole('menu', { name: /^(File|Also open)$/ });
         await expect(list).toBeFocused();
-        if (name) await expect(list.locator('[aria-checked="true"]')).toHaveText(new RegExp(`^${name} ${one}`)); else await expect(list.getByText(/Juniper|Maple/)).toHaveCount(0);
+        await expect(list.getByRole('menuitem', { name: `Go to ${space}` })).toBeVisible();
+        if (name) await expect(list).toContainText(`${name} ${one}`); else await expect(list.getByText(/Juniper|Maple/)).toHaveCount(0);
         await shell().keyboard.press('Escape');
         await expect(list).toHaveCount(0);
         if (!name && one !== 'photo') await expect(shell().getByText(/Juniper|Maple/).filter({ visible: true })).toHaveCount(0);
@@ -999,10 +1002,10 @@ test('a thing opened from Ctrl+K leaves the space as it is, also where its app l
       for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple']] as const) {
         await go(space);
         await openThing(`${name} ${one}`);
-        // The app comes on screen with what it showed last, then goes to the one chosen. The arrow has the space's name; the button before it may go back inside the app first.
+        // The app comes on screen with what it showed last, then goes to the one chosen. The corner has the space's name; the button before it may go back inside the app first.
         await expect.poll(() => shell().evaluate(() => { const w = JSON.parse(localStorage.getItem('mobius.work.tabs')!) as { tabs: { label: string }[]; active: number }; return w.tabs[w.active]?.label ?? ''; })).toContain(`${name} ${one}`);
         await shell().waitForTimeout(500);
-        await expect(shell().locator('.dk-back-list')).toHaveAccessibleName(`Open in ${space}`);
+        await expect(shell().locator('.dk-back')).toHaveAccessibleName(space);
         await shell().keyboard.press('Alt+Home');
         await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible();
       }
@@ -1056,7 +1059,7 @@ test('a thing opened in a space stays there when answers are slow, and stepping 
       for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple']] as const) {
         await go(space);
         await openThing(`${name} ${one}`);
-        await expect.soft(shell().locator('.dk-back-list')).toHaveAccessibleName(`Open in ${space}`);
+        await expect.soft(shell().locator('.dk-back')).toHaveAccessibleName(space);
         // By Esc, which steps out of the thing first where the app has a list of its own.
         for (let n = 0; n < 4 && !(await desk().isVisible()); n++) { await shell().keyboard.press('Escape'); await shell().waitForTimeout(300); }
         if (!(await desk().isVisible())) await shell().keyboard.press('Alt+Home');

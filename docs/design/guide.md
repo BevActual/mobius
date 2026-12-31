@@ -243,8 +243,8 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 
 ### The top bar
 
-- **One row** (`OneBarTools`). At the left: the app's tile, the name of what is open (its menu) and its save state, the
-  left panel's button. Then Undo and Redo (not in apps with no history: Mail, Files), dimmed while there is nothing to take back, and the tools. At
+- **One row** (`OneBarTools`). At the left: the way back and the page icon with its menu ([the corner](apps-and-the-desk.md#the-corner)), then the
+  button that folds the app's list. Then Undo and Redo (not in apps with no history: Mail, Files), dimmed while there is nothing to take back, and the tools. At
   the right, what is for the whole thing: Comments, Ask, Share, all icons of one size, no pills and no filled button.
 - **Icons alone.** A tool's name and its keys show when the pointer rests on it, and it is read aloud by name. An icon
   that people don't recognize without its word is the wrong icon, or belongs in a menu.

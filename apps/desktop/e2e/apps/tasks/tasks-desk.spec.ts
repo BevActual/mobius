@@ -39,7 +39,7 @@ async function start(): Promise<void> {
   await resizeWindow(mobius.app, 1440, 900);
   const now = new Date();
   await shell().clock.setFixedTime(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 0));
-  await expect(shell().getByRole('group', { name: 'The Desk' })).toBeVisible({ timeout: 15_000 });
+  await expect(shell().locator('.dk-back')).toBeVisible({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
   await expect(shell().getByRole('option', { name: /^Tasks/ }).first()).toBeVisible();
