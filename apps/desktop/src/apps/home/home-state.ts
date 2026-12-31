@@ -5,7 +5,7 @@ import { trimKept, type InboxKept } from './inbox';
 /** What Home and the Desk both keep track of: what was cleared or set aside, what waits to be allowed, and what is planned. */
 
 const KEPT_KEY = 'mobius.inbox';
-function readKept(): InboxKept {
+export function readKept(): InboxKept {
   try {
     const v = JSON.parse(window.localStorage.getItem(KEPT_KEY) ?? '{}') as Partial<InboxKept>;
     return { done: Array.isArray(v.done) ? v.done.filter((k): k is string => typeof k === 'string') : [], later: v.later && typeof v.later === 'object' ? v.later : {} };

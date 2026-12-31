@@ -68,7 +68,7 @@ export function replyAllTo(m: MailContent, mine: readonly string[]): { to: strin
   const cc = [...m.to, ...m.cc].filter(keep).map((p) => p.email);
   return { to: to.join(', ') || m.from.email, cc: cc.join(', ') };
 }
-const reSubject = (s: string) => (/^re:/i.test(s) ? s : `Re: ${s}`);
+export const reSubject = (s: string) => (/^re:/i.test(s) ? s : `Re: ${s}`);
 const fwdSubject = (s: string) => (/^(fwd?|fw):/i.test(s) ? s : `Fwd: ${s}`);
 /** "tomorrow at 8:00", "Sat at 9:00", "at 13:15": when a put-off message comes back, for its Undo toast and its row. */
 export function backAt(at: number, now = new Date()): string {
