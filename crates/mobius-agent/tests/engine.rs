@@ -125,7 +125,7 @@ fn an_allowed_tool_call_runs_and_its_result_goes_back_to_the_model() {
 }
 
 #[test]
-fn a_turn_of_changes_that_ends_without_a_word_asks_the_model_once_more_for_one() {
+fn a_turn_that_ends_without_a_word_asks_the_model_once_more_without_reasoning() {
     let mut w = world(10);
     allow_always(&mut w, "demo.echo");
     // A small local model: one call, then an empty answer (all of it spent thinking), then the line it was asked for.
@@ -134,21 +134,63 @@ fn a_turn_of_changes_that_ends_without_a_word_asks_the_model_once_more_for_one()
     assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
     let requests = provider.requests();
     assert_eq!(requests.len(), 3);
-    assert!(!requests[1].system.contains("without writing anything"), "the first answer after the call is asked for as usual");
-    assert!(requests[2].system.contains("without writing anything"));
-    let said: Vec<AgentEvent> = turn.drain_events().into_iter().filter(|e| matches!(e, AgentEvent::Message { .. })).collect();
-    assert_eq!(said, [AgentEvent::Message { text: "I echoed ping.".into() }]);
+    assert_eq!((checks(&requests[1]), requests[1].effort.as_deref()), (vec![], None), "the first answer after the call is asked for as usual");
+    assert_eq!(checks(&requests[2]), [requests[2].messages.len() - 1], "told at the end");
+    assert_eq!(requests[2].effort.as_deref(), Some("none"));
+    assert_eq!(requests[1].system, requests[2].system, "so a local model does not read everything again");
+    let empty = |m: &Message| matches!(m, Message::Assistant { text, tool_calls } if text.is_empty() && tool_calls.is_empty());
+    assert!(!requests[2].messages.iter().any(empty), "llama.cpp would carry on with an empty answer at the end, and end it again");
+    assert!(!turn.messages().iter().any(empty));
+    assert!(!turn.messages().iter().any(|m| matches!(m, Message::User { text, .. } if text.contains("A check by Mobius"))), "the conversation does not keep it");
+    assert_eq!(said(&mut turn), ["I echoed ping."]);
 
-    // Asked once only: a second empty answer ends the turn.
-    let provider = ScriptedProvider::new(vec![calls("", vec![call("c2", "demo.echo", json!({}))]), text(""), text("")]);
-    let (mut turn, step) = w.engine.start(&w.core, vec![], "echo", 2);
-    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
-    assert_eq!(provider.requests().len(), 3);
-    // A turn that said something already, or made no call, is not asked again.
+    // A turn that wrote its line beside its change is not asked again.
     let provider = ScriptedProvider::new(vec![calls("Echoing.", vec![call("c3", "demo.echo", json!({}))]), text("")]);
     let (mut turn, step) = w.engine.start(&w.core, vec![], "echo", 3);
     assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
     assert_eq!(provider.requests().len(), 2);
+}
+
+#[test]
+fn a_model_that_stopped_halfway_without_a_word_goes_on_when_asked_again() {
+    let mut w = reading_world();
+    allow_always(&mut w, "demo.echo");
+    allow_always(&mut w, "demo.list");
+    // It read, wrote "Let me look." and stopped: that is no answer. Asked again it does the rest, and says so.
+    let provider = ScriptedProvider::new(vec![calls("Let me look.", vec![call("c1", "demo.list", json!({}))]), text(""), calls("", vec![call("c2", "demo.echo", json!({ "text": "x" }))]), text("Wrote the note.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "Summarise it into a new note", 1);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 4);
+    assert_eq!(checks(&requests[2]), checks(&requests[3]), "what it was told stays where it was");
+    assert_eq!(requests[3].effort.as_deref(), Some("none"));
+    assert_eq!(said(&mut turn), ["Let me look.", "Wrote the note."]);
+}
+
+#[test]
+fn a_model_that_says_nothing_twice_never_leaves_the_person_with_nothing() {
+    let mut w = reading_world();
+    allow_always(&mut w, "demo.echo");
+    allow_always(&mut w, "demo.list");
+    // Nothing was changed: the turn failed, and says why, so the question can be asked again.
+    for first in [vec![], vec![calls("", vec![call("c1", "demo.list", json!({}))])]] {
+        let asked = first.len() + 2;
+        let provider = ScriptedProvider::new(first.into_iter().chain([text(""), text(" \n")]).collect());
+        let (mut turn, step) = w.engine.start(&w.core, vec![], "How many?", 1);
+        assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::Failed { message } if message.contains("without writing an answer")));
+        assert_eq!(provider.requests().len(), asked, "asked once more only");
+    }
+    // Something was changed: that is not to be done twice, so the turn is over, with a line that says so.
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c2", "demo.echo", json!({}))]), text(""), text("")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "echo", 2);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    assert_eq!(provider.requests().len(), 3);
+    assert!(matches!(turn.messages().last(), Some(Message::Assistant { text, .. }) if text.contains("without writing an answer")));
+    assert_eq!(said(&mut turn).len(), 1);
+}
+
+fn said(turn: &mut Turn) -> Vec<String> {
+    turn.drain_events().into_iter().filter_map(|e| if let AgentEvent::Message { text } = e { Some(text).filter(|t| !t.trim().is_empty()) } else { None }).collect()
 }
 
 fn checks(request: &mobius_agent::provider::ChatRequest) -> Vec<usize> {
