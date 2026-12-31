@@ -318,7 +318,7 @@ export function App() {
           </button>
         ) : undefined,
         // A window that holds one document has only that: no way back, and nothing else open.
-        corner: deskHere ? { places: deskPlaces(w, deskBack.keys, deskBack.findKeys), draw: (page: React.ReactNode) => <DeskBack w={w} menu={allMenu} {...deskBack} page={page} /> } : { places: [], draw: (page: React.ReactNode) => page },
+        corner: deskHere ? { places: deskPlaces(w, deskBack.keys, deskBack.findKeys), draw: (page: React.ReactNode) => <DeskBack w={w} menu={allMenu} {...deskBack} page={page} /> } : { places: [], draw: (page: React.ReactNode) => <div className="dk-back" data-page="">{page}</div> },
         // The open document's name, or the app's when nothing is open, so the title bar is never blank.
         title: settingsOpen ? place : deskHere && inCalendar ? calendarRange(calendar.mode === 'year' ? 'year' : 'month', calendar.anchor) : inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : inNotes && notes.page ? liveTitle(notes.text, notes.page.title || appName('notes')) : inCode && code.open ? code.open.path.split('/').pop()! : place || (app === 'agent' ? (inAgents ? 'Agents' : 'Home') : appName(app)),
         // Settings (marked, panel look): "Settings", then the section in grey.
