@@ -31,6 +31,8 @@ impl Papers<'_> {
             "import" => self.papers.import(text(0).unwrap_or_default()),
             "near" => Ok(self.near(text(0).unwrap_or_default())),
             "lookUp" => web::look_up(text(0).unwrap_or_default()),
+            "check" => self.check(&args.first().and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>()),
+            "leave" => self.papers.looked(&args.first().and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>(), chrono::Local::now().date_naive()),
             // The page open in a tab, read as the person sees it, so one behind their sign-in works too.
             "fromTab" => self.of_tab(text(0).unwrap_or_default()),
             "fromPdf" => self.of_pdf(text(0).unwrap_or_default()),
@@ -40,6 +42,29 @@ impl Papers<'_> {
             (self.emit)("mobius:papers-changed", Value::Null);
         }
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
+    }
+
+    /// Looks the papers up at doi.org and Crossref, a few at a time: what each turned out to be, in their order.
+    fn check(&self, ids: &[String]) -> Result<Value, String> {
+        const AT_ONCE: usize = 6;
+        let all = self.papers.list()?;
+        let wanted: Vec<&Value> = ids.iter().filter_map(|id| all.as_array()?.iter().find(|p| p["id"] == id.as_str())).collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let said: Vec<std::sync::OnceLock<Value>> = wanted.iter().map(|_| std::sync::OnceLock::new()).collect();
+        std::thread::scope(|s| {
+            for _ in 0..AT_ONCE.min(wanted.len()) {
+                s.spawn(|| {
+                    while let Some(at) = Some(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).filter(|at| *at < wanted.len()) {
+                        let _ = said[at].set(super::papers_web::held(wanted[at]));
+                    }
+                });
+            }
+        });
+        let said: Vec<Value> = said.into_iter().filter_map(std::sync::OnceLock::into_inner).collect();
+        // One found wrong is asked about again until it is put right or left; one with no answer now, the next time.
+        let right: Vec<String> = said.iter().filter(|r| r["state"] == "right").filter_map(|r| r["id"].as_str().map(str::to_owned)).collect();
+        self.papers.looked(&right, chrono::Local::now().date_naive())?;
+        Ok(json!({ "papers": said }))
     }
 
     /// The web pages open now and the newest PDFs in Files, for a paper that is already at hand. With words, those whose

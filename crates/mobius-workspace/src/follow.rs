@@ -21,6 +21,7 @@ use crate::tasks::Tasks;
 
 pub mod second;
 pub mod values;
+pub mod worked;
 use values::{DateAt, dates, long_weekday, money, write_date, write_money};
 
 type Res<T> = Result<T, String>;

@@ -46,6 +46,12 @@ export type LookFound = { words: string; line: number; text: string } & (
   | { kind: 'weekday'; to: string; day: string; right: string }
   | { kind: 'count' | 'day' | 'price'; to: string; /** As the other place writes it. */ said: string; /** What is counted: "packs". */ what: string | null; from: LookSource; /** Another place that says the same. */ too: LookSource | null }
   | { kind: 'quiet'; from: LookSource }
+  /** A p value its own test does not give. `to` is the one it gives; `half`: right if only one side was expected; `crosses`: it is on the other side of .05; `swap`: it can be written over where it stands; `math`: it is in an equation. */
+  | { kind: 'chance'; to: string; test: string; half: boolean; crosses: boolean; swap: boolean; math: boolean }
+  /** A paper cited that is not in the library. */
+  | { kind: 'missing' }
+  /** Papers cited that nobody looked up yet. */
+  | { kind: 'papers'; ids: string[] }
   | { kind: 'attach'; file: { path: string; title: string } | null });
 /** What is about to go out: a message (`bare` when nothing is attached), or a document by its `path`. */
 export interface LookGoing { text: string; subject: string; to?: string[]; path?: string; bare?: boolean; /** The names of the people it goes to, in small letters, and the email it answers: a meeting with them, or made from it, is no clash. */ people?: string[]; replyTo?: string }

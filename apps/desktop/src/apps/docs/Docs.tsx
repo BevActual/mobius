@@ -37,10 +37,10 @@ import { DOC_STARTS } from '../../common/library/starts';
 import { pageKey, pathOfKey, type NotesState } from '../../common/library/useNotes';
 import { useWayMarks } from '../../common/pages/useWayMarks';
 import type { ReactNode } from 'react';
-import type { NoteComment } from '@mobius/shared';
+import { isNotesFailure, type NoteComment } from '@mobius/shared';
 import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, whyLine } from '../../review/ReviewBar';
-import { SecondLookCard, showWords } from '../../mobius/SecondLook';
-import { lookAt, type Check } from '../../mobius/second-look';
+import { SecondLookCard, showRange, showWords } from '../../mobius/SecondLook';
+import { heldChecks, lookAt, type Check } from '../../mobius/second-look';
 import { swapWords } from '../../mobius/second-look-edit';
 import { changeBlocks, useTallChanges, type ChangeView } from '../../editor/change-blocks';
 import { usePublishSuggestions } from '../../common/pages/Comments';
@@ -80,7 +80,7 @@ import { Highlight } from '../../common/pages/note-highlight';
 import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
 import { docMath } from './doc-math';
-import { CiteBook, docCite } from './doc-cite';
+import { CiteBook, citeOnPage, docCite } from './doc-cite';
 import { DocCiting } from './DocCite';
 import { DocWatermark, WATERMARKS, watermarkOf } from './doc-watermark';
 import { goalShare, MOST_GOAL, setWordGoal, wordGoal } from './doc-goal';
@@ -1379,6 +1379,18 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   // Second look: what does not add up is asked before a document is exported or printed. A copy stays with the person.
   const [checking, setChecking] = useState<{ checks: Check[]; how: ShareHow } | null>(null);
   useEffect(() => setChecking(null), [path]);
+  /** What a check offers, done on the page. */
+  const putRight = async (c: Check): Promise<boolean | Check[]> => {
+    if (c.fix?.do === 'swap') return swapWords(editor, c.words, c.fix.to, c.text);
+    if (c.fix?.do === 'papers') {
+      const said = await window.mobius.papers?.check(c.fix.ids);
+      return said && !isNotesFailure(said) ? heldChecks(said.papers, docs.text) : false;
+    }
+    const cited = c.paper && editor ? citeOnPage(editor.view.dom, c.paper) : null;
+    return cited ? showRange(cited) : showWords(editor?.view.dom ?? null, c);
+  };
+  // A paper left as it is, or shared without looking, is not asked about each time.
+  const leavePapers = (c: Check) => { const ids = c.fix?.do === 'papers' ? c.fix.ids : c.paper ? [c.paper] : []; if (ids.length) void window.mobius.papers?.leave(ids); };
   const share = async (how: ShareHow, checked = false) => {
     const page = pathNow.current;
     if (!page) return;
@@ -1690,10 +1702,9 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
         {...(onTool ? { onAsk: (quote: string, text: string) => onTool('comment', commentLine({ id: '', quote, text, by: 'you', whenMs: 0, resolved: false }, [])) } : {})} />}
       {docs.justTrashed && !restored && <UndoToast text={docs.justTrashed.text} onUndo={() => void docs.restore(docs.justTrashed!.id)} onDismiss={docs.clearJustTrashed} />}
       {restored && <UndoToast text={`Restored the version from ${restored.label}`} onUndo={() => { putWhole(restored.was); setRestored(null); }} onDismiss={() => setRestored(null)} />}
-      {checking && createPortal(<SecondLookCard title="Before you share" checks={checking.checks} goText="Share" anywayText="Share anyway" onLeave={() => undefined}
-        onFix={async (c) => (c.fix?.do === 'swap' ? swapWords(editor, c.words, c.fix.to, c.text) : showWords(editor?.view.dom ?? null, c))}
+      {checking && createPortal(<SecondLookCard title="Before you share" checks={checking.checks} goText="Share" anywayText="Share anyway" onLeave={leavePapers} onFix={putRight}
         onUndo={async (c) => { if (c.fix?.do === 'swap') swapWords(editor, c.fix.to, c.words, c.text); }}
-        onGo={() => { const how = checking.how; setChecking(null); void share(how, true); }} onClose={() => setChecking(null)} />, document.body)}
+        onGo={() => { const how = checking.how; checking.checks.filter((c) => c.fix?.do === 'papers').forEach(leavePapers); setChecking(null); void share(how, true); }} onClose={() => setChecking(null)} />, document.body)}
       {note && <div className="doc-toast" role="status"><span>{note}</span><button type="button" className="review-btn" onClick={() => setNote(null)}>OK</button></div>}
       {/* On the frame there is no status bar: the count is under the title and whether it is saved is in the toolbar.
           It shows only while files are being added. */}

@@ -60,6 +60,9 @@ export interface ShownCites { cites: { runs: CiteRun[]; missing: string[] }[]; l
 /** What was found: the one paper, or several it could be. `title` is a PDF's own, when it says one. */
 export type PaperFound = { paper: Paper } | { choices: Paper[]; title?: string };
 
+/** A paper held against the public records. `other`: its DOI is another paper's, `is`. `doubted`: its journal has said it has concerns. `unknown`: no answer now. */
+export interface PaperHeld { id: string; title: string; state: 'right' | 'none' | 'other' | 'withdrawn' | 'doubted' | 'unfound' | 'unknown'; is?: string }
+
 /** What the bridge does for this area (a part of `MobiusBridge`). */
 export interface NotesBridge {
   /** The Docs app: documents kept like notes, as Markdown in `docs/<folder>/<doc>.md`. Only the Tauri shell has it. */
@@ -80,6 +83,10 @@ export interface NotesBridge {
     near(words: string): Promise<{ pages: { id: string; title: string; url: string }[]; pdfs: string[] }>;
     /** A paper by its DOI, link or title, from doi.org and Crossref. */
     lookUp(text: string): Promise<PaperFound | NotesFailure>;
+    /** Looks papers of the library up at doi.org and Crossref: whether each is there, is the one it says, and stands. */
+    check(ids: string[]): Promise<{ papers: PaperHeld[] } | NotesFailure>;
+    /** Papers the person said to leave: not asked about again for a while. */
+    leave(ids: string[]): Promise<{ ok: true } | NotesFailure>;
     fromTab(tab: string): Promise<PaperFound | NotesFailure>;
     fromPdf(path: string): Promise<PaperFound | NotesFailure>;
     onChanged(listener: () => void): () => void;

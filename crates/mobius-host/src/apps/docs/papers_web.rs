@@ -216,6 +216,77 @@ pub fn look_up(said: &str) -> Result<Value, String> {
     Ok(json!({ "choices": by_words(said)? }))
 }
 
+/// Letters and numbers alone, so that a colon or a small mark is no difference.
+fn squeezed(s: &str) -> String {
+    let mut out = String::new();
+    let mut tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => tag = true,
+            '>' if tag => tag = false,
+            c if !tag && c.is_alphanumeric() => out.extend(c.to_lowercase()),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Whether two titles are one paper's: the same, or one with its subtitle.
+fn same_title(a: &str, b: &str) -> bool {
+    let (a, b) = (squeezed(a), squeezed(b));
+    let (short, long) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
+    // A withdrawn paper's record often says so before its title.
+    short.chars().count() >= 8 && (long.starts_with(short.as_str()) || long.ends_with(short.as_str())) || a == b
+}
+
+/// Holds a paper of the library against the public records: `right`; `none`, no record has its DOI; `other`, its DOI is
+/// another paper's (`is`: that one's title); `withdrawn` or `doubted`, by a notice registered about it; `unfound`, no DOI
+/// and nothing by its title; `unknown`, no answer now.
+pub fn held(paper: &Value) -> Value {
+    let id = &paper["id"];
+    let title = paper["title"].as_str().unwrap_or_default();
+    let say = |state: &str| json!({ "id": id, "title": title, "state": state });
+    let Some(doi) = paper["DOI"].as_str() else {
+        let first = paper["author"][0]["family"].as_str().unwrap_or_default();
+        return match by_words(&format!("{title} {first}")) {
+            Ok(found) => match found.iter().find(|f| same_title(f["title"].as_str().unwrap_or_default(), title)) {
+                Some(f) => f["DOI"].as_str().filter(|d| withdrawn(d) == Some("withdrawn")).map_or_else(|| say("right"), |_| say("withdrawn")),
+                None => say("unfound"),
+            },
+            Err(_) => say("unknown"),
+        };
+    };
+    match by_doi(doi) {
+        Ok(found) => {
+            let is = found["title"].as_str().unwrap_or_default();
+            if !is.is_empty() && !title.is_empty() && !same_title(is, title) {
+                let mut other = say("other");
+                other["is"] = json!(is);
+                return other;
+            }
+            say(withdrawn(doi).unwrap_or("right"))
+        }
+        Err(e) if e.starts_with("there is no paper") => say("none"),
+        Err(_) => say("unknown"),
+    }
+}
+
+/// What a notice about the paper says of it: Crossref keeps publishers' own and Retraction Watch's together.
+fn withdrawn(doi: &str) -> Option<&'static str> {
+    let url = format!("{}/works?rows=10&filter=updates:{}", base("crossref"), escaped(doi));
+    let (status, body) = get(&url, "application/json").ok()?;
+    let said: Value = serde_json::from_str(&body).ok().filter(|_| status == 200)?;
+    let kinds: Vec<&str> = said["message"]["items"]
+        .as_array()?
+        .iter()
+        .flat_map(|i| i["update-to"].as_array().into_iter().flatten())
+        .filter(|u| u["DOI"].as_str().is_some_and(|d| d.eq_ignore_ascii_case(doi)))
+        .filter_map(|u| u["type"].as_str())
+        .collect();
+    let any = |of: &[&str]| kinds.iter().any(|k| of.contains(&k.replace('-', "_").as_str()));
+    if any(&["retraction", "withdrawal", "removal"]) { Some("withdrawn") } else { any(&["expression_of_concern"]).then_some("doubted") }
+}
+
 /// The paper a PDF is, by the DOI or arXiv number on its first pages. A paper without one is looked for by its first
 /// lines, for the person to say which it is.
 pub fn from_pdf(name: &str, bytes: &[u8]) -> Result<Value, String> {
@@ -223,7 +294,6 @@ pub fn from_pdf(name: &str, bytes: &[u8]) -> Result<Value, String> {
     let lines: Vec<String> = read.map(|r| r.lines.iter().map(mobius_workspace::reading::Line::text).collect()).unwrap_or_default();
     let text = lines.join("\n");
     // A number there can be of a paper it cites, so the record's title must be on these pages too.
-    let squeezed = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
     let here = squeezed(&text);
     let first = &text[..text.find("\nReferences\n").unwrap_or(text.len())];
     if let Some(doi) = doi_in(first).or_else(|| arxiv_in(first).map(|id| format!("10.48550/arxiv.{id}")))
@@ -245,6 +315,15 @@ pub fn from_pdf(name: &str, bytes: &[u8]) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_title_is_known_by_its_words() {
+        assert!(same_title("Growth of <i>E. coli</i> in air", "Growth of E. coli in Air"));
+        assert!(same_title("Building better batteries", "Building Better Batteries: a review"));
+        assert!(same_title("Building better batteries", "RETRACTED: Building better batteries"));
+        assert!(!same_title("Building better batteries", "Lithium batteries and cathode materials"));
+        assert!(!same_title("Cells", "Cells of the liver"));
+    }
 
     #[test]
     fn a_page_says_what_paper_it_is() {

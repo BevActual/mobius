@@ -87,7 +87,23 @@ impl Bridge {
             })
             .collect();
         drop(kept);
-        second::look(&Known { workspace: &self.data_dir.join("workspace"), calendar: &self.calendar, heard: &heard, today: chrono::Local::now().date_naive() }, &ask)
+        let mut found = second::look(&Known { workspace: &self.data_dir.join("workspace"), calendar: &self.calendar, heard: &heard, today: chrono::Local::now().date_naive() }, &ask);
+        // The papers a document cites: which are missing, and which were not looked up yet. Nothing is asked online here.
+        if ask.path.is_some_and(|p| p.starts_with("docs/"))
+            && let Some(list) = found.as_array_mut()
+            && let Ok((missing, unseen)) = self.papers.to_look_up(ask.text, chrono::Local::now().date_naive())
+        {
+            let place = |key: &str| ask.text.lines().enumerate().find(|(_, l)| l.contains(&format!("@{key}"))).map_or((0, ""), |(n, l)| (n, l));
+            for key in missing.iter().take(3) {
+                let (line, text) = place(key);
+                list.push(json!({ "kind": "missing", "words": key, "line": line, "text": text }));
+            }
+            if let Some(first) = unseen.first() {
+                let (line, text) = place(first);
+                list.push(json!({ "kind": "papers", "words": first, "ids": unseen, "line": line, "text": text }));
+            }
+        }
+        found
     }
 
     fn follow_write(&self, target: &Value) -> Result<(), String> {

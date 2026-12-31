@@ -62,6 +62,8 @@ export function notesCalls(): NotesBridge {
       remove: (id) => call('papers', 'remove', [id], () => ({ ok: false as const, message: 'Papers are not available.' })),
       import: (text) => call('papers', 'import', [text], () => ({ ok: false as const, message: 'Papers are not available.' })),
       near: (words) => call('papers', 'near', [words], () => ({ pages: [], pdfs: [] })),
+      check: (ids) => call('papers', 'check', [ids], () => ({ ok: false as const, message: 'Papers are not available.' })),
+      leave: (ids) => call('papers', 'leave', [ids], () => ({ ok: false as const, message: 'Papers are not available.' })),
       lookUp: (text) => call('papers', 'lookUp', [text], () => ({ ok: false as const, message: 'Papers are not available.' })),
       fromTab: (tab) => call('papers', 'fromTab', [tab], () => ({ ok: false as const, message: 'Papers are not available.' })),
       fromPdf: (path) => call('papers', 'fromPdf', [path], () => ({ ok: false as const, message: 'Papers are not available.' })),
