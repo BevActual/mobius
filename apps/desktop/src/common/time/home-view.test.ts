@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setLocaleForTests } from './dates';
-import { agoLabel, homeGreeting, homeQuiet, eventWhen, nextRun, recent, upcoming, whenLabel } from './home-view';
+import { agoLabel, homeGreeting, eventWhen, nextRun, recent, upcoming, whenLabel } from './home-view';
 
 // Monday 9 November 2026, 19:30.
 const now = new Date(2026, 10, 9, 19, 30);
@@ -71,10 +71,4 @@ describe('desk', () => {
 });
 
 describe('Home when Mobius has nothing waiting', () => {
-  it('says what the apps hold for the person, in the order of their rows', () => {
-    expect(homeQuiet([{ app: 'calendar', text: '9:00 · 4 today' }, { app: 'tasks', text: '8 due today' }, { app: 'mail', text: '41 unread' }])).toBe('8 due today · 41 unread');
-  });
-  it('says nothing is waiting only when nothing is', () => {
-    expect(homeQuiet([{ app: 'notes', text: 'Edited just now' }])).toBe('Nothing waiting for you');
-  });
 });

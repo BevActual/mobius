@@ -158,17 +158,6 @@ export function BoardChosen({ room = 60, chosen, shapes, onColor, onShape, onSiz
   );
 }
 
-/** What the tool in hand will draw: which shape, in which color, and what to do with it. */
-export function BoardPaint({ tool, hint, shapes, shape, paint, onShape, onColor }: { tool: Tool; hint: string; shapes: readonly { id: ShapeKind; label: string }[]; shape: ShapeKind; paint: BoardColor; onShape: (s: ShapeKind) => void; onColor: (c: BoardColor) => void }) {
-  return (
-    <div className="board-caps board-paint glass-over" role="group" aria-label="Tool settings" {...HELD}>
-      {tool === 'shape' && <div className="board-shapes" role="radiogroup" aria-label="Shape kind">{shapes.map((s) => <button key={s.id} type="button" role="radio" className="board-icon" aria-checked={shape === s.id} aria-label={s.label} title={s.label} onClick={() => onShape(s.id)}>{shapeIcon(s.id)}</button>)}</div>}
-      {tool !== 'arrow' && tool !== 'text' && <Colors now={paint} onColor={onColor} />}
-      <span className="board-count">{hint}</span>
-    </div>
-  );
-}
-
 /**
  * With the Desk on, the tools stand at the foot of the board (docs/design/apps-and-the-desk.md): the note in the color it
  * will have, then after them how the one in hand works, and under + what is used now and then.

@@ -17,8 +17,6 @@ import { barNow, dropBar, foldFrom, onBar, onceEach, setBar, withWindowRow, type
  *
  * An app fills it with `OneBarTools` and is named in new-look.ts (`NEW_LOOK_APPS`).
  */
-/** Its tools' tab: the bar has no tabs, and shows only these. */
-export const ONE_BAR = 'one';
 
 export interface BarTool {
   /** What it is called, on its tip and aloud unless `name` says more. */

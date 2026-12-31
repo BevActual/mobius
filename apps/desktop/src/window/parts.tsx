@@ -92,12 +92,6 @@ export const KIND_NAME: Partial<Record<AppId, string>> = { cards: 'Study cards',
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
 export const LIST_HANDED: readonly AppId[] = ['design', 'slides', 'research', 'tasks', 'video', 'code', 'studio', 'database', 'messages', 'photo', 'canvas', 'scene', 'cad', 'circuits'];
 
-/** A ⋯-menu or toolbar row as a menu bar item. */
-export const entryItems = (entries: MenuEntry[], prefix: string): MenuItem[] => entries.flatMap((e, i): MenuItem[] => [
-  ...(e.separated && i > 0 ? [{ kind: 'separator' as const }] : []),
-  { kind: 'item', id: `${prefix}-${i}`, label: e.label, run: e.run, ...(e.keys ? { keys: e.keys } : {}), ...(e.disabled ? { disabled: true } : {}), ...(e.checked !== undefined ? { checked: e.checked } : {}) },
-]);
-
 /** A menu's rows as the one-row bar lists them (the file name's menu, and Ctrl+K). */
 export const moreEntries = (items: readonly MenuItem[]): MenuEntry[] => {
   let line = false;
