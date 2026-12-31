@@ -104,7 +104,7 @@ test('a space is tried another way, seen side by side and in its apps, then kept
   await expect(both).toContainText('Nothing real changes until you keep one.');
   await expect(both.getByRole('region', { name: 'In March' })).toContainText('53,200');
   await expect(both.getByRole('region', { name: 'As planned' })).toContainText('54,500');
-  await expect(both.getByRole('button', { name: /Build brief/ })).toContainText('March 8');
+  await expect(shell().locator('[aria-label="Two ways"] button', { hasText: 'Build brief' })).toContainText('March 8');
   await expect(both.getByRole('button', { name: /P2 budget/ })).toContainText('Total 53,200, 1 more');
   await screen('home');
   // Nothing real has changed.
@@ -148,7 +148,7 @@ test('a space is tried another way, seen side by side and in its apps, then kept
   await expect(dialog).toContainText('This is what changes for real.');
   await expect(dialog).toContainText('your own later edit stays');
   // The real edit is not said to be a difference this way makes.
-  await expect(both.getByRole('button', { name: /Build brief/ })).toContainText('March 8');
+  await expect(shell().locator('[aria-label="Two ways"] button', { hasText: 'Build brief' })).toContainText('March 8');
   await screen('keep');
   await expect(shell().getByRole('textbox', { name: /Message/, includeHidden: true })).toHaveValue('');
   await dialog.getByRole('button', { name: 'Not yet' }).click();
@@ -179,7 +179,7 @@ test('keeping things as planned leaves the real files alone, and the other way c
   await expect(both).toHaveCount(0);
   expect(kept('docs/Kestrel/Build brief.md')).toBe(BRIEF);
   await shell().getByRole('button', { name: 'Try it again' }).click();
-  await expect(both.getByRole('button', { name: /Build brief/ })).toContainText('March 8');
+  await expect(shell().locator('[aria-label="Two ways"] button', { hasText: 'Build brief' })).toContainText('March 8');
   await both.getByRole('button', { name: 'Keep as planned' }).click();
   await shell().getByRole('button', { name: 'Delete “In March”' }).click();
   await expect(shell().getByText('was left for now')).toHaveCount(0);
@@ -328,8 +328,9 @@ test('a deck, a design, a whiteboard and a task list are tried another way too',
   await expect(dialog).toContainText('your own later edit stays');
   await screen('four-keep');
   await dialog.getByRole('button', { name: 'Keep March' }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(both).toHaveCount(0);
-  expect(kept('slides/Kestrel/Pitch.md')).toContain('Open in spring');
+  await expect.poll(() => kept('slides/Kestrel/Pitch.md')).toContain('Open in spring');
   expect(kept('designs/Kestrel/Poster.json')).toContain('Open in March');
   expect(kept('boards/Kestrel/Ideas.json')).toContain('Order in March');
   expect(kept('tasks/Build.md')).toContain('Order the packs (due 2027-03-11)');
