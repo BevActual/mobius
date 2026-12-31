@@ -43,10 +43,19 @@ const OFF = 20;
 
 /** The lines to draw: each beside the edge nearest the person, off to the shape's outside. One seen end on is left out, unless it is being typed in. */
 export function drawDims(s: Shape, cam: Camera, w: number, h: number, typing: DimId | null = null): DrawnDim[] {
-  const dims = dimsOf(s);
+  return lines(dimsOf(s), copyBoxes(s)[0]!, cam, w, h, OFF, typing);
+}
+
+/** The whole part's width, depth and height, standing further off than a shape's own. */
+export function wholeDims(min: Vec3, max: Vec3, cam: Camera, w: number, h: number): DrawnDim[] {
+  const box = Array.from({ length: 8 }, (_, i): Vec3 => [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]]);
+  const set = () => undefined;
+  return lines([{ id: 'width', label: 'Width', value: max[0] - min[0], set }, { id: 'depth', label: 'Depth', value: max[1] - min[1], set }, { id: 'height', label: 'Height', value: max[2] - min[2], set }], box, cam, w, h, 2 * OFF, null);
+}
+
+function lines(dims: Dim[], box: readonly Vec3[], cam: Camera, w: number, h: number, off: number, typing: DimId | null): DrawnDim[] {
   if (!dims.length || w < 1 || h < 1) return [];
   const m = viewProj(cam, w / h);
-  const box = copyBoxes(s)[0]!;
   const eye = eyeOf(cam);
   const corners = box.map((p) => onScreen(m, w, h, p));
   if (corners.some((c) => !c)) return [];
@@ -66,7 +75,7 @@ export function drawDims(s: Shape, cam: Camera, w: number, h: number, typing: Di
     const at = middle(best);
     let out: Dot = long < 1 ? [1, 0] : [-(to[1] - from[1]) / long, (to[0] - from[0]) / long];
     if (out[0] * (at[0] - mid[0]) + out[1] * (at[1] - mid[1]) < 0) out = [-out[0], -out[1]];
-    const shift = (p: Dot): Dot => [p[0] + out[0] * OFF, p[1] + out[1] * OFF];
+    const shift = (p: Dot): Dot => [p[0] + out[0] * off, p[1] + out[1] * off];
     return [{ ...d, from, to, a: shift(from), b: shift(to), at: shift(at) }];
   });
 }

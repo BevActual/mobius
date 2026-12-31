@@ -3,7 +3,7 @@
  * known of the chosen one at the right, and at the foot of the view what shows how a machine works: cutting it away,
  * taking it apart and running it.
  */
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { lookOfComponent } from './cad-assembly';
 import { DENSITY } from './cad-parts';
 import { FINISH_LOOKS, type Component, type Finish, type Part, type PartMesh, type Section, type Shape, type Vec3 } from './cad-format';
@@ -12,7 +12,7 @@ import { Button, Popover, PointMenu, Select, Slider, Switch, type MenuEntry } fr
 const eye = (off: boolean) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" />{off ? <path d="M4 4l12 12" /> : <circle cx="10" cy="10" r="2" />}</svg>;
 
 /** The components, one row each with its color; the chosen one's shapes stand under it, in the order they are built. */
-export function CadComponents({ part, asked, chosen, selected, does, tells, menuFor, shapeMenuFor, onChoose, onSelect, onHide, onHideShape }: {
+export function CadComponents({ part, asked, chosen, selected, does, tells, menuFor, shapeMenuFor, onChoose, onSelect, onHide, onHideShape, under }: {
   part: Part;
   asked: string;
   chosen: string | null;
@@ -25,6 +25,8 @@ export function CadComponents({ part, asked, chosen, selected, does, tells, menu
   onSelect: (id: string) => void;
   onHide: (id: string) => void;
   onHideShape: (id: string) => void;
+  /** The chosen one's settings, under its row (How it's made). */
+  under?: ReactNode;
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number; name: string; entries: readonly MenuEntry[] } | null>(null);
   const components = part.components ?? [];
@@ -33,11 +35,14 @@ export function CadComponents({ part, asked, chosen, selected, does, tells, menu
   useEffect(() => { if (chosen) list.current?.querySelector('[data-selected]')?.scrollIntoView({ block: 'nearest' }); }, [chosen, selected]);
   const known = new Set(components.map((c) => c.id));
   const rows = (list: readonly Shape[]) => list.map((s) => (
-    <li key={s.id} className="cad-shape-row cad-in" data-selected={s.id === selected || undefined} data-hidden={s.hidden || undefined}
+    <Fragment key={s.id}>
+    <li className="cad-shape-row cad-in" data-selected={s.id === selected || undefined} data-hidden={s.hidden || undefined}
       onContextMenu={(e) => { e.preventDefault(); onSelect(s.id); setMenu({ x: e.clientX, y: e.clientY, name: s.name, entries: shapeMenuFor(s) }); }}>
       <button type="button" className="cad-shape-name" aria-pressed={s.id === selected} aria-label={`${s.name}, ${does(s)}`} onClick={() => onSelect(s.id)}><span>{s.name}</span><span className="cad-tells" aria-hidden="true">{tells(s)}</span></button>
       <button type="button" className="cad-eye" aria-label={`${s.hidden ? 'Show' : 'Hide'} ${s.name}`} aria-pressed={!!s.hidden} title={s.hidden ? 'Show it' : 'Hide it (left out of the part)'} onClick={() => onHideShape(s.id)}>{eye(!!s.hidden)}</button>
     </li>
+    {under && s.id === selected && <li className="cad-step-own">{under}</li>}
+    </Fragment>
   ));
   const shown = components.filter((c) => !asked || c.name.toLowerCase().includes(asked) || part.shapes.some((s) => s.in === c.id && s.name.toLowerCase().includes(asked)));
   // Shapes that are in no component of the file's are built first, beside them all.
@@ -59,6 +64,7 @@ export function CadComponents({ part, asked, chosen, selected, does, tells, menu
                 </button>
                 <button type="button" className="cad-eye" aria-label={`${c.hidden ? 'Show' : 'Hide'} ${c.name}`} aria-pressed={!!c.hidden} title={c.hidden ? 'Show it' : 'Hide it (left out of the part)'} onClick={() => onHide(c.id)}>{eye(!!c.hidden)}</button>
               </div>
+              {under && open && !selected && <div className="cad-step-own">{under}</div>}
               {own.length > 0 && <ol aria-label={`In ${c.name}`}>{rows(own)}</ol>}
             </li>
           );

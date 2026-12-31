@@ -288,3 +288,78 @@
 /* Two strips under the view are more than it is wide: one over the other. */
 .cad-foot:has(> .cad-mill-strip) { flex-direction: column-reverse; }
 .cad-body .cad-stage.cad-stage:has(.cad-mill-strip) .cad-status.cad-status { bottom: 108px; }
+
+/* With no side bar (docs/design/apps-and-the-desk.md): the part large on a pale stage with its sizes on it, the tools at
+   its foot, and How it's made as the one panel beside it. */
+.cad-body[data-desk] .cad-stage { --foot-room: 76px; background: color-mix(in srgb, var(--app-cad) 7%, var(--page)); }
+.cad-body[data-desk] .cad-foot { bottom: var(--foot-room); }
+.cad-body[data-desk] .cad-stage:has(.ui-foot-tools[data-words]) { --foot-room: 90px; }
+.cad-body[data-desk] .cad-paper .cad-foot { left: auto; right: 16px; bottom: 16px; transform: none; }
+.cad-body[data-desk] .cad-stage.cad-stage .cad-status.cad-status { left: 50%; bottom: var(--foot-room); justify-content: center; width: max-content; max-width: calc(100% - 32px); transform: translateX(-50%); }
+.cad-body[data-desk] .cad-stage.cad-stage:has(.cad-machine) .cad-status.cad-status { bottom: calc(var(--foot-room) + 50px); }
+.cad-body[data-desk] .cad-stage.cad-stage:has(.cad-mill-strip) .cad-status.cad-status { bottom: calc(var(--foot-room) + 96px); }
+/* The part's size and volume are said aloud; for the eye they stand on the part and in the panel. */
+.cad-body[data-desk] .cad-status > span:not([class]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cad-whole circle { fill: color-mix(in srgb, var(--ink) 65%, transparent); stroke: none; }
+.cad-whole-size { white-space: nowrap; pointer-events: none; }
+.cad-body[data-desk] .cad-dim[data-run="height"] { transform: translate(-50%, -50%); }
+.cad-body[data-desk] .cad-dim:not(.cad-whole-size) { background: var(--cad-pick); color: #fff; }
+.cad-body[data-desk] .cad-dim:not(.cad-whole-size) .cad-field :is(span, input[type="text"]) { color: inherit; }
+
+.cad-made { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-height: 100%; padding: 0 var(--sp-3); }
+.cad-made-empty { display: grid; justify-items: start; gap: 10px; padding: 6px 8px 16px; }
+.cad-made-empty p { margin: 0; }
+.cad-made > .cad-shapes { gap: 16px; overflow: visible; padding: 0 0 16px; }
+.cad-shapes[data-made] .cad-shape-row { border-radius: 10px; }
+.cad-shapes[data-made] .cad-shape-row[data-selected] { background: var(--sel); }
+.cad-shapes[data-made] .cad-shape-name { gap: 12px; min-height: 48px; padding: 6px 8px; border-radius: 10px; font-weight: var(--fw-medium); }
+.cad-shapes[data-made] .cad-in .cad-shape-name, .cad-shapes[data-made] .cad-component .cad-shape-name { min-height: 34px; }
+.cad-step-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.cad-step-words { display: grid; flex: 1; min-width: 0; line-height: 1.35; }
+.cad-step-words > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cad-step-says { color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
+.cad-shapes[data-made] .cad-eye { top: 5px; }
+.cad-shapes[data-made] .cad-shape-row:is(:hover, [data-hidden], :focus-within) .cad-step-words > span:first-child { margin-right: 24px; }
+.cad-step-own .cad-inspector { gap: 14px; padding: 12px 8px 14px; }
+.cad-step-own .cad-inspector ol { padding: 0; }
+.cad-shapes[data-made] > .cad-inspector { gap: 10px; padding: 0 8px; }
+/* A size with its slider: its name and number on a line, the track under them. */
+.cad-made .cad-lines:has(> .cad-sliding) { gap: 12px; }
+.cad-made .cad-lines:has(> .cad-sliding) > strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cad-sliding { display: grid; gap: 2px; }
+.cad-sliding > .cad-field { display: flex; align-items: center; gap: 8px; }
+.cad-sliding > .cad-field > span:first-child { flex: 1; color: var(--ink); font-size: var(--fs-sm); }
+.cad-sliding > .cad-field input[type="text"] { width: 84px; height: 24px; margin-right: -6px; padding: 0 6px; background: none; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.cad-sliding > .cad-field input[type="text"]:is(:hover, :focus) { background: var(--field); color: var(--ink); }
+.cad-slide { display: block; min-width: 0; }
+/* The track runs the whole width of the line above it. */
+.cad-sliding .cad-slide { margin-inline: calc(var(--hit-min) / -2) calc(var(--hit-min) / -2 - 8px); }
+.cad-rest > summary { align-items: center; padding-bottom: 2px; font-weight: var(--fw-medium); }
+.cad-rest > summary svg { width: 12px; height: 12px; }
+.cad-rest[open] > summary svg { rotate: 90deg; }
+.cad-rest-all { display: grid; padding-top: 8px; gap: 14px; }
+.cad-shapes[data-made] .cad-inspector svg { stroke-width: 1.5; }
+/* Whether it will print: after the steps, and at the foot of the panel once they are more than it is high. */
+.cad-ready { position: sticky; bottom: 0; display: grid; justify-items: start; gap: 8px; margin: 0 8px; padding: 16px 0; border-top: var(--hairline-w) solid var(--line); background: var(--cad-panel, var(--page)); font-size: var(--fs-md); z-index: 1; }
+.dock.inspector[data-beside] .cad-made { --cad-panel: var(--raised); }
+.cad-ready > strong { display: flex; align-items: center; gap: 8px; font-weight: var(--fw-semibold); }
+:is(.cad-made, .cad-strip) .muted { color: var(--muted); }
+.cad-ready p { margin: 0; line-height: 1.45; }
+.cad-ready .ui-btn { margin-top: 4px; }
+.cad-ready-tick svg { display: block; width: 18px; height: 18px; fill: none; stroke: var(--success); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The same as a strip under the view of a small window. */
+.cad-strip { display: grid; align-content: center; gap: 10px; height: 100%; box-sizing: border-box; padding: 10px 16px; }
+.cad-strip-head { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--fs-sm); }
+.cad-strip button:not(.ui-btn) { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; }
+.cad-strip button:not(.ui-btn):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.cad-strip-step { margin-left: -8px; font-size: var(--fs-md); font-weight: var(--fw-semibold) !important; }
+.cad-strip-step svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.cad-strip-ready { margin-left: auto; }
+.cad-strip-sizes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 20px; }
+/* Its own head says no more than the step does. */
+.app[data-no-side] .ui-dock[data-dock="bottom"]:has(.cad-strip) .ui-panel-head { display: none; }
+/* The panel's head has the name already. */
+.app[data-no-side] :is(.cad-inspector[aria-label="Drawing"] > strong:first-child, .cad-inspector > .cad-title > strong) { display: none; }
+.cad-beside-sheet { margin: 0 14px 14px; }
+.cad-beside-sheet > .cad-shapes { overflow: visible; margin: 0 -8px; padding: 0; }
