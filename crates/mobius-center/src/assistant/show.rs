@@ -31,7 +31,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": format!("Show one page of the person's notes beside their work, as a small live panel they can read and add a line to. {tail}"),
             "input_schema": { "type": "object", "properties": { "path": { "type": "string", "description": "The page's path, as notes.search gives it (notes/<notebook>/<page>.md)." } }, "required": ["path"] } }),
         // Docs has no reading tool of its own: reading a document is files.read on docs/, so showing one is too.
-        json!({ "name": DOC, "capability": "files.read", "resource_arg": "path",
+        json!({ "name": DOC, "capability": "files.read", "resource_arg": "path", "names": [],
             "description": format!("Show one document from Docs beside the person's work, as a small live panel to read. {tail}"),
             "input_schema": { "type": "object", "properties": { "path": { "type": "string", "description": "The document's path in the workspace: docs/<folder>/<document>.md." } }, "required": ["path"] } }),
         // Pointing reads and changes nothing, so it is always allowed (access.rs).

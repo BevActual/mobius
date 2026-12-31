@@ -57,6 +57,8 @@ export interface AppCard {
   gives?: string[];
   /** What can be put in one of its things: how that is said, and what a new one for it is called. */
   takes?: { form: string; as: string; new: string }[];
+  /** Its own ways to work with Mobius (Mail's Triage), read by the engine alone; what each says is in docs/agent/<app>-<id>.md. */
+  modes?: { id: string; readOnly?: boolean; reads?: { tool: string; arguments: object }[]; finish?: boolean; tools?: string[]; effort?: string; caps?: Record<string, number> }[];
   mobius?: {
     read: { can: string; in?: string }[];
     change: { can: string; in?: string }[];

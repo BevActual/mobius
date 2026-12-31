@@ -6,7 +6,7 @@
 //! ([`Emit`]), to ask the model about many things at once ([`ask`]), and where keys are kept ([`secrets`]).
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::sync::{Arc, LazyLock};
+use std::{collections::BTreeMap, sync::{Arc, LazyLock}};
 
 pub mod ask;
 pub mod secrets;
@@ -41,6 +41,9 @@ pub struct Card {
     /// What can be put in one of its things.
     #[serde(default)]
     pub takes: Vec<Take>,
+    /// Its own ways to work with Mobius (Mail's Triage).
+    #[serde(default)]
+    pub modes: Vec<Mode>,
     #[serde(default)]
     pub mobius: Option<Mobius>,
     /// Why Mobius has nothing to do in the app, for one with no `mobius`.
@@ -111,6 +114,45 @@ pub struct Shows {
     /// What Mobius must be allowed to read to ask for it.
     pub can: String,
     pub takes: Takes,
+}
+
+/// An app's own way to work with Mobius: a preset, not new machinery. A name the window shows, instructions added to the
+/// usual ones for the turn, and what the turn may do.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Mode {
+    pub id: String,
+    /// What Mobius is told, from `docs/agent/<app>-<id>.md`.
+    #[serde(skip)]
+    pub instructions: &'static str,
+    /// Reads and answers only, as Ask does: nothing that changes things runs.
+    #[serde(default)]
+    pub read_only: bool,
+    /// Reads it always starts with, done before the model is asked.
+    #[serde(default)]
+    pub reads: Vec<Read>,
+    /// It ends in changes: the turn is done once a round's changes are all made, with no closing answer.
+    #[serde(default)]
+    pub finish: bool,
+    /// The kinds of tools it works with: only theirs are offered. Empty offers all.
+    #[serde(default)]
+    pub tools: Vec<String>,
+    /// How hard the model thinks before it writes (`none`, `low`): work that is sorting and writing, not working something
+    /// out, starts sooner. None keeps the person's setting.
+    #[serde(default)]
+    pub effort: Option<String>,
+    /// At most this many calls of a tool run in one of its turns: a call past it is not made, and the model is told so
+    /// plainly, so a limit is kept in code rather than reported to the person.
+    #[serde(default)]
+    pub caps: BTreeMap<String, u32>,
+}
+
+/// A tool and what it is called with.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Read {
+    pub tool: String,
+    pub arguments: Value,
 }
 
 /// What a live part is of.
@@ -234,7 +276,23 @@ const FILES: [(&str, Option<&str>); 37] = [
     (include_str!("../../../packages/shared/apps/wiki.json"), None),
 ];
 
-static CARDS: LazyLock<Vec<Card>> = LazyLock::new(|| FILES.iter().filter_map(|(text, guide)| Some(Card { guide_text: *guide, ..serde_json::from_str(text).ok()? })).collect());
+/// What each mode tells Mobius, by its app and its id.
+const MODES: [(&str, &str, &str); 4] = [
+    ("mail", "triage", include_str!("../../../docs/agent/mail-triage.md")),
+    ("docs", "review", include_str!("../../../docs/agent/docs-review.md")),
+    ("sheets", "analyse", include_str!("../../../docs/agent/sheets-analyse.md")),
+    ("code", "debug", include_str!("../../../docs/agent/code-debug.md")),
+];
+
+static CARDS: LazyLock<Vec<Card>> = LazyLock::new(|| {
+    FILES.iter().filter_map(|(text, guide)| {
+        let mut card = Card { guide_text: *guide, ..serde_json::from_str(text).ok()? };
+        for mode in &mut card.modes {
+            mode.instructions = MODES.iter().find(|(app, id, _)| *app == card.id && *id == mode.id)?.2.trim_end();
+        }
+        Some(card)
+    }).collect()
+});
 
 /// Every card there is.
 pub fn cards() -> &'static [Card] {
@@ -243,6 +301,11 @@ pub fn cards() -> &'static [Card] {
 
 pub fn card(id: &str) -> Option<&'static Card> {
     cards().iter().find(|c| c.id == id)
+}
+
+/// An app's own mode, by its id: no two apps have one of the same.
+pub fn mode(id: &str) -> Option<&'static Mode> {
+    cards().iter().flat_map(|c| &c.modes).find(|m| m.id == id)
 }
 
 /// The workspace folder the tools or calls of `name` work in, by its part before the dot: "circuits" for `circuit.build`
@@ -262,6 +325,17 @@ pub fn things() -> impl Iterator<Item = &'static Thing> {
 }
 
 impl Thing {
+    /// Where the one of this name or path is in the workspace. A name comes without the file's ending, a path with it.
+    pub fn place(&self, name: &str) -> String {
+        let end = if self.is_folder || self.tells == "path" { "" } else { self.ends.first().map_or("", String::as_str) };
+        format!("{}/{name}{end}", self.folder)
+    }
+
+    /// Whether it goes by a name, and not by its path or by the folder it is in.
+    pub fn is_named(&self) -> bool {
+        self.tells != "path" && self.tells_of == TellsOf::Thing
+    }
+
     /// The event that says one of these changed, and what it says of the one at `path` in the workspace. No path, or one
     /// that is not of these, says that any may have. For a thing that is a folder it says which file in it too.
     pub fn changed(&self, path: Option<&str>, by: &str) -> (String, Value) {
@@ -317,6 +391,17 @@ mod tests {
                     assert!(files(&m.read, "files.read") && files(&m.change, "files.write"), "{}: its files in {}/", c.id, t.folder);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_mode_has_its_instructions_and_an_id_of_its_own() {
+        assert_eq!(cards().len(), FILES.len(), "a card with a mode that has no text is left out");
+        let modes: Vec<(&str, &Mode)> = cards().iter().flat_map(|c| c.modes.iter().map(|m| (c.id.as_str(), m))).collect();
+        assert_eq!(modes.len(), MODES.len());
+        for (i, (app, m)) in modes.iter().enumerate() {
+            assert!(!m.instructions.is_empty() && modes[..i].iter().all(|(_, o)| o.id != m.id), "{app}: {}", m.id);
+            assert!(m.effort.as_deref().is_none_or(|e| ["none", "low", "medium", "high"].contains(&e)) && m.reads.iter().all(|r| r.arguments.is_object()), "{app}: {}", m.id);
         }
     }
 
