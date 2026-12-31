@@ -533,6 +533,13 @@ never lost when cards change) and pictures in the same folder. See the agent gui
 Surveys, sign-ups, quizzes, checklists and inspections: build a form, fill it in here or send it as a web page, and
 read every answer in one place. Nothing is collected over the internet by itself. Forms are in Database's Tables list.
 
+With the Desk on, the form stands in the middle as people see it, with what they answered beside each question: how
+many chose what, an average, or the latest words. All of it is counted from the answers. Press a question to change it
+where it stands, and Esc to put it back. **Add a question** is at the foot, and **Share** is the filled button. **Fill it
+in yourself**, **All answers as a table** and **Bring in answers…** are under the form's name, and new forms, templates
+and polls under **+**. **Ask what they say**, under written answers, asks Mobius to sum them up; nothing is asked before
+you press it. In a small window the form is alone, and **8 answers** under its title opens them.
+
 - **Starting**: with no form yet, start from an event sign-up, feedback or meeting times.
 - **Edit**: the form's questions as cards. Choose one to edit it: its words, its kind, help under it, and whether it is
   **Required**. Kinds are short answer, paragraph, one choice, checkboxes, scale, date, number, file, yes or no, ranking,

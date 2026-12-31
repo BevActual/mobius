@@ -19,6 +19,7 @@
  */
 import { parseCsv } from '../../money/money-format';
 import { apartId } from '../../../common/basics/apart-id';
+import { dayLabel, daysFrom, weekdayLabel } from '../../../common/time/dates';
 
 export type Kind = 'text' | 'long' | 'one' | 'many' | 'scale' | 'date' | 'number' | 'file' | 'yesno' | 'rank' | 'times' | 'section';
 export const KINDS: readonly Kind[] = ['text', 'long', 'one', 'many', 'scale', 'date', 'number', 'file', 'yesno', 'rank', 'times', 'section'];
@@ -411,6 +412,17 @@ export type Summary =
   | { kind: 'times'; times: { time: string; yes: number; maybe: number }[]; best: string | null; answered: number }
   | { kind: 'numbers'; mean: number; min: number; max: number; answered: number; counts?: { label: string; n: number }[] }
   | { kind: 'words'; latest: string[]; answered: number };
+
+/** The day the newest answer came, as people say it: "today", "Monday", "12 Nov". Empty when no answer says when. */
+export function lastCame(t: Table, now: Date = new Date()): string {
+  const col = t.columns.indexOf('Submitted');
+  const times = col < 0 ? [] : t.rows.map((r) => new Date((r[col] ?? '').replace(' ', 'T')).getTime()).filter(Number.isFinite);
+  if (!times.length) return '';
+  const last = Math.max(...times), days = daysFrom(last, now);
+  if (days === 0) return 'today';
+  if (days === -1) return 'yesterday';
+  return days < 0 && days > -7 ? weekdayLabel(last, 'long') : dayLabel(last, { now });
+}
 
 /** Each question's answers summed up: counts of each choice, a scale's spread and mean, or the latest words. */
 export function summarise(f: Form, t: Table): { question: Question; summary: Summary }[] {
