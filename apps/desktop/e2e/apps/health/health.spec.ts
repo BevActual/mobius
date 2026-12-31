@@ -157,6 +157,9 @@ test('a workout goes set by set, and is written down when it is finished', async
   await expect(view()).toContainText('Best 140 lb × 7, today');
   await both('workout');
   await expect.poll(() => record().now?.exercises[0]?.name).toBe('Bench press'); // Kept as it goes: nothing is lost if Mobius closes.
+  // One never done before has no last time to look at; its sets are counted all the same.
+  await view().getByRole('button', { name: /^Plank/ }).click();
+  for (const n of ['1', '2', '3']) await expect(done(n)).toBeVisible();
   await view().getByRole('button', { name: 'Finish' }).click();
   await expect.poll(() => read('sets-2026.csv')).toMatch(/2026-12-30,18:05,1,Upper body,Bench press,2,140,lb,7/);
   await expect.poll(() => record().now).toBeUndefined();

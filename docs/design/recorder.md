@@ -46,6 +46,8 @@ the same code (`recorder-choose.tsx`).
 
 - **Nothing opens by itself.** The camera in its circle and the level beside Voice open when they are pressed, on this
   visit, even when they were on last time. They close when Recorder is left, out of sight, or Mobius's window is put away.
+  Which cameras and microphones there are is looked up only while choosing or using one, since asking starts the window's
+  video and sound services.
 - **The picture is a still.** It is the small one from the list of screens and windows until one is chosen or the picture
   is pressed; then the window takes one close look, by the same single leave as a screenshot. It is held in memory only.
 - **While it records** the page shows the screen, the camera or the voice as they are recorded, with how loud it is, and

@@ -73,6 +73,8 @@ const VIEW_BUTTONS: { id: ViewName; label: string; key: string }[] = [
   { id: '3d', label: '3D', key: '0' }, { id: 'front', label: 'Front', key: '1' }, { id: 'right', label: 'Right', key: '3' }, { id: 'top', label: 'Top', key: '7' },
 ];
 const OP_SAYS: Record<ShapeOp, string> = { add: 'adds', cut: 'cuts', keep: 'keeps' };
+/** A part's space before it is built. */
+const NO_BOX: { min: Vec3; max: Vec3 } = { min: [0, 0, 0], max: [0, 0, 0] };
 /** PLA, the plastic most printers use, in grams a cubic centimetre. */
 const PLA = 1.24;
 
@@ -132,6 +134,8 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
   const [turned, setTurned] = useState(0);
   const [running, setRunning] = useState(false);
   const [mesh, setMesh] = useState<PartMesh | null>(null);
+  /** The part with nothing cut away: what it measures, weighs and prints as, while `mesh` is what the view shows. */
+  const [full, setFull] = useState<PartMesh | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [cam, setCam] = useState<Camera>(() => framing([-20, -20, 0], [20, 20, 20], VIEWS['3d']));
   const [gesture, setGesture] = useState<Gesture | null>(null);
@@ -170,11 +174,9 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
   const view = useRef<PartView | null>(null);
   /** Until the person turns, moves or zooms the view, it keeps the whole part in sight as it grows. */
   const following = useRef(true);
-  useEffect(() => { setSelected(null); setComp(null); setApart(0); setTurned(0); setRunning(false); setMesh(null); setFailure(null); setMarks([]); setMeasuring(false); setOnFace(false); setFaceGuides({}); setRollAt(null); setStressing(null); setStressed(null); setMilling(null); setMilled(null); setCutting(false); following.current = true; }, [path]);
+  useEffect(() => { setSelected(null); setComp(null); setApart(0); setTurned(0); setRunning(false); setMesh(null); setFull(null); setFailure(null); setMarks([]); setMeasuring(false); setOnFace(false); setFaceGuides({}); setRollAt(null); setStressing(null); setStressed(null); setMilling(null); setMilled(null); setCutting(false); following.current = true; }, [path]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
-  const wholeBox = useRef<{ min: Vec3; max: Vec3 }>({ min: [0, 0, 0], max: [0, 0, 0] });
-  useEffect(() => { wholeBox.current = { min: [0, 0, 0], max: [0, 0, 0] }; }, [path]);
   const history = useUndo('cad', path, cad.text, cad.edit);
   /** A slider is being pulled: all of it is one step to undo. */
   const moving = useRef(false);
@@ -235,28 +237,38 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     if (rolled !== null) setRollAt(at + made.length);
   };
   const shownText = useMemo(() => (shown ? writePart(shown) : null), [shown]);
+  const fullText = useMemo(() => (shown?.section ? writePart({ ...shown, section: undefined }) : shownText), [shown, shownText]);
 
   // The host builds the part; one build at a time, the newest text next.
   const building = useRef(false);
-  const waiting = useRef<string | null>(null);
+  const waiting = useRef<{ text: string; whole: string } | null>(null);
+  /** The whole part last built, so moving a cut builds only what is seen. */
+  const builtFull = useRef<{ text: string; path: string | null | undefined; mesh: PartMesh } | null>(null);
   useEffect(() => {
     const api = window.mobius.cad;
-    if (!shownText || !api?.mesh) return;
-    const run = async (text: string) => {
+    if (!shownText || !fullText || !api?.mesh) return;
+    const run = async ({ text, whole }: { text: string; whole: string }) => {
       building.current = true;
       try {
-        const got = await api.mesh(text, pathNow.current ?? undefined);
+        const at = pathNow.current, got = await api.mesh(text, at ?? undefined);
+        const had = builtFull.current?.text === whole && builtFull.current.path === at ? builtFull.current.mesh : null;
+        const all = text === whole || had ? got : await api.mesh(whole, at ?? undefined);
         if (isNotesFailure(got)) { setFailure(got.message); }
-        else { setFailure(null); setMesh(readMesh(got)); }
+        else if (isNotesFailure(all)) { setFailure(all.message); }
+        else {
+          const seen = readMesh(got), uncut = text === whole ? seen : had ?? readMesh(all);
+          builtFull.current = { text: whole, path: at, mesh: uncut };
+          setFailure(null); setMesh(seen); setFull(uncut);
+        }
       } catch (e) { setFailure(e instanceof Error ? e.message : 'The part could not be built.'); }
       building.current = false;
       const next = waiting.current;
       waiting.current = null;
       if (next !== null) void run(next);
     };
-    if (building.current) waiting.current = shownText;
-    else void run(shownText);
-  }, [shownText]);
+    if (building.current) waiting.current = { text: shownText, whole: fullText };
+    else void run({ text: shownText, whole: fullText });
+  }, [shownText, fullText]);
 
   // Choosing a shape or a component goes back to the part.
   useEffect(() => { if (selected || comp) { setStressing(null); setMilling(null); } }, [selected, comp]);
@@ -621,15 +633,15 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
   };
   /** A round hole where the part's middle is (or the chosen shape's), from its top down through its floor. */
   const addHole = () => {
-    if (!part || !mesh || !mesh.triangles.length) return;
+    if (!part || !full || !full.triangles.length) return;
     const on = part.shapes.find((s) => s.id === selected && !isFinish(s));
     let id = '';
     change((p) => {
-      const s = newShape(p, 'cylinder', [on ? on.at[0] : Math.round((mesh.min[0] + mesh.max[0]) / 2), on ? on.at[1] : Math.round((mesh.min[1] + mesh.max[1]) / 2), mesh.min[2]]);
+      const s = newShape(p, 'cylinder', [on ? on.at[0] : Math.round((full.min[0] + full.max[0]) / 2), on ? on.at[1] : Math.round((full.min[1] + full.max[1]) / 2), full.min[2]]);
       s.name = 'Hole';
       s.op = 'cut';
-      s.r = Math.max(0.5, Math.round(Math.min(mesh.max[0] - mesh.min[0], mesh.max[1] - mesh.min[1]) / 10));
-      s.h = Math.round((mesh.max[2] - mesh.min[2]) * 1000) / 1000;
+      s.r = Math.max(0.5, Math.round(Math.min(full.max[0] - full.min[0], full.max[1] - full.min[1]) / 10));
+      s.h = Math.round((full.max[2] - full.min[2]) * 1000) / 1000;
       put(p, s);
       id = s.id;
     });
@@ -706,7 +718,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     let id = '';
     change((p) => {
       const copy: Component = { ...structuredClone(c), ...freshComponent(p, `${c.name} copy`.slice(0, 80)), like: c.like ?? c.id };
-      const built = mesh?.components?.find((b) => b.id === c.id);
+      const built = full?.components?.find((b) => b.id === c.id);
       copy.at = [(c.at?.[0] ?? 0) + Math.ceil((built ? built.max[0] - built.min[0] : 20) + 5), c.at?.[1] ?? 0, c.at?.[2] ?? 0];
       p.components!.splice(p.components!.findIndex((x) => x.id === c.id) + 1, 0, copy);
       id = copy.id;
@@ -763,7 +775,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     else if (joined) setNote(`${file.name} came in as one shape: ${joined === 'many' ? `it has more solids than a part can have components (${MAX_COMPONENTS})` : 'it is more than two meters across'}.`);
     else if (out) setNote(out.trim());
   };
-  const onTop = (): Vec3 => (mesh?.triangles.length ? [Math.round((mesh.min[0] + mesh.max[0]) / 2), Math.round((mesh.min[1] + mesh.max[1]) / 2), Math.round(mesh.max[2] * 100) / 100] : [0, 0, 0]);
+  const onTop = (): Vec3 => (full?.triangles.length ? [Math.round((full.min[0] + full.max[0]) / 2), Math.round((full.min[1] + full.max[1]) / 2), Math.round(full.max[2] * 100) / 100] : [0, 0, 0]);
   /** An STL, 3MF or STEP file from this computer, kept in the part's files and added as a shape standing on what is there. */
   const bringIn = async (file: File) => {
     if (/\.dxf$/i.test(file.name)) { await bringInDrawing(file); return; }
@@ -885,16 +897,13 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const ready = useReady(mesh, !!part && checksItself(part, mesh) && desk && !stressing && !milling && !drawing, checking);
+  const ready = useReady(full, !!part && checksItself(part, full) && desk && !stressing && !milling && !drawing, checking);
   if (!cad.page) return null;
   if (!part) return <PanelLayout app="cad" panels={listPanels}><section className="cad-view" aria-label="CAD"><p className="cad-problem" role="alert">{parsed && 'problem' in parsed ? parsed.problem : 'This part could not be read.'}</p></section></PanelLayout>;
   const sel = part.shapes.find((s) => s.id === selected) ?? null;
   const chosenComp = part.components?.find((c) => c.id === comp) ?? null;
   const paramValues = resolveParams(part.params ?? []).values;
-  const size = mesh && mesh.triangles.length ? ([0, 1, 2].map((i) => mesh.max[i]! - mesh.min[i]!) as Vec3) : null;
-  // How large it is with nothing cut away, for the cutting's sliders.
-  if (mesh && size && !part.section) wholeBox.current = { min: mesh.min, max: mesh.max };
-  else if (mesh && size) wholeBox.current = { min: wholeBox.current.min.map((v, i) => Math.min(v, mesh.min[i]!)) as Vec3, max: wholeBox.current.max.map((v, i) => Math.max(v, mesh.max[i]!)) as Vec3 };
+  const size = full && full.triangles.length ? ([0, 1, 2].map((i) => full.max[i]! - full.min[i]!) as Vec3) : null;
   const problems = mesh?.problems ?? [];
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'CAD with Mobius…', run: () => setAsking(true) }] : []),
@@ -952,7 +961,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
   const saysDoes = (s: Shape) => (isFinish(s) ? FINISH_OF[s.kind].says : OP_SAYS[s.op]);
   const own = sel && isFinish(sel) ? <FinishInspector key={sel.id} shape={sel} compact={desk} edit={(fn) => edit(sel.id, fn)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
     : sel ? <ShapeInspector key={sel.id} shape={sel} compact={desk} edit={(fn) => edit(sel.id, fn)} onOutline={() => setOutlining(sel.id)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
-    : chosenComp ? <ComponentInspector part={part} component={chosenComp} mesh={mesh} edit={(fn) => editComponent(chosenComp.id, fn)} onDuplicate={() => againComponent(chosenComp)} onDelete={() => removeComponent(chosenComp.id)} /> : null;
+    : chosenComp ? <ComponentInspector part={part} component={chosenComp} mesh={full} edit={(fn) => editComponent(chosenComp.id, fn)} onDuplicate={() => againComponent(chosenComp)} onDelete={() => removeComponent(chosenComp.id)} /> : null;
   const shapes = (
     <CadShapes shapes={part.shapes} at={rolled ?? steps} selected={selected} search={one && (!desk || steps > 12)} {...(desk ? { made: { icon: (s: Shape) => <Icon>{[...ADDS, ...FINISH_ADDS].find((a) => a.kind === s.kind)?.icon ?? ADDS[0]!.icon}</Icon>, says: (s: Shape) => stepSays(s, mesh), under: own } } : {})} add={addEntries} does={saysDoes} tells={tellsOf}
       menuFor={shapeMenu} onSelect={setSelected} onRoll={toStep} onHide={hide} onMove={moveTo}
@@ -960,12 +969,12 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
         onChoose={(id) => { setComp(id); setSelected(null); }} onSelect={pickShapeRow} onHide={(id) => editComponent(id, (x) => { if (x.hidden) delete x.hidden; else x.hidden = true; })} onHideShape={hide} {...(desk ? { under: own } : {})} /> } : {})}>
       {(!desk || !own || !!part.params?.length) && <CadSizes params={part.params ?? []} onChange={(params) => change((p) => { if (params.length) p.params = params; else delete p.params; applyExprs(p.shapes, params); })}
         onRename={(from, to) => change((p) => { renameParam(p, from, to); })} />}
-      {desk && !own && steps > 0 && <PartInspector part={part} mesh={mesh} size={size} colour={colour} onColour={(c) => change((p) => { if (p.shapes[0]) p.shapes[0].colour = c; })} />}
+      {desk && !own && steps > 0 && <PartInspector part={part} mesh={full} size={size} colour={colour} onColour={(c) => change((p) => { if (p.shapes[0]) p.shapes[0].colour = c; })} />}
     </CadShapes>
   );
   /** The whole part's sizes on it, where no chosen shape's own size stands in the same place. */
   const whole = desk && size && !sheet && !paper.busy && !stressing && !milling && !measuring && !apart && !turned && gesture?.kind !== 'pan' && !cut
-    ? wholeDims(mesh!.min, mesh!.max, cam, stage.w, stage.h) : [];
+    ? wholeDims(full!.min, full!.max, cam, stage.w, stage.h) : [];
   const shapesPanel: PanelSpec = { id: 'shapes', name: 'Shapes', dock: 'left', group: 'side', shown: true, render: () => shapes };
   const dims = chosenShape && !chosenShape.hidden && inPlace && !measuring && !onFace && gesture?.kind !== 'pan' ? drawDims(chosenShape, cam, stage.w, stage.h, typing ?? (gesture?.kind === 'pull' ? gesture.pull.dim : null)) : [];
   const clear = whole.filter((d) => !dims.some((x) => Math.hypot(x.at[0] - d.at[0], x.at[1] - d.at[1]) < 76));
@@ -1056,7 +1065,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
           </div>}
           <div className="cad-status" aria-live="polite">
             {size ? <span aria-label="Size">{size.map((x) => Math.round(x * 100) / 100).join(' × ')} mm</span> : (!desk || steps > 0) && <span className="muted">{!mesh && !failure && part.shapes.length > 0 ? 'Building…' : 'Nothing yet'}</span>}
-            {mesh && mesh.volume > 0 && <span aria-label="Volume">{(mesh.volume / 1000).toFixed(2)} cm³</span>}
+            {full && full.volume > 0 && <span aria-label="Volume">{(full.volume / 1000).toFixed(2)} cm³</span>}
             {stressing?.pick && <span className="cad-measure" role="status">{stressing.pick === 'held' ? 'Click the faces it is held at' : 'Click the faces that are pushed or pulled'}</span>}
             {onFace && <span className="cad-measure" role="status">Click a flat face of the part to draw on it</span>}
             {measuring && <span className="cad-measure" aria-label="Measured">{marks.length < 2 ? (marks.length ? 'Now click a second point' : 'Click two points on the part') : (() => {
@@ -1094,7 +1103,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
               <button type="button" className="cad-fit" title="Fit the part in the view (F)" onClick={() => fit()}>Fit</button>
             </div>}
             {job && <MillStrip job={job} minute={minute} done={doneMoves} playing={cutting} paths={paths} onMinute={(m) => { setCutting(false); setMinute(m); }} onPaths={setPaths} onPlay={() => { if (!cutting && minute >= job.minutes) setMinute(0); setCutting(!cutting); }} />}
-            {!stressing && !milling && (size || part.section) && (!desk || doing === 'check' || !!part.section || !!part.components?.length) && <MachineStrip section={part.section} box={wholeBox.current} onSection={(next) => change((p) => { if (next) p.section = next; else delete p.section; })}
+            {!stressing && !milling && (size || part.section) && (!desk || doing === 'check' || !!part.section || !!part.components?.length) && <MachineStrip section={part.section} box={full ?? NO_BOX} onSection={(next) => change((p) => { if (next) p.section = next; else delete p.section; })}
               {...((mesh?.components?.filter((c) => c.count).length ?? 0) > 1 ? { apart } : {})} onApart={setApart} onTake={take}
               {...(part.components?.some((c) => c.runs) ? { running } : {})} onRun={() => setRunning((x) => !x)} />}
           </div>}
@@ -1103,7 +1112,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
       </SumsOf.Provider>
       <input ref={picker} type="file" accept=".step,.stp,.stl,.3mf,.dxf,model/step,model/stl,model/3mf,image/vnd.dxf" hidden aria-label="STEP, STL, 3MF or DXF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
       {note && <div className="cad-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
-      <PanelTab id="inspector" name={panelName} shown {...(desk ? { beside: strip ? null : panelName } : {})} onSay={onAsk && desk && !stressing && !milling ? (words) => onAsk(modelPrompt(words, part, sel, mesh)) : undefined}>
+      <PanelTab id="inspector" name={panelName} shown {...(desk ? { beside: strip ? null : panelName } : {})} onSay={onAsk && desk && !stressing && !milling ? (words) => onAsk(modelPrompt(words, part, sel, full)) : undefined}>
         <SumsOf.Provider value={sums}><Sliding.Provider value={desk ? onMoving : null}>
         {stressing && stressSetup ? <StressPanel part={part} setup={stressSetup} edit={editStress} onCheckOther={(of) => { following.current = true; setStressing({ pick: part.stress?.of === of ? null : 'held', of }); }}
           pick={stressing.pick} onPick={(pick) => setStressing({ ...stressing, pick })} answer={answer} busy={stressBusy} failed={stressed?.text === stressText ? stressed?.failed ?? null : null} onCheck={() => void checkStress()}
@@ -1115,13 +1124,13 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
             onTolerances={({ sizes, general, surface }) => change((p) => { p.drawing = { ...(sizes && Object.keys(sizes).length ? { sizes } : {}), ...(general ? { general } : {}), ...(surface ? { surface } : {}) }; if (!Object.keys(p.drawing).length) delete p.drawing; })} />
             {/* A step can be chosen beside the sheet too; its sizes then stand here and the sheet follows. */}
             {desk && <details className="cad-copies cad-beside-sheet"><summary>How it’s made</summary>{shapes}</details>}</>
-          : desk ? <CadMade part={part} itself={checksItself(part, mesh)} ready={ready} onPrint={() => setChecking(true)} onAsk={onAsk && (() => setAsking(true))}>{shapes}</CadMade>
-          : <PartInspector part={part} mesh={mesh} size={size} colour={colour} onColour={(c) => change((p) => { if (p.shapes[0]) p.shapes[0].colour = c; })} onExport={(k) => void exportAs(k)} />}
+          : desk ? <CadMade part={part} itself={checksItself(part, full)} ready={ready} onPrint={() => setChecking(true)} onAsk={onAsk && (() => setAsking(true))}>{shapes}</CadMade>
+          : <PartInspector part={part} mesh={full} size={size} colour={colour} onColour={(c) => change((p) => { if (p.shapes[0]) p.shapes[0].colour = c; })} onExport={(k) => void exportAs(k)} />}
         </Sliding.Provider></SumsOf.Provider>
       </PanelTab>
-      {checking && <PrintDialog onOpenChange={setChecking} part={part} path={path} mesh={mesh} {...(desk ? { onSave: () => void exportAs('3mf') } : {})} />}
+      {checking && <PrintDialog onOpenChange={setChecking} part={part} path={path} mesh={full} {...(desk ? { onSave: () => void exportAs('3mf') } : {})} />}
       {listing && <PartsDialog onOpenChange={setListing} part={part} path={path} title={cad.page.title} onSheet={onSheet} onChoose={(id) => { setListing(false); setSelected(null); setComp(id); }} onCopied={() => setNote('Copied the parts list.')} />}
-      {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel?.name ?? null} onAsk={(words) => { setAsking(false); onAsk(modelPrompt(words, part, sel, mesh)); }} />}
+      {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel?.name ?? null} onAsk={(words) => { setAsking(false); onAsk(modelPrompt(words, part, sel, full)); }} />}
       {(() => {
         const s = part.shapes.find((x) => x.id === outlining);
         return s && (s.kind === 'prism' || s.kind === 'turned') ? (
