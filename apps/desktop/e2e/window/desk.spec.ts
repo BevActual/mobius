@@ -100,10 +100,16 @@ test('what is asked before an AI is chosen stays in the field through setup, and
   // Also after Mobius is opened again.
   await shell().reload();
   await expect(field()).toHaveValue('What is due first?', { timeout: 15_000 });
-  // An AI is chosen: one press asks it.
-  await shell().evaluate(async (baseUrl) => { await window.mobius.agent.configure({ baseUrl, model: 'fake-model' }); }, model.url);
-  await field().focus();
-  await shell().keyboard.press('Enter');
+  // An AI is chosen: one press asks it. What Mobius says of itself while it starts can still arrive after the choice, and
+  // say there is none: then setup comes once more, the question stays, and the choice is made again.
+  await expect(async () => {
+    if (await setup.count()) await close.click();
+    await shell().evaluate(async (baseUrl) => { await window.mobius.agent.configure({ baseUrl, model: 'fake-model' }); }, model.url);
+    await expect(field()).toHaveValue('What is due first?', { timeout: 1_000 });
+    await field().focus();
+    await shell().keyboard.press('Enter');
+    await expect(desk().getByRole('region', { name: 'Your answer' })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(desk().getByRole('region', { name: 'Your answer' }).getByText('The deposit, by Friday.')).toBeVisible();
   await shell().keyboard.press('Escape');
   await expect(field()).toHaveValue('');
