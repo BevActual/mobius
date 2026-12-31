@@ -1113,6 +1113,12 @@ list, among the documents.
 - **Pictures** fill their frame or show whole, and are kept in a `<publication> files` folder beside it. Double-click
   one (or **Move in frame** in the inspector) to crop it: drag the picture inside its frame, scroll to zoom where the
   pointer is, and see what is cut off faintly around it. Arrows nudge it, + and - zoom, Enter or Esc is done.
+- **With the Desk on**, the pages are a strip at the foot, paired as they face each other, and the page or the pair in
+  hand fills the window (the percentage at the bottom right fits it again after a zoom). **Add** (+) has the frames,
+  shapes and lines to draw, a page and a page number. Click a picture or a frame and its settings stand beside it:
+  **Replace**, **Crop**, **Zoom**, **Corners** (rounded, in millimetres) and **Add a caption**, with place and size folded
+  under them. Paper, text styles, the grid, masters, the check and printing are under the publication's name. In the
+  strip, Alt+Left and Alt+Right move a page.
 - **Page setup** picks the paper (A4, A5, Letter, Half letter, DL flyer, Square), the orientation, the margins,
   facing pages and the bleed. Frames that filled the old margins fill the new ones.
 - **Masters** hold what repeats on every page: **Page number** puts the page's number at the foot, and a text frame
