@@ -10,7 +10,7 @@ import { EmptyState } from '../../common/basics/EmptyState';
 import type { NotesState } from '../../common/library/useNotes';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { useUndoKeys } from '../../common/basics/undo-keys';
-import { AppMenu, BAR_ICONS, Button, Chart, Checkbox, Dialog, ONE_BAR, OneBarTools, OverViews, Segmented, ToolbarControls, useNoSide, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../ui';
+import { AppMenu, BAR_ICONS, Button, Chart, Checkbox, Dialog, ONE_BAR, OneBarTools, OverViews, Segmented, ToolbarControls, useNoSide, useOneBar, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Thing, type Txn } from './money-format';
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
 import { balances, categoryFor, goalProgress, learn, lookAhead, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, thingWorth, unfiledPart, upcoming, worthByMonth, type Subscription } from './money-logic';
@@ -153,6 +153,8 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   // With no side bar (docs/design/apps-and-the-desk.md) Money opens on the month; without, on the list, as it always did.
   const noSide = useNoSide() && one, roomy = useWideWindow(1000);
   const at: View = view === 'month' && !noSide ? 'transactions' : view;
+  // The button at the top left goes back to the month first.
+  useStepBack('money', noSide && (at === 'transactions' || at === 'budget' || at === 'subscriptions') ? { label: 'Month', run: () => setView('month') } : null);
 
   const pick = async (f: File | undefined) => {
     if (!f) return;
@@ -296,7 +298,6 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
     { label: 'Budget', run: () => setView('budget') },
     { label: 'Subscriptions', run: () => setView('subscriptions') },
   ];
-  const back = noSide && (at === 'transactions' || at === 'budget' || at === 'subscriptions') ? <div className="money-pane money-back-row"><button type="button" className="money-back" onClick={() => setView('month')}><span aria-hidden="true">‹ </span>Month</button></div> : null;
   return (
     <section {...dropped} className="money-view" aria-label={`Money: ${notes.page.title}`}>
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={stack.current.undo.length > 0} canRedo={stack.current.redo.length > 0} />
@@ -333,7 +334,6 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
 
       <div className="money-main">
         {one && !(noSide && roomy) && <OverViews>{views}</OverViews>}
-        {back}
         {at !== 'month' && accounts}
         {txns === null ? null
           : all.length === 0 && at !== 'budget' && at !== 'goals' ? <Welcome onBringIn={() => picker.current?.click()} onAdd={() => setAdding({})} />

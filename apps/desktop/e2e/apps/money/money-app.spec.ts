@@ -89,14 +89,15 @@ async function start(old = !!process.env.MOBIUS_OLD_HOME): Promise<void> {
   if (!old) deskFrom(userData);
   model = await startModel([]);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeEnabled({ timeout: 15_000 });
   if (!old) {
+    await shell().keyboard.press('Alt+Home');
     const desk = shell().getByRole('region', { name: 'The Desk' });
     await desk.getByRole('button', { name: 'All apps' }).click({ timeout: 15_000 });
     await desk.getByRole('dialog', { name: 'All apps' }).getByRole('button', { name: 'Money', exact: true }).click();
     await expect(view()).toBeVisible();
     return;
   }
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Money');
   await shell().keyboard.press('Enter');
@@ -142,6 +143,7 @@ test('a bank export comes in with a preview, is filed, and filing one payee teac
   expect(rows('2026').find((r) => r.includes('UBER'))).toContain(',transport,');
 
   // April shows; filing the corner shop learns a rule and files its other months too.
+  await show('Transactions');
   await expect(view().getByRole('heading', { name: 'April 2026' })).toBeVisible();
   const table = view().getByRole('table', { name: 'Transactions' });
   await expect(table).toContainText('TESCO STORES');
@@ -195,6 +197,7 @@ test('an OFX statement comes in to a new account once, and again adds nothing', 
   await dialog.getByLabel("New account's name").fill('Savings 7766');
   await dialog.getByRole('button', { name: 'Bring in 2' }).click();
   await expect.poll(() => book().accounts.map((a) => a.name)).toEqual(['Everyday account', 'Savings 7766']);
+  await show('Transactions');
   await expect(view().getByRole('complementary', { name: 'Accounts' })).toContainText('$501.25');
 
   // The same file again: its bank ids are already there, and it goes to the account whose name ends with its number.
@@ -228,6 +231,7 @@ test('a payment splits across categories, keeps a receipt, and a goal fills from
   });
   fs.writeFileSync(path.join(files, 'receipt.png'), Buffer.from(png, 'base64'));
 
+  await show('Transactions');
   const table = view().getByRole('table', { name: 'Transactions' });
   await table.getByRole('button', { name: 'COSTCO WHOLESALE', exact: true }).click();
   const dialog = shell().getByRole('dialog', { name: /COSTCO WHOLESALE/ });
@@ -477,6 +481,7 @@ test('a receipt finds its payment, is kept and filed with it, and Undo puts it b
     't3,2026-05-02,a1,ACME PAYROLL,3000.00,salary,,,,',
   ].join('\n') + '\n');
   await start();
+  await show('Transactions');
   const table = view().getByRole('table', { name: 'Transactions' });
   await expect(table.getByRole('button', { name: 'ACME PAYROLL', exact: true })).toBeVisible();
   const card = () => view().getByRole('group', { name: 'Receipt' });

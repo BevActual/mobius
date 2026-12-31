@@ -68,7 +68,6 @@
 /* The bar's end: Month, Goals and Reports. */
 .money-bar-views { display: flex; justify-content: flex-end; max-width: none; padding: 0; }
 .money-bar-views .ui-segmented { border-radius: var(--radius-pill); }
-.money-back { align-self: flex-start; margin: 0 0 calc(var(--sp-2) * -1) calc(var(--sp-3) * -1); }
 
 @container money (max-width: 860px) {
   .money-now { display: flex; flex-direction: column; padding: 16px clamp(20px, 6cqw, 48px) var(--sp-6); }

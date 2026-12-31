@@ -14,7 +14,7 @@ const folder = () => path.join(userData, 'workspace', 'money', 'Home');
 const bookFile = () => path.join(folder(), 'Household.json');
 const BOOK = {
   version: 1, currency: 'USD',
-  accounts: [{ id: 'chk', name: 'Checking', kind: 'checking', opening: 300000 }, { id: 'card', name: 'Credit card', kind: 'card', opening: 0 }],
+  accounts: [{ id: 'chk', name: 'Checking', kind: 'checking', opening: 300000 }, { id: 'card', name: 'Credit card', kind: 'credit', opening: 0 }],
   categories: [
     { id: 'pay', name: 'Pay', group: 'Income', income: true },
     { id: 'rent', name: 'Rent', group: 'Home', budget: 160000 }, { id: 'repairs', name: 'Home repairs', group: 'Home', budget: 40000 },
@@ -66,6 +66,8 @@ async function start(): Promise<void> {
   deskFrom(userData);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeEnabled({ timeout: 15_000 });
+  await shell().keyboard.press('Alt+Home');
   await expect(shell().getByRole('region', { name: 'The Desk' })).toBeVisible({ timeout: 15_000 });
   await shell().clock.setFixedTime(new Date(`${TODAY}T12:00:00`));
   const desk = shell().getByRole('region', { name: 'The Desk' });
@@ -108,7 +110,7 @@ test('the month opens on what is left to spend, and a payment is sorted from the
   await expect(table).toContainText('Corner Table');
   await expect(table).not.toContainText('Juniper Books');
   await shot('3-payments');
-  await view().getByRole('button', { name: 'Month', exact: true }).click();
+  await shell().getByRole('button', { name: 'Back to Month' }).click();
   await view().getByRole('button', { name: 'Previous month' }).click();
   await expect(view().getByRole('region', { name: 'Left over in November' })).toBeVisible();
 });
@@ -127,7 +129,7 @@ test('everything else is in the bar or under the name, and a small window keeps 
   }
   await runTool(shell(), 'Find transactions');
   await expect(view().getByPlaceholder('Find in all months')).toBeFocused();
-  await view().getByRole('button', { name: 'Month', exact: true }).click();
+  await shell().getByRole('button', { name: 'Back to Month' }).click();
 
   // One account: budgets are for the whole book, so the number is what was spent from it.
   await shell().locator('.one-bar').getByRole('button', { name: /Household/ }).first().click();
