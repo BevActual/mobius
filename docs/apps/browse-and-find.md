@@ -225,6 +225,13 @@ Your whole workspace as a drive.
 
 ![The Files app in Mobius](../readme/apps/files.png)
 
+- **With the Desk on**, Files opens on **Lately**: the latest things from anywhere in your workspace, as they look, standing on
+  one line, with when each changed and whether Mobius changed it. One click opens one. Then come the folders with how many
+  things each holds, then the rest, newest first until you choose an order. **Pictures** or **List** is at the right of the bar. The field at the foot
+  (Ctrl+F) finds any file or folder by the words in its name; a folder's path and Enter goes there, and inside a folder
+  you can look in that folder only. The name at the top left holds the places: all files, Recents, Made by Mobius, the Trash, your
+  drives and the tags you use, with **Go to folder** and **As columns**. **Places…** (Alt+L) has the full list, with your Favorites. What follows
+  is the same either way, but for where these stand.
 - **The drive** is a list like Finder's: Name, Kind and Size columns (click one to sort; folders stay first; the pictures view
   is sorted from **Sort** over the files), and each
   file wears the icon of the app that opens it. A file Mobius made is dashed until kept; a folder holding such files
