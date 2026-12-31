@@ -67,7 +67,7 @@ for (const { app, page, seed } of WORK) test(`${app}: nothing lies under the ope
 
 // Between the two, an app with no side bar ends where the thread begins, whatever it shows.
 const NEW: [string, string][] = [['New document', 'Docs'], ['New workbook', 'Sheets'], ['New note', 'Notes'], ['New design', 'Design'], ['New part', 'CAD'], ['New scene', '3D'], ['New home', 'Rooms'], ['New song', 'Music'], ['New animation', 'Motion'],
-  ['New form', 'Forms'], ['Calendar', 'Calendar']];
+  ['New form', 'Forms'], ['New health record', 'Health'], ['Calendar', 'Calendar']];
 // Recorder and Passwords have no thread beside them, on purpose.
 const LISTS = ['Tasks', 'Files', 'Contacts', 'Database', 'Finance', 'Photo', 'Video', 'Paint', 'Messages', 'Mail', 'Code', 'Browser'];
 /** Buttons a person sees whose middle something else lies on, or that reach under the thread. */

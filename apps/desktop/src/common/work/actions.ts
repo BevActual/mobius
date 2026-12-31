@@ -148,6 +148,9 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'video.make_shot': return s('project') ? `have a shot made for ${quote(s('project'))}, on your account` : 'have a shot made, on your account';
     case 'studio.bass_and_pad': return 'add a bass and a pad to the song';
     case 'terminal.read': return 'read what the terminal shows';
+    case 'health.foods': return 'read the food table';
+    case 'health.log': return s('meal') ? `add ${s('meal').toLowerCase()} to Health` : 'add a meal to Health';
+    case 'health.days': return 'read your days in Health';
     case 'tasks.add': return newTasks.length > 1 ? `add ${newTasks.length} tasks to ${s('list') || 'Inbox'} in Tasks` : newTasks[0] ? `add ${quote(newTasks[0])} to ${s('list') || 'Inbox'} in Tasks` : 'add a task';
     case 'tasks.update': return extra > 0 ? `change ${extra + 1} tasks${s('list') ? ` in ${s('list')}` : ''}` : s('task') || s('text') ? `change the task ${quote(s('task') || s('text'))}` : 'change a task';
     case 'ways.start': return s('name') ? `try it another way: ${quote(s('name'))}` : 'try it another way';

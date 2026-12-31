@@ -25,7 +25,7 @@ export function isQuestion(text: string): boolean {
 
 const APP_OF_TOOL: Record<string, string> = {
   mail: 'Mail', calendar: 'Calendar', tasks: 'Tasks', notes: 'Notes', docs: 'Docs', sheets: 'Sheets', files: 'Files',
-  web: 'Web', browser: 'Browser', search: 'Search', contacts: 'People', messages: 'Messages', wiki: 'Knowledge', knowledge: 'Knowledge',
+  web: 'Web', browser: 'Browser', search: 'Search', contacts: 'People', messages: 'Messages', wiki: 'Knowledge', knowledge: 'Knowledge', health: 'Health',
 };
 
 /** "mail.search" is Mail; Mobius's own tools (its plan, its questions) are not sources. */
