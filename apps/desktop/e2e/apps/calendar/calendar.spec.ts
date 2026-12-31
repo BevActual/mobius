@@ -24,10 +24,10 @@ test.afterEach(async () => {
 
 const shell = () => mobius!.shell;
 const page = (): Locator => shell().locator('.calendar-page');
-/** What stands over the calendar: where to go, the view, and quick add when it is open. */
 /** The field at the foot, and what it understood, over it. */
 const footField = () => shell().getByRole('textbox', { name: 'Add an event', exact: true });
 const saidOver = () => shell().locator('.cal-foot-said');
+/** What stands over the calendar: where to go, the view, and quick add when it is open. */
 const tools = (): Locator => shell().getByRole('group', { name: 'Calendar view' });
 const file = (name: string) => path.join(userData, 'workspace', 'calendar', `${name}.ics`);
 const pad = (n: number) => String(n).padStart(2, '0');

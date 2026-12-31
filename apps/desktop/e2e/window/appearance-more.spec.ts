@@ -24,7 +24,7 @@ test.afterEach(async () => {
 
 async function start(replies: ModelReply[]): Promise<Launched> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   return mobius;
 }
@@ -85,7 +85,7 @@ test('compact density packs the tab list tighter', { tag: '@shell', annotation: 
 });
 
 test('hiding finished tool steps keeps the ones that still need you', async () => {
-  await start([callsTool('browser-tabs'), says(['One tab.']), callsTool('browser-tabs'), says(['Still one.'])]);
+  await start([callsTool('browser-tabs', {}), says(['One tab.']), callsTool('browser-tabs', {}), says(['Still one.'])]);
   await say('tabs?');
   await shell().getByRole('group', { name: /Approval needed/ }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log().locator('.msg.assistant')).toHaveText('One tab.');

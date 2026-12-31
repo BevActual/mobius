@@ -47,7 +47,7 @@ async function copy(name: string, files: Record<string, string> = {}): Promise<{
     fs.mkdirSync(path.dirname(path.join(userData, 'workspace', p)), { recursive: true });
     fs.writeFileSync(path.join(userData, 'workspace', p), text);
   }
-  const mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', openMobius: false });
+  const mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
   copies.push(mobius);
   const write = (p: string, text: string) => { fs.mkdirSync(path.dirname(path.join(userData, 'workspace', p)), { recursive: true }); fs.writeFileSync(path.join(userData, 'workspace', p), text); };
   return { page: mobius.shell, write, saved: (p) => fs.statSync(path.join(userData, 'workspace', p)).mtimeMs, read: (p) => { try { return fs.readFileSync(path.join(userData, 'workspace', p), 'utf8'); } catch { return ''; } } };

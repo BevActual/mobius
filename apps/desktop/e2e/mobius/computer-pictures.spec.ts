@@ -44,7 +44,7 @@ for (const [where, app, title, open] of [['a program', 'powershell', 'Made-up ba
   test(`a password showing its letters in ${where} is covered in what a model sees`, async () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-look-'));
     const fixture = await startFixture();
-    const model = await startModel([callsTool('computer-windows'), looksAt(app, title), says(['Seen.'])]);
+    const model = await startModel([callsTool('computer-windows', {}), looksAt(app, title), says(['Seen.'])]);
     const mobius = await launch(fixture.origin + '/', { openMobius: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
     const { shell } = mobius;
     const program = open(folder);

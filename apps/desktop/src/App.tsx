@@ -322,14 +322,13 @@ export function App() {
         // Settings (marked, panel look): "Settings", then the section in grey.
         sub: settingsOpen ? (settingsTitle !== 'Settings' ? settingsTitle : undefined) : inAgents ? (shownAgent ? agentWhen(shownAgent, agentSchedulesList) : undefined)
           : inActivity ? activitySub(activityFeed, conversation.list) // Activity: what happened today, what waits
-          // Home: when the open conversation was last active; the model lives in the composer.
+          // A thread: when it was last active; the model lives in the composer.
           : inAgent ? (!settings?.configured ? 'No model connected' : ((c) => (c ? agoLabel(c.updated_ms, new Date()) : undefined))(conversation.list.find((c) => c.id === conversation.id)))
           // Code: the open file is the title, so its project and branch stand under it.
           : inCode && code.project ? [code.open ? code.project : '', code.git.repo ? code.git.branch || 'no branch' : ''].filter(Boolean).join(' · ') || undefined
           : inNotes && notes.page ? <>{notes.page.path.split('/')[0]} · <span className="note-status" role="status" data-status={notes.status}>{notes.message || statusText(notes.status)}</span></>
           // Docs (marked, Docs' own line): the document's folder and whether it is saved, as Notes has it.
           : inDocs && docs.page ? <span className="note-status" role="status" data-status={docs.status}>{statusText(docs.status)}</span>
-          : inDocs && docs.page ? <>{liveTitle(docs.text, docs.page.title || appName(app))} · <span className="note-status" role="status" data-status={docs.status}>{statusText(docs.status)}</span></>
           // A page that could not be opened (moved or deleted elsewhere) says so, with nothing else open in its place.
           : (inNotes || inDocs) && !(inNotes ? notes : docs).page && (inNotes ? notes : docs).message ? <span className="note-status" role="status" data-status="error">{(inNotes ? notes : docs).message}</span>
           : inWiki && wikiPlace.kind === 'page' && wiki.page ? `${wiki.page.path.split('/')[0]} · Knowledge`

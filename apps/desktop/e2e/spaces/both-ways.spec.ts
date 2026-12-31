@@ -65,7 +65,7 @@ test.afterEach(async () => {
 /** Mobius opened on the space's Home, with what the model will do. */
 async function begin(steps: Parameters<typeof startModel>[0]): Promise<void> {
   model = await startModel(steps);
-  mobius = await launch(fixture.origin + '/', { userData, lists: 'shown', openMobius: false, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, openMobius: false, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
   await shell().evaluate(() => localStorage.setItem('mobius.work.space', 'p1'));
   await shell().reload();

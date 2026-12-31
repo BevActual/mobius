@@ -59,7 +59,7 @@ async function start() {
   fs.writeFileSync(docFile(), '# Cells\n\nThey age well.\n\nThey lose the most when pushed.\n');
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   model = await startModel([]);
-  mobius = await launch(`${origin}/paper`, { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', MOBIUS_PAPERS_URL: origin } });
+  mobius = await launch(`${origin}/paper`, { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', MOBIUS_PAPERS_URL: origin } });
   const { shell } = mobius;
   await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell.keyboard.press('Control+k');

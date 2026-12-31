@@ -140,7 +140,7 @@ test('a cell typed while the sheet changed somewhere else goes on top of that ch
   const book = path.join(userData, 'workspace', 'sheets', 'Camping');
   fs.mkdirSync(book, { recursive: true });
   fs.writeFileSync(path.join(book, 'Gear.csv'), 'Item,Cost\nTent,120\nStove,\n');
-  mobius = await launch('about:blank', { userData, tabsAt: 'top', lists: 'shown' });
+  mobius = await launch('about:blank', { userData });
   await expect(shell().locator('.core-status')).toHaveText('Core ready');
   await openNamed(shell(), 'Camping');
   const grid = shell().getByRole('grid');

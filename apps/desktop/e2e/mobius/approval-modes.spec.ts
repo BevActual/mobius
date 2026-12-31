@@ -44,7 +44,7 @@ const setMode = async (mode: 'manual' | 'propose' | 'smart' | 'off') => {
 const coreMode = async () => (await coreCall<{ mode: string }>(mobius!.app, 'permissions.mode', {})).mode;
 
 test('with approvals off (from before the three modes) the agent opens a site without asking but a click still asks; back to manual it asks again', async () => {
-  await start([callsTool('browser-open', { url: fixture.origin + '/second' }), says(['Opened.']), callsTool('browser-click', { text: 'More' }), says(['Clicked.']), callsTool('browser-tabs'), says(['Listed.'])]);
+  await start([callsTool('browser-open', { url: fixture.origin + '/second' }), says(['Opened.']), callsTool('browser-click', { text: 'More' }), says(['Clicked.']), callsTool('browser-tabs', {}), says(['Listed.'])]);
   await expect.poll(coreMode).toBe('manual');
   await setMode('off');
   await expect.poll(coreMode).toBe('off');
@@ -143,7 +143,7 @@ test('in Act, clicking in a page is never left to the reviewer: it stops as Need
 });
 
 test('with smart approvals reading your own tabs is not asked, and an unsure or unreadable review asks the person as usual', async () => {
-  await start([callsTool('browser-tabs'), says(['Listed.']), callsTool('browser-open', { url: fixture.origin + '/second' }), says(['I am not sure']), says(['Opened.'])]);
+  await start([callsTool('browser-tabs', {}), says(['Listed.']), callsTool('browser-open', { url: fixture.origin + '/second' }), says(['I am not sure']), says(['Opened.'])]);
   await setMode('smart');
   await expect.poll(coreMode).toBe('smart');
   await say('list');

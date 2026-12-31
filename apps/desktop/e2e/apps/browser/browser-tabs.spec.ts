@@ -11,7 +11,7 @@ let opened = '';
 test.beforeEach(async () => {
   fixture = await startFixture();
   opened = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-opened-')), 'opened.txt');
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', env: { MOBIUS_TEST_OPENED: opened } });
+  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_TEST_OPENED: opened } });
 });
 test.afterEach(async () => {
   await mobius?.close();

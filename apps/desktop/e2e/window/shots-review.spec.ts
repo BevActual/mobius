@@ -14,7 +14,7 @@ for (const scheme of ['light', 'dark'] as const) {
     test.setTimeout(180_000);
     fs.mkdirSync(out, { recursive: true });
     const fixture = await startFixture();
-    const model = await startModel([callsTool('browser-tabs'), says(['You have one tab open, the fixture home page.'])]);
+    const model = await startModel([callsTool('browser-tabs', {}), says(['You have one tab open, the fixture home page.'])]);
     const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-shots-'));
     const dl = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-shots-dl-'));
     const mobius = await launch(fixture.origin + '/icon', { userData, env: { MOBIUS_DOWNLOADS_DIR: dl, MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'qwen3.5-9b' } });

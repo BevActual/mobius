@@ -176,7 +176,7 @@ test.afterEach(async () => {
 /** Starts Mobius and gives how long until it can be used: the window drawn shortcuts ready. */
 async function start(env: Record<string, string> = {}): Promise<number> {
   const began = Date.now();
-  mobius = await launch('about:blank', { userData, lists: 'shown', env });
+  mobius = await launch('about:blank', { userData, env });
   await expect(mobius.shell.locator('.one-bar, .dk').filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
   await mobius.shell.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
   const took = Date.now() - began;

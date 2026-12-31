@@ -97,10 +97,10 @@ const animate = async () => {
   await shell().getByRole('menuitemcheckbox', { name: 'Animation' }).click();
 };
 
-async function start(replies: ModelReply[] = [], env: Record<string, string> = {}, tabsAt?: 'top', options: Parameters<typeof startModel>[1] = {}): Promise<void> {
+async function start(replies: ModelReply[] = [], env: Record<string, string> = {}, options: Parameters<typeof startModel>[1] = {}): Promise<void> {
   model = await startModel(replies, options);
   deskFrom(userData);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env }, ...(tabsAt ? { tabsAt } : {}) });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
@@ -1328,7 +1328,7 @@ function voice(rate = 16_000): Buffer {
 }
 
 test('mouths that follow a voice: each drawn once, placed where the words are said, kept, and changed everywhere at once', async () => {
-  await start([], {}, undefined, { transcript: 'Oh hello' });
+  await start([], {}, { transcript: 'Oh hello' });
   await shell().getByRole('button', { name: 'New picture' }).first().click();
   const sheet = shell().getByRole('dialog', { name: 'New picture' });
   await sheet.getByRole('textbox', { name: 'Name' }).fill('Talk');
@@ -1811,7 +1811,7 @@ test('the picture runs to the window’s edge, with the tools and the brush over
 });
 
 test('nothing of the picture’s lies under the open thread or the layers in a smaller window', async () => {
-  await start([], {}, undefined, {}).then(() => fresh('Room', 1600, 1000));
+  await start().then(() => fresh('Room', 1600, 1000));
   const thread = shell().locator('.dock.right:not([hidden])'), column = shell().locator('.ui-dock[data-dock="right"]');
   const turn = async (open: boolean) => {
     if ((await thread.count() > 0) === open) return;

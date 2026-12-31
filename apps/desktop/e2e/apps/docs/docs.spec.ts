@@ -30,7 +30,7 @@ const BRIEF = '# Offsite brief\n\n## Why we are going\n\nWe have been talking fo
 
 async function start(replies: ModelReply[] = []): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Docs');
@@ -831,7 +831,7 @@ for (const [app, dir, words] of [['Docs', 'docs', 4], ['Notes', 'notes', 3]] as 
     fs.mkdirSync(path.join(userData, 'workspace', dir, 'Work'), { recursive: true });
     fs.writeFileSync(path.join(userData, 'workspace', dir, 'Work', 'Steps.md'), '# Steps\n\nWe go.\n');
     model = await startModel([]);
-    mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+    mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
     await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
     await shell().keyboard.press('Control+k');
     await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
@@ -863,7 +863,7 @@ test('a folder is shared from its own menu in Docs and Knowledge, a shared one i
     fs.writeFileSync(path.join(userData, 'workspace', p), text);
   }
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   // A Mobius server, stood in for: docs/Work is shared by this person already.
   await shell().evaluate(() => {

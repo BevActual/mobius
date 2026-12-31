@@ -296,7 +296,7 @@ test('an open thing keeps your place: back in a document, it is where you left i
   await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBe(900);
   expect(await shell().evaluate(() => window.getSelection()?.toString())).toBe(chosen);
 
-  // The same in Notes, and coming straight back to an app that still holds the page.
+  // The same in Notes, whose own name opens all its notes: the note is come back to by its name.
   await openNamed(shell(), 'Journal');
   const note = shell().locator('.note-scroll');
   await expect(note).toContainText('Entry 80');
@@ -304,7 +304,7 @@ test('an open thing keeps your place: back in a document, it is where you left i
   await expect.poll(() => note.evaluate((el) => el.scrollTop)).toBe(700);
   await go('Docs');
   await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBe(900);
-  await go('Notes');
+  await openNamed(shell(), 'Journal');
   await expect(note).toContainText('Entry 80');
   await expect.poll(() => note.evaluate((el) => el.scrollTop)).toBe(700);
 

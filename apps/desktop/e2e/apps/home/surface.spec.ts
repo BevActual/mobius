@@ -30,7 +30,7 @@ const suggestions = (): Locator => shell().getByRole('group', { name: 'Suggestio
 
 async function start(replies: ModelReply[] = []): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
 }
 const openApp = async (name: string) => {
@@ -250,8 +250,8 @@ test('a job that took several steps offers Save as Ability on the Desk, which wr
   fs.writeFileSync(path.join(userData, 'workspace', 'tasks', 'Home.md'), '# Home\n\n- [ ] Fix the tap\n');
   const skill = '---\nname: find-a-tradesperson\ndescription: When something at home needs fixing\n---\n\n1. Read the task.\n2. Look for local tradespeople.\n3. Say who to call.\n';
   await start([
-    callsTool('tasks-list'), callsTool('notes-search', { query: 'plumber' }), callsTool('files-list', { path: 'notes' }), says(['Call the plumber on Friday.']),
-    callsTool('skills-list'), callsTool('files-write', { path: 'skills/find-a-tradesperson/SKILL.md', content: skill }), says(['Saved it as find-a-tradesperson.']),
+    callsTool('tasks-list', {}), callsTool('notes-search', { query: 'plumber' }), callsTool('files-list', { path: 'notes' }), says(['Call the plumber on Friday.']),
+    callsTool('skills-list', {}), callsTool('files-write', { path: 'skills/find-a-tradesperson/SKILL.md', content: skill }), says(['Saved it as find-a-tradesperson.']),
   ]);
   await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'propose' }));
   await openApp('Tasks');
@@ -287,8 +287,8 @@ test('an Ability opened in its chat to look at first leaves its job no longer of
   fs.writeFileSync(path.join(userData, 'workspace', 'tasks', 'Home.md'), '# Home\n\n- [ ] Fix the tap\n');
   const skill = '---\nname: find-a-tradesperson\ndescription: When something at home needs fixing\n---\n\n1. Read the task.\n2. Look for local tradespeople.\n3. Say who to call.\n';
   await start([
-    callsTool('tasks-list'), callsTool('notes-search', { query: 'plumber' }), callsTool('files-list', { path: 'notes' }), says(['Call the plumber on Friday.']),
-    callsTool('skills-list'), callsTool('files-write', { path: 'skills/find-a-tradesperson/SKILL.md', content: skill }), says(['Saved it as find-a-tradesperson.']),
+    callsTool('tasks-list', {}), callsTool('notes-search', { query: 'plumber' }), callsTool('files-list', { path: 'notes' }), says(['Call the plumber on Friday.']),
+    callsTool('skills-list', {}), callsTool('files-write', { path: 'skills/find-a-tradesperson/SKILL.md', content: skill }), says(['Saved it as find-a-tradesperson.']),
   ]);
   await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'propose' }));
   await openApp('Tasks');
@@ -313,7 +313,7 @@ test('an Ability opened in its chat to look at first leaves its job no longer of
 test('an Ability that could not be written leaves its job offering Save as Ability again', async () => {
   fs.mkdirSync(path.join(userData, 'workspace', 'tasks'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'tasks', 'Home.md'), '# Home\n\n- [ ] Clean the gutters\n');
-  await start([callsTool('tasks-list'), callsTool('notes-search', { query: 'gutters' }), callsTool('files-list', { path: 'notes' }), says(['Book a cleaner.']), refuses(400, 'The model is not available.')]);
+  await start([callsTool('tasks-list', {}), callsTool('notes-search', { query: 'gutters' }), callsTool('files-list', { path: 'notes' }), says(['Book a cleaner.']), refuses(400, 'The model is not available.')]);
   await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'propose' }));
   await openApp('Tasks');
   await shell().getByRole('navigation', { name: 'Lists' }).getByRole('button', { name: /^Home/ }).click();

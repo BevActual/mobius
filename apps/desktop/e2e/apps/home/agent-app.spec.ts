@@ -101,7 +101,7 @@ test('the list of threads shows the saved ones, switches, starts new ones and de
 });
 
 test('an approval can be answered on the Desk, and the thread that waits says so', async () => {
-  await start([callsTool('clock-now'), says(['It is now.'])]);
+  await start([callsTool('clock-now', {}), says(['It is now.'])]);
   await goToPlace(shell(), 'Desk');
   await askDesk('what time');
   const card = shell().getByRole('group', { name: 'Approval needed: clock.now' });
@@ -130,7 +130,7 @@ test('settings opens over the Desk and closes back to it', async () => {
 });
 
 test('a thread waiting for you is on the way back to the Desk from the Browser, and under Needs you there', async () => {
-  await start([callsTool('clock-now'), says(['Done.'])]);
+  await start([callsTool('clock-now', {}), says(['Done.'])]);
   await composer().fill('what time');
   await composer().press('Enter');
   await expect(shell().getByRole('group', { name: 'Approval needed: clock.now' })).toBeVisible();

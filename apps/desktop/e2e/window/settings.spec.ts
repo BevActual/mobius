@@ -321,7 +321,7 @@ test('conversation text size changes only the conversation', async () => {
 });
 
 test('approvals: what you allowed for good is listed, and removing it makes the agent ask again', async () => {
-  await start([callsTool('clock-now'), says(['one']), callsTool('clock-now'), says(['two'])]);
+  await start([callsTool('clock-now', {}), says(['one']), callsTool('clock-now', {}), says(['two'])]);
   await say('time');
   await allowAlways('clock.now');
   await expect(log().locator('.msg.assistant').last()).toHaveText('one');
@@ -339,7 +339,7 @@ test('approvals: what you allowed for good is listed, and removing it makes the 
 });
 
 test('activity lists what was asked, allowed and run, in plain words and never what was typed', async () => {
-  await start([callsTool('clock-now'), says(['done'])]);
+  await start([callsTool('clock-now', {}), says(['done'])]);
   await say('my secret request text');
   await shell().getByRole('group', { name: 'Approval needed: clock.now' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log().locator('.msg.assistant')).toHaveText('done');
@@ -447,7 +447,7 @@ test('a technical setting Mobius decides by itself is off its page, found by sea
 });
 
 test('Advanced: at the step limit Mobius answers with what it found', async () => {
-  await start([callsTool('clock-now'), says(['unreachable']), callsTool('clock-now'), says(['Found the time; nothing is left.'])]);
+  await start([callsTool('clock-now', {}), says(['unreachable']), callsTool('clock-now', {}), says(['Found the time; nothing is left.'])]);
   await say('time');
   await allowAlways('clock.now');
   await expect(log().locator('.msg.assistant')).toHaveText('unreachable');

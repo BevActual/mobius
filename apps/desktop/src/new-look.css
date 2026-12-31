@@ -55,7 +55,7 @@
 .one-name { display: grid; min-width: 0; }
 .one-name .strip-title { margin: 0; min-width: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); line-height: 20px; letter-spacing: -0.005em; }
 .one-name .toolbar-sub { padding-left: 6px; color: color-mix(in srgb, var(--ink) 74%, transparent); font-size: var(--fs-xs); line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.one-name[data-quiet] :is(.strip-title, .toolbar-sub:not(:has([data-status="error"], [data-status="conflict"]))) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.one-name[data-quiet] :is(.strip-title, .toolbar-sub:not(:has([data-status="error"], [data-status="conflict"], .sync-sub:is([data-tone="error"], [data-tone="warn"])))) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .one-name[data-quiet] .toolbar-sub { padding-left: 0; }
 .one-place { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
 .one-slot { flex: 0 0 auto; display: flex; }

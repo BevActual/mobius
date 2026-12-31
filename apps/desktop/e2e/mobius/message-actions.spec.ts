@@ -103,7 +103,7 @@ test('the actions work in an answer on the Desk too', async () => {
 });
 
 test('a finished tool step shows what it was asked and what it returned', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
-  await start([callsTool('browser-tabs'), says(['You have one tab.'])]);
+  await start([callsTool('browser-tabs', {}), says(['You have one tab.'])]);
   await say('what tabs are open?');
   const approval = shell().getByRole('group', { name: /Approval needed/ });
   await approval.getByRole('button', { name: 'Allow once' }).click();
@@ -120,7 +120,7 @@ test('a finished tool step shows what it was asked and what it returned', { tag:
 });
 
 test('a tool step that failed says so in its details', async () => {
-  await start([callsTool('no-such-tool'), says(['That did not work.'])]);
+  await start([callsTool('no-such-tool', {}), says(['That did not work.'])]);
   await say('do something odd');
   await expect(log().locator('.msg.assistant')).toHaveText('That did not work.');
   await shell().getByRole('button', { name: /Show details:/ }).click();

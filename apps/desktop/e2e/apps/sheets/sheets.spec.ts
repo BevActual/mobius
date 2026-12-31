@@ -53,7 +53,7 @@ const file = (sheet: string) => path.join(userData, 'workspace', 'sheets', 'Offs
 
 async function start(replies: ModelReply[] = [], thread = replies.length > 0): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
@@ -563,7 +563,7 @@ test('a sheet that counts a filtered one counts the rows in view, and follows th
 test('the Invoice start can be sent as it is, and its table copied into a document keeps its headings, bold and figures on the right', async () => {
   fs.rmSync(path.join(userData, 'workspace', 'sheets'), { recursive: true });
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
   const go = async (app: string) => {
     await shell().keyboard.press('Control+k');

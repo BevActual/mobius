@@ -27,7 +27,7 @@ test.afterEach(async () => {
 
 async function start(replies: ModelReply[] = [], options: ModelOptions = {}, env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies, options);
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model', ...env } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model', ...env } });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
 }
 const shell = () => mobius!.shell;
@@ -307,7 +307,7 @@ test('permission and mode are changed from the message box, and the permission m
 });
 
 test('Run everything is turned on for one chat: its steps run without asking, and the pill says so', async () => {
-  await start([callsTool('clock-now'), says(['It is noon.'])]);
+  await start([callsTool('clock-now', {}), says(['It is noon.'])]);
   const permission = shell().getByRole('button', { name: /^Permission/ });
   await permission.click();
   await menu('Permission').getByRole('menuitem', { name: 'Run everything in this thread…' }).click();
