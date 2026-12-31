@@ -60,7 +60,7 @@ export function usePhotoKeys(w: WithPhotoChanges) {
     if (mod) return;
     if (e.key === 'm' || e.key === 'M') return;
     if (e.key === 'Escape' && picking) { e.preventDefault(); setPicking(false); return; }
-    if (e.key === 'Escape') { e.preventDefault(); if (cropping || retouching || tab === 'fill') setTab('adjust'); else back(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); if (cropping || retouching || tab === 'fill' || tab === 'snapshots') setTab('adjust'); else back(); return; }
     if (cropping) {
       if ((e.key === 'r' || e.key === 'R') && !e.repeat) { e.preventDefault(); rotate(); }
       else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); setTab('adjust'); }

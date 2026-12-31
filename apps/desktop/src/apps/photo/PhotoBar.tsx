@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { Tab } from './editor/parts';
 import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from '../../ui';
 
 /**
@@ -7,7 +8,7 @@ import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool,
  * slideshow, or what can be done with the photos picked. Which photos show, their order and their size stand over the
  * photos themselves (`PhotoOver`); what is done to the whole photo or album is under its name; Export is at the end.
  */
-export type EditTab = 'adjust' | 'filters' | 'crop' | 'retouch' | 'fill';
+export type EditTab = Tab;
 export const PHOTO_ICONS = {
   adjust: barIcon('M4 6h6M14 6h2M4 14h2M10 14h6', <><circle cx="12" cy="6" r="2" /><circle cx="8" cy="14" r="2" /></>),
   filters: barIcon('', <><circle cx="10" cy="7.5" r="3.7" /><circle cx="7.3" cy="12" r="3.7" /><circle cx="12.7" cy="12" r="3.7" /></>),
@@ -22,12 +23,13 @@ export const PHOTO_ICONS = {
   back: barIcon('M11.500 5 6.500 10l5 5'),
   auto: barIcon('m4 16 7.500-7.500M10 7l3 3M13.500 3v3M12 4.500h3M16 10.500v2M15 11.500h2M6.500 4v2M5.500 5h2'),
   paste: barIcon('M7.500 5H5v11h10V5h-2.500M7.500 9.500h5M7.500 12.500h3', <rect x="7.500" y="3.500" width="5" height="3" rx="1" />),
+  pick: barIcon('M5.500 17V3.500h8l-1.500 3 1.500 3h-8'),
   turn: barIcon('M4 4v3.500h3.500M4.300 7.300A6.500 6.500 0 1 1 3.500 11'),
   flip: barIcon('M10 3.500v13M7.500 6.500 3.500 14h4zM12.500 6.500l4 7.500h-4z'),
   revert: I.putBack,
 } satisfies Record<string, ReactNode>;
 
-const EDITS: readonly { id: EditTab; label: string; title: string }[] = [
+const EDITS: readonly { id: Exclude<EditTab, 'snapshots'>; label: string; title: string }[] = [
   { id: 'adjust', label: 'Adjust', title: 'Light, color and layers' }, { id: 'filters', label: 'Filters', title: 'Looks for the whole photo' },
   { id: 'crop', label: 'Crop', title: 'Crop, straighten and turn' }, { id: 'retouch', label: 'Retouch', title: 'Clean up spots' }, { id: 'fill', label: 'Fill', title: 'Take something out or put something in' },
 ];
@@ -40,7 +42,7 @@ function ExportTool({ name, exportAs, busy, run }: { name: string; exportAs: str
   return <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', name, title: `${name}, with the edits: ${exportAs}`, icon: I.share, disabled: busy || !run, run: run ?? nothing }} /></OneBarEnd>;
 }
 
-export function PhotoEditBar({ tab, onTab, auto, turn, comparing, onCompare, onCopy, onChooseCopy, onPaste, pasteTitle, onRevert, onExport, exportAs, make }: {
+export function PhotoEditBar({ tab, onTab, auto, turn, comparing, onCompare, onCopy, onChooseCopy, onPaste, pasteTitle, onRevert, onExport, exportAs, make, desk }: {
   tab: EditTab;
   onTab: (tab: EditTab) => void;
   /** Adjust's own tool: light and color set by Photo, on or off. */
@@ -62,6 +64,8 @@ export function PhotoEditBar({ tab, onTab, auto, turn, comparing, onCompare, onC
   exportAs: string;
   /** The Photo menu: a copy, a slideshow, a print, an HDR... */
   make: readonly MenuEntry[];
+  /** Where Photo has no side bar, the ways to edit stand in the card beside the photo: the bar has them only while that is put `away`. */
+  desk?: { note: string; picked: boolean; onPick: () => void; away: boolean };
 }) {
   const autoTool: BarTool = { label: 'Auto', title: 'Auto: let Photo set the light and color', icon: PHOTO_ICONS.auto, pressed: auto.on, run: auto.toggle };
   const turns: BarTool[] = [
@@ -76,10 +80,12 @@ export function PhotoEditBar({ tab, onTab, auto, turn, comparing, onCompare, onC
   // Under the photo's name, in words: as an icon at the bar's end it read as a second Undo.
   const revert: MenuEntry = { label: 'Revert to original', icon: PHOTO_ICONS.revert, disabled: !onRevert, separated: true, run: onRevert ?? nothing };
   const own = tab === 'adjust' ? [autoTool] : tab === 'crop' ? turns : [];
+  const pick: BarTool[] = desk ? [{ label: 'Pick', title: 'Pick: one of the best (P)', icon: PHOTO_ICONS.pick, pressed: desk.picked, run: desk.onPick }] : [];
+  const modes = { label: 'Edit', now: tab, items: EDITS, choose: (id: string) => onTab(id as EditTab) };
   const choose: MenuEntry = { label: 'Choose which edits to copy…', separated: true, run: onChooseCopy };
   return <>
-    <OneBarTools app="photo" modes={{ label: 'Edit', now: tab, items: EDITS, choose: (id) => onTab(id as EditTab) }} groups={[own, [compare], carry]} name={[...make, choose, revert]}
-      tools={[{ label: 'Edit', entries: [...EDITS.map((t) => ({ label: t.label, icon: PHOTO_ICONS[t.id], checked: tab === t.id, run: () => onTab(t.id) })), ...[autoTool, ...turns, compare, ...carry].map(entry)] },
+    <OneBarTools app="photo" {...(!desk || desk.away ? { modes } : {})} {...(desk?.note ? { note: desk.note } : {})} groups={desk ? [[compare, ...pick]] : [own, [compare], carry]} name={[...make, ...(desk ? carry.map((t, i) => ({ ...entry(t), separated: i === 0 })) : []), choose, revert]}
+      tools={[{ label: 'Edit', entries: [...EDITS.map((t) => ({ label: t.label, icon: PHOTO_ICONS[t.id], checked: tab === t.id, run: () => onTab(t.id) })), ...[autoTool, ...turns, compare, ...pick, ...carry].map(entry)] },
         { label: 'Photo', entries: [{ label: 'Export…', icon: I.share, disabled: !onExport, run: onExport ?? nothing }] }]} />
     <ExportTool name="Export a copy" exportAs={exportAs} busy={false} run={onExport} />
   </>;

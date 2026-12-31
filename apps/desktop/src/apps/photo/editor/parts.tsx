@@ -24,6 +24,7 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(text);
 }
 export const GROUPS_KEY = 'mobius.photos.closed';
+export const ALL_KEY = 'mobius.photos.allSettings';
 
 export const Icon = ({ d, fill }: { d: string; fill?: boolean }) => (
   <svg viewBox="0 0 20 20" aria-hidden="true" data-fill={fill || undefined}><path d={d} /></svg>
@@ -75,7 +76,8 @@ export function pngOf(pixels: Uint8ClampedArray, w: number, h: number): string {
   ctx.putImageData(out, 0, 0);
   return c.toDataURL('image/png').replace(/^data:[^,]*,/, '');
 }
-export type Tab = 'adjust' | 'filters' | 'crop' | 'retouch' | 'fill';
+/** What the editor's panel shows. Snapshots are one of them only where Photo has no side bar; elsewhere they are a panel of their own. */
+export type Tab = 'adjust' | 'filters' | 'crop' | 'retouch' | 'fill' | 'snapshots';
 /** Photo's tabs in the top bar (View is the shell's): Library over an album, Edit over a photo, and Export (making
  * things from photos: a slideshow, a print, an HDR or a panorama) beside either. */
 export const LIBRARY_TAB = { id: 'library', label: 'Library', key: 'L' } as const;
