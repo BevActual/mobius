@@ -21,9 +21,9 @@ import { type Start } from '../../common/library/StartChoices';
 import { WorkWall } from '../../common/library/WorkWall';
 import { fillTemplate } from '../../common/pages/docs-view';
 import { DECK_STARTS } from '../../common/library/starts';
-import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, boxFor, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, newOnSlide, slideBefore, MAX_TABLE_COLS, MAX_TABLE_ROWS, MOST_MINUTES, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeSlide, type Slide, type SlideStyle, tableBox } from './slides-format';
+import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, boxFor, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, newOnSlide, slideBefore, MAX_TABLE_COLS, MAX_TABLE_ROWS, MOST_MINUTES, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeBox, writeSlide, type Slide, type SlideStyle, tableBox } from './slides-format';
 import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, layoutOf, dropIndex, laidOut, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
-import { DECK_WORDS, inDeckWords, keepCaret } from './slides-undo';
+import { DECK_WORDS, inDeckWords, indexAfter, keepCaret, useCaretStays } from './slides-undo';
 import { pageKey, type NotesState } from '../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { onCommand } from '../../common/basics/commands';
@@ -817,6 +817,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   // Undo and redo for the whole deck; a run of typing in one field undoes together. Kept by deck while Mobius is open,
   // so a deck's work tab brings its history back (unless the deck changed meanwhile).
   const steps = () => DECK_STEPS.get(key ?? '', () => ({ undo: [], redo: [], tag: '', when: 0 }));
+  /** The deck as last written from here: any other text came from another window, another program or Mobius. */
+  const mine = useRef<string | null>(null);
+  useCaretStays(deck.text, () => mine.current);
   const deckNow = useRef<{ key: string; text: string } | null>(null);
   useEffect(() => {
     if (!key) return undefined;
@@ -846,6 +849,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     s.redo = [];
     s.tag = tag;
     s.when = now;
+    mine.current = text;
     deck.edit(text);
   };
   // The step taken, with the caret left where the words changed; a step on another slide shows that slide.
@@ -862,6 +866,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     if (on?.size && !on.has(at)) setAt(Math.min(...on));
     else caret.current = keepCaret();
     setDraft(null);
+    mine.current = text;
     deck.edit(text);
   };
   const undo = () => take('undo', 'redo');
@@ -907,6 +912,24 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   };
   // The box picked on this slide, and the one whose words are being typed; a new slide picks none.
   const [boxAt, setBoxAt] = useState<{ slide: number; i: number | null; editing: number | null; /** More boxes picked with Shift+click. */ also?: number[] }>({ slide: -1, i: null, editing: null });
+  // Changed by someone else while it is open: the slide and the box in hand are followed to where they are now, and a
+  // slide being typed in is drawn from the deck again, or the next key would put the words from before back over theirs.
+  const [drawn, setDrawn] = useState({ key, text: deck.text });
+  if (drawn.key !== key || drawn.text !== deck.text) {
+    setDrawn({ key, text: deck.text });
+    if (drawn.key === key && deck.text !== mine.current) {
+      const was = parseDeck(drawn.text), old = Math.max(0, Math.min(chosen, was.length - 1));
+      const to = indexAfter(was.map(writeSlide), slides.map(writeSlide), old);
+      const now = to === null ? undefined : slides[to];
+      if (!now || writeSlide(now) !== writeSlide(was[old]!)) setDraft(null);
+      if (to !== null && to !== old) setAt(to);
+      if (boxAt.slide === old && boxAt.i !== null) {
+        const place = (i: number | null) => (i === null || !now ? null : indexAfter(was[old]!.boxes.map(writeBox), now.boxes.map(writeBox), i));
+        const i = place(boxAt.i);
+        setBoxAt({ slide: to ?? old, i, editing: i === null ? null : place(boxAt.editing), also: (boxAt.also ?? []).map(place).filter((n) => n !== null) });
+      }
+    }
+  }
   const pickedBox = boxAt.slide === at && boxAt.i !== null && boxAt.i < current.boxes.length ? boxAt.i : null;
   const boxGroup = pickedBox === null ? [] : [pickedBox, ...(boxAt.also ?? []).filter((j, k, all) => j !== pickedBox && j < current.boxes.length && all.indexOf(j) === k)];
   const toggleBox = (i: number) => setBoxAt((b) => {
