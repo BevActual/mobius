@@ -94,3 +94,23 @@ The edge under a row's number drags its height (16 to 400 pixels); a double-clic
 height is kept in the sheet's view with the workbook, and goes to Excel as the row's own height (a point is 3/4 of a
 pixel). Heights Excel works out from a font are not brought in, only the ones a person set.
 
+
+## With the Desk on
+
+Drawn in `123-app-redesigns/sheets.png`; the rules for every app are in [An app, with the Desk on](apps-and-the-desk.md).
+With the Desk off nothing here applies. What is said in words is worked out in `sheets-says.ts`, by rule and from the
+cells, never by a model; where nothing sure can be said, nothing is.
+
+- **A chart is a card over the grid's empty columns**, under a sentence on what it shows (`SheetCharts.tsx`). A share of
+  the whole ("About two thirds of Cost is Battery packs") is only spoken of where the sheet itself adds that column up;
+  a rise or fall only over days, months or years; else it names the highest. The chart's own name, or "Cost by Item",
+  stands under the sentence. One column of names is drawn as a row each, the small ones together as "Everything else"
+  in a column that adds up. In Excel it is still a column chart.
+- **It never lies over the table by itself.** With no room beside it (a wide table, a small window, Style at the side)
+  "1 chart" stands at the foot and opens it. "Show charts" under the workbook's name puts the cards away.
+- **The foot has the sheet's own sums**: the row of totals, by its columns' names, and cells the person named
+  (`Left_to_pay` reads "Left to pay"; "Keep at the foot…" on a cell). Three show until others are ticked, per sheet and
+  on this device. Chosen cells show their sum, average and count there, and the figures can be ticked too.
+- **What Mobius changed is tinted**, a new row or column across the whole table, and answered under it: what it did
+  ("Added the total row and a chart"), Why, Undo and Keep. Try another is under Why. Undo takes back the charts of that
+  turn too, also with the Desk off, where Discard used to leave them.
