@@ -161,11 +161,20 @@ export function sqlOf(source: string): { database: string | null; query: string 
 }
 
 /** How a table cell is drawn as a chart: the column along the bottom and the number columns drawn. */
-export interface NbChart { kind: 'column' | 'line' | 'area'; x: string; y: string[] }
+export interface NbChart {
+  kind: 'column' | 'line' | 'area' | /** Numbers against numbers (notebook-plot.ts). */ 'points' | /** A value for every pair of `x` and `y`. */ 'map';
+  x: string; y: string[];
+  /** For points: the column of their error bars, and the line fitted through them. */
+  err?: string; fit?: 'line' | 'zero' | 'power' | 'exp';
+  /** For a map: the column its colors show. */
+  of?: string;
+}
+const KINDS: readonly NbChart['kind'][] = ['column', 'line', 'area', 'points', 'map'], FIT_KINDS: readonly NonNullable<NbChart['fit']>[] = ['line', 'zero', 'power', 'exp'];
 export function chartOf(cell: NbCell): NbChart | null {
   const c = ((cell.raw.metadata ?? {}) as { mobius?: { chart?: Partial<NbChart> } }).mobius?.chart;
   if (!c || typeof c.x !== 'string' || !Array.isArray(c.y)) return null;
-  return { kind: c.kind === 'line' || c.kind === 'area' ? c.kind : 'column', x: c.x, y: c.y.filter((v): v is string => typeof v === 'string') };
+  const fit = FIT_KINDS.find((f) => f === c.fit);
+  return { kind: KINDS.find((k) => k === c.kind) ?? 'column', x: c.x, y: c.y.filter((v): v is string => typeof v === 'string'), ...(typeof c.err === 'string' ? { err: c.err } : {}), ...(fit ? { fit } : {}), ...(typeof c.of === 'string' ? { of: c.of } : {}) };
 }
 export function withChart(cell: NbCell, chart: NbChart | null): NbCell {
   const meta = { ...((cell.raw.metadata ?? {}) as Record<string, unknown>) };

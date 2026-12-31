@@ -470,8 +470,11 @@ files.
 - **SQL cells** (Add, **SQL cell**) begin with `%%sql` and the name of one of your databases, then a query; they read the
   database and never change it. With only one database, its name can be left out.
 - **Tables**: a SQL cell's rows, a pandas DataFrame or a list of records shows as a table (up to 500 rows). **Chart**
-  draws it as columns, a line or an area: choose the column along the bottom and the numbers drawn. The notebook
+  draws it as columns, a line, an area, points or a map: choose the column along the bottom and the numbers drawn. The notebook
   keeps the choice.
+- **Math, measurements and simulations**: equations are drawn and each step is checked, points take error bars and a fitted
+  line, **Try many cases…** makes a map of every mix of two numbers, and known answers show as right or not
+  ([how it works](../guide/notebook-checks.md)).
 - **Notebook with Mobius…** (under its name, or Ctrl+K): say what to find out or do ("chart the totals by
   month", "load the CSV beside this notebook and summarize it") and Mobius writes the cells, which you keep or
   discard, then run.

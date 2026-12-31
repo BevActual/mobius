@@ -35,4 +35,5 @@ Press a linked number to see its sheet or notebook. **Open** goes there, and **M
 ## Related
 
 - [Second look](second-look.md)
+- [Check your math and your code](notebook-checks.md)
 - [Privacy and profiles](privacy-and-profiles.md)

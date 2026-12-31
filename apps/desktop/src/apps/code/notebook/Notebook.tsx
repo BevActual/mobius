@@ -17,6 +17,10 @@ import { Slider } from '../../../ui/Slider';
 import { copiedNumber, numberChosen } from '../../../common/between/number-source';
 import { useIn, type Parcel } from '../../../common/between/handing';
 import { figureFile, figureText, printOf } from '../../../common/between/notebook-figure';
+import { CasesMap, PointsChart } from './NotebookPlot';
+import { TryCases } from './TryCases';
+import { goalsOf, knownCell, knownOf, type Known } from './notebook-cases';
+import { errColumn, FITS, guessCases, type FitKind } from './notebook-plot';
 import { useKeyboardClaim } from '../../../ui/keyboardClaim';
 import type { CodeState } from '../useCode';
 
@@ -44,7 +48,7 @@ export interface NotebookControls {
   runAll(): void;
   stop(): void;
   restart(): void;
-  add(type: 'code' | 'sql' | 'markdown'): void;
+  add(type: 'code' | 'sql' | 'markdown' | 'known'): void;
   setLang(lang: NbLang): void;
 }
 
@@ -101,6 +105,8 @@ export function NotebookCells({ text, path, file, onText, onSave, onRaw, runner,
   const [picked, setPicked] = useState<{ id: string; n: number } | null>(null);
   const [took, setTook] = useState<Record<string, number>>({});
   const [command, setCommand] = useState(false);
+  /** The cell of numbers whose many cases are being chosen. */
+  const [trying, setTrying] = useState<string | null>(null);
   const cellEls = useRef(new Map<string, HTMLLIElement>());
   const lastKey = useRef<{ key: string; at: number } | null>(null);
   // While a cell is chosen, its letter keys are the notebook's, not the shell's (C for comments).
@@ -224,10 +230,10 @@ export function NotebookCells({ text, path, file, onText, onSave, onRaw, runner,
     write({ ...now, cells: [...now.cells.slice(0, at), ...cells, ...now.cells.slice(at)] }, 'step');
     if (then === 'edit') edit(cells[0]!); else pick(cells[0]!.id);
   };
-  const add = (after: string | null, type: 'code' | 'sql' | 'markdown', then: 'edit' | 'pick' = 'edit') => {
+  const add = (after: string | null, type: 'code' | 'sql' | 'markdown' | 'known', then: 'edit' | 'pick' = 'edit') => {
     const now = live.current;
     if (!now) return;
-    const cell = type === 'sql' ? { ...newCell('code'), source: '%%sql \n' } : newCell(type);
+    const cell = type === 'sql' ? { ...newCell('code'), source: '%%sql \n' } : type === 'known' ? knownCell(notebookLang(now)) : newCell(type);
     insert(after === null ? now.cells.length : now.cells.findIndex((c) => c.id === after) + 1, [cell], then);
   };
   const remove = (id: string) => {
@@ -386,7 +392,7 @@ export function NotebookCells({ text, path, file, onText, onSave, onRaw, runner,
                   ? <div className="nb-md" title="Double-click (or Enter) to edit" onDoubleClick={() => edit(cell)}>{cell.source.trim() ? <NotebookText source={cell.source} given={givenOf(cell)} onGiven={(line) => change(cell.id, (c) => withGiven(c, line))} onEdit={() => edit(cell)} /> : <span className="nb-md-empty">Empty text: double-click to write</span>}</div>
                   : hidden ? <button type="button" className="nb-hidden" onClick={() => change(cell.id, (c) => withSourceHidden(c, false))}>Show the code</button>
                   : <CellEditor cell={cell} lang={isSql ? 'sql' : lang} focus={focus?.id === cell.id ? focus.n : 0} onChange={(t) => typing(cell.id, t)} onKeyDown={(e) => keys(e, cell)} />}
-                {numbers.length > 0 && <CellNumbers key={numbers.map((n) => n.name).join()} numbers={numbers} follows={Object.keys(took).length > 0} onChange={(name, v) => setNumber(cell, name, v)} />}
+                {numbers.length > 0 && <CellNumbers key={numbers.map((n) => n.name).join()} numbers={numbers} follows={Object.keys(took).length > 0} onChange={(name, v) => setNumber(cell, name, v)} onCases={goalsOf(nb.cells, cell.id).length ? () => setTrying(cell.id) : undefined} />}
                 {missing?.cell === cell.id && (
                   <div className="nb-missing" role="alert">
                     <p>{missing.words}</p>
@@ -417,6 +423,13 @@ export function NotebookCells({ text, path, file, onText, onSave, onRaw, runner,
           );
         })}
       </ol>
+      {trying && <TryCases cells={nb.cells} id={trying} lang={lang} onClose={() => setTrying(null)} onMake={(goal, made) => {
+        setTrying(null);
+        const at = (live.current?.cells ?? []).findIndex((c) => c.id === goal);
+        if (at < 0) return;
+        insert(at + 1, [made], 'pick');
+        void run([made.id]);
+      }} />}
     </section>
   );
 }
@@ -428,7 +441,7 @@ function figuresOut(cell: NbCell, file: string): Parcel[] {
 }
 
 /** A cell's numbers as sliders. A slider's ends stay where they were first drawn, however far its number is dragged. */
-function CellNumbers({ numbers, follows, onChange }: { numbers: NbNumber[]; follows: boolean; onChange: (name: string, value: number) => void }) {
+function CellNumbers({ numbers, follows, onChange, onCases }: { numbers: NbNumber[]; follows: boolean; onChange: (name: string, value: number) => void; /** There is a number worked out from these, to try for many of them. */ onCases: (() => void) | undefined }) {
   const first = useRef(new Map(numbers.map((n) => [n.name, n])));
   return (
     <div className="nb-numbers" role="group" aria-label="Numbers" title={follows ? undefined : 'Run all once; then what uses these follows as you drag'}>
@@ -436,17 +449,68 @@ function CellNumbers({ numbers, follows, onChange }: { numbers: NbNumber[]; foll
         const f = first.current.get(n.name) ?? n;
         return <Slider key={n.name} label={n.label} value={n.value} min={Math.min(f.min, n.value)} max={Math.max(f.max, n.value)} step={f.step} origin={Math.min(f.min, n.value)} reset={f.value} format={(v) => numberText(n, v)} onChange={(v) => onChange(n.name, v)} />;
       })}
+      {onCases && <Button className="nb-cases" kind="quiet" title="Work it out for every mix of one or two of these" onClick={onCases}>Try many cases…</Button>}
+    </div>
+  );
+}
+
+const NONE = '-';
+/** Which number columns are drawn, when there is a choice. The last one stays: a chart of nothing is no chart. */
+function ChartColumns({ chart, others, onChart }: { chart: NbChart; others: readonly string[]; onChart: (chart: NbChart) => void }) {
+  if (others.length < 2) return null;
+  return (
+    <div className="nb-chart-ys" role="group" aria-label="Numbers drawn">
+      {others.map((c) => {
+        const at = chart.y.indexOf(c);
+        return (
+          <button key={c} type="button" aria-pressed={at >= 0} title={at < 0 ? 'Draw it too' : chart.y.length > 1 ? 'Leave it out' : undefined}
+            onClick={() => { if (at < 0) onChart({ ...chart, y: [...chart.y, c] }); else if (chart.y.length > 1) onChart({ ...chart, y: chart.y.filter((y) => y !== c) }); }}>
+            <span className="ui-chart-key" data-kind={chart.kind} data-color={at < 0 ? undefined : CHART_ORDER[at % CHART_ORDER.length]} />{c}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+/** Cases whose answer is known, each right or not (notebook-cases.ts). */
+function KnownAnswers({ known, n }: { known: readonly Known[]; n: number }) {
+  const right = known.filter((k) => k.right).length;
+  return (
+    <div className="nb-known">
+      <p>{right === known.length ? `All ${known.length} known answers are right` : `${right} of ${known.length} known answers are right`}</p>
+      <ol className="nb-steps" aria-label={`Known answers of cell ${n}`}>
+        {known.map((k, i) => (
+          <li key={i} data-state={k.right ? 'follows' : 'wrong'}>
+            <span className="nb-step-mark" aria-hidden="true">{k.right ? <svg viewBox="0 0 16 16"><path d="m3.500 8.500 3 3 6-7" /></svg> : '!'}</span>
+            <span>{k.case}</span>
+            <span className="nb-step-says">{k.says}</span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
 
 /** A table a cell gave back, or its chart: the switch is kept in the cell, so the notebook opens the way it was left. */
 function TableOutput({ table, chart, n, onChart }: { table: NbTable; chart: NbChart | null; n: number; onChart: (chart: NbChart | null) => void }) {
-  const guess = useMemo(() => guessChart(table), [table]);
   const nums = useMemo(() => numberColumns(table), [table]);
-  const data = useMemo(() => (chart ? chartData(table, chart) : null), [table, chart]);
+  const map = useMemo(() => guessCases(table), [table]);
+  const guess = useMemo(() => map ?? guessChart(table), [table, map]);
+  const known = useMemo(() => knownOf(table), [table]);
+  const plotted = chart?.kind === 'points' || chart?.kind === 'map';
+  const data = useMemo(() => (chart && !plotted ? chartData(table, chart) : null), [table, chart, plotted]);
   const more = table.total > table.rows.length ? `${table.rows.length.toLocaleString()} of ${table.total.toLocaleString()} rows` : `${table.rows.length.toLocaleString()} ${table.rows.length === 1 ? 'row' : 'rows'}`;
-  const others = nums.filter((c) => c !== chart?.x);
+  const others = nums.filter((c) => c !== chart?.x && c !== chart?.err);
+  /** Another kind of chart of the same table, with the columns that kind needs. */
+  const asKind = (kind: NbChart['kind']) => {
+    if (!chart) return;
+    if (kind === 'map') { onChart(map ?? { ...chart, kind }); return; }
+    const { err: _, fit: __, of: ___, ...rest } = chart;
+    if (kind !== 'points') { onChart({ ...rest, kind, y: rest.y.length ? rest.y : others.slice(0, 1) }); return; }
+    const err = errColumn(table.columns.filter((c) => nums.includes(c))), x = nums.includes(rest.x) ? rest.x : nums.find((c) => c !== err) ?? rest.x, y = rest.y.filter((c) => c !== x && c !== err);
+    onChart({ kind, x, y: y.length ? y : nums.filter((c) => c !== x && c !== err).slice(0, 1), ...(err ? { err } : {}) });
+  };
+  if (known) return <KnownAnswers known={known} n={n} />;
   return (
     <div className="nb-table-out">
       <div className="nb-table-bar">
@@ -457,30 +521,21 @@ function TableOutput({ table, chart, n, onChart }: { table: NbTable; chart: NbCh
         {chart
           ? (
             <span className="nb-chart-of">
-              <Select label="Chart kind" hideLabel quiet value={chart.kind} onChange={(kind) => onChart({ ...chart, kind })} choices={[{ value: 'column', label: 'Columns' }, { value: 'line', label: 'Line' }, { value: 'area', label: 'Area' }]} />
+              <Select label="Chart kind" hideLabel quiet value={chart.kind} onChange={asKind} choices={[{ value: 'column', label: 'Columns' }, { value: 'line', label: 'Line' }, { value: 'area', label: 'Area' }, ...(nums.length > 1 ? [{ value: 'points' as const, label: 'Points' }] : []), ...(map || chart.kind === 'map' ? [{ value: 'map' as const, label: 'Map' }] : [])]} />
               <span aria-hidden="true">by</span>
-              <Select label="Along the bottom" hideLabel quiet value={chart.x} onChange={(x) => onChart({ ...chart, x, y: chart.y.filter((y) => y !== x) })} choices={table.columns.map((c) => ({ value: c, label: c }))} />
+              <Select label="Along the bottom" hideLabel quiet value={chart.x} onChange={(x) => onChart({ ...chart, x, y: chart.kind === 'map' && chart.y[0] === x ? [chart.x] : chart.y.filter((y) => y !== x) })} choices={(chart.kind === 'points' ? nums : table.columns).filter((c) => c !== chart.of).map((c) => ({ value: c, label: c }))} />
+              {chart.kind === 'points' && <Select label="Error bars" hideLabel quiet value={chart.err ?? NONE} onChange={(e) => { const { err: _, ...rest } = chart; onChart(e === NONE ? rest : { ...rest, err: e, y: rest.y.filter((y) => y !== e) }); }} choices={[{ value: NONE, label: 'No error bars' }, ...nums.filter((c) => c !== chart.x).map((c) => ({ value: c, label: `± ${c}` }))]} />}
+              {chart.kind === 'points' && <Select label="Line through them" hideLabel quiet value={chart.fit ?? NONE} onChange={(f) => { const { fit: _, ...rest } = chart; onChart(f === NONE ? rest : { ...rest, fit: f as FitKind }); }} choices={[{ value: NONE, label: 'No line' }, ...(Object.keys(FITS) as FitKind[]).map((f) => ({ value: f, label: FITS[f].name }))]} />}
             </span>
           )
           : <span className="nb-table-count">{more}</span>}
       </div>
-      {chart && data && data.series.length
+      {chart?.kind === 'map' ? <CasesMap table={table} chart={chart} label={`Cell ${n}: ${chart.of ?? ''} by ${chart.x} and ${chart.y[0] ?? ''}`} />
+        : chart?.kind === 'points' ? <><ChartColumns chart={chart} others={others} onChart={onChart} /><PointsChart table={table} chart={chart} label={`Cell ${n}: ${chart.y.join(', ')} by ${chart.x}`} /></>
+        : chart && data && data.series.length
         ? (
           <Chart label={`Cell ${n}: ${chart.y.join(', ')} by ${chart.x}`} kind={chart.kind} categories={data.categories} series={data.series} height={260}
-            legend={others.length > 1 && (
-              <div className="nb-chart-ys" role="group" aria-label="Numbers drawn">
-                {others.map((c) => {
-                  const at = chart.y.indexOf(c);
-                  // The last one drawn stays: a chart of nothing is no chart.
-                  return (
-                    <button key={c} type="button" aria-pressed={at >= 0} title={at < 0 ? 'Draw it too' : chart.y.length > 1 ? 'Leave it out' : undefined}
-                      onClick={() => { if (at < 0) onChart({ ...chart, y: [...chart.y, c] }); else if (chart.y.length > 1) onChart({ ...chart, y: chart.y.filter((y) => y !== c) }); }}>
-                      <span className="ui-chart-key" data-kind={chart.kind} data-color={at < 0 ? undefined : CHART_ORDER[at % CHART_ORDER.length]} />{c}
-                    </button>
-                  );
-                })}
-              </div>
-            )} />
+            legend={others.length > 1 && <ChartColumns chart={chart} others={others} onChart={onChart} />} />
         )
         : (
           <div className="nb-table-wrap">

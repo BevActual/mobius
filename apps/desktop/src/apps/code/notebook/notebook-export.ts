@@ -1,7 +1,8 @@
 import { Marked } from 'marked';
 import { mathMarkup } from '../../../common/pages/math';
 import { piecesOf, setAside } from './math-text';
-import { chartData, chartOf, notebookLang, shownText, sqlOf, type NbChart, type Notebook } from '../code-notebook';
+import { chartData, chartOf, notebookLang, shownText, sqlOf, type NbChart, type NbTable, type Notebook } from '../code-notebook';
+import { casesOf, casesPlot, FITS, fitOf, pointsOf, pointsPlot, withOff } from './notebook-plot';
 import { chartLabels, chartNumber, chartTicks } from '../../../ui/Chart';
 
 /**
@@ -100,6 +101,24 @@ export function chartSvg(categories: readonly string[], series: readonly { name:
   return `<figure class="chart">${legend}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(label)}">${out.join('')}</svg></figure>`;
 }
 
+/** Points or a map of cases as a still SVG, from the same shapes the app draws, with what the fitted line says under it. */
+export function plotSvg(t: Pick<NbTable, 'columns' | 'rows'>, chart: NbChart): string {
+  const cases = chart.kind === 'map' ? casesOf(t, chart) : null, series = chart.kind === 'points' ? pointsOf(t, chart) : [];
+  const fits = series.map((s) => (chart.fit ? fitOf(s.points, chart.fit) : null));
+  const plot = cases ? casesPlot(cases, { x: chart.x, y: chart.y[0]!, of: chart.of! }, 720) : chart.kind === 'points' ? pointsPlot(series, fits, { x: chart.x, y: chart.y.length === 1 ? chart.y[0]! : '' }, 720, 340) : null;
+  if (!plot) return '';
+  const r = (v: number) => Math.round(v * 10) / 10, color = (k = 0) => CHART_COLORS[k % CHART_COLORS.length]!;
+  const drawn = plot.shapes.map((s) => {
+    if (s.is === 'line') return `<line x1="${r(s.x1)}" x2="${r(s.x2)}" y1="${r(s.y1)}" y2="${r(s.y2)}" stroke="${s.as === 'err' ? color(s.series) : '#d2d2d7'}" stroke-width="${s.as === 'err' ? 1.5 : 1}"/>`;
+    if (s.is === 'dot') return `<circle cx="${r(s.x)}" cy="${r(s.y)}" r="4" fill="${color(s.series)}"/>`;
+    if (s.is === 'path') return `<path d="${s.d}" fill="none" stroke="${color(s.series)}" stroke-width="2"/>`;
+    if (s.is === 'cell') return `<rect x="${r(s.x)}" y="${r(s.y)}" width="${r(s.w)}" height="${r(s.h)}" rx="3" fill="${s.share < 0 ? CHART_COLORS[1] : CHART_COLORS[0]}" fill-opacity="${r((0.06 + 0.94 * Math.abs(s.share)) * 10) / 10}"/>`;
+    return `<text x="${r(s.x)}" y="${r(s.y)}" text-anchor="${s.anchor}">${escapeHtml(s.text)}</text>`;
+  });
+  const says = series.flatMap((s, k) => { const f = fits[k]; return f ? [`<div class="more">${series.length > 1 ? `${escapeHtml(s.name)}: ` : ''}${FITS[f.kind].says}, ${FITS[f.kind].letters.map((l, i) => `${l} = ${withOff(f.values[i]!, f.off[i]!)}`).join(', ')}</div>`] : []; }).join('');
+  return `<figure class="chart"><svg viewBox="0 0 ${plot.width} ${r(plot.height)}" role="img" aria-label="${escapeHtml(cases ? `${chart.of} by ${chart.x} and ${chart.y[0]}` : `${chart.y.join(', ')} by ${chart.x}`)}">${drawn.join('')}</svg>${says}</figure>`;
+}
+
 /** A notebook's equations as MathML, for `notebookHtml` to put in the page. */
 export async function mathOf(nb: Notebook): Promise<Map<string, string>> {
   const all = new Map<string, string>();
@@ -129,7 +148,7 @@ export function notebookHtml(nb: Notebook, title: string, math: ReadonlyMap<stri
       if (o.kind === 'table') {
         const chart = chartOf(c);
         const drawn = chart ? chartData(o, chart) : null;
-        const figure = chart && drawn?.series.length ? chartSvg(drawn.categories, drawn.series, chart.kind, `${chart.y.join(', ')} by ${chart.x}`) : '';
+        const figure = chart && (chart.kind === 'points' || chart.kind === 'map') ? plotSvg(o, chart) : chart && drawn?.series.length ? chartSvg(drawn.categories, drawn.series, chart.kind, `${chart.y.join(', ')} by ${chart.x}`) : '';
         const nums = o.columns.map((_, i) => o.rows.length > 0 && o.rows.every((r) => r[i] === null || typeof r[i] === 'number'));
         const rows = o.rows.slice(0, 200).map((r) => `<tr>${r.map((v, i) => `<td${nums[i] ? ' class="n"' : ''}>${v === null ? '' : escapeHtml(String(v))}</td>`).join('')}</tr>`).join('');
         const more = o.total > Math.min(200, o.rows.length) ? `<div class="more">${Math.min(200, o.rows.length)} of ${o.total} rows</div>` : '';

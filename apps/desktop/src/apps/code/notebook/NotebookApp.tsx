@@ -134,6 +134,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
       { label: 'Add a code cell', run: () => c.add('code'), separated: true },
       { label: 'Add a SQL cell', run: () => c.add('sql') },
       { label: 'Add a text cell', run: () => c.add('markdown') },
+      { label: 'Add known answers', run: () => c.add('known') },
       { label: 'Find and replace…', separated: true, disabled: !parsed, run: () => setFinding(true) },
       { label: 'Clear all outputs', disabled: !parsed?.cells.some((x) => x.outputs.length || x.count !== null), run: () => { if (parsed) onText(serializeNotebook(withoutOutputs(parsed)), 'step'); } },
       { label: showVars ? 'Hide variables' : 'Show variables', run: toggleVars },
@@ -146,7 +147,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
       <>
         <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
         {one && <>
-          <OneBarTools app="notebook" add={[{ label: 'Code cell', run: () => c.add('code') }, { label: 'SQL cell', run: () => c.add('sql') }, { label: 'Text cell', run: () => c.add('markdown') }]}
+          <OneBarTools app="notebook" add={[{ label: 'Code cell', run: () => c.add('code') }, { label: 'SQL cell', run: () => c.add('sql') }, { label: 'Text cell', run: () => c.add('markdown') }, { label: 'Known answers', run: () => c.add('known') }]}
             fixed={[c.busy ? { label: 'Stop', icon: STOP_ICON, run: c.stop } : { label: 'Run all', title: 'Run every cell, top to bottom', icon: RUN_ICON, run: c.runAll }]}
             groups={[[
               { label: 'Contents', title: 'Contents: go to a heading', icon: BAR_ICONS.list, pressed: showContents, run: toggleContents },
