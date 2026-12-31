@@ -1,5 +1,5 @@
 import './music-desk.css';
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { IconButton, Knob, Menu, PadGrid, Segmented, type MenuEntry } from '../../ui';
 import type { RingProps } from './MusicCard';
 import { mainKnobs, pct } from './MusicInstrument';
@@ -24,6 +24,9 @@ const SIDE = <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" w
 const AWAY = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 8l4.5 4.5L14.500 8" /></svg>;
 const DOWN = <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>;
 export const COMPUTER_KEYS = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.500 5.500v5M10 10.500v4M12.500 5.500v5" /><rect x="3.500" y="5.500" width="13" height="9" rx="1" /></svg>;
+
+/** The foot's width that three octaves need beside the knobs, as in music-desk.css. */
+const KEYS_FIT = 820;
 
 /** What a track sounds like now, in a word or two: the preset it matches, else what plays it. */
 export function soundName(track: Track): string {
@@ -121,23 +124,43 @@ export function FootSound({ track, songPath, proposed, onTrack, lit, held, keybo
   );
 }
 
+/** Whether the foot has too little room for all of the keys or pads beside the knobs. */
+function useShortFoot(at: RefObject<HTMLDivElement | null>): boolean {
+  const [short, setShort] = useState(false);
+  useLayoutEffect(() => {
+    const body = at.current?.closest('.studio-foot-body');
+    if (!body) return;
+    const read = () => { if (body.clientWidth > 0) setShort(body.clientWidth <= KEYS_FIT); };
+    read();
+    const watch = new ResizeObserver(read);
+    watch.observe(body);
+    return () => watch.disconnect();
+  }, [at]);
+  return short;
+}
+
+/** A kit's sixteen pads, or with less room the eight with its kick, snare, clap and hat. */
 function FootPads({ track, decay, lit, held, onHeard }: { track: Track; decay: number; lit: ReadonlySet<number>; held: ReadonlySet<number>; onHeard: (pitch: number, velocity: number) => void }) {
   const [pad, setPad] = useState(-1);
-  const pads = useMemo(() => PAD_BANK.map((d, i) => ({ id: String(d.pitch), name: d.name, color: track.color, key: PAD_KEYS[i], shape: drumBars(d.pitch, decay) })), [track.color, decay]);
+  const at = useRef<HTMLDivElement>(null);
+  const first = useShortFoot(at) ? 8 : 0;
+  const bank = PAD_BANK.slice(first);
+  const pads = useMemo(() => PAD_BANK.slice(first).map((d, i) => ({ id: String(d.pitch), name: d.name, color: track.color, key: PAD_KEYS[first + i], shape: drumBars(d.pitch, decay) })), [track.color, decay, first]);
   return (
-    <div className="studio-foot-pads">
-      <PadGrid fill label="Drum pads" columns={8} chosen={pad} onChoose={setPad} pads={pads}
-        lit={PAD_BANK.flatMap((d, i) => (lit.has(d.pitch) || held.has(d.pitch) ? [i] : []))}
-        onPlay={(i, v) => { const d = PAD_BANK[i]!; previewOn(track, d.pitch, v, undefined, padOf(track, d.pitch)); onHeard(d.pitch, v); onHeard(d.pitch, 0); }} />
+    <div ref={at} className="studio-foot-pads">
+      <PadGrid fill label="Drum pads" columns={first ? 4 : 8} chosen={pad - first} onChoose={(i) => setPad(first + i)} pads={pads}
+        lit={bank.flatMap((d, i) => (lit.has(d.pitch) || held.has(d.pitch) ? [i] : []))}
+        onPlay={(i, v) => { const d = bank[i]!; previewOn(track, d.pitch, v, undefined, padOf(track, d.pitch)); onHeard(d.pitch, v); onHeard(d.pitch, 0); }} />
     </div>
   );
 }
 
-/** Three octaves of keys, lit by what the track plays. Press one to hear it, lower on the key for louder; the arrow keys go along them. */
+/** Three octaves of keys, or in a foot with the sounds and Mobius either side of it the one the track plays in, lit by what the track plays. Press one to hear it, lower on the key for louder; the arrow keys go along them. */
 function Keys({ track, lit, held, onHeard }: { track: Track; lit: ReadonlySet<number>; held: ReadonlySet<number>; onHeard: (pitch: number, velocity: number) => void }) {
-  const from = useMemo(() => keysFrom(track.clips.flatMap((c) => c.notes).concat((track.slots ?? []).flatMap((c) => c?.notes ?? []))), [track.clips, track.slots]);
-  const keys = useMemo(() => keyboardOf(from), [from]);
   const row = useRef<HTMLDivElement>(null);
+  const octaves = useShortFoot(row) ? 1 : 3;
+  const from = useMemo(() => keysFrom(track.clips.flatMap((c) => c.notes).concat((track.slots ?? []).flatMap((c) => c?.notes ?? [])), octaves), [track.clips, track.slots, octaves]);
+  const keys = useMemo(() => keyboardOf(from, octaves), [from, octaves]);
   const down = useRef<number | null>(null);
   const [pressed, setPressed] = useState<number | null>(null);
   const lift = () => { if (down.current === null) return; onHeard(down.current, 0); down.current = null; setPressed(null); };

@@ -58,6 +58,22 @@ test('the first morning is a greeting, the field and the apps; what is asked is 
   await expect(field()).toBeFocused();
 });
 
+test('All apps finds Settings by name too, and Ctrl+K goes on from it to the field that finds everything', async () => {
+  await start();
+  await desk().getByRole('button', { name: 'All apps' }).click();
+  const all = desk().getByRole('dialog', { name: 'All apps' }), find = desk().getByRole('textbox', { name: 'Find an app' });
+  await find.fill('sett');
+  await expect(all.locator('.dk-all-grid').getByRole('button', { name: 'Settings' })).toBeVisible();
+  await shell().keyboard.press('Control+k');
+  await expect(all).toHaveCount(0);
+  await expect(field()).toBeFocused();
+  await expect(field()).toHaveValue('');
+  await desk().getByRole('button', { name: 'All apps' }).click();
+  await find.fill('sett');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('region', { name: 'Settings' }).first()).toBeVisible();
+});
+
 test('what is asked before an AI is chosen stays in the field through setup, and is asked once there is one', async () => {
   mobius = await launch(fixture.origin + '/', { userData, desk: true });
   await toDesk(shell());
@@ -67,6 +83,8 @@ test('what is asked before an AI is chosen stays in the field through setup, and
   await close.click();
   await expect(setup).toHaveCount(0);
   await expect(field()).toHaveValue('What is due first?');
+  // The words alone, with no list of what was not found over them.
+  await expect(shell().getByText(/^No results for/)).toHaveCount(0);
   // The button beside it is the same, and going to an app and back leaves the words where they were.
   await desk().getByRole('button', { name: 'Ask Mobius' }).click();
   await close.click();
@@ -82,10 +100,16 @@ test('what is asked before an AI is chosen stays in the field through setup, and
   // Also after Mobius is opened again.
   await shell().reload();
   await expect(field()).toHaveValue('What is due first?', { timeout: 15_000 });
-  // An AI is chosen: one press asks it.
-  await shell().evaluate(async (baseUrl) => { await window.mobius.agent.configure({ baseUrl, model: 'fake-model' }); }, model.url);
-  await field().focus();
-  await shell().keyboard.press('Enter');
+  // An AI is chosen: one press asks it. What Mobius says of itself while it starts can still arrive after the choice, and
+  // say there is none: then setup comes once more, the question stays, and the choice is made again.
+  await expect(async () => {
+    if (await setup.count()) await close.click();
+    await shell().evaluate(async (baseUrl) => { await window.mobius.agent.configure({ baseUrl, model: 'fake-model' }); }, model.url);
+    await expect(field()).toHaveValue('What is due first?', { timeout: 1_000 });
+    await field().focus();
+    await shell().keyboard.press('Enter');
+    await expect(desk().getByRole('region', { name: 'Your answer' })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(desk().getByRole('region', { name: 'Your answer' }).getByText('The deposit, by Friday.')).toBeVisible();
   await shell().keyboard.press('Escape');
   await expect(field()).toHaveValue('');
@@ -100,7 +124,9 @@ test('a document opened from All apps is on Open and under Carry on, and closes 
   await expect(desk()).toHaveCount(0);
   await shell().getByRole('button', { name: /Build brief/ }).first().click();
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Deposit due');
+  // The corner's menu goes with the page it is of.
   await shell().keyboard.press('Control+t');
+  await expect(shell().getByRole('menu')).toHaveCount(0);
   const carry = desk().getByRole('region', { name: 'Carry on' });
   await expect(carry.getByRole('button', { name: 'Build brief, in Docs' })).toContainText('Deposit due by the 14th');
   await shot('overview');
@@ -173,8 +199,10 @@ test('stepping back to the Desk and forward again, by key, by Esc and by the but
   await expect(desk()).toHaveCount(0);
   await expect(brief).toBeVisible();
   // What is open is one press away, without the Desk between.
-  await shell().getByRole('button', { name: 'Open in Desk' }).click();
-  await expect(shell().getByRole('menuitemcheckbox', { name: 'Build brief' })).toBeChecked();
+  await shell().getByRole('button', { name: 'File: Build brief' }).click();
+  await expect(shell().getByRole('menu', { name: 'File' }).locator('b')).toHaveText('Build brief');
+  await expect(shell().getByRole('menuitem', { name: 'Go to the Desk' })).toBeVisible();
+  await shot('corner-menu');
   await shell().keyboard.press('Escape');
   // While it is there a menu has the keyboard, and Home is its first row.
   await expect(shell().getByRole('menu')).toHaveCount(0);
@@ -535,12 +563,13 @@ test('Mail, Calendar and Photo have no side bar either: folders, calendars and a
   await shot('photo');
 });
 
+// Notes, Tasks, Files and Code keep their list beside the page, and the keys fold it: notes-wall, tasks-desk, files-desk and code-desk.
 test('No other app has a side bar, and each one’s list opens from the keys and goes on Esc', async () => {
   test.setTimeout(180_000);
   await start();
   const lists: [string, string, string][] = [
-    ['Contacts', 'contacts', 'Address books'], ['Tasks', 'tasks', 'All lists'], ['Notes', 'notes', 'All notebooks'], ['Files', 'files', 'Places'], ['Finance', 'money', 'All books'], ['Health', 'health', 'All records'], ['Database', 'database', 'All tables'], ['Whiteboard', 'board', 'All boards'], ['Recorder', 'recorder', 'All recordings'],
-    ['Passwords', 'passwords', 'Vaults'], ['Media', 'media', 'Shelves'], ['Code', 'code', 'Explorer'], ['CAD', 'cad', 'All parts'], ['Circuits', 'circuits', 'All circuits'], ['Rooms', 'rooms', 'All homes'], ['3D', 'scene', 'All scenes'], ['Video', 'video', 'All videos'], ['Paint', 'canvas', 'All pictures'], ['Design', 'design', 'All designs'], ['Browser', 'browser', 'Tabs'],
+    ['Contacts', 'contacts', 'Address books'], ['Finance', 'money', 'All books'], ['Health', 'health', 'All records'], ['Database', 'database', 'All tables'], ['Whiteboard', 'board', 'All boards'], ['Recorder', 'recorder', 'All recordings'],
+    ['Passwords', 'passwords', 'Vaults'], ['Media', 'media', 'Shelves'], ['CAD', 'cad', 'All parts'], ['Circuits', 'circuits', 'All circuits'], ['Rooms', 'rooms', 'All homes'], ['3D', 'scene', 'All scenes'], ['Video', 'video', 'All videos'], ['Paint', 'canvas', 'All pictures'], ['Design', 'design', 'All designs'], ['Browser', 'browser', 'Tabs'],
   ];
   const side = shell().getByRole('button', { name: /open work$/ });
   for (const [app, id, name] of lists) {
@@ -973,11 +1002,12 @@ test('every app that keeps files opens on the space’s own thing, and on nothin
         }
         await open(app);
         await shot(`space-${one}-${space.split(' ')[0]}`);
-        // What the space has open, the one showing first and marked; the space with nothing in it shows nothing of the others'.
-        await shell().getByRole('button', { name: `Open in ${space}` }).click();
-        const list = shell().getByRole('menu', { name: `Open in ${space}` });
+        // The menu says what is showing and lists what else the space has open; the space with nothing in it shows nothing of the others'.
+        await shell().getByRole('button', { name: /^(File|Also open)/ }).click();
+        const list = shell().getByRole('menu', { name: /^(File|Also open)$/ });
         await expect(list).toBeFocused();
-        if (name) await expect(list.locator('[aria-checked="true"]')).toHaveText(new RegExp(`^${name} ${one}`)); else await expect(list.getByText(/Juniper|Maple/)).toHaveCount(0);
+        await expect(list.getByRole('menuitem', { name: `Go to ${space}` })).toBeVisible();
+        if (name) await expect(list).toContainText(`${name} ${one}`); else await expect(list.getByText(/Juniper|Maple/)).toHaveCount(0);
         await shell().keyboard.press('Escape');
         await expect(list).toHaveCount(0);
         if (!name && one !== 'photo') await expect(shell().getByText(/Juniper|Maple/).filter({ visible: true })).toHaveCount(0);
@@ -1037,10 +1067,10 @@ test('a thing opened from Ctrl+K leaves the space as it is, also where its app l
       for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple']] as const) {
         await go(space);
         await openThing(`${name} ${one}`);
-        // The app comes on screen with what it showed last, then goes to the one chosen. The arrow has the space's name; the button before it may go back inside the app first.
+        // The app comes on screen with what it showed last, then goes to the one chosen. The corner has the space's name; the button before it may go back inside the app first.
         await expect.poll(() => shell().evaluate(() => { const w = JSON.parse(localStorage.getItem('mobius.work.tabs')!) as { tabs: { label: string }[]; active: number }; return w.tabs[w.active]?.label ?? ''; })).toContain(`${name} ${one}`);
         await shell().waitForTimeout(500);
-        await expect(shell().locator('.dk-back-list')).toHaveAccessibleName(`Open in ${space}`);
+        await expect(shell().locator('.dk-back')).toHaveAccessibleName(space);
         await shell().keyboard.press('Alt+Home');
         await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible();
       }
@@ -1094,7 +1124,7 @@ test('a thing opened in a space stays there when answers are slow, and stepping 
       for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple']] as const) {
         await go(space);
         await openThing(`${name} ${one}`);
-        await expect.soft(shell().locator('.dk-back-list')).toHaveAccessibleName(`Open in ${space}`);
+        await expect.soft(shell().locator('.dk-back')).toHaveAccessibleName(space);
         // By Esc, which steps out of the thing first where the app has a list of its own.
         for (let n = 0; n < 4 && !(await desk().isVisible()); n++) { await shell().keyboard.press('Escape'); await shell().waitForTimeout(300); }
         if (!(await desk().isVisible())) await shell().keyboard.press('Alt+Home');
@@ -1223,5 +1253,24 @@ test('a card and its app are one thing on the way in: they start and land in the
   const apart = await shell().evaluate(() => (window as unknown as { apart: number[] }).apart);
   expect(apart.length).toBeGreaterThan(2);
   expect(Math.max(...apart)).toBeLessThan(2);
+});
+
+test('the window’s own buttons answer the first press with a dialog or Ctrl+K open', async () => {
+  put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
+  await start();
+  await launchApp('Tasks');
+  await expect(shell().locator('.one-bar')).toBeVisible();
+  // What is under the middle of each button is the button, whatever is open over the page.
+  const free = () => shell().evaluate(() => [...document.querySelectorAll('.one-bar .window-btn')].map((b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }));
+  expect(await free()).toEqual([true, true, true]);
+  await shell().keyboard.press('Control+k');
+  await expect(shell().locator('.launcher-backdrop')).toBeAttached();
+  expect(await free()).toEqual([true, true, true]);
+  await shot('strip-launcher');
+  // A press on the page still puts it away.
+  await shell().mouse.click(20, 500);
+  await expect(shell().locator('.launcher-backdrop')).toHaveCount(0);
+  // The top edge is one to pull while the window is not maximized.
+  await expect(shell().locator('html')).toHaveAttribute('data-top-edge', '');
 });
 

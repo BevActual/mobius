@@ -736,13 +736,16 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   }, [api, leave, failed, refresh, reopenAt, remembered, remember]);
 
   /** The page into another notebook; links to it from other pages follow it. */
-  const move = useCallback(async (path: string, notebook: string) => {
-    if (!api?.move || path.split('/')[0] === notebook) return;
-    if (live.current.page?.path === path && !(await leave())) return;
+  /** Gives where it is now, or null when it stayed. */
+  const move = useCallback(async (path: string, notebook: string): Promise<string | null> => {
+    if (!api?.move || path.split('/')[0] === notebook) return null;
+    if (live.current.page?.path === path && !(await leave())) return null;
     const done = await api.move(path, notebook);
-    if (!done || await failed(done)) return;
+    if (!done || await failed(done)) return null;
+    const now = (done as { path: string }).path;
     await refresh();
-    await reopenAt(path, (done as { path: string }).path);
+    await reopenAt(path, now);
+    return now;
   }, [api, leave, failed, refresh, reopenAt]);
 
   /** Back where it was; a page put back is opened. */

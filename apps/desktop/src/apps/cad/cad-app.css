@@ -145,7 +145,7 @@
 /* Drawings: the sheet as it will print, white whatever the theme. */
 /* The drawing, in place of the 3D view: the sheet on the table, as large as fits or larger and scrolled. */
 .cad-paper { position: absolute; inset: 0; z-index: 2; background: color-mix(in srgb, var(--app-cad) 14%, var(--page)); }
-.cad-paper-table { position: absolute; inset: 0; display: grid; overflow: auto; padding: 72px 20px 72px; container-type: size; }
+.cad-paper-table { position: absolute; inset: 0; display: grid; overflow: auto; padding: calc(var(--bar-h, 56px) + var(--sp-4)) 20px 72px; container-type: size; }
 .cad-paper-table > p { place-self: center; }
 .cad-paper-sheet { place-self: safe center; width: calc(min(100cqw, 100cqh * var(--wide)) * var(--zoom)); background: #fff; border-radius: 2px; box-shadow: 0 0 0 0.5px var(--hairline), 0 6px 24px -8px rgba(20, 24, 40, 0.35); }
 .cad-paper-sheet svg { display: block; width: 100%; height: auto; }

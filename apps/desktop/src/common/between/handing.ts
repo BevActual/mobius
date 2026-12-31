@@ -57,6 +57,12 @@ export const listOf = (lines: readonly string[]): string => lines.map((l) => `- 
 /** What a new document of an answer is called: its own first heading, or the thread's name. */
 export const answerTitle = (words: string, thread: string): string => (/^#{1,3} +(.+?) *#*$/m.exec(words)?.[1] ?? thread).replace(/[*_`~[\]]/g, '').trim().slice(0, 80);
 
+/** Words for a page of their own named `title`: a first heading that only says that name again is left off. */
+export function underTitle(words: string, title: string): string {
+  const first = /^\s*#{1,6} +(.+?) *#* *(?:\r?\n|$)/.exec(words), bare = (s: string) => s.replace(/[\\*_`~[\]]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return first && bare(first[1]!) === bare(title) ? words.slice(first[0].length).trimStart() || words : words;
+}
+
 /** What an app is given: files, lines or words (Markdown), with the name of what they are from. Tables come as `words` too, for a page. */
 export interface Handed { files: readonly File[]; lines: readonly string[]; words: string; title: string; tables?: readonly HandTable[]; from?: Parcel['from'] }
 

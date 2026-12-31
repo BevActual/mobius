@@ -138,6 +138,15 @@ test('everything else is in the bar or under the name, and a small window keeps 
   await expect(view().getByRole('region', { name: 'Spent so far in December' }).locator('strong')).toHaveText('$699');
   await shot('7-one-account');
   await view().getByRole('button', { name: /Credit card ×/ }).click();
+  // The accounts stand at the left as well, with what is in each, and the page has no row of them.
+  const side = shell().getByRole('complementary', { name: 'Accounts' });
+  await side.getByRole('button', { name: /^Checking/ }).click();
+  await expect(side.getByRole('button', { name: /^Checking/ })).toHaveAttribute('aria-current', 'page');
+  await side.getByRole('button', { name: 'Budget' }).click();
+  await expect(view().getByLabel('Budget for Groceries')).toBeVisible();
+  await expect(side).toHaveCount(1);
+  await side.getByRole('button', { name: /^All accounts/ }).click();
+  await expect(view().getByRole('region', { name: 'Left to spend in December' })).toBeVisible();
 
   for (const w of [1000, 720]) {
     await resizeWindow(mobius!.app, w, 900);

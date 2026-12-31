@@ -78,7 +78,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   // again, or put away; one from longer ago is found under its name.
   const failed = conversation.list.filter((c) => c.activity === 'failed' && c.retry && c.waiting === 0 && now.getTime() - c.updated_ms < WEEK && !kept.kept.done.includes(failedKey(c)) && !handoffs.done.some((r) => r.conversation === c.id));
   const failedNeed = (c: ConversationInfo): Need => {
-    const again = () => window.mobius.agent.send(c.id, c.retry!).then((r) => { if (!r.ok) setToast(r.error); }).finally(() => conversation.refresh());
+    const again = () => window.mobius.agent.send(c.id, c.retry!).then((r) => { if (r.ok) handoffs.start(c.id, c.title.trim() || 'New thread'); else setToast(r.error); }).finally(() => conversation.refresh());
     return { key: failedKey(c), app: 'agent', title: c.title.trim() || 'New thread', line: `Stopped${c.why ? `: ${c.why}` : ' before it was finished'}`, space: nameOf(threadIn(c.id)), verb: 'Try again', here: true, open: () => conversation.select(c.id), act: again,
       more: [{ label: 'Open the thread', run: () => conversation.select(c.id) }, { label: 'Put away', run: () => kept.done(failedKey(c)) }] };
   };

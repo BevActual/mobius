@@ -17,7 +17,7 @@ const E2E = 'apps/desktop/e2e';
 const SRC = 'apps/desktop/src';
 
 /** The most machines a run takes, and how long each should have work for, in seconds. */
-export const MACHINES = 6;
+export const MACHINES = 7;
 const EACH = 15 * 60;
 /** Past this part of the whole, the rest is run too. */
 const NEARLY_ALL = 0.7;

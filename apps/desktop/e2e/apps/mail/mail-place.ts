@@ -12,7 +12,8 @@ export const deskOn = (userData: string): void => { if (DESK) deskFrom(userData,
 export async function goPlace(shell: Page, name: string | RegExp): Promise<void> {
   // What Primary holds is the Inbox's own list there.
   if (DESK && String(name).includes('Primary')) name = /^Inbox/;
-  if (DESK) await shell.keyboard.press('Control+\\');
+  // Beside an open email the keys fold the list of messages away; the magnifying glass opens the places anywhere.
+  if (DESK) await barTools(shell).getByRole('button', { name: 'Search mail' }).click();
   const places = DESK ? shell.getByRole('dialog', { name: 'Mailboxes' }) : shell.locator('body');
   const boxes = places.getByRole('region', { name: 'Folders' }), labels = places.getByRole('region', { name: 'Labels' });
   await expect(boxes).toBeVisible();
@@ -47,9 +48,15 @@ export async function onApp(shell: Page, name: string): Promise<void> {
 /** Another app's list of what there is, opened where it is not at the left already. */
 export async function sideList(shell: Page, name: string, onDesk = name): Promise<Locator> {
   if (!DESK) return shell.getByRole('complementary', { name });
-  const list = shell.getByRole('dialog', { name: onDesk, exact: true });
+  // Some stand at the left (Files), the rest open from the name.
+  const list = shell.getByRole('dialog', { name: onDesk, exact: true }).or(shell.getByRole('complementary', { name, exact: true })).first();
   await expect(shell.locator('.mail-page')).toHaveCount(0);
+  // Files' places stand at the left there too.
+  const standing = shell.locator('.ui-dock[data-stands]');
+  await expect(shell.locator('.ui-panels').first()).toBeVisible();
+  if (await standing.isVisible()) return standing;
   if (!(await list.isVisible())) await shell.keyboard.press('Control+\\');
+  await expect(list).toBeVisible();
   return list;
 }
 

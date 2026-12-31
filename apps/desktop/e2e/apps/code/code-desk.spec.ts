@@ -140,10 +140,9 @@ test('the capsule at the foot runs, tests, and opens the changes and the termina
   await expect(foot().getByRole('button', { name: '1 change' })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('files, branches and other projects are under the name, and what left the bar is still found', async () => {
+test('files and branches stand at the left, other projects are under the name, and what left the bar is still found', async () => {
   await start();
-  await shell().keyboard.press('Alt+l');
-  const list = shell().getByRole('dialog', { name: 'Explorer', exact: true });
+  const list = shell().locator('.ui-dock[data-stands]');
   await expect(list.getByRole('tree', { name: 'Files in offsite-planner' })).toBeVisible();
   await expect(list.getByRole('button', { name: /^main/ })).toBeVisible();
   await shot('list');

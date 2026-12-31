@@ -10,8 +10,12 @@ Quick pages, saved as you type.
 - Notes opens on all your notes as cards, last edited first: how each one starts, a list you can tick
   on the card, its picture, a deck with how many cards are due, a page of Knowledge. A locked note shows no words. Write on the
   first card and it is a note when you go on to something else (or press Ctrl+Enter); say it, add a picture or make it a
-  list there too. Click a card to open it; **Notes** at the top left goes back to where it was. The notebooks are under the name,
-  **Notes**, or Alt+L. In a space you see that space's notes.
+  list there too. Click a card to open it; the arrow at the top left goes back to where it was. In a space you see that space's notes.
+- **Your notebooks stand at the left**, with Pinned and your tags. Click one to see only its notes; what you write then goes in
+  it. The arrow beside a notebook lists its notes, and the list stays while a note is open, so the next one is a click away.
+  Drag a card onto a notebook to move it there, or right-click the card; **Undo** puts it back. **+** makes a notebook; right-click one to rename it.
+  The button beside the page icon folds the list away and brings it back (Alt+L or Ctrl+\), and Notes remembers which. In a small
+  window the notebooks are under the page icon, or Alt+L.
 - **The Notebooks panel** lists each notebook, folding away, newest pages first, each page as its title with when it was edited at the end (the time today, the weekday this week, the date before that) and a gray line of how it starts, with search, **Pinned** pages at the top,
   **New notebook** under the notebooks and a **Tags** section built from every `#tag` you write. [Study cards](#cards) and
   [Knowledge pages](#knowledge) are in the same list, a deck in the notebook of the same name; the arrow beside **New
@@ -70,7 +74,7 @@ Longer documents, with an outline and comments.
   **Crop** (or double-click it), its place and its size, then Describe, Caption and Replace; a table has its rows and
   columns. A crop never cuts the file: **Whole picture** brings the rest back. Drag a corner to size a picture, and
   choose **Right, words beside it** in its place to have the text run next to it.
-- **The document's name** at the top left is its menu: rename, duplicate, move, page setup, versions, open a Word file.
+- **The page icon** at the top left has the document's name and its menu: rename, duplicate, move, page setup, versions, open a Word file.
 - **Ctrl+K** finds every tool by name, such as "footnote", and runs it where the cursor is.
 - **Outline** is a panel in the [inspector](../getting-started/tour.md#the-inspector) (under the document's name): the document's headings, the one you are reading marked.
   Click one to go there.
@@ -138,9 +142,12 @@ unless it is overdue.
 
 ![The Tasks app in Mobius](../readme/apps/tasks.png)
 
+- **Your lists stand at the left**, with Today, Upcoming and the rest. The button after the name (or Alt+L) folds them away and
+  brings them back, and Tasks remembers which. In a small window Alt+L opens them over the page.
+
 - Tasks opens on your day: today's tasks between your events, with the free time between them. What
   comes next and tasks with no date are at the right, and the field at the foot takes a task in words, such as "Call the
-  bank tomorrow at 9". Your lists and the search are under the name at the top left. The order between events is only
+  bank tomorrow at 9". Your lists and the search are under the page icon at the top left. The order between events is only
   how they are shown: no date changes.
 - **With no tasks yet**, Tasks offers three lists to start from: this week, a project and moving home.
 - **When and Deadline**, as in Things: **When** is the day you plan to do a task, or **Someday**; **Deadline** is the
@@ -354,6 +361,7 @@ imports a CSV file, and **Share** saves the table as Excel or CSV.
 
 The page is the table alone:
 
+- **With more than one table**, they stand at the left. The button after the name (or Alt+L) folds them away.
 - **Table**, **Board**, **Pictures** and **Calendar** are in the bar. The row you press has a card beside the table, with
   where it stands and its fields: press a value to change it. Under them is what can be done next: **Mark as received**
   (the state that means it is finished) and, when the row or one it links to has an address, **Email Veltro**. In a small
@@ -483,7 +491,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   rules or like payees give one (the tick files it), what is **coming up** in the next two weeks, and the latest
   payments. A book without budgets, or one account chosen, shows what was spent so far against the month before instead.
   **Investing**, **Goals** and **Reports** are in the bar; the accounts, **All transactions**, **Budget** and **Subscriptions** are under the
-  book's name, and the button at the top left goes back to the month.
+  book's name, and the arrow at the top left goes back to the month.
 - **Bring in** (toolbar): a bank's export as CSV, OFX or QFX. A CSV's columns, its date order (day or month first) and
   its decimal mark are worked out, and the dialog shows the rows as they will come in; then **Bring in**. When
   something could not be told for sure (dates that read either way round, a row left out), the choices are open under it;
@@ -536,19 +544,34 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
     only fills the card in. An order that waits is in whole shares, lasts until the market closes, and can be **taken back**.
   - Mobius can't place orders, and there is no way to trade real money here. Shares and funds listed in the US only, in US
     dollars, with prices from one exchange (IEX), so they can differ a little from your broker's.
+- **Your rules** (in Investing, once prices are connected; **+**, **Buying rule…**): what to buy and when, as a sentence. Press
+  a part to change it: a fall or a rise over some days, a high or a low, an average, growing sales, or the start of a month; the
+  500 most traded US companies, or ones you choose; how much each time; when to sell; and the most it may have in shares.
+  - **What fits now** lists what fits it at the last closing prices, and why.
+  - **Test** follows the rule through past years since 2016, beside simply holding a fund of the whole US market. The last three
+    years stand apart, since those say most about whether it held up. It buys the next morning, never knowing more than was
+    known that day; takes out 0.1% for each trade; and counts companies that have left the market since where Alpaca has them. **What to
+    know** says what to weigh it by, such as how many versions you tried. The first test reads years of prices and takes a few minutes.
+  - **When something fits**, it tells you, or places a practice order with pretend money, which needs a test of that very rule first.
+    **At work** shows what it made beside the fund, what it holds, and what it did and why. It never has more than its limit in
+    shares and stops by itself at a loss of a tenth of the limit. **Stop the rule** and **Stop all rules** also take back orders that wait.
+  - It looks once a day after the market closes, while Mobius is open. Never with real money. Mobius can change a rule's words
+    when you ask, but only you can start one. Past prices come from Alpaca and sales from the SEC, and are kept on this computer.
 - **What people expect** (in Investing; built, and off in every release until Polymarket agrees to it, see
   `AGREED` in `crates/mobius-host/src/apps/money/expect.rs`): **+**, **Question to follow…** finds a question on Polymarket US,
   such as whether the Fed will cut rates by March. Its chance then sits beside your shares, and pressing it shows the chance
   through time, the event's other answers, how it is decided, and how your largest holding did on the days the chance rose
-  most. Following only: there is no way to bet.
-- **Accounts** (across the top): every account's balance, and all of them together; choose one to see only its
-  transactions. **Accounts and currency…** (under the book's name) renames them, sets each one's opening balance and the book's currency.
+  most. **Practice bet** beside it puts pretend money on yes or no at the odds of the moment, with your own guess; it is settled
+  by what comes of it. After ten, **How good your guesses are** says how often what you call 80% comes true, and whether you
+  or the people betting guessed better. There is no way to place a real bet.
+- **Accounts** (at the left, above All transactions, Budget and Subscriptions): every account's balance, and all of them
+  together; choose one to see only its transactions. The button after the name folds them away; they are then across the top and under the book's name. **Accounts and currency…** (under the book's name) renames them, sets each one's opening balance and the book's currency.
 - **Finance with Mobius…** (under the book's name, or Ctrl+K): ask where the money went, to file what is not filed, to
   set budgets or which subscriptions to cancel. Mobius reads the book and its transactions; what it changes waits for
   you to keep.
 - Undo takes back a whole step: filing a payee, its rule and the others it filed go back together.
 
-**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals, what you own and owe, shares bought and sold, companies you watch, questions you follow), with each year's
+**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals, what you own and owe, shares bought and sold, companies you watch, your rules, questions you follow, practice bets), with each year's
 transactions and the receipts beside it in `<book> files/` (`<year>.csv`), which opens in Sheets or any spreadsheet. See the agent guide,
 [docs/agent/money.md](../agent/money.md), and the plan, [new-apps.md](../design/new-apps.md).
 

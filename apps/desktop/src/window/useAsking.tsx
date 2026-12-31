@@ -165,7 +165,7 @@ export function useAsking(w: WithSidePanels) {
   // A phone the person connected asks what waits, or to do one of these things (docs/design/phone.md).
   usePhone(!WORK_WINDOW && preferences.loaded, {
     conversations: conversation.list, foresight: preferences.value.foresight === 'on',
-    onMoved: (to) => { if (to === 'mail') void mail.refresh(); else if (to === 'doc') { void docs.refresh(); void calendar.refresh(); } },
+    onMoved: (to) => { if (to === 'mail') void mail.refresh(); else if (to === 'doc') { void docs.refresh(); void calendar.refresh(); } else if (to === 'calendar') void calendar.refresh(); else if (to === 'tasks') void tasks.refresh(); else if (to === 'notes') void notes.refresh(); },
   });
   useEffect(() => {
     const onAssign = (event: Event) => { const a = (event as CustomEvent<Assignment>).detail; if (a && typeof a.ask === 'string' && a.ask.trim()) assignNow.current(a); };

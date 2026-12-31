@@ -21,7 +21,7 @@
 .once-swap s { color: var(--muted); }
 .once-swap b { font-weight: var(--fw-semibold); }
 
-.once-card { right: var(--sp-6); top: 72px; width: 340px; max-width: calc(100vw - 32px); max-height: calc(100vh - 120px); padding: var(--sp-2); overflow: auto; border-radius: var(--radius-float); }
+.once-card { right: var(--sp-6); top: calc(var(--bar-h, 56px) + var(--sp-4)); width: 340px; max-width: calc(100vw - 32px); max-height: calc(100vh - 120px); padding: var(--sp-2); overflow: auto; border-radius: var(--radius-float); }
 .once-card:focus { outline: none; }
 .once-card h2 { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); margin: 0; padding: var(--sp-2) var(--sp-2) var(--sp-1); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
 .once-card h2 span { color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-regular); }

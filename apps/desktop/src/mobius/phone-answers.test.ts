@@ -100,6 +100,19 @@ describe('what Mobius answers a phone', () => {
     expect(api.notes.createPage).toHaveBeenCalledWith('Phone', 'Ask Sam does .. it fit');
   });
 
+  it('keeps a photo taken in Notes as a note of its own, and asks no model about it', async () => {
+    const attach = vi.fn(async (_: string, name: string) => ({ ref: `files/${name}`, name }));
+    Object.assign(api.notes, { attach });
+    expect(await say({ kind: 'capture', what: 'photo', mime: 'image/jpeg', into: 'notes' }, async () => 'AQID')).toMatchObject({ ok: { said: 'Kept in Notes, in Phone' } });
+    expect(api.notes.save).toHaveBeenCalledWith(expect.stringMatching(/^Phone\//), expect.stringMatching(/^!\[.*\]\(.*\.jpg.*\)\n$/), 1);
+    expect(api.agent.send).not.toHaveBeenCalled();
+  });
+
+  it('writes a note of one short line once, not as a title and again under it', async () => {
+    await say({ kind: 'do', act: 'note', text: 'Harness, not loom' });
+    expect(api.notes.save).toHaveBeenCalledWith('Phone/Harness, not loom.md', '# Harness, not loom\n', 1);
+  });
+
   it('refuses anything else', async () => {
     for (const v of [null, 'x', {}, { kind: 'tools' }, { kind: 'do' }, { kind: 'do', act: 'configure' }, { kind: 'ask', text: ' ' }]) expect(await say(v)).toHaveProperty('error');
   });

@@ -18,7 +18,7 @@ import { useMeetingsWith } from '../../common/people/ContactPanel';
 import { localDate } from '../../common/time/calendar-view';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { onFindKey, onNewKey } from '../../ui/find-box';
-import { AppSidebar, BAR_ICONS, Button, Confirm, Dialog, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarUndoFrom, useNoSide, useOneBar, type MenuEntry } from '../../ui';
+import { AppSidebar, BAR_ICONS, Button, Confirm, Dialog, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarUndoFrom, useListFolded, useNoSide, useOneBar, type MenuEntry } from '../../ui';
 import { hueOf } from '../../common/people/Face';
 import { emailFile } from '../../common/between/email-file';
 import { ContactsBar } from './ContactsBar';
@@ -117,6 +117,8 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   const chosen = people?.find((p) => keyOf(p) === c.chosen) ?? null;
   const picked = (people ?? []).filter((p) => c.picked.has(keyOf(p)));
   const [editing, setEditing] = useState<{ before: Contact | null; book: string } | null>(null);
+  // Finding brings the list back while it lasts.
+  const folded = useListFolded('contacts', calm && !finding && !c.query && (chosen !== null || editing !== null));
   const [asking, setAsking] = useState<Contact[] | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; entries: MenuEntry[] } | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
@@ -263,7 +265,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
     <section className="ct-view" aria-label="Contacts" data-calm={calm || undefined} data-poster={(!calm && !editing && picked.length < 2 && !!chosen && c.place !== 'duplicates' && c.place !== 'suggested') || undefined}>
       {toolbar}
       {c.place === 'duplicates' ? <Duplicates c={c} /> : c.place === 'suggested' ? <Suggestions c={c} /> : (
-        <div className="ct-body" data-reading={(calm && reading) || undefined}>
+        <div className="ct-body" data-list-folded={folded || undefined} data-reading={(calm && reading) || undefined}>
           <div className="ct-people">
           {calm && (finding || c.query) && <div className="ct-find"><SidebarSearch label="Search contacts" value={c.query} onChange={c.setQuery} field={findField} onEnter={() => list.current?.focus()} /><button type="button" className="strip-btn" aria-label="Close search" title="Close search" onClick={() => { c.setQuery(''); setFinding(false); }}>{BAR_ICONS.cross}</button></div>}
           {calm && placeName && <div className="ct-place"><h2>{placeName}</h2><button type="button" className="ct-link" onClick={() => c.setPlace('all')}>Everyone</button></div>}

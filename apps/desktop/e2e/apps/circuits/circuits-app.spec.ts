@@ -344,7 +344,7 @@ test('with the Desk on: parts at the foot, Run in the bar, and a card that says 
   // A part taken while it runs stops it and is in the hand; Find has the rest, and a wire.
   await foot.getByRole('button', { name: 'Resistor' }).click();
   await expect(bar.getByRole('button', { name: 'Run' })).toBeVisible();
-  await click(26, -4);
+  await click(28, 3);
   await expect.poll(() => saved('Blinker').parts.filter((p) => p.kind === 'resistor').length).toBe(4);
   await foot.getByRole('button', { name: 'Chip' }).click();
   await expect(shell().getByRole('menuitem', { name: 'Timer (555)' })).toBeVisible();

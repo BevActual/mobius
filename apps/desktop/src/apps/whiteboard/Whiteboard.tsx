@@ -13,7 +13,7 @@ import {
 } from './board-format';
 import { pageKey, type NotesState } from '../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
-import { AllSettings, PanelTab, PointMenu, SidebarRow, SidebarSection, useNoSide, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../ui';
+import { barHeight, AllSettings, PanelTab, PointMenu, SidebarRow, SidebarSection, useNoSide, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../ui';
 import { WhiteboardBar, BoardChosen, BoardFoot, BoardPaint, BoardToDo, BoardZoom, type Chosen } from './WhiteboardBar';
 import { BOARD_TEMPLATES, addTemplate, type BoardTemplate } from './board-templates';
 import { boardSvg } from './board-export';
@@ -204,7 +204,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     if (!view.current) return;
     const { width, height: whole } = view.current.getBoundingClientRect();
     // The board runs up behind the one-row bar: what is fitted stands clear of it.
-    const bar = onBar ? 56 : 0, height = whole - bar - (foot ? 44 : 0);
+    const bar = onBar ? barHeight(view.current) : 0, height = whole - bar - (foot ? 44 : 0);
     if (!b) { setZoom(1); setPan({ x: width / 2, y: bar + height / 2 }); return; }
     const z = Math.round(Math.max(0.1, Math.min(most, (width - margin) / (b.w || 1), (height - margin) / (b.h || 1))) * 100) / 100;
     setZoom(z);

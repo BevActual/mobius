@@ -1401,3 +1401,24 @@ test('with the Desk on, a change of Mobius’s keeps its place in the page, a co
   expect((await card.boundingBox())!.x).toBeGreaterThan(before + 200);
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-desk-comment.png') });
 });
+
+test('with many spaces the document’s menu has one row to move it, and typing a name finds the space', async () => {
+  fs.mkdirSync(file('Work'), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  for (const name of ['Alder', 'Birch', 'Cedar', 'Elm', 'Fir', 'Hazel', 'Larch', 'Maple', 'Oak', 'Willow']) { fs.mkdirSync(file(name)); fs.writeFileSync(file(`${name}/About ${name}.md`), `# About ${name}\n`); }
+  deskFrom(userData);
+  mobius = await launch(fixture.origin + '/', { userData });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Offsite brief');
+  await shell().getByRole('option', { name: /^Offsite brief/ }).first().click();
+  await expect(page()).toContainText('We have been talking');
+  await shell().getByRole('button', { name: 'File: Offsite brief' }).click();
+  await expect(shell().getByRole('menuitem', { name: /^Move to / })).toHaveText(['Move to Trash']);
+  await shell().getByRole('menuitem', { name: 'Move to…' }).click();
+  const spaces = shell().getByRole('menu', { name: 'Move to', exact: true });
+  await expect(spaces.getByRole('menuitem', { name: 'Alder' })).toBeVisible();
+  await shell().keyboard.type('wil');
+  await expect(spaces.getByRole('menuitem', { name: 'Willow' })).toBeFocused();
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => fs.existsSync(file('Willow/Offsite brief.md'))).toBe(true);
+});

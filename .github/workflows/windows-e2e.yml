@@ -52,7 +52,7 @@ jobs:
           SPEC: ${{ inputs.spec }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          everything() { printf 'code=true\nall=true\nof=6\nmachines=[1,2,3,4,5,6]\nonly=\n' >> "$GITHUB_OUTPUT"; echo "Every app test: $1"; }
+          everything() { printf 'code=true\nall=true\nof=7\nmachines=[1,2,3,4,5,6,7]\nonly=\n' >> "$GITHUB_OUTPUT"; echo "Every app test: $1"; }
           case "$GITHUB_EVENT_NAME" in
             pull_request)
               # A release candidate goes through a pull request as well (join/v0.1.48).
@@ -71,8 +71,8 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/windows-build.yml
 
-  # The tests are split by file across machines that run at once: six for all of them, fewer for a few.
-  # (Three until 15 December 2026, four until 16 December: on slow runners the fullest shard still reached the
+  # The tests are split by file across machines that run at once: seven for all of them, fewer for a few.
+  # (Three until 15 December 2026, four until 16 December, six until 31 December: on slow runners the fullest shard still reached the
   # 45-minute globalTimeout, with 22 to 27 tests not run. Shared out by time, not by count, since 25 December: Music's
   # tests alone take 26 minutes, and their shard had reached 42.)
   shard:

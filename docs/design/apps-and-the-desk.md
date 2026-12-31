@@ -74,9 +74,9 @@ Shared by every app (`src/ui`), so none makes its own:
 - **One field at the foot** (`FootField`) where an app takes words: to add in Tasks and Calendar, to find in Files and
   Database. In it stands an example of what can be said. `SayField` is the same field with a
   microphone in it, so what is said is typed there. The last row ends above it (`--foot-room`).
-- **A step back of the app's own** (`useStepBack`): an open note goes back to all notes first. The button at the top left
-  then has that name; the keys for the Desk still go to the Desk, and the arrow beside it has the way back to the space.
-- **A name the app draws itself** (`OneBarName`): the Browser's address stands where the name does, and opens the same menu.
+- **A step back of the app's own** (`useStepBack`): an open note goes back to all notes first. The arrow at the top left
+  then goes there and says so when pointed at; the keys for the Desk still go to the Desk, which is also a row in the page icon's menu.
+- **A name the app draws itself** (`OneBarName`): the Browser's address opens the menu of the page, and the page icon has only what else is open.
   The app's list then opens under what is marked `data-list-from`, as wide as its panel's `overWidth`.
 
 - **The open thread** stands beside the app. From 861 to 1100 px the app ends where the thread begins (`foot.css`), so nothing
@@ -84,6 +84,52 @@ Shared by every app (`src/ui`), so none makes its own:
 
 A tool that moves to the foot stays in the list Ctrl+K finds tools in. With the Desk off (`useNoSide()` is false) the tools are in the bar and
 the settings in their column, as before.
+
+### The corner
+
+Andrew, 31 December 2026: "we have this desk button and the title of what we sre working on should we simplify that with
+buttons", then "Id go c" to three drawings: no name in any app.
+
+- **One capsule**: an arrow back, a thin line, and a page icon with a small arrow down. It is as wide in every app and with every
+  file, so the tools after it never move.
+- **The arrow** goes one step back: inside the app (`useStepBack`), else to the space or the Desk. Its tip says where.
+- **The page icon** says the name when pointed at and to a screen reader ("File: Build brief"). Its menu starts with the name, the
+  folder and whether it is saved; then **Also open** (five at most), the Desk, and Find or open; then what is done to the whole thing, without what can't be done now.
+- **Trouble shows by itself**: "Not saved" and "Changed elsewhere" stand beside the icon in words. Saved says nothing.
+- **The window's own title** keeps the name, for the taskbar.
+- A thread keeps its name in its own bar: it is a page of the Desk, not an app.
+- **In code**: `corner` of `AppFrame`, `DeskBack` with a `page`, `deskPlaces`.
+
+### The window's own buttons
+
+Andrew, 31 December 2026: "Should we shift minimize open close up so it dosent interfere with our top row", then "A thin strip
+of their own, on top".
+
+- On Windows and Linux minimize, maximize and close stand in a strip of 28 px over the tools, in every app, in Settings and on the
+  Desk. Nothing else goes in it; it moves the window, and close reaches the very corner. On a Mac the system's own stay where they are.
+- **In code** the strip is part of the bar (`data-strip` in `new-look.css`): `--bar-h` holds both, so a page runs up under them and
+  starts below them as it did below the bar. Nothing measures from the top of the window with a number of its own.
+
+### The list at the left
+
+Andrew, 31 December 2026: "should we identify other apps we need this in", "We can look at making it a collapsable as well", then
+"All six". It replaces the rule that only Mail, Messages, Contacts and Passwords keep a list.
+
+- **It stands where a person goes between many places of their own**: Notes' notebooks, Tasks' lists, Files' places, Code's files,
+  Photo's albums while no photo is open, Finance's accounts, Database's tables once there are two, Music's sounds and
+  loops. Where one stays in one thing (a document, a picture) it only takes room, and the Desk already finds the next thing.
+  Mail, Messages, Contacts and Passwords have theirs as before.
+- **On the page's own ground**: no gray column, no header, no line. What is chosen is `--row-pick`.
+- **It folds away in one way**: the button after the name in the bar, Alt+L or Ctrl+\ (in Code Ctrl+\ splits an open
+  file; in Mail, Contacts and Passwords it opens the places over the page, as before). The
+  page takes the room, and the choice is kept with the app's layout, so Reset layout brings the list back. A list that is
+  the only thing on the page never folds. The page says itself what was chosen in the list, for when it is folded.
+- **Below 800 px** (`LIST_FITS`), a split half included, the same button and keys open the list over the page; it goes once
+  something in it is chosen.
+- **In code**: an app's list panel takes `stands` (`useLayout.tsx`) and `PanelLayout.tsx` does the rest; an app that draws its own
+  list calls `useSideList` (Notes) or `useListFolded` (Mail, Contacts, Passwords). Looking for something brings a folded
+  list back until the search is closed. An app's Search that is in its list goes there with `panels.seek('list')`, so it
+  never folds the list by mistake.
 
 ### The look
 
@@ -121,8 +167,8 @@ A field on a card that already has a ground of its own says so with the class `b
 | Browser | On its open pages | As before | The pages stand in the bar, the open one as its address |
 | Contacts | On who you were in touch with lately | As before | How to reach them first on the card |
 | Passwords | On the logins used lately | None, on purpose | Open and sign in first on the card |
-| Notes | On all its notes, as a wall of cards; a card, a tab, search or a link goes straight to the note | The note itself | Text tools at the foot; notebooks under the name |
-| Code | On its last file, or the project | As before | Run, the tests, changes and Terminal in one capsule at the foot; files and branches under the name; Mobius's changes answered under their own lines; the list, Changes and the bottom panels can stay open |
+| Notes | On all its notes, as a wall of cards; a card, a tab, search or a link goes straight to the note | The note itself | Text tools at the foot; notebooks at the left, beside the wall and the open note (Andrew, December 31), under the name in a small window |
+| Code | On its last file, or the project | As before | Run, the tests, changes and Terminal in one capsule at the foot; files and branches at the left; Mobius's changes answered under their own lines; the list, Changes and the bottom panels can stay open |
 | Video | On its last film | None yet | Cut, words, voice and Add over the timeline, the shot's settings beside it, words to cross out once what was said is known |
 | Motion | On its last animation | None yet | Text, shapes and Add over the timeline, the chosen move's line, bounce and length beside the stage |
 | Recorder | On what will be recorded, with the newest at the foot; the list, a tab or search goes straight to a recording | None yet | One row under the picture: what, camera, voice, sound, Record; marks at the foot of a screenshot; the rest under the name |

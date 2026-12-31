@@ -101,7 +101,7 @@
    both run up under the bar. */
 .app[data-one] .ct-body { gap: 0; }
 .app[data-one] .ct-body > :is(.ct-list, .ct-pane) { border: 0; border-radius: 0; background: none; box-shadow: none; }
-.app[data-one] .ct-body > .ct-pane { border-left: 1px solid var(--one-line); }
+.app[data-one] .ct-view:not([data-calm]) .ct-body > .ct-pane { border-left: 1px solid var(--one-line); }
 .app[data-one] .ct-row { border-radius: 12px; }
 .app[data-one] .ct-row[aria-selected="true"] { background: var(--pick); }
 .ct-lately { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-3); }
@@ -136,7 +136,7 @@
 li:first-child > .ct-group { padding-top: var(--sp-1); }
 .ct-view[data-calm] .ct-letter { padding-inline: var(--sp-3); }
 .ct-find { display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-3) var(--sp-1); }
-.ct-find .side-search { flex: 1; min-width: 0; margin: 0; }
+.ct-find input.side-search.side-search { flex: 1 1 0; width: 0; min-width: 0; margin: 0; }
 .ct-place { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) var(--sp-5) var(--sp-1); font-size: var(--fs-sm); }
 .ct-place h2 { margin: 0; overflow: hidden; color: var(--muted); font-size: inherit; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 

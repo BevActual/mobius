@@ -13,7 +13,7 @@ import { firstTime, timeInMail, TimedText, TimeGlance, underlineTimes, type Pick
 import { taskAbout } from './mail-days';
 import { TaskOffer } from '../../common/time/TaskOffer';
 import { pickFromMobius } from '../../common/between/PickFromMobius';
-import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useNoSide, useOneBar, useOneBarShell, useStepBack, useToolbarTabs } from '../../ui';
+import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useListFolded, useNoSide, useOneBar, useOneBarShell, useStepBack, useToolbarTabs } from '../../ui';
 import { findSenderMail, senderMailNow, type SenderMail } from './sender-mail';
 import { MailDay } from './MailDay';
 import { Invite } from './MailInvite';
@@ -1383,6 +1383,7 @@ function SplitDialog({ was, splits, onClose, onSave }: { was: string | null; spl
 /** The Mail app: the list with its split tabs, and the message (with its reply box) or a draft beside it. */
 export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpen?: (t: HubTarget) => void; mail: MailState; onDraftReply?: (m: MailContent) => void; /** What is still on today, for the page with no message open. */ today?: readonly CalendarEvent[]; onEvent?: (e: CalendarEvent) => void }) {
   const one = useOneBar(), desk = useNoSide() && one;
+  const listFolded = useListFolded('mail', desk && !mail.query.trim() && Boolean(mail.open || mail.editing));
   const { group } = mail;
   const { panels } = useOneBarShell();
   const openSearch = useRef(() => {});
@@ -1564,7 +1565,7 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
         {mailText('Clear', 'Choose none (Esc)', () => setChosen(new Set()))}
       </ToolbarControls>
     )}
-    <section ref={page} className="mail-page" aria-label="Mail" data-open={mail.open || mail.editing ? true : undefined}>
+    <section ref={page} className="mail-page" aria-label="Mail" data-open={mail.open || mail.editing ? true : undefined} data-list-folded={listFolded || undefined}>
       <div className="mail-list-pane">
         <ListHead mail={mail} waiting={waiting.length} setEditing={setSplitAsked} />
         {v.kind === 'drafts' ? (

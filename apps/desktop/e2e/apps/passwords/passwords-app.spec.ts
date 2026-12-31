@@ -362,6 +362,8 @@ async function startOnDesk(origin = 'https://mail.northway.example'): Promise<vo
   await make.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
   await make.getByLabel('Again').fill('Maple-otter-violin-quartz7');
   await make.getByRole('button', { name: 'Make vault' }).click();
+  // The new vault's page takes the keyboard as it opens, which closes a menu opened before that.
+  await expect(make).toHaveCount(0);
   await runTool(shell(), 'Bring in from another app…');
   await shell().getByRole('dialog', { name: 'Bring in bitwarden_export.csv' }).getByRole('button', { name: 'Bring in 5' }).click();
   await shell().getByRole('dialog', { name: '5 entries brought in' }).getByRole('button', { name: 'Keep the file' }).click();
@@ -448,6 +450,10 @@ test('with the Desk on, a small window shows the list or the login, never both',
   await expect(entries()).toBeVisible();
   await expect(view().getByRole('article')).toBeVisible();
   await shot('desk-1000.png');
+  await shell().getByRole('button', { name: 'Hide the list' }).click();
+  await expect(shell().getByRole('list', { name: 'Entries' })).toBeHidden();
+  await shot('desk-folded.png');
+  await shell().getByRole('button', { name: 'Show the list' }).click();
   await resizeWindow(mobius!.app, 720, 700);
   await expect(entries()).toBeVisible();
   await expect(view().getByRole('article')).toHaveCount(0);
