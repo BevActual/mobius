@@ -7,6 +7,7 @@ import { clock } from '../time/calendar-view';
 import { dayOfEvent, useDay, useMadeWorld, usePlace } from './made-data';
 import { dueWords, listNamed, openOf, soonest, taskCalled, taskNamed, untilWords, type MadeOpen } from './made-format';
 import { ChoicesPart } from './MadeChoices';
+import { slidTo } from './compared-format';
 import { ComparedPart, readAgain } from './MadeCompared';
 import { WhatIfPart } from './MadeWhatIf';
 import './made.css';
@@ -128,7 +129,7 @@ function Button({ b, first, onSay }: { b: MadeButton; first: boolean; onSay: () 
 }
 
 /** Everything on a card under its title, always in the same order. */
-export function MadeBody({ card, onSay, onTick, onCompared }: { card: MadeCard; /** Says a button's own words to Mobius here, in place of a new thread. */ onSay?: ((words: string, card: MadeCard) => void) | undefined; onTick?: ((row: number, done: boolean) => void) | undefined; /** Keeps a comparison read again. */ onCompared?: ((table: ComparedTable) => void) | undefined }) {
+export function MadeBody({ card, onSay, onTick, onCompared }: { card: MadeCard; /** Says a button's own words to Mobius here, in place of a new thread. */ onSay?: ((words: string, card: MadeCard) => void) | undefined; onTick?: ((row: number, done: boolean) => void) | undefined; /** Keeps a comparison read again, or slid to another limit. */ onCompared?: ((table: ComparedTable) => void) | undefined }) {
   const world = useMadeWorld();
   const Part = card.shows && (world.parts[card.shows.from] ?? PARTS[card.shows.from]);
   return (
@@ -136,7 +137,7 @@ export function MadeBody({ card, onSay, onTick, onCompared }: { card: MadeCard; 
       {card.until && <Until day={card.until} />}
       {card.what_if && <WhatIfPart ask={card.what_if} />}
       {card.choices && <ChoicesPart card={card} onSay={(words) => (onSay ?? world.say)(words, card)} />}
-      {card.compared && <ComparedPart table={card.compared} title={card.title} onSay={(words) => (onSay ?? world.say)(words, card)} onAgain={async () => { const got = await readAgain('', card.compared!.asked); if ('problem' in got) return got.problem; onCompared?.(got.table); return null; }} />}
+      {card.compared && <ComparedPart table={card.compared} title={card.title} onSay={(words) => (onSay ?? world.say)(words, card)} onAgain={async () => { const got = await readAgain('', card.compared!.asked); if ('problem' in got) return got.problem; onCompared?.(card.compared!.limit ? slidTo(got.table, card.compared!.limit.value) : got.table); return null; }} onSlid={onCompared} />}
       {Part && <Part of={card.shows!.of} />}
       {card.rows && <ul className="made-rows">{card.rows.map((r, i) => <Row key={i} row={r} onTick={onTick && ((done) => onTick(i, done))} />)}</ul>}
       {card.note && <p className="made-line">{card.note}</p>}

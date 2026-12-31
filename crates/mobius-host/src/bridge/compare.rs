@@ -1,7 +1,7 @@
 //! Comparing things across web pages (assistant/compared.rs): each page is fetched and asked about by itself, all at the
 //! same time, and the card fills in as they land.
 use super::*;
-use crate::assistant::compared::{Asked, SYSTEM, Table, check, form, here, question, read};
+use crate::assistant::compared::{Asked, SYSTEM, Table, check, form, here, question, read, spelled};
 use crate::assistant::web;
 
 /// The most one page's answer may be, in tokens: four things with six short facts each.
@@ -40,6 +40,8 @@ impl Bridge {
                 let (table, one_at_a_time, stopped) = (&table, &one_at_a_time, &stopped);
                 all.spawn(move || {
                     let got = web::page(url, allow_private).and_then(|page| {
+                        let (asked, names) = spelled(&page, asked);
+                        let asked = &asked;
                         let here = here(&page, asked);
                         if here.is_empty() { return Err("It names none of these".to_owned()); }
                         let _turn = one_at_a_time.as_ref().map(lock);
@@ -58,11 +60,11 @@ impl Bridge {
                         // The shop's own label gives a price even where the model gave no answer.
                         let found = check(&page, &here, said.as_ref(), asked);
                         if let (true, Err(why)) = (found.is_empty(), &answer) { return Err(format!("The model gave no answer about it: {why}")); }
-                        Ok((page.title, found))
+                        Ok((page.title, found, names))
                     });
                     let mut table = lock(table);
                     match got {
-                        Ok((title, found)) => table.take(i + 1, &title, found),
+                        Ok((title, found, names)) => { table.spell(i + 1, names); table.take(i + 1, &title, found); }
                         Err(why) => table.unread(i + 1, &why),
                     }
                     table.reading -= 1;
@@ -71,7 +73,9 @@ impl Bridge {
                 });
             }
         });
-        table.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner)
+        let mut table = table.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
+        table.settle();
+        table
     }
 
     /// Whether quick questions go to a model on this computer: the quick one chosen, or else the one in use.
