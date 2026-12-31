@@ -24,6 +24,7 @@ you want to build or change Mobius, go to **Developers**.
 | [Working with Mobius](guide/working-with-mobius.md) | Mode and permission, app modes, the Mobius panel; Keep, Discard and Try another; Rewind; what always asks |
 | [Change it once](guide/change-it-once.md) | Changing a date, a price or a name everywhere it is, from the one place you changed it |
 | [Check your math and your code](guide/notebook-checks.md) | Steps of math checked, fitted lines, many cases at once and known answers, in a notebook |
+| [What has been studied](guide/what-is-covered.md) | Papers sorted into a grid by their own words, and the boxes nobody has filled |
 | [What stands out in a table](guide/what-stands-out.md) | Pairs of columns that go together, checked in rows kept back, and a plan for testing one |
 | [Numbers that keep up](guide/numbers-that-keep-up.md) | Numbers and figures in a document that follow the sheet or notebook they came from |
 | [Second look](guide/second-look.md) | What doesn't add up in a message or a document, asked before it goes out |

@@ -60,6 +60,9 @@ export interface ShownCites { cites: { runs: CiteRun[]; missing: string[] }[]; l
 /** What was found: the one paper, or several it could be. `title` is a PDF's own, when it says one. */
 export type PaperFound = { paper: Paper } | { choices: Paper[]; title?: string };
 
+/** A paper found by its words, to be sorted by what it is about. */
+export interface PaperSeen { title: string; url: string; year: number | null; /** Its abstract; empty when there is none. */ text: string; withdrawn: boolean }
+
 /** A paper held against the public records. `other`: its DOI is another paper's, `is`. `doubted`: its journal has said it has concerns. `unknown`: no answer now. */
 export interface PaperHeld { id: string; title: string; state: 'right' | 'none' | 'other' | 'withdrawn' | 'doubted' | 'unfound' | 'unknown'; is?: string }
 
@@ -83,6 +86,8 @@ export interface NotesBridge {
     near(words: string): Promise<{ pages: { id: string; title: string; url: string }[]; pdfs: string[] }>;
     /** A paper by its DOI, link or title, from doi.org and Crossref. */
     lookUp(text: string): Promise<PaperFound | NotesFailure>;
+    /** Papers that hold some words (AND, OR, brackets and quotes), from OpenAlex: how many there are, and the closest `most` (500 at most). `wide`: in their full text too. */
+    search(query: string, most: number, wide?: boolean): Promise<{ total: number; papers: PaperSeen[] } | NotesFailure>;
     /** Looks papers of the library up at doi.org and Crossref: whether each is there, is the one it says, and stands. */
     check(ids: string[]): Promise<{ papers: PaperHeld[] } | NotesFailure>;
     /** Papers the person said to leave: not asked about again for a while. */

@@ -41,6 +41,8 @@ interface cannot get around them. See [Working with Mobius](working-with-mobius.
 - **Citing papers in Docs** looks a paper up at doi.org and Crossref when you ask for it, or when you press **Look them up**
   before sharing (it is sent each paper's DOI, or its title and first author when it has none), and downloads a reference style from
   the Citation Style Language project on GitHub the first time you use it. Neither is sent your document.
+- **What has been studied**, in Research, looks for papers at OpenAlex when you press **Look them up** or **Search wider**. It is sent
+  the words you gave, with no account, and nothing else of yours.
 - **Prices and practice money in Finance** come from Alpaca, only after you connect a practice account of your own. It is asked
   about the companies you hold, watch or look up, never how much you hold or paid. The practice account and its orders are kept by
   Alpaca. Your key stays in this computer's key store; **Disconnect Alpaca** in Investing removes it.

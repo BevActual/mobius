@@ -30,6 +30,7 @@ impl Papers<'_> {
             "remove" => text(0).ok_or_else(|| "a paper is needed".to_owned()).and_then(|id| self.papers.remove(id)),
             "import" => self.papers.import(text(0).unwrap_or_default()),
             "near" => Ok(self.near(text(0).unwrap_or_default())),
+            "search" => web::search(text(0).unwrap_or_default(), args.get(1).and_then(Value::as_u64).unwrap_or(1) as usize, args.get(2) == Some(&Value::Bool(true))),
             "lookUp" => web::look_up(text(0).unwrap_or_default()),
             "check" => self.check(&args.first().and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>()),
             "leave" => self.papers.looked(&args.first().and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>(), chrono::Local::now().date_naive()),

@@ -36,6 +36,7 @@ fn base(service: &str) -> String {
         (Some(url), s) => format!("{}/{s}", url.trim_end_matches('/')),
         (None, "doi") => "https://doi.org".into(),
         (None, "csl") => "https://raw.githubusercontent.com/citation-style-language".into(),
+        (None, "openalex") => "https://api.openalex.org".into(),
         (None, _) => "https://api.crossref.org".into(),
     }
 }
@@ -95,6 +96,54 @@ pub fn by_words(words: &str) -> Result<Vec<Value>, String> {
     }
     let said: Value = serde_json::from_str(&body).map_err(|_| "the search gave no answer that can be read".to_owned())?;
     Ok(said["message"]["items"].as_array().into_iter().flatten().filter_map(cleaned).map(Value::Object).collect())
+}
+
+/// How many papers one answer of OpenAlex holds, and how many are read for one question at most.
+const PAGE: usize = 100;
+const READ: usize = 500;
+
+/// Papers that hold some words, by a search written with AND, OR, brackets and quotes, closest first: how many there are, and
+/// the first `most` with their abstracts. In titles and abstracts, or with `wide` in the full text too, where OpenAlex has
+/// it. OpenAlex is open (CC0) and asks for no account; without one it answers about 100 searches a day.
+pub fn search(query: &str, most: usize, wide: bool) -> Result<Value, String> {
+    let query = query.trim();
+    if query.is_empty() || query.len() > 4000 {
+        return Err("say what to look for, in fewer words".into());
+    }
+    let most = most.clamp(1, READ);
+    let (field, each) = (if wide { "search" } else { "search.title_and_abstract" }, most.min(PAGE));
+    let (mut papers, mut total) = (vec![], 0);
+    for page in 1..=most.div_ceil(each) {
+        let url = format!("{}/works?{field}={}&per_page={each}&page={page}&select=id,doi,display_name,publication_year,abstract_inverted_index,is_retracted", base("openalex"), escaped(query));
+        let (status, body) = get(&url, "application/json")?;
+        if status == 429 || status == 402 {
+            return Err("OpenAlex answers a limited number of searches a day without an account, and today's are used up. Try again tomorrow".into());
+        }
+        if status >= 400 {
+            return Err(format!("OpenAlex answered {status}"));
+        }
+        let said: Value = serde_json::from_str(&body).map_err(|_| "OpenAlex gave no answer that can be read".to_owned())?;
+        total = said["meta"]["count"].as_u64().unwrap_or(0) as usize;
+        let list = said["results"].as_array().map(Vec::as_slice).unwrap_or_default();
+        papers.extend(list.iter().filter_map(survey_paper));
+        if list.len() < each || page * each >= total {
+            break;
+        }
+    }
+    Ok(json!({ "total": total, "papers": papers }))
+}
+
+fn survey_paper(work: &Value) -> Option<Value> {
+    let title = work["display_name"].as_str().map(|t| t.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|t| !t.is_empty())?;
+    let url = work["doi"].as_str().or_else(|| work["id"].as_str())?;
+    Some(json!({ "title": title, "url": url, "year": work["publication_year"].as_i64(), "text": abstract_of(&work["abstract_inverted_index"]), "withdrawn": work["is_retracted"] == true }))
+}
+
+/// OpenAlex gives an abstract as each word with its places in it.
+fn abstract_of(index: &Value) -> String {
+    let mut words: Vec<(u64, &str)> = index.as_object().into_iter().flatten().flat_map(|(word, at)| at.as_array().into_iter().flatten().filter_map(move |n| Some((n.as_u64()?, word.as_str())))).collect();
+    words.sort_unstable();
+    words.into_iter().map(|(_, w)| w).collect::<Vec<_>>().join(" ")
 }
 
 /// Read in the page itself: what it says about the paper it shows, in the `citation_` tags publishers write for Google
@@ -315,6 +364,14 @@ pub fn from_pdf(name: &str, bytes: &[u8]) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_paper_of_openalex_is_read_with_its_abstract() {
+        let work = json!({ "id": "https://openalex.org/W1", "doi": null, "display_name": "Swings  in air", "publication_year": 2019, "is_retracted": false, "abstract_inverted_index": { "drag": [1, 4], "The": [0], "is": [2], "real": [3] } });
+        assert_eq!(survey_paper(&work).unwrap(), json!({ "title": "Swings in air", "url": "https://openalex.org/W1", "year": 2019, "text": "The drag is real drag", "withdrawn": false }));
+        assert_eq!(survey_paper(&json!({ "id": "https://openalex.org/W2", "display_name": null })), None);
+        assert_eq!(abstract_of(&Value::Null), "");
+    }
 
     #[test]
     fn a_title_is_known_by_its_words() {

@@ -179,6 +179,8 @@ keep.
 - **Each fact from the web** has a small number after it, the same as its place in Sources. Hover the number for the
   page's title and site, or click it to open the page.
 - **Ask next** under the report suggests three follow-up questions. Choose one, or type your own below it.
+- **What has been studied**, beside **A report** when you start, sorts the papers about a subject into a grid, so that you see
+  which parts nobody has covered ([how it works](../guide/what-is-covered.md)).
 
 **Kept in:** `workspace/research/`, each report a Markdown file.
 
