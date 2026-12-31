@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import type { ConversationInfo } from '@mobius/shared';
-import { useForesightState, type Ready } from '../apps/home/foresight';
+import { useForesightState } from '../apps/home/foresight';
+import type { Moved } from './phone-apps';
 
-interface About { conversations: readonly ConversationInfo[]; foresight: boolean; onMoved: (to: Ready['work']['type']) => void }
+interface About { conversations: readonly ConversationInfo[]; foresight: boolean; onMoved: (to: Moved) => void }
 
 /** Whether something waits that didn't a moment ago. */
 export const newlyWaiting = (was: ReadonlySet<string>, now: readonly string[]): boolean => now.some((k) => !was.has(k));

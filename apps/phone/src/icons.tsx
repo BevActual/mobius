@@ -1,6 +1,18 @@
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw';
-import calendar from 'lucide-static/icons/calendar.svg?raw';
+import archive from 'lucide-static/icons/archive.svg?raw';
+import calendar from 'lucide-static/icons/calendar-days.svg?raw';
 import camera from 'lucide-static/icons/camera.svg?raw';
+import check from 'lucide-static/icons/check.svg?raw';
+import down from 'lucide-static/icons/chevron-down.svg?raw';
+import tasks from 'lucide-static/icons/circle-check.svg?raw';
+import clock from 'lucide-static/icons/clock.svg?raw';
+import layers from 'lucide-static/icons/layers.svg?raw';
+import grid from 'lucide-static/icons/layout-grid.svg?raw';
+import lock from 'lucide-static/icons/lock.svg?raw';
+import pen from 'lucide-static/icons/pencil.svg?raw';
+import plus from 'lucide-static/icons/plus.svg?raw';
+import reply from 'lucide-static/icons/reply.svg?raw';
+import search from 'lucide-static/icons/search.svg?raw';
 import back from 'lucide-static/icons/chevron-left.svg?raw';
 import next from 'lucide-static/icons/chevron-right.svg?raw';
 import docs from 'lucide-static/icons/file-text.svg?raw';
@@ -16,16 +28,16 @@ import compose from 'lucide-static/icons/square-pen.svg?raw';
 import money from 'lucide-static/icons/wallet.svg?raw';
 import close from 'lucide-static/icons/x.svg?raw';
 
-const ICONS = { arrowUp, calendar, camera, back, next, docs, history, image, mail, messages, mic, off, note, share, compose, money, close };
+const ICONS = { archive, check, clock, down, grid, layers, lock, pen, plus, reply, search, tasks, arrowUp, calendar, camera, back, next, docs, history, image, mail, messages, mic, off, note, share, compose, money, close };
 export type IconName = keyof typeof ICONS;
 
 /** Lucide's icons (ISC), a little lighter, as in the drawing. The markup is the package's own, built in. */
 export const Icon = ({ name, size = 22 }: { name: IconName; size?: number }) => <span className="icon" aria-hidden="true" style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: ICONS[name] }} />;
 
-const TILES: Record<string, [IconName, string]> = { mail: ['mail', '#3575da'], messages: ['messages', '#7463d3'], calendar: ['calendar', '#d24a43'], money: ['money', '#238a5c'], docs: ['docs', '#3575da'], photo: ['image', '#6b7280'], note: ['note', '#b07d0a'] };
-export function Tile({ app }: { app: string }) {
+const TILES: Record<string, [IconName, string]> = { mail: ['mail', '#3575da'], messages: ['messages', '#238a5c'], tasks: ['tasks', '#7463d3'], calendar: ['calendar', '#d24a43'], money: ['money', '#238a5c'], docs: ['docs', '#3575da'], photo: ['image', '#8a55c8'], note: ['note', '#b07d0a'], notes: ['note', '#b07d0a'] };
+export function Tile({ app, size = 34 }: { app: string; size?: number }) {
   const t = TILES[app];
-  return t ? <span className="tile" style={{ background: t[1] }}><Icon name={t[0]} size={19} /></span> : <span className="mark"><Mark size={26} /></span>;
+  return t ? <span className="tile" style={{ background: t[1], width: size, height: size, borderRadius: size * 0.28 }}><Icon name={t[0]} size={size * 0.56} /></span> : <span className="mark" style={{ width: size, height: size }}><Mark size={size * 0.72} /></span>;
 }
 
 /** The Mobius mark, the same loops as apps/desktop/src/common/basics/MobiusMark.tsx. */
