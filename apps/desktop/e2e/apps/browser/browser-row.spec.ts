@@ -6,10 +6,13 @@ let fixture: Fixture;
 let mobius: Launched | undefined;
 test.beforeEach(async () => {
   fixture = await startFixture();
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { desk: true });
   await resizeWindow(mobius.app, 1440, 900);
-  await shell().evaluate(() => localStorage.setItem('mobius.desk', '1'));
-  await shell().reload();
+  await expect(shell().locator('html')).toHaveAttribute('data-keys-ready', /.*/, { timeout: 20_000 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Browser');
+  await expect(shell().getByRole('option', { name: /^Browser/ }).first()).toBeVisible();
+  await shell().keyboard.press('Enter');
   await expect(row()).toBeVisible({ timeout: 15_000 });
 });
 test.afterEach(async () => {
