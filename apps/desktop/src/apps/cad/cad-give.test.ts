@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { fromGltf } from '../3d/scene-gltf';
-import { partGlb } from './cad-give';
+import { partGlb, partShape } from './cad-give';
 import { parsePart, type PartMesh } from './cad-format';
 
 /** A box as the engine gives it, each corner once. */
@@ -29,4 +29,14 @@ it('a part comes into a scene at its true size, upright, each piece on its own w
   expect(base!.mesh!.positions.length / 3).toBe(24);
   expect(lid!.material!.colour).toBe('#cc3311');
   expect(base!.material!.metal).toBeGreaterThan(0.5);
+});
+
+it('a part cut away to look inside is handed on whole', async () => {
+  const asked: string[] = [];
+  vi.stubGlobal('window', { mobius: { cad: { mesh: (text: string) => { asked.push(text); return Promise.resolve({ ok: false, message: 'stop here' }); } } } });
+  await expect(partShape('Case.json', JSON.stringify({ version: 1, section: { y: 0 }, shapes: [{ id: 'a', name: 'Box', kind: 'box', size: [20, 20, 20], at: [0, 0, 0], op: 'add' }] }), 'Case')).rejects.toThrow('stop here');
+  vi.unstubAllGlobals();
+  expect(asked).toHaveLength(1);
+  expect(JSON.parse(asked[0]!)).not.toHaveProperty('section');
+  expect(JSON.parse(asked[0]!).shapes).toHaveLength(1);
 });
