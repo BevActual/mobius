@@ -26,8 +26,8 @@ leaves the one on the computer alone. The build needs CMake and Ninja
 installer, signs it with a certificate made for that run, installs it and uninstalls it.
 
 To try an installer before there is a release, run **Release** by hand (**Actions › Release › Run workflow**) with a
-version: the installer, its updater signature and `latest.json` are that run's build files for five days. It is not signed
-with the publisher's certificate and nothing goes to a release. **Install and update** takes the number of such a run in
+version: the installer is that run's build file for five days. It carries neither the publisher's signature nor the
+updater's, so no Mobius takes it as an update, and nothing goes to a release. **Install and update** takes the number of such a run in
 place of a tag.
 
 On Linux the script can be tried with `apt install nsis`: `makeInstaller` in `scripts/installer.mjs` then uses that one.

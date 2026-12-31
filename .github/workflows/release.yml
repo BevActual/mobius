@@ -3,9 +3,10 @@
 # from the installer as shipped, and puts them in a draft GitHub Release for that tag. Publish the draft by hand; the
 # updater only sees published releases.
 #
-# Run by hand (Actions › Release › Run workflow) it makes the same files without a tag, to try an installer before there
-# is a release: as this run's build files, kept for five days. Nothing goes to a release, and nothing is signed with the
-# publisher's certificate, which is for tagged versions only (docs/CODE_SIGNING_POLICY.md).
+# Run by hand (Actions › Release › Run workflow) it makes the installer without a tag, to try it before there is a
+# release: as this run's build file, kept for five days. Nothing goes to a release. Neither the publisher's certificate
+# nor the updater's key is used: both are for tagged versions only (docs/CODE_SIGNING_POLICY.md), so no Mobius takes such
+# an installer as an update. To try an update for real, use a feed and a key made for the test, or a tag's draft.
 #
 # Code signing (Windows): Azure Artifact Signing, see docs/reference/code-signing-options.md. Needs the repository
 # variables AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT and AZURE_CERTIFICATE_PROFILE, and the secrets AZURE_CLIENT_ID,
@@ -330,10 +331,11 @@ jobs:
       # The updater's signature, from the installer as it will be shipped (signed or not).
       - name: Sign for the updater
         id: updater
+        if: github.event_name == 'push'
         shell: pwsh
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           SETUP: ${{ steps.setup.outputs.path }}
           VERSION: ${{ steps.version.outputs.value }}
         run: |
@@ -384,14 +386,11 @@ jobs:
           if ($env:UPDATER_SIGNED -eq 'true') { $files += "$env:SETUP.sig", (Resolve-Path latest.json).Path }
           gh release create $env:GITHUB_REF_NAME --draft --title "Mobius $env:VERSION" --notes "Mobius $env:VERSION" $files
 
-      - name: Keep it as this run's build files
+      - name: Keep it as this run's build file
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v5
         with:
           name: installer
           retention-days: 5
           if-no-files-found: error
-          path: |
-            target/release/bundle/nsis/*-setup.exe
-            target/release/bundle/nsis/*-setup.exe.sig
-            latest.json
+          path: target/release/bundle/nsis/*-setup.exe

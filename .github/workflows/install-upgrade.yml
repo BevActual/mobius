@@ -69,6 +69,13 @@ jobs:
           $from = if ($env:ASKED_FROM) { $env:ASKED_FROM } else { $published[1] }
           $to = if ($env:ASKED_TO) { $env:ASKED_TO } else { $published[0] }
           if ($env:ASKED_RUN) {
+            # This job may write to the repository, so it starts only what this repository's Release workflow made by hand.
+            if ($env:ASKED_RUN -notmatch '^\d+$') { throw "Not the number of a run: $env:ASKED_RUN" }
+            $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:ASKED_RUN" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw "No run $env:ASKED_RUN here" }
+            if (($run.path -replace '@.*$', '') -ne '.github/workflows/release.yml' -or $run.event -ne 'workflow_dispatch' -or $run.head_repository.full_name -ne $env:GITHUB_REPOSITORY -or $run.conclusion -ne 'success') {
+              throw "Run $env:ASKED_RUN is $($run.path) by $($run.event) on $($run.head_repository.full_name), $($run.conclusion): not a finished Release run of this repository started by hand"
+            }
             $made = Join-Path $env:RUNNER_TEMP 'made'
             gh run download $env:ASKED_RUN --repo $env:GITHUB_REPOSITORY --name installer --dir $made
             $setup = Get-ChildItem $made -Recurse -Filter '*_x64-setup.exe' | Select-Object -First 1
