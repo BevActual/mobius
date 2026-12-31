@@ -1,0 +1,129 @@
+/* Music with the Desk on (docs/design/looks 123, Music): the song takes the window, one capsule plays it, and the chosen
+   track's sound stands at its foot. */
+
+/* The capsule: in the middle of the bar, or over the song's foot where the bar has no room for it. */
+.one-bar-field.studio-capsule-place { display: flex; justify-content: center; }
+.studio-capsule { display: inline-flex; align-items: center; gap: 2px; height: 40px; padding: 0 var(--sp-4) 0 var(--sp-2); border-radius: var(--radius-pill); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge), var(--shadow-2); color: var(--ink); white-space: nowrap; -webkit-app-region: no-drag; }
+.studio-capsule .ui-icon-button { width: 32px; height: 32px; border-radius: 50%; }
+.studio-capsule-play { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: 0 2px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--on-ink); }
+.studio-capsule-play svg { width: 20px; height: 20px; }
+.studio-capsule-play:focus-visible, .studio-capsule-set:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 2px; }
+.studio-capsule .studio-capsule-record { color: var(--red); }
+.studio-capsule .studio-capsule-record:disabled { color: var(--muted); }
+.studio-capsule .studio-capsule-record[aria-pressed="true"] { background: var(--red); color: var(--on-ink); }
+.studio-capsule-at { min-width: 4ch; margin-left: var(--sp-2); font-size: var(--fs-md); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; text-align: right; }
+.studio-capsule-set { height: 30px; margin-left: var(--sp-1); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-pill); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.studio-capsule-set:is(:hover, [data-popup-open]) { background: var(--fill); color: var(--ink); }
+.studio-capsule-float { position: absolute; left: 50%; bottom: var(--sp-4); z-index: 6; translate: -50% 0; }
+
+.studio-speed-rows { display: grid; gap: var(--sp-2); min-width: 288px; padding: var(--sp-2); }
+.studio-speed-row { display: flex; align-items: center; justify-content: space-between; min-height: 32px; font-size: var(--fs-md); }
+.studio-speed-row > span:last-child { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.studio-speed-rows hr { width: 100%; height: var(--hairline-w); margin: 0; border: 0; background: var(--line); }
+.studio-speed-rows .studio-readout { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--ink); font-size: var(--fs-md); }
+.studio-speed-rows .studio-readout input { width: 4ch; height: 30px; font: inherit; outline: none; box-shadow: none; }
+.studio-speed-rows .studio-meter input { width: 3ch; }
+.studio-speed-rows .studio-readout:focus-within { border-color: var(--ink); }
+
+/* Room under the last track, so the capsule never lies over it. */
+.studio-main:has(> .studio-capsule-float) .studio-arrange { padding-bottom: 64px; }
+
+/* The song: plain names, pale clips with strong notes, nothing between the rows. */
+.studio-page[data-desk] .studio-main { position: relative; }
+/* A track's colour, deep enough to read on its own pale clips. */
+.studio-page[data-desk] :is(.studio-track, .studio-editor, .studio-session-row) { --strong: oklch(from var(--tc) calc(l - 0.12 * var(--deeper, 1)) calc(c * (1 + 0.15 * var(--deeper, 1))) h); }
+.studio-page[data-desk] .studio-track + .studio-track { border-top: var(--hairline-w) solid var(--line-soft); }
+.studio-page[data-desk] .studio-track { border-bottom: 0; }
+.studio-page[data-desk] .studio-lane { background-image: none; }
+.studio-page[data-desk] .studio-track[aria-current] .studio-track-head { background: var(--fill); }
+.studio-page[data-desk] :is(.studio-track, .studio-group-track) .studio-track-head { padding-left: calc(var(--sp-4) + var(--depth, 0) * var(--sp-3)); }
+.studio-page[data-desk] .studio-track-head > .studio-track-no { width: 26px; height: 26px; border-radius: 8px; background: var(--strong); }
+.studio-page[data-desk] .studio-track-no > * { display: none; }
+.studio-page[data-desk] .studio-track-words > .studio-track-sub:not(.studio-track-input, .studio-track-monitor) { display: none; }
+.studio-page[data-desk]:not([data-full]) .studio-track-buttons { position: absolute; right: var(--sp-2); opacity: 0; }
+.studio-page[data-desk]:not([data-full]) .studio-track:hover .studio-track-buttons, .studio-page[data-desk]:not([data-full]) :is(.studio-track-buttons[data-on], .studio-track-buttons:focus-within) { opacity: 1; }
+.studio-page[data-desk]:not([data-full]) .studio-track-buttons:has(.studio-arm[aria-pressed="true"]) { opacity: 1; }
+.studio-page[data-full] .studio-track:not([data-lines]) > .studio-track-head { flex-wrap: wrap; align-content: center; row-gap: 2px; }
+.studio-page[data-full] .studio-track-level { flex: 0 0 calc(100% - 38px); min-width: 0; margin-left: 34px; }
+.studio-page[data-full] .studio-track[data-lines] .studio-track-level { display: none; }
+
+/* Light and mid grey; in the dark themes a clip is pale on dark already (music.css), and its notes the full colour. */
+:root:root:not([data-theme="dark"], [data-theme="cool"]) .studio-page[data-desk] .studio-clip:not([data-proposed], [data-muted]) { background: color-mix(in srgb, var(--tc) 34%, var(--paper)); color: var(--ink); }
+:root:root:not([data-theme="dark"], [data-theme="cool"]) .studio-page[data-desk] .studio-clip:hover:not(:disabled, [data-proposed], [data-muted]) { background: color-mix(in srgb, var(--tc) 46%, var(--paper)); }
+:root:root:not([data-theme="dark"], [data-theme="cool"]) .studio-page[data-desk] .studio-track[aria-current] .studio-clip:not([data-proposed], [data-muted]) { background: color-mix(in srgb, var(--tc) 50%, var(--paper)); }
+:root:root .studio-page[data-desk] .studio-clip:not([data-proposed], [data-muted]) .studio-clip-notes span { background: var(--strong); }
+:root:root .studio-page[data-desk] .studio-clip:not([data-proposed], [data-muted]) .studio-clip-wave { color: var(--strong); }
+:root:root .studio-page[data-desk] .studio-track[aria-current] .studio-clip:not([data-proposed]) { box-shadow: inset 0 0 0 1.5px var(--strong); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="mid"]) .studio-page[data-desk] { --deeper: 0; } }
+:root[data-theme="cool"] .studio-page[data-desk] { --deeper: 0; }
+/* Only the chosen track's clips say their names; the others are known by their rows. */
+.studio-page[data-desk] .studio-track:not([aria-current], :hover, :focus-within) .studio-clip-name { opacity: 0; }
+.studio-page[data-desk] .studio-sections { height: 28px; }
+.studio-page[data-desk] .studio-section { padding-block: 5px; }
+.studio-page[data-desk] .studio-section > svg { height: 100%; opacity: 0.4; }
+.studio-page[data-desk] .studio-arrange:not([data-empty]) .studio-add-row:not(:hover, :focus-within) .studio-add { color: var(--muted); }
+
+/* What Mobius changed, at the song's top right corner. */
+.studio-page[data-desk] .studio-float[data-over] { position: absolute; top: var(--sp-4); right: var(--sp-4); bottom: auto; left: auto; width: auto; max-width: min(420px, calc(100% - var(--sp-8))); margin: 0; padding: 0; z-index: 7; }
+.studio-page[data-desk] .studio-float[data-over]:not([data-card]) { max-width: calc(100% - var(--sp-8)); }
+
+/* The foot. Its row says what it is, so the dock's own heading is left out. */
+.app[data-no-side] .ui-dock[data-dock="bottom"]:has(.studio-foot-bar) .ui-panel-head { display: none; }
+.studio-foot-bar { flex: none; border-top: var(--hairline-w) solid var(--line-soft); display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 0 var(--sp-3) 0 var(--sp-2); font-size: var(--fs-md); }
+.studio-foot-bar .studio-gap { flex: 1; }
+.studio-foot-name { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; height: 32px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-weight: var(--fw-semibold); }
+.studio-foot-name:is(:hover, [data-popup-open]) { background: var(--fill); }
+.studio-foot-name:focus-visible { outline: var(--focus-w) solid var(--ink); }
+.studio-foot-name svg { flex: none; width: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.studio-foot-mark { flex: none; width: 14px; height: 14px; border-radius: 4px; background: var(--strong); }
+.studio-foot-sound { color: var(--muted); font-weight: var(--fw-regular, 400); }
+.studio-foot-body { flex: 1; min-height: 0; display: flex; align-items: center; gap: var(--sp-6); padding: 0 var(--sp-4) var(--sp-3); overflow: auto; }
+.studio-foot-body > .studio-dev-note { align-self: center; max-width: 26ch; margin: 0; }
+.ui-panel-body:has(> .studio-editor > .studio-foot-body) { container: studio-foot / inline-size; }
+/* A small window: the knobs take the foot's width, and the keys wait for more of it. */
+@container studio-foot (max-width: 820px) { .studio-foot-body:has(.studio-foot-play) .studio-foot-knobs { flex: 1; justify-content: space-between; } .studio-foot-body .studio-foot-play { display: none; } }
+.studio-foot-knobs { flex: 0 1 auto; display: flex; align-items: center; gap: var(--sp-4); }
+.studio-foot-knobs .ui-knob { --knob-size: 56px; grid-template-areas: 'dial' 'name' 'value'; min-width: 64px; gap: 2px; }
+.studio-foot-knobs .ui-knob > .ui-knob-name { grid-area: name; margin-top: 2px; color: var(--ink); font-size: var(--fs-sm); }
+.studio-foot-knobs .ui-knob > .ui-knob-dial { grid-area: dial; }
+.studio-foot-knobs .ui-knob > .ui-knob-value { grid-area: value; font-family: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--muted); }
+.studio-foot-knobs .ui-knob-track { stroke-width: 2.4; }
+.studio-foot-knobs .ui-knob:not([data-proposed]) .ui-knob-fill { stroke: var(--strong); stroke-width: 2.4; }
+.studio-foot-knobs .ui-knob-tick { stroke: var(--ink); stroke-width: 1.6; }
+.studio-foot-knobs[data-frozen] { opacity: 0.45; }
+.studio-foot-play { flex: 1 1 320px; min-width: 260px; max-width: 760px; height: 100%; max-height: 132px; margin-left: auto; display: flex; align-items: flex-start; gap: var(--sp-2); }
+.studio-foot-keys { flex: none; display: grid; justify-items: center; gap: var(--sp-1); }
+/* A piano's keys are white and black in every theme. */
+.studio-foot-keyboard { --key-white: #fdfdfb; --key-black: #1d1d1f; flex: 1; min-width: 0; height: 100%; display: flex; gap: 2px; touch-action: none; }
+.studio-foot-white { position: relative; flex: 1 1 0; min-width: 0; }
+.studio-foot-key { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: 3px 3px 7px 7px; background: var(--key-white); box-shadow: inset 0 0 0 var(--hairline-w) rgb(0 0 0 / 0.18); }
+.studio-foot-key:hover { background: color-mix(in srgb, var(--tc) 14%, var(--key-white)); }
+.studio-foot-key[data-black] { inset: 0 auto 38% 100%; z-index: 1; width: 62%; margin-left: 1px; translate: -50% 0; border-radius: 2px 2px 5px 5px; background: var(--key-black); box-shadow: none; }
+.studio-foot-key[data-black]:hover { background: color-mix(in srgb, var(--tc) 40%, var(--key-black)); }
+.studio-foot-key[data-on], .studio-foot-key[data-on]:hover { background: color-mix(in srgb, var(--tc) 62%, var(--key-white)); }
+.studio-foot-key[data-black][data-on] { background: var(--strong); }
+.studio-foot-key:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 1px; z-index: 2; }
+.studio-foot-pads { flex: 1; min-width: 0; height: 100%; }
+/* Both rows of the kit show, however low the foot is. */
+.studio-foot-pads .ui-pads { height: 100%; }
+.studio-foot-pads .ui-pads-grid { grid-auto-rows: minmax(0, 1fr); height: 100%; }
+.studio-foot-pads .ui-pads .ui-pad-cell { width: auto; height: auto; min-height: 0; aspect-ratio: auto; }
+.studio-foot-pads .ui-pad-name { -webkit-line-clamp: 1; }
+
+/* The mixer or a track's devices, kept open at the side: in one column. */
+.studio-aside { height: 100%; min-height: 0; overflow: auto; }
+.studio-aside[data-devices] .studio-device-view { display: block; height: auto; min-height: 100%; }
+.studio-aside[data-devices] .studio-dev-info { display: none; }
+.studio-aside[data-devices] .studio-device { container-type: inline-size; display: block; height: auto; padding: var(--sp-3); overflow: visible; background: none; }
+.studio-aside[data-devices] .studio-dev-lock { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-3); height: auto; }
+.studio-aside[data-devices] .studio-dev-lock > * { flex: none; width: auto; max-width: none; height: auto; }
+.studio-aside[data-devices] .studio-track-strip { width: auto; padding: 0 0 var(--sp-3); border: 0; }
+.studio-aside[data-devices] :is(.ui-device-body, .studio-dev-cols, .studio-card, .studio-card-rest) { flex-direction: column; flex-wrap: nowrap; align-items: stretch; width: auto; height: auto; overflow: visible; }
+.studio-aside[data-devices] .studio-dev-cols > * { width: auto; max-width: none; }
+.studio-aside[data-devices] .studio-instrument .studio-card-front { width: 100%; height: 300px; }
+.studio-aside[data-devices] .studio-card-front { width: 100%; height: 240px; }
+.studio-aside[data-devices] .studio-card-rest { writing-mode: horizontal-tb; }
+.studio-aside[data-devices] .studio-card-group { width: auto; }
+
+/* The mixer at the foot has a name of its own for screen readers, and no box. */
+.studio-foot-mixer { display: contents; }

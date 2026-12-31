@@ -68,7 +68,7 @@ export interface BrowserTemplate { id: string; name: string; line: string; own: 
  * Enter or a double-click puts the chosen item on the chosen track (a sound replaces its sound, an effect is added), or
  * on a new track when the kinds don't match.
  */
-export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath = '', onUseSample, plugins, onUsePlugin, arrange, makeSong, openMake, templates }: {
+export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath = '', onUseSample, plugins, onUsePlugin, arrange, makeSong, openMake, onMakeOpened, templates }: {
   /** Song templates (Live 12's Templates label), Mobius's and yours: choosing one starts a new song from it. */
   templates?: { items: readonly BrowserTemplate[]; onUse: (id: string) => void };
   /** What Make can do in the arrangement: a part for the time selection, the open audio clip made again or longer. */
@@ -77,6 +77,8 @@ export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath
   makeSong?: ReactNode;
   /** Changed to open Make from outside. */
   openMake?: number;
+  /** Told once it has, where this panel comes and goes: the next time it opens as it was left. */
+  onMakeOpened?: (() => void) | undefined;
   /** The plug-ins on this computer, listed by the Plug-ins place, with why they couldn't be read and a way to look again. */
   plugins?: { all: FoundPlugin[]; message: string | null; rescan: () => void };
   /** A plug-in put on the chosen track (an instrument in place of its own, an effect at the end of its chain); why not,
@@ -138,7 +140,9 @@ export function MusicLibrary({ songKey, songTime, target, onUse, songs, songPath
   useEffect(() => keep(STORE, collections), [collections]);
   useEffect(() => keep(PREVIEW, preview), [preview]);
   useEffect(() => keep(PLACE, place), [place]);
-  useEffect(() => { if (openMake) setPlace('make'); }, [openMake]);
+  useEffect(() => { if (openMake) { setPlace('make'); onMakeOpened?.(); } }, [openMake]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The songs have a list of their own with the Desk on.
+  useEffect(() => { if (place === 'songs' && !songs) setPlace('all'); }, [place, songs]);
 
   // Devices saved from the Workbench, read again when one is saved.
   const [saved, setSaved] = useState<readonly LibraryItem[]>(savedDevices);
