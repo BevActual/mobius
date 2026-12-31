@@ -2494,9 +2494,10 @@ test('Record plays from the playhead and writes what is played on the computer k
   const played = saved().tracks[0]!.notes.filter((n) => n.length < 4);
   expect(played.every((n) => n.length > 0.1 && n.velocity > 0.7)).toBe(true);
   // The pass is kept as a take lane too, with just what was played, for comping.
-  const takes = (saved().tracks[0] as unknown as { takes?: { name: string; clips: SavedClip[] }[] }).takes;
-  expect(takes?.map((k) => k.name)).toEqual(['Take 1']);
-  expect(takes![0]!.clips.flatMap((c) => c.notes.map((n) => n.pitch)).sort()).toEqual([60, 69]);
+  // The notes are saved as they are played, the lane when the pass ends, so a save can come between.
+  const takes = () => (saved().tracks[0] as unknown as { takes?: { name: string; clips: SavedClip[] }[] }).takes;
+  await expect.poll(() => takes()?.map((k) => k.name)).toEqual(['Take 1']);
+  expect(takes()![0]!.clips.flatMap((c) => c.notes.map((n) => n.pitch)).sort()).toEqual([60, 69]);
   await shell().locator('.studio-page').focus();
   await shell().keyboard.press('Control+z');
   await expect.poll(() => saved().tracks[0]!.notes).toHaveLength(2);
