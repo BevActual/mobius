@@ -722,7 +722,7 @@ export async function goTo(shell: Page, name: string): Promise<void> {
 /** Opens one thing of an app by its name, as a person would: Ctrl+K, its name typed, then its row. */
 export async function openNamed(shell: Page, name: string): Promise<void> {
   const launcher = await findBy(shell, name);
-  await launcher.getByRole('option', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first().click();
+  await launcher.getByRole('option', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`) }).first().click();
   await expect(launcher).toBeHidden();
   await pointerAway(shell);
 }

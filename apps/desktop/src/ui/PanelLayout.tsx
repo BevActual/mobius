@@ -568,7 +568,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
         const r = saved.float![p.id]!;
         const place = { key: p.id, panels: [p], front: p };
         return (
-          <div key={p.id} className="ui-float" style={{ left: `min(${r.x}px, calc(100% - 120px))`, top: `min(${r.y}px, calc(100% - 48px))`, width: `min(${r.width}px, 100%)`, height: `min(${r.height}px, 100%)` }}>
+          <div key={p.id} className="ui-float" style={{ left: `min(${r.x}px, calc(100% - 120px))`, top: `max(var(--bar-h, 0px), min(${r.y}px, calc(100% - 48px)))`, width: `min(${r.width}px, 100%)`, height: `min(${r.height}px, 100%)` }}>
             <Panel place={place} floating={r} onHide={() => hide(place)} onChoose={choose} onMove={(x, dock) => move(x.id, dock)} onFloat={(x, rect) => floatPanel(x.id, rect)} onDrag={setMoving} />
             <FloatSize onSize={(width, height) => floatPanel(p.id, { ...r, width, height })} />
           </div>
@@ -777,7 +777,7 @@ function Panel({ place, floating, folded = false, onFold, onHide, onChoose, onMo
   const moveEntries: MenuEntry[] = !movable ? [] : floating
     ? DOCKS.map((d) => ({ label: d === 'bottom' ? 'Dock at the bottom' : `Dock on the ${d}`, run: () => onMove(spec, d) }))
     : [...DOCKS.filter((d) => d !== spec.dock).map((d) => ({ label: d === 'bottom' ? 'Move to the bottom' : `Move to the ${d}`, run: () => onMove(spec, d) })), { label: 'Pop out', run: () => onFloat(spec), separated: true }];
-  const drag = useRef<{ x: number; y: number; page: DOMRect; over: PanelDock | null; live: boolean; home: boolean; box: DOMRect; at: { x: number; y: number } } | null>(null);
+  const drag = useRef<{ x: number; y: number; page: DOMRect; over: PanelDock | null; live: boolean; home: boolean; box: DOMRect; at: { x: number; y: number }; under: number } | null>(null);
   const [held, setHeld] = useState(false);
   const section = useRef<HTMLElement>(null);
   const [shape, setShape] = useState<PanelShape>(() => (spec.dock === 'bottom' ? 'strip' : 'column'));
@@ -794,15 +794,16 @@ function Panel({ place, floating, folded = false, onFold, onHide, onChoose, onMo
     const box = section.current?.getBoundingClientRect();
     if (!page || !box) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, y: e.clientY, page, over: null, live: false, home: true, box, at: { x: box.left - page.left, y: box.top - page.top } };
+    drag.current = { x: e.clientX, y: e.clientY, page, over: null, live: false, home: true, box, at: { x: box.left - page.left, y: box.top - page.top }, under: parseFloat(getComputedStyle(e.currentTarget).getPropertyValue('--bar-h')) || 0 };
   };
-  /** Where the panel's box would float with the pointer at (x, y), kept on the page. */
+  /** Where the panel's box would float with the pointer at (x, y), kept on the page and out from under the window's
+   * bar, which would cover the header it is moved by. */
   const floatAt = (d: NonNullable<typeof drag.current>, x: number, y: number): FloatRect => {
     const width = floating ? d.box.width : Math.min(420, Math.max(260, d.box.width));
     const height = floating ? d.box.height : Math.min(520, Math.max(240, d.box.height));
     const left = floating ? d.at.x + x - d.x : x - d.page.left - Math.min(60, width / 2);
     const top = floating ? d.at.y + y - d.y : y - d.page.top - 16;
-    return { x: Math.min(Math.max(0, left), Math.max(0, d.page.width - 120)), y: Math.min(Math.max(0, top), Math.max(0, d.page.height - 48)), width, height };
+    return { x: Math.min(Math.max(0, left), Math.max(0, d.page.width - 120)), y: Math.min(Math.max(d.under, top), Math.max(0, d.page.height - 48)), width, height };
   };
   const last = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragMove = (e: ReactPointerEvent<HTMLElement>) => {
@@ -836,7 +837,7 @@ function Panel({ place, floating, folded = false, onFold, onHide, onChoose, onMo
     if (!keep) {
       // Put a floating panel back where it was.
       const box = section.current?.parentElement;
-      if (floating && box?.classList.contains('ui-float')) { box.style.left = `${floating.x}px`; box.style.top = `${floating.y}px`; }
+      if (floating && box?.classList.contains('ui-float')) { box.style.left = `${floating.x}px`; box.style.top = `max(var(--bar-h, 0px), ${floating.y}px)`; }
       return;
     }
     if (d.over) onMove(spec, d.over);

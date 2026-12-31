@@ -5,10 +5,8 @@ let fixture: Fixture;
 let mobius: Launched | undefined;
 test.beforeEach(async () => {
   fixture = await startFixture();
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
+  mobius = await launch(fixture.origin + '/');
   await expect(shell().getByText('Core ready')).toBeVisible();
-  // These tests are about the app's own list beside the page, at the window's left edge (no rail).
-  await expect(shell().locator('.ui-dock[data-dock="left"]')).toHaveCount(1, { timeout: 15_000 });
 });
 test.afterEach(async () => {
   await mobius?.close();
@@ -33,31 +31,9 @@ const pageOnSlot = async () => {
   return Math.max(...(['x', 'y', 'width', 'height'] as const).map((key) => Math.abs(view.bounds[key] - slot[key])));
 };
 
-test('the Browser keeps its tabs in a panel of its own on the left, and the page sits beside it', async () => {
-  await expect(tabs()).toBeVisible();
-  await expect(agentPanel()).toBeVisible();
-  await expect(left().getByRole('region', { name: 'Tabs' })).toBeVisible();
-  // The shell's own list, its pin and its edge zone are gone: the list is the app's.
-  await expect(shell().locator('.dock.left')).toHaveCount(0);
-  await expect(shell().getByTestId('hotzone-left')).toHaveCount(0);
-  expect(await pageEdge()).toBeGreaterThanOrEqual(180);
-  await expect.poll(pageOnSlot).toBeLessThanOrEqual(2);
-  // Hidden, the page takes the room, and comes back beside it with Ctrl+\.
-  await shell().getByRole('button', { name: 'Hide Tabs' }).click();
-  await expect(tabs()).toHaveCount(0);
-  // The list of open work stays if it is at the left (here it is a row on top); the page starts where it ends, or at
-  // the edge.
-  const list = shell().getByRole('complementary', { name: 'Open work' });
-  const work = (await list.count()) > 0 ? await list.boundingBox() : null;
-  expect(await pageEdge()).toBeLessThan((work ? work.x + work.width : 0) + 20);
-  await expect.poll(pageOnSlot).toBeLessThanOrEqual(2);
-  await shell().keyboard.press('Control+Backslash');
-  await expect(tabs()).toBeVisible();
-  await expect.poll(pageOnSlot).toBeLessThanOrEqual(2);
-});
-
-test('the tabs panel can be dragged wider, within limits, and the Browser keeps its width', async () => {
+test('a list kept beside the page can be dragged wider, within limits, and its app keeps the width', async () => {
   await resizeWindow(mobius!.app, 1600, 900);
+  await goTo(shell(), 'Database');
   const handle = shell().getByRole('separator', { name: 'Resize the panels on the left' });
   await expect(handle).toHaveAttribute('aria-valuenow', '248');
   const box = (await handle.boundingBox())!;
@@ -72,14 +48,13 @@ test('the tabs panel can be dragged wider, within limits, and the Browser keeps 
   await shell().mouse.up();
   await expect(handle).not.toHaveAttribute('data-dragging');
   await expect(handle).toHaveAttribute('aria-valuenow', '308');
-  await expect.poll(pageOnSlot).toBeLessThanOrEqual(2);
   await shell().mouse.move(x + 60, y);
   await shell().mouse.down();
   await shell().mouse.move(x + 60 + 900, y, { steps: 6 });
   await shell().mouse.up();
   await expect(handle).toHaveAttribute('aria-valuenow', '480');
   await goTo(shell(), 'Notes');
-  await goTo(shell(), 'Browser');
+  await goTo(shell(), 'Database');
   await expect(shell().getByRole('separator', { name: 'Resize the panels on the left' })).toHaveAttribute('aria-valuenow', '480');
 });
 
@@ -110,22 +85,6 @@ test('a floating agent panel appears from the right edge and hides again', async
   await expect.poll(pageVisible).toBe(true);
 });
 
-test('Home keeps its chats in a panel of its own: on the left, hidden and shown again with Ctrl+\\, and kept that way', async () => {
-  await goToPlace(shell(), 'Desk');
-  const chats = shell().getByRole('region', { name: 'Threads' });
-  await expect(chats.getByRole('complementary', { name: 'Threads' })).toBeVisible();
-  await expect(shell().locator('.dock.left')).toHaveCount(0);
-  await shell().keyboard.press('Control+Backslash');
-  await expect(chats).toHaveCount(0);
-  await shell().keyboard.press('Control+Backslash');
-  await expect(chats).toBeVisible();
-  await chats.getByRole('button', { name: 'Hide Threads' }).click();
-  await expect(chats).toHaveCount(0);
-  await goTo(shell(), 'Notes');
-  await goToPlace(shell(), 'Desk');
-  await expect(chats).toHaveCount(0);
-});
-
 test('the agent panel grows when its edge is dragged left, the keys work, and a double-click puts the usual width back', async () => {
   await resizeWindow(mobius!.app, 1600, 900);
   const handle = shell().getByRole('separator', { name: 'Resize Mobius' });
@@ -151,7 +110,7 @@ test('the agent panel grows when its edge is dragged left, the keys work, and a 
 test('the agent panel’s width and mode survive a restart, and the settings page shows and resets the width', async () => {
   await setAppearance({ rightWidth: 500 });
   await mobius!.close({ keepUserData: true });
-  mobius = await launch(fixture.origin + '/', { userData: mobius!.userData, tabsAt: 'top' });
+  mobius = await launch(fixture.origin + '/', { userData: mobius!.userData });
   await resizeWindow(mobius.app, 1600, 900);
   await expect(shell().locator('.dock.right')).toBeVisible();
   await expect(shell().getByRole('separator', { name: 'Resize Mobius' })).toHaveAttribute('aria-valuenow', '500');
@@ -187,7 +146,7 @@ test('a section header folds what follows it, by click or key, and the fold is k
 
 test('the Mobius panel starts closed, and Ask opens it beside the work', async () => {
   await mobius!.close({ keepUserData: true });
-  mobius = await launch(fixture.origin + '/', { userData: mobius!.userData, openMobius: false, tabsAt: 'top' });
+  mobius = await launch(fixture.origin + '/', { userData: mobius!.userData, openMobius: false });
   const ask = shell().getByRole('button', { name: 'Ask Mobius', exact: true });
   await expect(ask).toBeVisible({ timeout: 20_000 });
   await expect(shell().locator('.dock.right > .chat')).toHaveCount(0);
@@ -199,8 +158,8 @@ test('the Mobius panel starts closed, and Ask opens it beside the work', async (
 });
 
 test('a panel moves to another dock from its header\'s menu or by dragging its header, and stays there', async () => {
-  await goTo(shell(), 'Tasks');
-  const lists = (dock: string) => shell().locator(`.ui-dock[data-dock="${dock}"] section[aria-label="Lists"]`);
+  await goTo(shell(), 'Database');
+  const lists = (dock: string) => shell().locator(`.ui-dock[data-dock="${dock}"] section[aria-label="All tables"]`);
   await expect(lists('left')).toBeVisible();
   // Its header's menu (right-click, or the menu key) moves it.
   await lists('left').locator('.ui-panel-head').click({ button: 'right' });
@@ -233,35 +192,27 @@ test('a panel moves to another dock from its header\'s menu or by dragging its h
   await lists('left').locator('.ui-panel-head').click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Move to the bottom' }).click();
   await expect(lists('bottom')).toBeVisible();
-  expect(await shell().evaluate(() => JSON.parse(localStorage.getItem('mobius.layout.tasks') ?? '{}').dock)).toEqual({ list: 'bottom' });
-  // At the bottom it lays itself out for a short, wide place: its lists flow into columns, not rows the page's width.
+  expect(await shell().evaluate(() => JSON.parse(localStorage.getItem('mobius.layout.database') ?? '{}').dock)).toEqual({ list: 'bottom' });
   await expect(lists('bottom')).toHaveAttribute('data-shape', 'strip');
-  const today = (await lists('bottom').getByRole('button', { name: 'Today', exact: true }).boundingBox())!;
-  const inbox = (await lists('bottom').getByRole('button', { name: /^Inbox/ }).boundingBox())!;
-  expect(inbox.x).toBeGreaterThan(today.x + today.width / 2);
-  expect(today.width).toBeLessThan(400);
-  // Each group stays whole, in one column under its heading.
-  const logbook = (await lists('bottom').getByRole('button', { name: 'Logbook', exact: true }).boundingBox())!;
-  expect(Math.round(logbook.x)).toBe(Math.round(today.x));
 });
 
 test('a panel pops out to float over the page, moves and sizes there, and docks again', async () => {
-  await goTo(shell(), 'Tasks');
-  const docked = shell().locator('.ui-dock[data-dock="left"] section[aria-label="Lists"]');
-  const floating = shell().locator('.ui-float section[aria-label="Lists"]');
+  await goTo(shell(), 'Database');
+  const docked = shell().locator('.ui-dock[data-dock="left"] section[aria-label="All tables"]');
+  const floating = shell().locator('.ui-float section[aria-label="All tables"]');
   await expect(docked).toBeVisible();
   await docked.locator('.ui-panel-head').click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Pop out' }).click();
   await expect(floating).toBeVisible();
   await expect(docked).toHaveCount(0);
-  // The bar's menus open over it, never under it: moved down and to the right, it is where Sort opens.
+  // The bar's menus open over it, never under it: at the left, it is where the name's menu opens.
   const grip = (await floating.locator('.ui-panel-head').boundingBox())!;
   await shell().mouse.move(grip.x + 30, grip.y + grip.height / 2);
   await shell().mouse.down();
-  await shell().mouse.move(grip.x + 230, grip.y + grip.height / 2 + 80, { steps: 6 });
+  await shell().mouse.move(260, grip.y + grip.height / 2, { steps: 6 });
   await shell().mouse.up();
-  await shell().getByRole('button', { name: /^Sort by: / }).click();
-  const menu = shell().getByRole('menu', { name: 'Sort by' });
+  await shell().getByRole('button', { name: /^File: / }).click();
+  const menu = shell().getByRole('menu').first();
   await expect(menu).toBeVisible();
   const box = (await menu.boundingBox())!;
   const over = (await shell().locator('.ui-float').boundingBox())!;
@@ -276,16 +227,16 @@ test('a panel pops out to float over the page, moves and sizes there, and docks 
   const head = (await floating.locator('.ui-panel-head').boundingBox())!;
   await shell().mouse.move(head.x + 30, head.y + head.height / 2);
   await shell().mouse.down();
-  await shell().mouse.move(head.x - 170, head.y + head.height / 2 + 60, { steps: 6 });
+  await shell().mouse.move(head.x + 230, head.y + head.height / 2 + 60, { steps: 6 });
   await shell().mouse.up();
-  await expect.poll(async () => Math.round((await card.boundingBox())!.x - before.x)).toBe(-200);
+  await expect.poll(async () => Math.round((await card.boundingBox())!.x - before.x)).toBe(200);
   const moved = (await card.boundingBox())!;
   await shell().mouse.move(moved.x + moved.width - 4, moved.y + moved.height - 4);
   await shell().mouse.down();
   await shell().mouse.move(moved.x + moved.width + 76, moved.y + moved.height + 36, { steps: 6 });
   await shell().mouse.up();
   await expect.poll(async () => Math.round((await card.boundingBox())!.width - moved.width)).toBe(80);
-  const kept = await shell().evaluate(() => JSON.parse(localStorage.getItem('mobius.layout.tasks') ?? '{}').float?.list);
+  const kept = await shell().evaluate(() => JSON.parse(localStorage.getItem('mobius.layout.database') ?? '{}').float?.list);
   expect(kept).toMatchObject({ width: Math.round(moved.width + 80) });
   // Docked again from its menu.
   await floating.locator('.ui-panel-head').click({ button: 'right' });

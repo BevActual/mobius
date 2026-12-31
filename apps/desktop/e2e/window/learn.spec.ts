@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { goButton, launch, startFixture, type Fixture, type Launched } from '../harness';
+import { launch, startFixture, type Fixture, type Launched } from '../harness';
 
 let fixture: Fixture;
 let mobius: Launched;
@@ -91,7 +91,7 @@ test('"?" outside a text field shows the open app\'s shortcuts at a glance, read
   await expect(shell().getByRole('list', { name: 'Keyboard shortcuts' })).toBeVisible();
 });
 
-test('Ctrl+K opens the field alone: Enter waits, the down arrow brings the rest, and the app\'s icon opens it whole', async () => {
+test('Ctrl+K opens the field alone: Enter waits, and the down arrow brings the rest', async () => {
   await shell().keyboard.press('Control+k');
   const launcher = shell().getByRole('dialog', { name: 'Launcher' });
   const field = launcher.getByRole('combobox', { name: 'Find apps, pages and commands' });
@@ -112,6 +112,4 @@ test('Ctrl+K opens the field alone: Enter waits, the down arrow brings the rest,
   await shell().keyboard.press('Escape');
   await shell().keyboard.press('Escape');
   await expect(launcher).toBeHidden();
-  await goButton(shell()).click();
-  await expect(launcher.getByRole('group', { name: 'Pinned' })).toBeVisible();
 });

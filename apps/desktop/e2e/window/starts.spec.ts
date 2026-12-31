@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
+import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, toDesk } from '../harness';
 import { startModel, type ModelFixture } from '../model-fixture';
 
 let fixture: Fixture;
@@ -35,13 +35,16 @@ async function start(app: string): Promise<void> {
   await shell().keyboard.press('Enter');
 }
 const starts = (label = 'Or start from') => shell().getByRole('group', { name: label });
+/** With nothing in it, an app of documents is a page of the Desk: what it can start with is there. */
+const fromDesk = (app: string, thing: string) => shell().getByRole('dialog', { name: app, exact: true }).getByRole('group', { name: `New ${thing}` });
 const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `starts-${name}.png`) }); } };
 
 test('Docs with nothing in it offers three documents to start from; one chosen is made, dated and opened', async () => {
   await start('Docs');
-  await expect(starts().getByRole('button')).toHaveText([/Proposal$/, /Report$/, /Letter$/]);
+  const three = fromDesk('Docs', 'document');
+  for (const name of ['Proposal', 'Report', 'Letter']) await expect(three.getByRole('button', { name, exact: true })).toBeVisible();
   await shot('docs');
-  await starts().getByRole('button', { name: 'Proposal' }).click();
+  await three.getByRole('button', { name: 'Proposal', exact: true }).click();
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('What we need from you');
   await expect.poll(() => read('docs', 'Documents', 'Proposal.md')).toContain(String(new Date().getFullYear()));
   expect(read('docs', 'Documents', 'Proposal.md')).not.toContain('{{date}}');
@@ -58,10 +61,11 @@ test('Notes with nothing in it starts a trip', async () => {
 
 test('Slides with nothing in it starts a pitch, its first slide the picture it was chosen by', async () => {
   await start('Slides');
-  await expect(starts().getByRole('button', { name: 'Pitch' }).locator('.slide-face')).toBeAttached();
+  const pitch = fromDesk('Slides', 'deck').getByRole('button', { name: 'Pitch', exact: true });
+  await expect(pitch.locator('.slide-face')).toBeAttached();
   await shot('slides');
-  await starts().getByRole('button', { name: 'Pitch' }).click();
-  await expect(shell().locator('.slides-page').getByRole('navigation', { name: 'Slides' }).getByRole('button')).toHaveCount(5);
+  await pitch.click();
+  await expect(shell().locator('.slides-page').getByRole('navigation', { name: 'Slides' }).getByRole('button', { name: /^Slide \d/ })).toHaveCount(5);
   await expect.poll(() => read('slides', 'Presentations', 'Pitch.md')).toContain('"palette":"ocean"');
   await shot('slides-made');
 });
@@ -69,7 +73,7 @@ test('Slides with nothing in it starts a pitch, its first slide the picture it w
 test('Sheets with nothing in it starts a budget that adds up, with its chart', async () => {
   await start('Sheets');
   await shot('sheets');
-  await starts().getByRole('button', { name: 'Monthly budget' }).click();
+  await fromDesk('Sheets', 'workbook').getByRole('button', { name: 'Monthly budget', exact: true }).click();
   await expect(shell().getByRole('gridcell', { name: 'D8', exact: true })).toContainText('130');
   await expect(shell().getByRole('figure', { name: 'Chart: Planned and spent' })).toBeVisible();
   await shot('sheets-made');
@@ -137,15 +141,15 @@ test('an app whose work was put there some other way opens on the newest, not on
   fs.writeFileSync(workspace('cards', 'School', 'Newer.json'), '{"version":1,"cards":[{"id":"c1","front":"c","back":"d"}]}');
   await start('Cards');
   await expect(shell().getByRole('region', { name: 'Cards: Newer' })).toBeVisible();
-  // It is called by its own name. Two chosen from the list have a tab each, and a tab goes back to its own.
-  const tabs = shell().getByRole('tablist', { name: 'Open work' });
-  await expect(tabs.getByRole('tab', { name: 'Newer' })).toBeVisible();
+  // It is called by its own name. Two chosen from the list are both open on the Desk, and each opens from there.
+  await expect(shell().getByRole('button', { name: 'File: Newer' })).toBeVisible();
   await shell().getByRole('button', { name: /^Older/ }).first().click();
   await expect(shell().getByRole('region', { name: 'Cards: Older' })).toBeVisible();
   await shell().getByRole('button', { name: /^Newer/ }).first().click();
   await expect(shell().getByRole('region', { name: 'Cards: Newer' })).toBeVisible();
-  await tabs.getByRole('tab', { name: /^Notes/, selected: true }).click();
-  await shell().getByRole('menu', { name: 'Notes: open now' }).getByRole('menuitemradio', { name: 'Older' }).click();
+  await toDesk(shell());
+  await shell().getByRole('radio', { name: 'Open', exact: true }).click();
+  await shell().getByRole('button', { name: /^Older, in / }).first().click();
   await expect(shell().getByRole('region', { name: 'Cards: Older' })).toBeVisible();
   await shot('named-tabs');
 });

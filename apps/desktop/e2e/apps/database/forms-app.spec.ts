@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { barShare, barTools, launch, removeTestData, runTool, startFixture, webPage, type Fixture, type Launched } from '../../harness';
+import { barShare, launch, removeTestData, runTool, startFixture, webPage, type Fixture, type Launched } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
 type Form = { quiz?: boolean; send?: unknown; questions: { id: string; kind: string; title: string; choices?: string[]; go?: Record<string, string> }[] };

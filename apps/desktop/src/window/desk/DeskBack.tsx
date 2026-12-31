@@ -40,7 +40,7 @@ export function DeskBack({ w, waiting, keys, findKeys, menu, page }: { w: WithRe
     { label: 'Find or open…', separated: true, run: () => openLauncher(true), ...(findKeys ? { keys: findKeys } : {}) },
   ];
   return (<>
-    <div className="dk-back" data-page={page ? '' : undefined} role="group" aria-label={name} onContextMenu={(e) => { e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); }}>
+    <div className="dk-back" data-tauri-drag-region data-page={page ? '' : undefined} role="group" aria-label={name} onContextMenu={(e) => { e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); }}>
       <button type="button" className="dk-back-to" aria-label={`Back to ${back.label}${needs ? `. ${needs}` : ''}`} title={`Back to ${back.label}${keys && !own ? ` (${keys})` : ''}`} onClick={back.run}>
         <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M11 4 6 9l5 5" /></svg>{!page && <span>{back.label}</span>}{waiting > 0 && <i aria-hidden="true" />}
       </button>

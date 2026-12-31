@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { goTo, launch, openAllApps, startFixture, views, type Fixture, type Launched, removeTestData, turnEnded, showMobius } from '../harness';
+import { goTo, goToPlace, launch, startFixture, views, type Fixture, type Launched, removeTestData, turnEnded, showMobius } from '../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
 
 // The Mobius 2 shell: split view, on-canvas actions in notes, and review and undo of the agent's last turn.
@@ -205,11 +205,7 @@ test('the Activity tab lists a turn’s changes to review, and Discard there put
   await composer().press('Enter');
   await shell().getByRole('group', { name: /Approval needed/ }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log().locator('.msg.assistant').last()).toHaveText('Made it.');
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Agent');
-  await shell().keyboard.press('Enter');
-  await openAllApps(shell());
-  await shell().getByRole('dialog', { name: 'Applications' }).getByRole('region', { name: 'Mobius' }).getByRole('button', { name: 'Activity', exact: true }).click();
+  await goToPlace(shell(), 'Activity');
   const activity = shell().getByRole('region', { name: 'Activity', exact: true });
   const changes = activity.getByRole('list', { name: 'Changes to review' });
   await expect(changes).toContainText('Changed 1 item');
@@ -257,9 +253,7 @@ test('one Rewind to here puts six apps back at once: notes, docs, sheets, tasks,
   await ask('plan the launch everywhere', 'Planned the launch.', Object.keys(after).length);
   for (const [file, text] of Object.entries(after)) expect(fs.readFileSync(workspace(file), 'utf8')).toBe(text);
 
-  await openApp('Agent');
-  await openAllApps(shell());
-  await shell().getByRole('dialog', { name: 'Applications' }).getByRole('region', { name: 'Mobius' }).getByRole('button', { name: 'Activity', exact: true }).click();
+  await goToPlace(shell(), 'Activity');
   const activity = shell().getByRole('region', { name: 'Activity', exact: true });
   const turns = activity.getByRole('list', { name: 'Turns of this thread' });
   const first = turns.getByRole('listitem').filter({ hasText: 'make an ideas page' });
@@ -290,9 +284,7 @@ test('Rewind to here in Activity puts the apps back as they were after that turn
     await shell().getByRole('group', { name: /Approval needed/ }).getByRole('button', { name: 'Allow once' }).click();
     await expect(log().locator('.msg.assistant').last()).toHaveText(reply);
   }
-  await openApp('Agent');
-  await openAllApps(shell());
-  await shell().getByRole('dialog', { name: 'Applications' }).getByRole('region', { name: 'Mobius' }).getByRole('button', { name: 'Activity', exact: true }).click();
+  await goToPlace(shell(), 'Activity');
   // The Activity app's page lists the open conversation's turns.
   const activity = shell().getByRole('region', { name: 'Activity', exact: true });
   const turns = activity.getByRole('list', { name: 'Turns of this thread' });

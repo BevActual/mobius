@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runTool, launch, otherWindows, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
+import { openNamed, runTool, launch, otherWindows, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, toDesk } from '../harness';
 import { callsTool, says, startModel, type ModelFixture } from '../model-fixture';
 
 // Work tabs (docs/design/work-tabs.md): on unless turned off in View. A tab for each thing open, in a row of their own
@@ -212,8 +212,7 @@ test('a document keeps its undo history while another is open in its app, in Doc
   fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Home', 'Journal.md'), '# Journal\n\nA day written up.\n');
   model = await startModel([]);
   await start();
-  await go('Docs');
-  await shell().getByRole('button', { name: /^Budget notes/ }).first().click();
+  await openNamed(shell(), 'Budget notes');
   const text = shell().getByRole('textbox', { name: 'Document text' });
   await expect(text).toContainText('Rooms, travel and one dinner out.');
   await text.getByText('Rooms, travel and one dinner out.').click();
@@ -225,7 +224,7 @@ test('a document keeps its undo history while another is open in its app, in Doc
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Offsite plan');
   await shell().getByRole('option', { name: /^Offsite plan/ }).first().click();
   await expect(text).toContainText('Three days in Lisbon');
-  await openNow('Docs', 'Budget notes');
+  await openNamed(shell(), 'Budget notes');
   await expect(text).toContainText('Typed here.');
   // Ctrl+Z still takes back what was typed before the other document was opened.
   await text.focus();
@@ -234,8 +233,7 @@ test('a document keeps its undo history while another is open in its app, in Doc
   await expect(text).toContainText('Rooms, travel and one dinner out.');
 
   // The same in Notes.
-  await go('Notes');
-  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await openNamed(shell(), 'Garden');
   const note = shell().locator('.note-scroll .ProseMirror');
   await expect(note).toBeVisible();
   await note.click();
@@ -246,7 +244,7 @@ test('a document keeps its undo history while another is open in its app, in Doc
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Journal');
   await shell().getByRole('option', { name: /^Journal/ }).first().click();
   await expect(note).toContainText('A day written up');
-  await openNow('Notes', 'Garden');
+  await openNamed(shell(), 'Garden');
   await expect(note).toContainText('Water the roses.');
   await note.focus();
   await shell().keyboard.press('Control+z');
@@ -260,17 +258,16 @@ test('a document keeps its undo history while another app is shown, in Docs and 
   fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv'), 'Item,Amount\nRent,1200\n');
   model = await startModel([]);
   await start();
-  await go('Docs');
-  await shell().getByRole('button', { name: /^Budget notes/ }).first().click();
+  await openNamed(shell(), 'Budget notes');
   const text = shell().getByRole('textbox', { name: 'Document text' });
   await expect(text).toContainText('Rooms, travel and one dinner out.');
   await text.getByText('Rooms, travel and one dinner out.').click();
   await shell().keyboard.press('End');
   await shell().keyboard.type(' Typed here.');
   await expect(text).toContainText('Typed here.');
-  await go('Sheets');
+  await openNamed(shell(), 'Ledger');
   await expect(shell().getByRole('grid').first()).toContainText('Rent');
-  await work().getByRole('tab', { name: 'Budget notes' }).click();
+  await openNamed(shell(), 'Budget notes');
   await expect(text).toContainText('Typed here.');
   await text.focus();
   await shell().keyboard.press('Control+z');
@@ -281,41 +278,37 @@ test('a document keeps its undo history while another app is shown, in Docs and 
   await expect(text).toContainText('Typed here.');
 
   // The same in Notes, by way of Home.
-  await go('Notes');
-  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await openNamed(shell(), 'Garden');
   const note = shell().locator('.note-scroll .ProseMirror');
   await expect(note).toBeVisible();
   await note.click();
   await shell().keyboard.press('Control+End');
   await shell().keyboard.type(' Water the roses.');
   await expect(note).toContainText('Water the roses.');
-  await shell().getByRole('button', { name: 'New tab' }).first().click();
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeVisible();
-  await work().getByRole('tab', { name: 'Garden' }).click();
+  await toDesk(shell());
+  await openNamed(shell(), 'Garden');
   await expect(note).toContainText('Water the roses.');
   await note.focus();
   await shell().keyboard.press('Control+z');
   await expect(note).not.toContainText('Water the roses.');
 });
 
-test('a note changed somewhere else while another tab shows keeps its undo history: Ctrl+Z takes back only what was typed here', async () => {
+test('a note changed somewhere else while another thing shows keeps its undo history: Ctrl+Z takes back only what was typed here', async () => {
   const garden = path.join(userData, 'workspace', 'notes', 'Home', 'Garden.md');
   model = await startModel([]);
   await start();
-  await go('Notes');
-  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await openNamed(shell(), 'Garden');
   const note = shell().locator('.note-scroll .ProseMirror');
   await expect(note).toContainText('Plant the tulips');
   await note.click();
   await shell().keyboard.press('Control+End');
   await shell().keyboard.type(' Water the roses.');
   await expect.poll(() => fs.readFileSync(garden, 'utf8')).toContain('Water the roses.');
-  await shell().getByRole('button', { name: 'New tab' }).first().click();
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeVisible();
+  await toDesk(shell());
   // Meanwhile another window (or Mobius) adds a line at the top.
   await shell().evaluate(() => (window as unknown as { mobius: { notes: { save: (p: string, t: string, b: null) => Promise<unknown> } } }).mobius.notes
     .save('Home/Garden.md', '# Garden\n\nMulch the beds.\n\nPlant the tulips before the frost. Water the roses.\n', null));
-  await work().getByRole('tab', { name: 'Garden' }).click();
+  await openNamed(shell(), 'Garden');
   await expect(note).toContainText('Mulch the beds.');
   await note.focus();
   await shell().keyboard.press('Control+z');
@@ -325,7 +318,7 @@ test('a note changed somewhere else while another tab shows keeps its undo histo
   expect(fs.readFileSync(garden, 'utf8')).toContain('Mulch the beds.');
 });
 
-test('a sheet and a deck keep their undo history while another tab is shown', async () => {
+test('a sheet and a deck keep their undo history while something else is shown', async () => {
   fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
   const sheet = path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv');
   fs.writeFileSync(sheet, 'Item,Amount\nRent,1200\nFood,300\n');
@@ -336,41 +329,40 @@ test('a sheet and a deck keep their undo history while another tab is shown', as
   model = await startModel([]);
   await start();
 
-  // A cell changed in Sheets, then Notes shown, then back by the sheet's tab: Ctrl+Z still takes the change back.
-  await go('Sheets');
+  // A cell changed in Sheets, then Notes shown, then the sheet again: Ctrl+Z still takes the change back.
+  await openNamed(shell(), 'Ledger');
   const grid = shell().getByRole('grid').first();
   await expect(grid).toContainText('Rent');
   await grid.getByRole('gridcell', { name: 'B2', exact: true }).click();
   await shell().keyboard.type('1250');
   await shell().keyboard.press('Enter');
   await expect.poll(() => fs.readFileSync(sheet, 'utf8')).toContain('Rent,1250');
-  await go('Notes');
-  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await openNamed(shell(), 'Garden');
   await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
-  await work().getByRole('tab', { name: 'Ledger' }).click();
+  await openNamed(shell(), 'Ledger');
   await expect(grid).toContainText('1,250');
   await grid.getByRole('gridcell', { name: 'A3', exact: true }).click();
   await shell().keyboard.press('Control+z');
   await expect.poll(() => fs.readFileSync(sheet, 'utf8')).toContain('Rent,1200');
 
-  // The same in Slides: a slide duplicated, Garden shown, back by the deck's tab, and Ctrl+Z takes the copy back.
-  await go('Slides');
+  // The same in Slides: a slide duplicated, Garden shown, the deck again, and Ctrl+Z takes the copy back.
+  await openNamed(shell(), 'Offsite kickoff');
   const nav = shell().getByRole('navigation', { name: 'Slides' });
-  await expect(nav.getByRole('button')).toHaveCount(2);
+  await expect(nav.getByRole('button', { name: /^Slide \d/ })).toHaveCount(2);
   await nav.getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
   await shell().keyboard.press('Control+d');
-  await expect(nav.getByRole('button')).toHaveCount(3);
-  await work().getByRole('tab', { name: 'Garden' }).click();
+  await expect(nav.getByRole('button', { name: /^Slide \d/ })).toHaveCount(3);
+  await openNamed(shell(), 'Garden');
   await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
-  await work().getByRole('tab', { name: 'Offsite kickoff' }).click();
-  await expect(nav.getByRole('button')).toHaveCount(3);
+  await openNamed(shell(), 'Offsite kickoff');
+  await expect(nav.getByRole('button', { name: /^Slide \d/ })).toHaveCount(3);
   await nav.getByRole('button', { name: /^Slide 3: Plan next year/ }).click();
   await shell().keyboard.press('Control+z');
-  await expect(nav.getByRole('button')).toHaveCount(2);
+  await expect(nav.getByRole('button', { name: /^Slide \d/ })).toHaveCount(2);
   await expect.poll(() => fs.readFileSync(deck, 'utf8')).toBe(DECK);
 });
 
-test('a board keeps its undo history while another tab is shown, and over a change made to it meanwhile', async () => {
+test('a board keeps its undo history while something else is shown, and over a change made to it meanwhile', async () => {
   const folder = path.join(userData, 'workspace', 'boards', 'Offsite');
   fs.mkdirSync(folder, { recursive: true });
   const sticky = (id: string, text: string, x: number) => ({ id, type: 'sticky', x, y: 0, w: 180, h: 180, color: 'yellow', text });
@@ -383,33 +375,31 @@ test('a board keeps its undo history while another tab is shown, and over a chan
   model = await startModel([]);
   await start();
 
-  // A sticky deleted on Ideas, then Venues and a note shown, then back by Ideas's tab: Ctrl+Z still brings it back.
+  // A sticky deleted on Ideas, then Venues and a note shown, then Ideas again: Ctrl+Z still brings it back.
   await go('Whiteboard');
-  await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
+  await openNamed(shell(), 'Ideas');
   await board().getByLabel('Sticky: Under $6k').click();
   await shell().keyboard.press('Delete');
   await expect.poll(() => ids(ideas)).toEqual(['s1']);
-  await shell().getByRole('button', { name: 'Venues', exact: true }).click();
+  await openNamed(shell(), 'Venues');
   await expect(board().getByLabel('Sticky: Quinta')).toBeVisible();
-  await go('Notes');
-  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await openNamed(shell(), 'Garden');
   await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
-  await go('Whiteboard');
-  await openNow('Whiteboard', 'Ideas');
+  await openNamed(shell(), 'Ideas');
   await board().getByLabel('Sticky: Walkable').click();
   await shell().keyboard.press('Control+z');
   await expect.poll(() => ids(ideas)).toEqual(['s1', 's2']);
 
   // On Venues a sticky deleted, and while Ideas shows, Venues is written by something else (another window, Mobius):
   // opened again, Ctrl+Z takes back only the delete made here, and the other change stays.
-  await openNow('Whiteboard', 'Venues');
+  await openNamed(shell(), 'Venues');
   await board().getByLabel('Sticky: Quinta').click();
   await shell().keyboard.press('Delete');
   await expect.poll(() => ids(venues)).toEqual(['v1']);
-  await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
+  await openNamed(shell(), 'Ideas');
   await expect(board().getByLabel('Sticky: Walkable')).toBeVisible();
   fs.writeFileSync(venues, JSON.stringify({ version: 1, items: [sticky('v1', 'Casa Amora', 0), sticky('v3', 'Palácio', 440)] }));
-  await shell().getByRole('button', { name: 'Venues', exact: true }).click();
+  await openNamed(shell(), 'Venues');
   await expect(board().getByLabel('Sticky: Palácio')).toBeVisible();
   await board().getByLabel('Sticky: Casa Amora').click();
   await shell().keyboard.press('Control+z');
@@ -456,7 +446,7 @@ test('with the open work at the left, Sheets in the old look tucks its own list 
   await expect(panel('Documents')).toBeVisible();
 });
 
-test('a tab keeps your place: back in a document, it is where you left it', async () => {
+test('an open thing keeps your place: back in a document, it is where you left it', async () => {
   const long = '# Handbook\n\n' + Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1} of the handbook, long enough to fill a line or two of the page so that the page scrolls.`).join('\n\n') + '\n';
   fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Handbook.md'), long);
   fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Home', 'Journal.md'), '# Journal\n\n' + Array.from({ length: 80 }, (_, i) => `Entry ${i + 1}: a day written up in a line or two, long enough to wrap in the page.`).join('\n\n') + '\n');
@@ -464,8 +454,7 @@ test('a tab keeps your place: back in a document, it is where you left it', asyn
   fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv'), 'Item,Amount\n' + Array.from({ length: 150 }, (_, i) => `Row ${i + 1},${i * 3}`).join('\n') + '\n');
   model = await startModel([]);
   await start();
-  await go('Docs');
-  await shell().getByRole('button', { name: /^Handbook/ }).first().click();
+  await openNamed(shell(), 'Handbook');
   const page = shell().locator('.doc-scroll');
   await expect(page).toContainText('Paragraph 80');
   // Down the page, with a word chosen there.
@@ -475,33 +464,31 @@ test('a tab keeps your place: back in a document, it is where you left it', asyn
   const chosen = await shell().evaluate(() => window.getSelection()?.toString());
   expect(chosen).toBeTruthy();
   // Away to another tab, and to another document in Docs itself, then back by the tab.
-  await go('Notes');
-  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await openNamed(shell(), 'Garden');
   await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Budget notes');
   await shell().getByRole('option', { name: /^Budget notes/ }).first().click();
   await expect(shell().locator('.ProseMirror').first()).toContainText('Rooms, travel and one dinner out.');
-  await openNow('Docs', 'Handbook');
+  await openNamed(shell(), 'Handbook');
   await expect(page).toContainText('Paragraph 80');
   await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBe(900);
   expect(await shell().evaluate(() => window.getSelection()?.toString())).toBe(chosen);
 
   // The same in Notes, and coming straight back to an app that still holds the page.
-  await work().getByRole('tab', { name: 'Garden' }).click();
-  await shell().getByRole('button', { name: /^Journal/ }).first().click();
+  await openNamed(shell(), 'Journal');
   const note = shell().locator('.note-scroll');
   await expect(note).toContainText('Entry 80');
   await note.evaluate((el) => el.scrollTo({ top: 700 }));
   await expect.poll(() => note.evaluate((el) => el.scrollTop)).toBe(700);
-  await work().getByRole('tab', { name: /^Docs/ }).click();
+  await go('Docs');
   await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBe(900);
-  await work().getByRole('tab', { name: /^Notes/ }).click();
+  await go('Notes');
   await expect(note).toContainText('Entry 80');
   await expect.poll(() => note.evaluate((el) => el.scrollTop)).toBe(700);
 
   // And in Sheets: the cell chosen and how far down the sheet was.
-  await go('Sheets');
+  await openNamed(shell(), 'Ledger');
   const grid = shell().getByRole('grid').first();
   await expect(grid).toHaveAttribute('aria-rowcount', '171'); // a long sheet draws only the rows in view
   await expect(grid).toContainText('Row 1');
@@ -509,9 +496,9 @@ test('a tab keeps your place: back in a document, it is where you left it', asyn
   await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(1200);
   await grid.getByRole('gridcell', { name: 'A61', exact: true }).click();
   const top = await grid.evaluate((el) => el.scrollTop);
-  await work().getByRole('tab', { name: 'Journal' }).click();
+  await openNamed(shell(), 'Journal');
   await expect(note).toContainText('Entry 80');
-  await work().getByRole('tab', { name: /^Sheets/ }).click();
+  await go('Sheets');
   await expect(grid).toContainText('Row 60');
   await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(top);
   await expect(grid.getByRole('gridcell', { name: 'A61', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -1291,7 +1278,7 @@ test('notes chosen one after another share one temporary tab, which typing in a 
   await shot('notes-temporary-tab');
 });
 
-test('Code keeps one tab per project: a project chosen from its list gets a tab of its own, named after it', async () => {
+test('Code keeps each project open as a thing of its own, named after it', async () => {
   for (const name of ['offsite-planner', 'garden-log']) {
     fs.mkdirSync(path.join(userData, 'workspace', 'code', name, 'src'), { recursive: true });
     fs.writeFileSync(path.join(userData, 'workspace', 'code', name, 'src', 'index.js'), `// ${name}\n`);
@@ -1309,11 +1296,12 @@ test('Code keeps one tab per project: a project chosen from its list gets a tab 
   };
   await choose('offsite-planner');
   await choose('garden-log');
-  // One icon for Code, with both projects in its list; choosing one goes back to it.
-  await work().getByRole('tab', { name: 'Code, 2 open' }).click();
-  await shell().getByRole('menuitemradio', { name: /offsite-planner/ }).click();
+  // Both are open on the Desk; choosing one goes back to it.
+  await toDesk(shell());
+  await shell().getByRole('radio', { name: 'Open', exact: true }).click();
+  await expect(shell().getByRole('button', { name: 'garden-log, in Code', exact: true })).toBeVisible();
+  await shell().getByRole('button', { name: 'offsite-planner, in Code', exact: true }).click();
   await expect(shell().getByRole('tree', { name: 'Files in offsite-planner' })).toBeVisible();
-  await expect(work().getByRole('tab', { name: 'Code, 2 open' })).toBeVisible();
 });
 
 test('documents chosen one after another from the Docs list each keep a tab, and in a space each is kept there', async () => {

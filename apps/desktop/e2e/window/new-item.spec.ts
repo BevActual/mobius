@@ -34,6 +34,9 @@ async function open(shell: Page, name: string): Promise<void> {
 }
 
 test('Ctrl+N starts something new in each default app, ready to type in', async () => {
+  // Docs with nothing in it opens as its page on the Desk; with a document, it opens on that.
+  fs.mkdirSync(path.join(userData, 'workspace', 'docs', 'Documents'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Documents', 'Brief.md'), '# Brief\n\nOne line.\n');
   mobius = await launch(fixture.origin + '/', { userData });
   const shell = mobius.shell;
   // Wide enough for Mail's and Calendar's panels, which start hidden in a narrow window.

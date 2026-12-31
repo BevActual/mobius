@@ -41,6 +41,7 @@ test('3D with nothing in it opens a finished scene as a file of one’s own', as
   await shot('scene-empty');
   await example('Rangefinder camera').click();
   await expect(shell().getByRole('region', { name: '3D: Rangefinder camera' })).toBeVisible({ timeout: 20_000 });
+  await shell().getByRole('region', { name: '3D: Rangefinder camera' }).getByRole('button', { name: 'Objects' }).click();
   await expect(shell().getByText('Focus ring').first()).toBeVisible();
   expect(fs.existsSync(workspace('scene', 'Scenes', 'Rangefinder camera.json'))).toBe(true);
   await shell().waitForTimeout(process.env.MOBIUS_SCREENS ? 15_000 : 0);
@@ -75,7 +76,7 @@ test('Rooms offers a finished house before the smaller homes', async () => {
   await expect(starts).toHaveText(['House above the bay', 'Studio apartment', 'One-bedroom apartment', 'Garden office']);
   await shot('rooms-empty');
   await starts.first().click();
-  await expect(shell().getByText('43 pieces of furniture').first()).toBeVisible({ timeout: 15_000 });
+  await expect(shell().getByRole('region', { name: 'Home: House above the bay' }).getByRole('application', { name: 'Plan' })).toContainText('Living and kitchen', { timeout: 15_000 });
 });
 
 test('Photo opens a photograph with what was done to it, each step to be changed', async () => {

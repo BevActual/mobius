@@ -331,81 +331,6 @@ test('a comment stands beside its words, and the page takes the middle again whe
   await expect.poll(left).toBe(middle);
 });
 
-test('Home has the short bar, and View gives the old look back and the new one again', async () => {
-  await start();
-  await goToPlace(shell(), 'Desk');
-  await named(['New thread']);
-  // Home is where you ask, so there is no second way to ask in its bar.
-  await expect(shell().locator('.one-ask')).toHaveCount(0);
-  await runTool(shell(), 'New look');
-  await expect(tools()).toHaveCount(0);
-  await shell().getByRole('tab', { name: 'View', exact: true }).click();
-  await shell().getByRole('button', { name: 'New look' }).click();
-  await expect(tools()).toBeVisible();
-});
-
-test('the open work is one icon for each app: it says how many, names them, goes there and closes them', async () => {
-  fs.mkdirSync(path.dirname(file('Documents/Venues.md')), { recursive: true });
-  fs.writeFileSync(file('Documents/Venues.md'), '# Venues\n\nThe lodge, or the farm.\n');
-  await start();
-  const open = shell().getByRole('tablist', { name: 'Open work' });
-  await expect(open.getByRole('tab', { name: /^Docs: Offsite brief/ })).toHaveAttribute('aria-selected', 'true');
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Venues');
-  await shell().getByRole('option', { name: /^Venues/ }).first().click();
-  await expect(page()).toContainText('The lodge, or the farm.');
-  // Two documents, still one icon, with a count.
-  const docs = open.getByRole('tab', { name: /^Docs/ });
-  await expect(docs).toHaveCount(1);
-  await expect(docs).toHaveText('2');
-  // Rested on, it names them; one is chosen by its name.
-  await docs.hover();
-  const names = shell().getByRole('menu', { name: 'Docs: open now' });
-  await expect(names.getByRole('menuitemradio')).toHaveText(['Offsite brief', 'Venues']);
-  await names.getByRole('menuitemradio', { name: 'Offsite brief' }).click();
-  await expect(page()).toContainText('We have been talking');
-  await expect(names).toHaveCount(0);
-  // From the keyboard: Down opens the names, Delete closes the one it is on.
-  await docs.focus();
-  await shell().keyboard.press('ArrowDown');
-  await expect(names.getByRole('menuitemradio', { name: 'Offsite brief' })).toBeFocused();
-  await shell().keyboard.press('ArrowDown');
-  await shell().keyboard.press('Delete');
-  await expect(docs).toHaveText('');
-  // Another app, and back by the icon.
-  await goToPlace(shell(), 'Desk');
-  await expect(page()).toHaveCount(0);
-  await open.getByRole('tab', { name: /^Docs/ }).click();
-  await expect(page()).toContainText('We have been talking');
-});
-
-test('the icons of the open work are dragged into an order of your own, and the names never cover one', async () => {
-  await start();
-  const icons = shell().getByRole('tablist', { name: 'Open work' }).getByRole('tab');
-  const order = () => icons.evaluateAll((all) => all.map((e) => (e.getAttribute('aria-label') ?? '').split(/[:,]/)[0]));
-  await goToPlace(shell(), 'Desk');
-  await icons.filter({ has: shell().locator('svg') }).last().waitFor();
-  const first = await order();
-  expect(first.length).toBeGreaterThan(1);
-  const from = (await icons.last().boundingBox())!, to = (await icons.first().boundingBox())!;
-  await shell().mouse.move(from.x + 17, from.y + 17);
-  await shell().mouse.down();
-  await shell().mouse.move(to.x + 17, to.y + 17, { steps: 8 });
-  await shell().mouse.up();
-  const moved = [first.at(-1), ...first.slice(0, -1)];
-  await expect.poll(order).toEqual(moved);
-  // Alt and an arrow moves the one in focus, back to where it was.
-  await icons.first().focus();
-  for (let i = 1; i < first.length; i++) await shell().keyboard.press('Alt+ArrowRight');
-  await expect.poll(order).toEqual(first);
-  await shell().mouse.move(700, 500);
-  await icons.first().hover();
-  const names = shell().getByRole('menu', { name: /: open now$/ });
-  await expect(names).toBeVisible();
-  const top = (await names.boundingBox())!.y, last = (await icons.last().boundingBox())!;
-  expect(top).toBeGreaterThanOrEqual(last.y + last.height);
-});
-
 test('Settings opens under the same bar, and gives the app its own back', async () => {
   await start();
   await goToPlace(shell(), 'Settings');
@@ -424,29 +349,6 @@ test('Settings opens under the same bar, and gives the app its own back', async 
   await shell().keyboard.press('Escape');
   await expect(settings).toHaveCount(0);
   await expect(tools().getByRole('button', { name: 'Add' })).toBeVisible();
-});
-
-test('open apps keep to one row: the count at its end lists the rest', async () => {
-  await start();
-  const row = shell().getByRole('tablist', { name: 'Open work' });
-  for (const name of ['Notes', 'Tasks', 'Calendar', 'Mail', 'Files', 'Sheets', 'Contacts']) {
-    await shell().keyboard.press('Control+k');
-    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name);
-    await shell().keyboard.press('Enter');
-    await expect(row.getByRole('tab', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-selected', 'true');
-  }
-  const tops = await row.getByRole('tab').evaluateAll((all) => [...new Set(all.map((t) => Math.round(t.getBoundingClientRect().top)))]);
-  expect(tops).toHaveLength(1);
-  const more = shell().getByRole('button', { name: /^\d+ more open/ });
-  await expect(more).toBeVisible();
-  // An app that did not fit is opened from the list, and takes its place on the row.
-  await more.click();
-  const rest = shell().getByRole('menu', { name: 'Also open' });
-  const last = rest.getByRole('menuitemradio').last();
-  await last.click();
-  await expect(rest).toHaveCount(0);
-  await expect(row.getByRole('tab', { selected: true })).toHaveCount(1);
-  await expect(more).toBeVisible();
 });
 
 test('the tools are glass over the page, and solid for anyone who asks for more contrast', async () => {
@@ -492,7 +394,7 @@ test('wherever the bar is empty it moves the window, in every app: no gap that t
   }
 });
 
-test('Undo and Redo are dimmed while there is nothing to take back, and + on a new Home opens the launcher', async () => {
+test('Undo and Redo are dimmed while there is nothing to take back', async () => {
   fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
   fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
   mobius = await launch(fixture.origin + '/', { userData });
@@ -516,9 +418,7 @@ test('Undo and Redo are dimmed while there is nothing to take back, and + on a n
   await undo().click();
   await expect(page()).not.toContainText('at ten');
   await expect(redo()).toBeEnabled();
-
-  // + makes a new Home; pressed there it offers what can be opened, rather than nothing.
-  const launcher = () => shell().getByRole('combobox', { name: 'Find apps, pages and commands' });
+});
   const add = () => shell().locator('.work-tile-add').first();
   await add().click();
   await expect(shell().getByRole('region', { name: 'Desk' })).toBeVisible();

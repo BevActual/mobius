@@ -152,7 +152,7 @@ test('Mobius ends while the question is on screen: what was typed is still there
   expect(decks()).toEqual([deck('one', 'two', 'three', 'four, by them'), deck('one', 'two', 'three')].sort());
   await mobius!.close({ keepUserData: true });
   mobius = await launch(fixture.origin + '/', { userData });
-  await openIn('Notes');
+  await openNamed(shell(), 'Plan');
   const note = shell().locator('.ProseMirror').first();
   await expect(note).toContainText('Last line.');
   await shell().waitForTimeout(500);
@@ -261,7 +261,7 @@ test('a board: what another program took off stays off after a reload, with a ch
 test('a note: what another program wrote is there after a reload, and stays with what is typed here', async () => {
   const at = noteFile();
   // It opens on the newest note.
-  await openIn('Notes');
+  await openNamed(shell(), 'Plan');
   const note = shell().locator('.ProseMirror').first();
   await expect(note).toContainText('Last line.');
   await shell().waitForTimeout(500);
@@ -280,7 +280,7 @@ test('words typed between two writes of another program are always kept somewher
   test.setTimeout(240_000);
   const texts = () => [noteFile(), ...fs.readdirSync(path.join(userData, 'workspace', 'notes'), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.md')).map((f) => path.join(userData, 'workspace', 'notes', f))].map((f) => fs.readFileSync(f, 'utf8')).join('\0');
   const back = () => shell().evaluate(() => window.dispatchEvent(new Event('focus')));
-  await openIn('Notes');
+  await openNamed(shell(), 'Plan');
   const note = shell().locator('.ProseMirror').first();
   await expect(note).toContainText('Last line.');
   const keep = shell().getByRole('button', { name: 'Keep mine' }).first();
@@ -329,7 +329,7 @@ test('a deck: slides changed here and written over by another program are kept a
 
 test('words put aside are said in one line, which opens the version that has them', async () => {
   const back = () => shell().evaluate(() => window.dispatchEvent(new Event('focus')));
-  await openIn('Notes');
+  await openNamed(shell(), 'Plan');
   const note = shell().locator('.ProseMirror').first();
   await expect(note).toContainText('Last line.');
   await note.click();
