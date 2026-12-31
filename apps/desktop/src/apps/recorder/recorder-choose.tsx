@@ -7,6 +7,10 @@ import type { RecorderChoice, RecorderState } from './recorder-state';
 
 type Sources = Awaited<ReturnType<NonNullable<typeof window.mobius.recording>['sources']>>;
 
+/**
+ * The cameras or microphones there are, looked for only while `on`: asking starts the window's own video and sound
+ * services, tens of megabytes that stay. What was found is still known once it is off.
+ */
 export function useDevices(kind: 'videoinput' | 'audioinput', on: boolean): { id: string; name: string }[] {
   const [list, setList] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
@@ -21,6 +25,12 @@ export function useDevices(kind: 'videoinput' | 'audioinput', on: boolean): { id
     return () => { live = false; navigator.mediaDevices?.removeEventListener?.('devicechange', read); };
   }, [kind, on]);
   return list;
+}
+
+/** Which camera or microphone, where there is more than one. */
+export function DevicePick({ label, list, value, set }: { label: string; list: { id: string; name: string }[]; value: string; set: (id: string) => void }) {
+  if (list.length < 2) return null;
+  return <select className="rec-device" aria-label={label} value={list.some((d) => d.id === value) ? value : ''} onChange={(e) => set(e.target.value)}><option value="">The usual one</option>{list.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>;
 }
 
 /** What is chosen, what there is to choose from, and `go`, which records it or takes the picture. */
@@ -81,9 +91,6 @@ export function ChooseDialog({ r, what: kind }: { r: RecorderState; what: 'recor
   const what = useWhat(r, shot), { now, seen, source, go } = what;
   const cameras = useDevices('videoinput', !shot), mics = useDevices('audioinput', !shot);
   const camera = now === 'camera' || (choice.camera && seen);
-  const pickDevice = (list: { id: string; name: string }[], value: string, set: (id: string) => void, label: string) => list.length > 1 && (
-    <select className="rec-device" aria-label={label} value={list.some((d) => d.id === value) ? value : ''} onChange={(e) => set(e.target.value)}><option value="">The usual one</option>{list.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
-  );
   return (
     <Dialog open onOpenChange={(on) => { if (!on) r.setChoosing(null); }} title={shot ? 'Take a screenshot' : 'Record'} wide className="rec-choose"
       actions={<>
@@ -97,11 +104,11 @@ export function ChooseDialog({ r, what: kind }: { r: RecorderState; what: 'recor
       <div className="rec-with">
         {!shot && (seen || (now === 'camera' && cameras.length > 1)) && <div>
           {seen && <Switch label="Camera" detail="Your face in a round corner" checked={choice.camera} onChange={(on) => setChoice({ camera: on })} />}
-          {camera && pickDevice(cameras, choice.cameraId, (id) => setChoice({ cameraId: id }), 'Which camera')}
+          {camera && <DevicePick label="Which camera" list={cameras} value={choice.cameraId} set={(id) => setChoice({ cameraId: id })} />}
         </div>}
         {!shot && (now !== 'voice' || mics.length > 1) && <div>
           {now !== 'voice' && <Switch label="Microphone" detail="Your voice" checked={choice.mic} onChange={(on) => setChoice({ mic: on })} />}
-          {(now === 'voice' || choice.mic) && pickDevice(mics, choice.micId, (id) => setChoice({ micId: id }), 'Which microphone')}
+          {(now === 'voice' || choice.mic) && <DevicePick label="Which microphone" list={mics} value={choice.micId} set={(id) => setChoice({ micId: id })} />}
         </div>}
         {!shot && seen && <div><Switch label="Computer sound" detail="What plays from any program" checked={choice.sound} onChange={(on) => setChoice({ sound: on })} /></div>}
         {now !== 'page' && <div><Switch label="Wait 3 seconds first" detail={shot ? 'Time to open a menu' : 'Time to get ready'} checked={choice.wait === 3} onChange={(on) => setChoice({ wait: on ? 3 : 0 })} /></div>}

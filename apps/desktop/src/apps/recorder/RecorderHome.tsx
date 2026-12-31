@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Recording } from '@mobius/shared';
 import { BAR_ICONS, Busy, Button, OneBarTools, Popover, type MenuEntry, type ToolList } from '../../ui';
 import { pictureOfSource } from './recorder-capture';
-import { CameraLook, useDevices, useWhat, WhatList } from './recorder-choose';
+import { CameraLook, DevicePick, useDevices, useWhat, WhatList } from './recorder-choose';
 import { Cover } from './RecorderCover';
 import { KIND_ICONS, PART, SPEAKER, WINDOW } from './recorder-icons';
 import type { RecorderState } from './recorder-state';
@@ -82,8 +82,8 @@ export function RecorderHome({ r, bar, onMenu }: { r: RecorderState; bar: { tool
   /** Pressed on this visit: only then are they opened to be seen and heard here. */
   const [camera, setCamera] = useState(false);
   const [mic, setMic] = useState(false);
-  useOnScreen(page, () => { setCamera(false); setMic(false); });
-  const cameras = useDevices('videoinput', true), mics = useDevices('audioinput', true);
+  useOnScreen(page, () => { setCamera(false); setMic(false); setOpen(false); });
+  const cameras = useDevices('videoinput', open || camera), mics = useDevices('audioinput', open || mic);
 
   // The list's small picture shows until the person presses for a close look; the screen is let through once a press.
   const [close, setClose] = useState<{ id: string; src: string } | null>(null);
@@ -144,6 +144,10 @@ export function RecorderHome({ r, bar, onMenu }: { r: RecorderState; bar: { tool
         <Popover label="What to record" side="top" align="center" className="rec-what" open={open} onOpenChange={(on) => { setOpen(on); if (on) lookAgain(); }}
           trigger={<button type="button" className="rec-chip" data-on title="Choose what to record" aria-label={`What to record: ${name}`}>{icon}<span>{name}</span></button>}>
           <WhatList what={what} onPick={(s) => { setOpen(false); lookAt(s.id); }} onOpen={() => setOpen(false)} />
+          {(cameras.length > 1 || mics.length > 1) && <div className="rec-with">
+            {now !== 'voice' && <DevicePick label="Which camera" list={cameras} value={choice.cameraId} set={(id) => setChoice({ cameraId: id })} />}
+            <DevicePick label="Which microphone" list={mics} value={choice.micId} set={(id) => setChoice({ micId: id })} />
+          </div>}
           {!seen && <p className="rec-none">{now === 'camera' ? 'You, with your voice if you want it.' : 'Only your microphone. Good for an idea, a memo or a voiceover.'}</p>}
         </Popover>
         {seen && <button type="button" className="rec-chip" aria-pressed={cameraOn} title="Your face in a round corner" aria-label="Camera" onClick={() => press('camera')}>{KIND_ICONS.camera}<span>Camera</span></button>}
