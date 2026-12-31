@@ -10,6 +10,7 @@ import { SitePanel } from '../DesignSite';
 import { CommentList, commentAt } from '../design-comments';
 import { SectionHead, Section, AlignBar, LayoutSection, StretchSection, Field, FillSection, EffectsSection, GridSection, BorderSection, VariantFields, FormatPick, CornerFields, ShapeFields, PropSection, CopySection, TypeFields, ColorField, InspectSection, ADDRESS, AddressField } from './inspector';
 import { Icon, ICON, setShadows, KIND, RichTextFields, findNode } from './parts';
+import { ChosenCard, chosenPrompt } from './ChosenCard';
 import type { WithAssetsList } from './assetsList';
 
 export function inspectorPanels(w: WithAssetsList) {
@@ -19,10 +20,11 @@ export function inspectorPanels(w: WithAssetsList) {
     ungroupPicked, groupPicked, toggleLayout, boolPicked, createComponent, remove, one, at, setFrame, showGrids,
     setShowGrids, insertCopy, exportScale, setExportScale, exportFormat, setExportFormat, exportPng, exported, setNode,
     goToComponent, detachCopy, designs, textContrast, onAskMobius, rebuildPicture, pointsOf, setPointsOf, setNotice,
-    exportLayerPng, addressFor, setAddressFor, arrange,
+    exportLayerPng, addressFor, setAddressFor, arrange, foot, allSettings, setAllSettings, maskPicked, settled,
   } = w;
-  // The inspector is a panel in the right dock, beside Mobius, as in the Music mock; it hides from the Panels menu.
-  const panels: PanelSpec[] = [{ id: 'inspector', name: siteOn ? 'Website' : 'Inspector', dock: 'right', shown: true, keys: 'mod+alt+i', render: () => (siteOn ? (
+  /** The few settings that matter first, while the Desk is on and not every one was asked for. */
+  const few = foot && !allSettings && one !== null && at !== null && at.node?.type !== 'instance';
+  const inspector = () => (siteOn ? (
     <div className="design-inspector">
       <SitePanel state={site} doc={doc} urls={pictures} onTry={() => void trySite()}
         onWords={(words) => change((d) => { if (Object.keys(words).length) d.site = words; else delete d.site; })}
@@ -105,7 +107,7 @@ export function inspectorPanels(w: WithAssetsList) {
           )}
           {selected.length > 1 && (
             <>
-              <div className="design-panel-title">{picked.length > 0 ? `${picked.length} layers` : `${selected.length} frames`}</div>
+              <div className="design-panel-title" data-own-name>{picked.length > 0 ? `${picked.length} layers` : `${selected.length} frames`}</div>
               {picked.length > 1 && <AlignBar onAlign={line} onSpread={picked.length > 2 ? spread : undefined} />}
               {picked.length > 0 && (pickedGroup(doc)
                 ? <button type="button" className="btn" title="Ungroup (Ctrl+Shift+G)" onClick={ungroupPicked}>Ungroup</button>
@@ -134,10 +136,16 @@ export function inspectorPanels(w: WithAssetsList) {
                 );
               })()}
               {picked.some((a) => a.node.type !== 'instance') && <button type="button" className="btn" title="Create component (Ctrl+Alt+K)" onClick={createComponent}>Create component</button>}
+              {foot && picked.length > 1 && <button type="button" className="btn" title="The back layer clips the others (Ctrl+Alt+M)" onClick={maskPicked}>Use as mask</button>}
               <button type="button" className="btn danger" onClick={remove}>{picked.length > 0 ? 'Delete layers' : 'Delete frames'}</button>
             </>
           )}
-          {one && at && !at.node && (
+          {few && at && (
+            <ChosenCard key={one} doc={doc} frame={at.frame} node={at.node} setNode={setNode} setFrame={setFrame} onSettled={settled} onType={(part, typing) => setNode((n) => setType(n, doc, part), typing)}
+              onAll={() => setAllSettings(true)} onAddress={() => { setAddressFor(one); setAllSettings(true); }}
+              onAsk={onAskMobius && ((words) => onAskMobius(words, chosenPrompt(words, at.frame, at.node), []))} />
+          )}
+          {!few && one && at && !at.node && (
             <>
               <div className="design-panel-title">Frame</div>
               <label className="design-text" data-row><span>Name</span><input aria-label="Name" value={at.frame.name} maxLength={80} onChange={(e) => setFrame((f) => { f.name = e.target.value; })} /></label>
@@ -208,7 +216,7 @@ export function inspectorPanels(w: WithAssetsList) {
               <button type="button" className="btn danger" onClick={remove}>Delete frame</button>
             </>
           )}
-          {one && at?.node && (
+          {!few && one && at?.node && (
             <>
               <div className="design-panel-title">{at.node.type === 'instance' ? `Copy of ${componentOf(doc, at.node)?.name ?? 'a missing component'}` : at.node.shape ? (at.node.shape.inner !== undefined ? 'Star' : 'Polygon') : KIND[at.node.type]}</div>
               <AlignBar onAlign={line} />
@@ -338,10 +346,16 @@ export function inspectorPanels(w: WithAssetsList) {
               <button type="button" className="btn danger" onClick={remove}>Delete layer</button>
             </>
           )}
+          {foot && one && at && at.node?.type !== 'instance' && <button type="button" className="btn design-quiet design-quick-all" aria-expanded={allSettings} onClick={() => setAllSettings(!allSettings)}>{allSettings ? 'Fewer settings' : 'All settings'}</button>}
     </div>
-  )) }];
+  ));
+  // The inspector is a panel in the right dock, beside Mobius, as in the Music mock; it hides from the Panels menu. With
+  // the Desk on it stands beside what is chosen instead (`beside`, in Design.tsx).
+  const panels: PanelSpec[] = foot ? [] : [{ id: 'inspector', name: siteOn ? 'Website' : 'Inspector', dock: 'right', shown: true, keys: 'mod+alt+i', render: inspector }];
+  /** What is chosen, for the card beside it; null for nothing. */
+  const beside = siteOn ? 'Website' : one && at ? (at.node ?? at.frame).name : picked.length ? `${picked.length} layers` : selected.length ? `${selected.length} frames` : null;
   return {
-    panels,
+    panels, inspector, beside,
   };
 }
 

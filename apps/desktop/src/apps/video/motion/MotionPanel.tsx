@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { EASES, NUM_PROPS, isAnimated, kindName, setEase, setValue, toFrame, toggleKey, valueAt, type Composition, type Ease, type Layer, type LayerKind, type NumProp, type PropName, type Prop } from './motion-format';
-import { easePath, GOINGS, limitsOf, MOVES, moveOf, PHASES, retime, setMove, type Going, type MoveKind, type Phase } from './motion-moves';
+import { bounceOf, curveOf, easePath, GOINGS, LEAST_BOUNCE, limitsOf, MOVES, moveOf, PHASES, retime, setBounce, setMove, type Going, type MoveKind, type Phase } from './motion-moves';
 import { KindMark, LayerIcon, SETTING_NAMES, shortTime } from './MotionTimeline';
 import { Button, Segmented, Slider, Switch, TextRow, ValueRow } from '../../../ui';
 
@@ -37,7 +37,21 @@ function MovePicture({ kind, phase, layer, going }: { kind: MoveKind; phase: Pha
 const ARROW: Record<Going, string> = { up: 'M10 15V5M6 9l4-4 4 4', down: 'M10 5v10M6 11l4 4 4-4', left: 'M15 10H5M9 6l-4 4 4 4', right: 'M5 10h10M11 6l4 4-4 4' };
 const seconds = (v: number) => `${shortTime(v)} s`;
 
-function Moves({ comp, sel, phase, onPhase, edit, onPlay }: { comp: Composition; sel: Layer; phase: Phase; onPhase: (p: Phase) => void; edit: Edit; onPlay: (from: number, to: number) => void }) {
+/** The move as a line: how far along it is, over the time it takes. */
+function MoveCurve({ layer, phase }: { layer: Layer; phase: Phase }) {
+  const at = curveOf(layer, phase);
+  if (!at) return null;
+  const x = (u: number) => Math.round((14 + u * 208) * 10) / 10, y = (u: number) => Math.round((96 - Math.max(-0.2, Math.min(1.4, at(u))) * 62) * 10) / 10;
+  return (
+    <svg className="mo-curve" viewBox="0 0 236 114" role="img" aria-label="How the move goes over its time">
+      <path d={Array.from({ length: 61 }, (_, i) => `${i ? 'L' : 'M'}${x(i / 60)} ${y(i / 60)}`).join('')} />
+      <circle cx={x(0)} cy={y(0)} r="5.5" /><circle cx={x(1)} cy={y(1)} r="5.5" />
+    </svg>
+  );
+}
+const bounceWords = (v: number) => (v < 0.08 ? 'Gentle' : v < 0.22 ? 'Lively' : v < 0.4 ? 'Big' : 'Wild');
+
+function Moves({ comp, sel, phase, onPhase, edit, onPlay, card }: { /** In the card beside the stage: the move's line, and its kinds as words. */ card: boolean; comp: Composition; sel: Layer; phase: Phase; onPhase: (p: Phase) => void; edit: Edit; onPlay: (from: number, to: number) => void }) {
   const { stage } = comp, frame = 1 / stage.fps;
   const m = moveOf(sel, phase), now = m?.kind ?? 'none';
   const [least, most] = limitsOf(stage, sel, phase);
@@ -49,34 +63,42 @@ function Moves({ comp, sel, phase, onPhase, edit, onPlay }: { comp: Composition;
     const made = moveOf(next, phase);
     if (made) onPlay(made.start, made.start + made.len);
   };
-  return (
-    <>
-      <Segmented<Phase> label="When" wide value={phase} onChange={onPhase} choices={PHASES.map((p) => ({ value: p.id, label: p.name }))} />
-      <div className="mo-moves" role="group" aria-label={PHASES.find((p) => p.id === phase)!.name}>
+  const bounce = bounceOf(sel, phase);
+  const starts = m && <Slider key="starts" label="Starts at" value={m.start} min={least} max={Math.max(least + frame, toFrame(stage, most - m.len))} step={frame} origin={least} format={seconds}
+            onChange={(v) => edit((l, c) => retime(c.stage, l, phase, v, m.len), true)} onCommit={(v) => edit((l, c) => retime(c.stage, l, phase, v, m.len))} />;
+  const takes = m && <Slider key="takes" label="Takes" value={m.len} min={frame} max={Math.max(2 * frame, Math.min(phase === 'mid' ? stage.duration : 3, most - m.start))} step={frame} origin={frame} format={seconds}
+            onChange={(v) => edit((l, c) => retime(c.stage, l, phase, m.start, v), true)} onCommit={(v) => edit((l, c) => retime(c.stage, l, phase, m.start, v))} />;
+  const kinds = (
+      <div className={card ? 'mo-kinds' : 'mo-moves'} role="group" aria-label={PHASES.find((p) => p.id === phase)!.name}>
         {MOVES[phase].map((x) => (
           <button key={x.kind} type="button" className="mo-move" aria-pressed={now === x.kind} onClick={() => choose(x.kind)}>
-            <span className="mo-move-pic"><MovePicture kind={x.kind} phase={phase} layer={sel.kind} going={(now === x.kind && m?.going) || 'up'} /></span>{x.name}
+            {!card && <span className="mo-move-pic"><MovePicture kind={x.kind} phase={phase} layer={sel.kind} going={(now === x.kind && m?.going) || 'up'} /></span>}{x.name}
           </button>
         ))}
       </div>
-      {(now === 'slide' || now === 'drift') && (
+  );
+  const goes = (now === 'slide' || now === 'drift') && (
         <div className="mo-going" role="group" aria-label="Going"><span>Going</span>
           {GOINGS.map((g) => <button key={g} type="button" aria-label={`Going ${g}`} title={g[0]!.toUpperCase() + g.slice(1)} aria-pressed={m?.going === g} onClick={() => choose(now, g)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={ARROW[g]} /></svg></button>)}
         </div>
-      )}
-      {m ? (
+      );
+  const when = m ? (
         <div className="mo-when">
-          <Slider label="Starts at" value={m.start} min={least} max={Math.max(least + frame, toFrame(stage, most - m.len))} step={frame} origin={least} format={seconds}
-            onChange={(v) => edit((l, c) => retime(c.stage, l, phase, v, m.len), true)} onCommit={(v) => edit((l, c) => retime(c.stage, l, phase, v, m.len))} />
-          <Slider label="Takes" value={m.len} min={frame} max={Math.max(2 * frame, Math.min(phase === 'mid' ? stage.duration : 3, most - m.start))} step={frame} origin={frame} format={seconds}
-            onChange={(v) => edit((l, c) => retime(c.stage, l, phase, m.start, v), true)} onCommit={(v) => edit((l, c) => retime(c.stage, l, phase, m.start, v))} />
+          {card && bounce !== null && <Slider label="Bounce" value={bounce} min={LEAST_BOUNCE} max={0.6} step={0.01} origin={LEAST_BOUNCE} format={bounceWords}
+            onChange={(v) => edit((l) => setBounce(l, phase, v), true)} onCommit={(v) => { edit((l) => setBounce(l, phase, v)); onPlay(m.start, m.start + m.len); }} />}
+          {card ? [takes, starts] : [starts, takes]}
         </div>
       ) : phase !== 'mid' && (
         <div className="mo-when">
           <Slider label={phase === 'in' ? 'Appears at' : 'Leaves at'} value={phase === 'in' ? sel.in : sel.out} min={phase === 'in' ? 0 : sel.in} max={phase === 'in' ? sel.out : stage.duration} step={frame} origin={phase === 'in' ? 0 : stage.duration} format={seconds}
             onChange={(v) => edit((l) => { if (phase === 'in') l.in = v; else l.out = v; }, true)} onCommit={(v) => edit((l, c) => { if (phase === 'in') l.in = toFrame(c.stage, v); else l.out = toFrame(c.stage, v); })} />
         </div>
-      )}
+      );
+  return (
+    <>
+      <Segmented<Phase> label="When" wide value={phase} onChange={onPhase} choices={PHASES.map((p) => ({ value: p.id, label: p.name }))} />
+      {card && <MoveCurve layer={sel} phase={phase} />}
+      {card ? <>{when}{kinds}{goes}</> : <>{kinds}{goes}{when}</>}
     </>
   );
 }
@@ -158,7 +180,9 @@ function All({ comp, sel, time, keySel, edit, onKey }: { comp: Composition; sel:
   );
 }
 
-export function MotionPanel({ comp, sel, time, keySel, page, phase, onPage, onPhase, change, onKey, onPlay, onSettings, onSlide, onMobius }: {
+export function MotionPanel({ card = false, comp, sel, time, keySel, page, phase, onPage, onPhase, change, onKey, onPlay, onSettings, onSlide, onMobius }: {
+  /** Beside the stage, named in the card's head (docs/design/apps-and-the-desk.md). */
+  card?: boolean;
   comp: Composition; sel: Layer | null; time: number; keySel: { layer: string; prop: PropName; t: number } | null; page: Page; phase: Phase; onPage: (p: Page) => void; onPhase: (p: Phase) => void;
   change: (fn: (c: Composition) => void, live?: boolean) => void; onKey: (k: { layer: string; prop: PropName; t: number } | null) => void; onPlay: (from: number, to: number) => void; onSettings: () => void; onSlide: () => void; onMobius?: () => void;
 }) {
@@ -180,12 +204,12 @@ export function MotionPanel({ comp, sel, time, keySel, page, phase, onPage, onPh
   const edit: Edit = (fn, live) => change((c) => { const l = c.layers.find((x) => x.id === sel.id); if (l) fn(l, c); }, live);
   const words = sel.kind === 'text' ? (sel.text ?? '').split('\n')[0]! : kindName(sel.kind);
   return (
-    <div className="mo-panel" aria-label={`About the ${kindName(sel.kind).toLowerCase()}`}>
+    <div className="mo-panel" data-card={card || undefined} aria-label={`About the ${kindName(sel.kind).toLowerCase()}`}>
       {page === 'moves'
-        ? <header className="mo-panel-head"><LayerIcon layer={sel} /><div><h2>{sel.name}</h2><p className="mo-faint">{words}</p></div></header>
+        ? <header className="mo-panel-head" data-own-name><LayerIcon layer={sel} /><div><h2>{sel.name}</h2><p className="mo-faint">{words}</p></div></header>
         : <header className="mo-panel-head"><button type="button" className="mo-back" aria-label="Back" title="Back" onClick={() => { onPage('moves'); onKey(null); }}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" /></svg></button><h2>{page === 'look' ? 'Look' : 'All settings'}</h2></header>}
       {page === 'moves' ? <>
-        <Moves key={sel.id} comp={comp} sel={sel} phase={phase} onPhase={onPhase} edit={edit} onPlay={onPlay} />
+        <Moves key={sel.id} card={card} comp={comp} sel={sel} phase={phase} onPhase={onPhase} edit={edit} onPlay={onPlay} />
         <div className="mo-do mo-do-two"><Button onClick={() => onPage('look')}>Look</Button><Button onClick={() => onPage('all')}>All settings</Button></div>
       </> : page === 'look' ? <Look comp={comp} sel={sel} time={time} edit={edit} />
         : <All comp={comp} sel={sel} time={time} keySel={keySel} edit={edit} onKey={onKey} />}

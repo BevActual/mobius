@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 // Style's panel has Docs' look (DocStylePanel), with what a cell has.
 import '../../common/pages/docs-one.css';
@@ -36,7 +36,11 @@ export interface CellStyles {
   rows: readonly MenuEntry[];
 }
 
-function StylePanel({ s, close }: { s: CellStyles; close: () => void }) {
+/** A press beside the grid leaves the keys and the chosen cells where they are. */
+const stay = (e: MouseEvent) => { if ((e.target as Element).closest('button')) e.preventDefault(); };
+
+/** `kept`: at the side, where it stays through any number of choices. */
+export function StylePanel({ s, close, kept = false }: { s: CellStyles; close: () => void; kept?: boolean }) {
   const pick = (run: () => void) => () => { close(); run(); };
   const icon = (label: string, title: string, shape: ReactNode, on: boolean | undefined, run: () => void) => (
     <button key={label} type="button" aria-label={label} title={title} {...(on === undefined ? {} : { 'aria-pressed': on })} onClick={pick(run)}>{shape}</button>
@@ -48,7 +52,7 @@ function StylePanel({ s, close }: { s: CellStyles; close: () => void }) {
     </div>
   );
   return (
-    <div className="doc-style sheet-style">
+    <div className="doc-style sheet-style" data-kept={kept || undefined} onMouseDown={kept ? stay : undefined}>
       <div className="doc-style-row" role="group" aria-label="Words">
         {icon('Bold', 'Bold (Ctrl+B)', I.bold, s.bold, () => s.mark('b'))}{icon('Italic', 'Italic (Ctrl+I)', I.italic, s.italic, () => s.mark('i'))}{icon('Underline', 'Underline (Ctrl+U)', I.underline, s.underline, () => s.mark('u'))}
       </div>
@@ -80,7 +84,7 @@ export function SheetsBar({ add, style, number, sums, arrange, errors, chart, na
 }) {
   const filtering = arrange.some((e) => e.label === 'Filter' && e.checked);
   const cells: BarTool[] = [
-    ...(style ? [{ label: 'Style', title: 'Style: marks, colors, borders and tables', icon: I.style, panel: (close: () => void) => <StylePanel s={style} close={close} /> }] : []),
+    ...(style ? [{ label: 'Style', title: 'Style: marks, colors, borders and tables', icon: I.style, side: 'format', panel: (close: () => void) => <StylePanel s={style} close={close} /> }] : []),
     { label: 'Number format', title: 'How numbers look', icon: ICONS.number, menu: number },
   ];
   const work: BarTool[] = [

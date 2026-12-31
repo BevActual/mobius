@@ -54,6 +54,8 @@ async function otherWindow(key: string, seed?: string): Promise<void> {
     const o = { client: joined.client as string, version: 0, text: '', heard: 0, off: () => {}, beat: 0 };
     if (seed !== null) {
       await live.seed(key, joined.client, 0, seed);
+      // The window that saves the file says what is in it (useNotes.ts, fileHolds).
+      await live.fileIs(key, seed);
       o.text = seed;
     } else {
       o.text = (joined.steps as Step[]).reduce(apply, joined.base as string);

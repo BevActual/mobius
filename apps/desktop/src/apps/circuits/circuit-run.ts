@@ -20,6 +20,8 @@ export interface CircuitHost {
 /** Real seconds in one stretch, how many of them stay worked out ahead, and how many the scope shows. */
 const PIECE = 0.25, AHEAD = 0.3, SAMPLES = 120;
 export const WINDOW = 5;
+/** How many stay to be looked back at: long enough to see something slow come round twice. */
+export const KEPT = 25;
 
 /** How fast to show a circuit that repeats every `period` seconds: as it is when that can be followed by eye, else so that a turn takes one to two seconds. */
 export function speedFor(period: number | null): number {
@@ -98,7 +100,7 @@ export class Runner {
     const end = this.stretches.at(-1)?.to ?? 0;
     // A window that was away comes back to where it was, not to all that would have happened.
     this.at = Math.min(end, this.at + Math.min(seconds, 0.1) * this.speed);
-    const first = this.stretches.findIndex((s) => s.to >= this.at - WINDOW * 1.2 * this.speed);
+    const first = this.stretches.findIndex((s) => s.to >= this.at - KEPT * 1.05 * this.speed);
     if (first > 0) this.stretches.splice(0, first);
     this.ask();
   }
@@ -134,6 +136,7 @@ export class Runner {
   past(of: { net: number } | { part: string }, seconds: number): { t: number[]; v: number[] } {
     const t: number[] = [], v: number[] = [];
     for (const s of this.stretches) {
+      if (s.to < this.at - seconds) continue;
       const list = 'net' in of ? s.volts[of.net] : s.amps[of.part];
       if (!list) continue;
       const every = s.samples > 1 ? (s.to - s.from) / (s.samples - 1) : 0;

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { deskFrom, launch, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
 /** A part of several components: listed, chosen, cut away, taken apart and run (docs/apps/create.md, CAD). */
@@ -10,6 +10,8 @@ type Component = { id: string; name: string; finish?: string; like?: string; at?
 const shot = async (name: string) => { if (process.env.MOBIUS_SHOTS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SHOTS, name) }); };
 type Part = { version: 1; shapes: { id: string; kind: string; in?: string; teeth?: number }[]; components?: Component[]; section?: Record<string, number> };
 
+/** CAD as it is with the Desk on. MOBIUS_DESK=off runs the same with today's side bar. */
+const DESK = process.env.MOBIUS_DESK !== 'off';
 let fixture: Fixture;
 let mobius: Launched | undefined;
 let model: ModelFixture | undefined;
@@ -20,6 +22,11 @@ const shell = () => mobius!.shell;
 const view = (): Locator => shell().getByRole('region', { name: 'Part: Drive' });
 const list = (): Locator => shell().getByRole('navigation', { name: 'In this part' });
 const inspector = (): Locator => shell().locator('.cad-inspector');
+const look = async (name: string) => {
+  if (!DESK) { await view().getByRole('button', { name, exact: true }).click(); return; }
+  await view().getByRole('button', { name: 'Look from' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: new RegExp(`^${name}`) }).click();
+};
 const works = (): Locator => view().getByRole('group', { name: 'See how it works' });
 
 test.beforeEach(async () => { fixture = await startFixture(); userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-machine-')); });
@@ -28,11 +35,14 @@ test.afterEach(async () => { await mobius?.close(); mobius = undefined; await mo
 async function start(part: object): Promise<void> {
   fs.mkdirSync(path.dirname(file()), { recursive: true });
   fs.writeFileSync(file(), JSON.stringify(part));
+  if (DESK) deskFrom(userData);
   model = await startModel([]);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await expect(DESK ? shell().getByRole('button', { name: 'Back to Desk' }) : shell().getByRole('textbox', { name: 'Message Mobius' })).toBeVisible({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('CAD');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(DESK ? 'Drive' : 'CAD');
+  // On the Desk the part is found by its name.
+  if (DESK) await expect(shell().getByRole('option').first()).toHaveAccessibleName(/^Drive/);
   await shell().keyboard.press('Enter');
   await expect(view()).toBeVisible();
 }
@@ -58,7 +68,7 @@ test('a machine lists its components, and one is chosen in the list or the view 
   await shell().getByRole('option', { name: 'Polished steel' }).click();
   await expect.poll(() => saved().components?.[2]?.finish).toBe('polished');
   // From above, the middle of the view is the plate's, sun and planet; a corner of the plate chooses it, a second click its disk.
-  await view().getByRole('button', { name: 'Top', exact: true }).click();
+  await look('Top');
   const box = (await view().getByRole('application', { name: '3D view' }).boundingBox())!;
   const at = async () => { await shell().mouse.click(box.x + box.width / 2 - box.height * 0.2, box.y + box.height / 2); };
   await at();
@@ -88,10 +98,10 @@ test('a machine is cut away, taken apart and run, and only the cut is kept in it
 
 test('a part of one piece becomes a machine when it is given a component, and a gear goes into it', async () => {
   await start({ version: 1, shapes: [{ id: 's1', name: 'Block', kind: 'box', size: [40, 40, 10], colour: '#22aa66' }] });
-  await list().getByRole('button', { name: 'Add a shape' }).click();
+  await shell().getByRole('button', { name: 'Add a shape' }).click();
   await shell().getByRole('menuitem', { name: 'New component' }).click();
   await expect.poll(() => saved().components?.map((c) => c.name)).toEqual(['Drive', 'Component']);
-  await list().getByRole('button', { name: 'Add a shape' }).click();
+  await shell().getByRole('button', { name: 'Add a shape' }).click();
   await shell().getByRole('menuitem', { name: 'Gear' }).click();
   await expect.poll(() => saved().shapes.map((s) => [s.kind, s.in])).toEqual([['box', 'c1'], ['gear', 'c2']]);
   await inspector().getByLabel('Teeth', { exact: true }).fill('24');
@@ -176,17 +186,17 @@ test('a bracket of a machine is held, pushed and checked, and the set-up is kept
   // Held at its foot, seen in the middle from the front low down; pushed down on the shelf, in the middle from above.
   const box = (await view().getByRole('application', { name: '3D view' }).boundingBox())!;
   const click = async (down: number) => { await shell().mouse.click(box.x + box.width / 2, box.y + box.height * down); };
-  await view().getByRole('button', { name: 'Front', exact: true }).click();
+  await look('Front');
   await click(0.65);
   await expect(inspector().getByRole('group', { name: 'Held at' }).getByText('Face 1')).toBeVisible();
   await inspector().getByRole('group', { name: 'Pushed at' }).getByRole('button', { name: 'Choose faces' }).click();
-  await view().getByRole('button', { name: 'Top', exact: true }).click();
+  await look('Top');
   await click(0.6);
   const load = inspector().getByRole('group', { name: 'Pushed face 1' });
   await expect(load.getByRole('combobox', { name: 'Direction' })).toHaveText(/Into the face/);
   await load.getByLabel('Newtons on face 1').fill('400');
   await expect.poll(() => (saved() as Part & { stress?: { of: string; held: { way: number[] }[]; loads: { force: number[] }[] } }).stress).toMatchObject({ of: 'c1', held: [{ way: [0, -1, 0] }], loads: [{ force: [0, 0, -400] }] });
-  await view().getByRole('button', { name: '3D', exact: true }).click();
+  await look('3D');
   await shot('cad-stress-set.png');
   await inspector().getByRole('button', { name: 'Check it' }).click();
   const says = inspector().getByRole('status', { name: 'Result' });

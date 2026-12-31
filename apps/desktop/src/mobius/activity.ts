@@ -59,7 +59,7 @@ const LABELS: Record<string, string> = {
   'tasks.list': 'Reading your tasks',
   'show.list': 'Showing a list beside you',
   'show.day': 'Showing a day beside you',
-  'show.thread': 'Showing a conversation beside you',
+  'show.thread': 'Showing a thread beside you',
   'show.note': 'Showing a note beside you',
   'show.doc': 'Showing a document beside you',
   'show.point': 'Pointing something out',

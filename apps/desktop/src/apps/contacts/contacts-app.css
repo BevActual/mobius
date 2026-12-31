@@ -116,3 +116,70 @@
 /* White over the picture; with Mobius's panel beside it, the window's buttons stand over the panel instead. */
 .app[data-one][data-app="contacts"]:has(.ct-view[data-poster]):not(:has(.dock:is(.right, .inspector):not([data-floating], [hidden]))) .window-btn { color: #fff; }
 .app[data-one] .ct-letter { top: 0; }
+
+/* ---- With the Desk on (docs/design/contacts-app.md, The card): a calm card in one column, its main button and the chosen row
+   in the app's colour, the people used lately first. In a small window the list and the card take turns. */
+.app[data-one] .ct-view[data-calm] { container-type: inline-size; }
+.ct-view[data-calm] .ct-body { grid-template-columns: clamp(240px, 24%, 340px) 1fr; }
+.ct-people { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ct-people > .ct-list { flex: 1; min-height: 0; }
+.app[data-one] .ct-people > .ct-list { border: 0; }
+.ct-view[data-calm] .ct-people { padding-top: var(--bar-h); }
+.app[data-one] .ct-view[data-calm] .ct-list { padding: var(--sp-1) var(--sp-3) var(--sp-4); }
+.ct-view[data-calm] .ct-row { gap: var(--sp-3); padding: 8px var(--sp-3); }
+.ct-view[data-calm] .ct-row-name { font-weight: var(--fw-medium, 500); }
+.ct-group { padding: var(--sp-4) var(--sp-3) 6px; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+li:first-child > .ct-group { padding-top: var(--sp-1); }
+.ct-view[data-calm] .ct-letter { padding-inline: var(--sp-3); }
+.ct-find { display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-3) var(--sp-1); }
+.ct-find .side-search { flex: 1; min-width: 0; margin: 0; }
+.ct-place { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-1) var(--sp-5) var(--sp-1); font-size: var(--fs-sm); }
+.ct-place h2 { margin: 0; overflow: hidden; color: var(--muted); font-size: inherit; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+
+.ct-person { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; max-width: 760px; margin: 0 auto; padding: calc(var(--bar-h) + var(--sp-5)) var(--sp-6) var(--sp-6); }
+.app[data-one] .ct-pane > .ct-person { padding-top: calc(var(--bar-h) + var(--sp-5)); }
+.ct-person-head { display: flex; align-items: center; gap: var(--sp-5); }
+.ct-person-head .ct-avatar { flex: none; }
+.ct-person-name { flex: 1; min-width: 0; }
+.ct-person-name h2 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.ct-person-name p { margin: 2px 0 0; color: var(--muted); }
+.ct-person-more { flex: none; align-self: flex-start; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.ct-person-more svg { width: 20px; height: 20px; fill: currentColor; }
+.ct-person-more:is(:hover, [data-popup-open]) { background: var(--sel); color: var(--ink); }
+.ct-ways { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-5); }
+.ct-way { display: inline-flex; align-items: center; gap: var(--sp-2); height: 36px; padding: 0 16px 0 14px; border: 0; border-radius: var(--radius-pill); background: var(--fill); color: var(--ink); font: inherit; font-weight: var(--fw-medium, 500); cursor: pointer; transition: filter var(--dur-fast) var(--ease); }
+.ct-way svg, .ct-between-row > svg, .ct-back svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ct-way:hover { filter: brightness(0.95); }
+.ct-way[data-main] { background: var(--app-contacts); color: #fff; }
+.ct-way[data-main]:hover { filter: brightness(1.08); }
+.ct-person :is(.ct-between, .ct-details) { margin-top: var(--sp-6); }
+.ct-person h3 { margin: 0; padding-bottom: var(--sp-3); border-bottom: var(--hairline-w) solid var(--hairline); font-size: var(--fs-md); font-weight: 600; }
+.ct-between ul { margin: 0; padding: 0; list-style: none; }
+.ct-between li { border-bottom: var(--hairline-w) solid var(--hairline); }
+.ct-between li:last-child { border: 0; }
+.ct-between-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; padding: 10px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ct-between-row > svg { color: var(--muted); }
+.ct-between-row:hover .ct-between-words > :first-child { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
+.ct-between-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ct-between-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-between-words > :first-child { font-weight: var(--fw-medium, 500); }
+.ct-between-words > :last-child, .ct-between-when { color: var(--muted); }
+.ct-between-when { flex: none; font-variant-numeric: tabular-nums; }
+.ct-between-more { margin-top: var(--sp-1); padding: 4px 2px; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.ct-between-more:hover { color: var(--ink); }
+.ct-details .ct-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: var(--sp-4) var(--sp-5); padding-top: var(--sp-4); }
+.ct-details .ct-fields > div { display: block; min-width: 0; }
+.ct-details .ct-fields > [data-wide] { grid-column: 1 / -1; }
+.ct-details .ct-fields dt { padding: 0 0 1px; }
+.ct-details .ct-link { color: inherit; }
+.ct-details .ct-soon { color: var(--muted); }
+.ct-back { display: none; }
+@container (max-width: 700px) {
+  .ct-view[data-calm] .ct-body { grid-template-columns: 1fr; }
+  .ct-view[data-calm] .ct-body[data-reading] > .ct-people, .ct-view[data-calm] .ct-body:not([data-reading]) > .ct-pane { display: none; }
+  .app[data-one] .ct-view[data-calm] .ct-pane { border: 0; }
+  .ct-back { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; margin-bottom: var(--sp-4); }
+  .app[data-one] .ct-pane > .ct-back { margin: calc(var(--bar-h) + var(--sp-3)) var(--sp-5) 0; padding-block: 0; }
+  .app[data-one] .ct-pane > .ct-back ~ * { padding-top: var(--sp-4); }
+  .app[data-one] .ct-pane > .ct-person, .ct-person { padding-inline: var(--sp-5); padding-top: calc(var(--bar-h) + var(--sp-3)); }
+}

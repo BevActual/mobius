@@ -11,7 +11,7 @@ import { Menu, PointMenu, SidebarSearch, type MenuEntry } from '../../ui';
 
 const PLUS = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>;
 
-export function CadShapes({ shapes, at, selected, search, add, does, tells, menuFor, onSelect, onRoll, onHide, onMove, tree, children }: {
+export function CadShapes({ shapes, at, selected, search, add, does, tells, menuFor, onSelect, onRoll, onHide, onMove, tree, made, children }: {
   shapes: readonly Shape[];
   /** How many are built: the marker sits after that many (all of them when it equals the count). */
   at: number;
@@ -28,6 +28,8 @@ export function CadShapes({ shapes, at, selected, search, add, does, tells, menu
   onMove: (id: string, to: number) => void;
   /** An assembly's components, in place of the one list, given what is searched for. */
   tree?: (asked: string) => ReactNode;
+  /** In the panel How it's made: each step's icon and size in plain words, and the chosen one's settings under it. Shapes are added at the foot of the view. */
+  made?: { icon: (s: Shape) => ReactNode; says: (s: Shape) => string; under: ReactNode };
   children?: ReactNode;
 }) {
   const [query, setQuery] = useState('');
@@ -85,12 +87,12 @@ export function CadShapes({ shapes, at, selected, search, add, does, tells, menu
     </li>
   );
   return (
-    <nav className="cad-shapes" aria-label="In this part">
-      <div className="side-new"><Menu label="Add a shape" entries={add} trigger={<button type="button" className="side-new-row">{PLUS}<span>Add a shape</span></button>} /></div>
+    <nav className="cad-shapes" data-made={made ? true : undefined} aria-label="In this part">
+      {!made && <div className="side-new"><Menu label="Add a shape" entries={add} trigger={<button type="button" className="side-new-row">{PLUS}<span>Add a shape</span></button>} /></div>}
       {search && <SidebarSearch label="Find a shape" placeholder="Find a shape" value={query} onChange={setQuery} />}
       {tree ? tree(asked) : n > 0 && (
         <section>
-          <div className="cad-shapes-head"><h3>In order</h3>{at < n && <button type="button" className="cad-build-all" title="Build every shape again" onClick={() => roll(n)}>Build all</button>}</div>
+          {(!made || at < n) && <div className="cad-shapes-head"><h3>{made ? `Built up to ${at} of ${n}` : 'In order'}</h3>{at < n && <button type="button" className="cad-build-all" title="Build every shape again" onClick={() => roll(n)}>Build all</button>}</div>}
           <ol ref={list} aria-label="Shapes">
             {found.map(({ s, i }) => (
               <Fragment key={s.id}>
@@ -99,12 +101,14 @@ export function CadShapes({ shapes, at, selected, search, add, does, tells, menu
                   onContextMenu={(e) => { e.preventDefault(); onSelect(s.id); setMenu({ x: e.clientX, y: e.clientY, s }); }}>
                   <button type="button" className="cad-shape-name" aria-pressed={s.id === selected} aria-label={`${s.name}, ${does(s)}${i >= at ? ', not built now' : ''}`} title="Drag to change the order · double-click to build up to here"
                     onPointerDown={(e) => dragRow(e, s.id)} onClick={() => { if (!dragged.current) onSelect(s.id); }} onDoubleClick={() => roll(i + 1)}>
-                    <span>{s.name}</span><span className="cad-tells" aria-hidden="true">{tells(s)}</span>
+                    {made ? <><i className="cad-step-icon" aria-hidden="true">{made.icon(s)}</i><span className="cad-step-words"><span>{s.name}</span><span className="cad-step-says">{made.says(s)}</span></span></>
+                      : <><span>{s.name}</span><span className="cad-tells" aria-hidden="true">{tells(s)}</span></>}
                   </button>
                   <button type="button" className="cad-eye" aria-label={`${s.hidden ? 'Show' : 'Hide'} ${s.name}`} aria-pressed={!!s.hidden} title={s.hidden ? 'Show it' : 'Hide it (left out of the part)'} onClick={() => onHide(s.id)}>
                     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" />{s.hidden ? <path d="M4 4l12 12" /> : <circle cx="10" cy="10" r="2" />}</svg>
                   </button>
                 </li>
+                {made && s.id === selected && <li className="cad-step-own">{made.under}</li>}
               </Fragment>
             ))}
             {!asked && at === n && marker}

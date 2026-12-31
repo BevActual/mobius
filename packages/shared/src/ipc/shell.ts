@@ -565,6 +565,9 @@ export interface ShellBridge {
     push(path: string, client: string, version: number, steps: unknown[]): Promise<{ ok: boolean; version?: number }>;
     since(path: string, version: number): Promise<{ ok: true; version: number; steps: unknown[]; clients: string[]; reset?: boolean; base?: unknown } | { ok: false; error?: string }>;
     compact(path: string, client: string, version: number, doc: unknown): Promise<{ ok: boolean }>;
+    /** What the file held when the owner last read or wrote it (null when never said), and saying so. */
+    file(path: string): Promise<{ text: string | null }>;
+    fileIs(path: string, text: string): Promise<unknown>;
     leave(path: string, client: string): Promise<unknown>;
     alive(clients: string[]): Promise<unknown>;
     onSteps(listener: (s: { path: string; version: number; steps: unknown[]; clients: string[] }) => void): () => void;

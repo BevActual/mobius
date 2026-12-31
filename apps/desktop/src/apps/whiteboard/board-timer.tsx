@@ -36,7 +36,7 @@ type Run = { ends: number; left?: undefined } | { ends?: undefined; left: number
  * A workshop timer for the board, as FigJam's and Miro's: pick the minutes, pause and go on, stop. When it reaches zero
  * it chimes and says so. It is kept with the open board, not in the file.
  */
-export function BoardTimer({ onDone, one = false }: { onDone: () => void; /** On the one-row bar: an icon like the others there. */ one?: boolean }) {
+export function BoardTimer({ onDone, one = false, starts }: { onDone: () => void; /** On the one-row bar: an icon like the others there. */ one?: boolean; /** Started from elsewhere (the tools at the foot): given what starts it, and drawn only while it runs. */ starts?: { current: (minutes: number) => void } }) {
   const [run, setRun] = useState<Run | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
@@ -53,8 +53,10 @@ export function BoardTimer({ onDone, one = false }: { onDone: () => void; /** On
     return () => window.clearInterval(id);
   }, [run]);
   const start = (minutes: number) => { setMenuAt(null); const t = Date.now(); setNow(t); setRun({ ends: t + minutes * 60_000 }); };
+  if (starts) starts.current = start;
   const left = run ? (run.ends !== undefined ? run.ends - now : run.left) : 0;
   const lengths = TIMER_MINUTES.map((m) => ({ label: m === 1 ? '1 minute' : `${m} minutes`, run: () => start(m) }));
+  if (!run && starts) return null;
   if (!run && one) return <OneTool align="end" tool={{ label: 'Timer', title: 'Timer: for everyone at the board', icon: barIcon('M10 8v3l2 1.500M8 3.500h4', <circle cx="10" cy="11" r="5.500" />), menu: lengths }} />;
   if (!run) {
     return (

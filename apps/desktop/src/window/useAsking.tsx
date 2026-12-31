@@ -273,6 +273,7 @@ export function useAsking(w: WithSidePanels) {
   const viewApps = { tasks: tasks.all, events: calendar.events, calendars: calendar.calendars, mail: { messages: mail.messages, unread: mail.counts.all, accounts: mail.accounts.length }, notes: notes.notebooks, conversations: conversation.list };
   const openViewTarget = (t: TileTarget) => {
     if (t.kind === 'app') openApp(t.app);
+    else if (t.kind === 'thing') openTarget(t.target);
     else if (t.kind === 'note') openTarget({ app: 'notes', path: t.path, title: t.title });
     else if (t.kind === 'conversation') openTarget({ app: 'agent', conversation: t.id });
     else if (t.kind === 'table') { openApp('database'); void databases.choose(t.database, t.table); }

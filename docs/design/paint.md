@@ -54,6 +54,30 @@ was.
   - The `zip` crate is already in the workspace.
   - Layers cross the bridge as PNG data, as Photo's pictures do.
 
+## With the Desk on
+
+The picture is the window. What is needed to paint lies over it on glass, and nothing else is there
+([An app, with the Desk on](apps-and-the-desk.md)). With the Desk off, Paint keeps its bar, its list and its column.
+
+- **The picture runs to the window's edges** when it opens, where that hides a fifth of it at most and makes it no more
+  than half as large again (`fillZoom`). Otherwise, and with **Ctrl+0**, the whole of it stands clear of the tools.
+  **Fill the window**, under the picture's name, puts it back. The bar takes white words on dark glass only while the
+  picture is behind all of it.
+- **The tools** (`PaintHand.tsx`) are an upright capsule at the left: brush, eraser, smudge, retouch, fill, text, select,
+  move. Kinds of one thing share a place, which shows the kind used last.
+- **The brush** is the capsule under them: size, strength, eyedropper, color. Its sliders stay in their place when the
+  tool in hand has no use for them, so nothing moves under the hand. A press on the brush takes it up; a press on it in
+  hand shows the brushes.
+- **At the foot** is what the tool in hand needs beyond that: which shape to select, a font, how far a fill reaches, and
+  what can be done to a selection. The brush needs nothing there, so nothing is there.
+- **Adjust**, **Image** and **Guides** are menus in the bar. Animation is a row of Image, and its timeline opens at the
+  foot of the window.
+- **Layers** are a small card at the lower right: the list, and at its foot a new layer, what can be done to the one
+  chosen, its settings, and **Keep open at the side**, which puts them in their column. Paint remembers which. The bar's
+  last button puts them away.
+- **In a small view** (under 760 px wide or 700 px tall) the tools lie along the foot and the brush's capsule stays at the
+  left. Under 900 px wide the layers wait to be asked for.
+
 ## What it shares with Photo
 
 | Photo already has | Paint uses it for |

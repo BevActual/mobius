@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { MAIN_BOT_ID, conversationIdFor } from '@mobius/shared';
+import { onMoved, placeAfter } from '../common/library/moved';
+import type { Move } from '../things';
 import type { Here } from './surface';
 
 /**
@@ -33,6 +35,16 @@ function writeItemChats(chats: ItemChats): void {
     window.localStorage.setItem(KEY, text);
   } catch { /* Not remembered. */ }
   window.dispatchEvent(new Event(ITEM_CHATS_EVENT));
+}
+
+/** The same chats once files have moved or have new names: each goes with its thing (`note:docs/Work/Plan.md`). */
+export function chatsAfter(chats: ItemChats, moves: readonly Move[]): ItemChats {
+  const went: ItemChats['items'] = {}, items: ItemChats['items'] = {};
+  for (const [key, chat] of Object.entries(chats.items)) {
+    const at = key.indexOf(':') + 1, now = key.slice(0, at) + placeAfter(key.slice(at), moves);
+    (now === key ? items : went)[now] = chat;
+  }
+  return Object.keys(went).length ? { ...chats, items: { ...items, ...went } } : chats;
 }
 
 /** What a chat is about, for All chats: the item's name, or null for the general chat and older chats. */
@@ -94,6 +106,7 @@ export function useItemChats(here: Here | null, on: boolean, open: { id: string;
   now.current = open;
   const keptNow = useRef(kept);
   keptNow.current = kept;
+  useEffect(() => onMoved((moves) => { const was = readItemChats(), after = chatsAfter(was, moves); if (after !== was) writeItemChats(after); }), []);
   const key = on ? (here ? `item:${here.key}` : 'general') : null;
   const label = useRef('');
   label.current = here?.label ?? '';

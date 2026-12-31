@@ -71,7 +71,8 @@
 
 /* Tasks with due dates: a ring to tick, like Reminders in Apple's Calendar. */
 .cal-task { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 1px var(--sp-1); border-radius: var(--radius-small); font-size: var(--fs-sm); line-height: 18px; cursor: pointer; }
-.cal-task:hover { background: var(--soft); }
+.cal-task:hover, .cal-task[data-lit] { background: var(--soft); }
+.cal-task-due { font-style: normal; color: var(--muted); }
 .cal-task input { appearance: none; flex: none; width: 13px; height: 13px; margin: 0; border-radius: 50%; border: 1.5px solid var(--muted); background: transparent; cursor: pointer; }
 .cal-task input:checked { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px var(--bg); }
 .cal-task input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -253,7 +254,7 @@
 /* A task with a due time, at its hour in Day and Week: a thin line on paper, beside any event it falls inside. Its time is in its name and tooltip, as events in a month keep theirs. */
 /* A timed task is the same block as an event (tint, small radius), with its circle where an event has its edge. */
 .calendar-page .cal-task[data-timed] { position: absolute; z-index: 2; height: 22px; padding: 0 var(--sp-2) 0 5px; background: color-mix(in srgb, var(--muted) 12%, var(--paper)); border: 0; border-radius: var(--radius-small); font-size: var(--fs-sm); }
-.calendar-page .cal-task[data-timed]:hover { background: color-mix(in srgb, var(--muted) 20%, var(--paper)); }
+.calendar-page .cal-task[data-timed]:hover, .calendar-page .cal-task[data-timed][data-lit] { background: color-mix(in srgb, var(--muted) 20%, var(--paper)); }
 .calendar-page .cal-task-repeat { flex: none; width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .cal-meeting { align-self: flex-start; }
 .cal-invitees { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0; padding: 0 2px; list-style: none; color: var(--muted); font-size: var(--fs-sm); }
@@ -337,12 +338,12 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 .calendar-page .cal-change-float .change-float { margin: 0; align-items: stretch; }
 /* Quick add: what was understood, as pills (Fantastical): when, where, which calendar. */
 .cal-quick-hint { align-items: center; }
-.cal-quick-hint .cal-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--radius-panel); background: var(--soft); color: var(--ink); font-size: var(--fs-xs); white-space: nowrap; }
-.cal-quick-hint .cal-pill[data-kind="calendar"] { color: var(--muted); }
+:is(.cal-quick-hint, .cal-foot-said) .cal-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--radius-panel); background: var(--soft); color: var(--ink); font-size: var(--fs-xs); white-space: nowrap; }
+:is(.cal-quick-hint, .cal-foot-said) .cal-pill[data-kind="calendar"] { color: var(--muted); }
 /* With more than one calendar the pill is a menu: the same pill, with a chevron, and a fill on hover. */
-.cal-quick-hint button.cal-pill { gap: 4px; padding-right: 6px; border: 0; font: inherit; font-size: var(--fs-xs); cursor: default; }
-.cal-quick-hint button.cal-pill:hover, .cal-quick-hint button.cal-pill[aria-expanded="true"] { background: var(--line); color: var(--ink); }
-.cal-quick-hint button.cal-pill svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+:is(.cal-quick-hint, .cal-foot-said) button.cal-pill { gap: 4px; padding-right: 6px; border: 0; font: inherit; font-size: var(--fs-xs); cursor: default; }
+:is(.cal-quick-hint, .cal-foot-said) button.cal-pill:hover, :is(.cal-quick-hint, .cal-foot-said) button.cal-pill[aria-expanded="true"] { background: var(--line); color: var(--ink); }
+:is(.cal-quick-hint, .cal-foot-said) button.cal-pill svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Month: an event across days is one bar per week row: the edge only where it truly starts, its title once. */
 .calendar-page .cal-month-cell .cal-event.cal-event[data-joins-before], .calendar-page .cal-month-cell .cal-event.cal-event[data-compact][data-span][data-joins-before]:not([data-all-day]) { border-left: 0; padding-left: 9px; }
@@ -416,7 +417,7 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 .calendar-page .cal-agenda-day[data-today] .cal-agenda-num { background: var(--ink); color: var(--on-ink); font-weight: var(--fw-semibold); }
 .calendar-page .cal-agenda-day[data-today] .cal-agenda-wd { color: var(--ink); }
 .calendar-page .cal-agenda-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.calendar-page .cal-agenda-event { display: grid; grid-template-columns: 10px 128px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); width: 100%; min-height: 30px; padding: 4px 8px; border: 0; background: transparent; font: inherit; font-size: var(--fs-sm); color: var(--ink); text-align: left; cursor: pointer; border-radius: var(--radius-control); transition: background var(--dur-fast) var(--ease); }
+.calendar-page .cal-agenda-event { display: grid; grid-template-columns: 10px 144px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); width: 100%; min-height: 30px; padding: 4px 8px; border: 0; background: transparent; font: inherit; font-size: var(--fs-sm); color: var(--ink); text-align: left; cursor: pointer; border-radius: var(--radius-control); transition: background var(--dur-fast) var(--ease); }
 .calendar-page .cal-agenda-event:hover { background: var(--soft); }
 .calendar-page .cal-agenda-event[data-picked] { background: color-mix(in srgb, var(--event) 14%, transparent); }
 .calendar-page .cal-agenda-event[data-proposed] { outline: 1.5px dashed var(--mobius); outline-offset: -1.5px; color: var(--mobius); }
@@ -497,7 +498,89 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 /* An event opened to read: a little more room round it than the form has. */
 .cal-pop-layer > .cal-editor[data-pop][data-reading] { width: min(372px, calc(100vw - 24px)); outline: none; }
 .cal-editor[data-reading] .cal-invitees { display: none; }
-/* With no side bar the views stand in the bar; what is being added still opens under it. */
-.cal-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); max-width: none; padding: 0; }
+.cal-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .cal-bar .cal-step { display: flex; flex-direction: row; align-items: center; }
-.cal-over[data-bare] { min-height: 0; }
+
+/* ---- With the Desk on (docs/design/calendar.md): today is the widest day, its free time is said in words, and an event
+   is added in the field at the foot. The hours and the lists end above that field. */
+.one-bar-field.cal-bar { max-width: none; padding: 0; }
+.one-bar-field.cal-bar .cal-step { flex: none; gap: 0; height: 38px; padding: 0 3px; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
+.one-bar-field.cal-bar .cal-step > .cal-today { background: none; }
+.one-bar-field.cal-bar .cal-step > .cal-today:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.calendar-page[data-desk] .cal-scroll { padding-bottom: var(--foot-room); scroll-padding: var(--sp-6) 0 var(--foot-room); }
+.calendar-page[data-desk] :is(.cal-agenda, .cal-year) { padding-bottom: var(--foot-room); }
+.calendar-page[data-desk] .cal-month { padding-bottom: calc(var(--foot-room) - var(--sp-2)); }
+.calendar-page[data-desk] > .ui-undo { bottom: calc(var(--foot-room) - var(--sp-2)); }
+
+/* The days: the name, then the date, and beside today's when the day is free. */
+.calendar-page[data-desk] .cal-days { border-bottom: 0; }
+.calendar-page[data-desk] .cal-day-head { align-items: center; gap: var(--sp-2); min-height: 52px; font-weight: var(--fw-medium); }
+.calendar-page[data-desk] .cal-day-head b { min-width: 0; height: auto; padding: 0; font-size: 19px; font-weight: var(--fw-semibold); letter-spacing: -0.02em; }
+.calendar-page[data-desk] .cal-day-head[data-today] b, .calendar-page[data-desk] .cal-day-head[data-today]:not(:disabled):hover b { width: auto; height: auto; background: none; color: var(--ink); font-size: 26px; border-radius: 0; }
+.calendar-page[data-desk] .cal-day-head:not(:disabled):hover { background: var(--soft); }
+.calendar-page[data-desk] .cal-day-head:not(:disabled):hover b { background: none; }
+.cal-free-after { min-width: 0; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-regular); color: var(--muted); }
+.calendar-page[data-desk] .cal-days, .calendar-page[data-desk] .cal-all-day { padding-right: 0; }
+
+.calendar-page[data-desk] .cal-day-head:disabled { opacity: 1; color: var(--muted); }
+.calendar-page[data-desk] .cal-day-head:disabled[data-today] { color: var(--ink); }
+
+/* Half a sentence says nothing: a day too narrow for it leaves it out. */
+@container (max-width: 230px) { .calendar-page .cal-day-head .cal-free-after { display: none; } }
+
+/* All day: one bar across its days, its name once and as long as the bar. */
+.calendar-page[data-desk] .cal-all-day-cell { gap: 3px; padding: 3px 4px 6px; border-left-color: transparent; }
+.calendar-page[data-desk] .cal-all-day-cell :is(.cal-event, .cal-lane) { box-sizing: border-box; flex: none; height: 25px; min-height: 0; border-radius: 7px; align-items: center; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-event { padding: 0 9px; border-left: 0; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-event b { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-event[data-joins-before] { margin-left: -5px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-event[data-joins-after] { margin-right: -4px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-event[data-span]:not([data-quiet]) { position: relative; z-index: 1; overflow: visible; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-event[data-span]:not([data-quiet]) b { flex: none; max-width: calc(var(--run, 1) * 100%); pointer-events: none; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-task { align-items: center; min-height: 25px; padding: 0 6px; }
+.calendar-page[data-desk] .cal-all-day-cell .cal-task input { width: 14px; height: 14px; margin: 0; }
+
+.calendar-page[data-desk] .cal-hour + .cal-all-day-cell .cal-event[data-joins-before] { margin-left: 0; }
+
+/* The hours: today in a breath of the current time's red, the other hours as calm as they can be. */
+.calendar-page[data-desk] .cal-column { background-image: linear-gradient(var(--line) 1px, transparent 1px); background-size: 100% var(--hour, 64px); background-position: 0 0; }
+.calendar-page[data-desk] .cal-column[data-today] { background-color: color-mix(in srgb, var(--danger) 3%, transparent); }
+.calendar-page[data-desk] .cal-offhours { background: color-mix(in srgb, var(--ink) 1.5%, transparent); }
+.calendar-page[data-desk] .cal-column[data-today] .cal-offhours { background: none; }
+.calendar-page[data-desk] .cal-now { height: 2px; border-radius: 2px; }
+.calendar-page[data-desk] .cal-column > .cal-event { border-left: 0; border-radius: 9px; padding: 5px 9px 5px 12px; box-shadow: inset 3px 0 0 var(--event); }
+.calendar-page[data-desk] .cal-column > .cal-event[data-selected] { box-shadow: inset 3px 0 0 var(--event), inset 0 0 0 1.5px var(--ink); }
+.calendar-page[data-desk] .cal-column > .cal-event[data-clash] { box-shadow: inset 3px 0 0 var(--danger); }
+.calendar-page[data-desk] .cal-column > .cal-event:is([data-proposed], [data-suggested]:not([data-keeping])) { box-shadow: none; }
+.calendar-page[data-desk] .cal-column > .cal-event[data-compact] { align-items: center; padding-top: 0; padding-bottom: 0; }
+.calendar-page[data-desk] .cal-column > .cal-event b { font-weight: var(--fw-semibold); }
+.calendar-page[data-desk] .cal-column[data-wide] > .cal-event { padding-left: 14px; font-size: 14px; }
+.calendar-page[data-desk] .cal-column[data-wide] > .cal-event b { font-size: 15px; }
+.calendar-page[data-desk] .cal-column[data-wide] > .cal-event:not([data-compact])[data-tall] { padding-top: 8px; }
+.calendar-page[data-desk] .cal-column[data-wide] > .cal-event:has(.cal-event-faces) b { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.cal-free { position: absolute; left: 0; right: 0; display: flex; align-items: center; padding: 0 16px; color: var(--muted); font-size: var(--fs-md); pointer-events: none; }
+.cal-free > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-page .cal-event .cal-event-faces { display: flex; align-items: center; margin-top: 6px; overflow: visible; }
+.calendar-page .cal-event-faces .face { flex: none; display: grid; place-items: center; border-radius: 50%; font-weight: var(--fw-semibold); object-fit: cover; }
+.calendar-page .cal-event-faces .face + .face { margin-left: -6px; }
+.cal-event-faces em { margin-left: 6px; font-style: normal; font-size: var(--fs-sm); }
+.calendar-page .cal-event[data-joins] { padding-right: 76px !important; }
+.cal-event-join { position: absolute; z-index: 2; right: 12px; height: 28px; padding: 0 14px; border: 0; border-radius: 14px; translate: 0 calc(-100% - 6px); background: var(--accent); color: var(--on-accent); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); cursor: default; }
+.cal-event-join:hover { filter: brightness(1.06); }
+.cal-event-join:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* The field at the foot: what was understood stands over it. */
+.calendar-page .ui-foot-field input:focus-visible { box-shadow: none; }
+.cal-foot-said { display: flex; align-items: center; gap: var(--sp-2); }
+.cal-foot-said > p { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.cal-foot-said > p b { color: var(--ink); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.cal-foot-problem { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
+.cal-foot-mic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--fill); color: var(--ink); cursor: default; }
+.cal-foot-mic:hover { background: var(--fill-hover); }
+.cal-foot-mic[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+.cal-foot-mic:disabled { opacity: 0.5; }
+.cal-foot-mic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.cal-foot-mic:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.cal-more-to svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.cal-view-pick { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 12px; border-radius: 14px; }
+.cal-view-pick svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

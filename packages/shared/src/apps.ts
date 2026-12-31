@@ -52,7 +52,7 @@ export interface AppCard {
   also?: string;
   things: AppThing[];
   /** What it can keep current inside a card Mobius makes (docs/design/made-for-you.md): asked for as `<app>/<id>`. */
-  shows?: { id: string; can: string; takes: string }[];
+  shows?: { id: string; can: string; takes: string; /** Kept from inside the app by the person; Mobius is not told of it. */ by?: 'person' }[];
   /** What another app can be given of its things, best first (docs/design/handing-over.md): each a HandForm. */
   gives?: string[];
   /** What can be put in one of its things: how that is said, and what a new one for it is called. */
@@ -73,7 +73,7 @@ export interface AppCard {
 }
 
 /** What work can be on its way from one app to another. */
-export type HandForm = 'picture' | 'lines' | 'words' | 'table';
+export type HandForm = 'picture' | 'lines' | 'words' | 'table' | 'film' | 'sound' | 'shape';
 
 /** Something an app keeps, in a workspace folder of its own. */
 export interface AppThing {

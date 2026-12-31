@@ -437,3 +437,54 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-day-name { font-weight: var(--fw-medium); }
 .mail-day-text, .mail-day-when { color: var(--muted); font-size: var(--fs-sm); }
 .mail-day-when { flex: none; font-variant-numeric: tabular-nums; }
+.mail-replies, .mail-kept-words { display: contents; }
+
+/* ---- With no side bar (the Desk): one list, what needs an answer first, and the reply at the foot of the email. ---------- */
+.mail-group-name { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 14px 20px 6px; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
+.mail-group-name > span { font-weight: var(--fw-regular); color: var(--muted); font-variant-numeric: tabular-nums; }
+.mail-list > [role="group"] { display: flex; flex-direction: column; }
+.mail-list > [role="group"] + [role="group"], .mail-rest { margin-top: var(--sp-3); }
+.mail-row-ready { display: inline-flex; align-items: center; gap: 5px; }
+.mail-row-ready svg { flex: none; }
+.mail-rest ul { margin: 0; padding: 0; list-style: none; }
+.mail-fold { display: flex; align-items: center; gap: 12px; width: calc(100% - 2 * var(--sp-2)); min-height: 44px; margin: 0 var(--sp-2); padding: 0 12px 0 20px; border: 0; border-radius: 11px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); text-align: left; cursor: default; }
+.mail-fold:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.mail-fold:focus-visible, .mail-fold-faces { flex: none; display: flex; }
+.mail-fold-faces:empty { display: none; }
+.mail-fold-faces > * + * { margin-left: -10px; box-shadow: 0 0 0 2px var(--paper); }
+.mail-fold-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-fold-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.mail-list-only { display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: 6px 20px; font-size: var(--fs-sm); color: var(--muted); }
+.mail-list-only > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-list-all { flex: none; margin-left: auto; padding: 2px 6px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-weight: var(--fw-medium); cursor: default; }
+/* The email: who and when on one line, the others under the name, and the earlier ones with their faces. */
+.app[data-no-side] .mail-page .mail-reader { flex: 1 0 auto; }
+.app[data-no-side] .mail-page .mail-reader-who { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-3); }
+.app[data-no-side] .mail-page .mail-reader-who .mail-to { display: block; }
+.app[data-no-side] .mail-page .mail-facts { grid-column: 1 / -1; }
+.app[data-no-side] .mail-earlier-head { align-items: center; min-height: 42px; font-size: var(--fs-md); }
+/* The reply stands at the foot of the page, over the email when that is long. */
+.mail-foot { position: sticky; z-index: 3; bottom: 0; display: grid; gap: var(--sp-2); margin: auto -20px 0; }
+.mail-foot > :is(.mail-reply-box, .mail-kept, .mail-compose[data-inline]) { box-sizing: border-box; max-width: none; padding: 16px 20px; border: var(--hairline-w) solid var(--one-line); border-radius: 22px; background: var(--raised); box-shadow: var(--shadow-2, var(--shadow-1)); }
+.mail-foot > .mail-reply-box { align-items: center; padding: 10px 12px 10px 20px; }
+.mail-foot .mail-reply-start { min-height: 32px; justify-content: center; }
+.mail-foot .mail-reply-start .mail-reply-hint { display: none; }
+.mail-foot > .mail-kept { gap: var(--sp-3); }
+.mail-foot .mail-kept-words { display: grid; gap: var(--sp-2); max-height: 34vh; overflow-y: auto; }
+.mail-foot .mail-suggested-body { color: var(--ink); }
+.mail-foot .mail-attached { margin: 0; }
+.mail-foot .mail-attached li { padding-right: var(--sp-2); }
+.mail-foot .mail-compose .mail-attached li { padding-right: 4px; }
+/* Send at the end, where the eye ends; read and reached in the order Send, Change, Discard. */
+.mail-foot .mail-suggested-actions { flex-direction: row-reverse; justify-content: flex-start; gap: var(--sp-2); }
+.mail-foot .mail-kept-by { flex: 1 1 0; order: 9; display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: var(--fs-sm); cursor: help; }
+.mail-foot .mail-kept-by svg { flex: none; }
+.mail-foot > .mail-compose[data-inline] { max-height: 66vh; gap: var(--sp-1); }
+.mail-foot .mail-body-wrap { flex: 1 1 auto; min-height: 84px; overflow-y: auto; }
+.mail-foot .mail-compose .mail-body { min-height: 84px; }
+.mail-foot .mail-suggested-actions .btn:not(.primary) { background: none; color: var(--body); }
+.mail-foot .mail-suggested-actions .btn:not(.primary):hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+.mail-foot .mail-field input { height: 32px; }
+.mail-put-away { margin-right: var(--sp-2); }
+/* With little room who wrote it stands on a line of its own, over the buttons. */
+@container (max-width: 760px) { .mail-foot .mail-suggested-actions { flex-wrap: wrap-reverse; } .mail-foot .mail-kept-by { flex: 1 0 100%; } }

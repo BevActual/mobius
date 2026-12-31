@@ -4,6 +4,7 @@ import { PointMenu, useMenuCounted, type MenuEntry } from './Menu';
 import { useInspector } from './PanelTabs';
 import { afterPaint } from './frame';
 import { answersFind, asksToFind, findBox } from './find-box';
+import { LIST_WANTED } from '../common/basics/commands';
 import { dockIn, dockLeaves, dockOut, growFrom } from '../common/basics/motion';
 
 /**
@@ -57,6 +58,8 @@ export interface PanelSpec {
    *  like any other until it is hidden, which the app remembers. The value is what is open now: once it
    *  changes, the choice was made. */
   over?: string;
+  /** How wide it is over the page, where a list needs more than one column (320 unless said). */
+  overWidth?: number;
 }
 
 /** The shell's own panels (pieces), in every app's layout beside the app's own. A layout inside another gets none. */
@@ -150,10 +153,15 @@ function writeLayout(app: string, layout: SavedLayout) {
 }
 
 /** A dock's size within its range. `room` is the content's height, for the bottom dock. */
-export function clampDock(dock: PanelDock, size: number, room = Infinity): number {
+export function clampDock(dock: PanelDock, size: number, room = Infinity, least: number = DOCK_SIZE.bottom.min): number {
   if (dock !== 'bottom') return Math.round(Math.min(DOCK_SIZE[dock].max, Math.max(DOCK_SIZE[dock].min, size)));
-  const max = Math.max(DOCK_SIZE.bottom.min, Math.floor(room * DOCK_SIZE.bottom.maxShare));
-  return Math.round(Math.min(max, Math.max(DOCK_SIZE.bottom.min, size)));
+  const max = Math.max(least, Math.floor(room * DOCK_SIZE.bottom.maxShare));
+  return Math.round(Math.min(max, Math.max(least, size)));
+}
+/** The least the bottom dock may be: lower than usual when everything in it says it works in less (Photo's strip). */
+export function leastBottom(shown: readonly PanelSpec[]): number {
+  const own = shown.map((p) => p.min?.height ?? DOCK_SIZE.bottom.min);
+  return own.length ? Math.min(DOCK_SIZE.bottom.min, Math.max(...own)) : DOCK_SIZE.bottom.min;
 }
 
 /** One place in a dock: a panel on its own, or a tab group's shown panels with the one in front. */
@@ -339,7 +347,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
       if (e.defaultPrevented) return;
       const dock = !mac() && pressIs(LIST_KEY, e, false) ? 'left' : DOCKS.find((d) => pressIs(DOCK_KEYS[d], e, mac()));
       // A place that uses the key for itself says so (Music's notes join with Ctrl+J, as in a studio).
-      if (dock && (e.target as Element | null)?.closest?.(`[data-own-keys~="${DOCK_KEYS[dock]}"]`)) return;
+      if (dock && (e.target as Element | null)?.closest?.(`[data-own-keys~="${DOCK_KEYS[dock].replace('\\', '\\\\')}"]`)) return;
       const all = dock ? panels.filter((p) => p.dock === dock) : [];
       if (all.length === 0) return;
       e.preventDefault();
@@ -357,9 +365,12 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
       const hit = panels.find((p) => p.keys && pressIs(p.keys, e, mac()));
       if (hit) { e.preventDefault(); toggle(hit.id); }
     };
+    // A command the list answers, sent while the list is put away.
+    const onWanted = () => { const list = panels.find((p) => p.over !== undefined); if (list && !isShown(list)) toggle(list.id); };
+    window.addEventListener(LIST_WANTED, onWanted);
     window.addEventListener('keydown', onDock, true);
     window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('keydown', onDock, true); window.removeEventListener('keydown', onKey); };
+    return () => { window.removeEventListener(LIST_WANTED, onWanted); window.removeEventListener('keydown', onDock, true); window.removeEventListener('keydown', onKey); };
   }, [panels, isShown, toggle, update]);
 
   // Ctrl+F in an app with no find of its own goes to its search box, showing the app's list first when that is where the
@@ -407,10 +418,10 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   const leftSize = atLeast('left', left, clampDock('left', saved.size.left ?? left.find((p) => p.size)?.size ?? DOCK_SIZE.left.initial));
   const bottom = panels.filter(docked('bottom'));
   const rightSize = atLeast('right', right, clampDock('right', saved.size.right ?? right.find((p) => p.size)?.size ?? DOCK_SIZE.right.initial));
-  const bottomSize = atLeast('bottom', bottom, clampDock('bottom', saved.size.bottom ?? bottom.find((p) => p.size)?.size ?? DOCK_SIZE.bottom.initial, mainHeight.current), mainHeight.current);
+  const bottomSize = atLeast('bottom', bottom, clampDock('bottom', saved.size.bottom ?? bottom.find((p) => p.size)?.size ?? DOCK_SIZE.bottom.initial, mainHeight.current, leastBottom(bottom)), mainHeight.current);
   const resize = (dock: PanelDock, size: number | undefined) => update((was) => {
     const next = { ...was.size };
-    if (size === undefined) delete next[dock]; else next[dock] = clampDock(dock, size, mainHeight.current);
+    if (size === undefined) delete next[dock]; else next[dock] = clampDock(dock, size, mainHeight.current, dock === 'bottom' ? leastBottom(bottom) : undefined);
     return { ...was, size: next };
   });
   // Close in a tab group's header hides the whole group.
@@ -504,7 +515,23 @@ function OverPage({ onPressed, panel, onClose, onKeep }: { /** Something in it w
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
-  useLayoutEffect(() => { if (box.current) growFrom(box.current, 'left'); }, []);
+  // Under what the app marked as its place (`data-list-from`), else in the page's corner.
+  const { overWidth } = panel;
+  useLayoutEffect(() => {
+    const el = box.current, page = el?.offsetParent;
+    if (!el || !page) return undefined;
+    const place = () => {
+      if (overWidth) el.style.width = `min(${overWidth}px, calc(100% - 24px))`;
+      const from = document.querySelector('[data-list-from]')?.getBoundingClientRect();
+      if (!from || from.width === 0) { el.style.left = ''; return; }
+      const at = page.getBoundingClientRect();
+      el.style.left = `${Math.round(Math.max(12, Math.min(from.left - at.left, at.width - el.offsetWidth - 12)))}px`;
+    };
+    place();
+    growFrom(el, 'left');
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [overWidth]);
   useEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // After the menu it was chosen from has given the keyboard back to its button.

@@ -16,7 +16,8 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   opened, or last used. Mobius fills one place only, Made for you.
 - **Each thing is said once.** What needs you is a row in Needs you and a mark on its card, and nowhere else. A thing in
   a space is on that space's Open, not on the Desk's.
-- **A card is the thing itself**: the page, the picture, the last answer. Its app's icon and its name are under it.
+- **A card is the thing itself**: the page, the picture, the last answer. Its app's icon and its name are under it, and on
+  the Desk's own Overview the space it is kept in.
   A web page shows its site's icon.
 - **A conversation with Mobius is a thread** in every word on the Desk. "Chat" is for talking with people, in Messages.
 - **Nothing flashes.** Everything that moves uses one spring that doesn't bounce, for about half a second. With Reduce
@@ -54,7 +55,8 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   it at the end of the row, where it goes on being live. A card's menu makes it wider, moves it or takes it off, and Undo
   brings it back; nothing else moves them. Four fit, or three beside Made for you, and the rest are behind Show all. The
   row is a dashboard's file (`views/`), so the dashboard pinned to Home is the Desk's row. With widgets, Carry on is a line
-  of small pictures under them.
+  of small pictures under them. Add a widget, at the row's end and in the menu under the space's name, brings one from an
+  app ([Its cards on the Desk](apps-and-the-desk.md#2-its-cards-on-the-desk)).
 - **Open**: what is open in the space, pinned things first, then one line that counts the rest of what it holds. A
   card's menu, or a right click, pins it, puts it in a space or closes it. Delete closes the card the keys are on.
   An app that was only looked in has no card, since All apps opens it just as well.
@@ -65,11 +67,15 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   stopping. Nothing appears or goes in a single frame: what is new comes up, what has gone leaves, a kept card travels
   into the row, and the field becomes an answer's message box. No glow, blur or color bursts. A new part of the
   Overview gets `data-glide` with a name of its own. With Reduce Motion things only fade.
-- **The field**, at the foot: the launcher's own list, opening upward. It finds, opens, does and asks. Typing anywhere
+- **The field**, at the foot: the launcher's own list, opening upward. It finds, opens, does and asks. The same
+  question typed again is asked again; its old thread is in the list above. In an app, Ctrl+K answers in the thread beside
+  it. Typing anywhere
   on the Desk goes to it, and so does Ctrl+K.
 - **All apps**, the one button beside the field (Andrew, 30 December 2026: "just one button would do"; there was a row of
   the person's apps before): every app by name, with the field finding among them, and Activity,
-  Changes, the Store and Settings at its foot. An app opened from a space opens in that space.
+  Changes, the Store and Settings at its foot. An app opened from a space opens in that space. New, at its top, starts a
+  document, a workbook or a deck, an email or an event. An app with nothing in the space yet shows its shelf here
+  instead of opening empty ([An app, with the Desk on](apps-and-the-desk.md)).
 - **The first morning** has nothing to show, so there is a greeting, the field in the middle, All apps, and what is
   left to set up.
 
@@ -178,6 +184,8 @@ bar is gone.
    Sheets and Slides without a side bar, and Andrew tries it.
    Those three are built (this page, Apps without a side bar); the groundwork is under way.
 5. The Desk tried full: many spaces, hundreds of things, several agents. Then the other apps.
+   Beside it, what an app is now that the Desk is the hub: Docs, Sheets and Slides, then Mail and Calendar
+   ([An app, with the Desk on](apps-and-the-desk.md)).
 6. Panels from the same parts, floating or docked, one remembered choice for each app: Photo, Paint, Video and Design
    start floating; 3D, CAD, Code and Music start docked.
 7. The Desk for everyone, and the old Home, launcher window and list taken out.

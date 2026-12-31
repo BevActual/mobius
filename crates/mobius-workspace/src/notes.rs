@@ -131,7 +131,27 @@ fn is_comment_line(line: &str) -> bool {
 }
 
 pub fn title_of(content: &str, file_stem: &str) -> String {
-    content.lines().map(str::trim).find_map(|l| l.strip_prefix("# ").map(str::trim).filter(|t| !t.is_empty())).unwrap_or(file_stem).chars().take(200).collect()
+    let heading = content.lines().map(str::trim).find_map(|l| l.strip_prefix("# ").map(without_look).filter(|t| !t.is_empty()));
+    heading.as_deref().unwrap_or(file_stem).chars().take(200).collect()
+}
+
+/// A title's words when the whole of it was given a look in Docs (italic, a color, a size): `*Plan*` is called "Plan".
+/// Marks inside it stay, since `snake_case` and `2 * 3` are words too.
+fn without_look(title: &str) -> String {
+    let mut t = title.trim();
+    'peel: loop {
+        if let Some(inner) = t.strip_prefix("<span style=\"").and_then(|r| r.split_once("\">")).and_then(|(_, r)| r.strip_suffix("</span>")).filter(|r| !r.contains("<span")) {
+            t = inner.trim();
+            continue;
+        }
+        for mark in ["**", "~~", "==", "++", "*", "_"] {
+            if let Some(inner) = t.strip_prefix(mark).and_then(|r| r.strip_suffix(mark)).filter(|r| !r.is_empty() && !r.trim_matches('*').contains(mark)) {
+                t = inner.trim();
+                continue 'peel;
+            }
+        }
+        return t.to_owned();
+    }
 }
 
 /// A new deck: one slide with nothing on it, or its title once it was given one.
@@ -1047,7 +1067,8 @@ impl Notes {
 
     /// A text of a page put among its versions, whatever was kept a moment before: the one not chosen when the page was
     /// changed somewhere else while it was being typed in. Never for a locked page, whose words would lie there unsealed.
-    pub fn keep_text(&self, path: &str, text: &str) -> Res<Value> {
+    /// `replaces` is the one kept for the same question before, which the newer words take the place of.
+    pub fn keep_text(&self, path: &str, text: &str, replaces: Option<u64>) -> Res<Value> {
         let now = fs::read_to_string(self.page(path)?).map_err(|_| "that page is not there".to_owned())?;
         if !(self.ext == "md" || self.typed_versions) || !self.keeps_versions || is_locked(&now) || is_locked(text) {
             return Err("this page keeps no versions".into());
@@ -1060,6 +1081,9 @@ impl Notes {
         let mut when = clock.max(kept_times(&folder, self.ext).last().map_or(0, |l| l + 1));
         while folder.join(format!("{when}.{}", self.ext)).exists() {
             when += 1;
+        }
+        if let Some(old) = replaces.filter(|old| folder.join(format!("{old}.{}", self.ext)).is_file()) {
+            when = old;
         }
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
         mobius_save::whole(folder.join(format!("{when}.{}", self.ext)), text).map_err(|e| e.to_string())?;
@@ -2171,6 +2195,12 @@ mod tests {
     fn the_title_is_the_first_heading_or_the_file_name() {
         assert_eq!(title_of("intro\n# Real title\n# Second", "file"), "Real title");
         assert_eq!(title_of("no heading", "file"), "file");
+        for looks in ["*Plan*", "***Plan***", "**Plan**", "_Plan_", "==Plan==", "<span style=\"color:#c00000\">*Plan*</span>", "*<span style=\"font-size:18pt\">Plan</span>*"] {
+            assert_eq!(title_of(&format!("# {looks}"), "file"), "Plan", "{looks}");
+        }
+        for kept in ["snake_case_name", "**Plan** and **more**", "2 * 3 * 4", "__init__ and __all__"] {
+            assert_eq!(title_of(&format!("# {kept}"), "file"), kept);
+        }
         assert_eq!(title_of("#   \n", "file"), "file");
         assert_eq!(deck_title("### Q4\n## Results\n\n---\n\n## Next\n", "Untitled deck 2"), "Results");
         assert_eq!(deck_title("<!-- slide -->\n\n---\n\n## Next\n", "Untitled deck"), "Untitled deck");
@@ -2330,11 +2360,13 @@ mod tests {
         let path = made["path"].as_str().unwrap().to_owned();
         notes.save(&path, "# Plan\none\n", None).unwrap();
         notes.save(&path, "# Plan\ntwo\n", None).unwrap();
-        notes.keep_text(&path, "# Plan\nmine\n").unwrap();
-        notes.keep_text(&path, "# Plan\ntheirs\n").unwrap();
+        let asked = notes.keep_text(&path, "# Plan\nmi\n", None).unwrap();
+        // Typed on while the question stands: it takes the place of the one kept for it.
+        notes.keep_text(&path, "# Plan\nmine\n", asked["whenMs"].as_u64()).unwrap();
+        notes.keep_text(&path, "# Plan\ntheirs\n", None).unwrap();
         let texts: Vec<String> = notes.versions(&path).unwrap().as_array().unwrap().iter().map(|v| v["content"].as_str().unwrap().to_owned()).collect();
         assert_eq!(texts[..2], ["# Plan\ntheirs\n", "# Plan\nmine\n"]);
-        assert!(notes.keep_text("Work/Gone.md", "x").is_err());
+        assert!(notes.keep_text("Work/Gone.md", "x", None).is_err());
     }
 
     #[test]

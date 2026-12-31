@@ -6,6 +6,9 @@ import { sendCommand } from '../common/basics/commands';
 import { describeCombo, MAX_CONTEXT_ITEM_CHARS, parseLaunchChoice } from '@mobius/shared';
 import { APPS, isListed, isAvailable, appName, type AppId, findApp } from '../apps';
 import { deskOn, setDesk } from './desk/desk-on';
+import { hereOf } from '../mobius/surface';
+import { shelfNow } from './desk/desk-shelf';
+import { DECK_STARTS, DOC_STARTS, SHEET_STARTS } from '../common/library/starts';
 import type { FoundItem } from '../launcher/Launcher';
 import { putAway, showPiece, showTarget } from '../common/between/pieces';
 import { DEFAULT_FOLDER } from '../apps/docs/Docs';
@@ -32,14 +35,14 @@ import { SPACE_KEY } from './parts';
 
 export function useMenus(w: WithAsking) {
   const {
-    workProjects, setSpaceChosen, app, settingsOpen, bindings, commenting, split, narrow, miniOpen, openPieces, look, newLook, appearance, active,
+    workProjects, space, setSpaceChosen, app, settingsOpen, bindings, commenting, split, narrow, miniOpen, openPieces, look, newLook, appearance, active,
     saved, pagePinned, notes, pinnedNotes, turnMarks, checkedLastOn, notesSort, docs, tasks, tasksDone, calendar,
     conversation, createActions, openSettings, openInSpace, openSettingsAt, setSheetOpen, openLearn, setSetup, edit, openFind,
     setCommenting, toggleSplit, toggleMini, closeSettings, openApp, openHub, openLauncher, toAddress, togglePin,
     browser, newTab, setSelectionMenu, reading, setToast, terminal, databases, setCheckedLastOn, setNotesSort, mail,
     slides, exportDeck, video, recorder, paint, songs, photos, code, sheets, exportWorkbook, setSideMode, opener, openTarget, openChangedFile, files,
     chat, wiki, setWikiPlace, openRemembered, used, openLauncherIn, launcherOpen, launcherSources, ownApp, hasRight,
-    openRight, setFocusToken, setIncoming, settings, setChatOpen, setTalkToken, homeTab, startTaskNow, widgetsForWindow,
+    openRight, setFocusToken, setIncoming, settings, setChatOpen, setTalkToken, homeTab, startTaskNow, widgetsForWindow, sendAsked,
   } = w;
   const menuContext: MenuContext = {
     app,
@@ -304,7 +307,10 @@ export function useMenus(w: WithAsking) {
   launcherCommands.push({ id: 'open-agents', label: 'Agents', detail: 'Your named agents', run: () => { closeSettings(); setSideMode('bots'); openApp('agent'); } });
   // The Desk is being built beside Home: only here, and off until chosen.
   launcherCommands.push(deskOn() ? { id: 'desk', label: 'Go back to the old Home', also: 'desk', detail: 'Turns the Desk off', run: () => { setDesk(false); void w.preferences.set({ desk: 'off' }); } } : { id: 'desk', label: 'Try the Desk', detail: 'The new Home, still being built', run: () => { setDesk(true); void w.preferences.set({ desk: 'on' }); homeTab.current(); } });
+  // What a new document, workbook or deck can start from, by name ("Invoice"): the Desk is where work begins.
+  if (deskOn()) for (const [app, one, starts] of [['docs', 'document', DOC_STARTS], ['sheets', 'workbook', SHEET_STARTS], ['slides', 'deck', DECK_STARTS]] as const) for (const s of starts) launcherCommands.push({ id: `start-${app}-${s.id}`, label: s.name, detail: `New ${one}`, run: () => w.startFrom(app, s.id) });
   // A space by its name, on the Desk.
+  if (deskOn() && space) launcherCommands.push({ id: 'space-desk', label: 'Desk', detail: 'Everything, from every space', run: () => { setSpaceChosen(''); try { localStorage.setItem(SPACE_KEY, ''); } catch { /* kept while Mobius is open */ } homeTab.current(); } });
   if (deskOn()) for (const p of workProjects) launcherCommands.push({ id: `space-${p.id}`, label: p.name, detail: 'Space', run: () => { setSpaceChosen(p.id); try { localStorage.setItem(SPACE_KEY, p.id); } catch { /* kept while Mobius is open */ } homeTab.current(); } });
   launcherCommands.push({ id: 'all-apps', label: 'All apps', detail: 'Every app, with what is happening in it', run: openHub });
   launcherCommands.push({ id: 'open-activity', label: 'Activity', detail: 'What Mobius did, and what needs you', run: () => { closeSettings(); setSideMode('activity'); openApp('agent'); } });
@@ -356,11 +362,13 @@ export function useMenus(w: WithAsking) {
     // Everything found in your apps: what Mobius already holds, then what each app's own source finds.
     find: (query: string) => findInSources(query, launcherFind(launcherSources(), query).slice(0, 8).map((r) => ({ id: r.key, app: targetApp(r.target) ?? (r.target.app === 'calendar' ? 'calendar' : 'agent'), label: r.title, detail: r.where, run: () => { opener.current = null; closeSettings(); openTarget(r.target, r.title); }, ...withShow(r.target, r.title) }))),
     commands: allCommands,
-    openApp: (id: AppId) => {
+    /** 'shelf' where the app has nothing to open, and the Desk shows what it can start from instead. */
+    openApp: (id: AppId): 'shelf' | undefined => {
       opener.current = null; closeSettings(); if (id === 'agent') setSideMode('sessions');
       // Research is a mode now: "Research" opens its reports, in Docs' Research folder (earlier ones are still found by name).
-      if (id === 'research') { openApp('docs'); const latest = docs.notebooks.find((n) => n.name === RESEARCH_FOLDER)?.pages.slice().sort((a, b) => b.modified - a.modified)[0]; if (latest) void docs.open(latest.path, latest.title); return; }
+      if (id === 'research') { openApp('docs'); const latest = docs.notebooks.find((n) => n.name === RESEARCH_FOLDER)?.pages.slice().sort((a, b) => b.modified - a.modified)[0]; if (latest) void docs.open(latest.path, latest.title); return undefined; }
       if (!openInSpace(id)) openApp(id);
+      return shelfNow() === id ? 'shelf' : undefined;
     },
     activateTab: (id: string) => { openApp('browser'); window.mobius.browser.activate(id); },
     newTab,
@@ -376,7 +384,12 @@ export function useMenus(w: WithAsking) {
       setIncoming({ token: Date.now(), item: { kind: 'file', title: item.label.slice(0, 120), source: where, text: text.slice(0, MAX_CONTEXT_ITEM_CHARS) } });
       setFocusToken((n) => n + 1);
     },
-    ask: settings?.configured ? (question: string) => { setChatOpen(true); setFocusToken((n) => n + 1); void conversation.send(question, []); } : undefined,
+    ask: settings?.configured ? (question: string) => {
+      setChatOpen(true); setFocusToken((n) => n + 1);
+      // With the Desk on, what is open goes along, as it does from the thread's own message box.
+      const here = deskOn() && app !== 'agent' ? hereOf(w.surface) : null;
+      sendAsked(question, here ? [here.item] : []);
+    } : undefined,
   };
   // Plain commands typed or said to Mobius run these at once, without the model (app-reflex.ts).
   setAppReflexes({ commands: allCommands, openApp: launch.openApp });

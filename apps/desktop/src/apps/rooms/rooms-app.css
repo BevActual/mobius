@@ -95,3 +95,56 @@
 .rooms-roof > :is(.ui-segmented, .rooms-row) { margin-top: var(--sp-2); }
 .rooms-roof > .ui-segmented { margin-bottom: var(--sp-2); }
 .rooms-roof > .rooms-swatches + .rooms-row { margin-top: var(--sp-4); }
+
+/* With the Desk on (docs/design/apps-and-the-desk.md): the plan drawn lighter, the tools at its foot, the chosen piece's
+   card and the home in 3D as a small picture in the column at its right. */
+.rooms-stage[data-desk] { container-type: size; }
+.rooms-stage[data-desk] .rooms-length { font-size: var(--fs-md); }
+.rooms-stage[data-desk] .rooms-name { font-size: var(--fs-md); }
+.rooms-stage[data-desk] .rooms-area { font-size: var(--fs-sm); }
+.rooms-stage[data-desk] .rooms-piece-part { stroke: color-mix(in srgb, #4a453c 55%, transparent); stroke-width: 1.25; stroke-linejoin: round; }
+.rooms-stage[data-desk] .rooms-piece[data-chosen] .rooms-piece-part { stroke: color-mix(in srgb, #4a453c 55%, transparent); stroke-width: 1.25; }
+.rooms-ring { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.rooms-stage[data-desk] .rooms-swing { stroke-dasharray: none; opacity: 0.45; }
+.rooms-stage[data-desk] .rooms-opening[data-kind="window"]:not([data-chosen]) .rooms-mark { stroke: #7fa9cf; }
+.rooms-stage[data-tool="measure"] .rooms-plan { cursor: crosshair; }
+.rooms-measure path { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.rooms-measure .rooms-typed { font-size: var(--fs-md); }
+/* What to do next stands over the tools. */
+.rooms-stage[data-desk] .rooms-status { left: 50%; bottom: var(--foot-room); justify-content: center; width: max-content; transform: translateX(-50%); }
+.rooms-stage[data-desk] ~ .rooms-note, .rooms-body:has(> [data-desk]) ~ .rooms-note { bottom: calc(var(--foot-room) + var(--sp-2)); }
+/* What a home is built of, then what stands in it. */
+.rooms-stage .ui-foot-tools > button:nth-of-type(6) { margin-left: 13px; overflow: visible; position: relative; }
+.rooms-stage .ui-foot-tools > button:nth-of-type(6)::before { content: ""; position: absolute; left: -8px; top: 12px; bottom: 12px; width: var(--hairline-w); background: color-mix(in srgb, var(--ink) 20%, transparent); }
+
+.rooms-card { gap: var(--sp-3); padding-top: 0; }
+.rooms-card > .rooms-size { color: var(--muted); font-variant-numeric: tabular-nums; }
+.rooms-card .rooms-swatches { flex-wrap: nowrap; justify-content: space-between; gap: 0; }
+.rooms-card .rooms-swatch, .rooms-own-colour, .rooms-card .rooms-own-colour input[type="color"] { width: 22px; height: 22px; }
+.rooms-own-colour { position: relative; border-radius: 50%; }
+.rooms-own-colour input { display: block; }
+/* Another color: a plus until one of the person's own is in use. */
+.rooms-own-colour:not([data-in-use])::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: linear-gradient(var(--ink), var(--ink)) center / 9px 1.5px no-repeat, linear-gradient(var(--ink), var(--ink)) center / 1.5px 9px no-repeat, linear-gradient(var(--field), var(--field)), var(--raised); }
+.rooms-own-colour[data-in-use] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 3.5px var(--accent); }
+.rooms-card .rooms-way { display: flex; align-items: center; gap: var(--sp-2); font-variant-numeric: tabular-nums; }
+.rooms-way svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--success); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.rooms-way[data-tight] svg { stroke: var(--muted); }
+.rooms-more { display: flex; align-items: center; gap: var(--sp-1); margin: 0 calc(-1 * var(--sp-2)); }
+.rooms-more button { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--button-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; }
+.rooms-more button:hover { background: var(--field); }
+.rooms-more button:first-child { margin-right: auto; }
+.rooms-more button[data-danger] { color: var(--danger); }
+.rooms-more svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.rooms-more [aria-expanded="true"] svg { transform: rotate(90deg); }
+
+.rooms-around { position: absolute; z-index: 3; right: var(--sp-3); bottom: var(--foot-room); width: 268px; height: 200px; padding: var(--sp-1); border: 0; border-radius: var(--radius-float); background: var(--raised);
+  box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 14px 40px -16px color-mix(in srgb, #000 38%, transparent); cursor: pointer; }
+.rooms-around canvas { display: block; width: 100%; height: 100%; border-radius: calc(var(--radius-float) - var(--sp-1)); background: #14161b; }
+.rooms-around:not([data-drawn]) { opacity: 0; pointer-events: none; }
+.rooms-around span { position: absolute; left: var(--sp-3); bottom: var(--sp-3); padding: var(--sp-1) var(--sp-3); border-radius: var(--radius-pill); background: rgb(20 22 27 / 72%); color: #fff; font-size: var(--fs-sm); }
+.rooms-around:hover span { background: #14161b; }
+@media (prefers-reduced-motion: no-preference) { .rooms-around { transition: opacity var(--dur-med) var(--ease); } }
+.rooms-card .ui-slider { grid-template-columns: 1fr auto; row-gap: 0; }
+.rooms-card .ui-slider :is(.ui-slider-name, .ui-slider-value) { grid-row: 1; }
+.rooms-card .ui-slider .ui-track { grid-row: 2; grid-column: 1 / -1; width: 100%; }

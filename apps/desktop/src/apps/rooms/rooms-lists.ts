@@ -1,6 +1,7 @@
-/** The doors and windows of a home as a list, for Sheets: what each is, where, and its size, to order or price them. */
+/** Lists of what a home has, for Sheets: its doors and windows to order, and its furniture to shop for. */
 import type { Home, Opening, RoomsUnits } from './rooms-format';
 import type { SheetStart } from '../../common/library/starts';
+import { FURNITURE, type FurnitureKind } from './rooms-furniture';
 import { FOOT, roomsUnits } from './rooms-plan';
 import { along, frameOf, inside, roomsOf } from './rooms-walls';
 
@@ -23,14 +24,47 @@ export function openingRows(home: Home): OpeningRow[] {
   return [...rows.filter((r) => r.kind === 'door'), ...rows.filter((r) => r.kind === 'window')];
 }
 
+/** A name that starts as a sum would be read as one. */
+const words = (t: string) => (/^[=+\-@]/.test(t) ? ` ${t}` : t);
+const fileName = (t: string) => t.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 80);
+const sizeIn = (units: RoomsUnits) => (v: number) => String(units === 'metric' ? Math.round(v * 1000) / 1000 : Math.round((v / FOOT) * 12 * 10) / 10);
+
+/** One line of the shopping list: pieces of the same kind and size in the same room. */
+export interface ShoppingRow { kind: FurnitureKind; room: string; count: number; w: number; d: number; h: number }
+export function shoppingRows(home: Home): ShoppingRow[] {
+  const rows = new Map<string, ShoppingRow>();
+  for (const level of [...home.levels].sort((a, b) => a.z - b.z)) {
+    const rooms = roomsOf(home, level.id);
+    for (const f of home.furniture.filter((x) => x.level === level.id)) {
+      const room = rooms.filter((r) => inside(f.at, r.outline)).sort((a, b) => a.area - b.area)[0]?.label?.name ?? '';
+      const key = [level.id, room, f.kind, f.w, f.d, f.h].join('|'), had = rows.get(key);
+      if (had) had.count++;
+      else rows.set(key, { kind: f.kind, room, count: 1, w: f.w, d: f.d, h: f.h });
+    }
+  }
+  return [...rows.values()];
+}
+/** The furniture as a workbook: how many of each, for which room and how big, with room for a price each. */
+export function shoppingWorkbook(title: string, home: Home, units: RoomsUnits = roomsUnits()): SheetStart {
+  const rows = shoppingRows(home), size = sizeIn(units), unit = units === 'metric' ? 'm' : 'in', last = rows.length + 1;
+  return {
+    id: 'shopping', name: fileName(`${title} shopping list`),
+    cells: [
+      ['What', 'Room', 'How many', `Width (${unit})`, `Depth (${unit})`, `Height (${unit})`, 'Price each', 'Price'],
+      ...rows.map((r, i) => [FURNITURE[r.kind].name, words(r.room), String(r.count), size(r.w), size(r.d), size(r.h), '', `=C${i + 2}*G${i + 2}`]),
+      ['Total', '', `=SUM(C2:C${last})`, '', '', '', '', `=SUM(H2:H${last})`],
+    ],
+    styles: Object.fromEntries(['A', 'C', 'H'].map((c) => [`${c}${last + 1}`, { b: true }])),
+    view: { header: true, freeze: true, widths: { 0: 160, 1: 160 }, formats: { 6: 'currency', 7: 'currency' } },
+  };
+}
+
 /** The list as a workbook: doors, then windows, with their area worked out in the sheet and room for prices. */
 export function openingsWorkbook(title: string, home: Home, units: RoomsUnits = roomsUnits()): SheetStart {
   const rows = openingRows(home), metric = units === 'metric', last = rows.length + 1, unit = metric ? 'm' : 'in';
-  const size = (v: number) => String(metric ? Math.round(v * 1000) / 1000 : Math.round((v / FOOT) * 12 * 10) / 10);
-  // A name that starts as a sum would be read as one.
-  const words = (t: string) => (/^[=+\-@]/.test(t) ? ` ${t}` : t);
+  const size = sizeIn(units);
   return {
-    id: 'openings', name: `${title} doors and windows`.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 80),
+    id: 'openings', name: fileName(`${title} doors and windows`),
     cells: [
       ['Mark', 'Kind', 'Where', 'Level', `Width (${unit})`, `Height (${unit})`, `Sill (${unit})`, metric ? 'Area (m²)' : 'Area (sq ft)', 'Price'],
       ...rows.map((r, i) => [r.mark, r.kind === 'door' ? 'Door' : 'Window', words(r.where), words(r.level), size(r.width), size(r.height), r.kind === 'door' && !r.sill ? '' : size(r.sill), `=ROUND(E${i + 2}*F${i + 2}${metric ? '' : '/144'},2)`, '']),

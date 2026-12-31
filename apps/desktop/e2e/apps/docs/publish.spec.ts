@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, deskFrom, resizeWindow } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 type Item = { id: string; kind: string; x: number; y: number; w: number; h: number; story?: string; fill?: string };
@@ -79,7 +79,7 @@ test('a publication is pages of frames: words flow through text frames, more pag
   await expect.poll(() => saved().pages.length).toBeGreaterThanOrEqual(2);
   const thread = saved().pages.flatMap((p) => p.items).filter((it) => it.story === 's1');
   expect(thread.length).toBeGreaterThanOrEqual(2);
-  await expect(shell().getByLabel('Thread')).toContainText('Frame 1 of');
+  await expect(shell().getByLabel('Thread', { exact: true })).toContainText('Frame 1 of');
 
   // Draw a rectangle on the first page with the R key, below the text frame.
   await page(1).click({ position: { x: 8, y: 8 } });
@@ -384,4 +384,104 @@ test('a picture is moved by hand in its frame: dragged, zoomed by the wheel and 
   await expect(frame).toHaveAttribute('data-cropping', 'true');
   await shell().keyboard.press('Escape');
   await expect(frame).not.toHaveAttribute('data-cropping', 'true');
+});
+
+test('with the Desk on, the pages are a strip at the foot, a spread fills the desk, and a picture has its settings beside it', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'publish', 'Club', 'Flyer files'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'publish', 'Club', 'Flyer files', 'dot.png'), Buffer.from(DOT_PNG, 'base64'));
+  fs.writeFileSync(file(), JSON.stringify({ ...FLYER, page: { ...FLYER.page, facing: true }, pages: [
+    { items: [...FLYER.pages[0]!.items, { id: 'p1', kind: 'picture', x: 15, y: 100, w: 80, h: 60, src: 'Flyer%20files/dot.png' }] }, { items: [] }, { items: [] }] }));
+  deskFrom(userData);
+  mobius = await launch(fixture.origin + '/', { userData });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Flyer');
+  await shell().getByRole('option', { name: /^Flyer/ }).first().click();
+  await expect(page(1)).toBeVisible();
+  const strip = shell().getByRole('navigation', { name: 'Pages' }), beside = shell().getByRole('complementary', { name: 'Inspector' });
+  const kept = () => saved().pages[0]!.items.find((it) => it.id === 'p1') as Item & { zoom?: number; radius?: number };
+
+  // The whole page is in view, over the strip, and nothing stands beside it while nothing is chosen.
+  const foot = (await strip.boundingBox())!, first = (await page(1).boundingBox())!;
+  expect(first.y).toBeGreaterThan(40);
+  expect(first.y + first.height).toBeLessThanOrEqual(foot.y + 1);
+  await expect(beside).toBeHidden();
+  await shot('publish-desk.png');
+
+  // A picture's settings come with it, clear of its page.
+  await page(1).locator('[data-item="p1"]').click();
+  await expect(beside.getByRole('heading', { name: 'Picture frame' })).toBeVisible();
+  expect((await beside.boundingBox())!.x).toBeGreaterThanOrEqual(first.x + first.width);
+  await beside.getByRole('slider', { name: 'Corners' }).fill('6');
+  await expect.poll(() => kept().radius).toBe(6);
+  await beside.getByRole('slider', { name: 'Zoom' }).fill('200');
+  await expect.poll(() => kept().zoom).toBe(2);
+  await shot('publish-desk-picture.png');
+  await beside.getByRole('button', { name: 'Crop', exact: true }).click();
+  await expect(page(1).locator('[data-item="p1"]')).toHaveAttribute('data-cropping', 'true');
+  await shell().keyboard.press('Escape');
+  // Its caption is a text frame under it, chosen to be written in.
+  await beside.getByRole('button', { name: 'Add a caption' }).click();
+  await expect(beside.getByRole('heading', { name: 'Text frame' })).toBeVisible();
+  await expect.poll(() => saved().pages[0]!.items.at(-1)).toMatchObject({ kind: 'text', x: 15, y: 161.5, w: 80 });
+
+  // The strip goes to the spread, whole, and what was chosen on the page before goes with its settings.
+  await strip.getByRole('button', { name: 'Page 3' }).click();
+  await expect(beside).toBeHidden();
+  await expect(strip.getByRole('button', { name: 'Page 3' })).toHaveAttribute('aria-current', 'true');
+  await expect.poll(async () => Math.abs((await page(3).boundingBox())!.y - first.y)).toBeLessThanOrEqual(2);
+  await strip.getByRole('button', { name: 'Page 3' }).press('Alt+ArrowLeft');
+  await strip.getByRole('button', { name: 'Page 1' }).click({ button: 'right' });
+  await expect(shell().getByRole('menuitem', { name: 'Move right' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await strip.getByRole('button', { name: 'Add page' }).click();
+  await expect.poll(() => saved().pages.length).toBe(4);
+
+  // Frames and shapes are drawn from Add, and their keys still work.
+  await strip.getByRole('button', { name: 'Page 1' }).click();
+  await expect.poll(async () => Math.abs((await page(1).boundingBox())!.y - first.y)).toBeLessThanOrEqual(2);
+  await shell().getByRole('button', { name: 'Add', exact: true }).click();
+  await shell().getByRole('menuitem', { name: /^Rectangle/ }).click();
+  await expect(shell().getByText('Drag on the page to draw the rectangle')).toBeVisible();
+  const at = (await page(1).boundingBox())!;
+  await shell().mouse.move(at.x + at.width * 0.3, at.y + at.height * 0.7);
+  await shell().mouse.down();
+  await shell().mouse.move(at.x + at.width * 0.7, at.y + at.height * 0.8, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => saved().pages[0]!.items.at(-1)!.kind).toBe('shape');
+  await expect(beside.getByRole('heading', { name: 'Shape' })).toBeVisible();
+
+  // The rest is under the name: a master is made and changed there.
+  await shell().getByRole('heading', { name: 'Flyer' }).getByRole('button').click();
+  await expect(shell().getByRole('menuitem', { name: 'Page setup…' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'Print or save as PDF…' })).toBeVisible();
+  await shell().getByRole('menuitem', { name: 'New master' }).click();
+  const bar = shell().getByRole('group', { name: 'Changing a master' });
+  await expect(bar).toBeVisible();
+  await shot('publish-desk-master.png');
+  await bar.getByRole('button', { name: 'Done' }).click();
+  await expect(page(1)).toBeVisible();
+});
+
+test('with the Desk on, a small window shows a page at a time, and what is chosen has its tools at the foot', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...FLYER, page: { ...FLYER.page, facing: true }, pages: [FLYER.pages[0], { items: [] }, { items: [] }] }));
+  deskFrom(userData);
+  mobius = await launch(fixture.origin + '/', { userData });
+  await resizeWindow(mobius.app, 720, 760);
+  await expect.poll(() => shell().evaluate(() => window.innerWidth)).toBeLessThanOrEqual(720);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Flyer');
+  await shell().getByRole('option', { name: /^Flyer/ }).first().click();
+  await expect(page(1)).toBeVisible();
+  // Mobius's own panel starts open the first time, over the page here.
+  await shell().getByRole('complementary', { name: 'Agent' }).getByRole('button', { name: 'Hide', exact: true }).click();
+  const strip = shell().getByRole('navigation', { name: 'Pages' });
+  await strip.getByRole('button', { name: 'Page 2' }).click();
+  await expect.poll(async () => { const a = await page(2).boundingBox(), b = await page(3).boundingBox(); return a!.y < b!.y; }).toBe(true);
+  await strip.getByRole('button', { name: 'Page 1' }).click();
+  await page(1).getByRole('button', { name: /^Text frame/ }).click();
+  const tools = shell().getByRole('toolbar', { name: 'Text frame' });
+  await expect(tools).toBeVisible();
+  await shot('publish-desk-small.png');
+  await tools.getByRole('button', { name: 'Words' }).click();
+  await expect(shell().getByRole('textbox', { name: /Words/ })).toBeVisible();
 });

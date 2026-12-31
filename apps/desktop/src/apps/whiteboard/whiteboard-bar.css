@@ -50,3 +50,36 @@
 .canvas-page[data-one] .canvas-handle { border-color: var(--board-pick); border-radius: 50%; }
 .canvas-page[data-one] .canvas-marquee { border-color: var(--board-pick); background: color-mix(in srgb, var(--board-pick) 10%, transparent); }
 .one-own .canvas-timer { height: 36px; background: none; }
+
+/* With the Desk on: the page is the board, its tools at the foot (foot.css), and what is on it looks like paper and ink.
+   A plain section is its name in large type over an open space; one given a color keeps its tint. */
+.board-foot { display: contents; }
+.board-foot .board-colors { padding: 0; }
+.board-foot .board-colors button { min-width: 26px; width: 26px; background: none; }
+.board-foot .board-pick { display: inline-flex; align-items: center; gap: 2px; padding: 0 8px; }
+.board-foot .board-pick .board-down { width: 13px; height: 13px; opacity: 0.6; }
+.board-swatch { box-sizing: border-box; width: 20px; height: 20px; border-radius: 4px; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 2px rgb(0 0 0 / 0.16); }
+.canvas-page[data-desk] .canvas-view { container-type: inline-size; background-color: var(--bg); }
+.canvas-page[data-desk] .canvas-item[data-type="sticky"] { padding: 14px 16px; border-radius: 4px; font-weight: var(--fw-medium); box-shadow: 0 1px 2px rgb(0 0 0 / 0.1), 0 8px 18px -8px rgb(0 0 0 / 0.22); }
+.canvas-page[data-desk] .canvas-item[data-type="sticky"]:has(.board-by) { padding-bottom: 32px; }
+.board-by { position: absolute; left: 16px; right: 16px; bottom: 11px; overflow: hidden; color: rgb(29 29 31 / 0.66); font-size: 12px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.canvas-page[data-desk] .canvas-item[data-type="shape"][data-color="white"] { --item-fill: var(--bg) !important; --item-edge: var(--ink) !important; color: var(--ink); }
+.canvas-page[data-desk] .canvas-arrow:not([data-selected], [data-proposed], [data-drawing]) { stroke: color-mix(in srgb, var(--ink) 66%, var(--bg)); }
+.canvas-page[data-desk] .canvas-lines marker path { fill: context-stroke; }
+.canvas-page[data-desk] .canvas-section-title { margin-bottom: 8px; padding: 0; color: var(--ink); font-size: 26px; line-height: 1.2; letter-spacing: -0.01em; }
+.canvas-page[data-desk] .canvas-item[data-type="section"][data-color="grey"]:not(:hover, [data-selected]) { background: none; }
+.canvas-page[data-desk] :is(.canvas-review, .canvas-note) { bottom: 72px; }
+.canvas-page[data-desk] .board-zoom { bottom: 19px; }
+.canvas-page[data-desk] .canvas-hint { left: 50%; right: auto; bottom: 68px; translate: -50% 0; white-space: nowrap; }
+.board-todo { position: absolute; z-index: 4; left: 16px; bottom: 72px; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--sp-3); width: 300px; max-width: calc(100% - 32px); max-height: calc(100% - 150px); padding: var(--sp-4); border-radius: var(--radius-float); background: var(--raised); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 14px 40px -16px rgb(0 0 0 / 0.38); color: var(--ink); font-size: var(--fs-sm); cursor: default; }
+.board-todo ul { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.board-todo li span { margin-left: var(--sp-2); color: var(--muted); }
+.board-todo > div { display: flex; gap: var(--sp-2); }
+/* Where the tools and their settings need the whole width, how near the board is stands above them. */
+@container (max-width: 700px) { .canvas-page[data-desk] .board-zoom { bottom: 72px; } .canvas-page[data-desk] .board-todo { bottom: 124px; } }
+@container (max-width: 1040px) { .canvas-page[data-desk] .canvas-view:has(.ui-foot-own) .board-zoom { bottom: 96px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .canvas-page[data-desk] .canvas-item[data-type="sticky"] { transition: rotate var(--dur-fast) var(--ease); }
+  .board-todo { animation: board-todo-in var(--dur-med) var(--ease); }
+}
+@keyframes board-todo-in { from { opacity: 0; transform: translateY(var(--sp-3)); } }

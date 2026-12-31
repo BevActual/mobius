@@ -1,5 +1,6 @@
 import type { ChatAccount, ChatChannel, ChatMessage, ChatService, ContextItem, SpaceStatus } from '@mobius/shared';
 import { MAX_CONTEXT_ITEM_CHARS } from '@mobius/shared';
+import { dayLabel, daysFrom, timeLabel, weekdayLabel } from '../../common/time/dates';
 
 export const SERVICE_NAMES: Record<ChatService, string> = { slack: 'Slack', matrix: 'Matrix', teams: 'Teams', discord: 'Discord', telegram: 'Telegram' };
 
@@ -146,4 +147,52 @@ export function spaceSizeText(s: SpaceStatus): string | null {
   if (s.state !== 'downloading' || s.total <= 0) return null;
   const mb = (n: number) => Math.max(1, Math.round(n / 1_000_000));
   return `${Math.min(mb(s.done), mb(s.total))} of ${mb(s.total)} MB`;
+}
+
+/** The kinds of conversation the one list (the Desk) can be narrowed to, by what they are called. */
+export const SHOWN = { all: 'Everyone', unread: 'Unread', rooms: 'Rooms', people: 'People' } as const;
+export type Shown = keyof typeof SHOWN;
+
+/** When a conversation last spoke and its newest words, as far as Mobius knows. */
+export type Newest = Pick<ChatChannel, 'last' | 'said'>;
+
+/**
+ * The one list: pinned conversations first, in the order they were pinned, then the latest first. Slack doesn't say
+ * when a conversation last spoke, so one with something unread counts as now, and the rest follow by name until they are
+ * read. `keep` stays in Unread though it has just been read, so it does not vanish from under the person.
+ */
+export function listed(channels: readonly ChatChannel[], { shown, query, pinned, newest, keep }: {
+  shown: Shown; query: string; pinned: readonly string[]; newest: (c: ChatChannel) => Newest; keep: (c: ChatChannel) => boolean;
+}): ChatChannel[] {
+  const q = query.trim().toLowerCase();
+  const place = (c: ChatChannel) => { const at = pinned.indexOf(`${c.account}/${c.id}`); return at < 0 ? Infinity : at; };
+  const at = (c: ChatChannel) => newest(c).last ?? (c.unread > 0 ? Number.MAX_SAFE_INTEGER : 0);
+  return channels
+    .filter((c) => (!q || c.name.toLowerCase().includes(q))
+      && (shown === 'all' || (shown === 'unread' ? c.unread > 0 || keep(c) : shown === 'people' ? c.kind === 'direct' : c.kind !== 'direct')))
+    .sort((a, b) => (place(a) === place(b) ? at(b) - at(a) || a.name.localeCompare(b.name) : place(a) - place(b)));
+}
+
+/** When a conversation last spoke, short: "9:36 AM" today, "Mon" this week, "Dec 24" before that. */
+export function rowTime(at: number, now = Date.now()): string {
+  const days = -daysFrom(at, now);
+  return days <= 0 ? timeLabel(at) : days < 7 ? weekdayLabel(at) : dayLabel(at, { now });
+}
+
+/**
+ * A conversation's newest words: the service's own, or those of its messages when they were read here and are as new.
+ * Where the service gives no time (Slack), words read before something new came are old, so they are not shown.
+ */
+export function newestOf(c: ChatChannel, read: Newest | undefined): Newest {
+  if (!read?.last || (c.last ?? 0) > read.last) return { ...(c.last ? { last: c.last } : {}), ...(c.said ? { said: c.said } : {}) };
+  if (c.last === undefined && c.unread > 0) return {};
+  return read.said || !c.said ? read : { ...read, said: c.said };
+}
+
+/** The newest message of a conversation as its row shows it. */
+export function newestFrom(list: readonly ChatMessage[]): Newest | undefined {
+  const m = list[list.length - 1];
+  if (!m) return undefined;
+  const text = m.text.replace(/\s+/g, ' ').trim().slice(0, 140);
+  return { last: m.at, ...(text ? { said: { text, ...(m.author.me ? { me: true } : { by: m.author.name }) } } : {}) };
 }

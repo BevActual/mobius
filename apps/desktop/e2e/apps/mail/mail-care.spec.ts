@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expectOnApp, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { deskOn, onApp } from './mail-place';
 import { startMailServers, type MailFixture } from '../../mail-fixture';
 import { callsTool, says, startModel, type ModelFixture } from '../../model-fixture';
 
@@ -29,6 +30,7 @@ test.beforeEach(async () => {
     says(['Made the brief, the task and the call.']),
   ]);
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-care-'));
+  deskOn(userData);
   mobius = await launch(fixture.origin + '/', { newPerson: true, openMobius: true, userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
   await shell().evaluate(async ({ imap, smtp }) => {
@@ -76,11 +78,11 @@ test('one tap makes the event, the task and the document, they go together, and 
 
   // The event knows its email, document and task, and opens them.
   await made().getByRole('button', { name: /Motor call with Sam/ }).click();
-  await expectOnApp(shell(), 'Calendar');
+  await onApp(shell(), 'Calendar');
   const together = shell().getByRole('region', { name: 'Goes with this' });
   await expect(together.getByRole('button')).toHaveCount(3);
   await together.getByRole('button', { name: /Email/ }).click();
-  await expectOnApp(shell(), 'Mail');
+  await onApp(shell(), 'Mail');
 
   await made().getByRole('button', { name: 'Undo all' }).click();
   await expect(page().getByRole('button', { name: 'Take care of this' })).toBeVisible();

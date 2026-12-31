@@ -46,37 +46,21 @@ public static class Front{
 $w = [Front]::GetForegroundWindow(); $o = [Front]::GetWindow($w, 4)
 @{ title = [Front]::Title($w); box = ([Front]::Kind($w) -eq '#32770'); over = [Front]::Kind($o); waits = ($o -ne [IntPtr]::Zero -and -not [Front]::IsWindowEnabled($o)) } | ConvertTo-Json -Compress`)) as Front;
 
-/** What the box in front holds, its button's place first; and a picture of the screen beside the other pictures. */
-const look = (script: string) => powershell(`
+/** The middle of the button that takes what the box in front shows, in pixels. */
+const okAt = () => JSON.parse(powershell(`
 Add-Type -TypeDefinition @'
-using System;using System.Text;using System.Runtime.InteropServices;
-public static class Look{
- public delegate bool Each(IntPtr w,IntPtr l);
+using System;using System.Runtime.InteropServices;
+public static class Ok{
  [StructLayout(LayoutKind.Sequential)]public struct R{public int l,t,r,b;}
  [DllImport("user32.dll")]public static extern bool SetProcessDpiAwarenessContext(IntPtr c);
  [DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll")]public static extern IntPtr GetDlgItem(IntPtr w,int id);
- [DllImport("user32.dll")]public static extern int GetDlgCtrlID(IntPtr w);
  [DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr w,out R r);
- [DllImport("user32.dll")]public static extern bool IsWindowVisible(IntPtr w);
- [DllImport("user32.dll")]public static extern bool EnumChildWindows(IntPtr w,Each e,IntPtr l);
- [DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr SendMessage(IntPtr w,uint m,IntPtr a,StringBuilder s);
- [DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern int GetClassName(IntPtr w,StringBuilder s,int n);
- public static string All(){StringBuilder o=new StringBuilder();EnumChildWindows(GetForegroundWindow(),(w,l)=>{if(IsWindowVisible(w)){StringBuilder t=new StringBuilder(300),k=new StringBuilder(100);SendMessage(w,13,new IntPtr(300),t);GetClassName(w,k,100);if(t.Length>0)o.Append(k+" "+GetDlgCtrlID(w)+" '"+t+"'; ");}return true;},IntPtr.Zero);return o.ToString();}
- public static string Ok(){R r;GetWindowRect(GetDlgItem(GetForegroundWindow(),1),out r);return "{\\"x\\":"+(r.l+r.r)/2+",\\"y\\":"+(r.t+r.b)/2+"}";}
+ public static R At(){R r;GetWindowRect(GetDlgItem(GetForegroundWindow(),1),out r);return r;}
 }
 '@
-[void][Look]::SetProcessDpiAwarenessContext([IntPtr]::new(-4))
-${script}`);
-const okAt = () => JSON.parse(look('[Look]::Ok()')) as { x: number; y: number };
-const inside = (what: string) => {
-  const to = path.resolve(process.cwd(), 'screens');
-  fs.mkdirSync(to, { recursive: true });
-  return look(`Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-$s = [System.Windows.Forms.SystemInformation]::VirtualScreen; $b = New-Object System.Drawing.Bitmap $s.Width, $s.Height
-[System.Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Left, $s.Top, 0, 0, $b.Size); $b.Save('${path.join(to, `file box, ${what}.png`).replaceAll("'", "''")}')
-[Look]::All()`);
-};
+[void][Ok]::SetProcessDpiAwarenessContext([IntPtr]::new(-4)); $r = [Ok]::At()
+@{ x = ($r.l + $r.r) / 2; y = ($r.t + $r.b) / 2 } | ConvertTo-Json -Compress`)) as { x: number; y: number };
 
 /** Waits for a box over Mobius's window, and answers it: with a path typed into the field `key` leads to, or Escape. */
 async function answer(what: string, key: 'n' | 'f' | null, words = ''): Promise<void> {
@@ -85,14 +69,10 @@ async function answer(what: string, key: 'n' | 'f' | null, words = ''): Promise<
   console.log(`[boxes] ${what}: ${JSON.stringify(there)}`);
   expect(there).toMatchObject({ over: 'Mobius Window', waits: true });
   type(key ? `%${key}${text(words)}{ENTER}` : '{ESC}');
-  // Windows' box for a folder may first go into the folder that was typed; its own button then takes it.
-  await new Promise((r) => setTimeout(r, 1500));
-  if (key && front().box) {
-    console.log(`[boxes] ${what}, after Enter: ${inside(what)}`);
-    const at = okAt();
-    press(at.x, at.y);
+  if (key === 'f') {
+    // Enter goes into the folder that was typed, as Windows has it; the box's own button then takes it.
     await new Promise((r) => setTimeout(r, 1500));
-    if (front().box) console.log(`[boxes] ${what}, after its button: ${inside(`${what} 2`)}`);
+    if (front().box) { const at = okAt(); press(at.x, at.y); }
   }
   await expect.poll(() => front().box, { timeout: 10_000, message: `${what}: the box closes` }).toBe(false);
 }
@@ -130,7 +110,7 @@ test('Windows’ own boxes for a file, a folder, several files and where to save
     const key = path.join(folder, 'garden.keyx');
     const save = () => window.mobius.passwords!.create('Garden', 'four quiet words here', true);
     expect(await asked(mobius, save, () => answer('where to save, not chosen', null))).toMatchObject({ ok: false, cancelled: true });
-    expect(await asked(mobius, save, () => answer('where to save', 'n', key))).toMatchObject({ ok: true });
+    expect(await asked(mobius, save, () => answer('where to save', 'n', key))).toMatchObject({ vaults: [{ name: 'Garden', keyFile: 'garden.keyx', keyFileThere: true }] });
     expect(fs.existsSync(key)).toBe(true);
 
     // Several at once, as Files, Mail and Sheets ask: the page's own field, for which Chromium opens the box.

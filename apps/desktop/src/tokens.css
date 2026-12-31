@@ -379,7 +379,9 @@
  * Mid grey and Cool dark: chosen in Settings › Appearance › Theme. The window runs light under Mid grey and dark
  * under Cool dark, so anything still written against prefers-color-scheme follows along.
  */
+/* Tick boxes and the like are the system's: told which they stand on, whatever the window itself was told. */
 :root[data-theme="mid"] {
+  color-scheme: light;
   /* The frame (rail, sidebars, Mobius) a step darker than the content, so the work reads as the lighter surface. */
   --frame: #c9c9c5;
   --paper: #e3e3e0;
@@ -400,6 +402,7 @@
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%234f4f49' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 :root[data-theme="cool"] {
+  color-scheme: dark;
   --event-fill: 22%; /* Calendar (marked) */
   --comment: color-mix(in srgb, #d9b84a 16%, transparent);
   --chart-blue: #3987e5;

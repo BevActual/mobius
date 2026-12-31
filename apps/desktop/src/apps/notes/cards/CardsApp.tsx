@@ -14,6 +14,7 @@ import { pickFile } from '../../../common/library/note-files';
 import type { NotesState } from '../../../common/library/useNotes';
 import { useUndo } from '../../../common/basics/useUndo';
 import { useUndoKeys } from '../../../common/basics/undo-keys';
+import { useBackToWall } from '../wall-back';
 import { AppMenu, BAR_ICONS, Button, Dialog, NumberField, OneBarTools, OverViews, Segmented, Select, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../../ui';
 import {
   NEW_PER_DAY, RETENTIONS, clozeNumbers, clozeParts, forecast, hardest, itemsOf, reviewsPerDay, streak, memories, newCardId, parseDeck, plainFront, rate, readReviews, retentionOf, startedDeck, today, writeDeck, writeReviews,
@@ -107,6 +108,7 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
   const redo = useCallback(() => { lastEdit.current = null; history.redo(); }, [history]);
   useUndoKeys('.cards-view', undo, redo);
   const one = useOneBar();
+  useBackToWall('cards', notes.page?.path);
 
   /** Anki packages brought in: each deck a deck of Cards in the Anki folder, the first one opened. */
   const bringAnki = () => pickFile('.apkg,.colpkg', (file) => {

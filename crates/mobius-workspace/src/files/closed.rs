@@ -48,7 +48,7 @@ impl Closed {
             found["notSearched"] = json!(format!("{}: the person set these to Off or Always ask. files.read asks them for a file there, or is refused.", self.unread.iter().map(|f| format!("{f}/")).collect::<Vec<_>>().join(", ")));
         }
         if !self.apart.is_empty() && found.is_object() {
-            found["otherSpaces"] = json!("What is kept in the person's other spaces was not looked through. To read something there, they attach or open it in this chat.");
+            found["otherSpaces"] = json!("What is kept in the person's other spaces was not looked through. To read something there, they attach or open it in this thread.");
         }
         found
     }

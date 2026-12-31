@@ -7,7 +7,7 @@ export interface MadeButton { label: string; open?: string }
 export interface MadeChoice { name: string; price?: number; once?: number; note?: string; open?: string }
 /** How many the prices are for, which the person slides. */
 export interface MadeCount { unit: string; start: number; to?: number }
-/** A workbook's column as bars to try numbers in: `sheet` is `sheets/<workbook>/<sheet>`, the rest headings (`limit` a cell or the words beside it). */
+/** A workbook's column as bars to try numbers in: `sheet` is `sheets/<workbook>/<sheet>`, the rest headings (`limit` a number, a cell or the words beside it). */
 export interface MadeWhatIf { sheet: string; values: string; change?: string; limit?: string }
 /** A card Mobius made for the person, as it filled it in (docs/design/made-for-you.md). The window draws it. */
 export interface MadeCard {

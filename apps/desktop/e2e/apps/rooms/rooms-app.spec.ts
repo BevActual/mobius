@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, barShare, barTools, runTool } from '../../harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, barShare, barTools, runTool, deskFrom } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
 type Home = { walls: { id: string; a: number[]; b: number[] }[]; openings: { id: string; wall: string; kind: string; at: number }[]; rooms: { id: string; name: string; at: number[]; floor?: string }[] };
@@ -360,4 +360,161 @@ test('stairs join two floors, a roof goes over them, and the doors and windows o
   await shot('37-list.png');
   const books = path.join(userData, 'workspace', 'sheets');
   await expect.poll(() => fs.existsSync(books) && fs.readdirSync(books).some((f) => f.startsWith('Flat doors and windows'))).toBe(true);
+});
+
+/** Opens the home with the Desk on, where the tools are at the foot and the settings beside what is chosen. */
+async function startOnDesk(units: 'metric' | 'imperial' = 'metric') {
+  deskFrom(userData);
+  mobius = await launch(fixture.origin + '/', { userData });
+  await shell().evaluate((u) => localStorage.setItem('mobius.rooms.units', u), units);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Flat');
+  await shell().getByRole('option', { name: /^Flat/ }).first().click();
+  await expect(plan()).toBeVisible();
+  return { foot: shell().getByRole('toolbar', { name: 'Draw and furnish' }), beside: shell().getByRole('complementary', { name: 'Inspector' }) };
+}
+
+test('with the Desk on, the tools and the furniture are at the foot, and what is chosen has its settings beside it', async () => {
+  const { foot, beside } = await startOnDesk();
+  // Nothing chosen: nothing beside the plan.
+  await expect(beside).toBeHidden();
+  await foot.getByRole('button', { name: 'Sofa', exact: true }).click();
+  await expect(foot.getByRole('button', { name: 'Sofa', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await at(3, 3.4);
+  await shell().keyboard.press('Escape');
+  await at(3, 3.4);
+  await expect(beside.getByRole('heading', { name: 'Sofa' })).toBeVisible();
+  await shot('rooms-beside.png');
+  // Put away for this one, it comes with the next, and goes with the choice.
+  await beside.getByRole('button', { name: 'Hide the inspector' }).click();
+  await expect(beside).toBeHidden();
+  await at(0, 2);
+  await expect(beside.getByRole('heading', { name: 'Wall' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await expect(beside).toBeHidden();
+  // Kept at the side, it stays, with the home itself in it while nothing is chosen.
+  await at(3, 3.4);
+  await beside.getByRole('button', { name: 'Keep open at the side' }).click();
+  await shell().keyboard.press('Escape');
+  await expect(beside).toBeVisible();
+  await shot('rooms-kept.png');
+  await beside.getByRole('button', { name: 'Hide the inspector' }).click();
+  await expect(beside).toBeHidden();
+  // All the furniture is behind Find.
+  await foot.getByRole('button', { name: 'Furniture' }).click();
+  await shell().getByRole('menuitem', { name: /^Bath/ }).first().click();
+  await expect(shell().getByText('Click where the bath goes')).toBeVisible();
+});
+
+test('with the Desk on, a chosen piece says how big it is and how much room is left to walk past, and changes with a slider', async () => {
+  const pieces = () => (JSON.parse(fs.readFileSync(file(), 'utf8')) as { furniture?: { kind: string; w: number; d: number; colour?: string }[] }).furniture ?? [];
+  const { foot } = await startOnDesk();
+  const card = inspector();
+  await foot.getByRole('button', { name: 'Sofa', exact: true }).click();
+  await at(3, 3.4);
+  await expect(card).toContainText('2 m wide, 90 cm deep');
+  // From its front to the face of the wall across: 4 m less the two half walls and the sofa.
+  await expect(card.locator('.rooms-way')).toHaveText('2.95 m left to walk past');
+  // Each color is there once, and the one for any other color is a plus.
+  await expect(card.getByRole('button', { name: 'Slate blue' })).toHaveAttribute('aria-pressed', 'true');
+  await card.getByRole('button', { name: 'Olive' }).click();
+  await expect.poll(() => pieces()[0]?.colour).toBe('#5b6b4f');
+
+  // The slider goes by the centimetre, is saved when let go, and is one step to undo.
+  const width = card.getByRole('slider', { name: 'Width' });
+  await width.focus();
+  await shell().keyboard.press('Shift+ArrowRight');
+  await expect.poll(() => pieces()[0]?.w).toBe(2.1);
+  await expect(card).toContainText('2.1 m wide');
+  await shell().keyboard.press('ArrowLeft');
+  await expect.poll(() => pieces()[0]?.w).toBe(2.09);
+  // The exact numbers are one press down.
+  await card.getByRole('button', { name: 'Exact sizes' }).click();
+  await card.getByLabel('Depth').fill('1.2');
+  await expect.poll(() => pieces()[0]?.d).toBe(1.2);
+  await card.getByRole('button', { name: 'Usual size and color' }).click();
+  await expect.poll(() => pieces()[0]).toMatchObject({ w: 2, d: 0.9 });
+  expect(pieces()[0]!.colour).toBeUndefined();
+  await card.getByRole('button', { name: 'Exact sizes' }).click();
+
+  // A table across from it leaves less, and says so.
+  await foot.getByRole('button', { name: 'Table', exact: true }).click();
+  await at(3, 2.2);
+  await at(3, 3.4);
+  await expect(card.locator('.rooms-way')).toHaveText(/^Only 3[78] cm left to walk past$/);
+  await card.getByRole('button', { name: 'Delete' }).click();
+  await expect.poll(() => pieces().map((p) => p.kind)).toEqual(['table']);
+});
+
+test('with the Desk on, Measure reads a distance off the plan, the home stands beside it in 3D, and floors, roof and lists are under its name', async () => {
+  const { beside } = await startOnDesk();
+  const measured = view().locator('.rooms-measure');
+  await shell().getByRole('button', { name: 'Measure', exact: true }).click();
+  await expect(view().getByRole('status').filter({ hasText: 'Click where to measure from' })).toBeVisible();
+  // From one wall's face to the other's, straight across though the second click is a little off.
+  await at(0.1, 2);
+  await at(5.9, 2.05);
+  await expect(measured).toHaveText('5.85 m');
+  await shot('rooms-measure.png');
+  await shell().keyboard.press('Escape');
+  await expect(measured).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('button', { name: 'Measure', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  // Nothing is kept of a measure.
+  expect(saved().walls).toHaveLength(4);
+
+  // Under the name: the floors, the roof, the rooms with their sizes, and what to buy.
+  const name = shell().getByRole('button', { name: 'File: Flat' }), row = (label: string) => shell().getByRole('menuitem', { name: label, exact: true });
+  await name.click();
+  await row('Rooms and sizes').click();
+  await expect(inspector()).toHaveAttribute('aria-label', 'This home');
+  await expect(inspector()).toContainText('22.5 m²1 room');
+  await beside.getByRole('button', { name: 'Hide the inspector' }).click();
+  await name.click();
+  await row('Add a roof').click();
+  await expect.poll(() => (saved() as { roof?: { kind: string } }).roof?.kind).toBe('gable');
+  await expect(inspector().getByRole('group', { name: 'Roof' })).toBeVisible();
+  await beside.getByRole('button', { name: 'Hide the inspector' }).click();
+  await name.click();
+  await row('Add a level').click();
+  await expect.poll(() => (saved() as { levels?: unknown[] }).levels?.length).toBe(2);
+
+  // The small picture of the home goes into 3D.
+  const around = view().getByRole('button', { name: 'Walk around' });
+  await expect(around).toHaveAttribute('data-drawn', 'true', { timeout: 30_000 });
+  await around.click();
+  await expect(view().getByRole('application', { name: '3D view' })).toBeVisible();
+  await expect(around).toHaveCount(0);
+
+  await shell().getByRole('radio', { name: 'Plan', exact: true }).click();
+  await runTool(shell(), 'Plant');
+  await expect(shell().getByText('Click where the plant goes')).toBeVisible();
+});
+
+test('with the Desk on, the tools at the foot keep clear of the open thread in smaller windows, and a home with two floors has its floor button', async () => {
+  fs.writeFileSync(file(), JSON.stringify(twoFloors()));
+  const { foot } = await startOnDesk();
+  const thread = shell().locator('.dock.right');
+  await expect(thread).toBeVisible();
+  for (const width of [1304, 1087, 787, 720]) {
+    await shell().setViewportSize({ width, height: 860 });
+    // Every tool there is stands whole beside the thread, and all the furniture is behind the last one.
+    await expect.poll(async () => {
+      const over = (await thread.boundingBox())!.x, bar = (await foot.boundingBox())!, last = (await foot.getByRole('button', { name: 'Furniture' }).boundingBox())!;
+      return { clear: bar.x + bar.width <= over, whole: last.x + last.width <= bar.x + bar.width, inside: bar.x >= 0 };
+    }, { message: `${width} px wide` }).toEqual({ clear: true, whole: true, inside: true });
+    await shot(`rooms-beside-thread-${width}.png`);
+  }
+  await foot.getByRole('button', { name: 'Furniture' }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Plant' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+
+  await shell().setViewportSize({ width: 1304, height: 860 });
+  // The bar lays its tools out anew for the wider window first.
+  await expect.poll(async () => (await foot.getByRole('button').count())).toBe(13);
+  await shell().waitForTimeout(500);
+  await barTools(shell()).getByRole('button', { name: 'Level: Ground floor' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'First floor' }).click();
+  await expect(barTools(shell()).getByRole('button', { name: 'Level: First floor' })).toBeVisible();
+  await expect(plan()).toContainText('Landing');
 });

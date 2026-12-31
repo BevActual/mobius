@@ -59,19 +59,65 @@ const free = (name: string, taken: readonly string[]): string => {
   const had = new Set(taken.map((t) => t.toLowerCase()));
   for (let i = 1; ; i++) { const one = i === 1 ? name : `${name} ${i}`; if (!had.has(one.toLowerCase())) return one; }
 };
-/** Puts it on a new sheet, of this workbook or of a new one; nothing that is there is written over. The sheet's path in the workspace. */
-export async function onNewSheet(t: HandTable, title: string, workbook?: string): Promise<string> {
+const got = <T>(answer: T): Exclude<T, { ok: false }> => { if (isNotesFailure(answer as never)) throw new Error((answer as { message: string }).message); return answer as Exclude<T, { ok: false }>; };
+type Cell = { row: number; col: number; text: string };
+
+/** Sheets made by one "Use in…", so Undo takes them out again. */
+export interface BroughtSheets { workbook: string; /** The workbook was made for them. */ fresh: boolean; sheets: { sheet: string; cells: Cell[] }[] }
+const brought = new Map<string, BroughtSheets>();
+/** What "Use in…" made this sheet with ("workbook/sheet"), told once: Sheets' first step of undo there. */
+export function broughtHere(place: string): BroughtSheets | undefined {
+  const b = brought.get(place);
+  brought.delete(place);
+  return b;
+}
+
+/** Puts each on a new sheet, of this workbook or of a new one; nothing that is there is written over. The last sheet's path in the workspace. */
+export async function onNewSheets(tables: readonly { table: HandTable; title: string }[], workbook?: string): Promise<string> {
   const api = window.mobius.sheets;
   if (!api) throw new Error('Sheets is not available.');
-  const got = <T>(answer: T): Exclude<T, { ok: false }> => { if (isNotesFailure(answer as never)) throw new Error((answer as { message: string }).message); return answer as Exclude<T, { ok: false }>; };
-  // What a sheet or a workbook may not be called, taken out of the name.
-  const name = title.replace(/[<>:"/\\|?*[\]'\s]+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 28).trim() || 'Table';
-  const books = got(await api.list());
-  const made = workbook === undefined
-    ? got(await api.createWorkbook(free(name, books.map((b) => b.name))))
-    : { name: workbook, sheet: got(await api.addSheet(workbook, free(name, books.find((b) => b.name === workbook)?.sheets ?? []))).sheet };
-  const cells = (t.plain ?? t.rows).flatMap((r, row) => r.map((text, col) => ({ row, col, text })).filter((c) => c.text !== ''));
-  for (let at = 0; at < cells.length; at += AT_ONCE) got(await api.set(made.name, made.sheet, cells.slice(at, at + AT_ONCE), null, true));
-  if (!t.header) await api.view?.(made.name, made.sheet, { header: false });
-  return `sheets/${made.name}/${made.sheet}.csv`;
+  const all: BroughtSheets = { workbook: workbook ?? '', fresh: workbook === undefined, sheets: [] };
+  for (const { table: t, title } of tables) {
+    // What a sheet or a workbook may not be called, taken out of the name.
+    const name = title.replace(/[<>:"/\\|?*[\]'\s]+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 28).trim() || 'Table';
+    const books = got(await api.list());
+    const made = all.workbook === ''
+      ? got(await api.createWorkbook(free(name, books.map((b) => b.name))))
+      : { name: all.workbook, sheet: got(await api.addSheet(all.workbook, free(name, books.find((b) => b.name === all.workbook)?.sheets ?? []))).sheet };
+    all.workbook = made.name;
+    const cells = (t.plain ?? t.rows).flatMap((r, row) => r.map((text, col) => ({ row, col, text })).filter((c) => c.text !== ''));
+    for (let at = 0; at < cells.length; at += AT_ONCE) got(await api.set(made.name, made.sheet, cells.slice(at, at + AT_ONCE), null, true));
+    if (!t.header) await api.view?.(made.name, made.sheet, { header: false });
+    all.sheets.push({ sheet: made.sheet, cells });
+  }
+  const last = `${all.workbook}/${all.sheets.at(-1)!.sheet}`;
+  brought.set(last, all);
+  return `sheets/${last}.csv`;
+}
+
+/** Whether a sheet still holds what it was made with, and nothing else. */
+const untouched = (cells: readonly (readonly string[])[], was: readonly Cell[]): boolean =>
+  cells.reduce((n, r) => n + r.filter((t) => t !== '').length, 0) === was.length && was.every((c) => cells[c.row]?.[c.col] === c.text);
+/**
+ * Takes the sheets it made out again, the workbook too when it was made for them: that goes to the Trash, and `held` is
+ * where it is there. `now` is where the last of them is, as it may have another name since. `why` when it can't, or when
+ * anything was changed in them since.
+ */
+export async function takeBack(b: BroughtSheets, now: { workbook: string; sheet: string }): Promise<{ why: string } | { held?: string }> {
+  const api = window.mobius.sheets;
+  if (!api) return { why: 'Sheets is not available.' };
+  try {
+    const there = got(await api.list()).find((w) => w.name === now.workbook)?.sheets ?? [];
+    const mine = b.sheets.map((s, i) => (i === b.sheets.length - 1 ? { ...s, sheet: now.sheet } : s)).filter((s) => there.includes(s.sheet));
+    for (const s of mine) {
+      if (!untouched(got(await api.read(now.workbook, s.sheet)).cells, s.cells)) return { why: `“${s.sheet}” was changed since it was made, so it stays.` };
+    }
+    const trash = window.mobius.files?.trash;
+    if (b.fresh && trash && mine.length === there.length) {
+      const gone = await trash(`sheets/${now.workbook}`);
+      return gone.ok ? { held: gone.path } : { why: gone.error };
+    }
+    for (const s of mine) got(await api.removeSheet(now.workbook, s.sheet));
+    return {};
+  } catch (e) { return { why: e instanceof Error ? e.message : 'That sheet could not be taken out.' }; }
 }

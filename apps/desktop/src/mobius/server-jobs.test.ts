@@ -23,8 +23,8 @@ describe('server jobs', () => {
   });
 
   it('names the app and a job sent from chat, never the Agent app', () => {
-    expect(jobLine(job({ state: 'waiting', app: 'docs', from: 'chat' }))).toMatch(/^Sent from chat · .+$/);
-    expect(jobLine(job({ state: 'waiting', app: 'agent', from: 'chat' }))).toBe('Sent from chat');
+    expect(jobLine(job({ state: 'waiting', app: 'docs', from: 'chat' }))).toMatch(/^Sent from a thread · .+$/);
+    expect(jobLine(job({ state: 'waiting', app: 'agent', from: 'chat' }))).toBe('Sent from a thread');
     expect(jobStateWord('undone')).toBe('Put back');
   });
 });

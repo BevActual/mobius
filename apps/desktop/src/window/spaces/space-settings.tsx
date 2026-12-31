@@ -56,7 +56,7 @@ export function SpaceSettings({ space, projects, onClose, onOpenLink }: { space:
         <ProjectRules projects={projects} project={space} noun="space" />
         <ProjectLinks projects={projects} project={space} {...(onOpenLink ? { onOpen: onOpenLink } : {})} />
       </Dialog>
-      <Confirm open={deleting} title={`Delete ${space.name}?`} description="The space goes, with its goal, rules and links. Its documents, tasks and chats stay where they are." action="Delete space" permanent
+      <Confirm open={deleting} title={`Delete ${space.name}?`} description="The space goes, with its goal, rules and links. Its documents, tasks and threads stay where they are." action="Delete space" permanent
         onConfirm={() => { void projects.remove(space.id).then(() => onClose()); }} onCancel={() => setDeleting(false)} />
     </>
   );

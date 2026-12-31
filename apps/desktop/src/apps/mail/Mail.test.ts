@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { inviteWhen, listEndLine, listEndWords, mailPlace, nameFor, splitOf, splitsFor } from './Mail';
+import { listEndLine, listEndWords, mailPlace, nameFor, splitOf, splitsFor } from './Mail';
+import { inviteWhen } from './MailInvite';
 import { sortSplits } from './useMail';
 import type { MailMessage } from '@mobius/shared';
 

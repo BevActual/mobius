@@ -654,7 +654,7 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "accounts" | "list" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "attachment" | "summary")
+                if !matches!(method, "accounts" | "list" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "attachment" | "summary" | "correspondents")
                     // Saved while the person goes on writing: no list needs reading again at every pause.
                     && !(method == "saveDraft" && args.get(1).and_then(Value::as_bool) == Some(true))
                 {

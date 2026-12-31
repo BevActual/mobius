@@ -261,7 +261,7 @@ test('one Rewind to here puts six apps back at once: notes, docs, sheets, tasks,
   await openAllApps(shell());
   await shell().getByRole('dialog', { name: 'Applications' }).getByRole('region', { name: 'Mobius' }).getByRole('button', { name: 'Activity', exact: true }).click();
   const activity = shell().getByRole('region', { name: 'Activity', exact: true });
-  const turns = activity.getByRole('list', { name: 'Turns of this conversation' });
+  const turns = activity.getByRole('list', { name: 'Turns of this thread' });
   const first = turns.getByRole('listitem').filter({ hasText: 'make an ideas page' });
   await first.getByRole('button', { name: 'Rewind to here' }).click();
   // Asked once, naming every app that will change.
@@ -295,7 +295,7 @@ test('Rewind to here in Activity puts the apps back as they were after that turn
   await shell().getByRole('dialog', { name: 'Applications' }).getByRole('region', { name: 'Mobius' }).getByRole('button', { name: 'Activity', exact: true }).click();
   // The Activity app's page lists the open conversation's turns.
   const activity = shell().getByRole('region', { name: 'Activity', exact: true });
-  const turns = activity.getByRole('list', { name: 'Turns of this conversation' });
+  const turns = activity.getByRole('list', { name: 'Turns of this thread' });
   const first = turns.getByRole('listitem').filter({ hasText: 'make an ideas page' });
   await first.getByRole('button', { name: 'Rewind to here' }).click();
   // Asked once, naming what goes and what changes.

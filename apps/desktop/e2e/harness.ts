@@ -173,7 +173,7 @@ export async function showMobius(shell: Page): Promise<void> {
   if (!(await ask.isVisible())) return;
   await ask.click();
   // What its last row says depends on the turn it shows.
-  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking|Open in chat|Choose an AI)$/ }).click();
+  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking|Open the thread|Choose an AI)$/ }).click();
 }
 
 export interface ViewInfo { id: string; visible: boolean; bounds: { x: number; y: number; width: number; height: number }; url: string }
@@ -261,6 +261,23 @@ export async function webPage(app: AppHandle): Promise<Page> {
   page.once('close', () => { void edge.close(); });
   shell.once('close', () => { void edge.close(); });
   return page;
+}
+
+/**
+ * A second Mobius window with the whole interface, beside the main one: a work window of the shell's where Chromium draws
+ * the windows (Playwright can't make a page there), another page of the same interface where there is no shell.
+ */
+export async function windowBeside(app: AppHandle, open: { app: string; label: string }): Promise<Page> {
+  const { shell, chromiumPort } = tauriParts.get(app)!;
+  if (chromiumPort === undefined) {
+    const page = await shell.context().newPage();
+    await page.goto(shell.url());
+    return page;
+  }
+  await shell.evaluate((target) => (window as unknown as { mobius: { windows: { open(target: unknown): Promise<unknown> } } }).mobius.windows.open(target), open);
+  let found: Page | undefined;
+  await expect.poll(async () => { found = (await otherWindows(app))[0]; return found !== undefined; }, { timeout: 20_000 }).toBe(true);
+  return found!;
 }
 
 /** The main window's page, found anew: for a page that was loaded again after its process ended (Chromium draws it). */
@@ -630,6 +647,15 @@ function leftFiles(folder: string): string[] {
   return out;
 }
 
+/** Mobius as it is with the Desk on, from its first start: call it before `launch`. `showsFirst` leaves the permission a new person has, Show me first, where the other tests ask each time. */
+export function deskFrom(userData: string, showsFirst = false): void {
+  const file = path.join(userData, 'preferences.json');
+  // With no choices yet, the ones `launch` would have written: it writes none where there are some.
+  const was = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>) : { agentPrivateUrls: true, setupDone: true, ...(showsFirst ? {} : { approvalMode: 'manual' }), morningBrief: false, foresight: 'off' };
+  fs.mkdirSync(userData, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ ...was, desk: 'on' }));
+}
+
 export function removeTestData(folder: string): void {
   // Node waits a little longer before each try (linear backoff): ten tries of 100 ms more each is about 5.5 s at most.
   try { fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* left behind */ }
@@ -690,7 +716,7 @@ export async function openSettings(shell: Page): Promise<void> {
 }
 
 /** Settings' pages that are a row on another page, not in the sidebar. */
-const UNDER_SECTION: Record<string, string> = { 'AI services': 'AI model', 'Models on this computer': 'AI model', Usage: 'AI model', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Conversations: 'General', Advanced: 'General', Store: 'Apps' };
+const UNDER_SECTION: Record<string, string> = { 'AI services': 'AI model', 'Models on this computer': 'AI model', Usage: 'AI model', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Threads: 'General', Advanced: 'General', Store: 'Apps' };
 
 /** With Settings open, goes to one of its pages by name. */
 export async function goToSection(shell: Page, name: string): Promise<void> {

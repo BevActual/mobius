@@ -5,6 +5,7 @@
   "things": [
     { "kind": "workbook", "label": "Sheet", "one": "workbook", "many": "workbooks", "folder": "sheets", "isFolder": true, "ends": [".csv"], "page": false, "calls": "sheets", "tells": "workbook", "sync": true }
   ],
+  "shows": [{ "id": "cells", "can": "sheets.read", "takes": "place", "by": "person" }],
   "gives": ["table"],
   "takes": [{ "form": "table", "as": "On a new sheet", "new": "A new workbook" }],
   "mobius": {

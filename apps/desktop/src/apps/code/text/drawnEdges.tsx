@@ -8,6 +8,7 @@ import type { WithDrawnBoxes } from './drawnBoxes';
 
 export function drawnEdges(w: WithDrawnBoxes) {
   const {
+    footRoom,
     primary, multi, text, starts, first, last, shown, yOf, xOf, cw, lines, TAB, inView, view, LINE, rows, regions,
     testMarks, debug, rowOf, changes, found, fileProblems, caretLine, scroller, input, wrapOn, widest, state,
   } = w;
@@ -95,7 +96,7 @@ export function drawnEdges(w: WithDrawnBoxes) {
     el.scrollTop = Math.max(0, f * (PAD_TOP + rows.length * LINE) - el.clientHeight / 2);
     requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
   };
-  const height = PAD_TOP + rows.length * LINE + PAD_BOTTOM;
+  const height = PAD_TOP + rows.length * LINE + PAD_BOTTOM + footRoom;
   const width = wrapOn ? view.width : PAD_LEFT + widest * cw + 6 * cw;
   const picked = state.sels.reduce((n, s) => n + selTo(s) - selFrom(s), 0);
   return {

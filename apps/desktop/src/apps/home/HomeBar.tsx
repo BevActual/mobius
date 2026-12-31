@@ -10,7 +10,7 @@ export function HomeBar({ onNew, space, who, onWho }: { onNew: () => void; /** T
   const shown = WHO_VIEWS.find((w) => w.id === who)?.name ?? 'All';
   return (
     <OneBarTools app="agent"
-      first={space ? { label: 'New thread', icon: BAR_ICONS.write, title: `New thread in ${space.name}`, run: space.onThread } : { label: 'New chat', icon: BAR_ICONS.write, title: 'Start a new chat (Ctrl+N)', run: onNew }}
+      first={space ? { label: 'New thread', icon: BAR_ICONS.write, title: `New thread in ${space.name}`, run: space.onThread } : { label: 'New thread', icon: BAR_ICONS.write, title: 'Start a new thread (Ctrl+N)', run: onNew }}
       groups={who && onWho ? [[{ label: shown, name: `Who did it: ${shown}`, icon: BAR_ICONS.people, menu: WHO_VIEWS.map((w) => ({ label: w.name, checked: w.id === who, run: () => onWho(w.id) })) }]] : []} />
   );
 }

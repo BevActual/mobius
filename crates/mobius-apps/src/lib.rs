@@ -65,6 +65,10 @@ pub enum Form {
     Words,
     /// Rows and columns.
     Table,
+    Film,
+    Sound,
+    /// Something in 3D, as a .glb file.
+    Shape,
 }
 
 /// Something an app's things can be given: how that is said ("On a new slide"), and what a new one for it is called.
@@ -114,6 +118,16 @@ pub struct Shows {
     /// What Mobius must be allowed to read to ask for it.
     pub can: String,
     pub takes: Takes,
+    /// Who asks for it: left out, Mobius and the person; `person` is kept from inside the app, and Mobius isn't told of it.
+    #[serde(default)]
+    pub by: Option<By>,
+}
+
+/// Who a live part is for, when it is not for both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum By {
+    Person,
 }
 
 /// An app's own way to work with Mobius: a preset, not new machinery. A name the window shows, instructions added to the
@@ -163,6 +177,8 @@ pub enum Takes {
     List,
     /// A day.
     Day,
+    /// One of the app's things by its path, with what is chosen in it after a `!`: `sheets/Trip/Costs!A1:C6`.
+    Place,
 }
 
 /// What the event names.

@@ -5,6 +5,7 @@
   "things": [
     { "kind": "document", "label": "Doc", "one": "document", "many": "documents", "folder": "docs", "ends": [".md"], "page": true, "calls": "docs", "tells": "path", "sync": true }
   ],
+  "shows": [{ "id": "list", "can": "files.read", "takes": "place", "by": "person" }],
   "takes": [
     { "form": "picture", "as": "At the end", "new": "A new document" },
     { "form": "lines", "as": "As a list", "new": "A new document" },

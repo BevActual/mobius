@@ -144,6 +144,9 @@ pub struct Draft {
     /// The message this answers, if it is a reply.
     #[serde(default)]
     pub reply_to: Option<String>,
+    /// Begun with Reply all, or with Reply: each goes on with its own. None for one that does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_all: Option<bool>,
     /// `you`, or `mobius` for a reply Mobius suggested: shown as a suggestion until the person opens it.
     pub by: String,
     #[serde(default)]
@@ -2312,7 +2315,8 @@ impl Mail {
             Some(v) => v.as_i64(),
             None => existing.and_then(|i| saved.drafts[i].remind_ms),
         };
-        let draft = Draft { id: existing.map_or_else(new_id, |i| saved.drafts[i].id.clone()), account, to, cc: s("cc").unwrap_or_default(), subject, body, reply_to, by: by.to_owned(), why: s("why").unwrap_or_default(), updated_ms: now_ms(), send_at_ms: existing.and_then(|i| saved.drafts[i].send_at_ms), remind_ms, files: existing.map(|i| saved.drafts[i].files.clone()).unwrap_or_default() };
+        let reply_all = draft.get("replyAll").and_then(Value::as_bool).or_else(|| existing.and_then(|i| saved.drafts[i].reply_all));
+        let draft = Draft { id: existing.map_or_else(new_id, |i| saved.drafts[i].id.clone()), account, to, cc: s("cc").unwrap_or_default(), subject, body, reply_to, reply_all, by: by.to_owned(), why: s("why").unwrap_or_default(), updated_ms: now_ms(), send_at_ms: existing.and_then(|i| saved.drafts[i].send_at_ms), remind_ms, files: existing.map(|i| saved.drafts[i].files.clone()).unwrap_or_default() };
         match existing {
             Some(i) => saved.drafts[i] = draft.clone(),
             None => {
@@ -2481,6 +2485,7 @@ impl Mail {
             saved.messages.push(entry);
             saved.drafts.retain(|d| d.id != id);
             Self::track(&mut saved, &draft, &account.id, &message_id);
+            Self::answered(&mut saved, &draft);
             self.save(&saved);
             drop(saved);
             self.drop_draft_files(id);
@@ -2503,6 +2508,7 @@ impl Mail {
         let mut saved = self.lock();
         saved.drafts.retain(|d| d.id != id);
         Self::track(&mut saved, &draft, &account.id, &message_id);
+        Self::answered(&mut saved, &draft);
         self.save(&saved);
         drop(saved);
         self.drop_draft_files(id);
@@ -2548,6 +2554,13 @@ impl Mail {
     }
 
     /// A draft sent with Remind if no reply: kept as a follow-up.
+    /// The message a sent reply answers no longer needs one.
+    fn answered(saved: &mut Saved, draft: &Draft) {
+        if let Some(m) = saved.messages.iter_mut().find(|m| draft.reply_to.as_ref() == Some(&m.id)) {
+            m.needs_reply = false;
+        }
+    }
+
     fn track(saved: &mut Saved, draft: &Draft, account: &str, message_id: &str) {
         let Some(remind_ms) = draft.remind_ms else { return };
         let to: Vec<String> = format!("{},{}", draft.to, draft.cc).split([',', ';']).map(str::trim).filter(|x| !x.is_empty()).map(|x| x.rsplit('<').next().unwrap_or(x).trim_end_matches('>').trim().to_lowercase()).collect();
@@ -3098,6 +3111,31 @@ mod tests {
         assert_eq!(subjects(&mail.list("inbox", "all", "", 50)).len(), 5, "everything is back");
         assert_eq!(mail.list("inbox", "all", "", 50)[0]["needsReply"], false);
         assert!(mail.undo_plan().is_err(), "once");
+    }
+
+    #[test]
+    fn a_draft_remembers_whether_it_was_begun_with_reply_all() {
+        let (mail, _dir) = local_mail();
+        let draft = mail.save_draft(&json!({ "to": "rui@example.com", "subject": "Re: Lunch", "body": "Yes", "replyAll": true }), "you").unwrap();
+        assert_eq!(draft["replyAll"], true);
+        let again = mail.save_draft(&json!({ "id": draft["id"], "to": "rui@example.com", "subject": "Re: Lunch", "body": "Yes, eight" }), "you").unwrap();
+        assert_eq!(again["replyAll"], true, "a change that does not say leaves it");
+        let new = mail.save_draft(&json!({ "to": "rui@example.com", "subject": "Lunch", "body": "Hi" }), "you").unwrap();
+        assert!(new.get("replyAll").is_none());
+    }
+
+    #[test]
+    fn what_a_kept_plan_says_needs_a_reply_no_longer_does_once_it_is_answered() {
+        let (mail, _dir) = local_mail();
+        arrives(&mail, 40, std::str::from_utf8(QUESTION).unwrap());
+        let id = mail.list("inbox", "all", "", 50).as_array().unwrap().iter().find(|m| m["subject"] == "Dinner").unwrap()["id"].as_str().unwrap().to_owned();
+        mail.keep_plan(&json!({ "reply": [{ "id": id }] })).unwrap();
+        let needs = || mail.list("inbox", "all", "", 50).as_array().unwrap().iter().filter(|m| m["needsReply"] == true).count();
+        assert_eq!(needs(), 1);
+        let draft = mail.save_draft(&json!({ "to": "priya@example.com", "subject": "Re: Dinner", "body": "Yes.", "replyTo": id }), "you").unwrap();
+        assert_eq!(needs(), 1, "a reply only written has answered nothing");
+        mail.send(draft["id"].as_str().unwrap()).unwrap();
+        assert_eq!(needs(), 0);
     }
 
     #[test]

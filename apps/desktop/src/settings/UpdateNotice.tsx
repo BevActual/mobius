@@ -21,7 +21,7 @@ export function NoCopyNotice() {
   if (!shown) return null;
   return (
     <button type="button" className="update-notice" onClick={() => { hidden = true; setShown(false); }}
-      title="Mobius copies your settings, accounts, lists and conversations before a new version first opens them. That did not work this time: the disk may be full. Nothing is lost, but there is no copy to go back to. Make some room, and Mobius tries again the next time it starts. Click to hide this.">
+      title="Mobius copies your settings, accounts, lists and threads before a new version first opens them. That did not work this time: the disk may be full. Nothing is lost, but there is no copy to go back to. Make some room, and Mobius tries again the next time it starts. Click to hide this.">
       <span className="update-dot" aria-hidden="true" />
       No copy was made before this update
     </button>

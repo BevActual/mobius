@@ -271,11 +271,11 @@ export function usePhotos(active = true) {
     return got.faces;
   }, [api]);
   /** Where the subject of an RGB picture (base64, at most 640 each way) is, found on this computer: base64 bytes, one a
-   *  pixel; null when it could not be found. */
-  const findSubject = useCallback(async (rgb: string, width: number, height: number) => {
-    if (!api?.subject) { setMessage('Select subject needs the Mobius app.'); return null; }
+   *  pixel; null when it could not be found. `quiet`: looked for without being asked, so nothing is said when it can't. */
+  const findSubject = useCallback(async (rgb: string, width: number, height: number, quiet = false) => {
+    if (!api?.subject) { if (!quiet) setMessage('Select subject needs the Mobius app.'); return null; }
     const got = await api.subject(rgb, width, height).catch((e: Error) => ({ ok: false as const, message: e.message }));
-    if (!got.ok) { setMessage(got.message); return null; }
+    if (!got.ok) { if (!quiet) setMessage(got.message); return null; }
     return got.mask;
   }, [api]);
   // The person's own filters: looks saved from an adjustment, kept in Photos' hidden presets folder.

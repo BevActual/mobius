@@ -305,6 +305,7 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-page button.sheet-fx { align-self: stretch; border: 0; background: none; cursor: default; font: inherit; font-style: italic; }
 .sheet-page button.sheet-fx:is(:hover, [data-popup-open]) { background: var(--sel); color: var(--ink); }
 .sheet-style { width: 268px; }
+.sheet-style[data-kept] { width: auto; padding-bottom: 8px; border-bottom: var(--hairline-w) solid var(--line); }
 .sheet-style .doc-style-kinds { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
 .sheet-style-line { display: grid; grid-template-columns: 44px 1fr; align-items: start; padding: 2px 4px 2px 8px; }
 .sheet-style-line > span { padding-top: 5px; color: var(--muted); font-size: var(--fs-sm); }
@@ -332,11 +333,42 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .one-bar-field .sheet-formula { flex: 1; min-width: 0; height: 34px; padding: 0 14px 0 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); outline: none; }
 .one-bar-field :is(.sheet-formula, .sheet-name-box):focus { outline: none; box-shadow: none; }
 .one-bar-field .sheet-formula[data-formula] { font-family: var(--font-mono); font-size: var(--fs-sm); }
+/* In a small window the field has a row of its own under the bar, with the same look. */
+.sheet-page[data-no-side] > .sheet-formula-row { align-items: center; height: 34px; margin: 2px 12px 8px; border: 0; border-radius: var(--radius-pill); background: var(--fill); overflow: hidden; }
+.sheet-page[data-no-side] > .sheet-formula-row:focus-within { box-shadow: 0 0 0 2px var(--ink); }
+.sheet-page[data-no-side] > .sheet-formula-row .sheet-address { min-width: 52px; padding: 0 4px 0 14px; border: 0; font-weight: var(--fw-semibold); }
+.sheet-page[data-no-side] > .sheet-formula-row :is(.sheet-formula, .sheet-name-box):focus { outline: none; box-shadow: none; }
 .sheet-page[data-no-side] .sheet-foot { position: absolute; z-index: 5; inset: auto 12px 12px; justify-content: space-between; min-height: 0; padding: 0; border: 0; background: none; container-type: normal; pointer-events: none; }
 .sheet-page[data-no-side] :is(.sheet-tabs, .sheet-status) { box-sizing: border-box; flex: 0 1 auto; min-height: 36px; padding: 4px; border-radius: var(--radius-pill); background: var(--raised); box-shadow: var(--shadow-2); pointer-events: auto; }
 .sheet-page[data-no-side] .sheet-status { flex: none; align-items: center; padding: 4px 14px; }
 .sheet-page[data-no-side] :is(.sheet-tab-wrap, .sheet-tab, .sheet-tab-add, .sheet-tab-name) { border-radius: var(--radius-pill); }
 .sheet-page[data-no-side] .sheet-tab-wrap[data-current] { background: var(--fill); }
 /* The last rows can be scrolled clear of what floats there. */
-.sheet-page[data-no-side] .sheet-scroll { padding-bottom: 60px; }
-.sheet-page[data-no-side] .sheet-body[data-charts="below"] > .sheet-charts { padding-bottom: 60px; }
+.sheet-page[data-no-side] .sheet-scroll { padding-bottom: 60px; scroll-padding-bottom: 60px; }
+.sheet-page[data-no-side] .sheet-foot { gap: 8px; }
+.sheet-page[data-no-side] .sheet-tabs { min-width: 0; }
+.sheet-page[data-no-side] button.sheet-stat { display: flex; gap: var(--sp-4); border-radius: var(--radius-pill); font-family: inherit; }
+.sheet-charts-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box; min-height: 36px; margin-left: auto; padding: 0 14px 0 10px; border: 0; border-radius: var(--radius-pill); background: var(--raised); box-shadow: var(--shadow-2); color: var(--ink); font: inherit; font-size: var(--fs-sm); pointer-events: auto; }
+.sheet-charts-btn:hover { background: color-mix(in srgb, var(--ink) 5%, var(--raised)); }
+.sheet-charts-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 9%, var(--raised)); }
+.sheet-charts-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+
+/* Its charts are cards over the grid, each under what it says (SheetCharts.tsx). The box round them lets presses
+   through to the cells; what is chosen in the grid scrolls clear of them. */
+.sheet-page .sheet-cards { position: absolute; z-index: 4; top: calc(var(--sheet-head-h) + 2 * var(--row-list)); right: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; width: calc(var(--card-w) + 48px); max-height: calc(100% - var(--sheet-head-h) - 2 * var(--row-list) - 44px); padding: 12px 24px 32px; overflow: hidden auto; pointer-events: none; scrollbar-width: none; }
+.sheet-page .sheet-cards > .sheet-chart { flex: none; max-width: none; padding: 20px; border: 0; border-radius: var(--radius-float); background: var(--raised); box-shadow: var(--shadow-2); pointer-events: auto; }
+.app[data-one] .sheet-page .sheet-cards > .sheet-chart[data-proposed] { background: linear-gradient(var(--changed), var(--changed)), var(--raised); box-shadow: var(--shadow-2); }
+.sheet-page .sheet-cards figcaption { display: grid; gap: 2px; margin-bottom: 14px; }
+.sheet-page .sheet-cards figcaption strong { font-size: var(--fs-md); font-weight: var(--fw-semibold); text-wrap: balance; }
+.sheet-page .sheet-cards figcaption span { color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-regular); }
+.sheet-bars { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.sheet-bars li { display: grid; grid-template-columns: minmax(0, 30%) minmax(0, 1fr) minmax(48px, max-content); align-items: center; gap: 12px; min-height: 20px; }
+.sheet-bars li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-bars i { width: calc(var(--part) * 100%); min-width: 2px; height: 10px; border-radius: 1px 4px 4px 1px; background: var(--app-sheets); transition: width var(--dur-glide) var(--ease); }
+.sheet-bars b { color: var(--muted); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; text-align: right; }
+@media (prefers-reduced-motion: reduce) { .sheet-bars i { transition: none; } }
+
+/* What Mobius changed is tinted, and answered under it: no edge on every cell. */
+.app[data-one] .sheet-page[data-no-side] .sheet-table td[data-changed] { background: var(--changed); }
+.sheet-page[data-no-side] .sheet-change .change-float-who { color: var(--ink); }
+.sheet-page[data-no-side] .sheet-change .change-float-why { display: flex; align-items: center; gap: var(--sp-2); }

@@ -1,5 +1,6 @@
 import { isNotesFailure, type FilmPart, type FilmPlan, type NotesFailure, type ShotTake } from '@mobius/shared';
-import { mediaUrl, parseCut, writeCut, type Cut, type Shape } from '../../common/media/cut-format';
+import { playFrom } from './video-give';
+import { parseCut, writeCut, type Cut, type Shape } from '../../common/media/cut-format';
 import { beforeOf, followerFor, isShown, kept, lengthOf, planCut, putMusic, putShot, putSound, quoteOf, songMaker, willMake, withPart, withoutCards, type FilmMeans } from './film-plan';
 import { followerKey, isShot, SENT } from '../3d/scene-finish';
 import { lengthAt, nearestSeconds, pictureAt, shotShape } from './video-shots';
@@ -192,12 +193,6 @@ export async function leaveOut(project: string, plan: FilmPlan, ids: string[]): 
   await window.mobius.video?.savePlan?.(project, { ...plan, parts: plan.parts.map((p) => (ids.includes(p.id) ? { ...p, out: true } : p)) });
 }
 
-/** Where a clip plays from. Linux plays it from memory, as Video does (useVideo). */
-async function playFrom(project: string, clip: string): Promise<string> {
-  const direct = mediaUrl(project, clip, window.mobius.platform);
-  if (window.mobius.platform !== 'linux') return direct;
-  return fetch(direct).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status))))).then((b) => URL.createObjectURL(b)).catch(() => direct);
-}
 async function addTo(project: string, name: string, film: Blob | string): Promise<string> {
   const base64 = typeof film === 'string' ? film : await (await import('../3d/scene-film')).base64Of(film);
   return (await need(window.mobius.video?.addClip(project, name.replace(/[\\/:*?"<>|]/g, ' '), base64), 'Video could not keep it.')).clip;
@@ -248,19 +243,11 @@ const inKind = (file = '') => file.slice(file.indexOf('/') + 1);
 /** A scene, an animation or a picture as a film. The drawing code of three apps is loaded when it is first needed. */
 async function filmOf(p: FilmPart, shape: Shape, signal: AbortSignal): Promise<{ blob: Blob; ext: string }> {
   if (p.kind === 'scene') return filmScene(p, signal);
-  const { loadPictures, recordDrawn, recordMotion } = await import('./motion/motion-render');
+  const { loadPictures, recordDrawn } = await import('./motion/motion-render');
   const path = inKind(p.file);
   if (p.kind === 'animation') {
-    const { parseComposition } = await import('./motion/motion-format');
-    const got = parseComposition((await need(window.mobius.motion?.read(path), 'The animation could not be read.')).content);
-    if ('problem' in got) throw new Error(got.problem);
-    const urls: Record<string, string> = {};
-    for (const l of got.comp.layers) {
-      if (l.kind !== 'picture' || !l.src || urls[l.src]) continue;
-      const file = await window.mobius.motion?.asset?.(path, l.src).catch(() => null);
-      if (file && !isNotesFailure(file)) urls[l.src] = file.dataUrl;
-    }
-    return recordMotion(got.comp, await loadPictures(urls), () => undefined, signal);
+    const { filmMotion, motionOf } = await import('./motion/motion-give');
+    return filmMotion(path, await motionOf(path), { signal, progress: () => undefined });
   }
   const drawn = await (await import('../photo/Photo')).drawerFor((at, small) => window.mobius.photos?.read(at, small))(path, 2400, false);
   const still = drawn && (await loadPictures({ picture: drawn.url })).get('picture');
@@ -275,23 +262,8 @@ async function filmOf(p: FilmPart, shape: Shape, signal: AbortSignal): Promise<{
 }
 
 async function filmScene(p: FilmPart, signal: AbortSignal, size?: [number, number]): Promise<{ blob: Blob; ext: string; seconds: number; camera: string }> {
-  const [{ parseScene }, { DEFAULT_ANIMATION }, { filmSeconds, recordScene }, { geometryCache }, { shapeOf }, { loadPictures }, { solidsReady }, { fallen }, { ourPicture, peopleIn }, { madeWorlds }] = await Promise.all([
-    import('../3d/scene-format'), import('../3d/scene-anim'), import('../3d/scene-film'), import('../3d/scene-view'), import('../3d/scene-modifiers'), import('./motion/motion-render'), import('../3d/scene-solids'), import('../3d/scene-falls'), import('../3d/scene-people'), import('../3d/scene-worlds')]);
-  const path = inKind(p.file), text = (await need(window.mobius.scene?.read(path), 'The scene could not be read.')).content;
-  await peopleIn(text);
-  const doc = parseScene(text);
-  const camera = doc.objects.find((o) => o.id === doc.camera) ?? doc.objects.find((o) => o.kind === 'camera');
-  if (!camera) throw new Error('The scene has no camera to film it through.');
-  // Shapes joined or cut and places made by rule are worked out first, and so is where what falls has got to in each frame.
-  await solidsReady(doc);
-  const urls: Record<string, string> = {};
-  for (const ref of new Set(madeWorlds(doc).objects.flatMap((o) => (o.material?.texture ? [o.material.texture] : [])))) {
-    const ours = ourPicture(ref), got = ours ? { dataUrl: ours } : await window.mobius.scene?.asset?.(path, ref).catch(() => null);
-    if (got && !isNotesFailure(got)) urls[ref] = got.dataUrl;
-  }
-  const pictures = await loadPictures(urls), anim = doc.animation ?? DEFAULT_ANIMATION;
-  const film = await recordScene(await fallen(doc), anim, camera, geometryCache(shapeOf), () => undefined, signal, (ref) => pictures.get(ref) ?? null, 'lit', ...(size ? [size] as const : []));
-  return { ...film, seconds: filmSeconds(anim), camera: camera.id };
+  const { filmScene: film, sceneOf } = await import('../3d/scene-give'), path = inKind(p.file);
+  return film(path, await sceneOf(path), { signal, progress: () => undefined }, size);
 }
 
 /** Finish this shot, for a scene of the film: its film followed by a video model, and what comes back put with the footage. */

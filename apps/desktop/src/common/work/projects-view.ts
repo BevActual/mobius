@@ -127,7 +127,7 @@ export function spaceOnHome(project: ProjectInfo, conversations: readonly Conver
   return {
     id: project.id, name: project.name, ...(project.list ? { list: project.list } : {}), line, late: due?.late ?? false,
     things: (project.items ?? []).map((i) => ({ ...i })),
-    threads: projectThreads(project, conversations).map((t) => ({ id: t.id, title: t.info?.title.trim() || 'New chat', line: threadLine(t.info, now.getTime()) })),
+    threads: projectThreads(project, conversations).map((t) => ({ id: t.id, title: t.info?.title.trim() || 'New thread', line: threadLine(t.info, now.getTime()) })),
     links: (project.links ?? []).map((l) => ({ ...l, host: host(l.url) })),
   };
 }

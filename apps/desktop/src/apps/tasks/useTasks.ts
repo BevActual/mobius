@@ -31,6 +31,9 @@ export interface Picked { list: string; text: string }
 export type Deleted = { kind: 'task'; list: string; text: string; line: number; block: string } | { kind: 'list'; list: string; text: string }
   /** Several chosen tasks at once: each list's blocks, put back in line order. */
   | { kind: 'tasks'; count: number; blocks: { list: string; line: number; block: string }[] };
+type Days = Pick<TaskItem, 'when' | 'due'>;
+/** Tasks just given other days: what each had before, and the new days when it was one. */
+export interface MovedDays { list: string; back: { text: string; was: Days }[]; to: Days | null }
 /** A chosen task (many can be chosen with Ctrl/⌘- or Shift-click, as in Things), by its list, line and words. */
 export interface Chosen { list: string; line: number; text: string }
 const chosenKey = (c: Chosen) => `${c.list}\n${c.line}\n${c.text}`;
@@ -56,6 +59,8 @@ export function useTasks() {
   const isChosen = useCallback((list: string, task: TaskItem) => chosen.some((c) => c.list === list && c.line === task.line && c.text === task.text), [chosen]);
   // The task just ticked off, for Undo: it leaves the list, so the toast is the one way back short of Completed.
   const [finished, setFinished] = useState<(Picked & { freed: string[] }) | null>(null);
+  // Days just changed on the timeline, for Undo: each task by its words, and the days it had.
+  const [moved, setMoved] = useState<MovedDays | null>(null);
   // The tasks (taskKey) Mobius added last, to be seen arriving (arrive.ts).
   const [made, setMade] = useState<ReadonlySet<string>>(new Set());
   const live = useRef(all);
@@ -98,7 +103,8 @@ export function useTasks() {
       return live.current;
     }
     retried.current = false;
-    const next: Record<string, TaskItem[]> = {};
+    // In the lists' own order from the start: the pages that show several lists go by it, not by which was read first.
+    const next: Record<string, TaskItem[]> = Object.fromEntries(got.map((l) => [l.name, []]));
     const heads: Record<string, TaskHeading[]> = {};
     await Promise.all(got.map(async (l) => {
       const one = await api!.read(l.name).catch((e: unknown) => ({ ok: false, message: String(e) }) as NotesFailure);
@@ -181,6 +187,12 @@ export function useTasks() {
     return () => window.clearTimeout(t);
   }, [finished]);
 
+  useEffect(() => {
+    if (!moved) return undefined;
+    const t = window.setTimeout(() => setMoved(null), UNDO_MS);
+    return () => window.clearTimeout(t);
+  }, [moved]);
+
   /** Apply what the window got back for one list, or say what went wrong and reload. */
   const settle = useCallback(async (result: TaskList | { ok: false; message: string; conflict?: boolean } | undefined) => {
     if (!result) return false;
@@ -218,7 +230,7 @@ export function useTasks() {
     setPicked((p) => (p && p.list === list && p.text === task.text ? null : p));
     const result = await api?.remove(list, task.line, task.text);
     const ok = await settle(result);
-    if (ok && result && !isNotesFailure(result) && result.removed) { setFinished(null); setDeleted({ kind: 'task', list, text: task.text, line: result.removed.line, block: result.removed.text }); }
+    if (ok && result && !isNotesFailure(result) && result.removed) { setFinished(null); setMoved(null); setDeleted({ kind: 'task', list, text: task.text, line: result.removed.line, block: result.removed.text }); }
     return ok;
   }, [api, settle]);
 
@@ -226,7 +238,7 @@ export function useTasks() {
   const complete = useCallback(async (list: string, task: TaskItem) => {
     const freed = freedBy(task, live.current[list] ?? []);
     const ok = await change(list, task, { done: true });
-    if (ok && !task.repeat) { setDeleted(null); setFinished({ list, text: task.text, freed }); }
+    if (ok && !task.repeat) { setDeleted(null); setMoved(null); setFinished({ list, text: task.text, freed }); }
     return ok;
   }, [change]);
   const undoComplete = useCallback(async () => {
@@ -236,6 +248,29 @@ export function useTasks() {
     const task = (live.current[f.list] ?? []).find((t) => t.text === f.text && t.done);
     return task ? change(f.list, task, { done: false }) : false;
   }, [change, finished]);
+
+  /** New days for one or more tasks of a list (the timeline), with one Undo for all of them and for `first`, the task whose move they follow. */
+  const setDays = useCallback(async (list: string, items: readonly { task: TaskItem; to: Days }[], first?: TaskItem) => {
+    const back = [...(first ? [first] : []), ...items.map((i) => i.task)].map((t) => ({ text: t.text, was: { when: t.when ?? null, due: t.due } }));
+    setDeleted(null);
+    setFinished(null);
+    setMoved({ list, back, to: first ? null : items[0]!.to });
+    let ok = true;
+    for (const { task, to } of items) ok = (await change(list, task, to)) && ok;
+    if (!ok) setMoved(null);
+    return ok;
+  }, [change]);
+  const undoMoved = useCallback(async () => {
+    const m = moved;
+    if (!m) return false;
+    setMoved(null);
+    let ok = true;
+    for (const { text, was } of m.back) {
+      const task = (live.current[m.list] ?? []).find((t) => t.text === text && !t.done);
+      if (task) ok = (await change(m.list, task, was)) && ok;
+    }
+    return ok;
+  }, [change, moved]);
 
   const undoDelete = useCallback(async () => {
     const d = deleted;
@@ -302,7 +337,7 @@ export function useTasks() {
       const result = await api?.remove(c.list, task.line, task.text);
       if (await settle(result) && result && !isNotesFailure(result) && result.removed) blocks.push({ list: c.list, line: result.removed.line, block: result.removed.text });
     }
-    if (blocks.length) { setFinished(null); setDeleted({ kind: 'tasks', count: blocks.length, blocks }); }
+    if (blocks.length) { setFinished(null); setMoved(null); setDeleted({ kind: 'tasks', count: blocks.length, blocks }); }
     return true;
   }, [api, change, chosen, refresh, settle]);
 
@@ -353,8 +388,9 @@ export function useTasks() {
     deleted, undoDelete, dismissDeleted: () => setDeleted(null), ask, setAside,
     chosen, setChosen, isChosen, bulk,
     finished, undoComplete, dismissFinished: () => setFinished(null),
-    /** Undo for whatever was last done that offers it: a delete or a tick. */
-    undoLast: () => (deleted ? undoDelete() : finished ? undoComplete() : Promise.resolve(false)),
+    moved, setDays, undoMoved, dismissMoved: () => setMoved(null),
+    /** Undo for whatever was last done that offers it: a delete, a tick or new days. */
+    undoLast: () => (deleted ? undoDelete() : finished ? undoComplete() : moved ? undoMoved() : Promise.resolve(false)),
     add, change, complete, remove, move, clearDone, addHeading, renameHeading, removeHeading, moveInto, createList, startList, canStart: Boolean(api?.restoreList), renameList, deleteList, made, refresh,
   };
 }

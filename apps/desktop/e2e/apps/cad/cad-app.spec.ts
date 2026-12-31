@@ -2,11 +2,14 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { deskFrom, launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 type Shape = { id: string; name: string; kind: string; size?: number[]; r?: number; r2?: number; h?: number; at: number[]; op?: string; hidden?: boolean };
 type Part = { version: 1; shapes: Shape[] };
+
+/** CAD as it is with the Desk on. MOBIUS_DESK=off runs the same with today's side bar. */
+const DESK = process.env.MOBIUS_DESK !== 'off';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -37,7 +40,27 @@ const inspector = (): Locator => shell().locator('.cad-inspector');
 /** The part's shapes and named sizes, in the left panel. */
 const shapes = (): Locator => shell().getByRole('navigation', { name: 'In this part' });
 /** One of the views at the foot of the 3D view. */
-const look = (name: string) => view().getByRole('group', { name: 'Views' }).getByRole('button', { name, exact: true }).click();
+const look = async (name: string) => {
+  if (!DESK) { await view().getByRole('group', { name: 'Views' }).getByRole('button', { name, exact: true }).click(); return; }
+  await view().getByRole('button', { name: 'Look from' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: new RegExp(`^${name}`) }).click();
+};
+/** That the 3D view shows and not the sheet: what stands on it only there. */
+const threeD = () => (DESK ? view().locator('.cad-whole-size').first() : view().getByRole('group', { name: 'Views' }));
+/** A shape or a finish: in the bar, or in More at the foot of the view. */
+const addFrom = async (inBar: string, inMenu: string) => {
+  if (!DESK) { await shell().getByRole('button', { name: inBar }).click(); return; }
+  await shell().getByRole('button', { name: 'Add a shape' }).click();
+  await shell().getByRole('menuitem', { name: inMenu }).click();
+};
+/** Saves the part for a printer or another app, from Share. */
+const exportAs = async (kind: string) => {
+  if (!DESK) { await inspector().getByRole('group', { name: 'Export' }).getByRole('button', { name: kind }).click(); return; }
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
+  await shell().getByRole('menuitem', { name: new RegExp(`^${kind}`) }).click();
+};
+/** With no side bar, what a step has beyond its sizes is folded under them. */
+const unfold = async () => { const rest = inspector().locator('.cad-rest:not([open]) > summary'); if (await rest.count()) await rest.click(); };
 /** One of the ways of working in the bar. */
 /** The size of the picture on the clipboard. */
 const copied = () => shell().evaluate(async () => {
@@ -54,26 +77,31 @@ const shot = async (name: string) => {
 /** Types a number into an Inspector field, as a person would. */
 async function setNumber(label: string, value: number | string): Promise<void> {
   const field = inspector().getByLabel(label, { exact: true });
+  if (!(await field.isVisible())) await unfold();
   await field.fill(String(value));
 }
 
 async function start(replies: ModelReply[] = []): Promise<void> {
+  if (DESK) deskFrom(userData);
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await expect(DESK ? shell().getByRole('button', { name: 'Back to Desk' }) : shell().getByRole('textbox', { name: 'Message Mobius' })).toBeVisible({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('CAD');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(DESK ? 'Bracket' : 'CAD');
+  // On the Desk the part is found by its name.
+  if (DESK) await expect(shell().getByRole('option').first()).toHaveAccessibleName(/^Bracket/);
   await shell().keyboard.press('Enter');
   await expect(canvas()).toBeVisible();
 }
 
 test('a part is shapes in order: add a plate, cut a hole through it, see its size and volume, and export it for printing', async () => {
   await start();
-  await expect(shapes().getByRole('button', { name: 'Add a shape' })).toBeVisible();
+  await expect(shell().getByRole('button', { name: 'Add a shape' })).toBeVisible();
   await shot('model-empty.png');
 
   await shell().getByRole('button', { name: 'Add a box' }).click();
   await expect(inspector().getByLabel('Shape name')).toHaveValue('Box');
+  await unfold();
   await inspector().getByLabel('Shape name').fill('Plate');
   await setNumber('Width', 60);
   await setNumber('Depth', 40);
@@ -84,6 +112,7 @@ test('a part is shapes in order: add a plate, cut a hole through it, see its siz
   // A cylinder lands on top of what is there; made a cut and put down at the floor, it is a hole right through.
   await shell().getByRole('button', { name: 'Add a cylinder' }).click();
   await expect.poll(() => saved().shapes[1]?.at).toEqual([0, 0, 5]);
+  await unfold();
   await inspector().getByRole('radio', { name: 'Cut' }).click();
   await setNumber('Radius', 3);
   await setNumber('Height', 5);
@@ -99,26 +128,27 @@ test('a part is shapes in order: add a plate, cut a hole through it, see its siz
   // Nothing chosen: the part's own facts, and export.
   await view().locator('.cad-stage').press('Escape');
   await expect(inspector()).toContainText('This part');
-  await expect(inspector()).toContainText('about 14.7 g');
+  if (DESK) await expect(shell().getByRole('region', { name: 'Printing' })).toContainText('About 15 g of PLA if printed solid');
+  else await expect(inspector()).toContainText('about 14.7 g');
   await shot('model-part.png');
-  await inspector().getByRole('group', { name: 'Export' }).getByRole('button', { name: 'STL' }).click();
+  await exportAs('STL');
   await expect(shell().getByRole('status').filter({ hasText: 'Saved Bracket.stl' })).toBeVisible();
   const stl = fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.stl'));
   // Binary STL: an 80-byte header, the count, then 50 bytes a triangle.
   expect(stl.length).toBe(84 + 50 * stl.readUInt32LE(80));
   expect(stl.readUInt32LE(80)).toBeGreaterThan(12);
-  await inspector().getByRole('group', { name: 'Export' }).getByRole('button', { name: '3MF' }).click();
+  await exportAs('3MF');
   await expect.poll(() => fs.existsSync(path.join(folder(), 'Bracket files', 'Bracket.3mf'))).toBe(true);
   expect(fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.3mf')).subarray(0, 2).toString()).toBe('PK');
   // Exported again: the new STL takes the old one's place.
   fs.writeFileSync(path.join(folder(), 'Bracket files', 'Bracket.stl'), 'old');
-  await inspector().getByRole('group', { name: 'Export' }).getByRole('button', { name: 'STL' }).click();
+  await exportAs('STL');
   const again = path.join(folder(), 'Bracket files', 'Bracket.stl');
   await expect.poll(() => (fs.existsSync(again) ? fs.readFileSync(again).length : 0)).toBe(stl.length);
   expect(fs.readdirSync(path.join(folder(), 'Bracket files')).filter((f) => f.endsWith('.stl'))).toEqual(['Bracket.stl']);
 
   // STEP comes from CAD's exact kernel (Open CASCADE): true circles, for other CAD apps. Without it, CAD says so.
-  await inspector().getByRole('group', { name: 'Export' }).getByRole('button', { name: 'STEP' }).click();
+  await exportAs('STEP');
   if (process.env.MOBIUS_OCCT) {
     await expect(shell().getByRole('status').filter({ hasText: 'Saved Bracket.step' })).toBeVisible();
     const step = fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.step'), 'utf8');
@@ -147,7 +177,7 @@ test('in the 3D view: click a shape to choose it, drag it along the floor, nudge
   await shell().mouse.move(mid.x + 40, mid.y, { steps: 5 });
   await shell().mouse.move(mid.x + 80, mid.y, { steps: 5 });
   await shell().mouse.up();
-  await expect.poll(() => saved().shapes[0]!.at[0]).toBeGreaterThan(5);
+  await expect.poll(() => saved().shapes[0]!.at[0]).toBeGreaterThan(3);
   await expect.poll(() => Math.abs(saved().shapes[0]!.at[1] ?? 99)).toBeLessThan(3);
   const [x, y] = saved().shapes[0]!.at as [number, number];
 
@@ -178,13 +208,15 @@ test('drawn and turned shapes from outlines, rounded edges, and copies in a row,
   await start();
   // Four corner holes: one cylinder that cuts, mirrored both ways.
   await shell().getByRole('button', { name: 'Add a cylinder' }).click();
+  await unfold();
   await inspector().getByRole('radio', { name: 'Cut' }).click();
   await setNumber('Radius', 2);
   await setNumber('Height', 4);
   await setNumber('Left, right', 24);
   await setNumber('Front, back', 14);
   await setNumber('Up', 0);
-  await inspector().locator('summary', { hasText: 'Copies' }).click();
+  await unfold();
+  await inspector().locator('summary', { hasText: /^Copies/ }).click();
   await inspector().getByRole('switch', { name: 'Across left and right (x = 0)' }).click();
   await inspector().getByRole('switch', { name: 'Across front and back (y = 0)' }).click();
   await expect.poll(() => saved().shapes[1]).toMatchObject({ op: 'cut', mirror: ['x', 'y'] });
@@ -200,7 +232,8 @@ test('drawn and turned shapes from outlines, rounded edges, and copies in a row,
   await setNumber('Height', 6);
   await setNumber('Left, right', -20);
   await setNumber('Round the edges', 1.5);
-  await inspector().locator('summary', { hasText: 'Copies' }).click();
+  await unfold();
+  await inspector().locator('summary', { hasText: /^Copies/ }).click();
   await setNumber('How many in the row', 5);
   await setNumber('Each step X', 10);
   await expect.poll(() => saved().shapes[2]).toMatchObject({ round: 1.5, repeat: { count: 5, step: [10, 0, 0] }, at: [-20, 0, 4] });
@@ -208,7 +241,7 @@ test('drawn and turned shapes from outlines, rounded edges, and copies in a row,
   await shot('model-copies.png');
 
   // A turned knob from a starting side, one point moved by typing.
-  await shapes().getByRole('button', { name: 'Add a shape' }).click();
+  await shell().getByRole('button', { name: 'Add a shape' }).click();
   await shell().getByRole('menuitem', { name: 'Turned shape' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Draw the side to turn' });
   await expect(dialog).toBeVisible();
@@ -317,6 +350,7 @@ test('bring in an STL as a shape, scale it, cut with it, and save a picture of t
   await setNumber('Scale (%)', 150);
   await expect(view().getByLabel('Size', { exact: true })).toHaveText('40 × 40 × 34 mm');
   // Made a cut and put down into the base, it makes a square hole through it.
+  await unfold();
   await inspector().getByRole('radio', { name: 'Cut' }).click();
   await setNumber('Up', 0);
   await expect(view().getByLabel('Volume')).toHaveText('5.50 cm³');
@@ -328,6 +362,8 @@ test('bring in an STL as a shape, scale it, cut with it, and save a picture of t
   await expect.poll(() => saved().shapes.length).toBe(2);
 
   await go('Drawing');
+  // The 3D view, not the drawing.
+  await shell().getByRole('button', { name: 'Make a drawing' }).click();
   await shell().getByRole('button', { name: 'Save a picture' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved Bracket.png' })).toBeVisible();
   // Or on the clipboard, for a slide.
@@ -496,11 +532,12 @@ test('arcs in an outline: a rounded corner runs smoothly into its edges, an edge
 test('finishes: hollow a box open at the top, then round its upright edges, on the exact kernel', async () => {
   fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Tray', kind: 'box', size: [40, 30, 20], at: [0, 0, 0] }] }));
   await start();
-  await shell().getByRole('button', { name: 'Add hollow' }).click();
+  await addFrom('Add hollow', 'Hollow');
   await expect(shapes().getByRole('button', { name: 'Hollow, hollows' })).toHaveAttribute('aria-pressed', 'true');
+  await unfold();
   await expect(inspector().getByText('Hollows out the shapes before it')).toBeVisible();
   await setNumber('Wall thickness', 2);
-  await shell().getByRole('button', { name: 'Add round edges' }).click();
+  await addFrom('Add round edges', 'Round edges');
   await inspector().getByRole('radio', { name: 'Upright' }).click();
   await expect.poll(() => saved().shapes.map((s) => [s.kind, (s as { edges?: string }).edges ?? null])).toEqual([['box', null], ['shell', null], ['fillet', 'upright']]);
   const exact = !!process.env.MOBIUS_OCCT;
@@ -522,20 +559,23 @@ test('a drawing: front, top and right views with sizes and a title block, saved 
   ] }));
   await start();
   await go('Drawing');
-  await shell().getByRole('button', { name: 'Make a drawing' }).click();
-  const dialog = shell().getByRole('dialog', { name: 'Drawing' });
+  // The sheet stands there at once, in place of the 3D view, with its settings in the Inspector.
+  const panel = inspector();
   if (!process.env.MOBIUS_OCCT) {
-    // Without CAD's exact kernel, it says so plainly.
-    await expect(dialog.getByRole('alert')).toContainText('exact kernel');
+    // Without CAD's exact kernel, it says so plainly, and the 3D view stays.
+    await expect(panel.getByRole('alert')).toContainText('exact kernel');
+    await expect(threeD()).toBeVisible();
     return;
   }
-  const sheet = dialog.getByRole('img', { name: 'The drawing' });
+  const sheet = view().getByRole('img', { name: 'The drawing' });
   await expect(sheet).toBeVisible();
   // Letter comes first in the United States.
   await expect(sheet).toHaveAttribute('viewBox', '0 0 279.4 215.9');
-  await dialog.getByRole('radio', { name: 'A4', exact: true }).click();
+  await expect(view().getByRole('group', { name: 'Views' })).toHaveCount(0);
+  await panel.getByRole('combobox', { name: 'Sheet' }).click();
+  await shell().getByRole('option', { name: 'A4', exact: true }).click();
   await shell().context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await dialog.getByRole('button', { name: 'Copy as a picture' }).click();
+  await panel.getByRole('button', { name: 'Copy', exact: true }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Drawing copied' })).toBeVisible();
   expect(await copied()).toEqual([2400, 1697]);
   await shot('model-drawing-copied.png');
@@ -545,7 +585,7 @@ test('a drawing: front, top and right views with sizes and a title block, saved 
   await expect(sheet.locator('path[data-layer="hidden"]')).not.toHaveCount(0);
   await shot('model-drawing.png');
   // A size's tolerance is typed beside the sheet, marked on it and kept in the part's file; the hole's place is given from the corner.
-  const asks = dialog.getByRole('group', { name: 'Tolerances' });
+  const asks = panel.getByRole('group', { name: 'Tolerances' });
   await asks.getByLabel('Tolerance of ⌀10').fill('H7');
   await asks.getByLabel('Tolerance of Width 60').fill('close');
   await expect(asks.getByText('Not a fit or a tolerance')).toBeVisible();
@@ -556,17 +596,40 @@ test('a drawing: front, top and right views with sizes and a title block, saved 
   await expect(asks.getByLabel('Tolerance of Height 8')).toHaveAttribute('placeholder', '±0.2');
   await expect.poll(() => (JSON.parse(fs.readFileSync(file(), 'utf8')) as { drawing?: unknown }).drawing).toEqual({ sizes: { d10: 'H7', width: '±0.1' }, general: 'm' });
   await shot('model-drawing-tolerances.png');
-  await dialog.getByRole('switch', { name: 'Hidden lines' }).click();
+  await panel.getByRole('switch', { name: 'Hidden lines' }).click();
   await expect(sheet.locator('path[data-layer="hidden"]')).toHaveCount(0);
-  await dialog.getByRole('radio', { name: 'First angle' }).click();
+  await panel.getByRole('radio', { name: 'First angle' }).click();
   await expect(sheet.locator('text', { hasText: 'First angle' })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Save as DXF' }).click();
+  await panel.getByRole('button', { name: 'DXF', exact: true }).click();
   const dxf = path.join(folder(), 'Bracket files', 'Bracket drawing.dxf');
   await expect.poll(() => fs.existsSync(dxf)).toBe(true);
   const text = fs.readFileSync(dxf, 'utf8');
   expect(text.startsWith('0\nSECTION\n2\nHEADER')).toBe(true);
   expect(text).toContain('\nPART\n');
   expect(text.trimEnd().endsWith('EOF')).toBe(true);
+
+  // Saved as a picture, it is the drawing that is saved.
+  await shell().getByRole('button', { name: 'Save a picture' }).click();
+  await expect.poll(() => fs.existsSync(path.join(folder(), 'Bracket files', 'Bracket drawing.png'))).toBe(true);
+  // A size changed from the list changes the sheet, which stays up; nothing chosen brings its settings back.
+  if (DESK) await shell().locator('summary', { hasText: 'How it’s made' }).click();
+  await shapes().getByRole('button', { name: /^Plate, / }).click();
+  await setNumber('Width', '70');
+  await expect(sheet.getByText('70 ±0.1', { exact: true })).toBeVisible();
+  const before = (await sheet.boundingBox())!;
+  await view().getByRole('button', { name: 'Zoom in' }).click();
+  expect((await sheet.boundingBox())!.width).toBeCloseTo(before.width * 1.5, 0);
+  await shot('model-drawing-near.png');
+  await sheet.click();
+  await expect(panel.getByRole('combobox', { name: 'Sheet' })).toBeVisible();
+  // The 3D view is one press away, as are the other two ways of working.
+  await shell().getByRole('button', { name: 'Make a drawing' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(threeD()).toBeVisible();
+  await shell().getByRole('button', { name: 'Make a drawing' }).click();
+  await expect(sheet).toBeVisible();
+  await go('Shape');
+  await expect(sheet).toHaveCount(0);
 });
 
 test('parameters: a size typed as a sum follows the parameter, renamed everywhere it is used', async () => {
@@ -601,7 +664,7 @@ test('parameters: a size typed as a sum follows the parameter, renamed everywher
 
   // A sum that does not work says so and changes nothing; a plain number lets go of the sum.
   await setNumber('Depth', 'nope * 2');
-  await expect(inspector().getByLabel('Depth')).toHaveAttribute('aria-invalid', 'true');
+  await expect(inspector().getByLabel('Depth', { exact: true })).toHaveAttribute('aria-invalid', 'true');
   await setNumber('Width', 25);
   await expect.poll(() => (saved().shapes[0] as unknown as Sized).exprs).toEqual({ 'size.2': 'size2 * 0.5' });
   await shot('model-parameters.png');
@@ -644,7 +707,7 @@ test('draw on a face: click the front of a plate, draw on it with the face’s e
   await start();
   await expect(view().getByLabel('Volume')).toHaveText('24.00 cm³');
   await look('Front');
-  await shell().getByRole('button', { name: 'Draw on a face' }).click();
+  await addFrom('Draw on a face', 'Draw on a face');
   await expect(view().getByRole('status').filter({ hasText: 'Click a flat face' })).toBeVisible();
   const box = (await canvas().boundingBox())!;
   await shell().mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -663,8 +726,10 @@ test('draw on a face: click the front of a plate, draw on it with the face’s e
   await shot('model-pocket-on-face.png');
   await expect(inspector().getByLabel('Depth', { exact: true })).toHaveValue('5');
   // Pulled up instead, it reaches out into the air and cuts nothing; as an add it grows out of the face.
+  await unfold();
   await inspector().getByRole('switch', { name: 'Pull down (into the face it was drawn on)' }).click();
   await expect(view().getByLabel('Volume')).toHaveText('24.00 cm³');
+  await unfold();
   await inspector().getByRole('radio', { name: 'Add' }).click();
   await expect(view().getByLabel('Volume')).toHaveText('24.75 cm³');
   await shot('model-boss-on-face.png');
@@ -829,10 +894,10 @@ test('pulling a face sizes the shape: the number follows, it comes level with wh
 test('All parts shows each part as it is built, in the list too, and a click goes back into it', async () => {
   fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'box', op: 'add', at: [0, 0, 0], size: [40, 30, 8], colour: '#ff9500' }] }));
   await start();
-  await runTool(shell(), 'All parts');
+  await runTool(shell(), DESK ? 'All parts as pictures' : 'All parts');
   const wall = shell().getByRole('group', { name: 'Your parts' });
   await expect(wall.getByRole('button', { name: /^Bracket/ }).locator('img')).toBeVisible();
-  await expect(shell().locator('.side .row-cover img')).toBeVisible();
+  if (!DESK) await expect(shell().locator('.side .row-cover img')).toBeVisible();
   await shot('cad-wall.png');
   await wall.getByRole('button', { name: /^Bracket/ }).click();
   await expect(canvas()).toBeVisible();

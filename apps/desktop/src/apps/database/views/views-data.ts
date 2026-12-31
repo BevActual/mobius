@@ -1,6 +1,7 @@
 import type { CalendarEvent, ConversationInfo, DbCell, DbResult, MailMessage, Notebook, ScheduleInfo, TaskItem } from '@mobius/shared';
 import type { AppId } from '../../../apps';
-import { calendarColor, eventsOn, localDate } from '../../../common/time/calendar-view';
+import type { HubTarget } from '../../../common/work/search-hub';
+import { calendarColor, eventsOn, isoDay, localDate } from '../../../common/time/calendar-view';
 import { upcoming, whenLabel } from '../../../common/time/home-view';
 import { dateWords } from '../db-look';
 import { columnDecimals, showCellIn } from '../db-view';
@@ -41,6 +42,8 @@ const cellText = (v: DbCell | undefined, decimals = 0): string => (v === null ||
 
 /** Where a row of a tile leads when it is clicked. */
 export type TileTarget =
+  /** The thing itself: a message, an event, a task. */
+  | { kind: 'thing'; target: HubTarget }
   | { kind: 'app'; app: AppId }
   | { kind: 'note'; path: string; title: string }
   | { kind: 'conversation'; id: string }
@@ -84,7 +87,7 @@ export function tileContent(tile: Tile, src: ViewSources, now: Date): TileConten
         count: { value: found.length, label: show === 'today' ? 'due' : show === 'flagged' ? 'flagged' : 'to do' },
         rows: shown.map(({ list, task }) => {
           const due = task.due ? dueLabel(task.due, now) : null;
-          return { key: `${list}:${task.line}`, text: task.text, detail: due ? due.text : list, ...(due?.tone === 'late' ? { tone: 'late' as const } : {}), target: { kind: 'app' as const, app: 'tasks' as const } };
+          return { key: `${list}:${task.line}`, text: task.text, detail: due ? due.text : list, ...(due?.tone === 'late' ? { tone: 'late' as const } : {}), target: { kind: 'thing' as const, target: { app: 'tasks' as const, list, task: task.text } } };
         }),
         empty: { today: 'Nothing planned or due today.', scheduled: 'Nothing is planned or due after today.', flagged: 'No flagged tasks.', all: 'No open tasks.' }[show],
       };
@@ -112,21 +115,22 @@ export function tileContent(tile: Tile, src: ViewSources, now: Date): TileConten
         rows: shown.map(({ e, day }) => {
           const time = e.allDay ? 'All day' : timeLabel(localDate(e.start));
           const when = week && day.getDate() !== now.getDate() ? `${weekdayLabel(day)} ${time}` : time;
-          return { key: `${e.id}@${e.start}`, text: e.title || 'Untitled event', detail: when, color: calendarColor(src.calendars, e.calendar), target: { kind: 'app' as const, app: 'calendar' as const } };
+          return { key: `${e.id}@${e.start}`, text: e.title || 'Untitled event', detail: when, color: calendarColor(src.calendars, e.calendar), target: { kind: 'thing' as const, target: { app: 'calendar' as const, date: isoDay(day), event: e.id } } };
         }),
         empty: week ? 'Nothing in the next seven days.' : 'Nothing else today.',
       };
     }
     case 'mail': {
-      const unread = src.mail.messages.filter((m) => !m.seen && m.box === 'inbox' && !m.archived).sort((a, b) => b.dateMs - a.dateMs);
-      const { shown, more } = take(unread, tile);
+      const answer = tile.show === 'answer';
+      const found = src.mail.messages.filter((m) => (answer ? m.needsReply : !m.seen) && m.box === 'inbox' && !m.archived).sort((a, b) => b.dateMs - a.dateMs);
+      const { shown, more } = take(found, tile);
       return {
         app, target: { kind: 'app', app: 'mail' },
-        count: src.mail.accounts === 0 ? null : { value: src.mail.unread, label: 'unread' },
-        rows: shown.map((m) => ({ key: m.id, text: m.subject || '(no subject)', detail: m.from.name || m.from.email, target: { kind: 'app' as const, app: 'mail' as const } })),
+        count: src.mail.accounts === 0 ? null : answer ? { value: found.length, label: 'to answer' } : { value: src.mail.unread, label: 'unread' },
+        rows: shown.map((m) => ({ key: m.id, text: m.subject || '(no subject)', detail: m.from.name || m.from.email, target: { kind: 'thing' as const, target: { app: 'mail' as const, id: m.id } } })),
         // The inbox may hold more unread than the messages loaded here.
-        more: Math.max(more, src.mail.unread - shown.length),
-        empty: src.mail.accounts === 0 ? 'Add a mail account in Mail.' : 'All read.',
+        more: answer ? more : Math.max(more, src.mail.unread - shown.length),
+        empty: src.mail.accounts === 0 ? 'Add a mail account in Mail.' : answer ? 'Nothing waits for an answer.' : 'All read.',
       };
     }
     case 'notes': {
@@ -147,7 +151,7 @@ export function tileContent(tile: Tile, src: ViewSources, now: Date): TileConten
       return {
         app, more, target: { kind: 'app', app: 'agent' },
         count: waiting.length > 0 ? { value: waiting.length, label: 'waiting for you' } : null,
-        rows: shown.map(({ c, needs }) => ({ key: c.id, text: c.title.trim() || 'New conversation', detail: needs ? 'Needs your answer' : 'Working', ...(needs ? { tone: 'mobius' as const } : {}), target: { kind: 'conversation' as const, id: c.id } })),
+        rows: shown.map(({ c, needs }) => ({ key: c.id, text: c.title.trim() || 'New thread', detail: needs ? 'Needs your answer' : 'Working', ...(needs ? { tone: 'mobius' as const } : {}), target: { kind: 'conversation' as const, id: c.id } })),
         empty: working.length === 0 && waiting.length === 0 ? 'All quiet. Nothing is waiting for you.' : '',
       };
     }

@@ -1,11 +1,11 @@
 import { useRef, type ReactNode } from 'react';
-import type { MadeButton, MadeCard, MadeRow, TaskItem } from '@mobius/shared';
+import type { MadeButton, MadeCard, MadeRow } from '@mobius/shared';
 import type { AppId } from '../../apps';
 import { appName } from '../../apps';
 import { APP_ICONS } from '../basics/Rail';
 import { clock } from '../time/calendar-view';
 import { dayOfEvent, useDay, useMadeWorld, usePlace } from './made-data';
-import { openOf, taskCalled, taskNamed, untilWords, type MadeOpen } from './made-format';
+import { dueWords, listNamed, openOf, soonest, taskCalled, taskNamed, untilWords, type MadeOpen } from './made-format';
 import { ChoicesPart } from './MadeChoices';
 import { WhatIfPart } from './MadeWhatIf';
 import './made.css';
@@ -62,33 +62,38 @@ function Row({ row, onTick }: { row: MadeRow; /** Keeps the tick of a row that i
 /** How many of a list's tasks a card shows before it leads to the list. */
 const SHOWN = 5;
 
-/** A task list, live: how far along it is, and what is next, to tick off here. */
-function ListPart({ of }: { of: string }) {
-  const world = useMadeWorld();
-  const list = Object.keys(world.tasks).find((n) => n.toLowerCase() === of.toLowerCase()) ?? of;
-  const tasks = (world.tasks[list] ?? []).filter((t) => t.parent == null);
-  // One ticked here stays in sight, so the tick can be taken back.
+/** What there is to tick, live: how far along it is, and what is next. One ticked here stays in sight, so the tick can be taken back. */
+export function CheckList({ rows, where, name, onTick, onOpen }: {
+  rows: readonly { key: string; text: string; done: boolean; due?: string | undefined }[]; /** The app it opens in. */ where: AppId; /** What it is called where more is offered. */ name: string;
+  onTick: (row: number, done: boolean) => void; /** One of them, or the whole. */ onOpen: (row?: number) => void;
+}) {
   const seen = useRef(new Set<string>());
-  const open = tasks.filter((t) => !t.done || seen.current.has(t.text));
-  const shown = open.slice(0, SHOWN);
-  const done = tasks.filter((t) => t.done).length;
-  const tick = (t: TaskItem) => (to: boolean) => { seen.current.add(t.text); void world.tick(list, t, to); };
-  if (!world.tasks[list]) return <p className="made-line">The list {of} is not there any more.</p>;
+  const all = rows.map((r, i) => ({ ...r, i })), open = all.filter((r) => !r.done || seen.current.has(r.key)), done = rows.filter((r) => r.done).length;
   return (
     <>
-      {tasks.length > 0 && <div className="made-progress"><span>{done} of {tasks.length} done</span><span className="made-bar" aria-hidden="true"><span style={{ width: `${(100 * done) / tasks.length}%` }} /></span></div>}
+      {rows.length > 0 && <div className="made-progress"><span>{done} of {rows.length} done</span><span className="made-bar" aria-hidden="true"><span style={{ width: `${(100 * done) / rows.length}%` }} /></span></div>}
       <ul className="made-rows">
-        {shown.map((t) => (
-          <li key={`${t.line}:${t.text}`} data-done={t.done || undefined}>
-            <Tick name={t.text} done={t.done} onTick={tick(t)} />
-            <button type="button" className="made-row" title="Open in Tasks" onClick={() => world.open({ app: 'tasks', list, task: t.text })}><b>{t.text}</b>{t.due && <span className="made-note">{untilWords(t.due, new Date())}</span>}</button>
+        {open.slice(0, SHOWN).map((r) => (
+          <li key={`${r.i}:${r.key}`} data-done={r.done || undefined}>
+            <Tick name={r.text} done={r.done} onTick={(to) => { seen.current.add(r.key); onTick(r.i, to); }} />
+            <button type="button" className="made-row" title={`Open in ${appName(where)}`} onClick={() => onOpen(r.i)}><b>{r.text}</b>{r.due && <span className="made-due" title={untilWords(r.due, new Date())}>{dueWords(r.due, new Date())}</span>}</button>
           </li>
         ))}
       </ul>
       {open.length === 0 && <p className="made-line">Everything on it is done.</p>}
-      {open.length > SHOWN && <button type="button" className="made-more" onClick={() => world.open({ app: 'tasks', list })}>{open.length - SHOWN} more in {list}</button>}
+      {open.length > SHOWN && <button type="button" className="made-more" onClick={() => onOpen()}>{open.length - SHOWN} more in {name}</button>}
     </>
   );
+}
+
+/** A task list, live: the soonest due first. */
+function ListPart({ of }: { of: string }) {
+  const world = useMadeWorld();
+  const list = listNamed(Object.keys(world.tasks), of);
+  const tasks = soonest((world.tasks[list] ?? []).filter((t) => t.parent == null));
+  if (!world.tasks[list]) return <p className="made-line">The list {of} is not there any more.</p>;
+  return <CheckList rows={tasks.map((t) => ({ key: t.text, text: t.text, done: t.done, due: t.due ?? undefined }))} where="tasks" name={list}
+    onTick={(i, to) => void world.tick(list, tasks[i]!, to)} onOpen={(i) => world.open({ app: 'tasks', list, ...(i === undefined ? {} : { task: tasks[i]!.text }) })} />;
 }
 
 /** A day of the calendar, live. */
@@ -106,7 +111,7 @@ function DayPart({ of }: { of: string }) {
   );
 }
 
-/** What each live part on an app's card is drawn with (`shows` in packages/shared/apps/). */
+/** What a live part on an app's card is drawn with (`shows` in packages/shared/apps/), where the app does not bring its own (`MadeWorld.parts`). */
 export const PARTS: Readonly<Record<string, (props: { of: string }) => ReactNode>> = { 'tasks/list': ListPart, 'calendar/day': DayPart };
 
 /** How long there is, the number large: "9 days left". */
@@ -124,7 +129,7 @@ function Button({ b, first, onSay }: { b: MadeButton; first: boolean; onSay: () 
 /** Everything on a card under its title, always in the same order. */
 export function MadeBody({ card, onSay, onTick }: { card: MadeCard; /** Says a button's own words to Mobius here, in place of a new thread. */ onSay?: ((words: string, card: MadeCard) => void) | undefined; onTick?: ((row: number, done: boolean) => void) | undefined }) {
   const world = useMadeWorld();
-  const Part = card.shows && PARTS[card.shows.from];
+  const Part = card.shows && (world.parts[card.shows.from] ?? PARTS[card.shows.from]);
   return (
     <div className="made">
       {card.until && <Until day={card.until} />}

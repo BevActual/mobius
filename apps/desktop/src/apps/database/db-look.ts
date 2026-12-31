@@ -26,7 +26,8 @@ const COURSE: readonly DbChoice['colour'][] = ['stone', 'amber', 'blue', 'yellow
 /** The most different values a column can hold and still read as a set of states. */
 const FEW = 12;
 
-const meaning = (name: string): DbChoice['colour'] | undefined => MEANINGS.find(([words]) => words.test(name.trim()))?.[1];
+/** The color that says what a state means, for the states everybody knows: green is done, red has gone wrong. */
+export const stateMeaning = (name: string): DbChoice['colour'] | undefined => MEANINGS.find(([words]) => words.test(name.trim()))?.[1];
 
 /** A column's states with their colors: the ones it was given, or the ones its values show it has. */
 export function statesOf(column: Column, values: readonly DbCell[]): readonly DbChoice[] | undefined {
@@ -35,15 +36,15 @@ export function statesOf(column: Column, values: readonly DbCell[]): readonly Db
   const filled = values.filter((v): v is string => typeof v === 'string' && v.trim() !== '');
   const found = choicesFrom(filled);
   if (found.length === 0 || found.length > FEW || found.some((c) => c.name.length > 24) || dayOf(filled[0]!)) return undefined;
-  const known = found.filter((c) => meaning(c.name)).length;
+  const known = found.filter((c) => stateMeaning(c.name)).length;
   // By its name, as long as its values repeat; or by its values, when each one is a state everybody knows.
   if (!(STATES.test(column.name.trim()) && (known > 0 || found.length < filled.length)) && !(known === found.length && found.length > 1)) return undefined;
   // In the order work goes (not started, waiting, under way, done, gone wrong), then of name, so a state keeps its
   // place and its color from page to page.
-  const spare = CHOICE_COLOURS.filter((c) => !found.some((f) => meaning(f.name) === c));
+  const spare = CHOICE_COLOURS.filter((c) => !found.some((f) => stateMeaning(f.name) === c));
   let next = 0;
-  const step = (c: DbChoice) => { const at = COURSE.indexOf(meaning(c.name) ?? 'yellow'); return at < 0 ? COURSE.length : at; };
-  return [...found].sort((a, b) => step(a) - step(b) || a.name.localeCompare(b.name)).map((c) => ({ name: c.name, colour: meaning(c.name) ?? spare[next++ % spare.length]! }));
+  const step = (c: DbChoice) => { const at = COURSE.indexOf(stateMeaning(c.name) ?? 'yellow'); return at < 0 ? COURSE.length : at; };
+  return [...found].sort((a, b) => step(a) - step(b) || a.name.localeCompare(b.name)).map((c) => ({ name: c.name, colour: stateMeaning(c.name) ?? spare[next++ % spare.length]! }));
 }
 
 /** Which column names each row: the first that holds words, not the key nor one in `not`. -1 with none. */
@@ -61,7 +62,10 @@ export function dateWords(v: DbCell, now = new Date()): string | null {
   return d.rest.trim() === '' ? words : null;
 }
 
-const MONEY = /price|cost|amount|total|paid|fee|budget|spent|salary|rent/i;
+/** Columns of days something has to be done by. */
+export const DUE = /due|deadline|expir|renew|until/i;
+/** Columns of money, by their name. */
+export const MONEY = /price|cost|amount|total|paid|fee|budget|spent|salary|rent/i;
 
 export type Look = 'key' | 'title' | 'date' | 'state' | 'plain';
 export interface ColumnLook { look: Look; states?: readonly DbChoice[]; decimals: number }

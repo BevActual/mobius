@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from '../../ui';
+import { BAR_ICONS as I, barIcon, OneBarAct, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
  * Design's tools in the one-row bar (docs/design/guide.md, The top bar): drawing, prototyping and handing off as words to
@@ -30,7 +30,7 @@ const ICONS = {
 export interface DesignDo { run: () => void; off?: boolean; on?: boolean }
 const row = (t: BarTool): MenuEntry[] => (t.menu ? [...t.menu] : [{ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }]);
 
-export function DesignBar({ part, onPart, draw, shapes, act, grouped, versions, site, add, name, share, view, arrange }: {
+export function DesignBar({ part, onPart, draw, shapes, act, grouped, versions, site, add, name, share, view, arrange, desk }: {
   part: DesignPart;
   onPart: (part: DesignPart) => void;
   /** The tools held in the hand, in the order they stand; the shapes come after the frame, behind one icon. */
@@ -48,6 +48,8 @@ export function DesignBar({ part, onPart, draw, shapes, act, grouped, versions, 
   share: readonly MenuEntry[];
   view: readonly MenuEntry[];
   arrange: readonly MenuEntry[];
+  /** With the Desk on: the drawing tools stand at the foot of the canvas (`FootTools`), and Try it is the one filled button. */
+  desk?: { comments?: BarTool | undefined } | undefined;
 }) {
   const does = (d: DesignDo, label: string, title: string, icon: ReactNode): BarTool => ({ label, title, icon, run: d.run, ...(d.off ? { disabled: true } : {}), ...(d.on === undefined ? {} : { pressed: d.on }) });
   const shape: BarTool = { label: 'Shape', title: 'Shape: a rectangle, ellipse, polygon, star or line', icon: ICONS.shapes, menu: shapes, pressed: shapes.some((s) => s.checked) };
@@ -64,10 +66,20 @@ export function DesignBar({ part, onPart, draw, shapes, act, grouped, versions, 
   };
   const all = (p: DesignPart) => groups[p].flat().flatMap(row);
   const drawn = new Set(all('draw').map((e) => e.label));
+  const every: ToolList[] = [{ label: 'Draw', entries: [...all('draw'), ...arrange] }, { label: 'Prototype', entries: all('prototype').filter((e) => !drawn.has(e.label)) }, { label: 'Hand off', entries: [...all('handoff').filter((e) => !drawn.has(e.label)), ...share] }, { label: 'Website', entries: all('site') },
+    { label: 'View', entries: [...view] }];
+  const exports = <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', title: 'Export: the picked frame as a picture, or the page as a PDF', icon: I.share, menu: share }} /></OneBarEnd>;
+  if (desk) {
+    const onSite = part === 'site', go = onSite ? site.open : act.present;
+    return <>
+      <OneBarTools app="design" name={name} groups={onSite ? groups.site.slice(0, 1) : []} tools={[{ label: 'Add', entries: add }, ...every]} />
+      <OneBarAct label="Try it" title={onSite ? 'Save the website and open it in the Browser' : 'Try it: play the design, its links clickable (Ctrl+Alt+Enter)'} disabled={go.off} run={go.run} />
+      {desk.comments && <OneBarEnd><OneTool align="end" tool={desk.comments} /></OneBarEnd>}
+      {exports}
+    </>;
+  }
   return <>
-    <OneBarTools app="design" add={add} name={name} modes={{ label: 'Work on', now: part, items: PARTS, choose: (id) => onPart(id as DesignPart) }} groups={groups[part]}
-      tools={[{ label: 'Draw', entries: [...all('draw'), ...arrange] }, { label: 'Prototype', entries: all('prototype').filter((e) => !drawn.has(e.label)) }, { label: 'Hand off', entries: [...all('handoff').filter((e) => !drawn.has(e.label)), ...share] }, { label: 'Website', entries: all('site') },
-        { label: 'View', entries: [...view] }]} />
-    <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', title: 'Export: the picked frame as a picture, or the page as a PDF', icon: I.share, menu: share }} /></OneBarEnd>
+    <OneBarTools app="design" add={add} name={name} modes={{ label: 'Work on', now: part, items: PARTS, choose: (id) => onPart(id as DesignPart) }} groups={groups[part]} tools={every} />
+    {exports}
   </>;
 }

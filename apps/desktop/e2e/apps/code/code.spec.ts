@@ -2618,7 +2618,7 @@ test('Background tasks: one starts from Code in its own worktree, shows how it i
   await expect.poll(() => fs.existsSync(path.join(userData, 'workspace', 'code', worktree, 'src', 'budget.js'))).toBe(true);
   // Changing a file asks, as anywhere: the row says it needs the person, and Chat shows the question.
   await expect(row).toContainText('Needs you');
-  await row.getByRole('button', { name: 'Chat' }).click();
+  await row.getByRole('button', { name: 'Thread' }).click();
   const log = shell().getByRole('log', { name: 'Conversation' });
   await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(row).toContainText('1 change on mobius/split-the-cents-exactly, to commit');

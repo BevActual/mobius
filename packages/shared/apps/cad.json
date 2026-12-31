@@ -6,7 +6,7 @@
   "things": [
     { "kind": "part", "label": "Part", "one": "part", "many": "parts", "folder": "cad", "ends": [".json"], "page": true, "calls": "cad", "tells": "path", "sync": true }
   ],
-  "gives": ["picture"],
+  "gives": ["picture", "shape"],
   "mobius": {
     "read": [{ "can": "files.read", "in": "cad/*" }],
     "change": [{ "can": "files.write", "in": "cad/*" }],
