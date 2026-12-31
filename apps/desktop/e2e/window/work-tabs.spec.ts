@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openNamed, launch, otherWindows, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, toDesk } from '../harness';
-import { callsTool, says, startModel, type ModelFixture } from '../model-fixture';
+import { says, startModel, type ModelFixture } from '../model-fixture';
 
 // What is open (docs/design/work-tabs.md): each thing keeps its place and its undo history, and is found on the Desk's Open.
 let fixture: Fixture;

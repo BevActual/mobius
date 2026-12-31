@@ -224,11 +224,13 @@ test('a thread begun on the Desk is not listed as about the note that was open b
   await expect(shell.getByRole('log', { name: 'Conversation' })).toContainText('A quiet day.');
   await expect.poll(about).toEqual([]);
 
-  // The thread comes along to the note; a new one begun there is the note's.
+  // With the thread put away, the note has its own.
   await goTo(shell, 'Notes');
-  if (!(await composer.isVisible())) await shell.keyboard.press('Control+Shift+M');
-  await shell.getByRole('button', { name: /all threads$/ }).click();
-  await shell.getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: 'New thread' }).click();
+  if (await composer.isVisible()) await shell.keyboard.press('Control+Shift+M');
+  await expect(composer).toBeHidden();
+  await goTo(shell, 'Tasks');
+  await openPlan();
+  await shell.keyboard.press('Control+Shift+M');
   await composer.fill('Is this right?');
   await composer.press('Enter');
   await expect(shell.getByRole('log', { name: 'Conversation' })).toContainText('Looks fine.');

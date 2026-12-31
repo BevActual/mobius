@@ -27,6 +27,12 @@ const screen = async (name: string) => {
 };
 const doc = () => shell().locator('.doc-editor').getByRole('textbox', { name: 'Document text' });
 const ways = () => shell().getByRole('radiogroup', { name: 'Which way every app shows' });
+/** In an app: which way it shows, said beside the way back and changed there. */
+async function show(way: string): Promise<void> {
+  await shell().getByRole('button', { name: /^Every app shows / }).click();
+  await shell().getByRole('menu').locator('[role^=menuitem]').filter({ hasText: way }).click();
+  await expect(shell().getByRole('button', { name: `Every app shows “${way}”` })).toBeVisible();
+}
 /** The words marked in the page as differing from the real one. */
 const marked = () => shell().evaluate(() => {
   const marks = (CSS as unknown as { highlights: Map<string, Iterable<Range>> }).highlights.get('mobius-way');
@@ -108,14 +114,14 @@ test('a space is tried another way, seen side by side and in its apps, then kept
   // A row opens the thing this way, with the words that differ marked.
   await both.getByRole('button', { name: /Build brief/ }).click();
   await expect(doc()).toContainText('the week of March 8 at Northfield');
-  await expect(ways().getByRole('radio', { name: 'In March' })).toHaveAttribute('aria-checked', 'true');
+  await expect(shell().getByRole('button', { name: 'Every app shows “In March”' })).toBeVisible();
   await expect.poll(marked).toEqual(['March 8']);
   await screen('docs');
   // What is typed here is typed this way; the switch shows the real page, as it was.
   await doc().getByText('Packs arrive at Dock 2.').click();
   await shell().keyboard.press('End');
   await shell().keyboard.type(' They wait in storage.');
-  await ways().getByRole('radio', { name: 'As planned' }).click();
+  await show('As planned');
   await expect(doc()).toContainText('the week of January 11 at Northfield');
   await expect(doc()).not.toContainText('storage');
   await expect.poll(marked).toEqual([]);
@@ -130,7 +136,7 @@ test('a space is tried another way, seen side by side and in its apps, then kept
   await shell().keyboard.press('End');
   await shell().keyboard.type(' for Kestrel');
   await expect.poll(() => kept('docs/Kestrel/Build brief.md')).toContain('# Build brief for Kestrel');
-  await ways().getByRole('radio', { name: 'In March' }).click();
+  await show('In March');
   await expect(doc()).toContainText('They wait in storage.');
   await goTo(shell(), 'Sheets');
   await expect(shell().getByRole('grid')).toContainText('5,200');
@@ -271,8 +277,8 @@ test('a deck, a design, a whiteboard and a task list are tried another way too',
   await screen('four-home');
   for (const [file, text] of [['slides/Kestrel/Pitch.md', PITCH], ['designs/Kestrel/Poster.json', DESIGN], ['boards/Kestrel/Ideas.json', IDEAS], ['tasks/Build.md', TODO]] as const) expect(kept(file)).toBe(text);
 
-  const planned = () => ways().getByRole('radio', { name: 'As planned' }).click();
-  const march = () => ways().getByRole('radio', { name: 'In March' }).click();
+  const planned = () => show('As planned');
+  const march = () => show('In March');
   // Slides: what is typed this way stays this way, and undo in the real deck does not know of it.
   await both.getByRole('button', { name: /^Pitch ?, Slides/ }).click();
   const title = shell().locator('.slides-page').getByRole('textbox', { name: 'Title' });

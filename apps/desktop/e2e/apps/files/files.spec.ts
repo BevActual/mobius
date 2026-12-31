@@ -29,7 +29,7 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 /** The toolbar's title: the open folder's name. */
 /** The field under the files that finds one. */
-const find = () => shell().locator('.main').getByRole('search').getByRole('textbox');
+const find = () => shell().locator('.files-find').getByRole('textbox');
 const title = () => shell().locator('.strip-title');
 /** Files' tools in the bar, and what stands over the files: Back, Forward, the way here and the views. */
 const tools = () => barTools(shell());
