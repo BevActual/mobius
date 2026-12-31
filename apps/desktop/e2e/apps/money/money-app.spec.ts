@@ -75,7 +75,7 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 const book = () => JSON.parse(fs.readFileSync(bookFile(), 'utf8')) as Book;
 const rows = (y: string) => (fs.existsSync(year(y)) ? fs.readFileSync(year(y), 'utf8').trim().split('\n').slice(1) : []);
-const view = (): Locator => shell().getByRole('region', { name: 'Money: Household' });
+const view = (): Locator => shell().getByRole('region', { name: 'Finance: Household' });
 const shot = async (name: string) => {
   if (!process.env.MOBIUS_SCREENS) return;
   await shell().waitForTimeout(400);
@@ -94,17 +94,17 @@ async function start(old = !!process.env.MOBIUS_OLD_HOME): Promise<void> {
     await shell().keyboard.press('Alt+Home');
     const desk = shell().getByRole('region', { name: 'The Desk' });
     await desk.getByRole('button', { name: 'All apps' }).click({ timeout: 15_000 });
-    await desk.getByRole('dialog', { name: 'All apps' }).getByRole('button', { name: 'Money', exact: true }).click();
+    await desk.getByRole('dialog', { name: 'All apps' }).getByRole('button', { name: 'Finance', exact: true }).click();
     await expect(view()).toBeVisible();
     return;
   }
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Money');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Finance');
   await shell().keyboard.press('Enter');
   await shell().getByRole('button', { name: 'Household', exact: true }).click();
   await expect(view()).toBeVisible();
 }
-/** Goes to one of Money's views: Goals and Reports are in the bar, the others under the book's name. */
+/** Goes to one of Finance's views: Goals and Reports are in the bar, the others under the book's name. */
 async function show(name: 'Transactions' | 'Budget' | 'Goals' | 'Subscriptions' | 'Reports'): Promise<void> {
   if (oldHome || name === 'Goals' || name === 'Reports') await shell().getByRole('radio', { name, exact: true }).click();
   else await runTool(shell(), name === 'Transactions' ? 'All transactions' : name);
@@ -485,7 +485,7 @@ test('a receipt finds its payment, is kept and filed with it, and Undo puts it b
   const table = view().getByRole('table', { name: 'Transactions' });
   await expect(table.getByRole('button', { name: 'ACME PAYROLL', exact: true })).toBeVisible();
   const card = () => view().getByRole('group', { name: 'Receipt' });
-  // Let go on Money, as from a folder or an email.
+  // Let go on Finance, as from a folder or an email.
   const drop = (name: string, lines: readonly string[]) => shell().evaluate(({ data, file }) => {
     const at = document.querySelector('.money-view')!;
     const moved = new DataTransfer();

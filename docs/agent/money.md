@@ -1,4 +1,6 @@
-# Money files
+# Finance files
+
+The app is called Finance. It was called Money, and its folder still is.
 
 A money book is `money/<folder>/<book>.json`: its accounts, its categories (each with a monthly budget) and the rules
 that file a payee under a category. Its transactions sit beside it, one CSV a year, in `money/<folder>/<book> files/<year>.csv`,
@@ -40,7 +42,7 @@ so they open in Sheets or any spreadsheet as they are.
   these figures: never guess one. Leave `things` out when there are none.
 - `trades` is shares and funds the person bought or sold, one a line:
   `{"id":"s1","on":"2026-03-02","symbol":"VTI","name":"Vanguard Total Stock Market ETF","shares":20,"amount":242000}`, with
-  `"sold":true` for a sale. `shares` is how many on that day, before any later split (Money works splits in). `amount` is the
+  `"sold":true` for a sale. `shares` is how many on that day, before any later split (Finance works splits in). `amount` is the
   whole of what was paid, or received for a sale, with fees, in US cents. Only the person or their broker's file knows these: never
   guess one. `watching` is `[{"symbol":"VTI","name":"…"}]`. Leave either out when there are none.
 - `"tax":true` on a category means it counts for taxes (gifts to charity, work costs, medical): a year's report
@@ -72,7 +74,7 @@ t3,2026-03-04,a1,COSTCO WHOLESALE,-120.00,groceries,,,eating-out:-30.00,Receipt 
 - To file what is not filed: set `category` on those rows, and add a rule to the book for payees that will come back.
 - To set budgets from what was spent: average the last three months per category and round up to a whole 10.
 - To explain investments: work from `trades`; what is held cost its average price. Prices and the practice account are not in the
-  files, and you cannot place orders: the person does that in Money, Investing.
+  files, and you cannot place orders: the person does that in Finance, Investing.
 - `following` holds questions on a prediction market the person follows (`slug`, `event`, `name`). Leave them as they are. A chance
   there is what people bet, not a fact; you cannot place bets, and do not say whether to.
 - To explain spending: read the CSV rows of the months asked about and answer with totals by category; say which

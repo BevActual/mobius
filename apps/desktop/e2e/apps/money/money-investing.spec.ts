@@ -7,7 +7,7 @@ import path from 'node:path';
 import { deskFrom, launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
-/** Investing in Money, with a stand-in for Alpaca on this computer: no real account, price or order is ever touched. */
+/** Investing in Finance, with a stand-in for Alpaca on this computer: no real account, price or order is ever touched. */
 let fixture: Fixture;
 let mobius: Launched | undefined;
 let model: ModelFixture;
@@ -86,7 +86,7 @@ interface Polymarket { url: string; asked: string[]; close: () => Promise<void> 
 /** A stand-in for Polymarket US: one event with four answers, and one question of its own. */
 async function startPolymarket(): Promise<Polymarket> {
   const DAY = 86_400_000, usd = (n: number) => ({ value: n.toFixed(3), currency: 'USD' });
-  const make = (slug: string, title: string, question: string, now: number, more: object = {}) => ({ slug, title, question, now, active: true, closed: false, hidden: false, status: 'MARKET_STATUS_OPEN', volume: 4_100_000 * now, endDate: '2027-03-17T18:00:00Z',
+  const make = (slug: string, title: string, question: string, now: number, more: object = {}) => ({ slug, title, question, now, active: true, closed: false, hidden: false, status: 'MARKET_STATUS_OPEN', endDate: '2027-03-17T18:00:00Z',
     description: 'Yes, if the Fed lowers its rate at or before its meeting on March 17. The Fed’s own statement settles it.', bestBidQuote: usd(Math.max(0, now - 0.01)), bestAskQuote: usd(now),
     marketSides: [{ id: '1', long: true, description: 'Yes', price: now.toFixed(3), quote: usd(now) }, { id: '2', long: false, description: 'No', price: (1 - now).toFixed(3) }], ...more });
   const events = [
@@ -102,6 +102,7 @@ async function startPolymarket(): Promise<Polymarket> {
     if (url.pathname === '/v1/search') { const w = url.searchParams.get('query')!.toLowerCase(); say({ events: events.filter((e) => e.title.toLowerCase().includes(w)) }); }
     else if (url.pathname.startsWith('/v1/events/slug/')) { const event = events.find((e) => e.slug === last); say(event ? { event } : {}, event ? 200 : 404); }
     else if (url.pathname.startsWith('/v1/market/slug/')) { const m = all.find((x) => x.slug === last); say(m ? { market: m } : {}, m ? 200 : 404); }
+    else if (url.pathname.endsWith('/bbo')) say({ marketData: { marketSlug: url.pathname.split('/')[3], sharesTraded: '1451034.0600' } });
     else if (url.pathname === '/v1/price-history') {
       const m = all.find((x) => x.slug === url.searchParams.get('symbol')), span = url.searchParams.get('fixedInterval')!;
       const days = { INTERVAL_1D: 1, INTERVAL_1W: 7, INTERVAL_1M: 30, INTERVAL_ALL: 300 }[span]!, step = span === 'INTERVAL_1D' ? 300_000 : span === 'INTERVAL_ALL' ? DAY : 3 * 3_600_000;
@@ -129,7 +130,7 @@ test.afterEach(async () => {
 });
 
 const shell = () => mobius!.shell;
-const view = () => shell().getByRole('region', { name: 'Money: Household' });
+const view = () => shell().getByRole('region', { name: 'Finance: Household' });
 const region = (name: string) => view().getByRole('region', { name, exact: true });
 const dialog = (name: string | RegExp) => shell().getByRole('dialog', { name });
 const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `invest-${name}.png`) }); } };
@@ -144,7 +145,7 @@ async function start(more: object = {}, env: Record<string, string> = {}): Promi
   const desk = shell().getByRole('region', { name: 'The Desk' });
   await expect(desk).toBeVisible({ timeout: 15_000 });
   await desk.getByRole('button', { name: 'All apps' }).click();
-  await desk.getByRole('dialog', { name: 'All apps' }).getByRole('button', { name: 'Money', exact: true }).click();
+  await desk.getByRole('dialog', { name: 'All apps' }).getByRole('button', { name: 'Finance', exact: true }).click();
   await shell().getByRole('radio', { name: 'Investing', exact: true }).click();
 }
 async function connect(): Promise<void> {
@@ -310,7 +311,7 @@ test('what people expect is followed beside the shares, and only looked at', asy
   await expect(one).toContainText(/\d+ points? (more|less) than a week ago · what people are betting/);
   await expect(region('The answers')).toContainText('By JanuaryNoBy March62%By May81%By July90%');
   await expect(region('How it is decided')).toContainText('The Fed’s own statement settles it.');
-  await expect(region('How it is decided')).toContainText('EndsMarch 17, 2027');
+  await expect(region('How it is decided')).toContainText('EndsMarch 17, 2027Shares traded1.5M');
   await expect(region('Beside what you own')).toContainText(/Beside what you ownOn the five days this rose most since .+, Total Market Fund rose on (none|one|two|three|four|all five)\.$/);
   await shot('13-question');
   await shell().emulateMedia({ colorScheme: 'dark' });

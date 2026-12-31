@@ -74,10 +74,19 @@ fn chance_of(m: &Value) -> Value {
     let (bid, ask) = (chance_in(&m["bestBidQuote"]["value"]), chance_in(&m["bestAskQuote"]["value"]));
     let status = m["status"].as_str().unwrap_or_default();
     let over = m["closed"] == true || matches!(status, "MARKET_STATUS_CLOSED" | "MARKET_STATUS_RESOLVING" | "MARKET_STATUS_RESOLVED");
-    // The price Polymarket shows, as its line through time is made of; the middle of the offers only without one.
-    let chance = chance_in(&long["quote"]["value"]).or_else(|| chance_in(&long["price"])).or_else(|| Some((bid? + ask?) / 2.0));
+    // The price Polymarket shows, as its line through time is made of. Its `price` is the last word once it is over; before
+    // that it can stand at 0.99 with nobody offering anything, so then only what is offered counts.
+    let shown = chance_in(&long["quote"]["value"]);
+    let chance = if over { chance_in(&long["price"]).or(shown) } else { shown.or(ask).or(bid) };
+    let near = match (bid, ask) {
+        (Some(b), Some(a)) => a - b <= APART,
+        // Nobody sells what is nearly sure, and nobody buys what is nearly out of the question.
+        (Some(b), None) => b >= 1.0 - APART,
+        (None, Some(a)) => a <= APART,
+        (None, None) => false,
+    };
     let result = (status == "MARKET_STATUS_RESOLVED").then_some(chance).flatten().and_then(|c| if c >= 0.99 { Some("yes") } else if c <= 0.01 { Some("no") } else { None });
-    json!({ "chance": chance, "rough": !over && !bid.zip(ask).is_some_and(|(b, a)| a - b <= APART), "over": over, "result": result })
+    json!({ "chance": chance, "rough": !over && !near, "over": over, "result": result })
 }
 
 /// A market as the window shows it. One that asks more than yes or no of its event ("By March") is named with it.
@@ -89,17 +98,20 @@ fn answer_of(m: &Value, event: &Value, alone: bool) -> Option<Value> {
     let asked = words(&m["question"]).filter(|q| q.ends_with('?'));
     let name = match (alone, long) {
         // "Chiefs vs Eagles" is no question until it says whose chance it is.
-        (true, Some(side)) if !title.contains(side) || asked.is_none() => format!("{title}: {side}"),
-        (true, _) => asked.unwrap_or(title).to_owned(),
-        (false, _) => asked.filter(|q| *q != title).map_or_else(|| if short == title { title.to_owned() } else { format!("{title}: {short}") }, str::to_owned),
+        (true, Some(side)) => format!("{title}: {side}"),
+        (true, None) => asked.unwrap_or(title).to_owned(),
+        (false, _) => asked.filter(|q| *q != title).map_or_else(|| if short == title { title.to_owned() } else { format!("{}: {short}", title.trim_end_matches('?')) }, str::to_owned),
     };
     let mut out = chance_of(m);
     let o = out.as_object_mut()?;
     o.insert("slug".into(), slug.into());
     o.insert("name".into(), name.into());
     o.insert("answer".into(), short.into());
-    o.insert("traded".into(), json!(number(&m["volume"])));
     Some(out)
+}
+/// How far from settled an answer is: what is asked of an event is mostly in those nearest to even.
+fn doubt(a: &Value) -> f64 {
+    a["chance"].as_f64().map_or(1.0, |c| (c - 0.5).abs())
 }
 fn shown(event: &Value) -> Vec<&Value> {
     event["markets"].as_array().into_iter().flatten().filter(|m| m["hidden"] != true && m["archived"] != true).collect()
@@ -116,8 +128,8 @@ fn find(said: &str) -> Res<Value> {
     for event in got["events"].as_array().into_iter().flatten().filter(|e| e["closed"] != true && e["hidden"] != true) {
         let Some(of) = event["slug"].as_str().and_then(slug_of) else { continue };
         let all = shown(event);
-        let mut open: Vec<Value> = all.iter().filter_map(|m| answer_of(m, event, all.len() == 1)).filter(|a| a["over"] != true).collect();
-        open.sort_by(|a, b| number(&b["traded"]).unwrap_or(0.0).total_cmp(&number(&a["traded"]).unwrap_or(0.0)));
+        let mut open: Vec<Value> = all.iter().filter_map(|m| answer_of(m, event, all.len() == 1)).filter(|a| a["over"] != true && !a["chance"].is_null()).collect();
+        open.sort_by(|a, b| doubt(a).total_cmp(&doubt(b)));
         out.extend(open.into_iter().take(OF_ONE).map(|mut a| {
             a["event"] = of.into();
             a
@@ -127,8 +139,8 @@ fn find(said: &str) -> Res<Value> {
     Ok(out.into())
 }
 
-/// One event: what is asked, how each answer is decided, and how likely each is.
-fn question(event: &str) -> Res<Value> {
+/// One event: what is asked, how each answer is decided, and how likely each is; and how much one of them was traded.
+fn question(event: &str, slug: &str) -> Res<Value> {
     let of = slug_of(event).ok_or("which question?")?;
     let got = get(&format!("/v1/events/slug/{of}"))?.ok_or("Polymarket no longer has this question.")?;
     let event = &got["event"];
@@ -137,10 +149,12 @@ fn question(event: &str) -> Res<Value> {
         let mut a = answer_of(m, event, all.len() == 1)?;
         let rules = words(&m["description"]).or_else(|| words(&event["description"]));
         a["rules"] = rules.map(|r| r.chars().take(RULES).collect::<String>()).into();
-        a["ends"] = words(&m["endDate"]).or_else(|| words(&event["endDate"])).into();
+        a["ends"] = words(&event["endDate"]).or_else(|| words(&m["endDate"])).into();
         Some(a)
     }).collect();
-    Ok(json!({ "title": event["title"], "answers": answers }))
+    // Nice to have: without it the rest still says what it is about.
+    let traded = slug_of(slug).and_then(|s| get(&format!("/v1/markets/{s}/bbo")).ok().flatten()).and_then(|b| number(&b["marketData"]["sharesTraded"]));
+    Ok(json!({ "title": event["title"], "answers": answers, "traded": traded }))
 }
 
 /// Asks about each question in turn. One Polymarket no longer has is left out; a real problem is told.
@@ -177,7 +191,7 @@ pub fn call(method: &str, args: &[Value]) -> Option<Value> {
         "questions" => return Some(json!({ "on": on })),
         "findQuestions" | "question" | "chances" | "chanceLines" if !on => Err("What people expect is not in this version.".into()),
         "findQuestions" => find(text(0)),
-        "question" => question(text(0)),
+        "question" => question(text(0), text(1)),
         "chances" => slugs_of(args.first()).and_then(|s| each(&s, |slug| Ok(get(&format!("/v1/market/slug/{slug}"))?.map(|m| chance_of(&m["market"]))))),
         "chanceLines" => slugs_of(args.first()).and_then(|s| each(&s, |slug| line(slug, text(1)))),
         _ => return None,
@@ -190,7 +204,7 @@ mod tests {
     use super::*;
 
     fn market(more: Value) -> Value {
-        let mut m = json!({ "slug": "fed-march", "question": "Will the Fed cut rates by March?", "title": "By March", "volume": 4100000.0,
+        let mut m = json!({ "slug": "fed-march", "question": "Will the Fed cut rates by March?", "title": "By March",
             "bestBidQuote": { "value": "0.61", "currency": "USD" }, "bestAskQuote": { "value": "0.62", "currency": "USD" },
             "marketSides": [{ "long": false, "description": "No", "price": "0.39" }, { "long": true, "description": "Yes", "quote": { "value": "0.62", "currency": "USD" } }] });
         for (k, v) in more.as_object().unwrap() {
@@ -205,7 +219,11 @@ mod tests {
         // Far apart, or nobody on one side: only a rough idea.
         assert_eq!(chance_of(&market(json!({ "bestBidQuote": { "value": "0.30" } })))["rough"], true);
         assert_eq!(chance_of(&market(json!({ "bestBidQuote": null })))["rough"], true);
-        assert_eq!(chance_of(&market(json!({ "marketSides": [] })))["chance"], 0.615);
+        // Nothing offered: a price left standing is nobody's.
+        let bare = |bid: Value, ask: Value| chance_of(&market(json!({ "bestBidQuote": bid, "bestAskQuote": ask, "marketSides": [{ "long": true, "description": "Yes", "price": "0.99" }] })));
+        assert_eq!(bare(Value::Null, Value::Null), json!({ "chance": null, "rough": true, "over": false, "result": null }));
+        assert_eq!(bare(json!({ "value": "0.99" }), Value::Null), json!({ "chance": 0.99, "rough": false, "over": false, "result": null }));
+        assert_eq!(bare(Value::Null, json!({ "value": "0.01" }))["rough"], false);
         assert_eq!(chance_of(&json!({}))["chance"], Value::Null);
         let done = |price: &str, status: &str| chance_of(&market(json!({ "status": status, "marketSides": [{ "long": true, "price": price }] })));
         assert_eq!(done("1.00", "MARKET_STATUS_RESOLVED"), json!({ "chance": 1.0, "rough": false, "over": true, "result": "yes" }));
@@ -217,6 +235,8 @@ mod tests {
     #[test]
     fn a_question_says_what_it_asks() {
         let name = |m: Value, title: &str, alone: bool| answer_of(&m, &json!({ "title": title }), alone).unwrap()["name"].as_str().unwrap().to_owned();
+        assert_eq!(name(market(json!({ "question": "Rate at the end of 2027?", "title": "3.25% Or Above" })), "Rate at the end of 2027?", false), "Rate at the end of 2027: 3.25% Or Above");
+        assert_eq!(name(market(json!({ "question": "Who will win the match?", "title": null, "marketSides": [{ "long": true, "description": "Ana Ruiz" }] })), "Ana Ruiz vs. Bo Lind", true), "Ana Ruiz vs. Bo Lind: Ana Ruiz");
         assert_eq!(name(market(json!({})), "Fed cut", true), "Will the Fed cut rates by March?");
         assert_eq!(name(market(json!({ "question": "Fed cut" })), "Fed cut", false), "Fed cut: By March");
         assert_eq!(name(market(json!({ "question": "Chiefs vs Eagles", "title": null, "marketSides": [{ "long": true, "description": "Chiefs", "price": "0.5" }] })), "KC at PHI", true), "KC at PHI: Chiefs");

@@ -269,7 +269,7 @@ test('with no AI, Home shows your apps and offers the choice in place, and the A
   await goButton(shell).click();
   const launcher = shell.getByRole('dialog', { name: 'Launcher' });
   const find = launcher.getByRole('combobox', { name: 'Find apps, pages and commands' });
-  // A setting called exactly what was typed comes before an app that only has the word among its others (Money).
+  // A setting called exactly what was typed comes before an app that only has the word among its others (Finance).
   await find.fill('accounts');
   await expect(launcher.getByRole('option').first()).toContainText('Settings');
   // A note's whole name comes before the settings that only share a word with it.

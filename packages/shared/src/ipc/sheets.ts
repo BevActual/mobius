@@ -98,7 +98,7 @@ export interface MoneyChance {
   over: boolean; result: 'yes' | 'no' | null;
 }
 /** One answer of a question there: `name` says it whole, `answer` beside the others of its event ("By March"). */
-export interface MoneyAnswer extends MoneyChance { slug: string; name: string; answer: string; /** Shares traded so far. */ traded: number | null }
+export interface MoneyAnswer extends MoneyChance { slug: string; name: string; answer: string }
 
 /** What the bridge does for this area (a part of `MobiusBridge`). */
 export interface SheetsBridge {
@@ -177,8 +177,8 @@ export interface SheetsBridge {
     /** Whether this version shows what people expect, from a prediction market. It is read only: no bets. */
     questions?(): Promise<{ on: boolean } | NotesFailure>;
     findQuestions?(words: string): Promise<(MoneyAnswer & { event: string })[] | NotesFailure>;
-    /** All the answers of one event, each with how it is decided. */
-    question?(event: string): Promise<{ title: string | null; answers: (MoneyAnswer & { rules: string | null; ends: string | null })[] } | NotesFailure>;
+    /** All the answers of one event, each with how it is decided, and how many shares of one of them (`slug`) were traded. */
+    question?(event: string, slug: string): Promise<{ title: string | null; traded: number | null; answers: (MoneyAnswer & { rules: string | null; ends: string | null })[] } | NotesFailure>;
     /** By question; one the market no longer has is left out. */
     chances?(slugs: string[]): Promise<Record<string, MoneyChance> | NotesFailure>;
     /** `[time in ms, chance]` by question, oldest first. */

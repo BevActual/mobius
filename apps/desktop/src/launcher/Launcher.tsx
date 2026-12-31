@@ -727,7 +727,7 @@ export function Launcher({
     // Settings by name ("dark mode", "week numbers"), below Mobius's apps: Enter opens Settings at the row. One word
     // has to be in the setting's name or place; only a phrase may match by its other words, so "documents" (a name
     // that is no app) is not taken for Docs' Typeface. One called exactly what was typed ("accounts") comes before an
-    // app that only has the word among its others (Money).
+    // app that only has the word among its others (Finance).
     const settingRows = onOpenSetting && q.length >= 3 ? searchSettings(typed).filter((hit) => settingNamed(hit, q)).sort((a, b) => Number(b.label.toLowerCase() === q) - Number(a.label.toLowerCase() === q)).slice(0, 4).map<LauncherItem>((hit) => ({
       id: `set-${hit.section}.${hit.subpage}.${hit.detail ?? ''}.${hit.row}`, kind: 'place', place: 'settings', label: hit.label, detail: `Settings › ${hit.where}`, run: () => onOpenSetting(hit),
     })) : [];

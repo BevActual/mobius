@@ -68,7 +68,7 @@ export function MoneyInvesting({ book, today, ask, file, onFile, onPickFile, exp
     practising ? 'This is about a practice account with pretend money.' : 'This is about the shares the person wrote down in this book.',
     `It holds: ${account.holds.map((h) => `${h.name} (${h.symbol}) ${sharesWords(h.shares)}, paid ${dollars(h.paid)}, worth ${dollars(h.worth)}`).join('; ') || 'nothing yet'}.`,
     ...(c ? [`The question is about ${c.name} (${c.symbol})${prices[c.symbol] ? `, now ${dollars(Math.round(prices[c.symbol]!.price * 100))}` : ''}.`] : []),
-    'Give facts and explain; do not say what to buy or sell. You cannot place orders: the person does that in Money.',
+    'Give facts and explain; do not say what to buy or sell. You cannot place orders: the person does that in Finance.',
   ].join('\n');
 
   const dialogs = <>

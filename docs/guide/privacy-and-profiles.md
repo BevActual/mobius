@@ -40,10 +40,10 @@ interface cannot get around them. See [Working with Mobius](working-with-mobius.
   of what to block from easylist.to every few days. It sends nothing about the pages you open.
 - **Citing papers in Docs** looks a paper up at doi.org and Crossref when you ask for it, and downloads a reference style from
   the Citation Style Language project on GitHub the first time you use it. Neither is sent your document.
-- **Prices and practice money in Money** come from Alpaca, only after you connect a practice account of your own. It is asked
+- **Prices and practice money in Finance** come from Alpaca, only after you connect a practice account of your own. It is asked
   about the companies you hold, watch or look up, never how much you hold or paid. The practice account and its orders are kept by
   Alpaca. Your key stays in this computer's key store; **Disconnect Alpaca** in Investing removes it.
-- **What people expect in Money** (off until Polymarket agrees to it) comes from Polymarket US, with no account or key. It is sent
+- **What people expect in Finance** (off until Polymarket agrees to it) comes from Polymarket US, with no account or key. It is sent
   the words you look for and which questions you follow, only once you look for or follow one, and nothing about your money.
 - **Steps per request** (search Settings for it): the most model calls one request may use before it is stopped. It
   applies as soon as you press Enter or leave the field.

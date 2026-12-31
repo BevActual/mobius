@@ -514,7 +514,7 @@ test('No other app has a side bar, and each one’s list opens from the keys and
   test.setTimeout(180_000);
   await start();
   const lists: [string, string, string][] = [
-    ['Contacts', 'contacts', 'Address books'], ['Tasks', 'tasks', 'All lists'], ['Notes', 'notes', 'All notebooks'], ['Files', 'files', 'Places'], ['Money', 'money', 'All books'], ['Database', 'database', 'All tables'], ['Whiteboard', 'board', 'All boards'], ['Recorder', 'recorder', 'All recordings'],
+    ['Contacts', 'contacts', 'Address books'], ['Tasks', 'tasks', 'All lists'], ['Notes', 'notes', 'All notebooks'], ['Files', 'files', 'Places'], ['Finance', 'money', 'All books'], ['Database', 'database', 'All tables'], ['Whiteboard', 'board', 'All boards'], ['Recorder', 'recorder', 'All recordings'],
     ['Passwords', 'passwords', 'Vaults'], ['Media', 'media', 'Shelves'], ['Code', 'code', 'Explorer'], ['CAD', 'cad', 'All parts'], ['Circuits', 'circuits', 'All circuits'], ['Rooms', 'rooms', 'All homes'], ['3D', 'scene', 'All scenes'], ['Video', 'video', 'All videos'], ['Paint', 'canvas', 'All pictures'], ['Design', 'design', 'All designs'], ['Browser', 'browser', 'Tabs'],
   ];
   const side = shell().getByRole('button', { name: /open work$/ });
@@ -664,9 +664,9 @@ test('Enter asks unless a name is typed, a thread that fails waits on the Desk, 
   await expect(answer.getByText('Three things.')).toBeVisible();
   await answer.getByRole('button', { name: 'Close', exact: true }).click();
   await field().fill('budget');
-  await expect(shell().getByRole('option', { name: /^Money/ }).first()).toHaveAttribute('aria-selected', 'false');
-  await field().fill('mone');
-  await expect(shell().getByRole('option', { name: /^Money/ }).first()).toHaveAttribute('aria-selected', 'true');
+  await expect(shell().getByRole('option', { name: /^Finance/ }).first()).toHaveAttribute('aria-selected', 'false');
+  await field().fill('fina');
+  await expect(shell().getByRole('option', { name: /^Finance/ }).first()).toHaveAttribute('aria-selected', 'true');
   await field().fill('');
   // A thread works beside an app, and the person steps to the Desk: what is asked there is a thread of its own.
   await field().fill('Read all the quotes');

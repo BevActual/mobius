@@ -79,7 +79,7 @@ export function FollowDialog({ onClose, onPick }: { onClose: () => void; onPick:
 
 const day = (iso: string | number, year = false) => new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
 const LONG_RULES = 260;
-/** Answers shown beside a question; more than this and the likeliest are. */
+/** Answers shown beside a question; more than this and those nearest to even are. */
 const ANSWERS = 8;
 
 export function MoneyQuestion({ question, range, today, following, most, connected, onRange, onFollow, onTurn, onAsk }: {
@@ -88,7 +88,7 @@ export function MoneyQuestion({ question, range, today, following, most, connect
 }) {
   const { slug, event } = question;
   const [words, setWords] = useState(''), [whole, setWhole] = useState(false);
-  const event$ = useAnswer<{ title: string | null; answers: (MoneyAnswer & { rules: string | null; ends: string | null })[] }>(event, () => window.mobius.money?.question?.(event), CHANCES_MS);
+  const event$ = useAnswer<{ title: string | null; traded: number | null; answers: (MoneyAnswer & { rules: string | null; ends: string | null })[] }>(`${event} ${slug}`, () => window.mobius.money?.question?.(event, slug), CHANCES_MS);
   const { span, days } = spanOf(range);
   const line = useAnswer<Record<string, Chances>>(`${slug} ${span}`, () => window.mobius.money?.chanceLines?.([slug], span), LINES_MS);
   const month = useAnswer<Record<string, Chances>>(slug, () => window.mobius.money?.chanceLines?.([slug], 'month'), LINES_MS);
@@ -103,7 +103,8 @@ export function MoneyQuestion({ question, range, today, following, most, connect
   const lately = month.value?.[slug] ?? [];
   const more = one && !one.over && one.chance !== null ? weekChange(lately, one.chance, Date.now()) : null;
   const beside = useMemo(() => (most && bars.value?.[most.symbol] ? besideDays(month.value?.[slug] ?? [], bars.value[most.symbol]!) : null), [month.value, bars.value, most, slug]);
-  const answers = all.length > ANSWERS ? all.filter((a) => a === one || [...all].sort((x, y) => (y.chance ?? 0) - (x.chance ?? 0)).indexOf(a) < ANSWERS - 1) : all;
+  const open = [...all].sort((x, y) => Math.abs((x.chance ?? 2) - 0.5) - Math.abs((y.chance ?? 2) - 0.5)).slice(0, ANSWERS - 1);
+  const answers = all.length > ANSWERS ? all.filter((a) => a === one || open.includes(a)) : all, traded = event$.value?.traded ?? null;
   const rules = one?.rules ?? null, long = !!rules && rules.length > LONG_RULES;
   const name = one?.name ?? question.name;
   const facts = [
@@ -126,13 +127,13 @@ export function MoneyQuestion({ question, range, today, following, most, connect
         <div className="invest-ranges"><Segmented<Range> label="How far back" value={range} onChange={onRange} choices={RANGES.map((r) => ({ value: r, label: r }))} /></div>
       </section>
       <div className="invest-beside">
-        {answers.length > 1 && <section className="invest-card" aria-label="The answers"><header><h3>{event$.value?.title ?? 'The answers'}</h3></header>
+        {answers.length > 1 && <section className="invest-card" aria-label="The answers"><header><h3>{event$.value?.title ?? 'The answers'}</h3>{all.length > answers.length && <small className="money-faint">{answers.length} of {all.length}</small>}</header>
           <ul className="invest-answers">{answers.map((a) => <li key={a.slug}><button type="button" aria-current={a === one || undefined} onClick={() => onTurn({ slug: a.slug, event, name: a.name })}><span>{a.answer}</span><i aria-hidden="true"><i style={{ width: `${(a.chance ?? 0) * 100}%`, height: '100%' }} /></i><b>{chanceText(a)}</b></button></li>)}</ul></section>}
-        {one && (rules || one.traded !== null) && <section className="invest-card" aria-label="How it is decided"><header><h3>How it is decided</h3></header>
+        {one && (rules || traded !== null) && <section className="invest-card" aria-label="How it is decided"><header><h3>How it is decided</h3></header>
           {rules && <p className="invest-rules">{long && !whole ? `${rules.slice(0, rules.lastIndexOf(' ', LONG_RULES))}…` : rules} {long && <button type="button" className="invest-link" onClick={() => setWhole(!whole)}>{whole ? 'Less' : 'All of it'}</button>}</p>}
           <dl className="invest-facts">
             {one.ends && Number.isFinite(Date.parse(one.ends)) && <div><dt>{one.over ? 'Ended' : 'Ends'}</dt><dd>{day(one.ends, true)}</dd></div>}
-            {one.traded !== null && <div><dt>Shares traded</dt><dd>{one.traded.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 })}</dd></div>}
+            {traded !== null && <div><dt>Shares traded</dt><dd>{traded.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 })}</dd></div>}
           </dl></section>}
         {beside && most && <section className="invest-card" data-know aria-label="Beside what you own"><header><h3><MobiusMark size={18} /> Beside what you own</h3></header>
           <p>On the five days this rose most since {day(beside.since)}, {most.name} rose on {COUNT[beside.rose]}.</p></section>}

@@ -470,7 +470,7 @@ files.
   [docs/agent/notebook.md](../agent/notebook.md)). The plan for the rest is in
   [new-apps.md](../design/new-apps.md).
 
-## Money
+## Finance
 
 A household's money in plain files: accounts and their balances, spending by category against monthly budgets, the
 subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; you bring in the files banks give.
@@ -500,7 +500,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   (a supermarket shop that was part food, part household), or **Add a receipt…** (a photo or PDF, kept beside the
   book). A split payment shows **Split, N parts**; each part counts in its own category's budget. A paperclip marks a
   payment with a receipt.
-- **A receipt finds its payment**: drop a photo or PDF of a receipt on Money (or **+**, **Receipt…**). Mobius reads it on
+- **A receipt finds its payment**: drop a photo or PDF of a receipt on Finance (or **+**, **Receipt…**). Mobius reads it on
   this computer, finds the payment with the same amount, shop and day, keeps the receipt with it and files it. The card
   says why it is that one, and **Undo** puts it back. When two fit it asks which, and when none does it offers to add
   the payment. Photos are read by Windows; elsewhere you choose the payment.
@@ -523,7 +523,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   that payee usually takes, and a repeating charge that went up. **Looks fine** puts one away for good.
 - **Investing**: the shares and funds you own, wherever you bought them. **Add what you own…** writes down what you
   bought or sold, and a broker's own list of it (CSV, from Schwab, Fidelity, Vanguard, Robinhood and others) comes in like a
-  bank's file; dropping it on Money is enough. Splits since are worked in.
+  bank's file; dropping it on Finance is enough. Splits since are worked in.
   - **Connect…** adds prices and a practice account. Both come from Alpaca, a US broker, with a free key you make there; it
     needs an email address and has no real money in it. Then Investing shows what it is all worth, today's change, how it compares with
     what you paid, and its line over a day, a week, a month, half a year, a year or all of it. The line rises when you add money too.
@@ -544,7 +544,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   most. Following only: there is no way to bet.
 - **Accounts** (across the top): every account's balance, and all of them together; choose one to see only its
   transactions. **Accounts and currency…** (under the book's name) renames them, sets each one's opening balance and the book's currency.
-- **Money with Mobius…** (under the book's name, or Ctrl+K): ask where the money went, to file what is not filed, to
+- **Finance with Mobius…** (under the book's name, or Ctrl+K): ask where the money went, to file what is not filed, to
   set budgets or which subscriptions to cancel. Mobius reads the book and its transactions; what it changes waits for
   you to keep.
 - Undo takes back a whole step: filing a payee, its rule and the others it filed go back together.

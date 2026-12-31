@@ -91,7 +91,7 @@ the settings in their column, as before.
 | 3D | On its last scene | The scene itself | Tools at the left, settings beside the thing, the picture at the foot |
 | Design | On its last design | As before | Drawing tools at the foot, settings beside the layer, Try it in the bar |
 | Circuits | On its last circuit | As before | Parts at the foot, Run beside them, and a card with what it does while it runs |
-| Money | On the month | As before | A sentence at the foot adds what was spent |
+| Finance | On the month | As before | A sentence at the foot adds what was spent |
 | Page layout | On its last pages | As before | Pages in a strip at the foot, settings beside what is chosen |
 | Browser | On its open pages | As before | The pages stand in the bar, the open one as its address |
 | Contacts | On who you were in touch with lately | As before | How to reach them first on the card |

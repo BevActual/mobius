@@ -250,7 +250,7 @@ export async function look(api: ForesightApi, before: ForesightState, { looks, m
       }
     }
   }
-  // ---- Calendar and Money need no reading by a model: code knows a rise when it sees one.
+  // ---- Calendar and Finance need no reading by a model: code knows a rise when it sees one.
   if (looks.calendar && api.calendar) {
     const events: CalendarEvent[] = await read(api.calendar.events(dayOf(now), dayOf(new Date(at + 86_400_000)))) ?? [];
     last.events = events.filter((e) => new Date(e.start).getTime() > at).length;
