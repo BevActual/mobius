@@ -36,6 +36,13 @@ export interface FollowBridge {
     source(asked: NumberAsked): Promise<{ ok: true; from: NumberFrom } | NotesFailure>;
     /** Numbers of a document held against where they came from, in their order. Only reads. */
     sources(numbers: { from: NumberFrom; text: string }[]): Promise<{ ok: true; held: NumberHeld[] } | NotesFailure>;
+    /** What a document's folder that others can repeat would hold. Runs none of its notebooks. */
+    repeatPlan?(path: string): Promise<RepeatPlan | NotesFailure>;
+    /** Runs its notebooks from the start in an empty folder, and holds its numbers and figures against what comes out. */
+    repeatTry?(path: string): Promise<RepeatTried | NotesFailure>;
+    repeatStop?(): Promise<unknown>;
+    /** Writes the folder into Exports. `look` as Docs' Word copies take it; `tried`: what came of trying it, for the folder's own page. */
+    repeatSave?(path: string, look: unknown, tried: string | null): Promise<{ ok: true; saved: string } | NotesFailure>;
   };
 }
 
@@ -45,6 +52,25 @@ export type NumberAsked = { path: string; at: string } | { path: string; cell: s
 export interface NumberFrom { path: string; at?: string; row?: string; col?: string; cell?: string; near?: string; was?: string }
 /** `to` when its source says something else now, written as the document writes it; `gone` when it can't be found. */
 export interface NumberHeld { to?: string; gone?: true; source?: LookSource }
+
+export interface RepeatPlan {
+  ok: true;
+  /** Whether the paper can also be made as a PDF here. */
+  pdf: boolean;
+  notebooks: string[]; sheets: string[];
+  /** Files put in because a notebook reads them. */
+  files: string[];
+  needs: { python?: string | null; packages?: [name: string, version: string | null][]; node: boolean };
+  /** What others won't have, each in words. */
+  notes: string[];
+  papers: number; numbers: number; figures: number;
+}
+/** `numbers` and `figures` came out the same; `redrawn` figures did not. A run that could not finish has `error`, `stopped`, or the `missing` program. */
+export interface RepeatTried {
+  ok: true;
+  numbers?: number; differ?: { was: string; now: string | null; reads: string }[]; figures?: number; redrawn?: number;
+  error?: { notebook: string; cell: number; name: string; says: string }; stopped?: boolean; missing?: string | null; message?: string;
+}
 
 /** Second look: where a different answer was found. */
 export type LookSource =

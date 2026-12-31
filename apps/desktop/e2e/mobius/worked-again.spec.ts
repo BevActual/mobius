@@ -4,7 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { goTo, launch, removeTestData, resizeWindow, type Launched } from '../harness';
+import { goTo, launch, removeTestData, resizeWindow, runTool, type Launched } from '../harness';
 
 /** What a document says that can be worked out again before it is shared: p values, papers, and numbers that came from
  *  a sheet. doi.org and Crossref are played by a server here. */
@@ -130,6 +130,44 @@ const DOTS = { blue: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42m
 const pendulum = (g: string, png: string) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: 'python3', language: 'python', display_name: 'Python 3' } }, cells: [
   { cell_type: 'code', id: 'fit', metadata: {}, execution_count: 1, source: ['fit()'], outputs: [{ output_type: 'stream', name: 'stdout', text: [`${g} m/s2\n`] }, { output_type: 'display_data', metadata: {}, data: { 'image/png': png } }] },
 ] });
+
+test('a document is shared as a folder others can repeat, tried from the start in an empty one first', async () => {
+  const link = (from: unknown, text: string) => `<!-- from: ${JSON.stringify(from)} -->${text}<!-- /from -->`;
+  const from = { path: 'notebooks/Lab/Swing.ipynb', cell: 'g', near: 'g =', was: '9.8' };
+  const code = (id: string, source: string) => ({ cell_type: 'code', id, metadata: {}, execution_count: 1, source, outputs: [] });
+  const book = (last: string) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: 'python3', language: 'python', display_name: 'Python 3' } }, cells: [code('a', '%%sql sheet:Swings\nSELECT * FROM Times'), code('g', last)] });
+  put('notebooks/Lab/Swing.ipynb', book("rows = open('readings.csv').read().split()\nprint('g =', float(rows[1]) * 2)"));
+  put('notebooks/Lab/readings.csv', 'half\n4.9\n');
+  put('sheets/Swings/Times.csv', 'Length (m),Squared (s²)\n0.2,0.81\n');
+  put('docs/Lab/Grip test.md', `# Gravity\n\nIt is ${link(from, '9.8')} m/s².\n`);
+  await goTo(shell(), 'Docs');
+  await shell().evaluate(() => { window.dispatchEvent(new Event('focus')); });
+  await expect(page().locator('.doc-from')).toHaveText('9.8');
+  const dialog = shell().getByRole('dialog', { name: 'Share so others can repeat it' });
+  const open = async () => { await runTool(shell(), 'Share so others can repeat it…'); await expect(dialog).toContainText('Swing, opens in Jupyter'); };
+  await open();
+  for (const says of ['Swings, as CSV', 'readings.csv', /Python 3\.\d+, and nothing else/]) await expect(dialog).toContainText(says);
+  await shot('repeat-plan');
+  await dialog.getByRole('button', { name: 'Try it first' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Run from the start in an empty folder: same number', { timeout: 20_000 });
+  await shot('repeat-tried');
+  await dialog.getByRole('button', { name: 'Save the folder' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(shell().getByText('Saved to Exports/Gravity.')).toBeVisible({ timeout: 15_000 });
+  for (const f of ['Gravity.docx', 'README.md', 'Swing.ipynb', 'readings.csv', 'mobius_tables.py', 'data/Swings/Times.csv']) expect(fs.existsSync(path.join(userData, 'workspace', 'Exports', 'Gravity', f)), f).toBe(true);
+  expect(read('Exports/Gravity/README.md')).toContain('Before it was shared, the notebooks were run from the start in an empty folder: same number.');
+  // Another answer, and a file that isn't there: each is said, and the folder isn't called good.
+  put('notebooks/Lab/readings.csv', 'half\n5.0\n');
+  await open();
+  await dialog.getByRole('button', { name: 'Try it first' }).click();
+  await expect(dialog.getByRole('status')).toContainText('9.8 came out as 10.0', { timeout: 20_000 });
+  await shot('repeat-differs');
+  put('notebooks/Lab/Swing.ipynb', book("name = 'read' + 'ings.csv'\nprint('g =', open(name).read())"));
+  await dialog.getByRole('button', { name: 'Try again' }).click();
+  await expect(dialog.getByRole('status')).toContainText('Swing stopped at code cell 2.FileNotFoundError', { timeout: 20_000 });
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  expect(fs.readdirSync(path.join(userData, 'workspace', 'Exports'))).toEqual(['Gravity']);
+});
 
 test('a number and a figure from a notebook keep up with its next run', async () => {
   const book = 'notebooks/Lab/Pendulum.ipynb';

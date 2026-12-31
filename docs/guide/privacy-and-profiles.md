@@ -39,7 +39,7 @@ interface cannot get around them. See [Working with Mobius](working-with-mobius.
 - **Settings › Browser › Privacy › Block ads and trackers**: off by default. While it is on, Mobius fetches two public lists
   of what to block from easylist.to every few days. It sends nothing about the pages you open.
 - **Citing papers in Docs** looks a paper up at doi.org and Crossref when you ask for it, or when you press **Look them up**
-  before sharing (it is sent each paper's DOI, or its title and first author when it has none), and downloads a reference style from
+  before sharing or **Check it's a real paper** on a citation (it is sent each paper's DOI, or its title and first author when it has none), and downloads a reference style from
   the Citation Style Language project on GitHub the first time you use it. Neither is sent your document.
 - **What has been studied**, in Research, looks for papers at OpenAlex when you press **Look them up** or **Search wider**. It is sent
   the words you gave, with no account, and nothing else of yours.

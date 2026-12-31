@@ -11,6 +11,8 @@ const SENT_READ: usize = 80;
 /// How many received messages Second look reads.
 const HEARD_READ: usize = 80;
 const SENT_DAYS: i64 = 60;
+/// The kernel a document's notebooks are tried in, away from their own.
+const REPEAT: &str = "repeat/try";
 
 impl Bridge {
     pub(super) fn follow_call(&self, method: &str, args: &[Value]) -> Value {
@@ -37,12 +39,34 @@ impl Bridge {
             "source" => args.first().ok_or_else(|| "a number is needed".to_owned()).and_then(|a| linked::source(&self.sheets, a)).map(|from| json!({ "ok": true, "from": from })),
             // The document a message says is attached, put on the draft as a Word file. The person pressed Attach it.
             "attach" => match (text(0), text(1)) {
-                (Some(draft), Some(path)) => self.docs.word_copy(path).and_then(|(name, bytes)| self.mail.attach(draft, &name, &bytes)),
+                (Some(draft), Some(path)) => self.docs.word_copy(path, None).and_then(|(name, bytes)| self.mail.attach(draft, &name, &bytes)),
                 _ => Err("a draft and a document are needed".to_owned()),
             },
+            // A document's folder that others can repeat: what goes in it, trying it in an empty folder, and saving it.
+            "repeatPlan" | "repeatTry" | "repeatSave" => text(0).ok_or_else(|| "a document is needed".to_owned()).and_then(|path| self.repeat_call(method, path, args)),
+            "repeatStop" => Ok(self.notebooks.stop(REPEAT)),
             _ => Err("unknown".to_owned()),
         };
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
+    }
+
+    fn repeat_call(&self, method: &str, path: &str, args: &[Value]) -> Result<Value, String> {
+        let page = self.docs.read(path)?;
+        let markdown = page["content"].as_str().unwrap_or_default();
+        let made = crate::apps::docs::repeat::Repeat { workspace: self.data_dir.join("workspace"), sheets: &self.sheets, papers: &self.papers, kernels: &self.notebooks };
+        match method {
+            "repeatPlan" => made.plan(markdown).map(|mut plan| { plan["pdf"] = json!(self.dialogs.get().is_some()); plan }),
+            "repeatTry" => made.check(markdown, REPEAT),
+            _ => {
+                let (word, bytes) = self.docs.word_copy(path, args.get(1).filter(|v| v.is_object()))?;
+                let title = word.trim_end_matches(".docx").to_owned();
+                let mut paper = vec![(word, bytes)];
+                if let Some(pdf) = self.dialogs.get().and_then(|d| d.window_pdf()).filter(|b| b.starts_with(b"%PDF")) {
+                    paper.push((format!("{title}.pdf"), pdf));
+                }
+                made.save(markdown, &title, paper, args.get(2).and_then(Value::as_str))
+            }
+        }
     }
 
     fn follow_find(&self, path: &str, before: &str, after: &str) -> Value {

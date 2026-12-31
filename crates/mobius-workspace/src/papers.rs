@@ -13,6 +13,8 @@ use chrono::NaiveDate;
 use citationberg::json::Item;
 use citationberg::taxonomy::Locator;
 use citationberg::{FontStyle, FontVariant, FontWeight, IndependentStyle, Locale, LocaleFile, TextDecoration, VerticalAlign};
+mod bibtex;
+
 use hayagriva::{BibliographyDriver, BibliographyRequest, CitationItem, CitationRequest, ElemChild, ElemChildren, Formatting, LocatorPayload, SpecificLocator};
 use serde_json::{Map, Value, json};
 

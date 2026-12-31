@@ -62,6 +62,12 @@ shown, and nothing read from the rows a lead was found in is given as its size. 
 tables with nothing in them. A plan (`sheets-plan.ts`) is a sheet of formulas like a comparison, whose answer waits for
 the last row.
 
+## Units
+
+A column's unit is what its heading says in brackets, so nothing is kept beside the workbook (`sheets-units.ts`; for people,
+[the guide](../guide/units.md)). The window works it out from the formulas for the first row's headings; the core's values are
+not touched, so a sum over a cell that shows "Units differ" still has its number. A formula it can't follow is silent.
+
 A sheet made whole (a PivotTable, a comparison, a table from "Use in…") starts with one step of undo: its making. Undo takes
 the sheet out and goes back to the one it was made from; there is no Redo of it, and a sheet changed since by anyone else stays.
 

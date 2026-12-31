@@ -5,6 +5,7 @@ pub mod papers;
 pub mod papers_web;
 pub mod pdf_tools;
 pub mod publish_tools;
+pub mod repeat;
 
 use crate::bridge::Emit;
 use mobius_workspace::notes::Notes;

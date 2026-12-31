@@ -112,7 +112,8 @@ Longer documents, with an outline and comments.
   are in it, in order, in the style you pick at its corner (APA, MLA, Chicago, Harvard, IEEE, Vancouver, Nature, AMA or
   ACS). A style is downloaded the first time you use it, and then works without the internet. Press a citation to add a page, say only the year, open the paper, correct its details or take it out. In the
   file a citation is `[@whittingham2004, p. 4275]`, as Pandoc writes it; Word, PDF, web and email copies have the words.
-  Your papers are one file, `papers/library.json`, and Mobius can find and cite them for you too.
+  Your papers are one file, `papers/library.json`, and Mobius can find and cite them for you too. Press a citation to see where
+  the paper's own PDF comes closest to your sentence ([how it works](../guide/citations-that-show-the-passage.md)).
 - **Numbers that keep up**: a number pasted from a sheet or a notebook, and a notebook's figure, remember where they came
   from. When that changes, a card offers the new one, and nothing moves until you keep it
   ([how it works](../guide/numbers-that-keep-up.md)). Before you share, [Second look](../guide/second-look.md) also works
@@ -123,6 +124,8 @@ Longer documents, with an outline and comments.
   same paper, numbers and title. It applies to every document on this computer.
 - **Email as Word** and **Email as PDF** in **Share** put the document on a new message in Mail. With no
   mail account yet, **Email…** opens Mail to add one. Nothing is sent until you press Send.
+- **Share so others can repeat it…** (in **Share**) puts the paper, its data, its notebooks and its references in one folder,
+  and can run it from the start first ([how it works](../guide/a-folder-others-can-repeat.md)).
 - **Word files**: **Open a Word file…** and Share's **Export as Word (.docx)** go to and from Microsoft Word. Pictures
   keep their crop, their size and the words beside them both ways.
 - **Review** mode (in the composer's Mode menu while you are in Docs or Notes) has Mobius comment and suggest without
@@ -347,6 +350,8 @@ Spreadsheets with formulas.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
 - **Email as Excel** and **Email as PDF** in **Share** put the workbook on a new message in Mail. With no
   mail account yet, **Email…** opens Mail to add one. Nothing is sent until you press Send.
+- **Units**: a unit in a heading, such as `Length (m)`, shows in grey, formulas get theirs, and adding a length to a time says
+  so ([how it works](../guide/units.md)).
 - **Excel files**: **Open an Excel file…** under the workbook's name, and **Export as Excel (.xlsx)** in **Share**.
   An Excel table comes in as cells, with the formulas that name its columns pointing at them. Dates, times, money and
   percentages you typed go out as numbers Excel can sort and add up.

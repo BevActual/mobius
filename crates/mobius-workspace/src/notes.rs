@@ -1452,15 +1452,15 @@ impl Notes {
     }
 
     /// The page as a Word file to send, by name: "Build brief.docx". Its comments stay behind: they are not for whoever
-    /// it is sent to.
-    pub fn word_copy(&self, path: &str) -> Res<(String, Vec<u8>)> {
+    /// it is sent to. `look`: its paper, page numbers and drawn pictures, as `export` takes them.
+    pub fn word_copy(&self, path: &str, look: Option<&Value>) -> Res<(String, Vec<u8>)> {
         let page = self.page(path)?;
         let content = fs::read_to_string(&page).map_err(|_| "that page is not there".to_owned())?;
         if is_locked(&content) {
             return Err("That document is locked.".into());
         }
         let title = title_of(&content, page.file_stem().and_then(|f| f.to_str()).unwrap_or("Untitled"));
-        Ok((format!("{}.docx", file_name_for(&title)), self.word_bytes(path, &content, &title, None, &[])?))
+        Ok((format!("{}.docx", file_name_for(&title)), self.word_bytes(path, &content, &title, look, &[])?))
     }
 
     /// A document's text for a copy that leaves Mobius, its citations and reference list in words (papers.rs).
