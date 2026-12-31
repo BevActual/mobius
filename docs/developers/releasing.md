@@ -10,7 +10,9 @@ npm run package                       # the installer for this computer, at the 
 npm run package -- --version 0.2.0    # the same, as that version
 ```
 
-This builds the interface, the core and the shell, then runs Tauri's bundler. On Windows the result is
+This builds the interface, the core and the shell, then the installer: on Windows with Mobius's own script
+(`crates/mobius-shell/windows/installer/mobius.nsi`, run by `scripts/installer.mjs`, which writes the list of files and
+downloads NSIS at a fixed version, checked by its hash), on macOS and Linux with Tauri's bundler. On Windows the result is
 `Mobius_<version>_x64-setup.exe`: a per-user NSIS installer of about 190 MB (most of it Chromium), with the core (`mobius-cored.exe`) and
 `mobius-inert-mcp.exe` (which the Claude Code and Copilot connections start) installed beside the app. Release-only settings are in `crates/mobius-shell/tauri.release.conf.json`.
 
@@ -19,6 +21,16 @@ files in `target/cef-bundle`, the release workflow signs the DLLs among them tha
 puts them beside the shell. The installer does not install WebView2, and
 leaves the one on the computer alone. The build needs CMake and Ninja
 (the workflows take them from Visual Studio) and downloads CEF once per version into `CEF_PATH` (cached).
+
+**Package check** (`package-check.yml`) does all of this on GitHub's Windows when the packaging changes: it builds the
+installer, signs it with a certificate made for that run, installs it and uninstalls it.
+
+To try an installer before there is a release, run **Release** by hand (**Actions › Release › Run workflow**) with a
+version: the installer is that run's build file for five days. It carries neither the publisher's signature nor the
+updater's, so no Mobius takes it as an update, and nothing goes to a release. **Install and update** takes the number of such a run in
+place of a tag.
+
+On Linux the script can be tried with `apt install nsis`: `makeInstaller` in `scripts/installer.mjs` then uses that one.
 
 ## Choosing the commit to release
 
