@@ -127,3 +127,28 @@
 
 /* The mixer at the foot has a name of its own for screen readers, and no box. */
 .studio-foot-mixer { display: contents; }
+
+/* The sounds at the left of the song: one column on the page's own ground, its search level with the bar numbers. */
+:root .ui-dock[data-dock="left"]:has(> .ui-panel[data-panel="library"] .studio-library[data-slim]), :root .ui-dock[data-dock="left"] > .ui-panel[data-panel="library"]:has(.studio-library[data-slim]) { background: var(--paper); border: 0; }
+.studio-library[data-slim] { background: none; font-size: var(--fs-md); }
+.studio-library[data-slim] .studio-library-head { padding: 0 var(--sp-1) var(--sp-2) var(--sp-3); }
+.studio-library[data-slim] .studio-browser-cols { grid-template-columns: minmax(0, 1fr); }
+.studio-library[data-slim] .studio-browser-side { padding: 0 var(--sp-1) var(--sp-4) var(--sp-3); border: 0; }
+.studio-library[data-slim] :is(.studio-browser-place, .studio-library-row, .studio-browser-back) { height: 38px; padding: 0 var(--sp-3); border-radius: 12px; color: var(--ink); font-size: var(--fs-md); }
+.studio-library[data-slim] .studio-browser-place[aria-current] { background: none; }
+.studio-library[data-slim] :is(.studio-browser-place, .studio-library-row, .studio-browser-back):hover { background: var(--group); }
+.studio-library[data-slim] .studio-browser-place > .studio-mark { width: 18px; height: 18px; color: var(--app-tile, var(--muted)); }
+.studio-library[data-slim] .studio-browser-title { margin: var(--sp-3) var(--sp-3) var(--sp-1); font-size: var(--fs-sm); font-weight: 600; }
+.studio-browser-go { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.studio-browser-back { flex: none; display: flex; align-items: center; gap: var(--sp-2); margin: 0 var(--sp-1) 0 var(--sp-3); border: 0; background: none; font: inherit; font-weight: 600; text-align: start; cursor: default; }
+.studio-browser-back svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.studio-library[data-slim] .studio-library-cols, .studio-library[data-slim] .ui-filter-group > .ui-filter-name { display: none; }
+.studio-library[data-slim][data-into] .studio-browser-main .studio-library-results[aria-label="Results"] .studio-library-kind { display: none; }
+.studio-library[data-slim] .studio-library-results { padding: var(--sp-1) var(--sp-1) var(--sp-4) var(--sp-3); }
+.studio-library[data-slim] .studio-library-row[aria-selected="true"] { background: var(--row-pick); }
+/* The tags stand on one line that slides. */
+.studio-library[data-slim] .studio-browser-main > .ui-filters { display: flex; flex: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: var(--sp-1) var(--sp-3); }
+.studio-library[data-slim] .ui-filter-group, .studio-library[data-slim] .ui-filter-group > :not(.ui-filter-name) { flex: none; display: flex; flex-wrap: nowrap; }
+.studio-library[data-slim] .studio-browser-foot { border: 0; padding: var(--sp-2) var(--sp-3); }
+/* No header row of its own: the button beside the song's name folds it. */
+.ui-dock .ui-panel[data-panel="library"]:has(.studio-library[data-slim]) > .ui-panel-head { display: none; }
