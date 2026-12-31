@@ -1089,6 +1089,15 @@ A board for thinking out loud. (It was called Board before.)
 
 - Stickies, shapes, text, sections, arrows, pen lines and pictures, on a board you pan and zoom. The tools are in the
   bar; how near you are is at the bottom left, with **Fit** to see the whole board.
+- **With the Desk on** the tools stand at the foot of the board instead: Select, Pen, the note in the color it will have,
+  Shape, Text, Arrow and Picture, and after them how the one in your hand works (its color, which shape, how the arrow
+  runs). Under **+** are Section, **Add a layout…**, **Vote**, **Timer…**, **Present** and **Find things to do**. The bar
+  keeps the board's name, Undo, Mobius and Share. **Boards as pictures**, under the name, is what is called All boards
+  below.
+- **Who wrote it** stands at the foot of a note made with the Desk on, once you have given the name people see you by
+  (Settings, Sync, Invite). Yours say You. Without a name nothing is written.
+- **Find things to do** looks through the notes when you ask: one that says a day ("by Friday"), has a box to tick, or lies
+  in a section called To do is listed, and **Add to Tasks** puts them in your Inbox. Nothing is added before that.
 - **All boards**, in the menu under the board's name, shows every board as a small picture, the newest first; with no
   board open they are there already.
 - **Beside what you choose** is a capsule with its colors, **Vote**, **Mobius…** and Arrange (order, line up, copy, lock).
