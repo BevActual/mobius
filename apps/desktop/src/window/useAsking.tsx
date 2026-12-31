@@ -219,9 +219,10 @@ export function useAsking(w: WithSidePanels) {
       return;
     }
     // Apps that keep a history of their own: what the menu's Undo means there, outside a text field.
+    // A field whose words are in that history says so (data-own-undo), as a slide's do.
     // Tasks: Undo puts back the task just deleted or ticked off.
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement || (document.activeElement as HTMLElement | null)?.isContentEditable;
-    if ((command === 'undo' || command === 'redo') && (inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inSheets || inMusic || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && !typing) { sendCommand(command); return; }
+    if ((command === 'undo' || command === 'redo') && (inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inSheets || inMusic || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && (!typing || document.activeElement?.closest('[data-own-undo]'))) { sendCommand(command); return; }
     document.execCommand(command);
   };
   // Setup (docs/getting-started/first-run.md): by itself for someone new, or from the Mobius menu and the launcher. `away` while an
