@@ -461,6 +461,16 @@ files.
 A household's money in plain files: accounts and their balances, spending by category against monthly budgets, the
 subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; you bring in the files banks give.
 
+- **The month** (with [the Desk](../design/desk.md) on, what a book opens on): one number, **left to spend**: the month's
+  budgets, with what earlier months left when that is carried over, less everything spent, filed or not. Under it is what
+  it is counted from, and once there are three whole months to go by, what you usually spend in one (the middle one of the last
+  six; the book's first month is left out, since it may have begun part way). Then its line through the month and where
+  the money went, by group against its budgets. Beside it is what is **to sort**, with a category offered when the book's
+  rules or like payees give one (the tick files it), what is **coming up** in the next two weeks, and the latest
+  payments. A book without budgets, or one account chosen, shows what was spent so far against the month before instead.
+  **Goals** and **Reports** are in the bar; the accounts, **All transactions**, **Budget** and **Subscriptions** are under the
+  book's name, and the button at the top left goes back to the month. With the Desk off, a book opens on its
+  transactions, with every view in one row.
 - **Bring in** (toolbar): a bank's export as CSV, OFX or QFX. A CSV's columns, its date order (day or month first) and
   its decimal mark are worked out, and the dialog shows the rows as they will come in; then **Bring in**. When
   something could not be told for sure (dates that read either way round, a row left out), the choices are open under it;
