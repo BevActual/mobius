@@ -211,7 +211,8 @@ test('a thread begun on the Desk is not listed as about the note that was open b
   const shell = mobius.shell;
   const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
   await expect(composer).toBeEnabled({ timeout: 15_000 });
-  const about = () => shell.evaluate(() => Object.values((JSON.parse(localStorage.getItem('mobius.item-chats') ?? '{}') as { items?: Record<string, { label: string }> }).items ?? {}).map((c) => c.label));
+  // Tasks' list Today has a thread of its own too, on the way past it.
+  const about = () => shell.evaluate(() => Object.values((JSON.parse(localStorage.getItem('mobius.item-chats') ?? '{}') as { items?: Record<string, { label: string }> }).items ?? {}).map((c) => c.label).filter((l) => l !== 'Today'));
   const openPlan = async () => {
     await goTo(shell, 'Notes');
     await shell.getByRole('complementary', { name: 'Notebooks' }).getByRole('button', { name: 'Plan', exact: true }).click();
