@@ -4,75 +4,86 @@
 .money-now { --good: var(--app-money); box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 640fr) minmax(0, 430fr); grid-template-rows: auto auto 1fr; column-gap: clamp(32px, 8cqw, 96px); max-width: 1246px; margin: 0 auto; padding: 34px 40px var(--sp-6); font-variant-numeric: tabular-nums; }
 .money-now-main { grid-area: 1 / 1 / 3 / 2; }
 .money-now-where { grid-area: 3 / 1; }
-.money-sort { grid-area: 1 / 2; margin-bottom: 28px; }
-.money-now-side { grid-area: 2 / 2 / 4 / 3; display: flex; flex-direction: column; gap: 28px; }
+.money-sort { grid-area: 1 / 2; margin-bottom: 14px; }
+.money-now-side { grid-area: 2 / 2 / 4 / 3; display: flex; flex-direction: column; gap: 14px; }
 .money-now:not(:has(> .money-sort)) .money-now-side { grid-row-start: 1; }
 
 .money-now-title { display: flex; align-items: center; gap: 2px; min-height: 28px; }
 .money-now-title h2 { margin: 0 var(--sp-1) 0 0; font-size: 16px; font-weight: 400; color: var(--muted); }
 .money-now-title .money-chip { margin-left: var(--sp-2); }
-.money-now-sum { display: block; font-size: 74px; line-height: 1.1; font-weight: 620; letter-spacing: -0.045em; }
+.money-now-sum { display: block; font-size: 88px; line-height: 1.06; font-weight: 700; letter-spacing: -0.045em; }
 .money-now-sum[data-low] { color: var(--danger); }
 .money-now-main > p { margin: 3px 0 0; font-size: 16px; line-height: 1.45; color: var(--muted); }
 
-.money-line { position: relative; height: 170px; margin: 44px 0 62px; }
-.money-line-plot { position: absolute; inset: 0 0 0 52px; touch-action: pan-y; }
+.money-line { position: relative; height: 150px; margin: 34px 0 58px; }
+.money-line-plot { position: absolute; inset: 0; touch-action: pan-y; }
 .money-line svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.money-line path { fill: none; stroke: var(--good); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.money-line path { fill: none; stroke: var(--good); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.money-line path[data-under] { fill: color-mix(in srgb, var(--good) 14%, transparent); stroke: none; mask-image: linear-gradient(#000, transparent); }
 .money-line path[data-before] { stroke: var(--faint); stroke-width: 1.5; stroke-dasharray: 2 5; }
-.money-line i { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px var(--paper); pointer-events: none; }
+.money-line i { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px var(--paper); pointer-events: none; }
 .money-line b { position: absolute; transform: translate(-50%, calc(-100% - 12px)); padding: 3px var(--sp-2); border-radius: var(--radius-control); background: var(--ink); color: var(--paper); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; pointer-events: none; }
 .money-line b[data-end] { transform: translate(-90%, calc(-100% - 12px)); }
 .money-line small { font-size: 13px; color: var(--muted); }
-.money-line-mark { position: absolute; inset: auto 0 auto 52px; height: 0; border-top: var(--hairline-w) solid var(--hairline); }
-.money-line-mark small { position: absolute; right: calc(100% + 8px); top: 0; transform: translateY(-50%); }
-.money-line p { position: absolute; inset: calc(100% + 10px) 0 auto 52px; margin: 0; }
+.money-line p { position: absolute; inset: calc(100% + 10px) 0 auto; margin: 0; }
 .money-line p small { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .money-line p small[data-first] { transform: none; }
-.money-line p small[data-last] { transform: translateX(-85%); }
+.money-line p small[data-last] { transform: translateX(-100%); }
 
-.money-part > header, .money-sort > header { display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
-.money-now h3 { margin: 0; font-size: 15px; font-weight: 620; }
+/* What belongs together stands on one soft ground, without lines. */
+.money-now-side .money-part { padding: 12px 20px 14px; border-radius: 22px; background: var(--group, var(--field)); }
+.money-part > header, .money-sort > header { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 4px; }
+.money-now h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 620; }
 .money-now ul { list-style: none; margin: 0; padding: 0; }
 .money-part > header .ui-button { margin-right: calc(var(--sp-3) * -1); color: var(--muted); font-weight: 400; }
-.money-part li { border-top: var(--hairline-w) solid var(--hairline); }
-.money-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 14px; box-sizing: border-box; width: calc(100% + 16px); min-height: 62px; margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
-.money-row:hover, .money-went:hover { background: var(--hover); }
-.money-letter { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--field); color: var(--muted); font-weight: 600; }
+.money-now .money-tile { width: 40px; height: 40px; border-radius: 12px; }
+.money-now .money-tile[data-unfiled] { background: color-mix(in srgb, var(--ink) 7%, transparent); box-shadow: none; }
+.money-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 14px; box-sizing: border-box; width: calc(100% + 20px); min-height: 54px; margin: 0 -10px; padding: 6px 10px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; font-size: 15px; line-height: 1.35; text-align: left; cursor: default; }
+.money-row:hover { background: var(--hover); }
 .money-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.money-row-name small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 400; color: var(--muted); }
+.money-row-name small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; font-weight: 400; color: var(--muted); }
 .money-row-sum { font-weight: 550; }
 .money-row-sum[data-in] { color: var(--success); }
 
-.money-went { display: grid; grid-template-columns: 130px minmax(0, 1fr) 150px; align-items: center; gap: 16px; box-sizing: border-box; width: calc(100% + 16px); min-height: 42px; margin: 0 -8px; padding: 4px 8px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
-.money-went > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.money-went > span:last-child { color: var(--muted); text-align: right; }
-.money-went-bar { height: 8px; border-radius: 4px; background: var(--field); overflow: hidden; }
-.money-went-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--good); }
+/* Where it went: a tile for each group, in the group's own color. */
+.money-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.money-went { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; box-sizing: border-box; padding: 14px 16px 16px; border: 0; border-radius: 20px; background: var(--group, var(--field)); color: inherit; font: inherit; font-size: 15px; text-align: left; cursor: default; }
+.money-went:hover { background: var(--row-pick, var(--hover)); }
+.money-went:focus-visible, .money-loose:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.money-now .money-went .money-tile { width: 34px; height: 34px; border-radius: 11px; }
+.money-went > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.money-went > small { grid-area: 1 / 3; color: var(--muted); font-size: 14px; }
+.money-went > b { grid-area: 2 / 1 / 3 / -1; font-size: 22px; line-height: 1.3; font-weight: 620; letter-spacing: -0.02em; }
+.money-went-bar { grid-area: 3 / 1 / 4 / -1; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 9%, transparent); overflow: hidden; }
+.money-went-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--of, var(--good)); }
 .money-went-bar[data-nearly] > span { background: var(--chart-coral); }
 .money-went-bar[data-over] > span { background: var(--danger); }
+.money-loose { margin-top: 14px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 15px; cursor: default; }
+.money-loose:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
-.money-sort { padding: 12px 18px 14px; border-radius: 16px; background: var(--mobius-wash); }
+/* What Mobius suggests is on a soft tint of its own, so it is told from the rest. */
+.money-sort { padding: 14px 18px 16px; border-radius: 22px; background: color-mix(in srgb, var(--chart-violet) 8%, var(--paper)); }
 .money-sort > header > span { font-size: 14px; color: var(--muted); }
-.money-sort li { display: flex; align-items: center; gap: var(--sp-2); min-height: 43px; font-size: 15px; }
-.money-sort .money-link { flex: 1; min-width: 0; display: flex; gap: 4px; }
-.money-sort .money-link b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+.money-sort li { display: flex; align-items: center; gap: 6px; min-height: 48px; font-size: 15px; }
+.money-now .money-sort .money-tile { width: 34px; height: 34px; border-radius: 11px; margin-right: 4px; }
+.money-sort .money-link { flex: 1; min-width: 0; display: flex; gap: 6px; }
+.money-sort .money-link b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .money-sort .money-link span { color: var(--muted); }
-.money-sort .money-select { field-sizing: content; appearance: none; flex: none; max-width: 170px; height: 32px; padding: 0 14px; border: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-size: 14px; font-style: normal; font-weight: 500; text-overflow: ellipsis; cursor: pointer; }
+.money-sort .money-select { field-sizing: content; appearance: none; flex: none; max-width: 170px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); background: var(--raised); color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; text-overflow: ellipsis; box-shadow: 0 0 0 var(--hairline-w) var(--line); cursor: default; }
 .money-sort .money-select[data-empty] { font-style: normal; font-weight: 400; color: var(--muted); }
-.money-sort .money-select:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }
-.money-yes { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-right: -6px; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
-.money-yes:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
-.money-yes svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.money-sort .money-select:hover { box-shadow: 0 0 0 1px var(--faint); }
+.money-yes { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--ink); color: var(--on-ink); cursor: default; }
+.money-yes:hover { background: var(--body); }
+.money-yes svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Month, Goals and Reports, in the bar. */
 .money-bar-views { display: flex; max-width: none; padding: 0; }
 
 @container money (max-width: 860px) {
   .money-now { display: flex; flex-direction: column; padding: 16px clamp(20px, 6cqw, 48px) var(--sp-6); }
-  .money-now-sum { font-size: 58px; }
+  .money-now-sum { font-size: 64px; }
   .money-line { flex: none; margin: 32px 0 54px; }
   .money-sort { margin-bottom: 20px; }
   .money-now-where { margin-bottom: 28px; }
 }
-@container money (max-width: 520px) { .money-went { grid-template-columns: 100px minmax(0, 1fr) auto; } }
+@container money (max-width: 520px) { .money-tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
