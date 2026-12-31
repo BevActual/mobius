@@ -30,7 +30,7 @@ Mobius works with the AI you choose:
 - **Another AI service.** Sign in to a plan such as ChatGPT, or paste a key from OpenAI, Anthropic, Google Gemini or
   OpenRouter. **Show more services** lists the rest, and servers on this computer.
 
-**Not now** leaves it for later. Your apps work without an AI, and Home keeps **Choose an AI** until you have one. All of these are covered in
+**Not now** leaves it for later. Your apps work without an AI, and the Desk keeps **Choose an AI for Mobius** until you have one. All of these are covered in
 [AI models and services](../guide/models-and-gateways.md).
 
 ## 5. How should Mobius work with you?
@@ -59,7 +59,7 @@ What Mobius changes is marked in the app until you keep it.
 
 ## Start with fewer apps
 
-A new install starts with the everyday apps: Notes, Tasks, Calendar, Mail, Docs and Browser, with Home, Files and Store
+A new install starts with the everyday apps: Notes, Tasks, Calendar, Mail, Docs and Browser, with the Desk, Files and Store
 always there. Add the rest, such as Sheets, Slides, Music or Code, from
 [Store](../guide/abilities.md) when you want them.
 

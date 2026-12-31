@@ -32,6 +32,12 @@ export interface WaysHere {
   refresh(): Promise<void>;
 }
 
+/** The two ways, as a choice of which one every app shows; none while none is being tried. */
+export function waysChoice({ open, showing, show }: WaysHere): { choices: { value: string; label: string }[]; value: string; choose: (id: string) => void } | null {
+  if (!open) return null;
+  return { choices: [{ value: '', label: open.other }, { value: open.id, label: open.name }], value: showing === open.id ? open.id : '', choose: (id) => void show(id || null) };
+}
+
 /**
  * The ways of the space at the left (Try it both ways). The way showing is the space's: leaving the space shows the real
  * files again, and coming back shows the one chosen there. What is typed is saved before any switch, so it always lands

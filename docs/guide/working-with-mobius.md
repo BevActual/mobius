@@ -129,7 +129,7 @@ changes with what Mobius is doing.
   itself, because some of the work may already be done; the steps it had taken are not shown.
 
 **Send in the background** (Alt+Enter, or the plus menu) hands a message off: the panel steps aside while Mobius
-works, and when it is done the result waits on Home with **Keep all** and **Open**. Text you have selected in
+works, and when it is done the result waits on the Desk with **Keep all** and **Open**. Text you have selected in
 the app goes with a message as its own chip, which you can remove before sending.
 
 ## Edit, Keep, Discard, Try another
@@ -160,7 +160,7 @@ Where it makes sense the review is finer: Docs shows each edit as a proposal (ol
 its own Discard, Code lets you keep or put back each changed line, and a note can be reviewed line by line. When a
 turn ends, a card in the conversation names every app it changed. Apps open on what is waiting for you.
 
-[Changes](../apps/assistant.md#changes), in Home, lists everything Mobius changed, from every conversation, in one place.
+[Changes](../apps/assistant.md#changes), in **All apps**, lists everything Mobius changed, from every conversation, in one place.
 
 ## Rewind to here
 
@@ -194,7 +194,7 @@ checkpoints live in their own store and never touch a folder's own git history.
 - **Assign to Mobius.** Right-click a task in Tasks, or a message in Mail (or use the open message's ⋯), and choose
   **Assign to Mobius**. It works on it in a thread of its own, in the background, without opening the panel or touching
   the thread you have open. Assigning it again while Mobius is still on it says so rather than starting a second run. A task it does as far as it can, ticking it off only when it is finished; a message it reads
-  and prepares what it needs (a draft reply, a task, an event), sending nothing. The result waits on Home,
+  and prepares what it needs (a draft reply, a task, an event), sending nothing. The result waits on the Desk,
   named after the item; one you stopped, or one that went wrong, says so there rather than that it finished.
   The same menu lists your own agents too (**Assign to Invoices**, say, up to four of them): the item goes to that agent
   instead, which works on it with its own instructions and model, and its result lands in the Inbox the same way.
@@ -226,17 +226,17 @@ set up in **Settings › Voice**; which service speaks is only ever changed ther
 
 ## Morning brief
 
-Each morning, the first time Mobius is open from 5 o'clock (from the day after you first start it), it writes a brief of the day into your **Inbox** in Home:
+Each morning, the first time Mobius is open from 5 o'clock (from the day after you first start it), it writes a brief of the day for you on the Desk, under **Made for you**:
 tasks due today or overdue, today's events and mail waiting for you, a few short lines. It only reads to write it, so it
 changes nothing. **Play** reads it aloud with the voice chosen in **Settings › Voice › Speaking** (nothing is read until you
-press it), **Open** shows it as a thread you can carry on, and **Done** clears it. Turn it off, or have one written now, in
+press it), its title opens it as a thread you can carry on, and **Done** clears it. Turn it off, or have one written now, in
 **Settings › What Mobius can do › Schedules › Morning brief**.
 
 ## Foresight
 
 Mobius can get a few things ready before you ask: a reply to a question that waits for you, something you promised in an
 email, a one-page brief for a meeting with nothing prepared, a note about a bill that went up or was charged twice. They
-are at the top of Home, at most three a day, and none when nothing is worth it.
+are on the Desk, under **Needs you**, at most three a day, and none when nothing is worth it.
 
 - **Open** a row to read what is ready, with what it was made from.
 - **Edit** puts the cursor in it. What you type is saved as you type.
@@ -244,7 +244,7 @@ are at the top of Home, at most three a day, and none when nothing is worth it.
 - **Keep** puts it where it belongs: an email in Drafts, a brief in Docs with the event, a message in its chat's message
   box. Mobius never sends, pays or deletes anything here. You send it.
 
-It is off until you turn it on, from Home or in **Settings › What Mobius can do › Foresight**. There you also choose what
+It is off until you turn it on, from the Desk or in **Settings › What Mobius can do › Foresight**. There you also choose what
 it looks at (Messages is off to begin with), how many things a day, which model reads and which writes, from any service you have or on this computer, with about what a month costs, and
 where it stops for the month. What it has learned to leave out is listed with **Remove**, and **Last looked** says what
 it read and what that cost. It looks each morning and when new mail comes, while Mobius is open. With a model on this

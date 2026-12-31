@@ -48,7 +48,7 @@ async function start(): Promise<void> {
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Try the Desk');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Back to the Desk');
   await shell().keyboard.press('Enter');
   await expect(shell().getByRole('region', { name: 'The Desk' })).toBeVisible();
   await openFiles();

@@ -4,9 +4,9 @@ One place to start from, and to come back to. It takes over from Home, from the 
 the launcher's window, which each did a part of the same job. The Desk is also the name of what is in no space yet,
 which was called Everything.
 
-**State: being built, and off.** Ctrl+K, "Try the Desk" turns it on, and it stays on after a restart; "Go back to the old Home" turns it
-off. Until step 7 below, [Home](home.md), [the launcher](launcher.md), [spaces](spaces.md) and
-[work tabs](work-tabs.md) stay the rules for everyone else. The code is in `apps/desktop/src/window/desk`.
+**State: what Mobius opens to.** "Go back to the old Home" in Ctrl+K, or Settings › Appearance › Layout, turns it off, and "Back
+to the Desk" turns it on again; the choice stays after a restart. For whoever goes back, [Home](home.md),
+[the launcher](launcher.md), [spaces](spaces.md) and [work tabs](work-tabs.md) are the rules. The code is in `apps/desktop/src/window/desk`.
 
 ## Rules
 
@@ -188,7 +188,8 @@ bar is gone.
    ([An app, with the Desk on](apps-and-the-desk.md)).
 6. Panels from the same parts, floating or docked, one remembered choice for each app: Photo, Paint, Video and Design
    start floating; 3D, CAD, Code and Music start docked.
-7. The Desk for everyone, and the old Home, launcher window and list taken out.
+7. The Desk for everyone (done). The old Home, launcher window and list stay for whoever goes back to them; taking them out
+   needs Andrew's yes.
 
 Not here yet: what happened while you were away, in one card, and when an AI plan is about to run out (nothing tells
 Mobius that yet); dragging a card onto a space, putting away what has not been touched for two weeks (with a

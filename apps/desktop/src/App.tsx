@@ -76,6 +76,7 @@ import { ShortcutSheet } from './window/ShortcutSheet';
 import { shortcutSheet } from './window/shortcut-sheet';
 
 import { moreEntries, WORK_WINDOW, ALONE, KIND_NAME, CORE_LABEL, ViewTools, withAppMenu, entryItems, MobiusButton, NO_PANELS } from './window/parts';
+import { waysChoice } from './window/spaces/useWays';
 import { useAppData } from './window/useAppData';
 import { usePanes } from './window/usePanes';
 import { useOpenApp } from './window/useOpenApp';
@@ -353,7 +354,7 @@ export function App() {
           },
           ...(projects.available ? { newSpace: () => setSpaceSheet('new'), spaceSettings: () => setSpaceSheet('settings'), setSpace: chooseSpace } : {}),
           manageProfiles: () => openSettingsAt('profiles'),
-          ...(ways.open ? { ways: { choices: [{ value: '', label: ways.open.other }, { value: ways.open.id, label: ways.open.name }], value: ways.showing === ways.open.id ? ways.open.id : '', choose: (id: string) => void ways.show(id || null) } } : {}),
+          ...(ways.open ? { ways: waysChoice(ways)! } : {}),
           ...(workProjects.length > 0 ? { groups: workProjects, setGroup: setWorkGroup, space, setSpace: chooseSpace, kept: spaceKept.map((i) => ({ id: i.id, label: i.label, app: appName(i.app as AppId), icon: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={i.app}>{APP_ICONS[i.app as AppId]}</svg> })), openKept: (id: string) => { const i = spaceKept.find((k) => k.id === id); if (i) goToWork(i); }, removeKept: (id: string) => { if (spaceNow) void projects.removeItem(spaceNow.id, id); } } : {}),
           ...(closedWork.length > 0 ? { reopen: () => { reopenWork(); } } : {}),
           ...(window.mobius.windows ? { openInWindow: workInWindow } : {}),

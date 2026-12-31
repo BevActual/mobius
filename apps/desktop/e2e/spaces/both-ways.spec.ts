@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { goTo, goToPlace, launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../harness';
+import { deskFrom, goTo, goToPlace, launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../harness';
 import { callsTool, says, startModel, type ModelFixture } from '../model-fixture';
 
 /** Try it both ways: a space's documents, notes and sheets tried another way, seen beside the real ones, and kept. */
@@ -180,6 +180,65 @@ test('keeping things as planned leaves the real files alone, and the other way c
   await expect(shell().getByText('was left for now')).toHaveCount(0);
   expect(kept('docs/Kestrel/Build brief.md')).toBe(BRIEF);
   expect(fs.readdirSync(path.join(userData, 'ways')).filter((f) => f !== 'ways.json')).toEqual([]);
+});
+
+test('with the Desk on, a space is tried another way from its name, seen on its Desk and in its apps, and kept', async () => {
+  test.setTimeout(120_000);
+  deskFrom(userData, true);
+  put('wiki/Projects/Kestrel P2 build.md', '# Kestrel P2 build\n\n- Dock 2 opens at six.\n');
+  model = await startModel(MARCH);
+  mobius = await launch(fixture.origin + '/', { userData, openMobius: false, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  await shell().evaluate(() => localStorage.setItem('mobius.work.space', 'p1'));
+  await shell().reload();
+  await shell().waitForSelector('html[data-keys-ready]', { state: 'attached' });
+  const name = shell().getByRole('button', { name: 'Space: Kestrel P2 build' });
+  await shell().keyboard.press('Alt+Home');
+  await name.click();
+  await shell().getByRole('menuitem', { name: 'Try it another way…' }).click();
+  const box = shell().getByRole('textbox', { name: /Message/ });
+  await expect(box).toBeFocused();
+  await shell().keyboard.type('we move the build to March?');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByText('In March it costs 1,300 less.')).toBeVisible({ timeout: 20_000 });
+  await expect(async () => { if (!(await name.isVisible())) await shell().keyboard.press('Alt+Home'); await expect(name).toBeVisible({ timeout: 1000 }); }).toPass();
+  await shell().keyboard.press('Escape');
+
+  const both = shell().getByRole('region', { name: 'Two ways' });
+  await expect(both.getByRole('region', { name: 'In March' })).toContainText('53,200');
+  await expect(ways().getByRole('radio', { name: 'In March' })).toHaveAttribute('aria-checked', 'true');
+  await screen('desk');
+  await both.getByRole('button', { name: /Build brief/ }).click();
+  await expect(doc()).toContainText('the week of March 8 at Northfield');
+  await screen('desk-docs');
+  // Which one the app shows is said beside the way back, and changed there.
+  await shell().getByRole('button', { name: 'Every app shows “In March”' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'As planned' }).or(shell().getByRole('menuitem', { name: 'As planned' })).or(shell().getByRole('menuitemradio', { name: 'As planned' })).click();
+  await expect(doc()).toContainText('the week of January 11 at Northfield');
+  await expect(shell().getByRole('button', { name: 'Every app shows “As planned”' })).toBeVisible();
+  expect(kept('docs/Kestrel/Build brief.md')).toBe(BRIEF);
+
+  await shell().keyboard.press('Alt+Home');
+  await both.getByRole('button', { name: 'Keep March' }).click();
+  await shell().getByRole('dialog', { name: 'Keep March?' }).getByRole('button', { name: 'Keep March' }).click();
+  await expect(shell().getByRole('button', { name: 'Put “As planned” back' })).toBeVisible();
+  await expect(both).toHaveCount(0);
+  expect(kept('docs/Kestrel/Build brief.md')).toContain('March 8');
+  // Its thread is the space's, and can be taken out of it.
+  const threads = () => (JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8')) as { threads: string[] }[])[0]!.threads.length;
+  expect(threads()).toBe(1);
+  await shell().getByRole('radio', { name: 'Open', exact: true }).click();
+  await shell().getByRole('button', { name: '1 thread' }).click();
+  await shell().getByRole('menuitem', { name: /What if we move/ }).click();
+  await shell().getByRole('button', { name: 'More for this thread' }).click();
+  await screen('desk-thread');
+  await shell().getByRole('menuitem', { name: 'Take out of Kestrel P2 build' }).click();
+  await expect.poll(threads).toBe(0);
+  // What the space remembers is under its name too.
+  await shell().keyboard.press('Alt+Home');
+  await name.click();
+  await shell().getByRole('menuitem', { name: 'Open its memory in Notes' }).click();
+  await expect(shell().getByText('Dock 2 opens at six.')).toBeVisible();
 });
 
 const PITCH = '## Open in January\n\n- Four people\n\n---\n\n## Who comes\n\n- Ada\n';

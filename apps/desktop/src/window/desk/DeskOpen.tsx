@@ -15,10 +15,15 @@ const LISTED = 15;
 export function DeskOpen({ w, space, name, things, also, open, rows }: { rows: boolean; w: DeskWindow; space: string; name: string; things: readonly DeskThing[]; also: readonly DeskThing[]; open: (t: DeskThing) => void }) {
   const { workProjects, setWorkGroup, closeWork, conversation, workMarks } = w;
   const [menu, setMenu] = useState<{ x: number; y: number; thing: DeskThing } | null>(null);
+  /** A thread is the space's own, not only its tab: the space's rules count in it, and what it holds is read there. */
+  const put = (t: DeskThing, into: string) => {
+    setWorkGroup(t.tab!, into);
+    if (t.conversation) void (into ? w.projects.addThread(into, t.conversation) : w.projects.removeThread(space, t.conversation));
+  };
   const entries = (t: DeskThing): MenuEntry[] => t.tab === undefined ? [] : [
     { label: t.pinned ? 'Unpin' : 'Pin first', run: () => w.pinWork(t.tab!, !t.pinned) },
-    ...workProjects.filter((p) => p.id !== space).map((p, i) => ({ label: `Put in ${p.name}`, separated: i === 0, run: () => setWorkGroup(t.tab!, p.id) })),
-    ...(space ? [{ label: `Take out of ${name}`, run: () => setWorkGroup(t.tab!, '') }] : []),
+    ...workProjects.filter((p) => p.id !== space).map((p, i) => ({ label: `Put in ${p.name}`, separated: i === 0, run: () => put(t, p.id) })),
+    ...(space ? [{ label: `Take out of ${name}`, run: () => put(t, '') }] : []),
     ...(t.path && givesOf(t.path).length ? [{ label: 'Use in…', separated: true, run: () => useIn([workParcel(t.path!, t.label || undefined)]) }] : []),
     { label: 'Close', separated: true, run: () => closeWork(t.tab!) },
   ];

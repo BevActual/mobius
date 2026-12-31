@@ -43,7 +43,7 @@ async function start(replies: ModelReply[] = [], [w, h] = [1440, 900]): Promise<
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, w!, h!);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
-  await find('Try the Desk');
+  await find('Back to the Desk');
   await expect(shell().getByRole('region', { name: 'The Desk' })).toBeVisible();
   await find('P2 budget');
   await expect(cell('A2')).toHaveText('Battery packs');
