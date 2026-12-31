@@ -60,7 +60,7 @@ export function PageRow({ pages, active, icon, children, alone, onShow, onMenu, 
     </ul>
   );
   return (
-    <div ref={row} className="page-row" role="group" aria-label="Pages" data-small={fit.small || undefined} data-alone={alone || undefined}
+    <div ref={row} className="page-row" data-tauri-drag-region role="group" aria-label="Pages" data-small={fit.small || undefined} data-alone={alone || undefined}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) drag.leave(); }}>
       {list([...pinned.before, ...(active?.pinned ? [] : [...pinned.after, ...open.before])], 'Pages before')}
       <div className="page-open" data-list-from data-drop={active && drag.over?.id === active.id ? (drag.over.after ? 'after' : 'before') : undefined}

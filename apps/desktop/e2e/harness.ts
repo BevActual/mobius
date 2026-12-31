@@ -148,7 +148,7 @@ export async function launch(startUrl: string, options: { env?: Record<string, s
         const key = `mobius.layout.${app}`;
         if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify({ size: {}, shown: {}, kept: { list: true } }));
       }
-    }, APPS.map((a) => a.id));
+    }, [...APPS.map((a) => a.id as string), 'canvas.edit']);
   }
   if (options.tabsAt === 'top') {
     await launched.shell.evaluate(() => {
@@ -814,7 +814,8 @@ export async function runTool(shell: Page, name: string | RegExp): Promise<void>
     await expect(shell.locator('.ui-menu:visible, .ui-popover:visible')).toHaveCount(0);
     await opener.click();
     const box = shell.locator('.ui-menu:visible, .ui-popover:visible').last();
-    await box.waitFor();
+    // Style is a card beside the page in some apps, not a menu: put it away again.
+    if (!(await box.waitFor({ timeout: menu === 'Style' ? 1500 : undefined }).then(() => true, (e: unknown) => { if (menu !== 'Style') throw e; return false; }))) { await opener.click(); continue; }
     const find = () => box.locator('[role^="menuitem"], button').filter({ hasText: name }).or(box.getByRole('button', { name })).first();
     // Style keeps fonts, sizes and colors behind its last row.
     if (menu === 'Style' && !(await find().count()) && await box.locator('.doc-style-more').count()) await box.locator('.doc-style-more').click();

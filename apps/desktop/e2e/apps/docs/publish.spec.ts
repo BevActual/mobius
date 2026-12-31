@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, deskFrom, resizeWindow } from '../../harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, deskFrom, resizeWindow, runTool } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 type Item = { id: string; kind: string; x: number; y: number; w: number; h: number; story?: string; fill?: string };
@@ -47,7 +47,7 @@ const shot = async (name: string) => {
 
 async function start(replies: ModelReply[] = []): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, stored: { 'mobius.inspector.kept.publish.inspector': '1' }, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Page layout');
@@ -56,6 +56,8 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   await expect(page(1)).toBeVisible();
 }
 
+/** The exact sizes are behind Place and size, open or not as it was left. */
+const sizes = async () => { const all = shell().locator('.pub-rest'); if (!(await all.evaluate((d: HTMLDetailsElement) => d.open))) await all.locator('summary').click(); };
 const LONG = ['# Spring fair', '', ...Array.from({ length: 14 }, (_, i) => `Paragraph ${i + 1}: stalls, music and food on the green from ten until four, with games for children and a raffle at three.`)].join('\n\n');
 
 test('a publication is pages of frames: words flow through text frames, more pages carry the rest, shapes are drawn, and it keeps as JSON', async () => {
@@ -84,7 +86,7 @@ test('a publication is pages of frames: words flow through text frames, more pag
   // Draw a rectangle on the first page with the R key, below the text frame.
   await page(1).click({ position: { x: 8, y: 8 } });
   await shell().keyboard.press('r');
-  await expect(shell().getByRole('button', { name: 'Rectangle', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(view().getByRole('status').filter({ hasText: 'draw the rectangle' })).toBeVisible();
   const box = (await page(1).boundingBox())!;
   await shell().mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.6);
   await shell().mouse.down();
@@ -96,6 +98,7 @@ test('a publication is pages of frames: words flow through text frames, more pag
   expect(rect.w).toBeGreaterThan(80);
   expect(rect.h).toBeGreaterThan(40);
   expect(saved().stories.s1).toBe(LONG);
+  await sizes();
   await expect(shell().getByRole('group', { name: 'Place and size in millimeters' })).toBeVisible();
   await shot('publish-pages.png');
 
@@ -105,7 +108,7 @@ test('a publication is pages of frames: words flow through text frames, more pag
 
   // Page setup: A5 landscape, and the frames that filled the margins move with them.
   await shell().keyboard.press('Escape');
-  await shell().getByRole('button', { name: 'Page setup…' }).first().click();
+  await runTool(shell(), 'Page setup…');
   const dialog = shell().getByRole('dialog', { name: 'Page setup' });
   await dialog.getByRole('radio', { name: 'A5' }).click();
   await dialog.getByRole('radio', { name: 'Landscape' }).click();
@@ -115,7 +118,7 @@ test('a publication is pages of frames: words flow through text frames, more pag
 
   // Print draws every page at its size for the system's print window.
   await shell().evaluate(() => { (window as unknown as { printed: number }).printed = 0; window.print = () => { (window as unknown as { printed: number }).printed += 1; }; });
-  await shell().getByRole('button', { name: 'Print or PDF…' }).click();
+  await runTool(shell(), 'Print or PDF…');
   const printed = () => shell().evaluate(() => (window as unknown as { printed: number }).printed);
   // On A5 the long story can run past the pages made for A4, by how the computer's fonts measure it: then the check
   // before printing asks first (its own test is below), and Print anyway goes on.
@@ -131,11 +134,11 @@ test('pages are added, moved and removed from the page strip', async () => {
   const strip = shell().getByRole('navigation', { name: 'Pages' });
   await expect(strip.getByRole('button', { name: /^Page \d$/ })).toHaveCount(2);
   await strip.getByRole('button', { name: 'Page 2' }).click();
-  await strip.getByRole('button', { name: 'Page 2' }).press('Alt+ArrowUp');
+  await strip.getByRole('button', { name: 'Page 2' }).press('Alt+ArrowLeft');
   await expect.poll(() => saved().pages[0]!.items[0]!.id).toBe('r1');
   // Its menu moves it too.
   await strip.getByRole('button', { name: 'Page 1' }).click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Move down' }).click();
+  await shell().getByRole('menuitem', { name: /^Move (down|right|later)/ }).click();
   await expect.poll(() => saved().pages[1]!.items[0]!.id).toBe('r1');
   await strip.getByRole('button', { name: 'Add page' }).click();
   await expect(strip.getByRole('button', { name: /^Page \d$/ })).toHaveCount(3);
@@ -156,6 +159,7 @@ test('a master puts a page number on every page, mirrored on facing pages, and t
   await shell().getByRole('menuitem', { name: 'Page number' }).click();
   await expect.poll(() => (saved() as Pub & { masters?: { name: string; items: Item[] }[] }).masters?.[0]).toMatchObject({ name: 'Inside', items: [{ kind: 'number' }] });
   // Move it to the outside corner.
+  await sizes();
   await shell().getByRole('spinbutton', { name: 'X' }).fill('180');
   await shot('publish-master.png');
   await bar.getByRole('button', { name: 'Done' }).click();
@@ -169,7 +173,7 @@ test('a master puts a page number on every page, mirrored on facing pages, and t
   expect(saved().pages.every((pg) => (pg as { master?: string }).master === 'A')).toBe(true);
 
   // Text styles: the title in red, centred, in every story.
-  await shell().getByRole('button', { name: 'Text styles…' }).first().click();
+  await runTool(shell(), 'Text styles…');
   const dialog = shell().getByRole('dialog', { name: 'Text styles' });
   await dialog.getByRole('radio', { name: 'Title' }).click();
   await dialog.getByRole('radio', { name: 'Center' }).click();
@@ -181,7 +185,7 @@ test('a master puts a page number on every page, mirrored on facing pages, and t
   await expect(page(1).locator('.pub-story h1')).toHaveCSS('font-size', '42.6667px');
 
   // The baseline grid shows on the pages.
-  await shell().getByRole('button', { name: 'Baseline grid' }).click();
+  await runTool(shell(), 'Baseline grid');
   await expect(page(1).locator('.pub-grid')).toBeVisible();
 });
 
@@ -197,7 +201,7 @@ test('the check before printing lists what would print wrong and shows each one;
   ] }], stories: { s1: LONG } }));
   await start();
   await shell().evaluate(() => { (window as unknown as { printed: number }).printed = 0; window.print = () => { (window as unknown as { printed: number }).printed += 1; }; });
-  await shell().getByRole('button', { name: 'Print or PDF…' }).click();
+  await runTool(shell(), 'Print or PDF…');
   const dialog = shell().getByRole('dialog', { name: 'Before you print' });
   const list = dialog.getByRole('list', { name: 'What would print wrong' });
   await expect(list.getByRole('listitem')).toHaveCount(3);
@@ -210,7 +214,7 @@ test('the check before printing lists what would print wrong and shows each one;
   await expect(dialog).toHaveCount(0);
   await expect(page(1).locator('[data-item="p2"]')).toHaveAttribute('data-selected', 'true');
   expect(await shell().evaluate(() => (window as unknown as { printed: number }).printed)).toBe(0);
-  await shell().getByRole('button', { name: 'Print or PDF…' }).click();
+  await runTool(shell(), 'Print or PDF…');
   await dialog.getByRole('button', { name: 'Print anyway' }).click();
   await expect.poll(() => shell().evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
 });
@@ -271,7 +275,7 @@ test('a publication starts from a template, and prints with crop marks when aske
   await shot('publish-newsletter.png');
 
   // Crop marks: the page on a bigger sheet, with marks at its corners.
-  await shell().getByRole('button', { name: 'Page setup…' }).first().click();
+  await runTool(shell(), 'Page setup…');
   const setup = shell().getByRole('dialog', { name: 'Page setup' });
   await setup.getByRole('switch', { name: /Crop marks when printing/ }).click();
   await setup.getByRole('button', { name: 'Done' }).click();
@@ -280,7 +284,7 @@ test('a publication starts from a template, and prints with crop marks when aske
     const w = window as unknown as { marks: number; size: string };
     window.print = () => { w.marks = document.querySelectorAll('.pub-print-marks line').length; w.size = document.querySelector('.pub-print style')?.textContent ?? ''; };
   });
-  await shell().getByRole('button', { name: 'Print or PDF…' }).click();
+  await runTool(shell(), 'Print or PDF…');
   // The template's picture frame is still empty, so the check stops first.
   await shell().getByRole('dialog', { name: 'Before you print' }).getByRole('button', { name: 'Print anyway' }).click();
   await expect.poll(() => shell().evaluate(() => (window as unknown as { marks?: number }).marks)).toBe(2 * 8);
@@ -321,6 +325,7 @@ test('a picture is cropped in its frame: zoomed in, the part that shows moved, k
   const frame = page(1).locator('[data-item="p1"]');
   await frame.click();
   await expect(frame).toHaveAttribute('data-selected', 'true');
+  await sizes();
   const crop = shell().getByRole('group', { name: 'Crop' });
   await crop.getByRole('spinbutton', { name: 'Zoom (%)' }).fill('200');
   await expect.poll(() => (saved().pages[0]!.items[1] as Item & { zoom?: number }).zoom).toBe(2);
@@ -380,7 +385,7 @@ test('a picture is moved by hand in its frame: dragged, zoomed by the wheel and 
   await expect.poll(() => kept().y).toBeGreaterThan(105);
   expect(kept().zoom).toBe(zoom);
   // From the inspector too, and Esc is done.
-  await shell().getByRole('group', { name: 'Crop' }).getByRole('button', { name: 'Move in frame' }).click();
+  await shell().getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: 'Crop', exact: true }).click();
   await expect(frame).toHaveAttribute('data-cropping', 'true');
   await shell().keyboard.press('Escape');
   await expect(frame).not.toHaveAttribute('data-cropping', 'true');

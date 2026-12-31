@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { goTo, goToPlace, launch, startFixture, views, type Fixture, type Launched, openSettings, resizeWindow, goToSection } from '../harness';
+import { goTo, launch, startFixture, views, type Fixture, type Launched, openSettings, resizeWindow, goToSection } from '../harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;

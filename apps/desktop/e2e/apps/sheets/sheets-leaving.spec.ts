@@ -3,7 +3,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { LOCAL, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData, fromPage } from '../../harness';
+import { LOCAL, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData, fromPage, openNamed, showMobius } from '../../harness';
 import { startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 let fixture: Fixture;
@@ -59,9 +59,7 @@ test('words half typed in a cell are kept on every way out of the sheet, and Und
     await shell().keyboard.press('Enter');
   };
   const budget = async () => {
-    // Back by the Sheets tab, where it still has one.
-    const back = shell().getByRole('tablist', { name: 'Open work' }).getByRole('tab', { name: /^Sheets/ });
-    if (!await page().isVisible()) { if (await back.count()) await back.click(); else await go('Sheets'); }
+    if (!await page().isVisible()) await openNamed(shell(), 'Offsite budget');
     await expect(page()).toBeVisible();
     if (await books().isVisible()) await books().getByRole('button', { name: /^Offsite budget/ }).click();
     await tabs().getByRole('tab', { name: 'Budget' }).click();
@@ -71,13 +69,13 @@ test('words half typed in a cell are kept on every way out of the sheet, and Und
     ['find', () => go('Files')],
     ['nexttab', async () => { await shell().keyboard.press('Control+Tab'); await expect(page()).toHaveCount(0); }],
     ['closetab', async () => { await shell().keyboard.press('Control+w'); await expect(page()).toHaveCount(0); }],
-    ['openwork', async () => { await shell().getByRole('tablist', { name: 'Open work' }).getByRole('tab', { name: /^Files/ }).click(); await expect(page()).toHaveCount(0); }],
+    ['desk', async () => { await shell().getByRole('button', { name: 'Back to Desk' }).click(); await expect(page()).toHaveCount(0); }],
+    ['deskkey', async () => { await shell().keyboard.press('Alt+Home'); await expect(page()).toHaveCount(0); }],
     // Chosen without the keyboard's place moving to it, as a screen reader or a shortcut does.
-    ['quiettab', async () => { await shell().getByRole('tablist', { name: 'Open work' }).getByRole('tab', { name: /^Files/ }).evaluate((el: HTMLElement) => el.click()); await expect(page()).toHaveCount(0); }],
-    ['browsertab', async () => { await shell().getByRole('tablist', { name: 'Open work' }).getByRole('tab', { name: /^Browser/ }).click(); await expect(page()).toHaveCount(0); }],
+    ['quietdesk', async () => { await shell().getByRole('button', { name: 'Back to Desk' }).evaluate((el: HTMLElement) => el.click()); await expect(page()).toHaveCount(0); }],
     ['sheet', () => tabs().getByRole('tab', { name: 'People' }).click()],
     ['workbook', () => books().getByRole('button', { name: /^Travel/ }).click()],
-    ['panel', () => shell().getByRole('textbox', { name: 'Message Mobius' }).click()],
+    ['panel', async () => { if (!(await shell().getByRole('textbox', { name: 'Message Mobius' }).isVisible())) await showMobius(shell()); await shell().getByRole('textbox', { name: 'Message Mobius' }).click(); }],
   ];
   const lost: string[] = [];
   for (const [i, [way, leave]] of ways.entries()) {

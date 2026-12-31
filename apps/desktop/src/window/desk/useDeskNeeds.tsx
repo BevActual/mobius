@@ -91,7 +91,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
     const wiki = window.mobius.wiki, r = await (keep ? wiki?.keepChange?.(c.id) : wiki?.declineChange?.(c.id))?.catch(() => null);
     if (!r?.ok) { setToast(r ? r.message : 'That could not be done.'); return; }
     await wikiIncoming.load();
-    const line = 'line' in r ? r.line : null;
+    const line = 'line' in r ? String(r.line) : null;
     setUndo({ text: `${keep ? 'Kept in the memory of' : 'Discarded for'} ${learnedIn(c.page)?.name ?? 'the space'}`, undo: async () => { await wiki?.undoChange?.(c, line)?.catch(() => null); await wikiIncoming.load(); } });
   });
   const lineNeed = (c: typeof lines[number]): Need => {

@@ -39,7 +39,7 @@ const view = (): Locator => shell().getByRole('region', { name: '3D: Still life'
 const stage = (): Locator => view().locator('.scene-stage');
 const inspector = (): Locator => shell().locator('.scene-inspector');
 const part = (name: 'Look' | 'Render') => shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name, exact: true }).click();
-const tool = (name: string) => barTools(shell()).getByRole('button', { name, exact: true });
+const tool = (name: string) => barTools(shell()).or(shell().locator('.scene-tools')).getByRole('button', { name, exact: true }).first();
 /** The rendered picture's color round a place, as parts of its width and height. */
 const colour = (x: number, y: number) => view().locator('.scene-rendered').evaluate((el, [x, y]) => {
   const from = el as HTMLCanvasElement, c = document.createElement('canvas'), g = c.getContext('2d')!;

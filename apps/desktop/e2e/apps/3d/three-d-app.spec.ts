@@ -235,7 +235,7 @@ test('Move, Turn and Size in the bar: a drag moves the cube along the floor, tur
 /** 3D with the Desk on, on the scene there is, with Mobius put away. */
 async function startOnDesk(): Promise<void> {
   deskFrom(userData);
-  mobius = await launch(fixture.origin + '/', { userData, stored: KEPT_OPEN });
+  mobius = await launch(fixture.origin + '/', { userData });
   await shell().getByRole('button', { name: 'Close Mobius' }).click();
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Still life');
@@ -471,7 +471,7 @@ test('modifiers: subdivision from the bar, a mirror and an array go on the list,
   await shot('10-subdivided.png');
 
   // The same menu adds an array; its count goes up to 3.
-  await shell().getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Add modifier' }).click();
+  await tool('Add modifier').click();
   await shell().getByRole('menuitem', { name: /^Array/ }).click();
   await expect.poll(() => cube().modifiers?.length).toBe(2);
   const arrayCard = mods().getByRole('group', { name: 'Array modifier' });
@@ -949,7 +949,7 @@ test('Edit mode bevel (Ctrl+B): the upright edge cut off, the wheel rounds it, a
   await shell().keyboard.press('Control+z');
   await expect.poll(() => mesh().kind).toBe('cube');
   await shell().keyboard.press('Tab');
-  await shell().getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Add modifier' }).click();
+  await tool('Add modifier').click();
   await shell().getByRole('menuitem', { name: /^Bevel/ }).click();
   await expect.poll(() => mesh().modifiers).toEqual([{ type: 'bevel', width: 0.1, segments: 1, angle: 30 }]);
   const card = inspector().getByRole('group', { name: 'Modifiers' }).getByRole('group', { name: 'Bevel modifier' });

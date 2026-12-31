@@ -67,7 +67,7 @@ const make = async (name: string) => {
 
 async function start(): Promise<void> {
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, stored: { 'mobius.inspector.kept.rooms.inspector': '1' }, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().evaluate(() => localStorage.setItem('mobius.rooms.units', 'metric'));
   await shell().keyboard.press('Control+k');
@@ -165,8 +165,8 @@ test('furniture: choose a piece, put it by a wall, turn it, size it, move it, an
   type Piece = { id: string; kind: string; at: number[]; w: number; d: number; turn: number; colour?: string };
   const pieces = () => (JSON.parse(fs.readFileSync(file(), 'utf8')) as { furniture?: Piece[] }).furniture ?? [];
   // The Furniture menu, then a click near the north wall: the sofa stands back against it, facing into the room.
-  await barTools(shell()).getByRole('button', { name: 'Furniture' }).click();
-  await shell().getByRole('menuitem', { name: /^Sofa/ }).click();
+  await shell().getByRole('toolbar', { name: 'Draw and furnish' }).getByRole('button', { name: 'Furniture' }).click();
+  await shell().getByRole('menuitem', { name: /^Sofa/ }).first().click();
   await expect(view().getByRole('status').filter({ hasText: 'Click where the sofa goes' })).toBeVisible();
   await at(3, 3.4);
   await expect.poll(() => pieces().map((p) => [p.kind, p.turn])).toEqual([['sofa', 0]]);
@@ -177,8 +177,8 @@ test('furniture: choose a piece, put it by a wall, turn it, size it, move it, an
   await expect(inspector()).toContainText('1 piece of furniture');
 
   // A double bed by the west wall, from the keyboard (U), turned to face east; R turns it a quarter.
-  await barTools(shell()).getByRole('button', { name: 'Furniture' }).click();
-  await shell().getByRole('menuitem', { name: /^Double bed/ }).click();
+  await shell().getByRole('toolbar', { name: 'Draw and furnish' }).getByRole('button', { name: 'Furniture' }).click();
+  await shell().getByRole('menuitem', { name: /^Double bed/ }).first().click();
   await at(1.2, 1.8);
   await expect.poll(() => pieces().find((p) => p.kind === 'double-bed')?.turn).toBe(90);
   await plan().focus();
@@ -246,7 +246,7 @@ test('lengths and areas show in feet and inches when asked, while the file keeps
   await expect(plan()).toContainText('22.5 m²');
   await runTool(shell(), 'Show feet and inches');
   await expect(plan()).toContainText('242 ft²');
-  await expect(plan()).toContainText('19′ 8″');
+  await expect(plan()).toContainText('19 ft 8 in');
   await expect(inspector()).toContainText('242 ft²1 room · 4 walls, 1 door, 1 window');
 
   // A wall's length is typed in feet and kept in metres.
