@@ -45,8 +45,8 @@ are kept side by side. Code projects are left out, because git keeps those in st
 
 ## Connect a phone
 
-See what waits for you, ask Mobius, and send it a photo or a voice note. This needs no server and no account, only this
-computer on with Mobius open.
+Open your Desk, Mail, Calendar, Tasks and Notes on your phone, ask Mobius, and send it a photo or a voice note. This needs
+no server and no account, only this computer on with Mobius open. Your other apps stay on the computer for now.
 
 1. On the computer, open **Settings › Sync and backup** and choose **Connect a phone…**.
 2. Point the phone's camera at the code and open the link.
@@ -54,9 +54,15 @@ computer on with Mobius open.
 
 Press **Tell me when something waits** there to get notifications. They never say what it is about.
 
-Photos are kept in Files, in **Phone photos**, and voice notes in Notes, in **Phone**. When the computer can't be reached,
-what you add waits on the phone and goes when you next open Mobius there with the computer on. **Remove…** beside a phone
-ends its connection at once: do that if you lose it.
+Photos are kept in Files, in **Phone photos**, and voice notes in Notes, in **Phone**. 
+
+The phone keeps a small copy of what you opened there and of today's mail, days, tasks and notes, for when the computer
+can't be reached. The page then says from when it is. What you write or add waits on the phone and goes when you next open
+Mobius there with the computer on. The copy has no lock of its own beside the phone's, and pages not opened for a month go.
+
+**Remove…** beside a phone ends its connection at once: do that if you lose it. The copy on it goes the next time Mobius is
+opened there and reaches the computer, or when you choose **Disconnect** on the phone. Until then the phone's own lock is
+what protects it, so erase a lost phone as its maker describes.
 
 ## Share a folder
 
