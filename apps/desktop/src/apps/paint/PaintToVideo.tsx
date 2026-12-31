@@ -4,8 +4,7 @@ import { VideoDialog } from '../../common/media/VideoDialog';
 import { addOverlay, addSound, cutLength, parseCut, writeCut } from '../../common/media/cut-format';
 import { paintClip } from '../../common/media/paint-link';
 import { Button, Dialog, Segmented } from '../../ui';
-import { cutWithClip, filmSize, recordDrawn } from '../video/motion/motion-render';
-import { drawPicture } from '../../common/media/clip-picture';
+import { cutWithClip } from '../video/motion/motion-render';
 import { toBase64 } from '../../common/media/video-export';
 
 /** Where Paint sends an animation: how far the film is in Video, and showing it once it is there. */
@@ -42,15 +41,8 @@ export function PaintToVideo({ name, fps, seconds, sound, onSave, to, onSay, onC
         return;
       }
       setDone(0);
-      const { paintPicture } = await import('./paint-clip');
-      const pic = await paintPicture(name, true);
-      const overlay = { id: 'v1', clip: paintClip(name), at: 0, in: 0, out: seconds, place: 'full' as const, volume: 0 };
-      // A film has no see-through: where nothing is painted it is white, as Paint's paper is.
-      const film = await recordDrawn({ ...filmSize(pic.width, pic.height), fps, seconds, frames: Math.max(1, Math.round(seconds * fps)), draw: (g, t) => {
-        const { width, height } = g.canvas;
-        g.fillStyle = '#fff'; g.fillRect(0, 0, width, height);
-        drawPicture(g, { pic, at: t, overlay }, width, height);
-      } }, setDone, halt.signal);
+      const { filmOfPicture } = await import('./paint-give');
+      const film = await filmOfPicture(name, fps, seconds, { progress: setDone, signal: halt.signal }), { pic } = film;
       const added = await video.addClip(project, `${name}.${film.ext}`, await toBase64(film.blob));
       if (isNotesFailure(added)) throw new Error(added.message);
       const cut = await video.readCut(project);

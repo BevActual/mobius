@@ -5,6 +5,7 @@ import { useSharedChanges, whenWords } from '../../../common/people/folder-shari
 import { EmptyState } from '../../../common/basics/EmptyState';
 import { PanelTab, UndoToast } from '../../../ui';
 import { linkedFrom } from '../../../common/pages/note-links';
+import { useBackToWall } from '../wall-back';
 import { relativeTime } from '../../../common/time/relative-time';
 import { DocEditor, type DocBarOwn } from '../../docs/Docs';
 import { AddInfoBox, InfoBox } from './KnowledgeInfoBox';
@@ -154,6 +155,7 @@ const CHECK_ICON = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5 
  */
 export function WikiPage({ wiki, autoFocus, busy, onAsk }: { wiki: NotesState; autoFocus: boolean; busy: boolean; /** Sends Mobius a request about the open page, with the page attached. */ onAsk?: (prompt: string) => void }) {
   const path = wiki.page?.path ?? null;
+  useBackToWall('wiki', wiki.page?.path);
   const [open, setOpen] = useState(false);
   // The last version put back, so it can be undone: the page as it was, and when the version was from.
   const [putBack, setPutBack] = useState<{ was: string; label: string } | null>(null);

@@ -1095,6 +1095,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   // The heading the outline marks: the one whose part of the document is in view, followed as the page scrolls.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [current, setCurrent] = useState(-1);
+  const [atTop, setAtTop] = useState(true);
   useEffect(() => {
     if (!scroller || !editor) return undefined;
     const look = () => {
@@ -1104,6 +1105,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
         const el = editor.view.nodeDOM(h.pos);
         return el instanceof HTMLElement ? el.getBoundingClientRect().top - box.top : Number.POSITIVE_INFINITY;
       });
+      setAtTop(scroller.scrollTop < 24);
       const atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 2 && scroller.scrollTop > 0;
       setCurrent(headingInView(tops, scroller.clientHeight, atEnd));
     };
@@ -1616,7 +1618,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
               ))}
             </nav>
           )}
-          {noSide && !history && <DocTicks />}
+          {noSide && !history && <DocTicks title={outlineFrom ? outline[0]!.text : null} atTop={atTop} onTop={() => { if (editor && !editor.isDestroyed) toHeading(editor, 0); scroller?.scrollTo({ top: 0 }); }} />}
           <div className="doc-scroll" ref={setScroller}>
             {review && !kept && !showing && !busy && !history && (
               <div ref={reviewBar} className="note-review doc-review" role="status">

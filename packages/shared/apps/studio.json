@@ -6,6 +6,8 @@
   "things": [
     { "kind": "song", "label": "Song", "one": "song", "many": "songs", "folder": "studio", "ends": [".json"], "page": true, "calls": "songs", "tells": "path", "sync": true }
   ],
+  "gives": ["sound"],
+  "takes": [{ "form": "sound", "as": "On a new track", "new": "A new song" }],
   "mobius": {
     "read": [{ "can": "files.read", "in": "studio/*" }],
     "change": [{ "can": "files.write", "in": "studio/*" }],

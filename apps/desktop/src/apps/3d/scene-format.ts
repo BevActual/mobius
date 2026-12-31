@@ -377,7 +377,7 @@ export function parseScene(text: string): SceneDoc {
 
 const round = (v: number) => Math.round(v * 10000) / 10000;
 /** A mesh's corners to a tenth of a millimetre, or finer where the whole of it is small: a ring on a finger stays round. */
-function corners(positions: readonly number[]): number[] {
+export function corners(positions: readonly number[]): number[] {
   let most = 0;
   for (const v of positions) most = Math.max(most, Math.abs(v));
   const fine = 10 ** Math.min(8, Math.max(4, 5 - Math.floor(Math.log10(most || 1))));

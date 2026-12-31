@@ -8,9 +8,9 @@ import { NumberField } from './inspector';
 
 
 /** Blender's timeline: play, step and jump between keys, the frame shown, the scene's first and last frames. */
-export function Timeline({ anim, frame, playing, keys, canKey, clips, onFrame, onPlay, onJump, onAnim, onKey }: {
+export function Timeline({ anim, frame, playing, keys, canKey, clips, onFrame, onPlay, onJump, onAnim, onKey, onLeave }: {
   anim: Animation; frame: number; playing: boolean; keys: number[]; /** Null where the bar has Key. */ canKey: boolean | null; /** A character's moves, under the frames. */ clips?: ReactNode;
-  onFrame: (f: number) => void; onPlay: () => void; onJump: (back: boolean) => void; onAnim: (a: Animation) => void; onKey: () => void;
+  onFrame: (f: number) => void; onPlay: () => void; onJump: (back: boolean) => void; onAnim: (a: Animation) => void; onKey: () => void; /** Puts the timeline away, where it has no switch in the bar. */ onLeave?: () => void;
 }) {
   const span = Math.max(1, anim.end - anim.start);
   const where = (f: number) => `${((Math.min(anim.end, Math.max(anim.start, f)) - anim.start) / span) * 100}%`;
@@ -41,6 +41,7 @@ export function Timeline({ anim, frame, playing, keys, canKey, clips, onFrame, o
         </select>
       </label>
       {canKey !== null && <Button kind="quiet" keys="I" disabled={!canKey} title="Key the chosen objects at this frame" onClick={onKey}>Key</Button>}
+      {onLeave && <button type="button" className="scene-eye scene-tl-leave" aria-label="Put the timeline away" title="Put the timeline away" onClick={onLeave}><Icon><path d="M5.500 5.500l9 9M14.500 5.500l-9 9" /></Icon></button>}
     </div>
   );
 }

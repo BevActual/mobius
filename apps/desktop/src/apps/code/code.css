@@ -906,3 +906,26 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-row-hint { flex: none; padding-right: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
 .app[data-one] .stage .code-page { padding-top: var(--bar-h); }
 .app[data-one] .code-side :is(.code-file[aria-current="page"], .code-git-changes .code-git-change[aria-current]) { background: var(--pick); color: var(--tint-ink); font-weight: var(--fw-semibold); }
+
+/* With the Desk on (docs/design/apps-and-the-desk.md): one capsule at the foot, over the code, and Mobius's changes
+   answered under their own lines. */
+.code-page[data-foot] { --foot-room: 96px; }
+.code-foot.ui-foot-tools { bottom: calc(var(--info-h) + var(--sp-2)); gap: var(--sp-1); }
+.code-foot.ui-foot-tools button { display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--sp-3); font-size: var(--fs-md); font-weight: var(--fw-medium); white-space: nowrap; }
+.code-foot.ui-foot-tools .code-foot-run { display: inline-flex; border-radius: 18px; background: var(--ink); }
+.code-foot.ui-foot-tools .code-foot-run button { color: var(--paper); }
+.code-foot.ui-foot-tools .code-foot-run button:first-child { padding-right: var(--sp-2); }
+.code-foot.ui-foot-tools .code-foot-run button:is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--paper) 18%, transparent); }
+.code-foot.ui-foot-tools .code-foot-run button:focus-visible { outline-color: var(--paper); outline-offset: -3px; }
+.code-foot.ui-foot-tools .code-foot-run .code-foot-ways { min-width: 28px; padding: 0 6px 0 2px; }
+.code-foot-tests[data-state="failed"] svg { color: var(--danger); }
+.code-foot-tests[data-state="passed"] svg { color: var(--success); }
+.code-foot.ui-foot-tools .code-foot-tests[data-old] { color: var(--muted); }
+.code-foot.ui-foot-tools .code-foot-tests[data-old] svg { color: inherit; }
+.code-foot.ui-foot-tools .code-foot-terminal:not([aria-pressed="true"]) { color: var(--muted); }
+.code-page[data-foot] .code-status { border-top: 0; }
+.code-page[data-foot] :is(.code-lines, .code-turn, .code-compare, .code-conflicts, .code-none) { padding-bottom: var(--foot-room); }
+.code-page[data-foot] .code-compare-head { align-items: center; }
+.code-page[data-foot] .code-compare-head .btn { position: absolute; right: var(--sp-2); }
+.code-diff[data-placed] .change-float { position: sticky; left: 0; z-index: 1; margin: var(--sp-2) 0 var(--sp-3); font-family: var(--font); white-space: normal; }
+.code-diff[data-placed] .code-line[data-kind] { box-shadow: none; }

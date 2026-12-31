@@ -21,6 +21,13 @@ Presentations, played as Keynote plays them.
 - **The bar** has **Add** (a slide, from a layout or plain, and what goes on it), **Format**, **Text**, **Shape** and **Picture**, with **Comments**, **Play** and **Share** at the right. Pick
   something on the slide and its own tools take their place: colors, **Smaller** and **Bigger**, **Arrange**, **Delete
   box**, and what a table, chart, clip or line needs. Rest the pointer on an icon for its name and keys.
+- **With the Desk on**, Slides has no side bar: the slides are a strip at the foot, and what you will say is under the
+  slide. The bar keeps **Add** and **Play**; **Format** is under the deck's name. Pick something on the slide and its tools
+  stand beside it: **font**, **size** in points, **bold** and **color**, what a table, chart, clip, line or picture has of
+  its own, **⋯** for the rest, and Mobius for its words. Ctrl+K finds each of them by name.
+- **Time for the talk** (with the Desk on, in Format's **Deck** pane) is how many minutes you have. In the presenter view
+  (**P** in Play) each slide gets its share by how much its notes say, and a line under the slide says whether you are on
+  time, ahead or behind. With no time set it shows only the clock.
 - **The slides** are in the left panel, the chosen one at 16:9 to edit, and its presenter notes in the panel under it (Ctrl+J
   shows and hides them). **All decks**, over them, goes to your other decks, and picking the open deck comes back. The **Format** panel, open in the [inspector](../getting-started/tour.md#the-inspector) from the start, has two panes: **Slide** (its style and layout)
   and **Deck** (how long it runs, Play from the start, and Ask Mobius). Bullets keep their dots while you type them.
@@ -227,6 +234,18 @@ Your pictures, with edits you can always take back.
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
   their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
   Enter saves.
+- **With the Desk on** there is no side bar, and the ways to edit stand in a card at the photo's right, as icons: **Adjust**,
+  **Filters**, **Crop** and **Retouch**, with **Fill**, **Snapshots** and **Show clipping** behind **⋯**. Adjust starts with
+  what is used most: **Improve** lets Photo set the light and color (press it again to take that off), and under it are
+  **Brightness**, **Contrast**, **Shadows**, **Highlights**, **Warmth** and **Color**. They change all of the photo, or the part
+  picked in the row of small pictures: the **Subject** and the **Sky** are there when Photo finds them, on your computer,
+  and **+ Part** adds one you paint, an ellipse, or what lies above or below a line. Point at a part to see where it is.
+  **All settings** opens everything else (layers, curve, color mixer, grading, detail); **Fewer settings** goes back, and
+  Photo remembers which you left. **Say what to change** asks Mobius in your own words; its change comes back to keep or
+  discard. The card's first button keeps it open at the side; put away, the ways to edit are in the bar again. The
+  button at the top left goes back to the album by its name (**Esc**), other albums open from the photo's name (**Alt+L**), and
+  **Pick** is in the bar beside Compare. Stars, info, keywords and
+  people come up over the foot of the photo when you point at it. **Copy edits** and **Paste edits** are under the photo's name.
 - With no photos yet, **Add photos** (or dropping pictures on the window) copies them into a first album, **Photos**.
   **Above the clouds** opens a photograph with its adjustments, to see how each was done.
 - **Albums** are folders in `workspace/photos/`, shown as a grid. The list shows each with its first photo. Your original files are never changed. The slider in
@@ -855,6 +874,11 @@ A code editor for projects in your workspace.
   project's files as a tree, with the changed ones above it, and Search and Problems. **Changes** has the branch, each changed file,
   **Commit…** and **Push**, and Compare, History, Pull requests and Local history. **Run** has the project's tasks, and Tests,
   Debug, Console and Preview. **Run…**, **Split** and **Terminal** are there in all three.
+- **With the Desk on**, Code opens on the file alone. One capsule at the foot has **Run** (it runs what you ran last, or asks;
+  the arrow beside it has the other ways: another task, Debug, the page, the console), what the last test run found, how many
+  files changed since the last commit, and **Terminal**. Each opens what it names, and what you leave open is open next time.
+  Files, the branch and earlier versions are in the list under the name (Alt+L), and Split and Compare are in the name's menu.
+  What Mobius changed is marked on its lines, with **Why**, **Undo**, **Try another** and **Keep** under each change.
 - **The open file's name** in the bar opens its menu: your other projects, **Revert** and **Close file**, and the panels. A row of
   tabs shows once a second file is open, and **Save** at the right while something is not saved.
 - **Projects** keep their files as a tree. Files Mobius changed in its last turn have the same dot as in every app.
@@ -1069,6 +1093,15 @@ A board for thinking out loud. (It was called Board before.)
 
 - Stickies, shapes, text, sections, arrows, pen lines and pictures, on a board you pan and zoom. The tools are in the
   bar; how near you are is at the bottom left, with **Fit** to see the whole board.
+- **With the Desk on** the tools stand at the foot of the board instead: Select, Pen, the note in the color it will have,
+  Shape, Text, Arrow and Picture, and after them how the one in your hand works (its color, which shape, how the arrow
+  runs). Under **+** are Section, **Add a layout…**, **Vote**, **Timer…**, **Present** and **Find things to do**. The bar
+  keeps the board's name, Undo, Mobius and Share. **Boards as pictures**, under the name, is what is called All boards
+  below.
+- **Who wrote it** stands at the foot of a note made with the Desk on, once you have given the name people see you by
+  (Settings, Sync, Invite). Yours say You. Without a name nothing is written.
+- **Find things to do** looks through the notes when you ask: one that says a day ("by Friday"), has a box to tick, or lies
+  in a section called To do is listed, and **Add to Tasks** puts them in your Inbox. Nothing is added before that.
 - **All boards**, in the menu under the board's name, shows every board as a small picture, the newest first; with no
   board open they are there already.
 - **Beside what you choose** is a capsule with its colors, **Vote**, **Mobius…** and Arrange (order, line up, copy, lock).
@@ -1117,6 +1150,12 @@ list, among the documents.
 - **Pictures** fill their frame or show whole, and are kept in a `<publication> files` folder beside it. Double-click
   one (or **Move in frame** in the inspector) to crop it: drag the picture inside its frame, scroll to zoom where the
   pointer is, and see what is cut off faintly around it. Arrows nudge it, + and - zoom, Enter or Esc is done.
+- **With the Desk on**, the pages are a strip at the foot, paired as they face each other, and the page or the pair in
+  hand fills the window (the percentage at the bottom right fits it again after a zoom). **Add** (+) has the frames,
+  shapes and lines to draw, a page and a page number. Click a picture or a frame and its settings stand beside it:
+  **Replace**, **Crop**, **Zoom**, **Corners** (rounded, in millimetres) and **Add a caption**, with place and size folded
+  under them. Paper, text styles, the grid, masters, the check and printing are under the publication's name. In the
+  strip, Alt+Left and Alt+Right move a page.
 - **Page setup** picks the paper (A4, A5, Letter, Half letter, DL flyer, Square), the orientation, the margins,
   facing pages and the bleed. Frames that filled the old margins fill the new ones.
 - **Masters** hold what repeats on every page: **Page number** puts the page's number at the foot, and a text frame
@@ -1327,6 +1366,14 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - The top bar has **Build**, **Look**, **Animate** and **Render**, each with its own tools, and the view fills the window behind
   it. **Select**, **Move**, **Turn** and **Size** are there in all four: with Move in the hand, drag an object along the
   floor; with Turn, round; with Size, larger or smaller. With Select, a click chooses and a drag turns the view.
+- **With the Desk on** the scene fills the window and opens as its camera sees it, lit. **Select**, **Move**, **Turn** and
+  **Size** stand upright at the left (along the foot in a small window), with **Tools** (the cube), **Look** (the brush) and
+  **Objects** under them. Tools and Look open a panel with Build, Look, Animate and Render and every tool by name; its pin
+  keeps it at the side, and 3D remembers that. While you edit or sculpt, the tools for it stand there instead, and the tick
+  goes back. With Move in the hand, an **arrow** along each axis moves what is chosen that way alone. What is chosen has a
+  card beside it with its finish and the time of day; **All settings** shows the rest, and its first button keeps the card
+  at the side. **Light and sky**, in Look, has the light and the weather. At the foot are where the view looks from, the
+  scene's camera and **Take the picture** (F12).
 - **Add** (the + in the bar, or Shift+A where the pointer is): cube, sphere, cylinder, cone, torus, plane; a point light,
   a sun or a spot light; a camera (placed where the view is, looking the same way). New objects stand on the floor.
 - **Objects**, lights and cameras are listed on the left, with **Find an object** above them: click to choose one, Shift or Ctrl to choose more (the last one chosen is the

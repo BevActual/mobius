@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { barTools, launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { barTools, deskFrom, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 type Obj = { id: string; name: string; kind: string; at: number[]; turn: number[]; scale: number[]; hidden?: boolean; material?: { colour: string; metal: number; rough: number }; light?: { type: string; power: number } };
@@ -226,6 +226,117 @@ test('Move, Turn and Size in the bar: a drag moves the cube along the floor, tur
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('Control+z');
   await expect.poll(() => object('Cube')?.material?.rough).toBe(0.3);
+});
+
+/** 3D with the Desk on, on the scene there is, with Mobius put away. */
+async function startOnDesk(): Promise<void> {
+  deskFrom(userData);
+  mobius = await launch(fixture.origin + '/', { userData });
+  await shell().getByRole('button', { name: 'Close Mobius' }).click();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Still life');
+  await shell().getByRole('option', { name: /^Still life/ }).first().click();
+  await expect(canvas()).toBeVisible({ timeout: 15_000 });
+}
+
+test('with the Desk on, the tools stand over the view, the card has the finish and the light, and every tool is a press away', async () => {
+  await startOnDesk();
+  const capsule = view().getByRole('toolbar', { name: 'Tools' }), foot = view().getByRole('toolbar', { name: 'The view' });
+  const card = shell().getByRole('complementary', { name: 'Inspector' });
+  // Nothing chosen, nothing beside the view; no ways of working in the bar.
+  await expect(card).toBeHidden();
+  await expect(shell().getByRole('radiogroup', { name: 'Work on' })).toHaveCount(0);
+  // The scene opens as its camera sees it: the cube is in the middle.
+  const box = (await canvas().boundingBox())!, at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await capsule.getByRole('button', { name: 'Move', exact: true }).click();
+  await shell().mouse.click(at.x, at.y);
+  await expect(card.getByRole('heading', { name: 'Cube' })).toBeVisible();
+  await card.getByRole('button', { name: 'Brass' }).click();
+  await expect(card.getByText('Brass', { exact: true })).toBeVisible();
+  await expect.poll(() => object('Cube')?.material).toEqual({ colour: '#b08a45', metal: 1, rough: 0.3 });
+  await expect(card.getByLabel('Time')).toBeVisible();
+  // The rest of the settings, and back.
+  await expect(card.getByRole('slider', { name: 'Glass' })).toBeHidden();
+  await card.getByRole('button', { name: 'All settings' }).click();
+  await expect(card.getByRole('slider', { name: 'Glass' })).toBeVisible();
+  await card.getByRole('button', { name: 'Fewer settings' }).click();
+  // Its upright arrow moves it up and nowhere else, in one step to take back.
+  const up = (await view().locator('.scene-arrows g[data-axis="2"] path').boundingBox())!;
+  await shell().mouse.move(up.x + up.width / 2, up.y + up.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(up.x + up.width / 2 + 30, up.y - 60, { steps: 6 });
+  await expect(view().getByLabel('Changing')).toContainText('Move along Z');
+  await shell().mouse.up();
+  await expect.poll(() => object('Cube')!.at[2]).toBeGreaterThan(1.1);
+  expect(object('Cube')!.at.slice(0, 2)).toEqual([0, 0]);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => object('Cube')?.at).toEqual([0, 0, 1]);
+  // The four ways of working beside the capsule, kept at the side, and Animate's timeline.
+  await capsule.getByRole('button', { name: 'Tools', exact: true }).click();
+  await shell().getByRole('dialog', { name: 'Tools' }).getByRole('button', { name: 'Keep it open at the side' }).click();
+  await shell().getByRole('radio', { name: 'Animate' }).click();
+  await expect(view().getByRole('group', { name: 'Timeline' })).toBeVisible();
+  await expect(shell().getByRole('button', { name: 'Make a character' })).toBeVisible();
+  await view().getByRole('button', { name: 'Put the timeline away' }).click();
+  await expect(view().getByRole('group', { name: 'Timeline' })).toHaveCount(0);
+  await capsule.getByRole('button', { name: 'Tools', exact: true }).click();
+  await expect(shell().getByRole('radio', { name: 'Animate' })).toHaveCount(0);
+  // The objects by name, with more to add at their end.
+  await capsule.getByRole('button', { name: 'Objects' }).click();
+  await outliner().getByRole('button', { name: 'Add something' }).click();
+  await shell().getByRole('menuitem', { name: 'Sphere' }).click();
+  await expect.poll(() => object('Sphere')?.kind).toBe('sphere');
+  // Editing brings its own tools into the capsule, and Done leaves it.
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Tab');
+  await expect(capsule.getByRole('button', { name: 'Extrude' })).toBeVisible();
+  await capsule.getByRole('button', { name: 'Done' }).click();
+  await expect(capsule.getByRole('button', { name: 'Extrude' })).toHaveCount(0);
+  await foot.getByRole('button', { name: 'Take the picture' }).click();
+  await expect.poll(() => fs.existsSync(path.join(folder(), 'Still life files')) && fs.readdirSync(path.join(folder(), 'Still life files')).some((f) => f.endsWith('.png'))).toBe(true);
+});
+
+test('with the Desk on, sculpting, finishing, a model from a picture and the light each have their place, in a small window too', async () => {
+  await startOnDesk();
+  const capsule = view().getByRole('toolbar', { name: 'Tools' }), card = shell().getByRole('complementary', { name: 'Inspector' });
+  const box = (await canvas().boundingBox())!, at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await shell().mouse.click(at.x, at.y);
+  await expect(card.getByRole('heading', { name: 'Cube' })).toBeVisible();
+  // The card kept at the side has everything at once, and stays when nothing is chosen.
+  await card.getByRole('button', { name: 'Keep open at the side' }).click();
+  await numbers();
+  await expect(inspector().getByLabel('Place Z')).toHaveValue('1');
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Alt+a');
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Keep open at the side' }).click();
+  // Sculpting: its brush and Done in the capsule.
+  await shell().mouse.click(at.x, at.y);
+  await runTool(shell(), 'Sculpt');
+  await expect(capsule.getByRole('button', { name: 'Brush', exact: true })).toBeVisible();
+  await expect(capsule.getByRole('button', { name: 'Move', exact: true })).toHaveCount(0);
+  await capsule.getByRole('button', { name: 'Done' }).click();
+  await expect(capsule.getByRole('button', { name: 'Move', exact: true })).toBeVisible();
+  // Finish and Make a model come when they are asked for, and go when they are put away.
+  await capsule.getByRole('button', { name: 'Tools', exact: true }).click();
+  await shell().getByRole('radio', { name: 'Render' }).click();
+  await shell().getByRole('dialog', { name: 'Tools' }).getByRole('button', { name: 'Finish this shot' }).click();
+  await expect(card.getByRole('tab', { name: 'Finish' })).toHaveAttribute('aria-selected', 'true');
+  await card.getByRole('button', { name: 'Hide the inspector' }).click();
+  await expect(card.getByRole('tab')).toHaveCount(0);
+  await barTools(shell()).getByRole('button', { name: 'Add', exact: true }).click();
+  await shell().getByRole('menuitem', { name: /^Model from a picture/ }).click();
+  await expect(card.getByRole('tab', { name: 'Make a model' })).toHaveAttribute('aria-selected', 'true');
+  await card.getByRole('button', { name: 'Hide the inspector' }).click();
+  // The light, with nothing chosen.
+  await runTool(shell(), 'Light and sky');
+  await expect(card.getByRole('group', { name: 'Time and weather' })).toBeVisible();
+  await card.getByRole('button', { name: 'Hide the inspector' }).click();
+  // A small window: the same tools along the foot, clear of the picture's button.
+  await resizeWindow(mobius!.app, 720, 700);
+  const tools = (await capsule.boundingBox())!, foot = (await view().getByRole('toolbar', { name: 'The view' }).boundingBox())!;
+  expect(tools.width).toBeGreaterThan(tools.height);
+  expect(tools.x + tools.width).toBeLessThanOrEqual(foot.x);
 });
 
 test('the objects at the left can be found by name, and Ctrl+K finds Scene\'s own tools', async () => {

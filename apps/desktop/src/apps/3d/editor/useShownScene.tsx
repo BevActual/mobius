@@ -3,11 +3,11 @@ import { useMemo, useEffect, useCallback, useRef } from 'react';
 import { warmTracer } from '../scene-trace-gl';
 import { useDraw } from '../../../common/basics/useDraw';
 import { lookOf, pickObject, hitObject, type Vec3 } from '../scene-format';
-import { FOV } from '../../cad/cad-view';
+import { eyeOf, FOV } from '../../cad/cad-view';
 import { throughCamera, cameraFrame, type EditOverlay, SceneRenderer } from '../scene-view';
 import { toEditable, type Topology, topologyOf, worldCorners, trianglesOfFaces, chosenFaces, chosenEdges } from '../scene-edit';
 import { intoScene } from '../scene-model';
-import { applyModal } from './modal';
+import { applyModal, sub3 } from './modal';
 import type { WithSceneFile } from './useSceneFile';
 import type { Later } from './later';
 
@@ -15,7 +15,7 @@ export function useShownScene(had: WithSceneFile, later: Later) {
   const {
     doc, through, geometry, cam, size, saved, finish, setThrough, trial, trialAt, editing, sculpting, filming, taking,
     stroke, modal, drawn, picked, setCutting, setEditing, setPicked, setSculpting, editMode, canvas, view, setGlFailed,
-    path, look, rendered, chosen, pictureOf, picturesIn, solids,
+    path, look, rendered, chosen, desk, pictureOf, picturesIn, solids,
   } = had;
   const camObject = doc?.objects.find((o) => o.id === through && o.kind === 'camera') ?? null;
   // Turned from there, the view goes round what the camera looks at, near or far.
@@ -26,6 +26,9 @@ export function useShownScene(had: WithSceneFile, later: Later) {
     return hit ? Math.max(0.2, hitObject(hit, geometry(hit), ray) ?? 10) : 10;
   }, [camObject, doc, geometry]);
   const viewCam = camObject ? throughCamera(camObject, reach) : cam;
+  /** A camera the view stands at (3D opens there with the Desk on): not drawn over the scene, nor pressed in place of it. */
+  const eye = eyeOf(viewCam), way = sub3(viewCam.target, eye), long = Math.hypot(...way) || 1;
+  const standing = doc?.objects.find((o) => { if (!desk || o.kind !== 'camera' || o.id === chosen.at(-1)) return false; const at = sub3(o.at, eye), on = lookOf(o); return Math.hypot(...at) < long * 0.6 && (way[0] * on[0] + way[1] * on[1] + way[2] * on[2]) / long > 0.999; })?.id ?? null;
   const camFrame = camObject ? cameraFrame(camObject.camera?.lens ?? 50, size().w, size().h) : null;
   /** The camera films are taken through. */
   const camera = saved?.objects.find((o) => o.id === (saved.camera ?? saved.objects.find((x) => x.kind === 'camera')?.id)) ?? null;
@@ -99,10 +102,10 @@ export function useShownScene(had: WithSceneFile, later: Later) {
     v.look = look === 'rendered' && !rendered ? 'lit' : look;
     v.chosen = editing ? [] : chosen;
     v.overlay = overlay;
-    v.looking = camObject?.id ?? null;
+    v.looking = camObject?.id ?? standing;
     v.pictures = pictureOf;
     v.draw(shown, geometry, viewCam, viewFov);
-  }, [shown, chosen, look, rendered, viewCam, viewFov, geometry, camObject, editing, overlay, pictureOf, picturesIn, solids]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown, chosen, look, rendered, viewCam, viewFov, geometry, camObject, standing, editing, overlay, pictureOf, picturesIn, solids]); // eslint-disable-line react-hooks/exhaustive-deps
   const drawNow = useRef(draw);
   drawNow.current = draw;
   useDraw(draw);
@@ -117,6 +120,7 @@ export function useShownScene(had: WithSceneFile, later: Later) {
     return () => watch.disconnect();
   }, [path]);
   return {
+    standing,
     camObject, viewCam, camFrame, camera, viewFov, trying3d, shown, baseEditable, editObj, topo, world, pickedSet,
     drawNow,
   };

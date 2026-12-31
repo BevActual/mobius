@@ -45,7 +45,12 @@ struct Vault {
     brought: Option<PathBuf>,
     /// The key file's bytes, when the vault needs one as well as its password (KeePass's "key file").
     key_file: Option<Zeroizing<Vec<u8>>>,
+    /// A sign-in was used (shown, copied or filled) since the vault was last written: when it was is only kept here.
+    uses: bool,
 }
+
+/// How long after its last use the vault is written to keep which sign-ins were used, when nothing else wrote it.
+const KEEP_USES_AFTER: Duration = Duration::from_secs(120);
 
 /// The largest key file read: KeePass's are under 1 KB; anything can be one, but not a whole film.
 const MAX_KEY_FILE: u64 = 1024 * 1024;
@@ -97,6 +102,8 @@ pub const SYNCED_FOLDER: &str = "passwords";
 pub struct Passwords {
     dir: PathBuf,
     open: Mutex<Option<Vault>>,
+    /// The write a vault just locked still has to finish (`put_away`). Nothing opens or moves a vault before it has.
+    aside: Mutex<Option<std::thread::JoinHandle<()>>>,
     on_lock: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -140,7 +147,7 @@ impl Passwords {
     /// The vaults kept in `data_dir`. `on_lock` is called when a vault locks by itself after the set time.
     #[must_use]
     pub fn new(data_dir: &Path, on_lock: Box<dyn Fn() + Send + Sync>) -> Arc<Self> {
-        let me = Arc::new(Self { dir: data_dir.to_path_buf(), open: Mutex::new(None), on_lock });
+        let me = Arc::new(Self { dir: data_dir.to_path_buf(), open: Mutex::new(None), aside: Mutex::new(None), on_lock });
         let weak: Weak<Self> = Arc::downgrade(&me);
         std::thread::Builder::new()
             .name("passwords-lock".into())
@@ -151,6 +158,7 @@ impl Passwords {
                     if me.lock_if_idle() {
                         (me.on_lock)();
                     }
+                    me.keep_uses(KEEP_USES_AFTER);
                 }
             })
             .ok();
@@ -183,10 +191,45 @@ impl Passwords {
         let after = self.lock_after();
         let mut open = self.guard();
         if open.as_ref().is_some_and(|v| v.used.elapsed() >= after) {
-            *open = None;
+            self.put_away(open.take());
             return true;
         }
         false
+    }
+
+    /// Writes which sign-ins were used into the open vault's file, once it has rested for `after`.
+    fn keep_uses(&self, after: Duration) {
+        if let Some(v) = self.guard().as_mut().filter(|v| v.uses && v.used.elapsed() >= after) {
+            // Not worth a word to the person when it can't be written (a vault on a read-only disk).
+            v.uses = false;
+            let _ = write_vault(v, false);
+        }
+    }
+
+    /// A vault that has just been locked. It is already closed to everyone; what is left is to write which sign-ins were
+    /// used, aside, so locking never waits for it.
+    fn put_away(&self, vault: Option<Vault>) {
+        let Some(mut v) = vault.filter(|v| v.uses) else { return };
+        let writing = std::thread::Builder::new().name("passwords-uses".into()).spawn(move || {
+            let _ = write_vault(&mut v, false);
+        });
+        *self.aside.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = writing.ok();
+    }
+
+    /// Waits for that write, so it never lands on top of a newer one.
+    fn settle(&self) {
+        let writing = self.aside.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+        if let Some(w) = writing {
+            let _ = w.join();
+        }
+    }
+
+    /// Runs `f` on the open vault without counting it as use: for what the window asks by itself. A code on screen is
+    /// asked for again every 30 seconds, and must not keep the vault from locking.
+    fn glance<T>(&self, f: impl FnOnce(&Vault) -> Res<T>) -> Res<T> {
+        let after = self.lock_after();
+        let open = self.guard();
+        f(open.as_ref().filter(|v| v.used.elapsed() < after).ok_or(LOCKED)?)
     }
 
     /// Runs `f` on the open vault (and counts as use), or says it is locked.
@@ -194,7 +237,7 @@ impl Passwords {
         let after = self.lock_after();
         let mut open = self.guard();
         if open.as_ref().is_some_and(|v| v.used.elapsed() >= after) {
-            *open = None;
+            self.put_away(open.take());
         }
         let vault = open.as_mut().ok_or(LOCKED)?;
         vault.used = Instant::now();
@@ -227,6 +270,7 @@ impl Passwords {
     /// Moves a vault into the synced folder, so it reaches the person's other computers (it opens there with the
     /// same main password). It keeps its place on the list; the open vault follows it.
     pub fn sync_vault(&self, index: usize) -> Res<Value> {
+        self.settle();
         let from = self.vault_paths().get(index).cloned().ok_or("that vault is not on the list")?;
         let folder = self.synced_folder();
         if from.parent().map(|d| fs::canonicalize(d).ok()) == Some(fs::canonicalize(&folder).ok()) && fs::canonicalize(&folder).is_ok() {
@@ -358,7 +402,7 @@ impl Passwords {
         let mut db = Database::with_config(config());
         db.meta.database_name = Some(name.clone());
         db.root_mut().name = name;
-        let mut vault = Vault { index: 0, path: path.clone(), db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp: None, import: None, brought: None, key_file };
+        let mut vault = Vault { index: 0, path: path.clone(), db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp: None, import: None, brought: None, key_file, uses: false };
         write_vault(&mut vault, true)?;
         vault.index = self.remember(&path)?;
         if let Some(at) = key_at {
@@ -410,6 +454,7 @@ impl Passwords {
 
     /// Opens a vault with its main password.
     pub fn unlock(&self, index: usize, password: &str) -> Res<Value> {
+        self.settle();
         let path = self.vault_paths().get(index).cloned().ok_or("that vault is not on the list")?;
         let mut file = fs::File::open(&path).map_err(|_| "the vault's file is not there".to_owned())?;
         let stamp = stamp(&path);
@@ -425,14 +470,15 @@ impl Passwords {
                 format!("The vault could not be opened ({e}).")
             }
         })?;
-        let mut vault = Vault { index, path, db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp, import: None, brought: None, key_file };
+        let mut vault = Vault { index, path, db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp, import: None, brought: None, key_file, uses: false };
         let _ = take_copies(&mut vault);
         *self.guard() = Some(vault);
         Ok(self.vaults())
     }
 
     pub fn lock(&self) -> Value {
-        *self.guard() = None;
+        let was = self.guard().take();
+        self.put_away(was);
         self.vaults()
     }
 
@@ -460,6 +506,8 @@ impl Passwords {
                 row.insert("hasPassword".into(), json!(e.get_password().is_some_and(|p| !p.is_empty())));
                 row.insert("hasOtp".into(), json!(e.get_raw_otp_value().is_some_and(|p| !p.is_empty())));
                 row.insert("modified".into(), when(e.times.last_modification));
+                // KeePass gives every entry a time of last access when it is made; only a count says it was used.
+                row.insert("used".into(), if e.times.usage_count.unwrap_or(0) > 0 { when(e.times.last_access) } else { Value::Null });
                 row.insert("expires".into(), if e.times.expires.unwrap_or(false) { when(Some(e.times.expiry)) } else { Value::Null });
                 Value::Object(row)
             }).collect();
@@ -474,6 +522,7 @@ impl Passwords {
             let e = v.db.entry(id).ok_or("that entry is not in the vault")?;
             let text = match field {
                 "password" => e.get_password().unwrap_or_default().to_owned(),
+                "notes" => e.get(fields::NOTES).unwrap_or_default().to_owned(),
                 "username" => e.get_username().unwrap_or_default().to_owned(),
                 "otp" => e.get_otp().map_err(|_| "that entry has no one-time code".to_owned())?.value_now().map_err(|e| e.to_string())?.code,
                 // An earlier version's password, by its place in `history` (0 is the newest).
@@ -484,7 +533,11 @@ impl Passwords {
                 }
                 _ => return Err("that is not a field that can be read".into()),
             };
-            Ok(Zeroizing::new(text))
+            let text = Zeroizing::new(text);
+            if !field.starts_with("history:") {
+                mark_used(v, id);
+            }
+            Ok(text)
         })
     }
 
@@ -515,7 +568,7 @@ impl Passwords {
     /// An entry's current one-time code and how many seconds it has left.
     pub fn otp(&self, id: &str) -> Res<Value> {
         let id = entry_id(id)?;
-        self.with(|v| {
+        self.glance(|v| {
             let e = v.db.entry(id).ok_or("that entry is not in the vault")?;
             let code = e.get_otp().map_err(|_| "that entry has no one-time code".to_owned())?.value_now().map_err(|e| e.to_string())?;
             Ok(json!({ "code": code.code, "left": code.valid_for.as_secs(), "period": code.period.as_secs() }))
@@ -850,7 +903,9 @@ impl Passwords {
             if !crate::apps::passwords::password_fill::same_site(&page, &site) {
                 return Err("That entry is for another site.".into());
             }
-            Ok(crate::apps::passwords::password_fill::fill_script(&page, e.get_username().unwrap_or_default(), e.get_password().unwrap_or_default()))
+            let script = crate::apps::passwords::password_fill::fill_script(&page, e.get_username().unwrap_or_default(), e.get_password().unwrap_or_default());
+            mark_used(v, id);
+            Ok(script)
         })
     }
 
@@ -925,6 +980,32 @@ fn bin_ids(db: &Database) -> HashSet<GroupId> {
     }).unwrap_or_default()
 }
 
+/// Notes that an entry was used now, in KeePass's own fields for it: inside the encrypted vault and nowhere else. It is
+/// not a change to the entry, so it makes no earlier version. Shown and copied within a minute count once.
+fn mark_used(v: &mut Vault, id: EntryId) {
+    let now = keepass::db::Times::now();
+    let Some(mut e) = v.db.entry_mut(id) else { return };
+    let count = e.times.usage_count.unwrap_or(0);
+    if count == 0 || e.times.last_access.is_none_or(|t| (now - t).num_seconds().abs() >= 60) {
+        e.times.usage_count = Some(count.saturating_add(1));
+    }
+    e.times.last_access = Some(now);
+    v.uses = true;
+}
+
+/// When each of `from`'s entries was last used, where that is later than what `to` has: KeePass's merge leaves it out.
+fn carry_uses(to: &mut Database, from: &Database) {
+    let uses: Vec<_> = from.iter_all_entries().map(|e| (e.id(), e.times.last_access, e.times.usage_count)).filter(|(_, _, n)| n.unwrap_or(0) > 0).collect();
+    for (id, at, count) in uses {
+        if let Some(mut e) = to.entry_mut(id) {
+            if e.times.usage_count.unwrap_or(0) == 0 || at > e.times.last_access {
+                e.times.last_access = at;
+            }
+            e.times.usage_count = e.times.usage_count.max(count);
+        }
+    }
+}
+
 /// The vault's file as it is on disk, opened with the open vault's key.
 fn read_disk(v: &Vault, path: &Path) -> Res<Database> {
     let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
@@ -937,6 +1018,7 @@ fn read_disk(v: &Vault, path: &Path) -> Res<Database> {
 fn merged_with_disk(v: &mut Vault) -> Res<bool> {
     let mut theirs = read_disk(v, &v.path)?;
     let log = theirs.merge(&v.db).map_err(|e| format!("the vault's two versions could not be merged ({e})"))?;
+    carry_uses(&mut theirs, &v.db);
     v.db = theirs;
     v.stamp = stamp(&v.path);
     Ok(!log.events.is_empty())
@@ -961,6 +1043,7 @@ fn take_copies(v: &mut Vault) -> Res<bool> {
         // A copy that doesn't open with this key is someone else's vault: it stays.
         let Ok(other) = read_disk(v, &copy) else { continue };
         v.db.merge(&other).map_err(|e| format!("a copy of the vault could not be merged ({e})"))?;
+        carry_uses(&mut v.db, &other);
         write_vault(v, false)?;
         fs::remove_file(&copy).map_err(|e| e.to_string())?;
         took = true;
@@ -992,6 +1075,7 @@ fn write_vault(v: &mut Vault, new: bool) -> Res<()> {
     })
     .map_err(|e| e.to_string())?;
     v.stamp = stamp(&v.path);
+    v.uses = false;
     Ok(())
 }
 
@@ -1137,6 +1221,51 @@ mod tests {
         let mut t: Vec<String> = p.list().unwrap()["entries"].as_array().unwrap().iter().map(|e| e["title"].as_str().unwrap().to_owned()).collect();
         t.sort();
         t
+    }
+
+    #[test]
+    fn which_sign_ins_were_used_is_kept_in_the_vault_and_nowhere_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Passwords::new(dir.path(), quiet());
+        p.create("Home", "pw", None).unwrap();
+        let made = |title: &str| p.save_entry(&json!({ "title": title, "password": "a", "url": "https://bank.example" })).unwrap()["id"].as_str().unwrap().to_owned();
+        let (bank, shop) = (made("Bank"), made("Shop"));
+        let used = |p: &Passwords, id: &str| p.list().unwrap()["entries"].as_array().unwrap().iter().find(|e| e["id"] == id).unwrap()["used"].clone();
+        // Made is not used, and neither is listed, checked or offered to a page.
+        p.check(None).unwrap();
+        assert_eq!(p.for_page("https://bank.example/").len(), 2);
+        assert!(used(&p, &bank).is_null() && used(&p, &shop).is_null());
+        p.secret(&bank, "password").unwrap();
+        assert!(used(&p, &bank).is_string() && used(&p, &shop).is_null());
+        // It is no change to the entry: no earlier version of it is made.
+        assert_eq!(p.history(&bank).unwrap()["versions"].as_array().unwrap().len(), 0);
+        // Another computer changes the file meanwhile: both that and the use are there afterwards.
+        let file = dir.path().join("Passwords/Home.kdbx");
+        let other_dir = tempfile::tempdir().unwrap();
+        let other = Passwords::new(other_dir.path(), quiet());
+        other.add_existing(&file).unwrap();
+        other.unlock(0, "pw").unwrap();
+        other.save_entry(&json!({ "title": "Forum", "password": "d" })).unwrap();
+        assert_eq!(titles(&p), ["Bank", "Forum", "Shop"]);
+        assert!(used(&p, &bank).is_string());
+        p.keep_uses(Duration::ZERO);
+        p.lock();
+        p.unlock(0, "pw").unwrap();
+        assert!(used(&p, &bank).is_string() && used(&p, &shop).is_null());
+        // A code on screen is asked for again and again, which is not use: it doesn't put off locking.
+        let coded = p.save_entry(&json!({ "title": "Mail", "otp": "JBSWY3DPEHPK3PXP" })).unwrap()["id"].as_str().unwrap().to_owned();
+        let last = p.guard().as_ref().unwrap().used;
+        p.otp(&coded).unwrap();
+        assert_eq!(p.guard().as_ref().unwrap().used, last);
+        assert!(used(&p, &coded).is_null());
+        // Filling a page counts. Locked straight after, it is written aside.
+        p.fill_script_for(&shop, "https://bank.example/").unwrap();
+        p.lock();
+        assert_eq!(p.list().unwrap_err(), LOCKED);
+        p.unlock(0, "pw").unwrap();
+        assert!(used(&p, &shop).is_string());
+        // The settings beside the vault say nothing of it.
+        assert!(!fs::read_to_string(dir.path().join(SETTINGS)).unwrap().contains(&shop));
     }
 
     #[test]

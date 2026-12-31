@@ -14,6 +14,12 @@ A full web browser, with Mobius able to read and work on pages for you.
   show when the pointer is on it, and right-clicking a tab gives the rest. Drag a tab to reorder it or across the line
   to pin it. The Mobius mark shows only on tabs Mobius opened or is using; **From Mobius › Opened for research** shows
   just those.
+- **With the Desk on** there is no side bar: your pages stand in the bar. The open one is the address, with the site and
+  the page's title; the others are small tabs beside it, and pinned ones are their icon alone. Click one to show it,
+  middle-click to close it, right-click for the rest, and drag to reorder or pin. When they do not all fit, a number says
+  how many pages there are and opens the list of all of them, which **Alt+L** does too. The icon at the start of the address
+  opens what you can do with the page: Reader, Find, zoom, split view, Copy link, Save as PDF, Print and more. The shield and
+  Reader show in the address when the pointer is on it. A page that is not encrypted says **Not secure**.
 - **A new tab** opens Mobius's start page: your favorites, other sites you visit most, and your reading list. It is drawn
   by Mobius, so none of it is shown to a web page.
 - **Bookmarks** with the star beside the address, **Find** (Ctrl+F), downloads and history. To pin a page, right-click
@@ -219,6 +225,13 @@ Your whole workspace as a drive.
 
 ![The Files app in Mobius](../readme/apps/files.png)
 
+- **With the Desk on**, Files opens on **Lately**: the latest things from anywhere in your workspace, as they look, standing on
+  one line, with when each changed and whether Mobius changed it. One click opens one. Then come the folders with how many
+  things each holds, then the rest, newest first until you choose an order. **Pictures** or **List** is at the right of the bar. The field at the foot
+  (Ctrl+F) finds any file or folder by the words in its name; a folder's path and Enter goes there, and inside a folder
+  you can look in that folder only. The name at the top left holds the places: all files, Recents, Made by Mobius, the Trash, your
+  drives and the tags you use, with **Go to folder** and **As columns**. **Places…** (Alt+L) has the full list, with your Favorites. What follows
+  is the same either way, but for where these stand.
 - **The drive** is a list like Finder's: Name, Kind and Size columns (click one to sort; folders stay first; the pictures view
   is sorted from **Sort** over the files), and each
   file wears the icon of the app that opens it. A file Mobius made is dashed until kept; a folder holding such files
@@ -338,6 +351,16 @@ in KeePassXC, KeePassDX on Android, Strongbox on iPhone and other KeePass apps.
   with a strong password already made; **Generate** makes another, as characters or as words, as long as you like.
 - **Show** a password to read it (it hides again by itself); the copy button puts it on the clipboard straight from
   the vault, marked so Windows' clipboard history and Mobius's own leave it out, and it is cleared after 30 seconds.
+- **With the Desk on**, the logins used lately are first in the list, then the rest by name, and the chosen one is a card:
+  **Open and sign in**, then its user name, password, code (with the seconds it has left) and note, each with **Copy**.
+  Lock is at the right of the bar and Search beside Add. Your vaults, **Weak or used twice**, one-time codes and the
+  Recycle bin are under **Passwords** at the top left; groups open from **Vaults** there. In a small window the list
+  and the login take turns.
+- **Open and sign in** opens the login's website in a new tab and fills in the user name and password once the form is
+  there, by the same rules as [filling in the Browser](#passwords): only its own site, only over https. You press Sign in
+  on the page. If the page asks for the password on a second page, press the key in the address bar there.
+- **Used lately** means shown, copied or filled in. When that was is written inside the encrypted vault, in the fields
+  KeePass has for it, and nowhere else. It is written when the vault locks, or after two minutes without use.
 - **One-time codes**: paste the setup key a site gives when you turn on two-step sign-in, and the entry shows its
   six-digit code, with how long it has left. **One-time codes** in the sidebar lists every entry that has one.
 - **Bring in from another app…** (under **Passwords** at the top left) moves you over from another password manager: export its sign-ins as CSV (Chrome or Edge,
