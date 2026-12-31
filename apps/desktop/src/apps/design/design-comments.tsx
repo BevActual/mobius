@@ -67,7 +67,7 @@ export function CommentPins({ doc, pan, zoom, resolved, open, draft, onOpen, onP
   );
 }
 
-/** A pin's card opens to its right, or to its left where the page's edge or the card beside the page would cover it. */
+/** A pin's card opens to its right, or to its left where the page's edge or the card beside the page would cover it, and downward near the top. */
 function useClearSide() {
   const card = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -79,6 +79,7 @@ function useClearSide() {
     const edge = beside && beside.width > 0 ? Math.min(page.right, beside.left) : page.right;
     const pinWide = el.parentElement!.querySelector('.design-comment-pin')!.getBoundingClientRect().width;
     const wide = el.offsetWidth + 8;
+    el.toggleAttribute('data-low', pin.top - el.offsetHeight < page.top);
     el.toggleAttribute('data-left', pin.left + pinWide + wide > edge && pin.left - wide > page.left);
   });
   return card;

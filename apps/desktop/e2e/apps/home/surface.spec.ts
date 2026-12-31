@@ -361,7 +361,7 @@ test('a run assigned to Mobius and stopped says so on the Desk, not that it fini
 
 test('a chat opened while it runs in the background shows it running, with Stop, and the Mobius button says so once the panel closes', async () => {
   // Long enough before its first word that only the chat list can say it is running.
-  await start([says(['Here it ', 'is.'], 8000)]);
+  await start([says(['Here it ', 'is.'], 25_000)]);
   await openApp('Motion');
   if (!(await composer().isVisible())) await shell().keyboard.press('Control+Shift+M');
   await composer().fill('Write a long brief');
@@ -474,7 +474,7 @@ test('a thread comes along from note to note, and a new one begun on a note is f
   await expect(log().locator('.msg.assistant')).toContainText('About the trip.');
   // Another note: the thread in hand stays beside it.
   await shell().getByRole('button', { name: 'Budget', exact: true }).click();
-  await expect(shell().getByRole('heading', { name: 'Budget', level: 1 })).toBeAttached();
+  await expect(shell().getByRole('region', { name: 'Note: Budget' })).toBeVisible();
   await expect(log().locator('.msg.user')).toContainText('When is the ferry?');
   // A new one is its own.
   await shell().getByRole('button', { name: /all threads$/ }).click();
