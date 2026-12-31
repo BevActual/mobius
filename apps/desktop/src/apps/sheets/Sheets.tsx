@@ -7,7 +7,7 @@ import { SHEET_STARTS } from '../../common/library/starts';
 import { ContextMenu } from '../../common/basics/ContextMenu';
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import type { CellChange, RuleTone, SheetChart, SheetLost, SheetName, SheetStyles, SheetView } from '@mobius/shared';
+import type { CellChange, RuleTone, SheetChart, SheetName, SheetView } from '@mobius/shared';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { useIn, useInEntry } from '../../common/between/handing';
 import { tableOf } from '../../common/between/hand-table';
@@ -32,7 +32,7 @@ import { SheetCompareDialog } from './SheetCompare';
 import { withoutTotal } from './sheets-compare';
 import { pivotStyles, tableAround } from './sheets-pivot';
 import './sheets.css';
-import { onSheetWritten, type SheetsState } from './useSheets';
+import { type SheetElse, type SheetsState } from './useSheets';
 import { arrive } from '../../common/basics/arrive';
 import { rowsOf, useRowsToDraw } from './sheets-rows';
 import { FILTERS_KEY, readKept, TYPING_KEY, useFiltered, writeKept } from './sheets-filtered';
@@ -54,8 +54,8 @@ import { saveToPdfs } from '../../common/pages/save-pdf';
 import { useMadeWorld } from '../../common/made/made-data';
 import { cellsCard } from './sheets-kept';
 import { onCellsAsked, takeCells } from './sheets-landing';
-import { KeptSteps } from '../../review/kept-steps';
-import { broughtHere, type BroughtSheets } from '../../common/between/hand-table';
+import { holdTheirs, SHEET_STEPS, type Step } from './sheets-steps';
+import { broughtHere } from '../../common/between/hand-table';
 
 /** The open sheet's selection, for the Glance in the Mobius panel: the grid publishes it, the panel's Glance reads it. */
 type GlanceSelection = { range: string; facts: { label: string; value: string }[] } | null;
@@ -176,8 +176,6 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = n
 
 type Pos = { r: number; c: number };
 type Change = CellChange;
-/** One step to undo: cells as they were and became, or a row or column put in or taken out (with what it held). */
-type Step = { kind: 'cells'; before: Change[]; after: Change[] } | { kind: 'styles'; before: SheetStyles; after: SheetStyles } | { kind: 'shift'; what: 'row' | 'column'; at: number; insert: boolean; held: Change[]; /** The references it broke, told once it is done. */ lost?: SheetLost } | { kind: 'brought'; what: BroughtSheets };
 /** A cell being typed in, in the cell itself or in the formula bar, and where the caret is. */
 type Edit = { at: Pos; text: string; where: 'cell' | 'bar'; caret: number };
 
@@ -196,9 +194,6 @@ const SUBTOTAL_OF = { SUM: 9, AVERAGE: 1, MIN: 5, MAX: 4, COUNT: 2 } as const;
 const FREEZE_KEY = 'mobius.sheets.freeze';
 const CARDS_KEY = 'mobius.sheets.charts-away';
 const SUMS_KEY = 'mobius.sheets.sums';
-/** Each sheet's undo and redo, kept while Mobius is open (kept-steps.ts), so its work tab brings them back. */
-const SHEET_STEPS = new KeptSteps<{ undo: Step[]; redo: Step[] }>();
-onSheetWritten((got) => SHEET_STEPS.wrote(`${got.workbook}/${got.sheet}`, got.version));
 /** The innermost function the caret sits in the brackets of, for the hint under the formula. */
 function functionAround(text: string, caret: number): (typeof FUNCTIONS)[number] | null {
   let depth = 0;
@@ -389,7 +384,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const [gridEl, setGridEl] = useState<HTMLDivElement | null>(null);
   // A short word on what a Data tool did (Remove duplicates), gone after a few seconds.
   const [notice, setNotice] = useState<string | null>(null);
-  useEffect(() => { if (!notice) return undefined; const t = window.setTimeout(() => setNotice(null), 4000); return () => window.clearTimeout(t); }, [notice]);
+  useEffect(() => { if (!notice) return undefined; const t = window.setTimeout(() => setNotice(null), Math.max(4000, notice.length * 90)); return () => window.clearTimeout(t); }, [notice]);
   // A column's own menu, from the chevron on its letter, as in Numbers.
   const [colMenu, setColMenu] = useState<{ c: number; x: number; y: number } | null>(null);
   // Ctrl+F finds in the sheet from anywhere in the app, not only with the keyboard in the cells.
@@ -805,18 +800,20 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
     return true;
   };
   const cellsOf = (changes: readonly Change[]) => changes.map((ch) => ({ r: ch.row, c: ch.col }));
+  /** What a step went over that was changed somewhere else is kept with it, and said. */
+  const theirs = (step: Step & { kind: 'cells' }, back: boolean) => (e: SheetElse) => { const said = holdTheirs(steps, step, back, e); if (said) setNotice(said); setTick((t) => t + 1); };
   /** Makes the changes; false when they couldn't be made. */
   const apply = async (changes: Change[], record = true): Promise<boolean> => {
     const real = changes.filter((ch) => ch.text !== raw(ch.row, ch.col));
     if (locked(cellsOf(real))) return false;
     if (real.length === 0) return true;
-    const step: Step = { kind: 'cells', before: real.map((ch) => ({ ...ch, text: raw(ch.row, ch.col) })), after: real };
+    const step: Step & { kind: 'cells' } = { kind: 'cells', before: real.map((ch) => ({ ...ch, text: raw(ch.row, ch.col) })), after: real };
     if (record) {
       steps.undo.push(step);
       steps.redo = [];
       setTick((t) => t + 1);
     }
-    const made = await sheets.set(real, place).catch(() => false);
+    const made = await sheets.set(real, place, record ? theirs(step, false) : undefined).catch(() => false);
     if (!made && record && steps.undo.includes(step)) { steps.undo.splice(steps.undo.indexOf(step), 1); setTick((t) => t + 1); }
     return made;
   };
@@ -853,7 +850,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
     step.lost = await sheets.shift(what, at, insert);
   };
   const run = async (step: Exclude<Step, { kind: 'brought' }>, back: boolean) => {
-    if (step.kind === 'cells') { await sheets.set(back ? step.before : step.after); return; }
+    if (step.kind === 'cells') { await sheets.set(back ? step.before : step.after, undefined, theirs(step, back)); return; }
     if (step.kind === 'styles') { await sheets.setStyles(back ? step.before : step.after); return; }
     const insert = back ? !step.insert : step.insert;
     shiftView(step.what, step.at, insert);

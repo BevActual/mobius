@@ -55,6 +55,10 @@ Rows added past the table's end are not in the comparison, as with a pivot table
 A sheet made whole (a PivotTable, a comparison, a table from "Use in…") starts with one step of undo: its making. Undo takes
 the sheet out and goes back to the one it was made from; there is no Redo of it, and a sheet changed since by anyone else stays.
 
+A sheet another program changes is read again when the person comes back to Mobius. Undo steps that would put an older value over
+one of its changes go. A value typed over one the person had not seen (it changed while Mobius stood in front) takes its
+place, one line says what was there, and Undo brings that back (`sheets-steps.ts`).
+
 ## How a sheet is shown is kept with the workbook
 
 Number formats, column widths, the header row and the frozen first column used to be remembered per device. They are
