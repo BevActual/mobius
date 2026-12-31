@@ -26,6 +26,7 @@ test.beforeEach(async () => {
     { uid: 9, flags: '', raw: mail('t3', 'Jonas Weber <jonas@example.com>', 'Brackets and boards for the new cafe', 'text/plain', `Hi Ana,\r\n\r\nCan we also meet at the cafe on ${weekday(DAY)} at 10:00 AM to measure? The address\r\nis 418 Alder Street, Seattle.\r\n\r\nThanks,\r\nJonas`) },
     { uid: 10, flags: '', raw: mail('t4', 'Rui Almeida <rui@example.com>', 'Re: Terrace lunch', 'text/plain', `Hi Ana,\r\n\r\nThe terrace is held. Could you send me the\r\nheadcount by ${weekday(DAY)}?\r\n\r\nRui`) },
     { uid: 12, flags: '', raw: mail('t6', 'Ola Berg <ola@example.com>', 'Hello from Ola', 'text/plain', 'Hi Ana, see you around.') },
+    { uid: 13, flags: '', raw: mail('t7', 'Ruth Ellis <ruth@example.com>', 'Workshop days', 'text/plain', `Ana,\r\n\r\nThe laser is booked, so brackets would be cut on ${weekday(DAY)}.\r\n\r\nRuth`) },
     { uid: 11, flags: '', raw: mail('t5', 'Tess Lind <tess@example.com>', 'Forms', 'text/html', `<p>Hello. Please sign the form <b>by</b> ${weekday(DAY)}.</p>`) },
   ]);
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-times-'));
@@ -190,6 +191,17 @@ test('an event is made from the email’s menu or the list’s, and no day is gu
   await shell().keyboard.press('Escape');
   await expect(glance).toHaveCount(0);
 
+  // Only a day is named: it is that whole day, until a time is wanted.
+  await page().getByRole('option', { name: /Workshop days/ }).first().click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Make an event…' }).click();
+  await expect(glance.getByRole('checkbox', { name: 'All day' })).toBeChecked();
+  if (process.env['MOBIUS_SCREENS']) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env['MOBIUS_SCREENS'], 'event-all-day.png') }); }
+  await glance.getByRole('button', { name: 'Add to Calendar' }).click();
+  await expect(glance.getByRole('status')).toHaveText('Added');
+  expect(await events()).toContainEqual(expect.objectContaining({ title: 'Workshop days with Ruth', start: iso(DAY), allDay: true }));
+  await shell().keyboard.press('Escape');
+  await expect(glance).toHaveCount(0);
+
   // Asked for and not wanted after all: Cancel, or Escape.
   await page().getByRole('option', { name: /Terrace lunch/ }).first().click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Make an event…' }).click();
@@ -255,6 +267,16 @@ test('lines picked in an email go into a document as a list, a line the mail bro
   await where.getByRole('button', { name: 'A new document' }).click();
   const items = shell().getByRole('textbox', { name: 'Document text' }).locator('li');
   await expect(items).toHaveText(['Hi Ana,', `Can we also meet at the cafe on ${weekday(DAY)} at 10:00 AM to measure? The address is 418 Alder Street, Seattle.`, 'Thanks,', 'Jonas']);
+});
+
+test('a new document made of an email says its subject once, as its title', async () => {
+  await page().getByRole('option', { name: /Hello from Ola/ }).click();
+  await page().getByRole('button', { name: 'More for this email' }).click();
+  await shell().getByRole('menuitem', { name: 'Use in…' }).click();
+  await shell().getByRole('dialog', { name: /^Use/ }).getByRole('button', { name: 'A new document' }).click();
+  const doc = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(doc).toContainText('see you around.');
+  await expect(doc.getByRole('heading')).toHaveText(['Hello from Ola']);
 });
 
 test('lines picked in an email with its own look open the same menu, and a press in the email closes it', async () => {
