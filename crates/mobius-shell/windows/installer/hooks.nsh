@@ -1,6 +1,6 @@
-; What mobius.nsi does before and after it copies Mobius's files.
+; What mobius.nsi does before it copies or removes Mobius's files (MOBIUS_CLOSE), and after copying (MOBIUS_CHECK_COPY).
 ;
-; Before copying: Mobius and its helpers (the core, the inert MCP server, the page engine's helper processes, which run
+; Before: Mobius and its helpers (the core, the inert MCP server, the page engine's helper processes, which run
 ; as more copies of the main program) must have exited, or their files cannot be replaced. A running Mobius is first
 ; asked to quit as the tray's Quit does (`--quit`, through its single-instance channel), which saves what is open and
 ; stops the core, and gets five seconds to finish. Only then is it stopped, and the install stops if it still will not
@@ -22,7 +22,7 @@
 
 !macro MOBIUS_RUNNING RESULT
   ; 0 when one of Mobius's programs is still running.
-  ; Labels, not relative jumps: a plugin call is more than one instruction. Inserted once, in NSIS_HOOK_PREINSTALL.
+  ; Labels, not relative jumps: a plugin call is more than one instruction. Used once, in MOBIUS_CLOSE.
   !insertmacro MOBIUS_FIND "${MAINBINARYNAME}.exe" ${RESULT}
   StrCmp ${RESULT} 0 mobius_found
   !insertmacro MOBIUS_FIND "mobius-cored.exe" ${RESULT}
@@ -30,10 +30,12 @@
   !insertmacro MOBIUS_FIND "mobius-inert-mcp.exe" ${RESULT}
   StrCmp ${RESULT} 0 mobius_found
   !insertmacro MOBIUS_FIND "mobius-cad.exe" ${RESULT}
+  StrCmp ${RESULT} 0 mobius_found
+  !insertmacro MOBIUS_FIND "mobius-plugins.exe" ${RESULT}
   mobius_found:
 !macroend
 
-!macro NSIS_HOOK_PREINSTALL
+!macro MOBIUS_CLOSE
   StrCpy $R7 0
   ; Ask a running Mobius to quit cleanly. The copy started here hands --quit to the running one and leaves at once.
   !insertmacro MOBIUS_FIND "${MAINBINARYNAME}.exe" $R8
@@ -54,18 +56,20 @@
       Pop $R9
       nsExec::Exec 'taskkill /F /T /IM "mobius-cad.exe"'
       Pop $R9
+      nsExec::Exec 'taskkill /F /T /IM "mobius-plugins.exe"'
+      Pop $R9
     IntCmp $R7 30 mobius_still_running 0 mobius_still_running
     mobius_wait_more:
     Sleep 500
     Goto mobius_wait_close
   mobius_still_running:
     SetErrorLevel 2
-    MessageBox MB_ICONSTOP|MB_OK "Mobius is still running, so it could not be updated. Quit Mobius and run the installer again." /SD IDOK
-    Abort "Mobius is still running."
+    MessageBox MB_ICONSTOP|MB_OK "Mobius is still open and could not be closed, so nothing was changed. Quit Mobius, then try again." /SD IDOK
+    Abort "Mobius is still open."
   mobius_closed:
 !macroend
 
-!macro NSIS_HOOK_POSTINSTALL
+!macro MOBIUS_CHECK_COPY
   ClearErrors
   GetDLLVersion "$INSTDIR\${MAINBINARYNAME}.exe" $R0 $R1
   ; No version to read (a build without one): nothing to compare.

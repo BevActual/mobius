@@ -1,4 +1,4 @@
-; Small pieces mobius.nsi uses: is Mobius open, and its shortcuts. From Tauri's bundler (see mobius.nsi).
+; Small pieces mobius.nsi uses: its shortcuts, and what the taskbar knows it by. From Tauri's bundler (see mobius.nsi).
 
 ; This person's own folders and registry, and the 64-bit part of it: Mobius is a 64-bit program.
 !macro SetContext
@@ -6,62 +6,6 @@
   ${If} ${RunningX64}
     SetRegView 64
   ${EndIf}
-!macroend
-
-!define /ifndef ERROR_MORE_DATA 234
-
-; Checks whether app is running or not and prompts to kill it.
-!macro CheckIfAppIsRunning executablePath productName
-  !define UniqueID ${__LINE__}
-
-  ; Replace {{product_name}} placeholder in the messages with the passed product name
-  nsis_tauri_utils::StrReplace "$(appRunning)" "{{product_name}}" "${productName}"
-  Pop $R1
-  nsis_tauri_utils::StrReplace "$(appRunningOkKill)" "{{product_name}}" "${productName}"
-  Pop $R2
-  nsis_tauri_utils::StrReplace "$(failedToKillApp)" "{{product_name}}" "${productName}"
-  Pop $R3
-
-  !insertmacro RestartManager_StartSession $R0
-  ${If} $R0 != ""
-    !insertmacro RestartManager_RegisterFile $R0 "${executablePath}"
-    ${If} $0 = 0
-      System::Call 'RSTRTMGR::RmGetList(p R0, *i .r1, *i .r2, p 0, *i .r3) i .r0'
-      ; ERROR_SUCCESS means no running processes, ERROR_MORE_DATA means there're some
-      ${If} $0 = ${ERROR_MORE_DATA}
-        IfSilent kill_${UniqueID} 0
-        ${IfThen} $PassiveMode != 1 ${|} MessageBox MB_OKCANCEL $R2 IDOK kill_${UniqueID} IDCANCEL cancel_${UniqueID} ${|}
-        kill_${UniqueID}:
-          ; Call manually here to get the result
-          ; !insertmacro RestartManager_Shutdown $R0
-          System::Call 'RSTRTMGR::RmShutdown(p R0, i ${RmForceShutdown}, p 0) i .r0'
-          ${If} $0 = 0
-            Goto app_check_done_${UniqueID}
-          ${Else}
-            IfSilent silent_${UniqueID} ui_${UniqueID}
-            silent_${UniqueID}:
-              System::Call 'kernel32::AttachConsole(i -1)i.r0'
-              ${If} $0 != 0
-                System::Call 'kernel32::GetStdHandle(i -11)i.r0'
-                System::call 'kernel32::SetConsoleTextAttribute(i r0, i 0x0004)' ; set red color
-                FileWrite $0 "$R1$\n"
-              ${EndIf}
-              !insertmacro RestartManager_EndSession $R0
-              Abort
-            ui_${UniqueID}:
-              !insertmacro RestartManager_EndSession $R0
-              Abort $R3
-          ${EndIf}
-        cancel_${UniqueID}:
-          !insertmacro RestartManager_EndSession $R0
-          Abort $R1
-        app_check_done_${UniqueID}:
-      ${EndIf}
-    ${EndIf}
-    !insertmacro RestartManager_EndSession $R0
-  ${EndIf}
-
-  !undef UniqueID
 !macroend
 
 ; Sets AppUserModelId on a shortcut
@@ -120,21 +64,6 @@
           ${IUnknown::Release} $1 ""
       ${EndIf}
       ${IUnknown::Release} $0 ""
-  ${EndIf}
-!macroend
-
-; Set target path for a .lnk shortcut
-!macro SetShortcutTarget shortcut target
-  !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
-  ${If} $0 P<> 0
-    ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
-    ${If} $1 P<> 0
-      ${IPersistFile::Load} $1 '("${shortcut}", ${STGM_READWRITE})'
-      ${IShellLink::SetPath} $0 '(w "${target}")'
-      ${IPersistFile::Save} $1 '("${shortcut}",1)'
-      ${IUnknown::Release} $1 ""
-    ${EndIf}
-    ${IUnknown::Release} $0 ""
   ${EndIf}
 !macroend
 

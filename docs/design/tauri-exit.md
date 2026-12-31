@@ -55,6 +55,8 @@ Each step is one or more commits that work by themselves, with Tauri still runni
 3. **The installer's script in our repository.** The script Tauri generates today, unchanged, built by `makensis`. A
    difference in what it does would be a mistake. Done: `crates/mobius-shell/windows/installer/`, run by
    `scripts/installer.mjs`. With the same files it gave the same installer as Tauri's bundler, to the last byte.
+   After that its pages were redrawn: Mobius's picture and icon, one page over a Mobius that is there, no more offer to
+   uninstall it first, and an uninstaller that asks Mobius to quit and says what deleting the work means.
 4. **One way between page and Rust.** `/__ipc/` on macOS and Linux too, and our own events and embedded files.
 5. **Our own windows, event loop, tray and menus.** The last and largest step, on its own, with its own full run of the
    Windows tests. `tauri`, `tauri-build` and the plugins leave Cargo.toml here.

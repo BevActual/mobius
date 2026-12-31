@@ -22,7 +22,7 @@ const PLUGIN = {
   sha256: '5ba143b5db4a87d32d6e7802e033330aae56cbceabe0d1e3ba41948385ad4709',
 };
 // NSIS's plug-ins that mobius.nsi uses: the installer unpacks and loads them, so they are signed like the rest.
-const USED = ['StartMenu.dll', 'System.dll', 'nsDialogs.dll', 'nsExec.dll'];
+const USED = ['System.dll', 'nsDialogs.dll', 'nsExec.dll'];
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
