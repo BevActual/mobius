@@ -1,6 +1,6 @@
 /** What the bar and the panels say. */
 import { useInEntry } from '../../../common/between/handing';
-import { scenePicture } from '../scene-give';
+import { sceneFilm, scenePicture, sceneShape } from '../scene-give';
 import type { PanelSpec, MenuEntry } from '../../../ui';
 import type { ScenePart } from '../ThreeDBar';
 import { SceneObjects } from '../SceneObjects';
@@ -18,7 +18,7 @@ export function scenePanels(had: WithWhatIsChosen) {
     size, rayFor, viewCam, modal, viewFov, sculpting, sculptObj, brush, brushSize, strength, editing, topo, editMode,
     picked, pickedSet, world, one, look, doc, setEditing, setPicked, setChosen, edit, chosen, active, frame, sel,
     savePicture, taking, saveRendered, filming, makeFilm, setToVideo, openFinish, exportGlb, editMore, setPart,
-    toggleEdit, toggleSculpt, path, scene,
+    toggleEdit, toggleSculpt, path, scene, saved, frameNo,
   } = had;
   const { w, h } = size();
   /** Where the pointer is on the plane through `p` that faces the eye. */
@@ -41,7 +41,11 @@ export function scenePanels(had: WithWhatIsChosen) {
   const material = sel.some((o) => o.material);
   const allSmooth = material && sel.every((o) => !o.material || o.smooth);
   const exports: MenuEntry[] = [
-    useInEntry(() => (doc && path ? { from: { title: scene.page?.title ?? 'Scene', path: `scene/${path}` }, picture: () => scenePicture(path, doc, scene.page?.title ?? 'Scene') } : null)),
+    useInEntry(() => {
+      if (!doc || !saved || !path) return null;
+      const title = scene.page?.title ?? 'Scene';
+      return { from: { title, path: `scene/${path}` }, picture: () => scenePicture(path, doc, title), film: (how) => sceneFilm(path, saved, title, how), shape: () => sceneShape(path, saved, title, frameNo) };
+    }, { detail: 'A picture on a page, a film in Video, or its shapes in another scene' }),
     { label: 'Picture', detail: `Through the camera, ${look === 'rendered' ? 'rendered' : 'lit'}`, keys: 'F12', run: () => void savePicture() },
     { label: 'Rendered picture', detail: 'Soft shadows, reflections and glass, 1920 × 1080', disabled: !!taking, run: () => void saveRendered(1) },
     { label: 'Rendered picture, large', detail: '3840 × 2160', disabled: !!taking, run: () => void saveRendered(2) },

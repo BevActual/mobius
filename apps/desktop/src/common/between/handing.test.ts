@@ -50,6 +50,26 @@ describe('lines', () => {
   });
 });
 
+describe('films, sounds and shapes', () => {
+  const make = () => Promise.reject(new Error('no'));
+  it('a page takes a scene’s picture, a film its film, and another scene its shapes', () => {
+    const scene = [{ from: { title: 'Shed' }, picture: make, film: make, shape: make }];
+    expect(Object.fromEntries(waysFor(scene).map((t) => [t.app, t.form]))).toEqual({ board: 'picture', docs: 'picture', mail: 'picture', notes: 'picture', slides: 'picture', scene: 'shape', video: 'film' });
+  });
+  it('a film with no picture goes where films play, and a sound where it is heard', () => {
+    expect(waysFor([{ from: { title: 'Logo' }, film: make }]).map((t) => t.app).sort()).toEqual(['mail', 'notes', 'slides', 'video']);
+    expect(waysFor([{ from: { title: 'Tune' }, sound: make }]).map((t) => t.app).sort()).toEqual(['mail', 'notes', 'studio', 'video']);
+  });
+  it('things on the Desk and files fit by their kind', () => {
+    expect([fits('motion/Titles/Logo.json', 'video/Trip'), fits('studio/Songs/Tune.json', 'video/Trip'), fits('cad/Bench/Lid.json', 'scene/Work/Shed.json'), fits('video/Trip', 'video/Trip')]).toEqual(['At the end', 'Under the film', 'In the scene', null]);
+    expect(['Downloads/a.MP4', 'Downloads/a.wav', 'Downloads/a.glb', 'Downloads/a.zip'].map(givesOf)).toEqual([['film'], ['sound'], ['shape'], []]);
+  });
+  it('every form an app’s card gives is one that is made for it from its file', async () => {
+    const { workParcel } = await import('../../window/desk/work-parcel');
+    for (const c of APP_CARDS) for (const form of c.gives ?? []) expect(workParcel(`${c.things[0]!.folder}/A/B${c.things[0]!.ends[0] ?? ''}`), `${c.id} ${form}`).toHaveProperty(form);
+  }, 30_000);
+});
+
 describe('what waits for the thing it was sent to', () => {
   const what = { files: [new File(['x'], 'Red.png', { type: 'image/png' })], lines: [], words: '', title: 'Red' };
   it('is given once, to that thing, whatever its capitals', () => {

@@ -53,6 +53,7 @@ import { saveToPdfs } from '../../common/pages/save-pdf';
 import { useMadeWorld } from '../../common/made/made-data';
 import { cellsCard } from './sheets-kept';
 import { KeptSteps } from '../../review/kept-steps';
+import { broughtHere, type BroughtSheets } from '../../common/between/hand-table';
 
 /** The open sheet's selection, for the Glance in the Mobius panel: the grid publishes it, the panel's Glance reads it. */
 type GlanceSelection = { range: string; facts: { label: string; value: string }[] } | null;
@@ -165,7 +166,7 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = n
 type Pos = { r: number; c: number };
 type Change = CellChange;
 /** One step to undo: cells as they were and became, or a row or column put in or taken out (with what it held). */
-type Step = { kind: 'cells'; before: Change[]; after: Change[] } | { kind: 'styles'; before: SheetStyles; after: SheetStyles } | { kind: 'shift'; what: 'row' | 'column'; at: number; insert: boolean; held: Change[]; /** The references it broke, told once it is done. */ lost?: SheetLost };
+type Step = { kind: 'cells'; before: Change[]; after: Change[] } | { kind: 'styles'; before: SheetStyles; after: SheetStyles } | { kind: 'shift'; what: 'row' | 'column'; at: number; insert: boolean; held: Change[]; /** The references it broke, told once it is done. */ lost?: SheetLost } | { kind: 'brought'; what: BroughtSheets };
 /** A cell being typed in, in the cell itself or in the formula bar, and where the caret is. */
 type Edit = { at: Pos; text: string; where: 'cell' | 'bar'; caret: number };
 
@@ -760,7 +761,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const roomForCells = bodyW - 44 - (!noSide && chartsBeside && chartCount > 0 ? chartW : 0);
   let width = Math.min(52, Math.max(10, used.cols + 3, focus.c + 2, fillTo ? fillTo.c + 2 : 0));
   for (let filled = Array.from({ length: width }, (_, c) => colWidth(c)).reduce((x, y) => x + y, 0); width < 52 && filled < roomForCells; width++) filled += colWidth(width);
-  const steps = SHEET_STEPS.get(place, () => ({ undo: [], redo: [] }));
+  const steps = SHEET_STEPS.get(place, () => { const what = broughtHere(place); return { undo: what ? [{ kind: 'brought', what }] : [], redo: [] }; });
 
   // ---------- Changing cells, with undo ----------
   /** Whether a cell can be changed: any on a sheet that is not protected, else those left open. */
@@ -820,7 +821,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     shiftView(what, at, insert);
     step.lost = await sheets.shift(what, at, insert);
   };
-  const run = async (step: Step, back: boolean) => {
+  const run = async (step: Exclude<Step, { kind: 'brought' }>, back: boolean) => {
     if (step.kind === 'cells') { await sheets.set(back ? step.before : step.after); return; }
     if (step.kind === 'styles') { await sheets.setStyles(back ? step.before : step.after); return; }
     const insert = back ? !step.insert : step.insert;
@@ -835,6 +836,12 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     if (locked(stepCells(steps.undo.at(-1)))) return;
     const step = steps.undo.pop();
     if (!step) return;
+    // The sheet itself, from another app: it goes, and Redo with it. Changed since by someone else, it stays.
+    if (step.kind === 'brought') {
+      setTick((t) => t + 1);
+      if (await sheets.takeOut(step.what)) steps.redo = [];
+      return;
+    }
     steps.redo.push(step);
     setTick((t) => t + 1);
     await run(step, true);
@@ -842,7 +849,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   async function redo() {
     if (locked(stepCells(steps.redo.at(-1)))) return;
     const step = steps.redo.pop();
-    if (!step) return;
+    if (!step || step.kind === 'brought') return;
     steps.undo.push(step);
     setTick((t) => t + 1);
     await run(step, false);

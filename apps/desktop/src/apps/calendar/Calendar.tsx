@@ -317,6 +317,8 @@ type Editing = ({ event: CalendarEvent } | { start: string; end?: string; allDay
   goesWith?: CalendarWith[];
   /** What else words from another app said of it. */
   where?: string; notes?: string; repeat?: string;
+  /** The day of the week they said is not that day's: what it is, to show. */
+  odd?: string;
   /** What was already said in the quick event: the form's title reads the time and place out of it, as it does typed there. */
   said?: { title: string; into: string };
   /** Where it was opened from: the editor opens beside it, as Calendar's popover does. Without it, a sheet in the middle. */
@@ -1083,6 +1085,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
   const [asWords, setAsWords] = useState(editing.title !== undefined);
   // Words that only name a day keep the box's own time; words that only name a time keep its day.
   const said = original || asWords ? null : readEvent(title, new Date(), startText.slice(0, 10));
+  const odd = original ? undefined : said ? said.odd : editing.odd;
   const saidKey = said ? [said.start, said.end, said.allDay, said.repeat ?? '', said.location ?? ''].join('|') : '';
   const saidBefore = useRef('');
   // Who is invited: names from the address book as one is typed, as in Mail's To.
@@ -1337,6 +1340,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
             <button type="button" className="cal-editor-keep" title="Leave the day and time in the title" onClick={() => { setAsWords(true); field.current?.focus(); }}>Keep all the words</button>
           </p>
         )}
+        {odd && <p className="cal-editor-said" role="status"><span>{odd}. Is the day right?</span></p>}
         <span className="cal-editor-where">
           <input className="cal-editor-place" aria-label="Place" placeholder="Add a place" value={where} maxLength={200} onChange={(e) => setWhere(e.target.value)} />
           {joins}

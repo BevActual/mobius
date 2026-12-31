@@ -45,6 +45,9 @@ import { makeGuest, type Guest } from '../../common/people/guest-pages';
 import { FilmStatus, FilmStrip, filmSpeaks } from './FilmPlan';
 import { planLength } from './film-plan';
 import { useFilm } from './useFilm';
+import { useInEntry } from '../../common/between/handing';
+import { cutFilm } from './video-give';
+import { useGiven } from './useGiven';
 import './video.css';
 import './video-foot.css';
 import { afterPaint } from '../../ui/frame';
@@ -405,6 +408,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
     video.change(next);
   };
   const undo = () => { const got = undone(history.current, live.current.cut); if (got) { history.current = got.history; setVersion((v) => v + 1); video.change(got.value); } };
+  useGiven(video, (next) => edit(next));
   const redo = () => { const got = redone(history.current, live.current.cut); if (got) { history.current = got.history; setVersion((v) => v + 1); video.change(got.value); } };
   const live = useRef({ cut, project: video.project, undo, redo, index, cue: (_i: number, _c: number, _p: boolean) => undefined as void, paintBetween: () => undefined as void });
   live.current = { cut, project: video.project, undo, redo, index, cue: (i, c, p) => cue(i, c, p), paintBetween: () => paintBetween() };
@@ -1457,7 +1461,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
     onExport: format && cut.shots.length > 0 ? () => void exportFilm() : null,
     exportTitle: format ? 'Export the film to the project’s Exports folder' : 'This window cannot record video',
     exporting: exportingNow || null,
-    more: [{ label: 'Save still frame', disabled: !shot || (unplayable && !isCard(shot)), run: () => void saveStill() }, { label: 'Fit the timeline', disabled: zoom === null, run: () => setZoom(null) }],
+    more: [useInEntry(() => { const project = video.project; return project ? { from: { title: project, path: `video/${project}` }, film: (how) => cutFilm(project, cut, how, video.playable) } : null; }, { detail: 'The film: on a slide, in a note or in another film', disabled: cut.shots.length === 0 }), { label: 'Save still frame', disabled: !shot || (unplayable && !isCard(shot)), run: () => void saveStill() }, { label: 'Fit the timeline', disabled: zoom === null, run: () => setZoom(null) }],
     sounds: audioClips.map((c) => ({ label: c.name, run: () => putSound(c.name) })),
     over: [...pictureClips.map((c) => ({ label: `${c.name} over the shots`, run: () => putOverlay(c.name) })), ...video.animations.map((a) => ({ label: `${a.name}, drawn in Paint`, run: () => putOverlay(paintClip(a.name)) }))]
       .map((e) => ({ ...e, disabled: cut.shots.length === 0 || (cut.overlays?.length ?? 0) >= MAX_OVERLAYS })),
