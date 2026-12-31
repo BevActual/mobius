@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { isNotesFailure, type CircuitBoardLook } from '@mobius/shared';
-import { Button, Select, Switch, TextField } from '../../ui';
+import { barHeight, Button, Select, Switch, TextField } from '../../ui';
 import { valueWords, kindOf, type Circuit, type Part, type Vec2 } from './circuit-format';
 import { lightOf } from './CircuitSymbol';
 import { wirePath } from './circuit-picture';
@@ -142,7 +142,7 @@ export function BoardPage({ state, circuit: c, chosen, onChoose, back, bare, roo
   const [w, h] = look?.size ?? [40, 30];
   const fit = useCallback(() => {
     if (size[0] < 2) return;
-    const top = one ? 72 : 24, under = foot ? 128 : 64, room = foot && wide ? size[0] - 300 : size[0], k = Math.max(2, Math.min(30, (room - 80) / w, (size[1] - top - under) / h));
+    const top = one ? barHeight(svg.current) + 16 : 24, under = foot ? 128 : 64, room = foot && wide ? size[0] - 300 : size[0], k = Math.max(2, Math.min(30, (room - 80) / w, (size[1] - top - under) / h));
     setView({ k, x: room / 2 - (w * k) / 2, y: top + (size[1] - top - under + 16) / 2 - (h * k) / 2 });
   }, [size, w, h, one, foot, wide]);
   useEffect(() => { if (following.current) fit(); }, [fit]);

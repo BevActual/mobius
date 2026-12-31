@@ -13,7 +13,7 @@ import { WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
 import { useUndo } from '../../common/basics/useUndo';
 import type { NotesState } from '../../common/library/useNotes';
 import type { SheetStart } from '../../common/library/starts';
-import { AppMenu, BAR_ICONS, Button, Dialog, FootTools, Menu, OneBarAct, OneBarEnd, OneBarTools, OneTool, PanelLayout, PanelTab, PointMenu, Segmented, ToolbarControls, ToolbarUndoFrom, barIcon, useInspector, useListAside, useNoSide, useOneBar, useShowPanelTab, useStepBack, useToolbarTabs, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
+import { barHeight, AppMenu, BAR_ICONS, Button, Dialog, FootTools, Menu, OneBarAct, OneBarEnd, OneBarTools, OneTool, PanelLayout, PanelTab, PointMenu, Segmented, ToolbarControls, ToolbarUndoFrom, barIcon, useInspector, useListAside, useNoSide, useOneBar, useShowPanelTab, useStepBack, useToolbarTabs, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
 import { GROUPS, KINDS, boundsOf, endAt, freshId, inWords, kindOf, parseCircuit, pinAt, pinsOf, placed, bodyOf, same, settingOf, valueWords, writeCircuit, type Circuit, type Part, type Turn, type Vec2 } from './circuit-format';
 import { addWire, dots, fromLine, joinOnto, moveParts, remove, rename, routes, tidy, touch } from './circuit-route';
 import { KindIcon, Leads, PartDrawing, PartMarks, type Working } from './CircuitSymbol';
@@ -229,7 +229,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
     if (size[0] < 2) return;
     const { min, max } = boundsOf(c, paths);
     // Clear of the bar over it and of what is at its foot: the scope, the parts.
-    const top = one ? 64 : 16, under = (scoped ? Math.min(230, size[1] * 0.36) + 24 : 40) + (foot ? scoped ? 76 : 56 : 0);
+    const top = one ? barHeight(svg.current) + 8 : 16, under = (scoped ? Math.min(230, size[1] * 0.36) + 24 : 40) + (foot ? scoped ? 76 : 56 : 0);
     const h = Math.max(80, size[1] - top - under), fits = (w: number) => Math.max(5, Math.min(24, w / Math.max(1, max[0] - min[0]), h / Math.max(1, max[1] - min[1])));
     // In the middle, or to the left of where the card stands when it would be under it. The same before and after Run.
     const middle = fits(size[0] - 72), covered = foot && wide && size[0] / 2 + ((max[0] - min[0]) / 2 + 2) * middle > size[0] - CARD;

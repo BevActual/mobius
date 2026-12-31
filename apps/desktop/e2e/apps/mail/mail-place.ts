@@ -49,6 +49,10 @@ export async function sideList(shell: Page, name: string, onDesk = name): Promis
   if (!DESK) return shell.getByRole('complementary', { name });
   const list = shell.getByRole('dialog', { name: onDesk, exact: true });
   await expect(shell.locator('.mail-page')).toHaveCount(0);
+  // Files' places stand at the left there too.
+  const standing = shell.locator('.ui-dock[data-stands]');
+  await expect(shell.locator('.ui-panels').first()).toBeVisible();
+  if (await standing.isVisible()) return standing;
   if (!(await list.isVisible())) await shell.keyboard.press('Control+\\');
   return list;
 }

@@ -56,3 +56,6 @@ export function useSideListOf(app: string): 'open' | 'folded' | null {
   const read = () => sideListOf(app);
   return useSyncExternalStore(on, read, read);
 }
+
+/** How much of what runs up behind the bar is under it: the bar's own height, with the window's strip on it. */
+export const barHeight = (el: Element | null): number => (el ? parseFloat(getComputedStyle(el).getPropertyValue('--bar-h')) || 0 : 0);

@@ -439,7 +439,7 @@ test('net worth counts a house and what is owed on it, over every year, and one 
   await expect(view().getByRole('table', { name: 'Money in and spent by year' })).toContainText('2025');
   await expect(worth).toContainText('$104,500, $199,000 less than at the end of October 2025');
   await shot('26-net-worth-all-years.png');
-  await view().getByRole('button', { name: /^Everyday account/ }).click();
+  await shell().getByRole('button', { name: /^Everyday account/ }).click();
   await expect(view().getByRole('region', { name: 'What you have' })).toContainText('In this account, at the end of each month: $4,500');
   await expect(worth).toHaveCount(0);
 });
