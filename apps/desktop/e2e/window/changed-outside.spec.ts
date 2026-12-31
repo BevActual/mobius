@@ -54,6 +54,55 @@ test('a slide taken out by another program stays out when another is deleted her
   await expect.poll(names).toBe('one two');
 });
 
+const boxed = (words: string, first = 'one') => `## ${first}\n\n<!-- box: {"kind":"text","x":10,"y":60,"w":60,"h":20,"text":${JSON.stringify(words)}} -->\n\n---\n\n## two\n`;
+const lookAgain = () => shell().evaluate(() => window.dispatchEvent(new Event('focus')));
+
+test('words another program adds to the very box being typed in are shown, and stay when typing goes on', async () => {
+  fs.writeFileSync(file(), boxed('Three days'));
+  await lookAgain();
+  await expect(slides()).toHaveCount(2);
+  await shell().locator('.slides-canvas .slide-box').dblclick();
+  const words = shell().getByRole('textbox', { name: 'Text box words' });
+  await words.press('Control+End');
+  await words.pressSequentially(' by');
+  await expect.poll(saved).toBe(boxed('Three days by'));
+  // Typed, saved, then changed by them: it shows at once, with the caret still where it was.
+  fs.writeFileSync(file(), boxed('Theirs. Three days by the sea'));
+  await lookAgain();
+  await expect(words).toHaveValue('Theirs. Three days by the sea');
+  await words.pressSequentially(' day');
+  await expect.poll(saved).toBe(boxed('Theirs. Three days by day the sea'));
+  // Changed by them, and Mobius not looking before the next key and its save.
+  for (const n of [1, 2, 3]) {
+    fs.writeFileSync(file(), saved().replace('Theirs', `Theirs ${n}`));
+    await words.pressSequentially(` m${n}`);
+    await expect(words).toHaveValue(new RegExp(`^Theirs ${n}.* m${n} the sea$`));
+    await expect.poll(saved).toBe(boxed(await words.inputValue()));
+  }
+  // Theirs is a new slide before this one: what is typed still goes in the same box.
+  fs.writeFileSync(file(), `## zero\n\n---\n\n${saved()}`);
+  await lookAgain();
+  await expect(slides()).toHaveCount(3);
+  await expect(words).toBeFocused();
+  await words.pressSequentially('!');
+  await expect.poll(saved).toContain(' m3! the sea');
+  expect(saved()).toContain('## zero\n\n---');
+});
+
+test('the same words of a box changed here and by another program: asked about, and both are kept', async () => {
+  fs.writeFileSync(file(), boxed('Three days'));
+  await lookAgain();
+  await expect(slides()).toHaveCount(2);
+  await shell().locator('.slides-canvas .slide-box').dblclick();
+  const words = shell().getByRole('textbox', { name: 'Text box words' });
+  await words.press('Control+a');
+  fs.writeFileSync(file(), boxed('Five nights'));
+  await words.pressSequentially('Four weeks');
+  await expect(shell().getByRole('button', { name: 'Keep mine' }).first()).toBeVisible({ timeout: 25_000 });
+  expect(saved()).toBe(boxed('Five nights'));
+  await expect.poll(() => decks().join('\0')).toContain('Four weeks');
+});
+
 test('coming back to Mobius shows what another program did meanwhile', async () => {
   fs.writeFileSync(file(), deck('one', 'four', 'five'));
   await shell().evaluate(() => window.dispatchEvent(new Event('focus')));
