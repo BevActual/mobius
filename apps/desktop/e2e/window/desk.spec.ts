@@ -525,6 +525,7 @@ test('a deck comes back from the Desk on the slide in hand', async () => {
   put('slides/Work/Pitch.md', '# Pitch\n\n---\n\n## Plan\n- One\n\n---\n\n## Price\n');
   await start();
   await launchApp('Slides');
+  await shelf('Slides').getByRole('group', { name: 'Carry on' }).getByRole('button', { name: /Pitch/ }).click();
   const slide = (n: number) => shell().getByRole('navigation', { name: 'Slides' }).getByRole('button', { name: new RegExp(`^Slide ${n}: `) });
   await slide(2).click();
   await expect(slide(2)).toHaveAttribute('aria-current', 'true');
