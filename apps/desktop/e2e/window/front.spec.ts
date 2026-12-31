@@ -447,7 +447,9 @@ test('the empty places of the bar move the window, also while you are typing in 
     let went = '';
     const intoPage = async () => {
       const middle = await onScreen(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-      const at = { x: Math.min(980, Math.max(220, middle.x)), y: middle.y };
+      // On the screen and on the page: with the window far to the left, only the page's right part is there, and Mobius's panel beside it.
+      const at = { x: Math.min(980, Math.max(40, middle.x)), y: middle.y };
+      expect(at.x).toBeLessThan((await onScreen(bounds.x + bounds.width, 0)).x - 10);
       press(at);
       went = `${Math.round(at.x)},${Math.round(at.y)} went to ${pressed.split('\n')[0]}`;
     };
