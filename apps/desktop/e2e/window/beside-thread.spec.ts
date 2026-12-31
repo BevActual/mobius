@@ -69,7 +69,7 @@ for (const { app, page, seed } of WORK) test(`${app}: nothing lies under the ope
 const NEW: [string, string][] = [['New document', 'Docs'], ['New workbook', 'Sheets'], ['New note', 'Notes'], ['New design', 'Design'], ['New part', 'CAD'], ['New scene', '3D'], ['New home', 'Rooms'], ['New song', 'Music'], ['New animation', 'Motion'],
   ['New form', 'Forms'], ['Calendar', 'Calendar']];
 // Recorder and Passwords have no thread beside them, on purpose.
-const LISTS = ['Tasks', 'Files', 'Contacts', 'Database', 'Money', 'Photo', 'Video', 'Paint', 'Messages', 'Mail', 'Code', 'Browser'];
+const LISTS = ['Tasks', 'Files', 'Contacts', 'Database', 'Finance', 'Photo', 'Video', 'Paint', 'Messages', 'Mail', 'Code', 'Browser'];
 /** Buttons a person sees whose middle something else lies on, or that reach under the thread. */
 const covered = () => shell().evaluate(() => {
   const edge = document.querySelector('.dock.right')!.getBoundingClientRect().left;
