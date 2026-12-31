@@ -173,3 +173,15 @@ test('a locked note shows no words, a space shows its own notes, and a note open
   await shell().getByRole('option', { name: /^Supplier notes/ }).first().click();
   await expect(text()).toContainText('six weeks from order');
 });
+
+test('a deck and a page of Knowledge opened from the wall go back to their cards', async () => {
+  await start();
+  await toNotes();
+  for (const name of [/^Spanish basics/, /^Glossary/]) {
+    await card(name).getByRole('button', { name }).click();
+    await expect(wall()).toHaveCount(0);
+    await back();
+    await expect(wall()).toBeVisible();
+    await expect(card(name).getByRole('button', { name })).toBeFocused();
+  }
+});
