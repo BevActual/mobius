@@ -59,6 +59,12 @@ fn kept_in() -> Option<std::path::PathBuf> {
 }
 
 impl Views {
+    /// Lets go of every one of them.
+    pub(super) fn end(&self) {
+        let all = self.all.take();
+        drop(all);
+    }
+
     #[cfg(target_os = "linux")]
     pub(super) fn make_room(&self, window: u32, inner: &tao::window::Window) {
         use gtk::prelude::{BoxExt, WidgetExt};

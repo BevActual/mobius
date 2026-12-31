@@ -374,6 +374,10 @@ pub fn run(begin: impl FnOnce(&App) -> std::result::Result<(), Box<dyn std::erro
                 if let Some(end) = end.take() {
                     end(&app);
                 }
+                // While the thread is still whole: a web view that goes with the thread's own things finds others of them
+                // gone already, and on macOS that ends Mobius with a crash as it quits.
+                #[cfg(not(windows))]
+                main.views.end();
                 if app.0.again.load(Ordering::SeqCst) {
                     start_again();
                 }
