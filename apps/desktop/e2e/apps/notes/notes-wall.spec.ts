@@ -212,11 +212,41 @@ test('the notebooks stand at the left: one shows its own notes, takes what is wr
   await expect(wall().getByRole('article')).toHaveCount(2);
   await place(/^All notes/).click();
   await expect(card(/^Groceries/)).toBeVisible();
-  // In a small window there is only the wall, with everything on it.
+  // In a small window there is only the wall, which says itself what it shows.
   await place(/^Kestrel P2/).click();
   await resizeWindow(mobius!.app, 720, 760);
   await expect(places()).toHaveCount(0);
+  await expect(shell().getByRole('button', { name: 'Hide the list' })).toHaveCount(0);
+  await expect(wall().getByRole('heading', { name: 'Kestrel P2', level: 2 })).toBeVisible();
+  await expect(card(/^Groceries/)).toHaveCount(0);
+  await wall().getByRole('button', { name: 'Show all notes' }).click();
   await expect(card(/^Groceries/)).toBeVisible();
+});
+
+test('the list folds away and comes back, by its button and its key, and stays as it was left', async () => {
+  await start();
+  await toNotes();
+  await place(/^Kestrel P2/).click();
+  const wide = async () => (await wall().boundingBox())!.width;
+  const before = await wide();
+  await shell().getByRole('button', { name: 'Hide the list' }).click();
+  await expect(places()).toHaveCount(0);
+  await expect.poll(wide).toBeGreaterThan(before + 200);
+  // What shows does not change with it.
+  await expect(wall().getByRole('heading', { name: 'Kestrel P2', level: 2 })).toBeVisible();
+  await expect(card(/^Groceries/)).toHaveCount(0);
+  await card(/^Build plan/).getByRole('button', { name: /^Build plan/ }).click();
+  await expect(text()).toContainText('The build week starts');
+  await expect(places()).toHaveCount(0);
+  await shell().keyboard.press('Alt+l');
+  await expect(place(/^Build plan/)).toHaveAttribute('aria-current', 'page');
+  await shell().keyboard.press('Control+\\');
+  await expect(places()).toHaveCount(0);
+  await shell().reload();
+  await expect(shell().getByRole('button', { name: 'Show the list' })).toBeVisible({ timeout: 15_000 });
+  await expect(places()).toHaveCount(0);
+  await shell().getByRole('button', { name: 'Show the list' }).click();
+  await expect(places()).toBeVisible();
 });
 
 test('a note moves to another notebook from its card or by dragging it there, and a notebook is made and renamed at the left', async () => {
@@ -230,9 +260,17 @@ test('a note moves to another notebook from its card or by dragging it there, an
   await card(/^Groceries/).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Move to Home' }).click();
   await expect.poll(() => fs.existsSync(at('notes', 'Home', 'Groceries.md'))).toBe(true);
+  // The wall shows the first move before the next card is picked up: it lays its cards out again for it.
+  await expect(shell().getByText('Moved “Groceries” to Home')).toBeVisible();
+  await expect(card(/^Groceries/).locator('.nwall-foot')).toContainText('Home');
   await card(/^Build plan/).getByRole('button', { name: /^Build plan/ }).dragTo(place(/^Home/));
   await expect.poll(() => fs.existsSync(at('notes', 'Home', 'Build plan.md'))).toBe(true);
   await expect(place(/^Home/)).toContainText('2');
+  // Undo puts it back where it was.
+  await expect(shell().getByText('Moved “Build plan” to Home')).toBeVisible();
+  await shell().getByRole('status').filter({ hasText: 'Moved “Build plan”' }).getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => fs.existsSync(at('notes', 'Kestrel P2', 'Build plan.md'))).toBe(true);
+  await expect(place(/^Home/)).toContainText('1');
   await place(/^Home/).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Rename…' }).click();
   await shell().getByRole('textbox', { name: 'New name for Home' }).fill('House');

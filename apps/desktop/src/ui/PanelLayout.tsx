@@ -1,4 +1,5 @@
 import { useSideFolds } from './side-fold';
+import { putSideList, toggleSideList } from './bar-own';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefCallback, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { PointMenu, useMenuCounted, type MenuEntry } from './Menu';
 import { useInspector } from './PanelTabs';
@@ -112,11 +113,28 @@ export interface SavedLayout {
   fold?: Record<string, true>;
   /** Panels that open over the page (`over`) and were kept open: they sit in their dock. */
   kept?: Record<string, true>;
+  /** The list the app draws at its own left (`useSideList`) is folded away. */
+  listFolded?: true;
 }
 
 export interface FloatRect { x: number; y: number; width: number; height: number }
 /** The least a floating panel may be. */
 export const FLOAT_MIN = { width: 220, height: 160 } as const;
+
+/** Whether the app's own list is folded, from the layout it is drawn in. */
+const SideListContext = createContext<{ folded: boolean; toggle: () => void } | null>(null);
+/**
+ * The one way a list an app draws at its own left folds away (docs/design/apps-and-the-desk.md): a button after the name in
+ * the bar, Ctrl+\ and Alt+L. The app gives its id and whether the list `fits` now, and draws it while this is true; the
+ * choice is kept with the app's layout, so Reset layout brings it back. While it does not fit there is no button, and the
+ * keys open the app's list over the page. `fits` is false too while the list is the only thing on the page.
+ */
+export function useSideList(app: string, fits: boolean): boolean {
+  const layout = useContext(SideListContext);
+  const open = fits && layout?.folded !== true, toggle = layout?.toggle;
+  useEffect(() => (fits && toggle ? putSideList(app, open, toggle) : undefined), [app, fits, open, toggle]);
+  return open;
+}
 
 const storeKey = (app: string) => `mobius.layout.${app}`;
 const EMPTY: SavedLayout = { shown: {}, size: {} };
@@ -140,7 +158,7 @@ export function parseLayout(text: string | null): SavedLayout {
     }
     const fold = Object.fromEntries(Object.entries(v.fold ?? {}).filter(([, on]) => on === true)) as Record<string, true>;
     const kept = Object.fromEntries(Object.entries(v.kept ?? {}).filter(([, on]) => on === true)) as Record<string, true>;
-    return { shown, size, ...(Object.keys(front).length > 0 ? { front } : {}), ...(Object.keys(dock).length > 0 ? { dock } : {}), ...(Object.keys(float).length > 0 ? { float } : {}), ...(Object.keys(fold).length > 0 ? { fold } : {}), ...(Object.keys(kept).length > 0 ? { kept } : {}) };
+    return { shown, size, ...(Object.keys(front).length > 0 ? { front } : {}), ...(Object.keys(dock).length > 0 ? { dock } : {}), ...(Object.keys(float).length > 0 ? { float } : {}), ...(Object.keys(fold).length > 0 ? { fold } : {}), ...(Object.keys(kept).length > 0 ? { kept } : {}), ...(v.listFolded === true ? { listFolded: true as const } : {}) };
   } catch {
     return EMPTY;
   }
@@ -151,7 +169,7 @@ function readLayout(app: string): SavedLayout {
 }
 function writeLayout(app: string, layout: SavedLayout) {
   try {
-    if (DOCKS.every((d) => layout.size[d] === undefined) && Object.keys(layout.shown).length === 0 && Object.keys(layout.front ?? {}).length === 0 && Object.keys(layout.dock ?? {}).length === 0 && Object.keys(layout.float ?? {}).length === 0 && Object.keys(layout.fold ?? {}).length === 0 && Object.keys(layout.kept ?? {}).length === 0) window.localStorage.removeItem(storeKey(app));
+    if (!layout.listFolded && DOCKS.every((d) => layout.size[d] === undefined) && Object.keys(layout.shown).length === 0 && Object.keys(layout.front ?? {}).length === 0 && Object.keys(layout.dock ?? {}).length === 0 && Object.keys(layout.float ?? {}).length === 0 && Object.keys(layout.fold ?? {}).length === 0 && Object.keys(layout.kept ?? {}).length === 0) window.localStorage.removeItem(storeKey(app));
     else window.localStorage.setItem(storeKey(app), JSON.stringify(layout));
   } catch { /* Kept only until Mobius closes. */ }
 }
@@ -299,6 +317,8 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
     delete shown[id];
     return { ...rest, shown, ...(Object.keys(kept).length > 0 ? { kept } : {}) };
   }), [update]);
+  const foldList = useCallback(() => update(({ listFolded, ...rest }) => (listFolded ? rest : { ...rest, listFolded: true })), [update]);
+  const sideList = useMemo(() => ({ folded: saved.listFolded === true, toggle: foldList }), [saved.listFolded, foldList]);
   letGo.current = (id) => keepOpen(id, false);
   // The panel open over the page, which is never kept: another app, or the thing chosen in it, puts it away.
   const [over, setOver] = useState<string | null>(null);
@@ -387,6 +407,8 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
       const dock = !mac() && pressIs(LIST_KEY, e, false) ? 'left' : DOCKS.find((d) => pressIs(DOCK_KEYS[d], e, mac()));
       // A place that uses the key for itself says so (Music's notes join with Ctrl+J, as in a studio).
       if (dock && (e.target as Element | null)?.closest?.(`[data-own-keys~="${DOCK_KEYS[dock].replace('\\', '\\\\')}"]`)) return;
+      // An app with a list of its own at the left folds that (useSideList).
+      if (dock === 'left' && !away && toggleSideList(appId)) { e.preventDefault(); return; }
       const all = dock ? panels.filter((p) => p.dock === dock) : [];
       if (all.length === 0) return;
       e.preventDefault();
@@ -410,7 +432,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
     window.addEventListener('keydown', onDock, true);
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener(LIST_WANTED, onWanted); window.removeEventListener('keydown', onDock, true); window.removeEventListener('keydown', onKey); };
-  }, [panels, isShown, toggle, update]);
+  }, [appId, away, panels, isShown, toggle, update]);
 
   // Ctrl+F in an app with no find of its own goes to its search box, showing the app's list first when that is where the
   // box is. An app that finds in its own way (a page's words, a sheet's cells) has answered the key before this.
@@ -512,7 +534,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
         </div>
       )}
       <div ref={main} className="ui-panels-main">
-        <div className="ui-panels-content"><WorkSideContext.Provider value={null}><ShellPanels.Provider value={NO_SHELL_PANELS}>{children}</ShellPanels.Provider></WorkSideContext.Provider></div>
+        <div className="ui-panels-content"><WorkSideContext.Provider value={null}><ShellPanels.Provider value={NO_SHELL_PANELS}><SideListContext.Provider value={sideList}>{children}</SideListContext.Provider></ShellPanels.Provider></WorkSideContext.Provider></div>
         {b.panels.length > 0 && (
           <div ref={bottomDock} className="ui-dock" data-dock="bottom" style={{ height: b.size }} {...leaving(b)}>
             <DockEdge dock="bottom" size={b.size} onSize={(n) => resize('bottom', n)} />

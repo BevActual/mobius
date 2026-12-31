@@ -1,14 +1,15 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { isNotesFailure, type Notebook } from '@mobius/shared';
 import type { NotesState } from '../../common/library/useNotes';
 import { listDate, newItemIn } from '../../common/library/NotesSidebar';
 import { noteSort } from '../../common/library/note-sort';
 import { useOwnWork } from '../../common/library/own-work';
 import type { HubTarget } from '../../common/work/search-hub';
-import { PointMenu, type MenuEntry } from '../../ui';
+import { PointMenu, UndoToast, useSideList, type MenuEntry } from '../../ui';
 import { bookOf, inPlace, placeStill, placesOf, type NotesPlace, type PlacesList } from './notes-places';
 import { wallThings, type WallThing } from './wall-card';
 import { wallWay } from './wall-back';
+import { calm, ms, token } from './wall-motion';
 import './notes-places.css';
 
 const svg = (d: string) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
@@ -40,12 +41,16 @@ function useBooks(kind: 'cards' | 'wiki'): readonly Notebook[] | null {
 interface Placed {
   /** Everything Notes has here, in its own order; null until all of it is listed. */
   all: readonly WallThing[] | null;
-  /** What the wall shows of it. With no room for the list it is everything, as nothing would say otherwise. */
+  /** What the wall shows of it. */
   place: NotesPlace; setPlace: (place: NotesPlace) => void;
   list: PlacesList; pinned: ReadonlySet<string>;
+  /** The list stands at the left now; without it the wall says itself what it shows. */
+  beside: boolean;
+  /** Moves a note to another notebook, with Undo in a notice. */
+  moveTo: (path: string, title: string, book: string) => void;
 }
 const NOTHING: PlacesList = { pinned: 0, books: [], tags: [] };
-const PlacedContext = createContext<Placed>({ all: null, place: 'all', setPlace: () => undefined, list: NOTHING, pinned: NO_PINS });
+const PlacedContext = createContext<Placed>({ all: null, place: 'all', setPlace: () => undefined, list: NOTHING, pinned: NO_PINS, beside: true, moveTo: () => undefined });
 export const usePlaced = (): Placed => useContext(PlacedContext);
 
 /** The place and the notebooks folded open, kept while Mobius is open. */
@@ -76,20 +81,39 @@ export function NotesWithPlaces({ notes, pinned = NO_PINS, onOpen, onWiki, child
     sizes.observe(el);
     return () => sizes.disconnect();
   }, []);
-  const place = !wide ? 'all' : all ? placeStill(chosen, list) : chosen;
-  const placed = useMemo((): Placed => ({ all, place, list, pinned, setPlace: (to) => { placeKept = to; setChosen(to); } }), [all, place, list, pinned]);
+  const open = useSideList('notes', wide);
+  // The page glides to its new place; it is laid out once, not on every frame.
+  const pane = useRef<HTMLDivElement>(null), was = useRef<{ open: boolean; wide: boolean; left: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = pane.current, before = was.current;
+    if (!el) return;
+    const left = el.offsetLeft;
+    was.current = { open, wide, left };
+    if (!before || before.wide !== wide || before.open === open || before.left === left || calm()) return;
+    el.animate([{ transform: `translateX(${before.left - left}px)` }, { transform: 'none' }], { duration: ms('--dur-glide', 360), easing: token('--ease') || 'ease' });
+  }, [open, wide]);
+  const place = all ? placeStill(chosen, list) : chosen;
+  const [moved, setMoved] = useState<{ text: string; undo: () => void } | null>(null);
+  useEffect(() => { if (!moved) return undefined; const t = window.setTimeout(() => setMoved(null), 8000); return () => window.clearTimeout(t); }, [moved]);
+  const move = useRef(notes.move);
+  move.current = notes.move;
+  const moveTo = useCallback((path: string, title: string, book: string) => {
+    const from = path.split('/')[0]!;
+    void move.current?.(path, book).then((now) => { if (now) setMoved({ text: `Moved “${title}” to ${book}`, undo: () => { setMoved(null); void move.current?.(now, from); } }); });
+  }, []);
+  const placed = useMemo((): Placed => ({ all, place, list, pinned, beside: open, moveTo, setPlace: (to) => { placeKept = to; setChosen(to); } }), [all, place, list, pinned, open, moveTo]);
   return (
     <PlacedContext.Provider value={placed}>
-      <div ref={box} className="nplaces-view" data-wide={wide || undefined}>
+      <div ref={box} className="nplaces-view" data-wide={wide || undefined} data-open={open || undefined}>
         {wide && <Places notes={notes} onOpen={onOpen} onWiki={onWiki} />}
-        <div className="nplaces-pane">{children}</div>
+        <div ref={pane} className="nplaces-pane">{children}{moved && !notes.justTrashed && <UndoToast text={moved.text} onUndo={moved.undo} onDismiss={() => setMoved(null)} />}</div>
       </div>
     </PlacedContext.Provider>
   );
 }
 
 function Places({ notes, onOpen, onWiki }: { notes: NotesState; onOpen?: ((target: HubTarget) => void) | undefined; onWiki?: ((path: string, title: string) => void) | undefined }) {
-  const { all, place, setPlace, list } = usePlaced();
+  const { all, place, setPlace, list, moveTo } = usePlaced();
   const open = notes.page?.path;
   const [folds, setFolds] = useState(() => new Map(foldsKept));
   const [more, setMore] = useState<ReadonlySet<string>>(new Set());
@@ -136,7 +160,7 @@ function Places({ notes, onOpen, onWiki }: { notes: NotesState; onOpen?: ((targe
   const drop = (b: PlacesList['books'][number]) => (b.own && notes.move ? {
     onDragOver: (e: DragEvent) => { if (e.dataTransfer.types.includes(NOTE_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move' as const; setOver(b.name); } },
     onDragLeave: () => setOver((o) => (o === b.name ? null : o)),
-    onDrop: (e: DragEvent) => { const path = e.dataTransfer.getData(NOTE_DRAG); setOver(null); if (path) { e.preventDefault(); void notes.move!(path, b.name); } },
+    onDrop: (e: DragEvent) => { const path = e.dataTransfer.getData(NOTE_DRAG); setOver(null); if (path) { e.preventDefault(); moveTo(path, all?.find((t) => t.kind === 'notes' && t.path === path)?.title ?? 'the note', b.name); } },
   } : {});
   // Up and Down go from row to row, as in every list.
   const keys = (e: KeyboardEvent<HTMLElement>) => {
@@ -185,6 +209,10 @@ function Places({ notes, onOpen, onWiki }: { notes: NotesState; onOpen?: ((targe
     </nav>
   );
 }
+
+/** What the chosen place is called, for the wall when the list is folded away. */
+export const placeName = ({ place, list }: Placed): string | null =>
+  place === 'all' ? null : place === 'pinned' ? 'Pinned' : place.startsWith('tag:') ? `#${list.tags.find((t) => `tag:${t.tag}` === place)?.label ?? place.slice(4)}` : list.books.find((b) => `book:${b.name}` === place)?.label ?? bookOf(place);
 
 /** What is on the wall now. In a notebook its name is said once, at the left, and not on every card. */
 export const shownIn = (placed: Placed): readonly WallThing[] | null => (placed.all === null ? null : placed.place === 'all' ? placed.all : placed.all.filter((t) => inPlace(t, placed.place, placed.pinned)).map((t) => (bookOf(placed.place) === null ? t : { ...t, place: '' })));
