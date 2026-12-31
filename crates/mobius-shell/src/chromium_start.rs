@@ -74,25 +74,25 @@ fn words(newer: Option<&str>, problem: Option<&str>) -> Words {
 /// On a thread of its own, so the rest of Mobius (the installer asking it to quit, too) still gets answers.
 #[cfg(windows)]
 pub fn say_it_failed(app: &tauri::AppHandle, data: &Path) {
+    use crate::update_feed;
     use windows::Win32::UI::WindowsAndMessaging::{IDNO, IDRETRY, IDYES, MB_ICONWARNING, MB_RETRYCANCEL, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNOCANCEL, MessageBoxW};
     use windows::core::{HSTRING, w};
     eprintln!("[window] Chromium could not start; saying so");
     let (app, count) = (app.clone(), data.join(FILE));
     std::thread::spawn(move || {
-        let mut newer = crate::background::block_on(crate::updater::newer(&app));
+        let newer = crate::updater::newer(&app.package_info().version.to_string());
         let mut problem = None;
         loop {
             let words = words(newer.as_ref().map(|u| u.version.as_str()), problem.as_deref());
             let buttons = if words.update { MB_YESNOCANCEL } else { MB_RETRYCANCEL };
             // SAFETY: a message box with no owner; both texts outlive the call.
             let chosen = unsafe { MessageBoxW(None, &HSTRING::from(words.text), w!("Mobius"), buttons | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST) };
-            if chosen == IDYES && let Some(update) = newer.take() {
-                // The installer closes Mobius and starts the new version; coming back here means it did not.
-                match crate::background::block_on(update.download_and_install(|_, _| {}, || {})) {
-                    Ok(()) => app.restart(),
-                    Err(e) => problem = Some(e.to_string()),
+            if chosen == IDYES && let Some(update) = newer.clone() {
+                // The installer starts the new version once this one has ended; coming back here means it was not started.
+                match update.download(&update_feed::waiting_place(), update_feed::KEY, |_, _| {}).and_then(|here| here.start(update_feed::KEY)) {
+                    Ok(()) => std::process::exit(0),
+                    Err(e) => problem = Some(e),
                 }
-                newer = Some(update);
                 continue;
             }
             if chosen == IDNO || chosen == IDRETRY {

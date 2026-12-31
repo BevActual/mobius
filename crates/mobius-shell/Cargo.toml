@@ -35,7 +35,9 @@ global-hotkey = "0.8"
 notify-rust = "4.17"
 arboard = "3"
 zeroize = "1"
-tauri-plugin-updater = "2"
+# Checking that an update is signed as Mobius (MIT), and which version is newer (MIT or Apache-2.0): src/update_feed.rs.
+minisign-verify = "0.2"
+semver = "1"
 getrandom = "0.3"
 # When each start is written in the log (src/run_log.rs).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
@@ -60,6 +62,8 @@ libloading = "0.7"
 
 [dev-dependencies]
 tempfile = "3"
+# Signs with a key made for the test, as a release does. MIT.
+minisign = "0.11"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

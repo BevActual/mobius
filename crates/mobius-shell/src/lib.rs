@@ -42,6 +42,7 @@ mod recorder_watch;
 mod menu;
 mod profiles;
 mod updater;
+mod update_feed;
 mod toast;
 mod engine;
 #[cfg(not(windows))]
@@ -667,7 +668,6 @@ pub fn run() {
     #[cfg(windows)]
     let _ = mobius_workspace::notes::FILE_HOLDERS.set(file_holders);
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![bridge, mp4_part, mp4_finish])
         // Video clips for the window's player, streamed in parts as it asks: only clips in a Video project.
         .register_asynchronous_uri_scheme_protocol("media", |ctx, request, responder| {

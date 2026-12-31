@@ -31,6 +31,7 @@ const ALLOWED: &[(&str, usize, &str)] = &[
     ("mobius-shell/src/chromium_start.rs", 1, "how often starting failed; none is as good"),
     ("mobius-shell/src/gpu_watch.rs", 1, "a mark while the graphics start; none is as good"),
     ("mobius-shell/src/hang_watch.rs", 1, "a report for finding a fault"),
+    ("mobius-shell/src/update_feed.rs", 1, "an update that is downloaded, checked, and thrown away when it is not whole"),
     ("mobius-sync/src/round.rs", 2, "a synced file written aside, put on the disk and then given its name"),
     ("mobius-workspace/src/checkpoints.rs", 5, "git's own folder, whose files it writes aside or can do without"),
     ("mobius-workspace/src/files.rs", 2, "an archive given its name once it is whole, and one being unpacked"),
