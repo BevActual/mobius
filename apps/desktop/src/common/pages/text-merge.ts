@@ -196,3 +196,15 @@ export function mergeFile(base: string, ours: string, theirs: string): string | 
   const v = mergeValue(b, o, t);
   return v === CLASH ? null : JSON.stringify(v, null, ours.trim().includes('\n') ? 2 : undefined) + (ours.endsWith('\n') ? '\n' : '');
 }
+
+/** Whether all that `ours` did to `base` is in `theirs` too: it was made from ours, with nothing of it taken out. */
+export function holdsAll(base: string, ours: string, theirs: string): boolean {
+  if (mergeFile(base, ours, theirs) === theirs) return true;
+  if (/^\s*[[{]/.test(ours) && parsed(ours) !== undefined) return false;
+  const since = wordHunks(ours, theirs);
+  return wordHunks(base, ours).every((o) => since.every((h) => (o.bFrom === o.bTo
+    // Taken out by us: nothing is put back in its place.
+    ? h.aTo < o.bFrom || h.aFrom > o.bFrom
+    // Written by us: something may be added in it or beside it, none of it is gone.
+    : h.aFrom === h.aTo || h.aTo <= o.bFrom || h.aFrom >= o.bTo)));
+}

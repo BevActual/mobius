@@ -24,7 +24,7 @@ pub fn is_skill_tool(name: &str) -> bool {
 pub fn tool_descriptions() -> Vec<Value> {
     vec![
         json!({ "name": "skills.list", "capability": "skills.read", "description": "List the skills the person keeps: procedures to follow for tasks that come back, each with a name and when to use it.", "input_schema": { "type": "object", "properties": {} } }),
-        json!({ "name": "skills.read", "capability": "skills.read", "resource_arg": "name", "description": "Read one skill: its description and its steps. Follow the steps when the task matches. To improve a skill, change skills/<name>/SKILL.md with files.edit; the person keeps or discards the change.", "input_schema": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] } }),
+        json!({ "name": "skills.read", "names": [], "capability": "skills.read", "resource_arg": "name", "description": "Read one skill: its description and its steps. Follow the steps when the task matches. To improve a skill, change skills/<name>/SKILL.md with files.edit; the person keeps or discards the change.", "input_schema": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] } }),
     ]
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import type { CalendarDraft } from '@mobius/shared';
+import type { CalendarDraft, CalendarEvent } from '@mobius/shared';
 import { growFrom } from '../../common/basics/motion';
 import { clock, localDate, repeatLabel } from '../../common/time/calendar-view';
 import { formatWith } from '../../common/time/dates';
@@ -35,7 +35,7 @@ export function SaidEvent({ said, into, choices, onInto }: { said: Said; into: s
  * Quick event: an event said in words ("Lunch fri 1pm"), typed in a field that opens under the toolbar, from Q or
  * Calendar › Quick event. A press elsewhere closes it.
  */
-export function QuickEvent({ calendar, into, choices, onAdded, onClose, onDetails }: { calendar: CalendarState; into: string; choices: readonly string[]; onAdded: (start: string) => void; onClose: () => void; /** On the one-row bar, a pop-up that grows out of New event: the whole form instead. */ onDetails?: (said: { title: string; into: string }) => void }) {
+export function QuickEvent({ calendar, into, choices, onAdded, onClose, onDetails }: { calendar: CalendarState; into: string; choices: readonly string[]; onAdded: (made: CalendarEvent) => void; onClose: () => void; /** On the one-row bar, a pop-up that grows out of New event: the whole form instead. */ onDetails?: (said: { title: string; into: string }) => void }) {
   const self = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = self.current;
@@ -54,7 +54,7 @@ export function QuickEvent({ calendar, into, choices, onAdded, onClose, onDetail
   return <div ref={self} className={onDetails ? 'cal-quick-at ui-popover glass' : 'cal-quick-at'}><QuickAdd calendar={calendar} into={into} choices={choices} onAdded={onAdded} onClose={onClose} {...(onDetails ? { onDetails } : {})} /></div>;
 }
 
-function QuickAdd({ calendar, into: first, choices, onAdded, onClose, onDetails }: { onDetails?: (said: { title: string; into: string }) => void; calendar: CalendarState; into: string; /** The calendars it can go into, for the calendar pill's menu. */ choices: readonly string[]; onAdded: (start: string) => void; onClose: () => void }) {
+function QuickAdd({ calendar, into: first, choices, onAdded, onClose, onDetails }: { onDetails?: (said: { title: string; into: string }) => void; calendar: CalendarState; into: string; /** The calendars it can go into, for the calendar pill's menu. */ choices: readonly string[]; onAdded: (made: CalendarEvent) => void; onClose: () => void }) {
   const [text, setText] = useState('');
   const [into, setInto] = useState(first);
   const [busy, setBusy] = useState(false);
@@ -64,9 +64,9 @@ function QuickAdd({ calendar, into: first, choices, onAdded, onClose, onDetails 
     event.preventDefault();
     if (!parsed || busy) return;
     setBusy(true);
-    const ok = await calendar.add(into, draftOf(parsed));
+    const made = await calendar.add(into, draftOf(parsed));
     setBusy(false);
-    if (ok) { setText(''); onAdded(parsed.start); }
+    if (made) { setText(''); onAdded(made); }
   };
   return (
     <form className="cal-quick" role="search" aria-label="Quick add" onSubmit={(e) => void submit(e)}>

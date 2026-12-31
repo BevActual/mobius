@@ -49,6 +49,12 @@ written down as soon as the question appears (`setAside`), so a crash meanwhile 
 Notes and Docs, elsewhere as a copy beside it, which goes again if they keep their own. Coming back to the window reads the
 open page again.
 
+A save that went through can still be written over a moment later, by a program that had read the file before it. So before
+the file's words take the place of the page's, what was typed here since the page was read is looked for in them
+(`keepOverwritten`): when some of it is missing, the page as it was saved goes among its versions, or beside it as a copy, and one line says so with
+a button that shows it (`window/WordsKept.tsx`). The question of which version to keep is asked over the page in Notes,
+Docs and Slides; for the other apps on `useNotes` the same file asks it, and an app new to it is added to its list in `App.tsx`.
+
 A page open live (`docs/design/live-documents.md`) is a copy in the engine that can outlive the page that made it, over a
 reload or into another window. The owner tells the engine what the file held each time it reads or writes it
 (`live.fileIs`); a window taking the copy over goes on from that (`live.file`, `follow` in `useNotes.ts`), so only what

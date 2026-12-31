@@ -12,5 +12,6 @@
     "guideNone": "Each project says itself how it is written, in AGENTS.md or CLAUDE.md",
     "tools": { "own": ["code", "terminal"], "with": [] },
     "checksNone": "Its tests are run by a tool, code.test, which Mobius is told to use"
-  }
+  },
+  "modes": [{ "id": "debug" }]
 }

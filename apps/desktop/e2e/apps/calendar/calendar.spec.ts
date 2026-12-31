@@ -1320,8 +1320,30 @@ test('with the Desk on, today is the widest day and a sentence at the foot adds 
   await expect(foot()).toHaveValue('');
   expect(fs.readFileSync(file('Calendar'), 'utf8')).toContain(`DTSTART:${ics(today())}T130000`);
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-desk.png') });
-  await page().getByRole('button', { name: 'Undo', exact: true }).click();
+  // The field still has the keyboard: Ctrl+Z there takes the event back.
+  await foot().press('Control+z');
   await expect(block).toHaveCount(0);
+
+  // The whole form too: Ctrl+N and Enter, then Undo in the bar, also once its line has gone; and Ctrl+Z.
+  const undo = shell().locator('.one-bar').getByRole('button', { name: 'Undo', exact: true });
+  const tea = page().getByRole('button', { name: /^Tea with Ana/ });
+  const viaForm = async () => {
+    await foot().blur();
+    await shell().keyboard.press('n');
+    const title = shell().getByRole('dialog', { name: 'New event' }).getByRole('textbox', { name: 'Title' });
+    await title.fill('Tea with Ana today 3pm');
+    await title.press('Enter');
+    await expect(tea).toBeVisible();
+  };
+  await viaForm();
+  await page().locator('.ui-undo').getByRole('button', { name: 'Dismiss' }).click();
+  await expect(page().locator('.ui-undo')).toHaveCount(0);
+  await undo.click();
+  await expect(tea).toHaveCount(0);
+  await expect(undo).toBeDisabled();
+  await viaForm();
+  await shell().keyboard.press('Control+z');
+  await expect(tea).toHaveCount(0);
 });
 
 test('with the Desk on, an event opens beside itself with everything it can do, and a small window shows the day and the next', async () => {

@@ -1101,7 +1101,7 @@ fn tool_list() -> Vec<Value> {
         json!({ "name": "calendar.list", "capability": "calendar.read",
             "description": "Read the person's events in the Calendar app between two days (both included), from every calendar. Leave the days out for the next seven days. To find one event whose day you don't know (\"my dentist appointment\"), give find instead of days.",
             "input_schema": { "type": "object", "properties": { "from": { "type": "string", "description": "First day, YYYY-MM-DD." }, "to": { "type": "string", "description": "Last day, YYYY-MM-DD." }, "find": { "type": "string", "description": "Words of the event's title, such as dentist. With no days given, looks through the last 30 days and the next year." } } } }),
-        json!({ "name": "calendar.add", "capability": "calendar.write", "resource_arg": "calendar",
+        json!({ "name": "calendar.add", "capability": "calendar.write", "resource_arg": "calendar", "names": [],
             "description": "Add an event to one of the person's calendars in the Calendar app. It does not invite anyone. The answer's `clashes` are the events already at that time, so there is no need to look first: when the person asked for the event, add it, then tell them of any clash.",
             "input_schema": { "type": "object", "properties": {
                 "calendar": { "type": "string", "description": "Which calendar: Calendar, unless the person names another (calendar.list shows each event's)." },
@@ -1126,7 +1126,7 @@ fn tool_list() -> Vec<Value> {
                 "to": { "type": "string", "description": "Last day, YYYY-MM-DD. Defaults to seven days on." },
                 "dayStart": { "type": "string", "description": "When the working day starts, HH:MM. Defaults to 09:00." },
                 "dayEnd": { "type": "string", "description": "When it ends, HH:MM. Defaults to 17:30." } } } }),
-        json!({ "name": "calendar.update", "capability": "calendar.write", "resource_arg": "calendar",
+        json!({ "name": "calendar.update", "capability": "calendar.write", "resource_arg": "calendar", "names": [],
             "description": "Change an event in the Calendar app, found by the id calendar.list gave: its title, times, place, notes or how it repeats. Give only what changes: with a new start and no end it lasts as long as it did, so there is nothing to ask. For a repeating event, a new start moves the whole series to start there.",
             "input_schema": { "type": "object", "properties": {
                 "calendar": { "type": "string" }, "id": { "type": "string" }, "title": { "type": "string" },

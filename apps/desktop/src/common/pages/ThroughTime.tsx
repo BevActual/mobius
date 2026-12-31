@@ -59,13 +59,15 @@ function stopsOf(versions: readonly NoteVersion[], now: string): Stop[] {
   return [...old.map((v, i): Stop => ({ content: v.content, whenMs: v.whenMs, by: by(i), ...(v.name ? { name: v.name } : {}) })), { content: now, whenMs: null, by: by(old.length) }];
 }
 
-export function ThroughTime({ kind, path, text, editor, over, onRestore, onList, onClose, onNote }: {
+export function ThroughTime({ kind, path, text, editor, over, first = null, onRestore, onList, onClose, onNote }: {
   kind: 'docs' | 'notes';
   path: string; text: string;
   /** The page's own editor: the past is drawn by one like it, so it looks the same. */
   editor: Editor;
   /** What the slider lies over: the document's whole area, so it stays while the page scrolls. */
   over: HTMLElement | null;
+  /** The version to begin at; the page as it is now when left out. */
+  first?: number | null;
   onRestore: (content: string, whenMs: number) => void;
   /** The same versions as a list, compared line by line. */
   onList: () => void;
@@ -119,7 +121,8 @@ export function ThroughTime({ kind, path, text, editor, over, onRestore, onList,
 
   const stops = useMemo(() => stopsOf(versions ?? [], text), [versions, text]);
   const last = stops.length - 1;
-  const index = Math.min(at ?? last, last);
+  const begin = first === null || !versions?.length ? last : Math.max(0, stops.findLastIndex((s) => s.whenMs !== null && s.whenMs <= first));
+  const index = Math.min(at ?? begin, last);
   const stop = stops[index]!;
   const now = Date.now();
   const when = stop.whenMs === null ? 'Now' : `${dayOf(stop.whenMs, now)}, ${timeLabel(stop.whenMs)}`;

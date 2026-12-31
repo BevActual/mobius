@@ -5,20 +5,22 @@ use std::time::Duration;
 
 use javascriptcore::ValueExt;
 use serde_json::Value;
-use tauri::{Webview, Wry};
 use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
+use wry::WebViewExtUnix;
+
+use crate::native::View;
 
 const WAIT: Duration = Duration::from_secs(10);
 
 /// Runs an expression in the page and returns its value as JSON. `isolated`: in a world of its own, which sees the
 /// page's DOM but none of its scripts or globals. A promise is waited for.
-pub fn eval(webview: &Webview<Wry>, expression: &str, isolated: bool) -> Result<Value, String> {
+pub fn eval(page: &View, expression: &str, isolated: bool) -> Result<Value, String> {
     let (send, answer) = mpsc::channel::<Result<Value, String>>();
     // The value goes back as text, so anything JSON can say arrives whole and undefined becomes null.
     let body = format!("const value = await ({expression});\nreturn value === undefined ? 'null' : JSON.stringify(value);");
-    webview
-        .with_webview(move |platform| {
-            let view = platform.inner();
+    page
+        .with(move |view| {
+            let view = view.webview();
             let world = isolated.then_some("mobius");
             view.call_async_javascript_function(&body, None, world, None, None::<&webkit2gtk::gio::Cancellable>, move |result| {
                 let value = result
@@ -32,11 +34,11 @@ pub fn eval(webview: &Webview<Wry>, expression: &str, isolated: bool) -> Result<
 }
 
 /// What the page shows right now, as PNG bytes.
-pub fn picture(webview: &Webview<Wry>) -> Option<Vec<u8>> {
+pub fn picture(page: &View) -> Option<Vec<u8>> {
     let (send, answer) = mpsc::channel::<Option<Vec<u8>>>();
-    webview
-        .with_webview(move |platform| {
-            platform.inner().snapshot(SnapshotRegion::Visible, SnapshotOptions::NONE, None::<&webkit2gtk::gio::Cancellable>, move |result| {
+    page
+        .with(move |view| {
+            view.webview().snapshot(SnapshotRegion::Visible, SnapshotOptions::NONE, None::<&webkit2gtk::gio::Cancellable>, move |result| {
                 let bytes = result.ok().and_then(|surface| cairo::ImageSurface::try_from(surface).ok()).and_then(|image| {
                     let mut out = Vec::new();
                     image.write_to_png(&mut out).ok().map(|()| out)
@@ -49,10 +51,10 @@ pub fn picture(webview: &Webview<Wry>) -> Option<Vec<u8>> {
 }
 
 /// Whether the page can go back and forward.
-pub fn history(webview: &Webview<Wry>) -> (bool, bool) {
+pub fn history(page: &View) -> (bool, bool) {
     let (send, answer) = mpsc::channel::<(bool, bool)>();
-    let asked = webview.with_webview(move |platform| {
-        let view = platform.inner();
+    let asked = page.with(move |view| {
+        let view = view.webview();
         let _ = send.send((view.can_go_back(), view.can_go_forward()));
     });
     if asked.is_err() {

@@ -38,8 +38,8 @@ const ALLOWED: &[(&str, usize, &str)] = &[
     ("mobius-workspace/src/webm.rs", 1, "a film given its name once it is whole"),
 ];
 
-/// The crate the rule is about, and programs that are built on their own.
-const OUTSIDE: [&str; 4] = ["mobius-save", "mobius-play", "mobius-plugins", "mobius-voice"];
+/// The crate the rule is about, programs that are built on their own, and the tool that signs a release as it is made.
+const OUTSIDE: [&str; 5] = ["mobius-save", "mobius-play", "mobius-plugins", "mobius-voice", "mobius-sign"];
 
 fn rust_files(folder: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {

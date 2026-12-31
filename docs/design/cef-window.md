@@ -31,7 +31,7 @@ should be.
     window, reach its page; those sent to another window do not.
   - Events and answers reach the page by different ways. Each event has a number and each answer says how many were sent
     before it (`mobius-events`), so the page takes those in first.
-  - `asset(app, path, first_script)` serves the interface's files from what is built into the program, with the page's own
+  - `asset(path, first_script)` serves the interface's files from what is built into the program, with the page's own
     Content-Security-Policy. The first script is let in by a number used once.
   - `sink(script)` is the engine's: it runs the script in the window's page.
 - **`crates/mobius-shell/src/surface.rs`.** What the rest of the shell asks of a window's interface (fit, zoom, focus,
@@ -41,7 +41,7 @@ should be.
   the Browser's pages.
   - The interface has a Chromium profile of its own, beside the one web pages use. Only that profile answers
     `http://tauri.localhost` (the files and `/__ipc/`) and `http://media.localhost` (Video's clips). These are the
-    addresses Tauri uses on Windows, so nothing in the interface depends on the engine, and no scheme has to be registered in
+    addresses the interface had on Windows from the start (Tauri's), so what it keeps there stays, and no scheme has to be registered in
     every process. A web page asking for them gets nothing.
   - Its main page never goes anywhere else: a link to the web opens as a tab of the Browser.
   - Chromium draws with the graphics card when it draws the window, watched by `gpu_watch`.
