@@ -189,15 +189,15 @@ test('what Mobius writes comes in row by row while its chart grows, once, and ty
   await log.getByRole('button', { name: 'Allow once' }).first().click();
   await expect(log.locator('.msg.assistant').last()).toHaveText('Added two and a chart.');
   // The sheet can hear of the change a moment after the answer is written.
-  await expect.poll(() => shell().evaluate(() => (window as unknown as { moved: { what: string }[] }).moved.some((m) => m.what.startsWith('path')))).toBe(true);
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { moved: { what: string }[] }).moved.some((m) => m.what.startsWith('I ')))).toBe(true);
   const first = await moved();
   expect(first.filter((m) => m.what.startsWith('TD')).map((m) => m.what)).toEqual(['TD 5:0', 'TD 5:1', 'TD 6:0', 'TD 6:1']);
   const at = (what: string) => first.find((m) => m.what === what)!;
   expect(at('TD 5:0').delay).toBe(at('TD 5:1').delay);
   expect(at('TD 6:0').delay).toBeGreaterThan(at('TD 5:0').delay);
-  const bars = first.filter((m) => m.what.startsWith('path'));
+  const bars = first.filter((m) => m.what.startsWith('I '));
   expect(bars.length).toBeGreaterThan(3);
-  expect(bars.every((b) => b.from === 'scaleY(0)')).toBe(true);
+  expect(bars.every((b) => b.from === 'scaleX(0)')).toBe(true);
   await expect(cell('B7')).toHaveText('5');
   // The person's own typing moves nothing.
   await cell('B6').click();
@@ -211,11 +211,13 @@ test('what Mobius writes comes in row by row while its chart grows, once, and ty
   await log.getByRole('button', { name: 'Allow once' }).last().click();
   await expect(log.locator('.msg.assistant').last()).toHaveText('Doubled the taxis.');
   await expect(cell('B7')).toHaveText('10');
-  await expect.poll(() => shell().evaluate(() => (window as unknown as { moved: { what: string }[] }).moved.some((m) => m.what.startsWith('path')))).toBe(true);
+  const taxi = shell().getByRole('figure', { name: 'Chart: How many' }).locator('li', { hasText: 'Taxi' });
+  await expect(taxi).toContainText('10');
   const second = await moved();
   expect(second.filter((m) => m.what.startsWith('TD')).map((m) => m.what)).toEqual(['TD 6:1']);
-  const grew = second.filter((m) => m.what.startsWith('path')).at(-1)!;
-  expect(grew.from).toMatch(/^scaleY\(0\.[1-9]/);
+  // Its bar was there, so it glides to its new length instead of growing in again.
+  expect(second.filter((m) => m.what.startsWith('I '))).toEqual([]);
+  await expect.poll(() => taxi.locator('i').evaluate((el) => Math.round((el.getBoundingClientRect().width / el.parentElement!.parentElement!.querySelector('li:first-child i')!.getBoundingClientRect().width) * 100))).toBe(71);
 });
 
 test('a table is typed with Tab and Enter in a new workbook straight away, and the workbook takes a name', async () => {
