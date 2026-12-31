@@ -1255,3 +1255,22 @@ test('a card and its app are one thing on the way in: they start and land in the
   expect(Math.max(...apart)).toBeLessThan(2);
 });
 
+test('the window’s own buttons answer the first press with a dialog or Ctrl+K open', async () => {
+  put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
+  await start();
+  await launchApp('Tasks');
+  await expect(shell().locator('.one-bar')).toBeVisible();
+  // What is under the middle of each button is the button, whatever is open over the page.
+  const free = () => shell().evaluate(() => [...document.querySelectorAll('.one-bar .window-btn')].map((b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }));
+  expect(await free()).toEqual([true, true, true]);
+  await shell().keyboard.press('Control+k');
+  await expect(shell().locator('.launcher-backdrop')).toBeAttached();
+  expect(await free()).toEqual([true, true, true]);
+  await shot('strip-launcher');
+  // A press on the page still puts it away.
+  await shell().mouse.click(20, 500);
+  await expect(shell().locator('.launcher-backdrop')).toHaveCount(0);
+  // The top edge is one to pull while the window is not maximized.
+  await expect(shell().locator('html')).toHaveAttribute('data-top-edge', '');
+});
+

@@ -63,6 +63,9 @@ export interface PanelSpec {
    *  away with one button or the dock's key, which the app remembers. In less room it opens over the page as above
    *  (docs/design/apps-and-the-desk.md, The list at the left). */
   stands?: boolean;
+  /** With `over`: the app draws this list at its own left where there is room (Notes), so only in less room does this one
+   *  have the button in the bar. */
+  small?: boolean;
   /** How wide it is over the page, where a list needs more than one column (320 unless said). */
   overWidth?: number;
 }
@@ -126,8 +129,8 @@ const SideListContext = createContext<{ folded: boolean; roomy: boolean; toggle:
 /**
  * The one way a list an app draws at its own left folds away (docs/design/apps-and-the-desk.md): a button after the name in
  * the bar, Ctrl+\ and Alt+L. The app gives its id and whether the list `fits` now, and draws it while this is true; the
- * choice is kept with the app's layout, so Reset layout brings it back. While it does not fit there is no button, and the
- * keys open the app's list over the page. `fits` is false too while the list is the only thing on the page.
+ * choice is kept with the app's layout, so Reset layout brings it back. While it does not fit, the
+ * button and the keys open the app's list over the page. `fits` is false too while the list is the only thing on the page.
  */
 export function useSideList(app: string, fits: boolean, places = false): boolean {
   const layout = useContext(SideListContext);
@@ -383,8 +386,8 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
     if (now.length > 0) update((was) => ({ ...withFront(was, now), shown: { ...was.shown, ...Object.fromEntries(now.map((p) => [p.id, true])) } }));
   }, [panels, update]);
 
-  // A list that stands has the same button and keys as one an app draws itself.
-  const standing = away || !roomy ? undefined : panels.find((p) => p.stands && p.over === undefined), standingOpen = standing !== undefined && isShown(standing), standingId = standing?.id;
+  // A list that stands has the same button and keys as one an app draws itself; in less room they open it over the page.
+  const standing = away ? undefined : panels.find((p) => (roomy ? p.stands && p.over === undefined : p.over !== undefined && (p.stands || p.small))), standingOpen = standing !== undefined && isShown(standing), standingId = standing?.id;
   const foldStanding = useRef(() => undefined as void);
   foldStanding.current = () => { if (standingId) toggle(standingId); };
   useEffect(() => (standingId ? putSideList(appId, standingOpen, () => foldStanding.current()) : undefined), [appId, standingId, standingOpen]);
@@ -621,7 +624,7 @@ function OverPage({ onPressed, panel, onClose, onKeep }: { /** Something in it w
     };
     take = window.setTimeout(() => tryTake(10), 40);
     // Its rows' menus, the questions they ask and tips are drawn at the end of the page: a press there is not elsewhere.
-    const own = (at: EventTarget | null) => at instanceof Element && (box.current?.contains(at) || at.closest('[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], .ui-menu-positioner') !== null);
+    const own = (at: EventTarget | null) => at instanceof Element && (box.current?.contains(at) || at.closest('[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], .ui-menu-positioner, [data-list-button]') !== null);
     const press = (e: PointerEvent) => { if (!own(e.target)) close.current(); };
     const key = (e: KeyboardEvent) => {
       // A menu that is open has the key first; one that is only fading away has let go of it.

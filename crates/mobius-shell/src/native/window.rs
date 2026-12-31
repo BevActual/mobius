@@ -249,6 +249,14 @@ impl Window {
         })
     }
 
+    /// The top edge follows the pointer until the button is let go of. A window that has no edge to pull (maximised, or of
+    /// one size) is moved instead.
+    pub fn start_resizing_top(&self) -> Result<()> {
+        self.tell(|w| {
+            let _ = if w.is_resizable() && !w.is_maximized() { w.drag_resize_window(tao::window::ResizeDirection::North) } else { w.drag_window() };
+        })
+    }
+
     /// Asks it to close, as its close button does.
     pub fn close(&self) -> Result<()> {
         self.app.send(Message::Close(self.shared.id))
