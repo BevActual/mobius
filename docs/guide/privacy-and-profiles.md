@@ -38,7 +38,8 @@ interface cannot get around them. See [Working with Mobius](working-with-mobius.
   or a service on your network.
 - **Settings › Browser › Privacy › Block ads and trackers**: off by default. While it is on, Mobius fetches two public lists
   of what to block from easylist.to every few days. It sends nothing about the pages you open.
-- **Citing papers in Docs** looks a paper up at doi.org and Crossref when you ask for it, and downloads a reference style from
+- **Citing papers in Docs** looks a paper up at doi.org and Crossref when you ask for it, or when you press **Look them up**
+  before sharing (it is sent each paper's DOI, or its title and first author when it has none), and downloads a reference style from
   the Citation Style Language project on GitHub the first time you use it. Neither is sent your document.
 - **Prices and practice money in Finance** come from Alpaca, only after you connect a practice account of your own. It is asked
   about the companies you hold, watch or look up, never how much you hold or paid. The practice account and its orders are kept by

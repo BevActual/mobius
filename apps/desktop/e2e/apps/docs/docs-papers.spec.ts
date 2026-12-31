@@ -148,6 +148,8 @@ test('papers are found and cited at the cursor, and the reference list keeps its
   // The Word copy has the words.
   await barShare(shell).click();
   await shell.getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  // Mobius asks first about papers not looked up since they changed (second-look.md).
+  await shell.getByRole('dialog', { name: 'Before you share' }).getByRole('button', { name: 'Share anyway' }).click();
   await expect(shell.getByRole('status').filter({ hasText: 'Saved to Exports/Cells.docx' })).toBeVisible();
 
   // The last citation of a paper taken out, it leaves the list.

@@ -23,6 +23,7 @@ you want to build or change Mobius, go to **Developers**.
 | [The Desk](guide/the-desk.md) | Where Mobius opens: what needs you, your day, what is open, and your spaces |
 | [Working with Mobius](guide/working-with-mobius.md) | Mode and permission, app modes, the Mobius panel; Keep, Discard and Try another; Rewind; what always asks |
 | [Change it once](guide/change-it-once.md) | Changing a date, a price or a name everywhere it is, from the one place you changed it |
+| [Numbers that keep up](guide/numbers-that-keep-up.md) | Numbers and figures in a document that follow the sheet or notebook they came from |
 | [Second look](guide/second-look.md) | What doesn't add up in a message or a document, asked before it goes out |
 | [The making of](guide/the-making-of.md) | A short film of a space's work growing from nothing to finished |
 | [Try it both ways](guide/try-it-both-ways.md) | Trying a space's work another way beside the real one, and keeping one |

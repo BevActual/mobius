@@ -113,6 +113,10 @@ Longer documents, with an outline and comments.
   ACS). A style is downloaded the first time you use it, and then works without the internet. Press a citation to add a page, say only the year, open the paper, correct its details or take it out. In the
   file a citation is `[@whittingham2004, p. 4275]`, as Pandoc writes it; Word, PDF, web and email copies have the words.
   Your papers are one file, `papers/library.json`, and Mobius can find and cite them for you too.
+- **Numbers that keep up**: a number pasted from a sheet or a notebook, and a notebook's figure, remember where they came
+  from. When that changes, a card offers the new one, and nothing moves until you keep it
+  ([how it works](../guide/numbers-that-keep-up.md)). Before you share, [Second look](../guide/second-look.md) also works
+  p values out again and looks the papers you cite up.
 - **Page setup** (in the Docs menu and on Layout): Letter or A4, portrait or landscape, narrow, normal or wide
   margins, **page numbers** at the foot (middle or right), **the title at the top of each page**, and **not on the
   first page** for a title page. The page is as wide as the paper's text; printing, PDFs and the Word copy use the
