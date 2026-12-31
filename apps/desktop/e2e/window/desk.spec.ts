@@ -28,7 +28,9 @@ const shell = () => mobius!.shell;
 const desk = () => shell().getByRole('region', { name: 'The Desk' });
 const field = () => desk().getByRole('combobox', { name: 'Find apps, pages and commands' });
 /** Opens an app from All apps, the one button beside the field. */
-const launchApp = async (name: string) => { await desk().getByRole('button', { name: 'All apps' }).click(); await desk().getByRole('dialog', { name: 'All apps' }).getByRole('button', { name }).click(); };
+const launchApp = async (name: string) => { await desk().getByRole('button', { name: 'All apps' }).click(); await desk().getByRole('dialog', { name: 'All apps' }).getByRole('button', { name, exact: true }).click(); };
+/** What the Desk shows of an app that has nothing to open here: what there is, and what a new one starts from. */
+const shelf = (name: string) => desk().getByRole('dialog', { name, exact: true });
 const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `desk-${name}.png`) }); } };
 
 /** Mobius as it is today, then the Desk chosen from the launcher. */
@@ -117,6 +119,11 @@ test('a space made from the name’s list has its own Desk, and what opens there
   await shell().keyboard.press('Control+t');
   await expect(desk().getByRole('heading', { level: 1 })).toHaveText('Kestrel');
   await expect(desk().getByRole('list', { name: 'Open in Kestrel' }).getByRole('button', { name: /in Notes$/ }).first()).toBeVisible();
+  // The Desk shows every space's things, so there the card says whose it is.
+  await desk().getByRole('button', { name: 'Space: Kestrel' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Desk', { exact: true }).click();
+  await expect(desk().getByRole('button', { name: /in Notes, from Kestrel$/ }).first()).toBeVisible();
+  await shot('card-says-its-space');
 });
 
 test('stepping back to the Desk and forward again, by key, by Esc and by the button, and Open as a compact list', async () => {
@@ -180,6 +187,7 @@ test('stepping back to the Desk and forward again, by key, by Esc and by the but
 
 test('a thread asked on the Desk opens as a page, comes along beside the work until it is put away, and is found under its name', async () => {
   put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
+  put('sheets/Costs/Sheet 1.csv', 'Item,Cost\nVan,1200\n');
   await start();
   await field().fill('What is due first?');
   await shell().keyboard.press('Enter');
@@ -204,7 +212,8 @@ test('a thread asked on the Desk opens as a page, comes along beside the work un
   await expect(desk()).toHaveCount(0);
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Deposit due');
   await expect(beside.getByText('The deposit, by Friday.')).toBeVisible();
-  await open('Sheets');
+  await open('Costs');
+  await expect(shell().locator('.sheet-table')).toContainText('Van');
   await expect(beside.getByText('The deposit, by Friday.')).toBeVisible();
   await shot('beside');
   // To the Desk and back: it is still there.
@@ -282,7 +291,7 @@ test('Docs, Sheets and Slides have no side bar: their list opens from the name a
 
   await go('Docs');
   await none();
-  // The list from the keys, with nothing open yet: choosing puts it away.
+  // The list from the keys: choosing puts it away.
   await shell().keyboard.press('Alt+l');
   const list = shell().getByRole('dialog', { name: 'All documents' });
   await expect(list.getByRole('searchbox')).toBeFocused();
@@ -309,8 +318,10 @@ test('Docs, Sheets and Slides have no side bar: their list opens from the name a
   await none();
 
   await go('Sheets');
+  // With nothing to open, the Desk shows what can be started; the app opens once there is something in it.
+  await desk().getByRole('dialog', { name: 'Sheets' }).getByRole('button', { name: 'New workbook' }).click();
+  await expect(shell().locator('.sheet-table')).toBeVisible();
   await none();
-  await shell().getByRole('region', { name: 'No workbook open' }).getByRole('button', { name: 'New workbook' }).click();
   const cell = shell().locator('.one-bar').getByRole('textbox', { name: 'Cell contents' });
   await cell.click();
   await shell().keyboard.type('=2+3');
@@ -326,10 +337,10 @@ test('Docs, Sheets and Slides have no side bar: their list opens from the name a
   await resizeWindow(mobius!.app, 1440, 900);
 
   await go('Slides');
-  await none();
-  await shell().getByRole('region', { name: 'No deck open' }).getByRole('button', { name: 'New deck' }).click();
+  await desk().getByRole('dialog', { name: 'Slides' }).getByRole('button', { name: 'New deck' }).click();
   const strip = shell().getByRole('navigation', { name: 'Slides' });
   await expect(strip).toBeVisible();
+  await none();
   const slides = strip.getByRole('button', { name: /^Slide \d/ });
   const before = await slides.count();
   await strip.getByRole('button', { name: 'New slide' }).click();
@@ -342,6 +353,96 @@ test('Docs, Sheets and Slides have no side bar: their list opens from the name a
   await shot('slides');
   await shell().locator('.one-bar').getByRole('button', { name: 'Play', exact: true }).click();
   await expect(shell().locator('.slide-play')).toBeVisible();
+});
+
+test('documents, workbooks and decks are started and found on the Desk: from All apps, from the field, and where an app has nothing to open', async () => {
+  put('docs/Documents/Build brief.md', '# Build brief\n\n## Goal\n\nTwo chassis by Friday.\n');
+  put('docs/Documents/Supplier notes.md', '# Supplier notes\n\nCall Veltro.\n');
+  await start();
+  await desk().getByRole('button', { name: 'All apps' }).click();
+  await shot('all-apps');
+  await shelf('All apps').getByRole('group', { name: 'New' }).getByRole('button', { name: 'New document' }).click();
+  // What there is, and what a new one can start from; a name typed finds one, and Enter opens it.
+  await expect(shelf('Docs').getByRole('group', { name: 'Carry on' }).getByRole('button')).toHaveCount(2);
+  await expect(shelf('Docs').getByRole('group', { name: 'New document' }).getByRole('button')).toHaveText([/New document/, /Proposal/, /Report/, /Letter/], { useInnerText: false });
+  await shot('shelf-docs');
+  // Esc goes back to every app, and then puts them away.
+  await shell().keyboard.press('Escape');
+  await expect(shelf('All apps')).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await expect(shelf('All apps')).toHaveCount(0);
+  await expect(desk()).toBeVisible();
+  await launchApp('New document');
+  await shell().getByRole('textbox', { name: 'Find a document' }).fill('supp');
+  await expect(shelf('Docs').getByRole('group', { name: 'Found' }).getByRole('button')).toHaveCount(1);
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('region', { name: 'Document: Supplier notes' })).toBeVisible();
+  // Now there is something to open, so the app goes straight to it.
+  await shell().keyboard.press('Alt+Home');
+  await launchApp('Docs');
+  await expect(shell().getByRole('region', { name: 'Document: Supplier notes' })).toBeVisible();
+  // The keys alone: down to the starts, along, and Enter.
+  await shell().keyboard.press('Alt+Home');
+  await launchApp('Slides');
+  await expect(shelf('Slides')).toBeVisible();
+  await shot('shelf-slides');
+  await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('ArrowRight');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('navigation', { name: 'Slides' }).getByRole('button', { name: /^Slide \d/ }).nth(2)).toBeVisible();
+  // By name in the field: the Desk is where work begins.
+  await shell().keyboard.press('Alt+Home');
+  await field().fill('invoice');
+  await desk().getByRole('option', { name: /^Invoice/ }).first().click();
+  await expect(shell().locator('.sheet-table')).toContainText('Invoice');
+  // In a space the shelf holds the space's own, and what is started there is kept there.
+  await shell().keyboard.press('Alt+Home');
+  await shell().evaluate(() => window.mobius.projects!.create('Kestrel'));
+  await desk().getByRole('button', { name: 'Space: Desk' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Kestrel').click();
+  await launchApp('Docs');
+  await expect(shelf('Docs')).toContainText('No documents in Kestrel yet.');
+  await shelf('Docs').getByRole('button', { name: 'Proposal' }).click();
+  await expect(shell().getByRole('region', { name: 'Document: Proposal' })).toBeVisible();
+  await expect.poll(() => fs.existsSync(path.join(userData, 'workspace/docs/Kestrel'))).toBe(true);
+  // An app with something of its own to show opens as before.
+  await shell().keyboard.press('Alt+Home');
+  await desk().getByRole('button', { name: 'All apps' }).click();
+  await shelf('All apps').getByRole('button', { name: 'New event' }).click();
+  await expect(desk()).toHaveCount(0);
+});
+
+test('the same question asks again, Ctrl+K in an app is answered in the thread beside it, and the Desk is found by its name', async () => {
+  await model.close();
+  model = await startModel([says(['Two calls.']), says(['## Now\n\n', '- One call.\n- One visit.']), says(['Eight packs.'])]);
+  put('docs/Documents/Build brief.md', '# Build brief\n\nEight packs.\n');
+  await start();
+  const answer = desk().getByRole('region', { name: 'Your answer' });
+  const ask = async (words: string) => { await field().fill(words); await shell().waitForTimeout(400); await shell().keyboard.press('Enter'); };
+  await ask('Plan for today');
+  await expect(answer).toContainText('Two calls.');
+  await answer.getByRole('button', { name: 'Close', exact: true }).click();
+  await ask('Plan for today');
+  await expect(answer).toContainText('One call.');
+  // A list in an answer has its bullets.
+  expect(await answer.locator('li', { hasText: 'One call.' }).evaluate((li) => getComputedStyle(li).listStyleType)).toBe('disc');
+  await answer.getByRole('button', { name: 'Close', exact: true }).click();
+  await launchApp('Docs');
+  await expect(shell().getByRole('region', { name: 'Document: Build brief' })).toBeVisible();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('How many packs are in the brief?');
+  await shell().waitForTimeout(400);
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('combobox', { name: 'Find apps, pages and commands' })).toHaveCount(0);
+  await expect(shell().locator('.chat')).toContainText('Eight packs.');
+  await shot('asked-in-app');
+  await shell().evaluate(() => window.mobius.projects!.create('Kestrel'));
+  await shell().keyboard.press('Alt+Home');
+  await desk().getByRole('button', { name: 'Space: Desk' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Kestrel').click();
+  await expect(desk().getByRole('heading', { level: 1 })).toHaveText('Kestrel');
+  await ask('desk');
+  await expect(desk().getByRole('heading', { level: 1 })).toHaveText('Desk');
 });
 
 test('Mail, Calendar and Photo have no side bar either: folders, calendars and albums open from the name', async () => {
@@ -424,6 +525,7 @@ test('a deck comes back from the Desk on the slide in hand', async () => {
   put('slides/Work/Pitch.md', '# Pitch\n\n---\n\n## Plan\n- One\n\n---\n\n## Price\n');
   await start();
   await launchApp('Slides');
+  await shelf('Slides').getByRole('group', { name: 'Carry on' }).getByRole('button', { name: /Pitch/ }).click();
   const slide = (n: number) => shell().getByRole('navigation', { name: 'Slides' }).getByRole('button', { name: new RegExp(`^Slide ${n}: `) });
   await slide(2).click();
   await expect(slide(2)).toHaveAttribute('aria-current', 'true');
@@ -489,12 +591,13 @@ test('what is being typed is kept on the way to the Desk and back, also from an 
   await back();
   await expect(words).toContainText('We are eight.');
   await away();
-  // Mail's card says what is new.
-  await expect(desk().locator('.dk-thing', { hasText: '1 unread' })).toContainText('Dinner on Friday');
+  // The card of a message being written is that message, and does not count the mail that came in.
+  await expect(desk().locator('.dk-thing', { hasText: 'Dinner on Friday' })).toContainText('We are eight.');
+  await expect(desk().locator('.dk-thing', { hasText: 'Dinner on Friday' })).not.toContainText('unread');
   await shot('mail-card');
 
   await go('Sheets');
-  await shell().getByRole('region', { name: 'No workbook open' }).getByRole('button', { name: 'New workbook' }).click();
+  await shelf('Sheets').getByRole('group', { name: 'New workbook' }).getByRole('button', { name: 'New workbook' }).click();
   await shell().locator('.sheet-table td').first().click();
   await shell().keyboard.type('Oak');
   await away();
@@ -552,8 +655,8 @@ test('Enter asks unless a name is typed, a thread that fails waits on the Desk, 
   await shell().keyboard.press('Enter');
   await expect.poll(() => model.requests.length).toBe(2);
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Docs');
-  await shell().getByRole('option', { name: /^Docs/ }).first().click();
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
+  await shell().getByRole('option', { name: /^Notes/ }).first().click();
   await expect(desk()).toHaveCount(0);
   await shell().keyboard.press('Alt+Home');
   await expect(field()).toBeFocused();
@@ -613,10 +716,10 @@ test('an app opened in a space shows that space’s own things, and what is made
   // Kestrel Bikes has none: nothing of the others shows, and a new one is Kestrel's.
   await go('Kestrel Bikes');
   await launchApp('Docs');
-  await expect(shell().getByRole('button', { name: /^Back to Kestrel Bikes/ })).toBeVisible();
-  await expect(shell().getByRole('button', { name: 'New document' }).last()).toBeVisible();
+  await expect(shelf('Docs')).toContainText('No documents in Kestrel Bikes yet.');
+  await expect(shelf('Docs')).not.toContainText(/Juniper|Alder/);
   await expect(page).toHaveCount(0);
-  await shell().keyboard.press('Control+n');
+  await shelf('Docs').getByRole('group', { name: 'New document' }).getByRole('button', { name: 'New document' }).click();
   await expect(page).toBeVisible();
   await page.click();
   await shell().keyboard.type('A quote for Kestrel');
@@ -710,8 +813,10 @@ test('a mail account that is no longer let in waits under Needs you while Mobius
 test('Alt+Home goes to the Desk from every app, wherever the keys are in it', async () => {
   test.setTimeout(240_000);
   put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
+  put('sheets/Rota/Sheet 1.csv', 'Day,Who\nMonday,Ada\n');
   await start();
-  for (const app of ['Files', 'Settings', 'Mail', 'Calendar', 'Messages', 'Passwords', 'Music', 'Contacts', 'Notes', 'Docs', 'Photo', 'Media', 'Store', 'Code', 'Rooms', 'Tasks', 'Sheets']) {
+  // Rota is a workbook: Sheets by its name shows its shelf until one was opened.
+  for (const app of ['Files', 'Settings', 'Mail', 'Calendar', 'Messages', 'Passwords', 'Music', 'Contacts', 'Notes', 'Docs', 'Photo', 'Media', 'Store', 'Code', 'Rooms', 'Tasks', 'Rota']) {
     await test.step(app, async () => {
       await shell().keyboard.press('Control+k');
       await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
@@ -813,6 +918,16 @@ test('every app that keeps files opens on the space’s own thing, and on nothin
     await test.step(app, async () => {
       for (const [space, name] of [['Juniper Law', 'Juniper'], ['Alder Cafe', ''], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper']] as const) {
         await go(space);
+        if (app === 'Sheets' && !name) {
+          // Nothing of the space's to open: the Desk says so, with nothing of the others'.
+          await launchApp('Sheets');
+          await expect(shelf('Sheets')).toContainText('No workbooks in Alder Cafe yet.');
+          await expect(shelf('Sheets')).not.toContainText(/Juniper|Maple/);
+          await shell().keyboard.press('Escape');
+          await shell().keyboard.press('Escape');
+          await expect(shelf('All apps')).toHaveCount(0);
+          continue;
+        }
         await open(app);
         await shot(`space-${one}-${space.split(' ')[0]}`);
         // What the space has open, the one showing first and marked; the space with nothing in it shows nothing of the others'.
@@ -1034,10 +1149,10 @@ test('what is typed and attached in a thread goes with it to an app, back to its
   const again = desk().getByRole('region', { name: 'Thread' });
   await expect(boxIn(again)).toHaveValue('zq and pegs', { timeout: 15_000 });
   await desk().getByRole('button', { name: 'Back to Desk' }).click();
-  // The thread by its whole name, with Enter pressed right away: it opens, nothing new is asked.
+  // The thread by its name, chosen in the list: it opens, nothing new is asked. (Enter on the same words asks again.)
   const asked = model.requests.length;
-  await field().fill('Write down what the tent needs');
-  await shell().keyboard.press('Enter');
+  await field().fill('Write down what the tent');
+  await shell().getByRole('option', { name: /^Write down what the tent needs/ }).first().click();
   await expect(boxIn(again)).toHaveValue('zq and pegs', { timeout: 15_000 });
   expect(model.requests.length).toBe(asked);
 });

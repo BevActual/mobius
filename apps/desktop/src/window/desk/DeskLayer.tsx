@@ -4,12 +4,13 @@ import { homeGreeting } from '../../common/time/home-view';
 import { targetOfRef } from '../../common/work/search-hub';
 import { madeTitle, useMade } from '../../common/work/Projects';
 import { changeTarget } from '../../common/work/actions';
-import { useAnyMenuOpen, Menu, Segmented, UndoToast, WindowButtons, type MenuEntry } from '../../ui';
+import { useAnyMenuOpen, Menu, PointMenu, Segmented, UndoToast, WindowButtons, type MenuEntry } from '../../ui';
 import { NoCopyNotice, UpdateNotice } from '../../settings/UpdateNotice';
 import type { MailMessage, ProjectInfo, MadeCard } from '@mobius/shared';
 import { grouped, pageOf, pinned } from '../work-tabs';
 import { CORE_LABEL, SPACE_KEY } from '../parts';
 import type { WithRequests } from '../useRequests';
+import { useAddWidgets } from './desk-add';
 import { DeskBar } from './DeskBar';
 import { DeskOpen } from './DeskOpen';
 import { splitBody } from '../../apps/mail/mail-body';
@@ -18,7 +19,7 @@ import { DeskReady } from './DeskReady';
 import { DeskThread, ThreadBar } from './DeskThread';
 import { barArrived, barLeaving } from './desk-glide';
 import { cameFrom, growInto, handLeaving, moveOn, placesOf, type Places } from './desk-motion';
-import { alsoIn, byUse, isBlank, keepRows, keepView, needWords, noteUsed, openIn, readRows, readUsed, readView, thingOf, withReply, type DeskThing, type DeskView } from './desk-view';
+import { alsoIn, byUse, isBlank, keepRows, keepView, needWords, noteUsed, openIn, readRows, readUsed, readView, thingOf, withReply, withSpaces, type DeskThing, type DeskView } from './desk-view';
 import { useInbox } from './useInbox';
 import { keyOfFile } from '../../things';
 import { madeItem } from '../../common/made/made-format';
@@ -116,7 +117,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   // The Desk has all of them, so what is open in the spaces is there to go on with too.
   if (!spaceInfo) for (const p of workProjects) all.push(...openIn(work.tabs, workProjects, p.id).filter((t) => t.app !== 'agent' && !all.some((c) => c.key === t.key)));
   // A space's events are under Coming up, and are said once.
-  const carry = byUse(spaceInfo ? all.filter((t) => t.app !== 'calendar') : all, readUsed());
+  const carry = byUse(spaceInfo ? all.filter((t) => t.app !== 'calendar') : withSpaces(all, work.tabs, workProjects), readUsed());
   const open = (t: DeskThing) => {
     if (shape !== 'none') handLeaving();
     growInto(t.key);
@@ -179,10 +180,13 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   useEffect(() => { if (space) noteUsed(`space:${space}`); }, [space]);
   const lately = byUse(spaces.map((id) => ({ key: `space:${id}`, id })), readUsed()).map((s) => s.id);
   const listed = spaces.length > MANY ? spaces.filter((id) => !id || id === space || lately.indexOf(id) < MANY - 2) : spaces;
+  const addable = useAddWidgets(space, spaceInfo?.name ?? 'Widgets', needs, w.setToast), [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
+  const addHere = () => { choose('overview'); const at = page.current?.closest('.dk')?.querySelector('.dk-space')?.getBoundingClientRect(); if (at) window.setTimeout(() => setAdding({ x: at.left, y: at.bottom + 6 }), 0); };
   const spaceRows: MenuEntry[] = [
     ...listed.map((id): MenuEntry => { const n = needWords(needs.count(id)); return { label: workProjects.find((p) => p.id === id)?.name ?? 'Desk', checked: id === space, run: () => look(id), ...(n ? { keys: n } : {}) }; }),
     ...(listed.length < spaces.length ? [{ label: 'Find a space…', detail: `${spaces.length - listed.length} more, by name`, separated: true, run: () => window.setTimeout(focusField, 60) }] : []),
-    ...(projects.available ? [{ label: 'New space…', separated: true, run: () => setSpaceSheet('new') }] : []),
+    { label: 'Add a widget…', separated: true, run: addHere },
+    ...(projects.available ? [{ label: 'New space…', run: () => setSpaceSheet('new') }] : []),
     ...(spaceInfo ? [
       { label: 'Space settings…', separated: true, run: () => setSpaceSheet('settings') },
       { label: 'The making of…', run: () => setSpaceSheet('making') },
@@ -204,7 +208,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
         <div className="dk-page" ref={page}>
           <header className="dk-head">
             {empty ? <h1 className="dk-hello">{homeGreeting(now)}</h1> : (
-              <h1><Menu label="Spaces" entries={spaceRows} trigger={<button type="button" className="dk-space" aria-label={`Space: ${name}`}>{name}<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M5 7.500 9 11.500l4-4" /></svg></button>} /></h1>
+              <h1>{adding && <PointMenu x={adding.x} y={adding.y} label="Add a widget" entries={addable} onClose={() => setAdding(null)} />}<Menu label="Spaces" entries={spaceRows} trigger={<button type="button" className="dk-space" aria-label={`Space: ${name}`}>{name}<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M5 7.500 9 11.500l4-4" /></svg></button>} /></h1>
             )}
             {!empty && view === 'open' && things.length > 0 && (
               <button type="button" className="dk-shape" aria-pressed={rows} aria-label="Compact list" title={rows ? 'Show cards' : 'Show a compact list'} onClick={() => chooseRows(!rows)}>
@@ -213,13 +217,13 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
             )}
             {!empty && <Segmented label="View" className="dk-views" choices={[{ value: 'overview', label: 'Overview' }, { value: 'open', label: 'Open' }]} value={view} onChange={choose} />}
           </header>
-          <AboutContext.Provider value={about}>{empty ? null : view === 'overview' ? <DeskOverview w={w} space={space} needs={needs} carry={carry} made={card} widgets={widgets} open={open} onSay={ask} now={now} /> : <DeskOpen w={w} space={space} name={name} things={things} also={also} open={open} rows={rows} />}</AboutContext.Provider>
+          <AboutContext.Provider value={about}>{empty ? null : view === 'overview' ? <DeskOverview w={w} space={space} needs={needs} carry={carry} made={card} widgets={widgets} add={addable} open={open} onSay={ask} now={now} /> : <DeskOpen w={w} space={space} name={name} things={things} also={also} open={open} rows={rows} />}</AboutContext.Provider>
         </div>
       </div>}
       {/* A press on the Desk under an answer puts the answer away; on a card there, it opens and the thread comes along. */}
       {shape === 'card' && <div className="dk-under" onClick={under} />}
       <DeskThread w={w} thread={thread} panel={panel} open={open} from={toPage} />
-      {shape === 'none' && <DeskBar w={w} name={name} field={field} onAsk={ask} onBack={w.stepForward} />}
+      {shape === 'none' && <DeskBar w={w} name={name} field={field} open={open} onAsk={ask} onBack={w.stepForward} />}
       {empty && shape === 'none' && needs.needs.length > 0 && <div className="dk-begin">{needs.needs.map((n) => <button key={n.key} type="button" className="dk-pill" onClick={n.open}>{n.title}</button>)}</div>}
       <DeskReady needs={needs} />
       {needs.undo && <UndoToast key={needs.undo.text} text={needs.undo.text} onOpen={needs.undo.open && (() => { const u = needs.undo!; needs.setUndo(null); u.open!(); })} onUndo={() => { const u = needs.undo!; needs.setUndo(null); void u.undo(); }} onDismiss={() => needs.setUndo(null)} />}

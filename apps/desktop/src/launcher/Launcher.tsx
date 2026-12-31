@@ -201,9 +201,11 @@ const isNamed = (item: Pick<LauncherItem, 'id' | 'kind' | 'label'>, q: string): 
 /** One's own thing whose whole name is typed: shown before Ask, as Enter opens it. A name that reads as a question is asked again. */
 const isThing = (item: Pick<LauncherItem, 'kind' | 'label'>, q: string): boolean => ['item', 'recent', 'tab'].includes(item.kind) && q.length > 1 && item.label.trim().toLowerCase() === q && !isQuestion(q);
 /** Whether what is typed names this row, so Enter opens it where asking comes first: its whole name, or for one's own things and places also how it begins. */
-export function isMeant(item: Pick<LauncherItem, 'id' | 'kind' | 'label'>, typed: string): boolean {
+export function isMeant(item: Pick<LauncherItem, 'id' | 'kind' | 'label' | 'app'>, typed: string): boolean {
   if (['answer', 'clip', 'alias', 'about'].includes(item.kind) || /^(ql-|make-kept)/.test(item.id)) return true;
   const label = item.label.trim().toLowerCase(), q = typed.trim().toLowerCase();
+  // A thread is named by what was asked in it: the same words again ask again, and the arrows open the earlier one.
+  if (item.app === 'agent' && ['item', 'recent'].includes(item.kind) && (label === q || label.replace(/(…|\.{3})$/, '').trim() === q)) return false;
   if (label === q || isNamed(item, q)) return true;
   const own = ['app', 'item', 'recent', 'tab'].includes(item.kind) || (item.kind === 'place' && item.id.startsWith('place-')) || item.id.startsWith('cmd-space-');
   if (!own || q.length < 2 || isQuestion(typed)) return false;
@@ -844,7 +846,7 @@ export function Launcher({
       // A command or a thing named so stands before Ask, so it is seen to be what Enter does. An app or place of that
       // name is what Enter opens, as before.
       const q = text.trim().toLowerCase(), named = list.find((item) => isNamed(item, q) || (!item.disabled && item.kind !== 'ask' && item.label.trim().toLowerCase() === q));
-      return named && (isNamed(named, q) || (!scope && view === 'start' && isThing(named, q))) && list[0]?.id === 'ask' ? [named, ...list.filter((item) => item !== named)] : list;
+      return named && (isNamed(named, q) || (!scope && view === 'start' && isThing(named, q) && !(asksFirst && named.app === 'agent'))) && list[0]?.id === 'ask' ? [named, ...list.filter((item) => item !== named)] : list;
     }
     const rest = list.filter((item) => { const t = targetOf(item.id); return !t || t.type !== hit!.target.type || t.ref !== hit!.target.ref; });
     const at = rest.findIndex((item) => item.kind !== 'ask');

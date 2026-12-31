@@ -52,6 +52,7 @@ import { chosenRange, markChosen } from '../../common/pages/chosen-words';
 import { DocMargin } from './DocMargin';
 import { DocBeside } from './DocBeside';
 import { DocsBar } from './DocsBar';
+import { DocPageSetup } from './DocPageSetup';
 import { ASK_HERE } from '../../mobius/AskBox';
 import { CommentComposer, CommentList, commentLine, useNoteComments } from '../../common/pages/NoteComments';
 import { NoteHistory, dayOf } from '../../common/pages/NoteHistory';
@@ -64,7 +65,7 @@ import { linkTo, pageOfLink, pagesMatching } from '../../common/pages/note-links
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from '../notes/knowledge/wiki-links';
 import { isTemplate, acceptGroup, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from '../../common/pages/docs-view';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
-import { AppMenu, BAR_ICONS, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useNoSide, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from '../../ui';
+import { AppMenu, BAR_ICONS, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useNoSide, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from '../../ui';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { timeLabel } from '../../common/time/dates';
 import { relativeTime } from '../../common/time/relative-time';
@@ -73,7 +74,7 @@ import { DocTicks } from './DocTicks';
 import { DocOutlinePanel } from '../../common/pages/DocOutlinePanel';
 import { docPictures } from './publish/publish-layout';
 import { picturesForOffice } from '../../common/media/drawn-picture';
-import { hasPageMarks, loadSetup, pageRule, saveSetup, textWidth, type Numbers, type PageSetup } from './doc-page-setup';
+import { loadSetup, pageRule, saveSetup, textWidth, type PageSetup } from './doc-page-setup';
 import { Highlight } from '../../common/pages/note-highlight';
 import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
@@ -98,6 +99,8 @@ import '../../common/pages/docs-one.css';
 import { afterPaint, askingMobius, focusOpened } from '../../ui/frame';
 import { EMAIL_NEEDS_ACCOUNT, emailFile } from '../../common/between/email-file';
 import { saveToPdfs } from '../../common/pages/save-pdf';
+import { useMadeWorld } from '../../common/made/made-data';
+import { docChecks } from './doc-checks';
 
 export const DEFAULT_FOLDER = 'Documents';
 
@@ -319,7 +322,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
   onTool?: (tool: WritingTool, selection: string | null) => void;
   busy: boolean;
   /** What the document can do beyond writing; absent where the folder does not keep these (the wiki). */
-  extras: { /** What is done to the whole document: rename, move, trash. */ file?: readonly MenuEntry[]; onLink: () => void; onFile?: () => void; /** The card that finds a paper to cite (DocCite.tsx). */ onCite?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; canEmail?: boolean; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; onComment?: () => void; onNextComment?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
+  extras: { /** What is done to the whole document: rename, move, trash. */ file?: readonly MenuEntry[]; onLink: () => void; onFile?: () => void; /** The card that finds a paper to cite (DocCite.tsx). */ onCite?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; canEmail?: boolean; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; onComment?: () => void; onNextComment?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; /** The page's own settings, for Style at the side. */ page?: ReactNode; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
   /** The folder's own controls at the end of the row (Knowledge's versions). */
   trailing?: ReactNode;
   /** Drawn in the window's toolbar (zone 3 of the frame) rather than above the page. */
@@ -472,7 +475,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
             : { label: 'Comments', title: 'All comments, with the done ones', icon: BAR_ICONS.comment, pressed: extras.commentsOpen, run: extras.onComments }} />}
         </OneBarEnd>
         {shares.length > 0 && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: copy, export or print', icon: BAR_ICONS.share, menu: shares }} /></OneBarEnd>}
-        <DocsBar {...(own ? { app: own.app, extra: own.tools } : {})} state={state} share={shares.filter((e) => !e.label.startsWith('Print'))} viewing={viewing} mod={mod} aligns={ALIGN_WAYS} insert={own ? [...insert, ...own.add.map((e) => ({ ...e, add: true }))] : insert}
+        <DocsBar {...(own ? { app: own.app, extra: own.tools } : {})} state={state} share={shares.filter((e) => !e.label.startsWith('Print'))} viewing={viewing} mod={mod} aligns={ALIGN_WAYS} page={extras.page} insert={own ? [...insert, ...own.add.map((e) => ({ ...e, add: true }))] : insert}
           does={{
             bold: run((c) => c.toggleBold()), italic: run((c) => c.toggleItalic()), underline: run((c) => c.toggleUnderline()), strike: run((c) => c.toggleStrike()), code: run((c) => c.toggleCode()), highlight: run((c) => c.toggleHighlight()), sup: run((c) => c.toggleSuperscript()), sub: run((c) => c.toggleSubscript()),
             bullet: run((c) => c.toggleBulletList()), ordered: run((c) => c.toggleOrderedList()), task: run((c) => c.toggleTaskList()), quote: run((c) => c.toggleBlockquote()), link: () => { link(); },
@@ -1165,7 +1168,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const openComments = commentState.comments.filter((c) => !c.resolved).length;
   const [marginOpen, setMarginOpen] = useState(true);
   // In the window, comments are the inspector's Comments panel (right, beside the outline); elsewhere, a margin.
-  const inspector = useInspector();
+  const inspector = useInspector(), keepOnDesk = useMadeWorld().keep;
   const commentsOpen = inFrame ? inspector.open && inspector.active === 'comments' : marginOpen;
   const setCommentsOpen = (open: boolean) => {
     if (!inFrame) setMarginOpen(open);
@@ -1519,6 +1522,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const wholeDocument: MenuEntry[] = !oneBar || !path || !editor ? [] : [
     { label: 'Rename', icon: BAR_ICONS.rename, run: () => { const first = editor.state.doc.firstChild; if (first) editor.chain().focus().setTextSelection({ from: 1, to: Math.max(1, first.nodeSize - 1) }).scrollIntoView().run(); } },
     { label: 'Duplicate', icon: BAR_ICONS.duplicate, run: () => void docs.duplicate(path) },
+    ...(keepOnDesk && docChecks(docs.text).length > 0 ? [{ label: 'Keep its checklist on the Desk', icon: BAR_ICONS.task, run: () => keepOnDesk({ title: title.slice(0, 60), shows: { from: 'docs/list', of: `docs/${path}` } }) }] : []),
     ...(docs.move ? docs.notebooks.filter((nb) => nb.name !== folderNow).slice(0, 8).map((nb, i) => ({ label: `Move to ${nb.name}`, ...(i === 0 ? { separated: true } : {}), run: () => void docs.move!(path, nb.name) })) : []),
     ...(docs.trash ? [{ label: 'Move to Trash', icon: BAR_ICONS.trash, separated: true, run: () => void docs.trash!(path) }] : []),
   ];
@@ -1535,20 +1539,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       {inFrame && (
         <Dialog open={settingUp} onOpenChange={setSettingUp} title="Page setup" description="The page is as wide as the paper's text. Printing, PDFs and Word copies use the same paper, numbers and title. For every document on this device."
           actions={<Button kind="primary" onClick={() => setSettingUp(false)}>Done</Button>}>
-          <div className="doc-setup">
-            <span className="doc-setup-name">Paper</span>
-            <Segmented label="Paper" value={setup.paper} onChange={(paper) => setSetup({ ...setup, paper })} choices={[{ value: 'letter', label: 'Letter' }, { value: 'a4', label: 'A4' }]} />
-            <span className="doc-setup-name">Orientation</span>
-            <Segmented label="Orientation" value={setup.orientation} onChange={(orientation) => setSetup({ ...setup, orientation })} choices={[{ value: 'portrait', label: 'Portrait' }, { value: 'landscape', label: 'Landscape' }]} />
-            <span className="doc-setup-name">Margins</span>
-            <Segmented label="Margins" value={setup.margins} onChange={(margins) => setSetup({ ...setup, margins })} choices={[{ value: 'narrow', label: 'Narrow' }, { value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }]} />
-            <span className="doc-setup-name">Page numbers</span>
-            <Segmented label="Page numbers" value={setup.numbers ?? 'none'} onChange={(numbers: Numbers) => setSetup({ ...setup, numbers })} choices={[{ value: 'none', label: 'None' }, { value: 'bottom', label: 'At the foot' }, { value: 'corner', label: 'Foot, right' }]} />
-          </div>
-          <div className="doc-setup-switches">
-            <Switch label="The title at the top of each page" checked={!!setup.title} onChange={(title) => setSetup({ ...setup, title })} />
-            <Switch label="Not on the first page" detail="For a title page: no number or title on it." checked={!!setup.skipFirst} disabled={!hasPageMarks(setup)} onChange={(skipFirst) => setSetup({ ...setup, skipFirst })} />
-          </div>
+          <DocPageSetup setup={setup} onChange={setSetup} />
           {editor && <WatermarkField editor={editor} />}
         </Dialog>
       )}
@@ -1565,7 +1556,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       {editor && (
         <Toolbar editor={editor} busy={busy} inFrame={inFrame} flush={flush} {...(onTool ? { onTool } : {})} trailing={toolbarEnd} {...(barOwn ? { own: barOwn } : {})} extras={{
           font, onFont: setFont,
-          ...(inFrame ? { onPageSetup: () => setSettingUp(true), onSymbol: () => setSymbols(true), onFind: () => setFinding((f) => ({ replacing: f?.replacing ?? false, token: (f?.token ?? 0) + 1 })), count: { label: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onNext: nextCount } } : {}), ...(path ? { onGoal: () => setGoalOpen(true) } : {}),
+          ...(inFrame ? { page: <><h3>Page</h3><DocPageSetup setup={setup} onChange={setSetup} /></>, onPageSetup: () => setSettingUp(true), onSymbol: () => setSymbols(true), onFind: () => setFinding((f) => ({ replacing: f?.replacing ?? false, token: (f?.token ?? 0) + 1 })), count: { label: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onNext: nextCount } } : {}), ...(path ? { onGoal: () => setGoalOpen(true) } : {}),
           ...(inFrame && own ? { mode: history ? 'viewing' : mode, onMode: (m: DocMode) => { setHistory(false); setMode(m); if (m !== 'viewing') editor.commands.focus(); } } : {}),
           file: wholeDocument,
           onLink: () => setLinking(''),

@@ -21,6 +21,8 @@ describe('what the editor shows', () => {
   it('uses the first heading as the title', () => {
     expect(liveTitle('intro\n# Trip\n# Other', 'file')).toBe('Trip');
     expect(liveTitle('#   \nno heading', 'file')).toBe('file');
+    for (const looks of ['*Plan*', '***Plan***', '**Plan**', '_Plan_', '==Plan==', '<span style="color:#c00000">*Plan*</span>', '*<span style="font-size:18pt">Plan</span>*']) expect(liveTitle(`# ${looks}`, 'file')).toBe('Plan');
+    for (const kept of ['snake_case_name', '**Plan** and **more**', '2 * 3 * 4', '__init__ and __all__']) expect(liveTitle(`# ${kept}`, 'file')).toBe(kept);
   });
   it('says plainly whether the page is saved', () => {
     expect(statusText('saved')).toBe('Saved');

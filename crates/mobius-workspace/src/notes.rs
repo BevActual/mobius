@@ -131,7 +131,27 @@ fn is_comment_line(line: &str) -> bool {
 }
 
 pub fn title_of(content: &str, file_stem: &str) -> String {
-    content.lines().map(str::trim).find_map(|l| l.strip_prefix("# ").map(str::trim).filter(|t| !t.is_empty())).unwrap_or(file_stem).chars().take(200).collect()
+    let heading = content.lines().map(str::trim).find_map(|l| l.strip_prefix("# ").map(without_look).filter(|t| !t.is_empty()));
+    heading.as_deref().unwrap_or(file_stem).chars().take(200).collect()
+}
+
+/// A title's words when the whole of it was given a look in Docs (italic, a color, a size): `*Plan*` is called "Plan".
+/// Marks inside it stay, since `snake_case` and `2 * 3` are words too.
+fn without_look(title: &str) -> String {
+    let mut t = title.trim();
+    'peel: loop {
+        if let Some(inner) = t.strip_prefix("<span style=\"").and_then(|r| r.split_once("\">")).and_then(|(_, r)| r.strip_suffix("</span>")).filter(|r| !r.contains("<span")) {
+            t = inner.trim();
+            continue;
+        }
+        for mark in ["**", "~~", "==", "++", "*", "_"] {
+            if let Some(inner) = t.strip_prefix(mark).and_then(|r| r.strip_suffix(mark)).filter(|r| !r.is_empty() && !r.trim_matches('*').contains(mark)) {
+                t = inner.trim();
+                continue 'peel;
+            }
+        }
+        return t.to_owned();
+    }
 }
 
 /// A new deck: one slide with nothing on it, or its title once it was given one.
@@ -2171,6 +2191,12 @@ mod tests {
     fn the_title_is_the_first_heading_or_the_file_name() {
         assert_eq!(title_of("intro\n# Real title\n# Second", "file"), "Real title");
         assert_eq!(title_of("no heading", "file"), "file");
+        for looks in ["*Plan*", "***Plan***", "**Plan**", "_Plan_", "==Plan==", "<span style=\"color:#c00000\">*Plan*</span>", "*<span style=\"font-size:18pt\">Plan</span>*"] {
+            assert_eq!(title_of(&format!("# {looks}"), "file"), "Plan", "{looks}");
+        }
+        for kept in ["snake_case_name", "**Plan** and **more**", "2 * 3 * 4", "__init__ and __all__"] {
+            assert_eq!(title_of(&format!("# {kept}"), "file"), kept);
+        }
         assert_eq!(title_of("#   \n", "file"), "file");
         assert_eq!(deck_title("### Q4\n## Results\n\n---\n\n## Next\n", "Untitled deck 2"), "Results");
         assert_eq!(deck_title("<!-- slide -->\n\n---\n\n## Next\n", "Untitled deck"), "Untitled deck");

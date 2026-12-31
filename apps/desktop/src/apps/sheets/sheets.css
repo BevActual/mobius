@@ -305,6 +305,7 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-page button.sheet-fx { align-self: stretch; border: 0; background: none; cursor: default; font: inherit; font-style: italic; }
 .sheet-page button.sheet-fx:is(:hover, [data-popup-open]) { background: var(--sel); color: var(--ink); }
 .sheet-style { width: 268px; }
+.sheet-style[data-kept] { width: auto; padding-bottom: 8px; border-bottom: var(--hairline-w) solid var(--line); }
 .sheet-style .doc-style-kinds { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
 .sheet-style-line { display: grid; grid-template-columns: 44px 1fr; align-items: start; padding: 2px 4px 2px 8px; }
 .sheet-style-line > span { padding-top: 5px; color: var(--muted); font-size: var(--fs-sm); }

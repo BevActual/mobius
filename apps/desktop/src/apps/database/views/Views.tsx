@@ -11,7 +11,7 @@ import { useFileReview } from '../../../review/useFileReview';
 import type { DbInfo, MadeCard } from '@mobius/shared';
 import { countText, TILE_ROWS, tileContent, tileQueries, tileQueryKey, tileSummary, type TileTarget, type ViewSources } from './views-data';
 import {
-  CALENDAR_SHOW, TASKS_SHOW, TILE_KINDS, addTile, changeTile, changedTiles, moveTile, parseView, removeTile, removedTiles, starterView, tileKind,
+  showsOf, TILE_KINDS, addTile, changeTile, changedTiles, moveTile, parseView, removeTile, removedTiles, starterView, tileKind,
   tileTitle, writeView, type Tile, type TileKind, type View,
 } from './views-format';
 import { MadeBody } from '../../../common/made/MadeParts';
@@ -56,7 +56,9 @@ export function setWidgetsPath(space: string, path: string | null): void {
 }
 
 /** Keeps a card as a widget of a space, or of the Desk, after those already there. Says how to take it back, or null when it could not be kept. */
-export async function keepWidget(space: string, name: string, card: MadeCard): Promise<(() => Promise<void>) | null> {
+export const keepWidget = (space: string, name: string, card: MadeCard) => addWidget(space, name, 'card', { card });
+/** Adds a widget to a space, or to the Desk, the same way. */
+export async function addWidget(space: string, name: string, kind: TileKind, fields: Parameters<typeof addTile>[2]): Promise<(() => Promise<void>) | null> {
   const api = window.mobius.views;
   if (!api) return null;
   let path = widgetsPath(space);
@@ -74,7 +76,7 @@ export async function keepWidget(space: string, name: string, card: MadeCard): P
   const parsed = made ? null : parseView(now.content);
   if (parsed && !('view' in parsed)) return null;
   const view = parsed?.view ?? { version: 1 as const, tiles: [] };
-  const next = addTile(view, 'card', { card });
+  const next = addTile(view, kind, fields);
   const saved = await api.save(path!, writeView(next), null);
   if ('ok' in saved && saved.ok === false) return null;
   if (made) setWidgetsPath(space, path);
@@ -285,8 +287,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
       { label: `Open in ${tile.kind === 'next' ? 'Settings' : tile.kind === 'database' ? 'Database' : tileKind(tile.kind).name}`, keys: 'Enter', run: () => onOpen(tileContent(tile, sources, now).target) },
       { label: tile.size === 'wide' ? 'Make small' : 'Make wide', run: () => save(changeTile(view, tile.id, { size: tile.size === 'wide' ? 'small' : 'wide' })), separated: true },
     ];
-    if (tile.kind === 'tasks') for (const s of TASKS_SHOW) items.push({ label: `Show ${s.name}`, disabled: (tile.show ?? 'today') === s.id, run: () => save(changeTile(view, tile.id, { show: s.id })) });
-    if (tile.kind === 'calendar') for (const s of CALENDAR_SHOW) items.push({ label: `Show ${s.name}`, disabled: (tile.show ?? 'today') === s.id, run: () => save(changeTile(view, tile.id, { show: s.id })) });
+    for (const [n, s] of showsOf(tile.kind).entries()) items.push({ label: `Show ${s.name}`, disabled: tile.show ? tile.show === s.id : n === 0, run: () => save(changeTile(view, tile.id, { show: s.id })) });
     if (tile.kind === 'database') {
       items.push({ label: 'Choose what it shows…', run: () => setChoosing(tile.id) });
     }

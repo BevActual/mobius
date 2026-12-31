@@ -9,6 +9,8 @@ pub const CARD: &str = "show.card";
 
 const MOST_ROWS: usize = 6;
 const MOST_BUTTONS: usize = 3;
+/// How many refused cards in a row end the trying.
+const TRIES: u32 = 3;
 const CHOICES: std::ops::RangeInclusive<usize> = 2..=4;
 /// What a card in the Desk's spot takes at most, all spaces together.
 const MOST_KEPT: usize = 200;
@@ -18,7 +20,7 @@ pub fn is_made_tool(name: &str) -> bool {
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
-    let parts: Vec<String> = parts().map(|(id, takes)| format!("{id} ({})", match takes { mobius_apps::Takes::List => "of: the list's name", mobius_apps::Takes::Day => "of: \"today\" or a day" })).collect();
+    let parts: Vec<String> = parts().map(|(id, takes)| format!("{id} ({})", match takes { mobius_apps::Takes::List => "of: the list's name", mobius_apps::Takes::Day => "of: \"today\" or a day", mobius_apps::Takes::Place => "of: its path" })).collect();
     let ids: Vec<String> = self::parts().map(|(id, _)| id).collect();
     let open = "Where you found it, which it opens: a file's path in the workspace, mail/<message id>, calendar/<event id>, or tasks/<list>/<the task's words>.";
     vec![json!({ "name": CARD, "capability": "show.card",
@@ -45,7 +47,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "sheet": { "type": "string", "description": "Its path: sheets/<workbook>/<sheet>" },
                 "values": { "type": "string", "description": "The heading of the column that shows as bars: Cost." },
                 "change": { "type": "string", "description": "The heading of the typed column that dragging changes, when values are formulas: Unit price." },
-                "limit": { "type": "string", "description": "The cell, or the words beside it, of a number the total should stay under: Budget." } }, "required": ["sheet", "values"] },
+                "limit": { "type": "string", "description": "What the total should stay under: the number they said, or the cell or the words beside it in the sheet: Budget." } }, "required": ["sheet", "values"] },
             "until": { "type": "string", "description": "The day, when they ask for a countdown or how long is left, as YYYY-MM-DD. The card counts the days, so it needs no row for that day." },
             "note": { "type": "string", "description": "One line under the rows, when something needs saying about all of them." },
             "buttons": { "type": "array", "description": format!("Up to {MOST_BUTTONS} next steps, the likeliest first."), "items": { "type": "object", "properties": {
@@ -55,16 +57,21 @@ pub fn tool_descriptions() -> Vec<Value> {
             "required": ["title"] } })]
 }
 
-/// Every live part an app has, as Mobius asks for it.
+/// Every live part an app has that Mobius can ask for.
 fn parts() -> impl Iterator<Item = (String, mobius_apps::Takes)> {
-    mobius_apps::cards().iter().flat_map(|c| c.shows.iter().map(move |s| (format!("{}/{}", c.id, s.id), s.takes)))
+    mobius_apps::cards().iter().flat_map(|c| c.shows.iter().filter(|s| s.by.is_none()).map(move |s| (format!("{}/{}", c.id, s.id), s.takes)))
 }
 
-/// The live part `from` names, with the app it is of.
+/// The live part Mobius names with `from`, with the app it is of.
 pub fn part(from: &str) -> Option<(&'static str, mobius_apps::Takes)> {
     let (app, id) = from.trim().split_once('/')?;
     let card = mobius_apps::card(app)?;
-    Some((card.id.as_str(), card.shows.iter().find(|s| s.id == id)?.takes))
+    Some((card.id.as_str(), card.shows.iter().find(|s| s.id == id && s.by.is_none())?.takes))
+}
+
+/// Whether what this part is of is a path, as one the person kept from inside an app is.
+fn of_a_place(from: &str) -> bool {
+    from.split_once('/').and_then(|(app, id)| mobius_apps::card(app)?.shows.iter().find(|s| s.id == id)).is_some_and(|s| s.takes == mobius_apps::Takes::Place)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -146,7 +153,7 @@ pub struct WhatIf {
     pub values: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "said", skip_serializing_if = "Option::is_none")]
     pub limit: Option<String>,
 }
 
@@ -157,6 +164,28 @@ fn amount<'de, D: Deserializer<'de>>(from: D) -> Result<Option<f64>, D::Error> {
         Value::String(s) => mobius_workspace::formula::number(&s),
         _ => None,
     }.filter(|n| *n >= 0.0))
+}
+
+/// Words, or a number as the words for it.
+fn said<'de, D: Deserializer<'de>>(from: D) -> Result<Option<String>, D::Error> {
+    Ok(match Value::deserialize(from)? {
+        Value::Number(n) => Some(n.to_string()),
+        Value::String(s) => Some(s),
+        _ => None,
+    })
+}
+
+/// Whether words hold an amount of money: a sign with a number beside it.
+fn priced(words: &str) -> bool {
+    let bare: Vec<char> = words.chars().filter(|c| !c.is_whitespace()).collect();
+    bare.windows(2).any(|w| ("$€£¥".contains(w[0]) && w[1].is_ascii_digit()) || (w[0].is_ascii_digit() && "€£¥".contains(w[1])))
+}
+
+/// The next day like one that is over, to count down to: a model may write last year's.
+pub fn next_like(day: &str, today: chrono::NaiveDate) -> Option<String> {
+    use chrono::Datelike;
+    let day = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").ok().filter(|d| *d < today)?;
+    (today.year()..=today.year() + 8).filter_map(|y| day.with_year(y)).find(|d| *d >= today).map(|d| d.to_string())
 }
 
 /// Whether a number is written in the words: "1,200.00" is 1200, and the 84 in 1984 is not 84.
@@ -234,6 +263,10 @@ pub fn read(args: &Value) -> Result<Card, String> {
     if !card.choices.is_empty() && card.choices.iter().any(|c| c.price.is_some()) && card.choices.iter().any(|c| c.price.is_none()) {
         return Err("Give every choice its price, or none, so that they can be compared.".into());
     }
+    // A price in the words is one nothing looks up and no slider counts with.
+    if let Some(c) = card.choices.iter().find(|c| c.price.is_none() && c.note.as_deref().is_some_and(priced)) {
+        return Err(format!("\"{}\" has its price in the note. Give each choice its price in `price`, for one and as it is written where you found it, and how many in `count`, and keep its `open`; the card works out the totals.", c.name));
+    }
     if card.buttons.len() > MOST_BUTTONS {
         return Err(format!("Give at most {MOST_BUTTONS} buttons, the likeliest first."));
     }
@@ -279,7 +312,31 @@ pub fn follow(card: &mut Value, moves: &[(String, String)]) -> bool {
         shows["of"] = json!(list);
         any = true;
     }
+    if let Some(shows) = card.get_mut("shows").filter(|s| s["from"].as_str().is_some_and(of_a_place)) {
+        let was = shows["of"].as_str().unwrap_or("").to_owned();
+        // One move at a time, the whole of it first: a file's own name may have a `!` in it.
+        let now = moves.chunks(1).fold(was.clone(), |of, one| {
+            let (path, chosen) = of.split_at(of.rfind('!').unwrap_or(of.len()));
+            led_to(&of, one).or_else(|| Some(format!("{}{chosen}", led_to(path, one)?))).unwrap_or(of)
+        });
+        if now != was {
+            shows["of"] = json!(now);
+            any = true;
+        }
+    }
     any
+}
+
+/// Has a kept card go on showing the same cells once a row or column was put in or taken out. Whether it changed.
+pub fn cells_follow(card: &mut Value, sheet: &str, block: &dyn Fn(&str) -> Option<String>) -> bool {
+    let Some(shows) = card.get_mut("shows").filter(|s| s["from"].as_str().is_some_and(of_a_place)) else { return false };
+    let Some((path, range)) = shows["of"].as_str().and_then(|of| of.rsplit_once('!')) else { return false };
+    // Taken out whole, it says that there is nothing there any more.
+    let now = if path == sheet { block(range).unwrap_or_default() } else { return false };
+    if now == range { return false; }
+    let of = format!("{path}!{now}");
+    shows["of"] = json!(of);
+    true
 }
 
 /// A card in the Desk's spot, for a space or (no space) the Desk itself.
@@ -295,16 +352,31 @@ pub struct Kept {
 pub struct Made {
     file: PathBuf,
     spots: Mutex<BTreeMap<String, Kept>>,
+    /// How many cards in a row were refused in a thread, with nothing looked up between them.
+    refused: Mutex<BTreeMap<String, u32>>,
 }
 
 impl Made {
     pub fn open(file: PathBuf) -> Made {
         let spots = mobius_save::read_json(&file).unwrap_or_default();
-        Made { file, spots: Mutex::new(spots) }
+        Made { file, spots: Mutex::new(spots), refused: Mutex::default() }
     }
 
     fn spots(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Kept>> {
         self.spots.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Counts a refused card, and says when to stop: a small model gave the same one seven times and then said nothing.
+    pub fn refuse(&self, conversation: &str, why: String) -> String {
+        let mut refused = self.refused.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let times = refused.entry(conversation.to_owned()).or_default();
+        *times += 1;
+        if *times < TRIES { why } else { "Nothing was shown, and the card is not to be tried again. Answer now in words, with what you found.".into() }
+    }
+
+    /// A card was shown or something was looked up, so the next one is a new try.
+    pub fn new_try(&self, conversation: &str) {
+        self.refused.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(conversation);
     }
 
     pub fn list(&self) -> Value {
@@ -390,6 +462,12 @@ mod tests {
     }
 
     #[test]
+    fn a_limit_may_be_the_number_they_said() {
+        let limit = |v: Value| read(&json!({ "title": "Costs", "what_if": { "sheet": "sheets/P2", "values": "Cost", "limit": v } })).unwrap().what_if.unwrap().limit;
+        assert_eq!([limit(json!(2000)), limit(json!("2,000")), limit(json!(null))], [Some("2000".into()), Some("2,000".into()), None]);
+    }
+
+    #[test]
     fn a_card_is_tidied_and_says_what_is_wrong_with_it() {
         let card = read(&json!({ "title": "  Before   Thursday ", "on": "desk", "rows": [{ "text": "Sled hire", "open": "tasks/Launch/sled" }, { "text": "Build week", "note": "Priya needs a yes", "open": "", "done": false }, { "text": " " }], "buttons": ["Call Sam"] })).unwrap();
         assert_eq!(card.title, "Before Thursday");
@@ -436,6 +514,28 @@ mod tests {
             for s in &card.shows {
                 assert!(card.mobius.as_ref().is_some_and(|m| m.read.iter().any(|g| g.can == s.can)), "{id}: {} is not what {app} reads with, so its level would not cover it", s.can);
             }
+        }
+    }
+
+    #[test]
+    fn a_part_kept_from_an_app_follows_its_file_and_its_cells_and_mobius_is_not_told_of_it() {
+        let kept = |from: &str, of: &str| json!({ "title": "T", "shows": { "from": from, "of": of } });
+        let from = |takes| mobius_apps::cards().iter().flat_map(|c| c.shows.iter().map(move |s| (format!("{}/{}", c.id, s.id), s))).filter(|(_, s)| s.takes == takes).map(|(id, _)| id).collect::<Vec<_>>();
+        let places = from(mobius_apps::Takes::Place);
+        assert!(!places.is_empty());
+        for id in &places {
+            assert!(part(id).is_none() && !tool_descriptions()[0].to_string().contains(id.as_str()), "{id} is the person's to keep");
+            let mut card = kept(id, "sheets/Trip/Costs!B2:C4");
+            assert!(follow(&mut card, &[("sheets/Trip/Costs.csv".into(), "sheets/Trip/Spent.csv".into()), ("sheets/Trip".into(), "sheets/Travel".into())]));
+            assert_eq!(card["shows"]["of"], "sheets/Travel/Spent!B2:C4");
+            assert!(!cells_follow(&mut card, "sheets/Travel/Other", &|_| Some("B3:C5".into())));
+            assert!(cells_follow(&mut card, "sheets/Travel/Spent", &|_| Some("B3:C5".into())));
+            assert_eq!(card["shows"]["of"], "sheets/Travel/Spent!B3:C5");
+            assert!(cells_follow(&mut card, "sheets/Travel/Spent", &|_| None));
+            assert_eq!(card["shows"]["of"], "sheets/Travel/Spent!");
+            let mut loud = kept(id, "docs/Work/We won!.md");
+            assert!(follow(&mut loud, &[("docs/Work/We won!.md".into(), "docs/Work/Won.md".into())]));
+            assert_eq!(loud["shows"]["of"], "docs/Work/Won.md");
         }
     }
 

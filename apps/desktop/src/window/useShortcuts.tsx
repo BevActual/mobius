@@ -25,6 +25,8 @@ import { dailyTemplate, templateBody } from '../apps/notes/note-templates';
 import { NOTICES, sideIcon } from './parts';
 import { useDeskStep } from './desk/useDeskStep';
 import { useSpaceApp } from './desk/useSpaceApp';
+import type { ShelfApp } from './desk/desk-shelf';
+import { DECK_STARTS, DOC_STARTS, SHEET_STARTS } from '../common/library/starts';
 import type { WithOpening } from './useOpening';
 
 export function useShortcuts(w: WithOpening) {
@@ -256,6 +258,13 @@ export function useShortcuts(w: WithOpening) {
     { id: 'skill', label: 'New skill', app: 'skills', run: () => { closeSettings(); openApp('skills'); setExtPlace('skills'); skills.close(); requestNewSkill(); } },
     { id: 'event', label: 'New event', app: 'calendar', run: () => { closeSettings(); openApp('calendar'); setEventToken((n) => n + 1); } },
   ];
+  /** Starts a new one from the Desk's shelf (desk/DeskShelf.tsx): empty, or from the start with this id. */
+  const startFrom = (id: ShelfApp, from?: string): void => {
+    closeSettings();
+    if (id === 'sheets') { const s = SHEET_STARTS.find((x) => x.id === from); openApp('sheets'); void (s ? sheets.startWorkbook(s) : sheets.createWorkbook('Workbook')); return; }
+    const s = (id === 'docs' ? DOC_STARTS : DECK_STARTS).find((x) => x.id === from), now = new Date();
+    makeIn(id, id === 'docs' ? docs : slides, id === 'docs' ? DEFAULT_FOLDER : 'Presentations', s ? fillTemplate(s.title, now) : id === 'docs' ? undefined : 'Untitled deck', s && fillTemplate(s.content, now));
+  };
   /** The one thing worth starting in the app you are in: the panel's New button changes with it. */
   // The open app's New, or none: an app with nothing to make from here (Projects, Photo, Files, Review...) shows no Create,
   // rather than one that starts a conversation.
@@ -271,7 +280,7 @@ export function useShortcuts(w: WithOpening) {
   return {
     closeSettings, toAddress, newTab, toggleSplit, toggleMini, keysReady, submit, exportWorkbook, sheetShares,
     exportDeck, deckShares, createActions, createFor, createInList, guest, inNotesList, formsGuest, inDocsList, stepDesk,
-    stepForward, openInSpace,
+    stepForward, openInSpace, startFrom,
   };
 }
 

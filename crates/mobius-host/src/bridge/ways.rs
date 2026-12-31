@@ -165,7 +165,7 @@ impl Bridge {
     pub(super) fn workbooks_call(&self, method: &str, args: &[Value]) -> Value {
         let first = args.first().and_then(Value::as_str).unwrap_or("");
         let Some(way) = self.showing() else {
-            return self.sheets_app(&self.sheets).call(method, args);
+            return self.sheets_done(method, args);
         };
         if method == "list" {
             let list = self.sheets_app(&self.sheets).call(method, args);
@@ -181,7 +181,13 @@ impl Bridge {
             }
             return done;
         }
-        self.sheets_app(&self.sheets).call(method, args)
+        self.sheets_done(method, args)
+    }
+
+    fn sheets_done(&self, method: &str, args: &[Value]) -> Value {
+        let done = self.sheets_app(&self.sheets).call(method, args);
+        if method == "shift" { self.cells_follow(args, &done); }
+        done
     }
 
     fn not_here(&self, way: &Way) -> Value {

@@ -39,6 +39,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Try it both ways](both-ways.md) | A space's work tried another way beside the real one, and one kept | Partly |
 | [Live documents](live-documents.md) | One live copy of an open file in every tab and window | Partly |
 | [The Desk](desk.md) | One place to start from, in place of Home, the list of open work and the launcher's window | Partly, and off |
+| [An app, with the Desk on](apps-and-the-desk.md) | How apps open, what they bring to the Desk, and their tools | Docs, Sheets and Slides first |
 | [Home](home.md) | One Inbox for what needs you | In |
 | [Ease](ease.md) | Setting Mobius up and changing it, made simpler | Partly |
 | [Foresight](foresight.md) | Things ready before you ask, on Home | In |

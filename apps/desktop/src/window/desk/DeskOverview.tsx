@@ -1,6 +1,6 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import type { MadeCard, MailMessage } from '@mobius/shared';
-import { Menu } from '../../ui';
+import { Menu, type MenuEntry } from '../../ui';
 import { foldWhile } from '../../common/basics/app-motion';
 import { aheadLabel, eventWhen, upcoming, whenLabel } from '../../common/time/home-view';
 import { appName } from '../../apps';
@@ -64,14 +64,14 @@ export function ThingCard({ thing, w, open, small, mark, children }: { thing: De
     return (
       <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
         <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{thing.path ? <DeskLook thing={thing} /> : <span className="dk-web"><DeskIcon app={thing.app} size={28} /></span>}</button>
-        <span className="dk-two"><b title={thing.label}>{thing.label || where}</b>{thing.label !== where && <span>{where}</span>}</span>
+        <span className="dk-two"><b title={thing.label}>{thing.label || where}</b>{(thing.label !== where || thing.space) && <span title={thing.space}>{thing.label === where ? thing.space : thing.space ? `${where} · ${thing.space}` : where}</span>}</span>
       </div>
     );
   }
   return (
     <div className="dk-thing" data-glide={`thing:${thing.key}`} data-thing={thing.key} data-about={about.has(thing.key) || undefined}>
-      <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} news={unread.length} />}</button>
-      <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{mark}{children}</div>
+      <button type="button" className="dk-card" data-app={thing.app} aria-label={thingName(thing)} onClick={open}>{unread.length > 0 && thing.writing === undefined ? <MailNews mail={unread} /> : <DeskLook thing={thing} moved={chat?.updated_ms ?? 0} icon={w.pageIcons.get(pageId(thing))} />}</button>
+      <div className="dk-name"><DeskIcon app={thing.app} /><span title={thing.label}>{thing.label}</span>{thing.pinned && <PinMark />}{thing.space && <em className="dk-from" title={thing.space}>{thing.space}</em>}{mark}{children}</div>
     </div>
   );
 }
@@ -92,7 +92,7 @@ export function ThingRow({ thing, w, open, mark, children }: { thing: DeskThing;
 }
 
 /** The Overview: what needs the person, what is ahead, what Mobius is doing, what to go on with, and the one thing Mobius made for them. */
-export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSay, now }: { w: DeskWindow; space: string; needs: DeskNeeds; carry: readonly DeskThing[]; /** The card Mobius made, waiting in the spot. */ made: ReturnType<typeof useMadeSpot>; /** The view with this space's widgets. */ widgets: string | null; open: (t: DeskThing) => void; /** Asks here with a made card's button, the card going along. */ onSay: (words: string, card: MadeCard) => void; now: Date }) {
+export function DeskOverview({ w, space, needs, carry, made, widgets, add, open, onSay, now }: { w: DeskWindow; space: string; needs: DeskNeeds; carry: readonly DeskThing[]; /** The card Mobius made, waiting in the spot. */ made: ReturnType<typeof useMadeSpot>; /** The view with this space's widgets. */ widgets: string | null; /** What can be added to them. */ add: readonly MenuEntry[]; open: (t: DeskThing) => void; /** Asks here with a made card's button, the card going along. */ onSay: (words: string, card: MadeCard) => void; now: Date }) {
   const { calendar, tasks, conversation, ahead, openTarget, spaceInfo, taskProgress, activity, openSettingsAt } = w;
   const [aside, setAside] = useState(false);
   const page = useRef<HTMLDivElement>(null);
@@ -126,7 +126,7 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSa
   const mine = (id: string) => !space || !!spaceInfo?.threads.includes(id);
   const working = conversation.list.filter((c) => c.activity === 'working' && c.waiting === 0 && mine(c.id));
   const planned = upcoming(useSchedules(), now);
-  const jobs = working.map((c): DeskJob => ({ id: c.id, title: c.title.trim() || 'New thread', progress: taskProgress[c.id] ?? (c.id === conversation.state.conversation && activity && !activity.needsYou ? { ...activity, calls: 0 } : undefined) }));
+  const jobs = working.map((c): DeskJob => ({ id: c.id, title: c.title.trim() || 'New thread', space: space ? undefined : w.projects.list.find((p) => p.threads.includes(c.id))?.name, progress: taskProgress[c.id] ?? (c.id === conversation.state.conversation && activity && !activity.needsYou ? { ...activity, calls: 0 } : undefined) }));
   const later = (space ? [] : planned).map(({ schedule, at }) => (
     <li key={schedule.id}><button type="button" className="dk-time" onClick={() => openSettingsAt('schedules')}><span className="dk-two"><b>{schedule.title}</b><span>{whenLabel(at, now)}</span></span></button></li>
   ));
@@ -157,7 +157,7 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSa
       </section>
   );
   return (
-    <div className="dk-overview" ref={page}>
+    <div className="dk-overview" ref={page} data-close={line || undefined}>
       <section className="dk-panel dk-needs" data-glide="needs" data-fades aria-label="Needs you">
         <h2>Needs you</h2>
         {needs.needs.length > 0 ? <Few label="Needs you" rows={needs.needs.map((n) => <NeedRow key={n.key} need={n} needs={needs} done={next} />)} /> : <p className="dk-none">Nothing is waiting for you.</p>}
@@ -169,7 +169,7 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, open, onSa
         {day.length > 0 ? <Few label={space ? 'Coming up' : 'Today'} rows={day} /> : <p className="dk-none">{space ? 'Nothing is planned.' : 'Nothing more today.'}</p>}
       </section>
       {jobs.length > 0 ? <DeskJobs w={w} jobs={jobs} later={later} /> : later.length > 0 && <section className="dk-panel dk-doing" data-glide="doing" data-fades aria-label="Mobius does next"><h2>Mobius does next</h2><Few label="Mobius does next" rows={later} /></section>}
-      {line && <DeskWidgets w={w} space={space} widgets={kept} room={spot ? 3 : 4} needs={needs} onSay={onSay} now={now} />}
+      {line && <DeskWidgets w={w} space={space} widgets={kept} add={add} room={spot ? 3 : 4} needs={needs} onSay={onSay} now={now} />}
       {line ? [madeHere, carryOn] : [carryOn, madeHere]}
     </div>
   );

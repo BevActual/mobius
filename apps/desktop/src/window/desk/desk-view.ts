@@ -53,7 +53,7 @@ export function byUse<T extends { key: string }>(things: readonly T[], used: rea
 }
 
 /** One thing on a card: something open (`tab`), or something kept that is not open now. */
-export interface DeskThing { key: string; app: string; ref: string; label: string; tab?: string; pinned?: boolean; path: string | null; conversation?: string; url?: string; /** A message being written: its words so far. */ writing?: string }
+export interface DeskThing { key: string; app: string; ref: string; label: string; tab?: string; pinned?: boolean; path: string | null; conversation?: string; url?: string; /** A message being written: its words so far. */ writing?: string; /** The space it is kept in, said on the Desk, which shows every space's. */ space?: string }
 
 const refOf = (ref: string): Record<string, unknown> => { try { return ref ? JSON.parse(ref) as Record<string, unknown> : {}; } catch { return {}; } };
 
@@ -87,6 +87,14 @@ export function openIn(tabs: readonly WorkItem[], projects: readonly WorkProject
   const real = tabs.filter((t) => !t.away && !(t.app === 'agent' && !t.ref) && !blankPage(t) && !onlyLooked(t));
   const mine = real.filter((t) => (projectOf(t, projects) ?? '') === space);
   return [...mine.filter((t) => t.pinned), ...mine.filter((t) => !t.pinned)].map((t) => ({ ...thingOf(t), tab: t.id, ...(t.pinned ? { pinned: true } : {}) }));
+}
+
+/** With the space each is kept in, by name; one in no space says nothing. */
+export function withSpaces(things: readonly DeskThing[], tabs: readonly WorkItem[], projects: readonly WorkProject[]): DeskThing[] {
+  return things.map((t) => {
+    const id = projectOf(tabs.find((o) => o.id === t.tab) ?? t, projects), space = projects.find((p) => p.id === id)?.name;
+    return space ? { ...t, space } : t;
+  });
 }
 
 const REPLY_KEY = 'mobius.desk.reply';

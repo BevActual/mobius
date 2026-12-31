@@ -631,6 +631,14 @@ function leftFiles(folder: string): string[] {
   return out;
 }
 
+/** Mobius as it is with the Desk on, from its first start: call it before `launch`. */
+export function deskFrom(userData: string): void {
+  const file = path.join(userData, 'preferences.json');
+  const was = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>) : {};
+  fs.mkdirSync(userData, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ ...was, desk: 'on' }));
+}
+
 export function removeTestData(folder: string): void {
   // Node waits a little longer before each try (linear backoff): ten tries of 100 ms more each is about 5.5 s at most.
   try { fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* left behind */ }

@@ -36,6 +36,9 @@ Mark facts only, not whole sentences, and only in what you say to the person: ne
 const READ_BACK: &str = "When a tool has changed something (a task, an event, a note, a sheet, a file, a draft), say in one short line what it changed and where, \
 from what the tool returned: \"Added 3 tasks to P2 build\". If a result says it failed or changed less than you asked, say that instead; never report a change \
 the results do not show.";
+/// When an answer is better as a card to use. In the instructions and not only on the tool, because local models (Qwen3.5
+/// 4B and 9B) read the right things and then wrote the comparison out in words.
+const CARDS: &str = "If you have show.card: when your answer is several of the person's things, a pick between a few (offers, dates, names), or what happens if a number in their workbook changes, look them up first (their mail, notes, files; don't ask them for what you can find), then call show.card before you answer, and say only what matters beside it. A comparison written out in words is no use to them there: they want to press one. What they want on their Desk, or want you to keep an eye on, is also show.card, with on: desk. For one fact or plain talk, just answer.";
 const MAX_MODEL_NAME_CHARS: usize = 200;
 /// How many recent turns Best fit's choice of the quick model is remembered for.
 const MAX_QUICK_TURNS: usize = 32;
@@ -902,7 +905,7 @@ impl Agent {
         self.window_asked = false;
         self.window = window;
         self.host.set_context_window(window);
-        let system = format!("{system}\n\n{TRUST_MARKS}\n\n{READ_BACK}");
+        let system = format!("{system}\n\n{TRUST_MARKS}\n\n{READ_BACK}\n\n{CARDS}");
         self.host.configure_with(model, &system, max_steps);
         self.base_system = system;
         Ok(json!({}))
