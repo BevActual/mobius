@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAYOUTS, clock, dropIndex, jumpTarget, laidOut, layoutOf, moveSlide, movedTo, playOrder, showSlideWith, slideWith, takeWantedSlide, talkMinutes } from './slides-view';
+import { LAYOUTS, clock, dropIndex, jumpTarget, laidOut, layoutOf, moveSlide, movedTo, pace, playOrder, showSlideWith, slideWith, takeWantedSlide, talkMinutes } from './slides-view';
 import { blankSlide, parseDeck, writeDeck } from './slides-format';
 
 describe('moveSlide', () => {
@@ -137,5 +137,28 @@ describe('lining boxes up', () => {
     expect(across.map((b) => b.x)).toEqual([63.3, 0, 26.7, 90]);
     expect(distributeBoxes(boxes, [0, 1], true)).toEqual(boxes);
     expect(distributeBoxes(boxes, [0, 1, 3], false).map((b) => b.y)).toEqual([0, 40, 20, 80]);
+  });
+});
+
+describe('pace', () => {
+  const slides = [blankSlide(), { ...blankSlide(), skip: true }, blankSlide(), blankSlide(), blankSlide()];
+  const at = (slide: number, spent: number, from = 0) => pace({ slides, shown: playOrder(slides), from, at: slide, minutes: 8, spent: spent * 60_000 });
+  it('gives each slide that plays its share, and says how long is left on this one', () => {
+    expect(at(0, 0.5)).toEqual({ total: 480_000, words: 'On time. You have about a minute and a half left on this slide.' });
+    expect(at(2, 2).words).toBe('On time. You have about two minutes left on this slide.');
+    expect(at(2, 4).words).toBe('On time. Time for the next slide.');
+    expect(at(4, 8).words).toBe('On time. Time to finish.');
+  });
+  it('says behind, ahead and over', () => {
+    expect(at(0, 3.5).words).toBe('You are about a minute and a half behind.');
+    expect(at(3, 1).words).toBe('You are about three minutes ahead.');
+    expect(at(4, 10.5).words).toBe('You are about two and a half minutes over.');
+  });
+  it('begun part way through, counts the slides from there', () => {
+    expect(at(3, 0, 3)).toEqual({ total: 240_000, words: 'On time. You have about two minutes left on this slide.' });
+  });
+  it('gives a slide with more to say more of the time', () => {
+    const long = [{ ...blankSlide(), notes: 'word '.repeat(130) }, blankSlide()];
+    expect(pace({ slides: long, shown: [0, 1], from: 0, at: 0, minutes: 3, spent: 0 }).words).toContain('about two minutes left');
   });
 });

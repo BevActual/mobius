@@ -21,6 +21,13 @@ Presentations, played as Keynote plays them.
 - **The bar** has **Add** (a slide, from a layout or plain, and what goes on it), **Format**, **Text**, **Shape** and **Picture**, with **Comments**, **Play** and **Share** at the right. Pick
   something on the slide and its own tools take their place: colors, **Smaller** and **Bigger**, **Arrange**, **Delete
   box**, and what a table, chart, clip or line needs. Rest the pointer on an icon for its name and keys.
+- **With the Desk on**, Slides has no side bar: the slides are a strip at the foot, and what you will say is under the
+  slide. The bar keeps **Add** and **Play**; **Format** is under the deck's name. Pick something on the slide and its tools
+  stand beside it: **font**, **size** in points, **bold** and **color**, what a table, chart, clip, line or picture has of
+  its own, **⋯** for the rest, and Mobius for its words. Ctrl+K finds each of them by name.
+- **Time for the talk** (with the Desk on, in Format's **Deck** pane) is how many minutes you have. In the presenter view
+  (**P** in Play) each slide gets its share by how much its notes say, and a line under the slide says whether you are on
+  time, ahead or behind. With no time set it shows only the clock.
 - **The slides** are in the left panel, the chosen one at 16:9 to edit, and its presenter notes in the panel under it (Ctrl+J
   shows and hides them). **All decks**, over them, goes to your other decks, and picking the open deck comes back. The **Format** panel, open in the [inspector](../getting-started/tour.md#the-inspector) from the start, has two panes: **Slide** (its style and layout)
   and **Deck** (how long it runs, Play from the start, and Ask Mobius). Bullets keep their dots while you type them.

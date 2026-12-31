@@ -45,7 +45,7 @@ export const PALETTE_LOOKS: Record<Palette, Record<SlideStyle, Look>> = {
 export const PALETTE_NAMES: Record<Palette, string> = { classic: 'Classic', paper: 'Paper', ocean: 'Ocean', forest: 'Forest', ember: 'Ember', mono: 'Mono' };
 export const FONT_NAMES: Record<SlideFont, string> = { sans: 'Sans', serif: 'Serif', mono: 'Mono' };
 /** Serif falls back through faces Windows and macOS ship, so a deck reads the same offline. */
-const FONT_STACKS: Record<SlideFont, string> = {
+export const FONT_STACKS: Record<SlideFont, string> = {
   sans: 'var(--font)',
   serif: '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif',
   mono: 'var(--font-mono)',
