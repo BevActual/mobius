@@ -13,11 +13,12 @@ import { type OwnTemplate, readOwnTemplates, OWN_TEMPLATES_KEY } from '../music-
 import { type Picked, type Cycle, notesDiffer, soundChanges } from '../music-view';
 import { KnobRecorder } from '../music-auto';
 import type { RollFold } from '../music-fold';
-import { useOneBar, type AutomationPoint } from '../../../ui';
+import { useNoSide, useOneBar, type AutomationPoint } from '../../../ui';
 import { useFileReview } from '../../../review/useFileReview';
 import { useTurnFileChanged } from '../../../common/work/liveMarks';
 import type { ContextMenuItem } from '../../../common/basics/ContextMenu';
 import { COUNT_IN_KEY, savedExportFormat, KNOBS_KEY, type Gesture, HEAD_W } from './parts';
+import { DESK_HEAD_W, DESK_HEAD_FULL_W, FULL_KEY, FOOT_KEY, ASIDE_KEY, kept, keptOn, footTabs, type Detail } from './deskParts';
 import type { MusicEditorGiven } from './later';
 
 export function useEditorState(w: MusicEditorGiven) {
@@ -25,6 +26,17 @@ export function useEditorState(w: MusicEditorGiven) {
     songs, review, working,
   } = w;
   const one = useOneBar();
+  /** With the Desk on: the song takes the window, and the chosen track's sound stands at its foot (docs/reference/music-desk.md). */
+  const noSide = useNoSide();
+  /** The full set of tools in the bar and on the tracks, until it is put away again; kept on this computer. */
+  const [full, setFullNow] = useState(() => kept(FULL_KEY) === '1');
+  const setFull = useCallback((on: boolean) => { keptOn(FULL_KEY, on ? '1' : '0'); setFullNow(on); }, []);
+  /** What stands open at the side instead of at the foot: the mixer, a track's devices. */
+  const [aside, setAsideNow] = useState<{ mixer: boolean; device: boolean }>(() => { const v = kept(ASIDE_KEY) ?? ''; return { mixer: v.includes('mixer'), device: v.includes('device') }; });
+  const setAside = useCallback((what: 'mixer' | 'device', on: boolean) => setAsideNow((was) => { const next = { ...was, [what]: on }; keptOn(ASIDE_KEY, [next.mixer && 'mixer', next.device && 'device'].filter(Boolean).join(' ')); return next; }), []);
+  /** Speed and key is open, from the capsule or the song's name. */
+  const [speedAsked, setSpeedAsked] = useState(false);
+  const headW = noSide ? (full ? DESK_HEAD_FULL_W : DESK_HEAD_W) : HEAD_W;
   const parsed = useMemo(() => (songs.page ? parseSong(songs.text) : null), [songs.page, songs.text]);
   const song = parsed && 'song' in parsed ? parsed.song : null;
   const [selected, setSelected] = useState<string | null>(null);
@@ -193,17 +205,23 @@ export function useEditorState(w: MusicEditorGiven) {
   }, [editorEl]);
   // The room for the lanes, so the whole song fits across the window until it is zoomed in.
   const [laneW, setLaneW] = useState(900);
+  /** The app's own width, for whether its play capsule fits in the bar. */
+  const [pageW, setPageW] = useState(1200);
   // Whether the notes editor is open under the tracks; a double-click on a clip opens it.
-  const [editing, setEditing] = useState(false);
-  /** What the bottom area shows for the chosen track: its notes or its devices. */
-  const [detail, setDetail] = useState<'notes' | 'device'>('notes');
+  const [opened, setOpened] = useState(false);
+  /** What the bottom area shows for the chosen track: its notes or its devices, and with the Desk on its main knobs or the mixer. */
+  const [detail, setDetailNow] = useState<Detail>(() => { const was = kept(FOOT_KEY); return noSide ? (footTabs.find((t) => t.value === was)?.value ?? 'sound') : 'notes'; });
+  const setDetail = useCallback((to: Detail | ((was: Detail) => Detail)) => setDetailNow((was) => { const next = typeof to === 'function' ? to(was) : to; if (noSide) keptOn(FOOT_KEY, next); return next; }), [noSide]);
   // Opening a track's notes or devices brings the Detail tab in front of the Mixer beside it.
   const [detailReveal, setDetailReveal] = useState(0);
-  useEffect(() => { if (editing) setDetailReveal((n) => n + 1); }, [editing, selected, detail]);
+  useEffect(() => { if (opened && !noSide) setDetailReveal((n) => n + 1); }, [opened, selected, detail, noSide]);
+  // With the Desk on it is always there in Arrange, put away and brought back by the person; asked for, it comes back.
+  const setEditing = useCallback((on: boolean) => { if (on && noSide) setDetailReveal((n) => n + 1); setOpened(on); }, [noSide]);
   /** The effect open in the Workbench, in place of the track's devices: on which track, and its id. */
   const [bench, setBench] = useState<{ track: string; fx: string } | null>(null);
   /** Which view of the song is shown: its clips (Session) or the song from start to end (Arrange). */
   const [view, setView] = useState<'session' | 'arrange'>('arrange');
+  const editing = opened || (noSide && view === 'arrange');
   /** The chosen clip's slot on the chosen track, in the Session view; its notes are the ones in the bottom area. */
   const [clipAt, setClipAt] = useState<number | null>(null);
   /** The Arrange clip opened from its block (double-click or Enter): its loop and start marker show in the Clip toolbar. */
@@ -233,7 +251,8 @@ export function useEditorState(w: MusicEditorGiven) {
     if (!el) return;
     // The room for the lanes across the arrangement.
     const measure = () => {
-      setLaneW(Math.max(200, (el.querySelector<HTMLElement>('.studio-arrange')?.clientWidth ?? el.clientWidth) - HEAD_W - 34));
+      setPageW(el.clientWidth);
+      setLaneW(Math.max(200, (el.querySelector<HTMLElement>('.studio-arrange')?.clientWidth ?? el.clientWidth) - headW - 34));
     };
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -241,7 +260,7 @@ export function useEditorState(w: MusicEditorGiven) {
     if (arrange) ro.observe(arrange);
     measure();
     return () => ro.disconnect();
-  }, [song !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [song !== null, headW]); // eslint-disable-line react-hooks/exhaustive-deps
   const [, setTick] = useState(0);
   const player = useRef<Player | null>(null);
   /** What is playing, for the Mixer's meters (a stable function, so its meter loop isn't restarted). */
@@ -295,7 +314,7 @@ export function useEditorState(w: MusicEditorGiven) {
     setSelected(soundOnly); setEditing(true); setDetail('device');
   }, [soundOnly]);
   return {
-    one, parsed, song, selected, setSelected, shownWith, setShownWith, focusOthers, setFocusOthers, chosenRows,
+    one, noSide, pageW, speedAsked, setSpeedAsked, full, setFull, aside, setAside, headW, parsed, song, selected, setSelected, shownWith, setShownWith, focusOthers, setFocusOthers, chosenRows,
     setRows, picked, setPicked, wordRun, setWordRun, playing, setPlaying, loop, setLoop, range, setRange, naming,
     setNaming, loopDrag, lastZonePress, menu, setMenu, click, setClick, beat, setBeat, timePiece, setTimePiece,
     recording, setRecording, heardInput, setHeardInput, audioArms, setAudioArms, counts, setCounts, counting,

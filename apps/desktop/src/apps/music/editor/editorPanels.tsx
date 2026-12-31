@@ -20,14 +20,19 @@ import { tempoChanges, tempoAt } from '../music-tempo';
 import { autoChoices, toLane, fromLane, envelopeChoices, setUnlinked, setEnvelope, laneEmpty } from '../music-auto';
 import { Mark, markOf } from '../MusicMarks';
 import { ROLL_FOLDS } from '../music-fold';
-import { type PanelSpec, Select, IconButton, NumberField, Button, Segmented, Menu, Slider, StepGrid, AutomationLane, TapTempo, TOOL_ICONS, Readout } from '../../../ui';
+import { type PanelSpec, Select, IconButton, NumberField, Button, Segmented, Menu, Slider, StepGrid, AutomationLane, TapTempo, TOOL_ICONS, Readout, type PanelsOfApp } from '../../../ui';
 import { newPluginEffect, freshPluginId, newPluginInstrument, putPluginInstrument } from '../MusicPlugin';
 import { LENGTH_CHOICES, Icon, ICONS, FOLLOW_CHOICES, DETAIL_VIEWS, STEP_VIEWS, GRID_CHOICES, OCTAVE_CHOICES, transformEntries, VEL_H, ENV_H, EXPR_LANES, EXPR_NAMES, exprText, UNIT_CHOICES, KEY_CHOICES } from './parts';
 import { MusicDevice } from './MusicDevice';
 import type { WithSoundDrops } from './soundDrops';
+import type { Detail } from './deskParts';
+import { FootBar, FootSound } from '../MusicFoot';
+import { soundingAt } from '../music-foot';
+import { TypedNumber } from '../TypedNumber';
 
-export function editorPanels(w: WithSoundDrops) {
+export function editorPanels(w: WithSoundDrops & { shellPanels: { current: PanelsOfApp | null } }) {
   const {
+    shellPanels, openNotes,
     mixerReveal, song, track, setSelected, setTrack, change, mixSource, playing, grooveReveal, midiLearning,
     setMidiLearning, lastControl, listPanels, makeReveal, applyLibraryItem, songs, applySample, makeArrange, making,
     madeSong, onServices, pluginList, applyPlugin, browserTemplates, startFromTemplate, wordsReveal, beat, seek, made,
@@ -41,11 +46,38 @@ export function editorPanels(w: WithSoundDrops) {
     roll, onRollKey, setScrollX, inner, keysW, rbw, rows, rowH, onRollDown, onRollMove, onRollUp, setGesture, setBox,
     heldPitches, dragShift, dragStretch, echoes, box, scrollX, onVelMove, onVelUp, setVelDrag, shownVelocity,
     onVelDown, exprLane, setExprLane, envLane, setEnvLane, pos, setSignature, keyboard, keyOctave, keyVelocity,
-    heldName, setKeyboard, page, sessionTake, stop, start,
+    heldName, setKeyboard, page, sessionTake, stop, start, noSide, aside, setAside, hear, unhear,
+    sessionNow, setMakeReveal, finishEntries, finishing,
   } = w;
-  const mixerPanel: PanelSpec = { id: 'mixer', name: 'Mixer', dock: 'bottom', keys: 'mod+alt+m', size: 300, reveal: mixerReveal, render: () => (
-    <MusicMixer song={song} selected={track?.id ?? null} onSelect={setSelected} setTrack={setTrack} setSong={change} source={mixSource} playing={playing} />
-  ) };
+  /** The chosen track's devices, at the foot or at the side. */
+  const devices = () => track && (
+    <MusicDevice singer={sungHere && <MusicSinger key={sungHere.id} clip={sungHere} trackId={track.id} songPath={songs.page?.path ?? ''} notesNow={sungFrom(sungHere)} onHear={(from, to) => hearSung(sungHere, from, to)} />} chips={chips} track={track} tempo={song.tempo} onNotesInOrder={(notes) => slicesClip(track.id, notes)} levelOf={(k) => mixSource()?.level?.(track.id, '@chain', k) ?? null} playing={playing} returns={song.returns ?? []} sources={song.tracks.filter((x) => x.id !== track.id).map((x) => ({ id: x.id, name: x.name }))} songPath={songs.page?.path ?? ''} songKey={song.key} proposed={proposedKeys} onOpen={(fx) => setBench({ track: track.id, fx })}
+      plugins={pluginList.found} onAddPlugin={async (found) => {
+        const made = await newPluginEffect(freshPluginId(song), found);
+        if (typeof made === 'string') return made;
+        setTrack(track.id, (t) => { t.fx = [...(t.fx ?? []), made]; }, 'plugin:add');
+        return null;
+      }}
+      instruments={pluginList.instruments} onPluginInstrument={async (found) => {
+        const made = await newPluginInstrument(track.id, found);
+        if (typeof made === 'string') return made;
+        setTrack(track.id, (t) => { putPluginInstrument(t, made); }, 'plugin:instrument');
+        return null;
+      }} onTrack={(fn, tag) => setTrack(track.id, fn, tag ? `${tag}:${track.id}` : '')} />
+  );
+  /** The pitches the chosen track plays where the playhead is, for the keys that light with them. */
+  const soundingNow = (): ReadonlySet<number> => {
+    if (!track || !playing) return new Set();
+    if (view === 'arrange') return soundingAt(track, beat);
+    // In Session, the clip going round on this track.
+    const slot = sessionNow.playing[track.id]?.slot, c = slot === undefined ? undefined : track.slots?.[slot];
+    if (!c || c.audio || slot !== clipAt || rollBeat < 0) return new Set();
+    return new Set(c.notes.filter((n) => rollBeat >= n.start && rollBeat < n.start + n.length).map((n) => n.pitch));
+  };
+  const mixer = <MusicMixer song={song} selected={track?.id ?? null} onSelect={setSelected} setTrack={setTrack} setSong={change} source={mixSource} playing={playing} />;
+  // With the Desk on the mixer is one of the foot's places, or stands open at the side; hiding it there puts it back in the foot.
+  const mixerPanel: PanelSpec | null = !noSide ? { id: 'mixer', name: 'Mixer', dock: 'bottom', keys: 'mod+alt+m', size: 300, reveal: mixerReveal, render: () => mixer }
+    : aside.mixer ? { id: 'mixer-side', name: 'Mixer', dock: 'right', keys: 'mod+alt+m', shown: true, size: 420, reveal: mixerReveal, onHide: () => setAside('mixer', false), render: () => <div className="studio-aside">{mixer}</div> } : null;
   const groovePanel: PanelSpec = { id: 'grooves', name: 'Groove Pool', dock: 'left', keys: 'mod+alt+6', reveal: grooveReveal, render: () => (
     <MusicGrooves song={song} setSong={change} />
   ) };
@@ -54,8 +86,8 @@ export function editorPanels(w: WithSoundDrops) {
   ) };
   // The Browser (Live 12's): the Library, Collections and Places in one panel; the songs list is its Songs place.
   const songsList = listPanels[0];
-  const libraryPanel: PanelSpec = { id: 'library', name: 'Browser', dock: 'left', shown: true, size: 420, keys: 'mod+alt+b', reveal: makeReveal, render: () => (
-    <MusicLibrary songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample} arrange={makeArrange} openMake={makeReveal} makeSong={<SongForm making={making} empty={isEmpty(song) || (madeSong ? madeSong.bar === 0 : false)} onServices={onServices} />}
+  const libraryPanel: PanelSpec = { id: 'library', name: noSide ? 'Sounds and loops' : 'Browser', dock: 'left', size: 420, keys: 'mod+alt+b', ...(noSide ? { over: songs.page?.path ?? '', overWidth: 420 } : { shown: true, reveal: makeReveal }), render: () => (
+    <MusicLibrary songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={noSide ? undefined : songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample} arrange={makeArrange} openMake={makeReveal} onMakeOpened={noSide ? () => setMakeReveal(0) : undefined} makeSong={<SongForm making={making} empty={isEmpty(song) || (madeSong ? madeSong.bar === 0 : false)} onServices={onServices} />}
       plugins={{ all: pluginList.all, message: pluginList.message, rescan: pluginList.rescan }} onUsePlugin={(found) => applyPlugin(found, track?.id ?? null)}
       templates={{ items: browserTemplates, onUse: startFromTemplate }} />
   ) };
@@ -75,11 +107,22 @@ export function editorPanels(w: WithSoundDrops) {
         tryMade(`${name} sung again`, (s) => putSungAgain(s, got, i, words)[0] ?? null);
       })} />
   ) } : null;
-  const detailPanel: PanelSpec | null = editing && track && !(view === 'session' && !clip && detail === 'notes') ? { id: 'detail', name: detail === 'notes' ? 'Clip' : 'Sound', dock: 'bottom', group: 'bottom', shown: true, size: detail === 'notes' ? 340 : 440, reveal: detailReveal, onHide: () => setEditing(false), render: () => (
+  const benchOpen = !!(benchInstrument || benchMidi || (benchFx && benchDevice));
+  // What stands open at the side is not at the foot too; an effect opened up in the Workbench has the foot's room meanwhile.
+  const foot: Detail = !noSide ? detail : detail === 'mixer' ? (aside.mixer ? 'sound' : 'mixer') : benchOpen && aside.device ? 'device' : detail === 'device' && aside.device ? 'sound' : detail;
+  const footPlaces: Detail[] = ['sound', 'notes', ...(aside.device && !benchOpen ? [] : ['device' as const]), ...(aside.mixer ? [] : ['mixer' as const])];
+  const FOOT_SIZE: Record<Detail, [number, number]> = { sound: [204, 178], notes: [340, 260], device: [420, 300], mixer: [320, 280] };
+  const devicePanel: PanelSpec | null = noSide && aside.device && track ? { id: 'device-side', name: 'Effects', dock: 'right', shown: true, size: 420, onHide: () => setAside('device', false), render: () => <div className="studio-aside" data-devices>{devices()}</div> } : null;
+  const detailPanel: PanelSpec | null = editing && track && !(view === 'session' && !clip && foot === 'notes') ? { id: noSide ? 'foot' : 'detail', name: noSide ? 'Sound' : detail === 'notes' ? 'Clip' : 'Sound', dock: 'bottom', group: 'bottom', shown: true, size: noSide ? FOOT_SIZE[foot][0] : foot === 'notes' ? 340 : 440, ...(noSide ? { min: { height: FOOT_SIZE[foot][1] } } : {}), reveal: detailReveal, ...(noSide && view === 'arrange' ? {} : { onHide: () => setEditing(false) }), render: () => (
     <div ref={setEditorEl} className="studio-editor" data-instrument={track.instrument} style={{ '--tc': `var(--c-${track.color})` } as CSSProperties} {...deviceDrop(track.id)}>
-      <div className="studio-roll-bar" role="toolbar" aria-label={detail === 'notes' ? 'Notes' : 'Sound'}>
-        <span className="studio-roll-title"><span className="studio-roll-mark" aria-hidden="true"><Mark kind={markOf(track)} /></span>{track.name}</span>
-        {clip && clipAt !== null && detail === 'notes' && <>
+      {noSide && <FootBar track={track} detail={foot} tabs={footPlaces} onDetail={(to) => { if (to === 'notes' && view === 'arrange') { const here = track.clips.find((c) => beat >= c.start && beat < c.start + c.length); openNotes(track.id, here ? beat : track.clips[0]?.start ?? 0, here?.id ?? null); } else setDetail(to); }} onTrack={(fn, tag) => setTrack(track.id, fn, tag ? `${tag}:${track.id}` : '')} onSounds={() => shellPanels.current?.toggle('library')}
+        chips={foot === 'device' && !aside.device ? setChips : undefined} side={foot === 'mixer' ? () => { setAside('mixer', true); setDetail('sound'); } : foot === 'device' && !benchOpen ? () => { setAside('device', true); setDetail('sound'); } : undefined}
+        onHide={() => { if (view === 'arrange') shellPanels.current?.toggle('foot'); else setEditing(false); }}>
+        {foot === 'mixer' && <Menu label="Finish the song" entries={finishEntries} trigger={<Button kind="quiet" disabled={finishing} title={finishing ? 'Listening to the song…' : 'Build it from a loop, balance the tracks, make it loud enough'}>Finish the song</Button>} />}
+      </FootBar>}
+      {(!noSide || foot === 'notes') && <div className="studio-roll-bar" role="toolbar" aria-label={foot === 'notes' ? 'Notes' : 'Sound'}>
+        {!noSide && <span className="studio-roll-title"><span className="studio-roll-mark" aria-hidden="true"><Mark kind={markOf(track)} /></span>{track.name}</span>}
+        {clip && clipAt !== null && foot === 'notes' && <>
           <input className="studio-clip-title" aria-label="Clip name" value={clip.name} maxLength={60} onChange={(e) => setClip(track.id, clipAt, (c) => { c.name = e.target.value; }, `clip-name:${track.id}:${clipAt}`)} />
           <Select inline label="Clip length" value={String(clip.bars)} choices={LENGTH_CHOICES} onChange={(b) => setClip(track.id, clipAt, (c) => { c.bars = Number(b); c.notes = c.notes.filter((n) => n.start < c.bars * perBar); })} />
           {/* Follow Actions (Live 12, 16.7): what plays next on the track once this clip has played a while. */}
@@ -105,7 +148,7 @@ export function editorPanels(w: WithSoundDrops) {
             );
           })()}
         </>}
-        {arrClip && detail === 'notes' && (
+        {arrClip && foot === 'notes' && (
           // Live's Clip View loop settings for the Arrange clip opened: its start marker and loop, in beats of its own time.
           <span className="studio-clip-loop" role="group" aria-label={`Loop of ${arrClip.name ?? track.name}`}>
             <IconButton label="Loop clip" pressed={!!arrClip.loop} title={arrClip.loop ? 'Loop on: stretch the clip to repeat it (Ctrl+Up doubles the loop, Ctrl+Down halves it)' : 'Loop'} icon={<Icon d={ICONS.loop} />}
@@ -122,7 +165,7 @@ export function editorPanels(w: WithSoundDrops) {
             </>}
           </span>
         )}
-        {detail === 'notes' && (() => {
+        {foot === 'notes' && (() => {
           // The Clip Groove chooser and Commit (Live 12, 14 and 14.1.2), for a MIDI clip: grooves move notes as they play.
           const target = clip && clipAt !== null && !clip.audio ? clip : arrClip && !arrClip.audio ? arrClip : null;
           if (!target) return null;
@@ -141,9 +184,9 @@ export function editorPanels(w: WithSoundDrops) {
             </span>
           );
         })()}
-        <Segmented label="Show" value={detail} choices={DETAIL_VIEWS} onChange={setDetail} />
-        {detail === 'device' && <span ref={setChips} className="studio-roll-chips" />}
-        {detail === 'notes' && (view === 'arrange' || clip) && !arrClip?.audio && <>
+        {!noSide && <Segmented label="Show" value={foot === 'notes' ? 'notes' : 'device'} choices={DETAIL_VIEWS} onChange={setDetail} />}
+        {!noSide && detail === 'device' && <span ref={setChips} className="studio-roll-chips" />}
+        {foot === 'notes' && (view === 'arrange' || clip) && !arrClip?.audio && <>
         <Segmented label="View" value={drumView} choices={STEP_VIEWS} onChange={setDrumView} />
         {drumView === 'steps' ? (
           <Select inline hideLabel label="Bar" value={String(Math.min(stepBar, spanBars - 1))} choices={Array.from({ length: spanBars }, (_, b) => ({ value: String(b), label: `Bar ${b + 1}` }))} onChange={(b) => setStepBar(Number(b))} />
@@ -197,24 +240,24 @@ export function editorPanels(w: WithSoundDrops) {
           </span>
         ) : null}
         </>}
-      </div>
-  {transforming && detail === 'notes' && drumView !== 'steps' && (view === 'arrange' || clip) && !arrClip?.audio && (
+      </div>}
+  {transforming && foot === 'notes' && drumView !== 'steps' && (view === 'arrange' || clip) && !arrClip?.audio && (
     <MusicTransform key={`${track.id}:${clipAt ?? ''}:${arrClip?.id ?? ''}`} notes={notes} picked={picked} place={{ grid, total: span, key: song.key, drums, edges: clip ? [] : track.clips.map((c) => c.start) }}
       onSet={(out) => setNotes(() => out, 'transform')} onClose={() => setTransforming(false)} />
   )}
-  {generating && detail === 'notes' && drumView !== 'steps' && (view === 'arrange' || clip) && !arrClip?.audio && (
+  {generating && foot === 'notes' && drumView !== 'steps' && (view === 'arrange' || clip) && !arrClip?.audio && (
     <MusicGenerate key={`${track.id}:${clipAt ?? ''}:${arrClip?.id ?? ''}`} notes={notes} from={arrClip ? arrClip.start : 0}
       span={arrClip ? firstPass(arrClip).to - firstPass(arrClip).from : span} songKey={song.key} drums={drums}
       onSet={(n) => setNotes(() => n, 'generate')} onClose={() => setGenerating(false)} />
   )}
-  {detail === 'device' && benchInstrument ? (
+  {foot === 'device' && benchInstrument ? (
     <MusicWorkbench device={benchInstrument} builtIn={false} on={track.instrumentOn !== false} color={track.color} levelOf={() => null} onClose={() => setBench(null)} onSave={saveDevice}
       onChange={(next) => setTrack(track.id, (t) => { if (t.instrument === 'device') t.device = next; }, 'bench:instrument')} />
-  ) : detail === 'device' && benchMidi ? (
+  ) : foot === 'device' && benchMidi ? (
     <MusicWorkbench device={benchMidi.effect.device} builtIn={false} on={benchMidi.effect.on !== false} color={track.color} levelOf={() => null} onClose={() => setBench(null)} onSave={saveDevice}
       targets={benchMidi.where === 'mod' ? autoChoices(track, song.returns ?? []) : undefined}
       onChange={(next) => setTrack(track.id, (t) => { const e = benchMidi.where === 'midi' ? t.midiFx?.[benchMidi.at] : t.mods?.[benchMidi.at]; if (e?.kind === 'device') e.device = next; }, `bench:${benchMidi.where}${benchMidi.at}`)} />
-  ) : detail === 'device' && benchFx && benchDevice ? (
+  ) : foot === 'device' && benchFx && benchDevice ? (
     <MusicWorkbench device={benchDevice} builtIn={benchFx.kind !== 'device'} on={benchFx.on} color={track.color} onSave={saveDevice}
       levelOf={(part) => (session.current ?? player.current)?.level?.(track.id, benchFx.id, part) ?? null} onClose={() => setBench(null)}
       onChange={benchFx.kind === 'device' ? (next) => setTrack(track.id, (t) => { const e = t.fx?.find((x) => x.id === benchFx.id); if (e?.kind === 'device') e.device = next; }, `bench:${benchFx.id}`) : undefined}
@@ -225,21 +268,11 @@ export function editorPanels(w: WithSoundDrops) {
         const side = 'sidechain' in benchFx ? benchFx.sidechain : undefined;
         t.fx[at] = { id: benchFx.id, kind: 'device', on: benchFx.on, device: made, ...(side ? { sidechain: side } : {}) };
       })} />
-  ) : detail === 'device' ? (
-    <MusicDevice singer={sungHere && <MusicSinger key={sungHere.id} clip={sungHere} trackId={track.id} songPath={songs.page?.path ?? ''} notesNow={sungFrom(sungHere)} onHear={(from, to) => hearSung(sungHere, from, to)} />} chips={chips} track={track} tempo={song.tempo} onNotesInOrder={(notes) => slicesClip(track.id, notes)} levelOf={(k) => mixSource()?.level?.(track.id, '@chain', k) ?? null} playing={playing} returns={song.returns ?? []} sources={song.tracks.filter((x) => x.id !== track.id).map((x) => ({ id: x.id, name: x.name }))} songPath={songs.page?.path ?? ''} songKey={song.key} proposed={proposedKeys} onOpen={(fx) => setBench({ track: track.id, fx })}
-      plugins={pluginList.found} onAddPlugin={async (found) => {
-        const made = await newPluginEffect(freshPluginId(song), found);
-        if (typeof made === 'string') return made;
-        setTrack(track.id, (t) => { t.fx = [...(t.fx ?? []), made]; }, 'plugin:add');
-        return null;
-      }}
-      instruments={pluginList.instruments} onPluginInstrument={async (found) => {
-        const made = await newPluginInstrument(track.id, found);
-        if (typeof made === 'string') return made;
-        setTrack(track.id, (t) => { putPluginInstrument(t, made); }, 'plugin:instrument');
-        return null;
-      }} onTrack={(fn, tag) => setTrack(track.id, fn, tag ? `${tag}:${track.id}` : '')} />
-  ) : arrClip?.audio ? (
+  ) : foot === 'mixer' ? mixer : foot === 'sound' ? (
+    <FootSound key={track.id} track={track} songPath={songs.page?.path ?? ''} proposed={proposedKeys} onTrack={(fn, tag) => setTrack(track.id, fn, tag ? `${tag}:${track.id}` : '')} lit={soundingNow()} held={heldPitches}
+      keyboard={{ on: keyboard, title: keyboardTitle, toggle: toggleKeyboard, now: keysAt }} onHeard={(pitch, velocity) => { if (velocity > 0) hear(track.id, pitch, velocity); else unhear(track.id, pitch); }} />
+  ) : foot === 'device' ? devices()
+  : arrClip?.audio ? (
     <AudioClipDetail clip={arrClip as ArrangeClip & { audio: ClipAudio }} track={track} returns={song.returns ?? []} tempo={song.tempo} songKey={song.key} songPath={songs.page?.path ?? ''}
       onClip={(fn, tag) => editClips(track.id, (cs) => cs.map((x) => { if (x.id !== arrClip.id) return x; const y = { ...x }; fn(y); return y; }), tag)}
       onLayer={(kind, tune) => addVoiceLayer(track.id, arrClip.id, kind, tune)}
@@ -476,26 +509,34 @@ export function editorPanels(w: WithSoundDrops) {
   </>}
     </div>
   ) } : null;
+  const lined = view === 'arrange' && tempoChanges(song);
+  const tempoField = (
+    <label className="studio-readout studio-tempo" title={lined ? 'Tempo here, from the Song tempo line: change it in its lane (Automation)' : 'Tempo, in beats per minute'}>
+      {lined
+        ? <input aria-label="Tempo" type="number" readOnly value={Math.round(tempoAt(song, beat))} />
+        : <TypedNumber label="Tempo" min={30} max={300} value={song.tempo} onChange={(v) => change((s) => { s.tempo = v; }, 'tempo')} />}
+      <span aria-hidden="true">bpm</span>
+    </label>
+  );
+  const meterField = (
+    <span className="studio-readout studio-meter" role="group" aria-label="Time signature" title="Time signature: beats in a bar, over the note each beat is">
+      <TypedNumber label="Beats in a bar" min={1} max={32} value={meterOf(song)[0]} onChange={(v) => setSignature(v, meterOf(song)[1])} />
+      <span aria-hidden="true">/</span>
+      <Select label="Beat unit" hideLabel quiet value={String(meterOf(song)[1])} choices={UNIT_CHOICES} onChange={(u) => setSignature(meterOf(song)[0], Number(u))} />
+    </span>
+  );
+  const keyField = <Select label="Key" hideLabel quiet value={song.key} choices={KEY_CHOICES} onChange={(key) => change((s) => { s.key = key; }, 'key')} />;
   const readouts = (
           <span className="studio-readouts" role="group" aria-label="Song">
             <span className="studio-readout studio-pos" aria-label="Position" role="status" title={pos.time}>{pos.bars.split('.').join(' . ')}</span>
             <span className="studio-readout-dot" aria-hidden="true">·</span>
             {/* With a tempo line, Arrange reads the tempo where the playhead is; the line is changed in its lane. */}
-            <label className="studio-readout studio-tempo" title={view === 'arrange' && tempoChanges(song) ? 'Tempo here, from the Song tempo line: change it in its lane (Automation)' : 'Tempo, in beats per minute'}>
-              {view === 'arrange' && tempoChanges(song)
-                ? <input aria-label="Tempo" type="number" readOnly value={Math.round(tempoAt(song, beat))} />
-                : <input aria-label="Tempo" type="number" min={30} max={300} value={song.tempo} onChange={(e) => { const v = Number(e.target.value); if (v >= 30 && v <= 300) change((s) => { s.tempo = Math.round(v); }, 'tempo'); }} />}
-              <span aria-hidden="true">bpm</span>
-            </label>
+            {tempoField}
             <span className="studio-readout-dot" aria-hidden="true">·</span>
             {/* The time signature, as Live's control bar has it: beats in a bar, over the note they count in. */}
-            <span className="studio-readout studio-meter" role="group" aria-label="Time signature" title="Time signature: beats in a bar, over the note each beat is">
-              <input aria-label="Beats in a bar" type="number" min={1} max={32} value={meterOf(song)[0]} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 32) setSignature(v, meterOf(song)[1]); }} />
-              <span aria-hidden="true">/</span>
-              <Select label="Beat unit" hideLabel quiet value={String(meterOf(song)[1])} choices={UNIT_CHOICES} onChange={(u) => setSignature(meterOf(song)[0], Number(u))} />
-            </span>
+            {meterField}
             <span className="studio-readout-dot" aria-hidden="true">·</span>
-            <Select label="Key" hideLabel quiet value={song.key} choices={KEY_CHOICES} onChange={(key) => change((s) => { s.key = key; }, 'key')} />
+            {keyField}
           </span>
   );
   const tapTempo = <TapTempo icon={TOOL_ICONS.tap} onTempo={(bpm) => change((s) => { s.tempo = Math.round(bpm); }, 'tempo')} min={30} max={300} />;
@@ -505,9 +546,9 @@ export function editorPanels(w: WithSoundDrops) {
   const sessionRecordTitle = sessionTake ? (sessionTake.overdub ? 'Overdubbing: press to go back to playback' : 'Recording a new clip: press to loop what you played') : 'Session record: record a new clip on the chosen track, or play over the clip it plays';
   const playOrStop = () => { if (playing) stop(); else start(); };
   return {
-    mixerPanel, groovePanel, midiMapPanel, libraryPanel, wordsPanel, detailPanel, readouts, tapTempo, keyboardTitle,
+    mixerPanel, groovePanel, midiMapPanel, libraryPanel, wordsPanel, detailPanel, devicePanel, readouts, tempoField, meterField, keyField, tapTempo, keyboardTitle,
     keysAt, toggleKeyboard, sessionRecordTitle, playOrStop,
   };
 }
 
-export type WithEditorPanels = WithSoundDrops & ReturnType<typeof editorPanels>;
+export type WithEditorPanels = WithSoundDrops & { shellPanels: { current: PanelsOfApp | null } } & ReturnType<typeof editorPanels>;

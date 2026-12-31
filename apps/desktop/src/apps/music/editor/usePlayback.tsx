@@ -9,7 +9,6 @@ import { withPlayed } from '../music-played-expression';
 import { type Jam, startJam, hearJam, writeJam } from '../music-moves';
 import { type Cycle, cycleOf, recordOver, followScroll } from '../music-view';
 import { apartId } from '../../../common/basics/apart-id';
-import { HEAD_W } from './parts';
 import type { WithSongChanges } from './useSongChanges';
 import type { Later } from './later';
 
@@ -17,7 +16,7 @@ export function usePlayback(w: WithSongChanges, later: Later) {
   const {
     loop, range, session, recording, tickPass, beat, counting, finishAll, endPass, setRecording, player, setSessionNow,
     setPlaying, sounding, click, setBeat, following, playing, view, song, sessionNow, change, setExported, setClipAt,
-    page, setSelected, selected, takeKeys, clipAt, heardNotes, playingBeat, setHeardCount, arrangeEl, beatW, bench,
+    page, headW, setSelected, selected, takeKeys, clipAt, heardNotes, playingBeat, setHeardCount, arrangeEl, beatW, bench,
     editing, detail,
   } = w;
   /** What the player goes round: the picked bars, the whole song, or nothing when Loop is off. */
@@ -314,7 +313,7 @@ export function usePlayback(w: WithSongChanges, later: Later) {
       setBeat(Math.max(0, b));
       const el = arrangeEl.current;
       if (el && following.current && beatW.current > 0) {
-        const to = followScroll(el.scrollLeft, el.clientWidth, HEAD_W, Math.max(0, b) * beatW.current);
+        const to = followScroll(el.scrollLeft, el.clientWidth, headW, Math.max(0, b) * beatW.current);
         if (to !== null) el.scrollLeft = to;
       }
       id = requestAnimationFrame(tick);
