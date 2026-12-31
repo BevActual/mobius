@@ -8,7 +8,6 @@
  "apps/desktop/src/apps/browser/Browser.tsx": 1800,
  "apps/desktop/src/apps/calendar/Calendar.tsx": 2100,
  "apps/desktop/src/apps/code/Code.tsx": 2400,
- "apps/desktop/src/apps/database/Database.tsx": 1600,
  "apps/desktop/src/apps/docs/Docs.tsx": 1800,
  "apps/desktop/src/apps/mail/Mail.tsx": 1700,
  "apps/desktop/src/apps/music/song-format.ts": 2100,

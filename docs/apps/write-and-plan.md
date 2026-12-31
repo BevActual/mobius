@@ -330,6 +330,20 @@ chosen over the table, beside the filter and the saved views. Its columns, a for
 table's name, and **Done** goes back. **Add** in the bar makes a row, a column or a table, or
 imports a CSV file, and **Share** saves the table as Excel or CSV.
 
+With the Desk on, the page is the table alone:
+
+- **Table**, **Board**, **Pictures** and **Calendar** are in the bar. The row you press has a card beside the table, with
+  where it stands and its fields: press a value to change it. Under them is what can be done next: **Mark as received**
+  (the state that means it is finished) and, when the row or one it links to has an address, **Email Veltro**. In a small
+  window, press a row's name for its card.
+- **Find rows** at the foot takes words, typed or said: "late parts from Veltro", "ordered price over 500". It shows the
+  conditions it understood while you type, and Enter keeps them. Take one away with its ×. Words it finds no column for
+  are looked for in every column. This happens on your computer, with no model.
+- Under the table's name: **Conditions…**, **Group by…**, your saved views, **Columns…**, the form, SQL, **Use in…** and
+  saving the table as Excel or CSV. Its pages go back with the arrow at the top left.
+
+The rest of this page is the same either way.
+
 - **Values are drawn by what they hold.** A column of states (such as *Ordered*, *In transit*, *Received*) shows each as
   a pill in the color of what it means, and a date reads *Dec 17*; hold the pointer on one for the date as it is kept.
   **Board** opens grouped by the states, each lane in its color, and **Calendar** colors each card the same way. Only the
