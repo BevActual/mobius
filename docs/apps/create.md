@@ -234,6 +234,18 @@ Your pictures, with edits you can always take back.
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
   their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
   Enter saves.
+- **With the Desk on** there is no side bar, and the ways to edit stand in a card at the photo's right, as icons: **Adjust**,
+  **Filters**, **Crop** and **Retouch**, with **Fill**, **Snapshots** and **Show clipping** behind **⋯**. Adjust starts with
+  what is used most: **Improve** lets Photo set the light and color (press it again to take that off), and under it are
+  **Brightness**, **Contrast**, **Shadows**, **Highlights**, **Warmth** and **Color**. They change all of the photo, or the part
+  picked in the row of small pictures: the **Subject** and the **Sky** are there when Photo finds them, on your computer,
+  and **+ Part** adds one you paint, an ellipse, or what lies above or below a line. Point at a part to see where it is.
+  **All settings** opens everything else (layers, curve, color mixer, grading, detail); **Fewer settings** goes back, and
+  Photo remembers which you left. **Say what to change** asks Mobius in your own words; its change comes back to keep or
+  discard. The card's first button keeps it open at the side; put away, the ways to edit are in the bar again. The
+  button at the top left goes back to the album by its name (**Esc**), other albums open from the photo's name (**Alt+L**), and
+  **Pick** is in the bar beside Compare. Stars, info, keywords and
+  people come up over the foot of the photo when you point at it. **Copy edits** and **Paste edits** are under the photo's name.
 - With no photos yet, **Add photos** (or dropping pictures on the window) copies them into a first album, **Photos**.
   **Above the clouds** opens a photograph with its adjustments, to see how each was done.
 - **Albums** are folders in `workspace/photos/`, shown as a grid. The list shows each with its first photo. Your original files are never changed. The slider in

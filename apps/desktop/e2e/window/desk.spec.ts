@@ -483,6 +483,8 @@ test('Mail, Calendar and Photo have no side bar either: folders, calendars and a
   await resizeWindow(mobius!.app, 1440, 900);
 
   await go('Photo');
+  // Photo opens on a photo by itself; the key is Photo's once it stands there.
+  await expect(shell().getByRole('button', { name: /^File: One/ })).toBeVisible();
   await expect(side).toHaveCount(0);
   await shell().keyboard.press('Control+\\');
   const albums = shell().getByRole('dialog', { name: 'All albums' });
@@ -931,7 +933,6 @@ test('every app that keeps files opens on the space’s own thing, and on nothin
         await open(app);
         await shot(`space-${one}-${space.split(' ')[0]}`);
         // What the space has open, the one showing first and marked; the space with nothing in it shows nothing of the others'.
-        await expect(shell().getByRole('button', { name: `Back to ${space}` })).toBeVisible();
         await shell().getByRole('button', { name: `Open in ${space}` }).click();
         const list = shell().getByRole('menu', { name: `Open in ${space}` });
         await expect(list).toBeFocused();
@@ -995,10 +996,10 @@ test('a thing opened from Ctrl+K leaves the space as it is, also where its app l
       for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple']] as const) {
         await go(space);
         await openThing(`${name} ${one}`);
-        // The app comes on screen with what it showed last, then goes to the one chosen.
+        // The app comes on screen with what it showed last, then goes to the one chosen. The arrow has the space's name; the button before it may go back inside the app first.
         await expect.poll(() => shell().evaluate(() => { const w = JSON.parse(localStorage.getItem('mobius.work.tabs')!) as { tabs: { label: string }[]; active: number }; return w.tabs[w.active]?.label ?? ''; })).toContain(`${name} ${one}`);
         await shell().waitForTimeout(500);
-        await expect(shell().locator('.dk-back-to')).toHaveAccessibleName(`Back to ${space}`);
+        await expect(shell().locator('.dk-back-list')).toHaveAccessibleName(`Open in ${space}`);
         await shell().keyboard.press('Alt+Home');
         await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible();
       }
@@ -1055,7 +1056,7 @@ test('a thing opened in a space stays there when answers are slow, and stepping 
       for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple']] as const) {
         await go(space);
         await openThing(`${name} ${one}`);
-        await expect.soft(shell().locator('.dk-back-to')).toHaveAccessibleName(`Back to ${space}`);
+        await expect.soft(shell().locator('.dk-back-list')).toHaveAccessibleName(`Open in ${space}`);
         // By Esc, which steps out of the thing first where the app has a list of its own.
         for (let n = 0; n < 4 && !(await desk().isVisible()); n++) { await shell().keyboard.press('Escape'); await shell().waitForTimeout(300); }
         if (!(await desk().isVisible())) await shell().keyboard.press('Alt+Home');

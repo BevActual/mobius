@@ -8,6 +8,8 @@ export interface PhotoViewGiven {
   review: { conversation: string } | null | undefined;
   working: boolean;
   onDrop: (e: DragEvent) => void;
+  /** Asks Mobius about the open photo, in the person's words. */
+  onAsk: ((words: string) => void) | undefined;
   onEditInPaint: ((pixels: HTMLCanvasElement, source: string | undefined, name: string) => Promise<unknown> | void) | undefined;
 }
 
