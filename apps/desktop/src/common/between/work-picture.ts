@@ -1,12 +1,15 @@
 import { shownName } from '../library/files-view';
 import { workspaceFile } from './file-out';
 import { tableOf, type HandTable } from './hand-table';
-import { pictureFile, type Parcel } from './handing';
+import { formOfFile, pictureFile, type Parcel } from './handing';
 import { appOf, thingOf } from '../../things';
 
 /** Something kept in the workspace as a parcel, by its path: its picture is drawn from its file, as its cover is. */
 export function parcelOf(path: string, title = shownName({ name: path.slice(path.lastIndexOf('/') + 1), path, type: 'file' })): Parcel {
   if (appOf(path) === 'sheets') return { from: { title, path }, table: () => sheetTable(path, title) };
+  // A file that is no app's own goes as what it is.
+  const own = appOf(path) ? null : formOfFile(path);
+  if (own && own !== 'picture') return { from: { title, path }, [own]: () => workspaceFile(path) };
   return { from: { title, path }, picture: () => pictureOf(path, title) };
 }
 

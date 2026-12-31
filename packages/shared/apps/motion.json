@@ -7,6 +7,7 @@
   "things": [
     { "kind": "animation", "label": "Animation", "one": "animation", "many": "animations", "folder": "motion", "ends": [".json"], "page": true, "calls": "motion", "tells": "path", "sync": true }
   ],
+  "gives": ["film"],
   "mobius": {
     "read": [{ "can": "files.read", "in": "motion/*" }],
     "change": [{ "can": "files.write", "in": "motion/*" }],

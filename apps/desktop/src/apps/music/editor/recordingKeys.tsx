@@ -145,7 +145,7 @@ export function recordingKeys(w: WithWaitingChanges, later: Later) {
     if (way.kind === 'keys') { askToAddTrack('piano'); setKeyboard(true); page.current?.focus({ preventScroll: true }); return; }
     if (way.kind === 'sound' && /\.midi?$/i.test(way.file.name)) { void importMidi(way.file); return; }
     const id = freshTrackId(song);
-    const audioTrack = (name: string): Track => ({ id, name: name.slice(0, 60), kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(song.tracks), clips: [] });
+    const audioTrack = (name: string, its = id): Track => ({ id: its, name: name.slice(0, 60), kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(song.tracks), clips: [] });
     if (way.kind === 'hum') {
       change((s) => { s.tracks.push(audioTrack('Humming')); });
       setSelected(id);
@@ -160,11 +160,12 @@ export function recordingKeys(w: WithWaitingChanges, later: Later) {
       if (!('file' in got)) { setExported({ text: got.problem, kind: 'note' }); return; }
       const peaks = await loadPeaks(path, got.file), seconds = peaks ? (peaks.peaks.length * peaks.per) / peaks.rate : 2;
       change((s) => {
-        const t = audioTrack(way.file.name.replace(/\.[^.]+$/, '') || 'Sound');
-        t.clips = [takeClip({ track: id, file: got.file, start: 0, offset: 0, seconds, lost: false }, s.tempo, 'c1')];
+        // Several can come at once: each asks for its track's id when it is put in.
+        const its = freshTrackId(s), t = audioTrack(way.file.name.replace(/\.[^.]+$/, '') || 'Sound', its);
+        t.clips = [takeClip({ track: its, file: got.file, start: 0, offset: 0, seconds, lost: false }, s.tempo, 'c1')];
         s.bars = Math.max(s.bars, Math.ceil(t.clips[0]!.length / barBeats(s) - 1e-9));
         s.tracks.push(t);
-        setSelected(id);
+        setSelected(its);
       });
       setExported(null);
     });

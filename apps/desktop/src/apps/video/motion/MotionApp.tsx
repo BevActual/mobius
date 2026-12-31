@@ -18,7 +18,9 @@ import { MotionPanel, usePanelPage } from './MotionPanel';
 import { Timeline, shortTime } from './MotionTimeline';
 import { moveOf, type Phase } from './motion-moves';
 import { ANIMATE_IDEAS, animatePrompt, fromSlide } from './motion-from';
-import { cutWithClip, loadPictures, recordMotion } from './motion-render';
+import { cutWithClip } from './motion-render';
+import { filmMotion, motionFilm } from './motion-give';
+import { useInEntry } from '../../../common/between/handing';
 import { parseDeck, parseTheme } from '../../slides/slides-format';
 
 type Tool = 'select' | 'rect' | 'ellipse' | 'text';
@@ -334,13 +336,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
     setPlaying(false);
     setRecording({ project, done: 0, stop });
     try {
-      const urls: Record<string, string> = {};
-      for (const l of comp.layers) {
-        if (l.kind !== 'picture' || !l.src || urls[l.src]) continue;
-        const kept = pictureCache.get(`${path}|${l.src}`) ?? await window.mobius.motion?.asset?.(path!, l.src).then((g) => (isNotesFailure(g) ? undefined : g.dataUrl)).catch(() => undefined);
-        if (kept) urls[l.src] = kept;
-      }
-      const film = await recordMotion(comp, await loadPictures(urls), (done) => setRecording((r) => (r ? { ...r, done } : r)), stop.signal);
+      const film = await filmMotion(path!, comp, { progress: (done) => setRecording((r) => (r ? { ...r, done } : r)), signal: stop.signal }, (ref) => pictureCache.get(`${path}|${ref}`));
       const data = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(film.blob); });
       const added = await video.addClip(project, `${motion.page.title || 'Animation'}.${film.ext}`, data.slice(data.indexOf(',') + 1));
       if (isNotesFailure(added)) throw new Error(added.message || 'Video could not keep the film.');
@@ -462,12 +458,14 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
   };
   const selDrawn = sel ? frame.find((d) => d.layer.id === sel.id) : undefined;
   const presetEntries: MenuEntry[] = PRESETS.map((p) => ({ label: p.name, disabled: !sel, run: () => { if (!sel) return; const id = sel.id; change((c) => { const l = c.layers.find((x) => x.id === id); if (l) applyPreset(c.stage, l, p.id, time); }); setPhase(p.id === 'fade-out' ? 'out' : 'in'); } }));
+  const useFilm = useInEntry(() => (path ? { from: { title: motion.page?.title ?? 'Animation', path: `motion/${path}` }, film: (how) => motionFilm(path, comp, motion.page?.title ?? 'Animation', how) } : null), { detail: 'As a film: in Video, on a slide or in a note', disabled: !comp.layers.length || !!recording });
   const fileEntries: MenuEntry[] = [
     { label: 'Animation settings…', run: () => setSettingUp(true) },
     { label: 'Add a picture…', run: () => picker.current?.click() },
     ...(onAsk ? [{ label: 'Animate with Mobius…', run: () => setAsking(true), separated: true }] : []),
     { label: 'Start from a slide…', run: () => setFromSlides(true) },
-    { label: 'Send to Video…', disabled: !comp.layers.length || !!recording, run: () => setToVideo(true), separated: true },
+    { ...useFilm, separated: true },
+    { label: 'Send to Video…', disabled: !comp.layers.length || !!recording, run: () => setToVideo(true) },
     { label: 'Export as Lottie…', run: () => void exportLottie() },
     { label: 'Bring in a Lottie file…', run: () => lottiePicker.current?.click() },
     { label: 'Duplicate the layer', disabled: !sel, run: () => { if (!sel) return; change((c) => { const l = c.layers.find((x) => x.id === sel.id); if (!l) return; const copy = structuredClone(l); copy.id = `l${Date.now().toString(36)}`; copy.name = `${l.name} copy`; c.layers.splice(c.layers.indexOf(l) + 1, 0, copy); }); }, separated: true },
@@ -476,6 +474,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
     { label: 'Delete the layer', disabled: !sel, danger: true, run: () => { if (!sel) return; change((c) => { c.layers = c.layers.filter((l) => l.id !== sel.id); }); setSelected(null); } },
   ];
   const shareEntries: MenuEntry[] = [
+    useFilm,
     { label: 'Send to Video…', disabled: !comp.layers.length || !!recording, run: () => setToVideo(true) },
     { label: 'Export as Lottie…', run: () => void exportLottie() },
   ];

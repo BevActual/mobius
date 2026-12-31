@@ -43,6 +43,9 @@ import { makeGuest, type Guest } from '../../common/people/guest-pages';
 import { FilmStatus, FilmStrip, filmSpeaks } from './FilmPlan';
 import { planLength } from './film-plan';
 import { useFilm } from './useFilm';
+import { useInEntry } from '../../common/between/handing';
+import { cutFilm } from './video-give';
+import { useGiven } from './useGiven';
 import './video.css';
 import { afterPaint } from '../../ui/frame';
 
@@ -392,6 +395,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
     video.change(next);
   };
   const undo = () => { const got = undone(history.current, live.current.cut); if (got) { history.current = got.history; setVersion((v) => v + 1); video.change(got.value); } };
+  useGiven(video, (next) => edit(next));
   const redo = () => { const got = redone(history.current, live.current.cut); if (got) { history.current = got.history; setVersion((v) => v + 1); video.change(got.value); } };
   const live = useRef({ cut, project: video.project, undo, redo, index, cue: (_i: number, _c: number, _p: boolean) => undefined as void, paintBetween: () => undefined as void });
   live.current = { cut, project: video.project, undo, redo, index, cue: (i, c, p) => cue(i, c, p), paintBetween: () => paintBetween() };
@@ -1400,7 +1404,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
         sound={sel && !isCard(sel) ? { muted: sel.volume === 0, toggle: () => setShot(sel.id, 'mute', (s) => { if (s.volume === 0) delete s.volume; else s.volume = 0; }) } : null}
         onPauses={cut.shots.length > 0 && pauses.working === null && (!sel || !isCard(sel)) ? () => { setExported(null); pauses.start(sel?.id ?? null); } : null}
         onExport={format && cut.shots.length > 0 ? () => void exportFilm() : null} exportTitle={format ? 'Export the film to the project’s Exports folder' : 'This window cannot record video'} exporting={exportingNow || null}
-        more={[{ label: 'Save still frame', disabled: !shot || (unplayable && !isCard(shot)), run: () => void saveStill() }, { label: 'Fit the timeline', disabled: zoom === null, run: () => setZoom(null) }]} /> : <>
+        more={[useInEntry(() => { const project = video.project; return project ? { from: { title: project, path: `video/${project}` }, film: (how) => cutFilm(project, cut, how, video.playable) } : null; }, { detail: 'The film: on a slide, in a note or in another film', disabled: cut.shots.length === 0 }), { label: 'Save still frame', disabled: !shot || (unplayable && !isCard(shot)), run: () => void saveStill() }, { label: 'Fit the timeline', disabled: zoom === null, run: () => setZoom(null) }]} /> : <>
       <ToolbarControls label="Edit">
         {/* Each group on its own, so a short toolbar moves them into the ⋯ menu: zoom first, then the
             cut's tools. Export always stays. */}

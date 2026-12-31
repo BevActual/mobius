@@ -18,6 +18,8 @@ export function useVideo(active = true) {
   const [base, setBase] = useState<number | null>(null);
   const [saved, setSaved] = useState(true);
   const [message, setMessage] = useState('');
+  /** The project whose cut is read: a moment after it is opened, until when the cut is still the last one's. */
+  const [readFor, setReadFor] = useState<string | null>(null);
   /** Each clip's length in seconds, read from the file by the player. */
   const [lengths, setLengths] = useState<Record<string, number>>({});
   const live = useRef({ project, cut, base, saved });
@@ -60,6 +62,7 @@ export function useVideo(active = true) {
     setCut(read);
     setBase(got.modified);
     setSaved(true);
+    setReadFor(name);
   }, [api]);
 
   const open = useCallback(async (name: string) => {
@@ -208,9 +211,10 @@ export function useVideo(active = true) {
     return made.name;
   }, [api, refresh, open]);
 
-  const addFiles = useCallback(async (files: readonly File[]) => {
-    const now = live.current;
-    if (!api || !now.project) return;
+  /** Puts files with the footage. What each is called there, or null for one that could not come in. */
+  const addFiles = useCallback(async (files: readonly File[]): Promise<(string | null)[]> => {
+    const now = live.current, names: (string | null)[] = [];
+    if (!api || !now.project) return names;
     for (const f of files) {
       const data = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -218,14 +222,16 @@ export function useVideo(active = true) {
         reader.onerror = () => reject(reader.error);
         reader.readAsDataURL(f);
       }).catch(() => null);
-      if (data === null) continue;
+      if (data === null) { names.push(null); continue; }
       const added = await api.addClip(now.project, f.name, data);
       if (isNotesFailure(added)) setMessage(added.message);
+      names.push(isNotesFailure(added) ? null : added.clip);
     }
     await refresh();
+    return names;
   }, [api, refresh]);
 
   const lengthOf = useCallback((clip: string) => (paintOf(clip) ? animations.find((a) => paintClip(a.name) === clip)?.animation : project ? lengths[`${project}/${clip}`] : undefined), [project, lengths, animations]);
-  return { drawnAs, animations, place, playhead, available: api !== undefined, projects, project, clips, cut, base, change, saved, message, setMessage, open, clear, refresh, reload: () => (project ? loadCut(project) : Promise.resolve()), createProject, addFiles, url, playable, lengthOf, showFolder: () => (project ? api?.showFolder(project) : undefined), saveExport: (name: string, data: string) => (project && api ? api.saveExport(project, name, data) : Promise.resolve(undefined)), showExports: () => (project ? api?.showExports(project) : undefined) };
+  return { drawnAs, animations, place, playhead, available: api !== undefined, ready: project !== null && readFor === project, projects, project, clips, cut, base, change, saved, message, setMessage, open, clear, refresh, reload: () => (project ? loadCut(project) : Promise.resolve()), createProject, addFiles, url, playable, lengthOf, showFolder: () => (project ? api?.showFolder(project) : undefined), saveExport: (name: string, data: string) => (project && api ? api.saveExport(project, name, data) : Promise.resolve(undefined)), showExports: () => (project ? api?.showExports(project) : undefined) };
 }
 export type VideoState = ReturnType<typeof useVideo>;

@@ -71,7 +71,7 @@ export interface AppCard {
 }
 
 /** What work can be on its way from one app to another. */
-export type HandForm = 'picture' | 'lines' | 'words' | 'table';
+export type HandForm = 'picture' | 'lines' | 'words' | 'table' | 'film' | 'sound' | 'shape';
 
 /** Something an app keeps, in a workspace folder of its own. */
 export interface AppThing {

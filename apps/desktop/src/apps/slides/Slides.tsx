@@ -1,5 +1,6 @@
 import { useHanded } from '../../common/between/useHanded';
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { aboutClip } from '../../common/media/clip-about';
 import { openElsewhere, windowPlays } from '../../common/media/clip-play';
 import { createPortal } from 'react-dom';
 import { arrive, arriveGap } from '../../common/basics/arrive';
@@ -1095,7 +1096,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     finally { setAddingVideo(false); }
   };
   const MOST_BULLETS = 7;
-  /** Pictures from another app ("Use in…"), each as big as it can be on a slide of its own after the one shown, or on that one while it is empty. */
+  /** Pictures and films from another app ("Use in…"), each as big as it can be on a slide of its own after the one shown, or on that one while it is empty. */
   const takePictures = async (files: readonly File[]) => {
     const attach = window.mobius.slides?.attach;
     if (!path || !attach) return;
@@ -1106,10 +1107,11 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       for (const file of files) {
         const data = await dataUrl(file), got = await attach(path, file.name, data);
         if (!('ref' in got)) { setPictureProblem(`${file.name} could not be added: ${got.message}.`); continue; }
-        const img = new Image(); img.src = data; await img.decode().catch(() => undefined);
-        made.push({ ...blankSlide(), style: current.style, boxes: [boxFor('picture', got.ref, img.naturalWidth / img.naturalHeight || 1)] });
+        const film = file.type.startsWith('video/'), img = new Image();
+        if (!film) { img.src = data; await img.decode().catch(() => undefined); }
+        made.push({ ...blankSlide(), style: current.style, boxes: [film ? boxFor('video', got.ref, (await aboutClip(file)).ratio) : boxFor('picture', got.ref, img.naturalWidth / img.naturalHeight || 1)] });
       }
-    } catch { setPictureProblem('The picture could not be read.'); }
+    } catch { setPictureProblem('It could not be read.'); }
     finally { setAdding(false); }
     if (made.length) takenIn.current(made);
   };

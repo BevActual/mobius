@@ -647,8 +647,19 @@ export function usePaint(active = true) {
     return done.path;
   }, [api, open, layers, nowOf]);
 
-  /** The picture flattened, for another app ("Use in…"). */
-  const parcel = useCallback((): Parcel | null => open && { from: { title: open.name, path: `canvas/${open.name}.ora` }, picture: () => pictureFile(composite(nowOf(live.current.layers), open.width, open.height), open.name) }, [open, nowOf]);
+  /** The picture flattened, for another app ("Use in…"); an animation goes as a film too, where one is taken. */
+  const parcel = useCallback((): Parcel | null => {
+    if (!open) return null;
+    const anim = open.animation, { name } = open;
+    return {
+      from: { title: name, path: `canvas/${name}.ora` }, picture: () => pictureFile(composite(nowOf(live.current.layers), open.width, open.height), name),
+      // A film made so has no sound: one with sounds goes to Video by "Send to Video", which puts them under it.
+      ...(anim && !open.sounds?.some((s) => !s.muted) ? { film: async (how) => {
+        if (!await save()) throw new Error('The picture could not be saved, so it was not used.');
+        return (await import('./paint-give')).paintFilm(name, anim.fps, lengthOf(live.current.layers, anim.length) / anim.fps, how);
+      } } : {}),
+    };
+  }, [open, nowOf, save]);
 
   /** The picture as a Photoshop file with its layers, groups, masks and styles, in the workspace's Exports. */
   const exportPsd = useCallback(async () => {
