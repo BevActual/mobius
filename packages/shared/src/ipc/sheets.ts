@@ -75,6 +75,21 @@ export interface SheetWhatIf {
   cells: (CellChange & { was: string })[];
 }
 
+export interface MoneyBroker { connected: boolean; key?: string }
+export interface MoneyOrder {
+  id: string; symbol: string; side: 'buy' | 'sell'; status: string; kind: 'now' | 'limit' | 'stop';
+  shares: number | null; dollars: number | null; /** The price it waits for. */ price: number | null;
+  /** Shares done so far, and what each came to on average. */
+  filled: number; filledAt: number | null; at: string | null; done: string | null;
+}
+/** A practice account: pretend money, in dollars. */
+export interface MoneyPractice {
+  worth: number | null; cash: number | null; before: number | null; blocked: boolean;
+  holds: { symbol: string; name: string | null; shares: number; paid: number; worth: number | null; price: number | null; before: number | null }[];
+  waiting: MoneyOrder[]; orders: MoneyOrder[];
+  open: boolean | null; opens: string | null; closes: string | null;
+}
+
 /** What the bridge does for this area (a part of `MobiusBridge`). */
 export interface SheetsBridge {
   /** The Sheets app: workbooks of CSV sheets in `sheets/<workbook>/`. Only the Tauri shell has it. */
@@ -131,6 +146,24 @@ export interface SheetsBridge {
     setYear(path: string, year: string, text: string): Promise<{ ok: true } | NotesFailure>;
     /** The words on a receipt (a PDF or a picture), line by line, read on this computer; nothing is kept. */
     readReceipt?(name: string, base64: string): Promise<{ lines: string[] } | NotesFailure>;
+    /** Investing: whether a practice account at a broker is connected, and the end of its key's name. The key itself is never told. */
+    broker?(): Promise<MoneyBroker | NotesFailure>;
+    connectBroker?(id: string, secret: string): Promise<MoneyBroker | NotesFailure>;
+    disconnectBroker?(): Promise<MoneyBroker | NotesFailure>;
+    /** The latest prices by company, in dollars. One the broker doesn't know is left out. */
+    quotes?(symbols: string[]): Promise<Record<string, { price: number; before: number | null; at: string | null; day: string | null }> | NotesFailure>;
+    /** `[time, closing price, shares traded]` by company since a day, splits worked in. */
+    bars?(symbols: string[], every: '5Min' | '30Min' | '1Day', from: string): Promise<Record<string, [string, number, number][]> | NotesFailure>;
+    splits?(symbols: string[], from: string): Promise<{ symbol: string; on: string; times: number }[] | NotesFailure>;
+    findCompanies?(words: string): Promise<{ symbol: string; name: string; /** Whether parts of a share can be bought. */ parts: boolean }[] | NotesFailure>;
+    /** The practice account, with pretend money. */
+    practice?(): Promise<MoneyPractice | NotesFailure>;
+    /** `[time in ms, worth in dollars]`. */
+    practiceLine?(range: string): Promise<[number, number][] | NotesFailure>;
+    /** Places an order with pretend money. The same `id` is never placed twice. */
+    practiceOrder?(order: { id: string; symbol: string; side: 'buy' | 'sell'; kind: 'now' | 'limit' | 'stop'; shares?: number; dollars?: number; price?: number }): Promise<MoneyOrder | NotesFailure>;
+    /** Takes back an order that waits, or all of them. */
+    cancelPractice?(id?: string): Promise<{ ok: true } | NotesFailure>;
   };
   /** The Views app: dashboards kept like notes, as JSON in `views/<folder>/<view>.json`. Only the Tauri shell has it. */
   views?: NonNullable<MobiusBridge['notes']>;

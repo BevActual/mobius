@@ -38,6 +38,11 @@ so they open in Sheets or any spreadsheet as they are.
   with `"owe":true` for a loan or a mortgage. `worth` lists what it was worth on a day, in cents above zero, oldest first; it
   counts towards net worth from its first day. Add a day for a new worth, never change an old one. Only the person knows
   these figures: never guess one. Leave `things` out when there are none.
+- `trades` is shares and funds the person bought or sold, one a line:
+  `{"id":"s1","on":"2026-03-02","symbol":"VTI","name":"Vanguard Total Stock Market ETF","shares":20,"amount":242000}`, with
+  `"sold":true` for a sale. `shares` is how many on that day, before any later split (Money works splits in). `amount` is the
+  whole of what was paid, or received for a sale, with fees, in US cents. Only the person or their broker's file knows these: never
+  guess one. `watching` is `[{"symbol":"VTI","name":"…"}]`. Leave either out when there are none.
 - `"tax":true` on a category means it counts for taxes (gifts to charity, work costs, medical): a year's report
   lists its payments apart. `fine` (a list of transaction ids) holds the charges the person looked at and called fine;
   leave it as it is.
@@ -66,5 +71,7 @@ t3,2026-03-04,a1,COSTCO WHOLESALE,-120.00,groceries,,,eating-out:-30.00,Receipt 
 
 - To file what is not filed: set `category` on those rows, and add a rule to the book for payees that will come back.
 - To set budgets from what was spent: average the last three months per category and round up to a whole 10.
+- To explain investments: work from `trades`; what is held cost its average price. Prices and the practice account are not in the
+  files, and you cannot place orders: the person does that in Money, Investing.
 - To explain spending: read the CSV rows of the months asked about and answer with totals by category; say which
   payees made the most of it. Do not move money, sign in to banks, or give investment advice.
