@@ -279,7 +279,7 @@
 /* Filmstrip, the bottom panel: the album in a row under the open photo. */
 .photo-filmstrip { display: flex; gap: var(--sp-2); height: 100%; margin: 0; padding: var(--sp-2) var(--sp-3); overflow-x: auto; overflow-y: hidden; list-style: none; box-sizing: border-box; align-items: center; }
 .photo-filmstrip li { flex: none; height: 100%; }
-.photo-film { display: block; height: 100%; aspect-ratio: 1; padding: 0; border-radius: var(--radius-small); overflow: hidden; background: var(--sel); cursor: default; }
+.photo-film { position: relative; display: block; height: 100%; aspect-ratio: 1; padding: 0; border-radius: var(--radius-small); overflow: hidden; background: var(--sel); cursor: default; }
 .photo-film img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .photo-film:focus-visible, .photo-film[aria-current="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
 .photo-film[data-proposed] { outline: 1.5px dashed var(--mobius); outline-offset: 2px; }
@@ -417,7 +417,7 @@
 .photo-slides-btn { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: var(--radius-pill); background: none; color: #fff; }
 .photo-slides-btn:hover, .photo-slides-time:hover { background: rgb(255 255 255 / 0.12); }
 .photo-slides-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.photo-slides-btn svg[data-fill] { fill: currentColor; }
+:is(.photo-slides-btn, .photo-film-pick) svg[data-fill] { fill: currentColor; }
 .photo-slides-times { display: flex; gap: 2px; padding: 0 var(--sp-1); }
 .photo-slides-time { height: 26px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-pill); background: none; color: rgb(255 255 255 / 0.6); font: inherit; font-variant-numeric: tabular-nums; }
 .photo-slides-time[aria-checked="true"] { background: rgb(255 255 255 / 0.16); color: #fff; }
@@ -549,3 +549,101 @@
 .app[data-no-side] .photo-filmstrip { padding: var(--sp-2) var(--sp-4) var(--sp-3); }
 .app[data-no-side] .photo-filmstrip > :first-child { margin-left: auto; }
 .app[data-no-side] .photo-filmstrip > :last-child { margin-right: auto; }
+
+/* ---- With no side bar: the photo large on its surround, and a card at its right with the ways to edit it and the
+   settings used most (docs/design/apps-and-the-desk.md). The card is the shared one (`beside` on PanelTab), a little
+   wider here for its sliders; the photo keeps clear of it while it floats. */
+.app[data-one][data-no-side][data-no-side]:has(.photo-stage) .dock.inspector[data-beside][data-beside] { --card-w: 320px; width: var(--card-w); max-height: calc(100% - var(--bar-h) - 88px - var(--sp-5)); }
+.app[data-no-side] .stage .photo-page .photo-stage { padding: var(--sp-2) var(--sp-6) var(--sp-4); }
+.app[data-no-side]:has(.dock.inspector[data-beside]:not([hidden])) .stage .photo-page .photo-stage:not([data-zoomed]) { padding-right: calc(320px + var(--sp-3) + var(--sp-5)); }
+.app[data-no-side]:has(.dock.inspector[data-beside]:not([hidden])) .photo-page .photo-step.next { right: calc(320px + var(--sp-3) + var(--sp-2)); }
+.app[data-no-side] .photo-page .photo-canvas { border-radius: 3px; box-shadow: 0 6px 30px rgb(0 0 0 / 0.18); }
+.photo-dock[data-card] .photo-panel { gap: var(--sp-3); padding: 0 var(--sp-4) var(--sp-4); }
+.photo-dock[data-card] .photo-panel > * { flex: none; }
+.photo-dock[data-card] .photo-panel.photo-snapshots { padding: 0; }
+
+.photo-page.photo-dock[data-card] .photo-histogram { height: 58px; }
+.app[data-no-side] .photo-filmstrip { gap: 7px; }
+.app[data-no-side] .photo-film { height: 50px; aspect-ratio: 4 / 3; border-radius: 7px; }
+.app[data-no-side] .photo-filmstrip li { height: auto; }
+.app[data-no-side][data-app="photo"] .one-note { margin-right: var(--sp-2); color: var(--muted); font-weight: var(--fw-regular, 400); }
+
+.photo-ways { display: flex; justify-content: space-between; margin: 0 calc(-1 * var(--sp-1)); }
+.photo-ways > [role="radiogroup"] { flex: 4; display: flex; justify-content: space-between; }
+.photo-ways button { flex: 0 0 46px; display: grid; place-items: center; height: 36px; padding: 0; border: 0; border-radius: 18px; background: none; color: var(--muted); cursor: default; transition: background var(--dur-fast) var(--ease); }
+.photo-ways > button { margin-left: calc((100% - 230px) / 4); }
+.photo-ways svg { width: 20px; height: 20px; }
+.photo-ways button:hover { background: color-mix(in srgb, var(--sel) 50%, transparent); color: var(--ink); }
+.photo-ways button:is([aria-checked="true"], [data-on], [data-popup-open]) { background: var(--sel); color: var(--ink); }
+.photo-ways > button svg { stroke-width: 2.6; }
+
+.photo-improve { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); width: 100%; height: 40px; border: 0; border-radius: 20px; background: var(--ink); color: var(--paper); font: inherit; font-weight: var(--fw-semibold); cursor: default; }
+.photo-page .photo-improve svg { width: 18px; height: 18px; }
+.photo-improve:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 88%, var(--paper)); }
+.photo-improve[aria-pressed="true"], .photo-improve[aria-pressed="true"]:hover:not(:disabled) { background: var(--sel); color: var(--ink); }
+.photo-improve:disabled { opacity: 0.4; }
+.photo-dock[data-card] :is(.photo-ways button, .photo-improve, .photo-part, .photo-card-foot button):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* The parts of the photo: four to a row, the rest a scroll away. */
+.photo-parts { display: flex; gap: 10px; margin: 0 calc(-1 * var(--sp-1)); padding: var(--sp-1) var(--sp-1) 2px; overflow-x: auto; scrollbar-width: none; }
+.photo-part { flex: 0 0 calc((100% - 30px) / 4); min-width: 0; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: center; cursor: default; }
+.photo-parts:has(> :nth-child(5)) .photo-part { flex-basis: calc((100% - 40px) / 4.4); }
+.photo-part :is(img, i) { display: grid; place-items: center; width: 100%; height: 46px; margin-bottom: 6px; border-radius: 9px; object-fit: cover; background: var(--soft); }
+.photo-part > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photo-part:hover { color: var(--ink); }
+.photo-part[aria-pressed="true"] { color: var(--ink); font-weight: var(--fw-semibold); }
+.photo-part[aria-pressed="true"] img, .photo-part[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--raised), 0 0 0 3.5px var(--ink); }
+.photo-part[data-proposed] :is(img, i) { outline: 1.5px dashed var(--mobius); outline-offset: 2px; }
+
+/* The settings used most: the name and its value over a track as wide as the card. */
+.photo-mains { display: grid; gap: var(--sp-2); }
+.photo-page .photo-mains .photo-slider { grid-template: "name value" 20px "track track" 22px / minmax(0, 1fr) auto; gap: 0; height: auto; }
+.photo-mains .ui-slider-name { grid-area: name; font-weight: var(--fw-medium); }
+.photo-mains .ui-slider-value { grid-area: value; }
+.photo-mains .ui-track { grid-area: track; width: calc(100% + 14px); height: 22px; margin: 0 -7px; }
+
+.photo-page .photo-card-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.photo-card-foot button { height: 26px; margin-left: calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); border: 0; border-radius: 13px; background: none; color: var(--ink); font: inherit; font-weight: var(--fw-medium); cursor: default; }
+.photo-card-foot button:hover { background: var(--sel); }
+.photo-card-foot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.photo-say { display: flex; align-items: center; height: 40px; padding: 0 5px 0 14px; border-radius: 20px; background: var(--soft); }
+.photo-say:focus-within { outline: 1.5px solid color-mix(in srgb, var(--ink) 30%, transparent); outline-offset: -1px; }
+.photo-say input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; background: none; color: var(--ink); font: inherit; }
+.photo-say input::placeholder { color: var(--muted); }
+.photo-say button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 15px; background: none; color: var(--ink); cursor: default; }
+.photo-say button:hover:not(:disabled) { background: var(--sel); }
+.photo-say button:disabled { color: var(--muted); }
+
+/* Its stars, flag, facts, keywords and people stand over the photo's foot when it is pointed at, as the arrows do. */
+.app[data-one] .stage .photo-page .photo-info[data-floats] { left: var(--sp-6); right: var(--sp-6); bottom: var(--sp-6); height: 38px; padding: 0; opacity: 0; pointer-events: none; transition: opacity var(--dur-med) var(--ease); }
+.app[data-no-side]:has(.dock.inspector[data-beside]:not([hidden])) .stage .photo-page .photo-info[data-floats] { right: calc(320px + var(--sp-3) + var(--sp-5)); }
+.app[data-one] .stage .photo-page .photo-stage:hover .photo-info[data-floats], .app[data-one] .stage .photo-page .photo-info[data-floats]:is(:focus-within, :has([data-popup-open])) { opacity: 1; }
+.photo-page .photo-info[data-floats] .photo-about { pointer-events: auto; color: var(--ink); }
+.photo-page .photo-stage:is([data-cropping], [data-working]) .photo-info[data-floats] { display: none; }
+.photo-page .photo-busy { position: absolute; z-index: 2; left: 0; right: 0; bottom: calc(var(--sp-6) + 46px); display: grid; place-items: center; margin: 0; pointer-events: none; font-size: var(--fs-sm); }
+.photo-page .photo-busy > span { display: flex; align-items: center; padding: 0 var(--sp-4); color: var(--ink); }
+@media (hover: none) { .app[data-one] .stage .photo-page .photo-info[data-floats] { opacity: 1; } }
+
+/* At its full size the photo runs under the bar, whose glass is dark over a dark one (`data-under`, useUnder.ts). */
+.app[data-one][data-no-side] .stage .photo-page:has(.photo-stage[data-zoomed]) { padding-top: 0; }
+.app[data-one][data-no-side] .stage .photo-page .photo-stage[data-zoomed] { padding: 0; }
+.app[data-no-side] .photo-page .photo-stage[data-zoomed] .photo-canvas { border-radius: 0; }
+
+.photo-page .photo-film-pick { position: absolute; right: 3px; bottom: 3px; color: #fff; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.6)); }
+
+/* A small window: the photo above, and the card under it, its settings side by side. */
+@media (max-width: 900px) {
+  .app[data-one][data-no-side][data-no-side]:has(.photo-stage) .dock.inspector[data-beside][data-beside] { top: auto; right: var(--sp-6); bottom: calc(88px + var(--sp-2)); left: var(--sp-6); width: auto; max-width: none; max-height: min(252px, 44%); }
+  .app[data-no-side]:has(.dock.inspector[data-beside]:not([hidden])) .stage .photo-page .photo-stage:not([data-zoomed]) { padding-right: var(--sp-6); padding-bottom: calc(min(252px, 44cqh) + var(--sp-5)); }
+  .app[data-no-side]:has(.dock.inspector[data-beside]:not([hidden])) .photo-page .photo-step.next { right: var(--sp-2); }
+  .app[data-no-side]:has(.dock.inspector[data-beside]:not([hidden])) .stage .photo-page .photo-info[data-floats] { right: var(--sp-6); bottom: calc(252px + var(--sp-6)); }
+  .app:has(.dock.inspector[data-beside]) .photo-dock[data-few] .photo-panel { flex-flow: row wrap; align-content: flex-start; }
+  .dock.inspector[data-beside] .photo-dock[data-few] .photo-panel > * { flex: 1 0 100%; order: 4; }
+  .dock.inspector[data-beside] .photo-dock[data-few] .photo-ways { flex: 0 0 auto; order: 1; gap: 2px; }
+  .dock.inspector[data-beside] .photo-dock[data-few] .photo-ways > button { margin-left: 0; }
+  .dock.inspector[data-beside] .photo-dock[data-few] .photo-improve { flex: 0 0 auto; order: 2; width: auto; height: 36px; margin-left: auto; padding: 0 var(--sp-4); }
+  .dock.inspector[data-beside] .photo-dock[data-few] .photo-proposal { order: 0; }
+  .dock.inspector[data-beside] .photo-dock[data-few] .photo-mains { order: 3; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 26px; }
+  .dock.inspector[data-beside] .photo-dock[data-few] .photo-part { flex-basis: 84px; }
+}

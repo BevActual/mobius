@@ -1,5 +1,5 @@
 /** Things that fall and hang, and modifiers. */
-import { type SceneDoc, type ModifierType, MAX_MODIFIERS } from '../scene-format';
+import { type ModifierType, MAX_MODIFIERS } from '../scene-format';
 import { applyModifiers } from '../scene-modifiers';
 import { solidsReady, solidProblem } from '../scene-solids';
 import { withoutFall, posed } from '../scene-anim';
@@ -47,7 +47,6 @@ export function fallsAndModifiers(had: WithAddingAndTime, later: Later) {
     changeNow.current((d) => { d.objects = d.objects.map((o) => (ones.has(o.id) ? { ...kept.get(o.id)! } : o)); });
     setNote('It keeps this shape now, and no longer moves.');
   };
-  const keptHangingNow = (d: SceneDoc) => keptHanging(d, d.run, frameNo);
   const playAgain = () => { setPushing(null); setFrameNo(anim.start); setPlaying(true); };
   /** Every fall made into keys, which the things then follow. */
   const keepFalls = async () => {
@@ -81,7 +80,7 @@ export function fallsAndModifiers(had: WithAddingAndTime, later: Later) {
     keysToView();
   };
   return {
-    setFalls, setHangs, keepHanging, keptHangingNow, playAgain, keepFalls, addModifier, applyModifier,
+    setFalls, setHangs, keepHanging, playAgain, keepFalls, addModifier, applyModifier,
   };
 }
 

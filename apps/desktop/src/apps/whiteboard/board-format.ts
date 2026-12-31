@@ -13,7 +13,8 @@
  * Stickies, shapes and text sit where their x and y say, first drawn first; an arrow joins two of them by id and
  * follows them when they move, straight or, with `route`, in right angles ("elbow") or a curve ("curve"); ink is a pen line. Colours are names from `BOARD_COLORS`. Anything missing takes a
  * plain default, so a hand-written file still opens. A sticky or shape may carry `"votes": 3`, the dots it got in a
- * vote (FigJam's and Miro's dot voting), so whoever reads the file sees the result.
+ * vote (FigJam's and Miro's dot voting), so whoever reads the file sees the result, and a sticky `"by": "Priya"`, who
+ * wrote it.
  */
 import { apartId } from '../../common/basics/apart-id';
 
@@ -43,7 +44,7 @@ export const SHAPE_OUTLINES: Partial<Record<ShapeKind, string>> = {
 
 /** `locked`: kept where it is, as FigJam's Lock: it cannot be moved, resized or deleted until unlocked. */
 interface Base { id: string; locked?: boolean }
-export interface Sticky extends Base { type: 'sticky'; x: number; y: number; w: number; h: number; color: BoardColor; text: string; votes?: number }
+export interface Sticky extends Base { type: 'sticky'; x: number; y: number; w: number; h: number; color: BoardColor; text: string; votes?: number; /** Who wrote it, by the name they share with. */ by?: string }
 export interface Shape extends Base { type: 'shape'; shape: ShapeKind; x: number; y: number; w: number; h: number; color: BoardColor; text: string; votes?: number }
 export interface TextItem extends Base { type: 'text'; x: number; y: number; w: number; h: number; text: string; size: number }
 /** A line between two items: solid or dashed, with a head at the end (default), both ends, or none. */
@@ -61,6 +62,17 @@ export interface Picture extends Base { type: 'image'; x: number; y: number; w: 
 export type BoardItem = Sticky | Shape | TextItem | Arrow | Ink | Section | Picture;
 export type Boxed = Sticky | Shape | TextItem | Section | Picture;
 export interface Board { version: 1; items: BoardItem[] }
+
+/** The name this person shows as to those they share with, kept where they invite someone (Settings, Sync); empty until they gave one. */
+export function ownName(): string {
+  try { return window.localStorage.getItem('mobius.share.from')?.trim().slice(0, 80) ?? ''; } catch { return ''; }
+}
+/** How far a note leans, in degrees: a little, each its own way, and always the same for the same note. */
+export function leanOf(id: string): number {
+  let h = 7;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return ((h % 13) - 6) / 6;
+}
 
 /** The most dots one item can hold. */
 export const MAX_VOTES = 999;
@@ -96,6 +108,7 @@ function readItem(v: unknown, i: number, taken: Set<string>): BoardItem | null {
   }
   if (item && o.locked === true) item.locked = true;
   if (item && (item.type === 'sticky' || item.type === 'shape')) { const v = num(o.votes, 0, 0, MAX_VOTES); if (v > 0) item.votes = v; }
+  if (item?.type === 'sticky') { const by = str(o.by, '', 80).trim(); if (by) item.by = by; }
   if (item) taken.add(id);
   return item;
 }
@@ -115,7 +128,7 @@ export function parseBoard(text: string): { board: Board } | { error: string } {
 export function writeBoard(board: Board): string {
   const line = (x: BoardItem) => {
     switch (x.type) {
-      case 'sticky': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, text: x.text, ...(x.votes ? { votes: x.votes } : {}) };
+      case 'sticky': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, text: x.text, ...(x.votes ? { votes: x.votes } : {}), ...(x.by ? { by: x.by } : {}) };
       case 'shape': return { id: x.id, type: x.type, shape: x.shape, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, ...(x.text ? { text: x.text } : {}), ...(x.votes ? { votes: x.votes } : {}) };
       case 'text': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, text: x.text, ...(x.size !== 20 ? { size: x.size } : {}) };
       case 'arrow': return { id: x.id, type: x.type, from: x.from, to: x.to, ...(x.text ? { text: x.text } : {}), ...(x.line === 'dashed' ? { line: x.line } : {}), ...(x.heads && x.heads !== 'end' ? { heads: x.heads } : {}), ...(x.route ? { route: x.route } : {}) };

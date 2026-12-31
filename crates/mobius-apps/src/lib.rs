@@ -62,6 +62,10 @@ pub enum Form {
     Words,
     /// Rows and columns.
     Table,
+    Film,
+    Sound,
+    /// Something in 3D, as a .glb file.
+    Shape,
 }
 
 /// Something an app's things can be given: how that is said ("On a new slide"), and what a new one for it is called.

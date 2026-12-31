@@ -72,7 +72,7 @@ export function pptxDeck(slides: readonly Slide[], theme: DeckTheme, title: stri
         boxes: s.boxes.map((b, j) => {
           // A clip takes its poster frame with it (PowerPoint shows it until the clip plays).
           const png = b.kind === 'video' ? posters.get(`${i}:${j}`) : undefined;
-          return png ? { ...b, png } : { ...b };
+          return { ...b, ...(b.font ? { font: PPTX_FONTS[b.font] } : {}), ...(png ? { png } : {}) };
         }),
       };
     }),

@@ -32,7 +32,8 @@ import type { SheetStart } from '../../common/library/starts';
 import { FOV, VIEWS, framing, type Camera } from '../cad/cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from '../3d/scene-view';
 import { geometryOf, writeScene, type SceneDoc, type Vec3 } from '../3d/scene-format';
-import { toGlb } from '../3d/scene-gltf';
+import { homeGlb, homePicture, homeShape, surfaceBytes } from './rooms-give';
+import { useInEntry } from '../../common/between/handing';
 import { FURNITURE, FURNITURE_GROUPS, FURNITURE_KINDS, againstWall, onPiece, planParts, toneColour, turned, type FurnitureKind, type Piece } from './rooms-furniture';
 import { SceneRendered } from '../3d/SceneRendered';
 import { warmTracer } from '../3d/scene-trace-gl';
@@ -603,7 +604,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   };
   const saveGltf = () => {
     if (!sceneDoc) return;
-    void keep(`${title}.glb`, base64(toGlb(sceneDoc, geometry, title, (ref) => { const got = surfaceBytes(ref); return got && { mime: 'image/png', bytes: got }; })), ', for Blender, SketchUp and other 3D apps');
+    void keep(`${title}.glb`, base64(homeGlb(sceneDoc, title)), ', for Blender, SketchUp and other 3D apps');
   };
   const openInScene = async () => {
     const api = window.mobius.scene;
@@ -686,6 +687,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   const atHome = () => { setChosen(null); showPanel('inspector'); };
   const doorsList = () => onSheet?.(openingsWorkbook(title, home));
   const saves: MenuEntry[] = [
+    useInEntry(() => (sceneDoc && path ? { from: { title, path: `rooms/${path}` }, picture: () => homePicture(sceneDoc, title, look3d.hour), shape: () => homeShape(sceneDoc, title) } : null), { detail: 'A picture on a page, or the home in a 3D scene' }),
     { label: 'Save the plan (SVG)', run: savePlan },
     { label: 'Save a picture', run: savePicture },
     { label: 'Export for other 3D apps (glTF)', run: saveGltf },
@@ -912,12 +914,6 @@ function readLook3D(): Look3D {
 interface Seen { doc: SceneDoc; cam: Camera; rendered: boolean }
 /** An evening is seen with wider eyes, in stops. */
 const exposureAt = (hour: number) => Math.round((0.25 + 0.9 * daylight(hour).lamps) * 100) / 100;
-/** A surface's picture as a PNG file. */
-function surfaceBytes(ref: string): Uint8Array | null {
-  const url = surfacePicture(ref)?.toDataURL('image/png');
-  return url ? Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0)) : null;
-}
-
 /** An hour that glides to where it is set, so the sun moves across the home and doesn't jump a quarter of an hour. */
 function useGliding(to: number): number {
   const [now, setNow] = useState(to), at = useRef(to);

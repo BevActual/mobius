@@ -127,3 +127,15 @@ describe('a picture cropped in its frame', () => {
     expect(pictureLook({ fit: 'fit' })).toEqual({ objectFit: 'contain', objectPosition: '50% 50%' });
   });
 });
+
+describe('rounded corners', () => {
+  it('are kept for pictures and rectangles, and for nothing else', () => {
+    const item = (o: object) => ({ x: 10, y: 10, w: 80, h: 60, ...o });
+    const pub = read(JSON.stringify({ version: 1, page: { w: 210, h: 297 }, pages: [{ items: [
+      item({ id: 'p1', kind: 'picture', src: 'a.jpg', radius: 6.25 }), item({ id: 'r1', kind: 'shape', shape: 'rect', fill: '#112233', radius: 4 }),
+      item({ id: 'e1', kind: 'shape', shape: 'ellipse', fill: '#112233', radius: 4 }), item({ id: 'p2', kind: 'picture', radius: -3 }),
+    ] }] }));
+    expect(pub.pages[0]!.items.map((it) => it.radius)).toEqual([6.3, 4, undefined, undefined]);
+    expect(writePublication(pub)).toContain('"radius":6.3');
+  });
+});

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useMemo } from 'react';
 import { useLoudness } from '../MusicSections';
 import { trackChange, mainStretches } from '../music-compare';
 import { loudest, heights } from '../music-sections';
+import { useHanded } from '../../../common/between/useHanded';
 import { type Way, takeWay } from '../music-start';
 import { newInstrumentDevice } from '../device-format';
 import type { MadeSong } from '@mobius/shared';
@@ -161,6 +162,8 @@ export function useSongInEngine(w: WithRecordingInputs) {
   // An empty song takes the made one's tempo and key; one with music in it asks for its own.
   const making = useSongMaker(openPath ?? null, () => (song && (made?.song ? made.song.bar > 0 : !isEmpty(song)) ? { tempo: song.tempo, key: song.key, signature: meterOf(song) } : {}), (got, ask) => songIn.current(got, ask));
   useEffect(() => { setHumming(null); const way = openPath ? takeWay() : null; if (way) onWay.current(way); }, [openPath]);
+  // Sounds from another app ("Use in…"), each on a track of its own.
+  useHanded('studio', openPath, !!song, ({ files }) => { for (const file of files) onWay.current({ kind: 'sound', file }); });
   useEffect(() => { hum.current(); });
   // Sections are drawn with how loud the song is through them, and with a change to look over, how loud it was.
   const [loudNow, loudFresh] = useLoudness(openPath, song, playing || view === 'session');

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, graphicsCardEncoder } from '../../harness';
+import { deskFrom, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, graphicsCardEncoder } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 type Key = { t: number; v: number | string; ease?: string };
@@ -410,4 +410,52 @@ test('animations are listed in Video under its projects: one opens in place, a p
   await side.getByRole('button', { name: 'New, something else' }).click();
   await shell().getByRole('menuitem', { name: 'New animation' }).click();
   await expect.poll(() => fs.readdirSync(path.join(userData, 'workspace', 'motion', 'Club')).filter((f) => f.endsWith('.json')).length).toBe(2);
+});
+
+test('with the Desk on, the stage has its tools under it and the chosen move a card beside it: its bounce, its length and its kind', async () => {
+  const dot = { id: 'dot', kind: 'ellipse', name: 'Dot', in: 0, out: 4, props: { x: 960, y: 540, w: 200, h: 200, scale: [{ t: 0, v: 0, ease: 'out' }, { t: 0.6, v: 1.15, ease: 'inout' }, { t: 0.9, v: 1 }] } };
+  fs.writeFileSync(file(), JSON.stringify({ ...EMPTY, layers: [dot] }));
+  deskFrom(userData);
+  mobius = await launch(fixture.origin + '/', { userData });
+  await resizeWindow(mobius.app, 1440, 900);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Intro');
+  await shell().getByRole('option', { name: /^Intro/ }).first().click();
+  await expect(stage()).toBeVisible();
+  const card = shell().locator('.dock.inspector[data-beside]'), tools = view().getByRole('toolbar', { name: 'Draw and add' });
+  // Nothing chosen: only the stage, play and the tools.
+  await expect(card).toBeHidden();
+  await timeline().getByRole('button', { name: 'Dot pops in' }).click();
+  await expect(card.getByText('Dot, pops in')).toBeVisible();
+  await expect(card.getByRole('img', { name: 'How the move goes over its time' })).toBeVisible();
+  await card.getByRole('slider', { name: 'Bounce' }).focus();
+  await shell().keyboard.press('Shift+ArrowRight');
+  await expect.poll(() => (saved().layers[0]!.props.scale as Key[])[1]!.v).toBe(1.25);
+  await card.getByRole('slider', { name: 'Takes' }).focus();
+  for (let i = 0; i < 2; i += 1) await shell().keyboard.press('Shift+ArrowRight');
+  await expect.poll(() => (saved().layers[0]!.props.scale as Key[]).at(-1)!.t).toBeGreaterThan(1.2);
+  // Dragged along the timeline, the move starts later and takes as long.
+  const bar = (await timeline().getByRole('button', { name: 'Dot pops in' }).boundingBox())!;
+  await shell().mouse.move(bar.x + 60, bar.y + 10); await shell().mouse.down(); await shell().mouse.move(bar.x + 160, bar.y + 10, { steps: 5 }); await shell().mouse.up();
+  await expect.poll(() => (saved().layers[0]!.props.scale as Key[])[0]!.t).toBeGreaterThan(0.2);
+  // Another kind, from its button.
+  await card.getByRole('button', { name: 'Slide', exact: true }).click();
+  await expect(timeline().getByRole('button', { name: 'Dot slides up' })).toBeVisible();
+  await expect(card.getByRole('slider', { name: 'Bounce' })).toHaveCount(0);
+  await card.getByRole('button', { name: 'All settings' }).click();
+  await expect(card.getByRole('heading', { name: 'All settings' })).toBeVisible();
+  // Put away, the card comes back with the next choice.
+  await card.getByRole('button', { name: 'Back', exact: true }).click();
+  await card.getByRole('button', { name: /^(Close|Hide)/ }).click();
+  await expect(card).toBeHidden();
+  await timeline().getByRole('button', { name: 'Dot slides up' }).click();
+  await expect(card).toBeVisible();
+  // Drawn with a tool from under the stage; the menu beside it has the ready-made moves.
+  await tools.getByRole('button', { name: 'Rectangle' }).click();
+  const box = (await stage().boundingBox())!;
+  await shell().mouse.move(box.x + 60, box.y + 60); await shell().mouse.down(); await shell().mouse.move(box.x + 200, box.y + 140, { steps: 4 }); await shell().mouse.up();
+  await expect.poll(() => saved().layers.length).toBe(2);
+  await tools.getByRole('button', { name: 'Add to the animation' }).click();
+  await shell().getByRole('menuitem', { name: 'Pop', exact: true }).click();
+  await expect.poll(() => Array.isArray(saved().layers.find((l) => l.kind === 'rect')!.props.scale)).toBe(true);
 });

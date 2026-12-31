@@ -305,3 +305,54 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme="mid"]) .app[data-one] .files-icon[data-glyph="folder"]:not([data-size="side"]) { stroke: color-mix(in srgb, var(--folder) 70%, #fff); } }
 /* The box drawn over items to pick them. */
 .files-box { position: fixed; z-index: 30; pointer-events: none; border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 2px; }
+
+/* ---- With the Desk on (FilesDesk.tsx): the latest things on one line, the folders, the rest, one field at the foot. */
+.app[data-one] .files-page:has(+ .files-fade) { padding-bottom: 0; }
+.files-page:has(+ .files-fade)::after { content: ''; flex: none; height: calc(var(--foot-room) - var(--sp-3)); }
+.files-page:has(+ .files-fade) > .ui-undo { bottom: var(--foot-room); }
+.files-fade { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 104px; pointer-events: none; background: linear-gradient(transparent, var(--page, var(--bg)) 62%); }
+.files-looks { display: contents; }
+.files-find input:not([type='checkbox'], [type='radio']):focus-visible { outline: 0; box-shadow: none; }
+.files-table[data-view="pictures"] > .files-head { display: none; }
+.files-lately { margin: 0 0 var(--sp-4); font-size: 17px; font-weight: var(--fw-semibold); letter-spacing: -0.01em; }
+.files-line { display: grid; grid-template-columns: repeat(var(--files-n, 5), minmax(0, 1fr)); gap: var(--sp-6); align-items: end; }
+[role="rowgroup"] + .files-line, [role="rowgroup"] + .files-head { margin-top: var(--sp-8); }
+.app[data-one] .files-table .files-thing { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-width: 0; min-height: 0; padding: 0; background: none; box-shadow: none; }
+.files-thing-main { display: flex; flex-direction: column; overflow: visible; }
+.files-pic { position: relative; display: block; border-radius: var(--radius-small); overflow: hidden; background: var(--raised); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 16%, transparent), 0 8px 20px -14px rgba(20, 24, 40, 0.4); }
+.files-pic[data-shape="page"] { aspect-ratio: 31 / 36; }
+.files-pic[data-shape="cells"] { aspect-ratio: 4 / 3; }
+.files-pic[data-shape="deck"] { aspect-ratio: 16 / 9; }
+.files-pic[data-shape="plain"], .files-pic[data-shape="picture"]:not(:has(img)) { aspect-ratio: 5 / 4; }
+.files-pic[data-shape="picture"]:has(img) { max-height: 320px; }
+.files-pic > .files-recent-look { width: 100%; height: 100%; margin: 0; }
+.files-pic[data-shape="picture"] > .files-recent-look:has(> img) { height: auto; }
+.files-pic[data-shape="picture"] > .files-recent-look > img { display: block; height: auto; max-height: 320px; }
+.files-pic[data-shape="page"] > .files-recent-look:not(:has(> .files-icon)), .files-pic[data-shape="cells"] > .files-recent-look:not(:has(> .files-icon)) { background: none; }
+.files-pic > .files-recent-look[data-kind="pdf"] > img { width: 100%; margin: 0; border-radius: 0; box-shadow: none; }
+.files-pic > .files-recent-look:is([data-kind="designs"], [data-kind="cad"], [data-kind="boards"]) > img { box-sizing: border-box; padding: var(--sp-2); object-fit: contain; }
+/* The page itself fills the picture, its words at three quarters of their size. */
+.files-pic .files-recent-page { left: 0; top: 0; width: 133.34%; height: 133.34%; margin: 0; padding: 22px 24px; border-radius: 0; box-shadow: none; transform: scale(0.75); }
+.files-pic .files-recent-page[data-cells] { padding: 0; }
+/* Paper is white in every theme, so a page is told from the window it stands in. */
+.files-pic:is([data-shape="page"], [data-shape="cells"]):has(.files-recent-page) { background: #fff; }
+.files-pic .files-recent-page { --ink: #1b1c20; --muted: #63666e; --line: #e2e3e7; background: #fff; color: #1b1c20; }
+.files-thing-name { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; color: var(--ink); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.files-thing .files-thing-name { margin-top: var(--sp-3); }
+.files-about { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.app[data-one] .files-table .files-thing[aria-selected="true"] { background: none; }
+.files-thing:hover .files-pic { box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 30%, transparent), 0 12px 26px -14px rgba(20, 24, 40, 0.5); }
+.files-thing:focus-visible .files-pic { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink) 45%, transparent); }
+.files-thing:is([aria-selected="true"], [data-drop]) .files-pic { box-shadow: 0 0 0 2px var(--ink); }
+.files-thing:focus-visible, .files-folder:focus-visible { box-shadow: none; }
+.files-thing[data-proposed] { outline: 0; }
+.files-thing[data-proposed]:not([aria-selected="true"]) .files-pic { outline: 1px dashed var(--mobius); outline-offset: 3px; overflow: visible; }
+.app[data-one] .files-table .files-folder { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-3); align-content: center; align-items: center; min-width: 0; height: 60px; padding: 0 var(--sp-4); border-radius: 16px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.files-line:has(> .files-folder) { gap: var(--sp-3); }
+.files-folder > .files-icon { grid-row: 1 / 3; width: 30px; height: 30px; }
+.files-folder .files-thing-name { align-self: end; line-height: 1.3; }
+.files-folder .files-about { align-self: start; line-height: 1.3; }
+.files-folder:hover:not([aria-selected="true"]) { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.app[data-one] .files-table .files-folder:focus-visible { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 45%, transparent); }
+.app[data-one] .files-table .files-folder[aria-selected="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
+.files-folder[data-drop] { box-shadow: inset 0 0 0 2px var(--ink); }
