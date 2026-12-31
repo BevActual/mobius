@@ -185,3 +185,28 @@ test('in a small window the capsule stands over the foot, and nothing is cut off
   await expect(shell.getByRole('group', { name: 'Main settings' }).getByRole('slider')).toHaveCount(6);
   for (const name of ['Brightness', 'Volume']) await expect(shell.getByRole('group', { name: 'Main settings' }).getByRole('slider', { name })).toBeInViewport({ ratio: 1 });
 });
+
+test('the sounds are one column: into a place and out again, by mouse and keys, and a search looks in all of them', async () => {
+  const shell = await open();
+  await shell.keyboard.press('Control+Alt+b');
+  const library = shell.getByRole('region', { name: 'Library' });
+  const places = library.getByRole('navigation', { name: 'Places' });
+  await expect(places.getByRole('button')).toHaveText([/^All/, /^Sounds/, /^Drums/, /^Instruments/, /^Clips/, /^Effects/, /^Samples/, /^Make/, /^Plug-ins/]);
+  // In with Enter, and the keyboard goes along: Back is next, and out it is on the place it came from.
+  await places.getByRole('button', { name: 'Effects', exact: true }).focus();
+  await shell.keyboard.press('Enter');
+  const back = library.getByRole('button', { name: 'Back to all places from Effects' });
+  await expect(back).toBeFocused();
+  // Effects on notes and on sound are together, each saying which it is.
+  await expect(library.getByRole('option', { name: /^Scale/ })).toContainText('MIDI Effect');
+  await expect(library.getByRole('option', { name: /^Reverb/ })).toContainText('Effect');
+  await shell.keyboard.press('Enter');
+  await expect(places.getByRole('button', { name: 'Effects', exact: true })).toBeFocused();
+  // A search from the places finds things of every kind, also after a place was looked in.
+  const search = library.getByRole('searchbox', { name: 'Search the library' });
+  await search.fill('felt');
+  await expect(library.getByRole('option', { name: /^Felt Keys/ })).toBeVisible();
+  await expect(library.getByRole('button', { name: /^Back to all places/ })).toHaveText('Everything');
+  await search.fill('');
+  await expect(places).toBeVisible();
+});

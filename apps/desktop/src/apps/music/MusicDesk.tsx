@@ -32,7 +32,7 @@ const recording = (w: WithEditorPanels): BarTool => ({ label: 'Record', icon: SO
 const capturing = (w: WithEditorPanels): BarTool => ({ label: 'Capture', title: 'Capture (Shift+F9): turn what you just played on the chosen track into a clip, even if you weren’t recording', icon: SONG_ICONS.capture, disabled: !w.track || !w.heardNotes.current.has(w.track.id), run: w.capture });
 
 export function MusicDeskBar({ w, overView }: { w: WithEditorPanels; /** A clip is dragged over Play it live: whether that is one this app drags. */ overView: (e: DragEvent) => boolean }) {
-  const { view, setView, full, setFull, trackAdds, shellPanels, playOrStop, stopOrRewind, track, loop, setLoop, click, setClick, showAuto, setShowAuto, sessionTake, sessionRecord, sessionRecordTitle,
+  const { view, setView, full, setFull, trackAdds, setMenu, browserTemplates, startFromTemplate, shellPanels, playOrStop, stopOrRewind, track, loop, setLoop, click, setClick, showAuto, setShowAuto, sessionTake, sessionRecord, sessionRecordTitle,
     keyboard, keyboardTitle, toggleKeyboard, aside, setEditing, setDetail, setMixerReveal, finishEntries, exportEntries, exporting, exportWav, stepLocator, setLocator, beat, clipActions, setSpeedAsked } = w;
   const live = view === 'session';
   const mixer = () => { if (aside.mixer) setMixerReveal((n) => n + 1); else { setEditing(true); setDetail('mixer'); } };
@@ -62,9 +62,14 @@ export function MusicDeskBar({ w, overView }: { w: WithEditorPanels; /** A clip 
   }, []);
   const sections: MenuEntry[] = [{ label: 'Previous section', run: () => stepLocator(true) }, { label: 'Start a section here', run: () => setLocator(Math.floor(beat)) }, { label: 'Next section', run: () => stepLocator(false) }];
   const floats = capsuleFloats(w);
+  /** The templates, listed where Add's own menu was; the song open now stays as it is. */
+  const fromTemplate = () => {
+    const at = document.querySelector('.one-bar button[aria-label="Add"], .one-tools button[aria-label="Add"]')?.getBoundingClientRect();
+    setMenu({ x: at?.left ?? 120, y: (at?.bottom ?? 48) + 8, label: 'New song from a template', items: browserTemplates.map((t) => ({ label: t.name, run: () => startFromTemplate(t.id) })) });
+  };
   return <>
     <OneBarTools app="studio"
-      add={[{ label: 'Sounds and loops…', icon: ICON.note, run: () => shellPanels.current?.toggle('library') }, ...trackAdds.map((e, i) => (i === 0 ? { ...e, separated: true } : e))]}
+      add={[{ label: 'Sounds and loops…', icon: ICON.note, run: () => shellPanels.current?.toggle('library') }, ...trackAdds.map((e, i) => (i === 0 ? { ...e, separated: true } : e)), { label: 'New song from a template…', separated: true, run: fromTemplate }]}
       groups={[[playIt, allTools], full ? [...(live ? [session] : [automation, split]), looped, keys] : []]}
       name={[
         { label: 'Play it live', checked: live, run: () => setView('session') }, { label: 'Arrange it', checked: !live, run: () => setView('arrange') }, { label: 'Mix', run: mixer },

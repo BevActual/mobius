@@ -140,10 +140,11 @@
 .studio-library[data-slim] .studio-browser-place > .studio-mark { width: 18px; height: 18px; color: var(--app-tile, var(--muted)); }
 .studio-library[data-slim] .studio-browser-title { margin: var(--sp-3) var(--sp-3) var(--sp-1); font-size: var(--fs-sm); font-weight: 600; }
 .studio-browser-go { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.studio-browser-back { flex: none; display: flex; align-items: center; gap: var(--sp-2); margin: 0 var(--sp-1) 0 var(--sp-3); border: 0; background: none; font: inherit; font-weight: 600; text-align: start; cursor: default; }
+.studio-browser-at { flex: none; display: flex; align-items: center; margin: 0 var(--sp-1) 0 var(--sp-3); }
+.studio-browser-back { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); border: 0; background: none; font: inherit; font-weight: 600; text-align: start; cursor: default; }
 .studio-browser-back svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .studio-library[data-slim] .studio-library-cols, .studio-library[data-slim] .ui-filter-group > .ui-filter-name { display: none; }
-.studio-library[data-slim][data-into] .studio-browser-main .studio-library-results[aria-label="Results"] .studio-library-kind { display: none; }
+.studio-library[data-slim][data-into] .studio-browser-main .studio-library-results[aria-label="Results"] .studio-library-kind:not([data-own]) { display: none; }
 .studio-library[data-slim] .studio-library-results { padding: var(--sp-1) var(--sp-1) var(--sp-4) var(--sp-3); }
 .studio-library[data-slim] .studio-library-row[aria-selected="true"] { background: var(--row-pick); }
 /* The tags stand on one line that slides. */
