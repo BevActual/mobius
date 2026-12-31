@@ -54,7 +54,7 @@ const NOTE = { title: 'Kept through updates', words: 'These words were written b
 let setupLooked = false;
 
 /** The Desk, and what leads back to it from an app: one of them shows in a version that has it. */
-const deskOf = (page) => ({ desk: page.getByRole('region', { name: 'The Desk' }), back: page.getByRole('button', { name: 'Back to Desk' }) });
+const deskOf = (page) => ({ desk: page.getByRole('region', { name: 'The Desk' }), back: page.getByRole('group', { name: 'The Desk' }) });
 
 /** The open work, once it is there. On the one-row bar its row has no box of its own (display: contents), so a tab in it
  * is what to wait for, not the row. Where no AI was ever chosen, as here, setup covers the window the first time 0.1.44
@@ -89,7 +89,7 @@ async function hasDesk(page) {
 
 /** On the Desk: the note is among what is open, and opens with its words. Ends on the Desk again. */
 async function noteOnDesk(page) {
-  const { desk, back } = deskOf(page);
+  const { desk } = deskOf(page);
   if (!(await desk.isVisible())) await page.keyboard.press('Alt+Home');
   await desk.waitFor({ timeout: 20_000 });
   await desk.getByRole('radio', { name: 'Open', exact: true }).click({ timeout: 20_000 });
@@ -98,7 +98,6 @@ async function noteOnDesk(page) {
   const things = await open.locator('.dk-name, .dk-line-open').allInnerTexts();
   if (opts.shot) await page.screenshot({ path: opts.shot });
   await open.getByRole('button', { name: `${NOTE.title}, in Notes`, exact: true }).click();
-  await back.waitFor({ timeout: 20_000 });
   await page.locator('.ProseMirror', { hasText: NOTE.words }).first().waitFor({ timeout: 20_000 });
   await page.keyboard.press('Alt+Home');
   await desk.waitFor({ timeout: 20_000 });
@@ -194,7 +193,8 @@ try {
     }, NOTE);
     await page.keyboard.press('Control+k');
     await page.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(NOTE.title);
-    await page.getByRole('option', { name: new RegExp(NOTE.title) }).first().click({ timeout: 20_000 });
+    // By its own row: the one that asks Mobius holds the same words.
+    await page.getByRole('option', { name: new RegExp(`^${NOTE.title}`) }).first().click({ timeout: 20_000 });
     await page.locator('.ProseMirror', { hasText: NOTE.words }).first().waitFor({ timeout: 20_000 });
     // Not Notes or another app of documents: from 0.1.46, one of those with nothing open in it is not open work, and its
     // tab goes when another is shown.
