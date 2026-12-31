@@ -305,8 +305,8 @@ export function useMenus(w: WithAsking) {
   // Activity: Mobius's own app, found by name.
   // Agents app (marked): it is a side of the Agent app, so it is found here by name.
   launcherCommands.push({ id: 'open-agents', label: 'Agents', detail: 'Your named agents', run: () => { closeSettings(); setSideMode('bots'); openApp('agent'); } });
-  // The Desk is being built beside Home: only here, and off until chosen.
-  launcherCommands.push(deskOn() ? { id: 'desk', label: 'Go back to the old Home', also: 'desk', detail: 'Turns the Desk off', run: () => { setDesk(false); void w.preferences.set({ desk: 'off' }); } } : { id: 'desk', label: 'Try the Desk', detail: 'The new Home, still being built', run: () => { setDesk(true); void w.preferences.set({ desk: 'on' }); homeTab.current(); } });
+  // Mobius opens to the Desk; the old Home is here and in Settings › Appearance › Layout.
+  launcherCommands.push(deskOn() ? { id: 'desk', label: 'Go back to the old Home', also: 'desk', detail: 'Turns the Desk off', run: () => { setDesk(false); void w.preferences.set({ desk: 'off' }); } } : { id: 'desk', label: 'Back to the Desk', detail: 'In place of the old Home', run: () => { setDesk(true); void w.preferences.set({ desk: 'on' }); homeTab.current(); } });
   // What a new document, workbook or deck can start from, by name ("Invoice"): the Desk is where work begins.
   if (deskOn()) for (const [app, one, starts] of [['docs', 'document', DOC_STARTS], ['sheets', 'workbook', SHEET_STARTS], ['slides', 'deck', DECK_STARTS]] as const) for (const s of starts) launcherCommands.push({ id: `start-${app}-${s.id}`, label: s.name, detail: `New ${one}`, run: () => w.startFrom(app, s.id) });
   // A space by its name, on the Desk.

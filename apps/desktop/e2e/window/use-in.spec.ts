@@ -97,8 +97,8 @@ test('a photo goes from its card on the Desk', async () => {
   await start();
   await openFound('Red', 'Photo');
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Try the Desk');
-  await shell().getByRole('option', { name: /^Try the Desk/ }).click();
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Back to the Desk');
+  await shell().getByRole('option', { name: /^Back to the Desk/ }).click();
   const desk = shell().getByRole('region', { name: 'The Desk' });
   await desk.getByRole('radio', { name: 'Open' }).click();
   await desk.getByRole('button', { name: /^More for Red/ }).click();

@@ -53,8 +53,8 @@ test.beforeEach(async () => {
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().locator('.one-bar').first()).toBeVisible({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Try the Desk');
-  await expect(shell().getByRole('option').first()).toHaveAccessibleName(/^Try the Desk/);
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Back to the Desk');
+  await expect(shell().getByRole('option').first()).toHaveAccessibleName(/^Back to the Desk/);
   await shell().keyboard.press('Enter');
   const desk = shell().getByRole('region', { name: 'The Desk' });
   await desk.getByRole('button', { name: 'All apps' }).click();
