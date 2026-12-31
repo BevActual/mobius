@@ -306,6 +306,8 @@ export interface UpdateInfo {
   status: string;
   current: string;
   version?: string;
+  /** Ready, but the installer did not start when it was tried: why. */
+  problem?: string;
   percent?: number;
   checkedMs?: number;
 }

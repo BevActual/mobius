@@ -301,7 +301,7 @@ pub fn chosen(app: &App, id: &str) {
         }
         "update" => {
             if let Some(updates) = app.kept::<crate::updater::Updates>() {
-                let answer = updates.install_and_restart();
+                let answer = updates.install_and_restart(app);
                 eprintln!("[tray] update not installed: {answer}");
                 refresh(app);
             }

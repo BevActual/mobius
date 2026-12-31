@@ -8,7 +8,7 @@ export function UpdateNotice() {
   return (
     <button type="button" className="update-notice" title={info.status} onClick={() => void restart()}>
       <span className="update-dot" aria-hidden="true" />
-      Update available · Restart to install
+      {info.problem ? 'The update did not start · Try again' : 'Update available · Restart to install'}
     </button>
   );
 }

@@ -192,8 +192,18 @@ impl Installer {
         &self.newer.version
     }
 
+    /// Whether the file is still what was downloaded and checked: it may have waited for days.
+    pub fn is_whole(&self, key: &str) -> bool {
+        signed(&self.file, &self.newer, key).is_ok()
+    }
+
+    /// Throws the file away.
+    pub fn discard(self) {
+        let _ = std::fs::remove_file(self.file);
+    }
+
     /// Starts it, and Mobius should then end at once: it waits for that, replaces the files and starts Mobius again with
-    /// the arguments this one had. The file is checked once more, as it may have waited for days.
+    /// the arguments this one had. The file is checked once more.
     pub fn start(&self, key: &str) -> Result<(), String> {
         signed(&self.file, &self.newer, key)?;
         let args = installer_arguments(&std::env::args().skip(1).collect::<Vec<_>>());

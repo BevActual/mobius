@@ -68,7 +68,7 @@ impl Updates {
         let _ = app.emit("mobius:updates", self.snapshot());
         // With the window closed Mobius keeps running in the tray, so quitting may be days away: the tray's menu
         // offers the restart too.
-        if matches!(event, Event::Downloaded) {
+        if matches!(event, Event::Downloaded | Event::Spoiled { .. }) {
             crate::tray::refresh(app);
         }
     }
@@ -115,7 +115,7 @@ impl Updates {
     }
 
     /// Installs the downloaded version, which ends this Mobius and starts the new one. An answer means it did not.
-    pub fn install_and_restart(&self) -> Value {
+    pub fn install_and_restart(&self, app: &App) -> Value {
         let mut ready = lock(&self.ready);
         let Some(installer) = ready.take() else {
             return serde_json::json!({ "ok": false, "error": "No update is waiting." });
@@ -123,8 +123,23 @@ impl Updates {
         match installer.start(update_feed::KEY) {
             Ok(()) => std::process::exit(0),
             Err(error) => {
-                // Still there to be tried again.
-                *ready = Some(installer);
+                if installer.is_whole(update_feed::KEY) {
+                    // Still there to be tried again.
+                    *ready = Some(installer);
+                    drop(ready);
+                    self.apply(app, &Event::NotStarted { error: error.clone() });
+                } else {
+                    // It never will be, so it is brought anew at once.
+                    drop(ready);
+                    installer.discard();
+                    self.apply(app, &Event::Spoiled { error: error.clone() });
+                    let app = app.clone();
+                    background::spawn(async move {
+                        if let Some(updates) = app.kept::<Updates>() {
+                            updates.check(&app).await;
+                        }
+                    });
+                }
                 serde_json::json!({ "ok": false, "error": error })
             }
         }
@@ -182,7 +197,7 @@ pub async fn call(app: &App, method: &str) -> Result<Value, Value> {
             updates.check(app).await;
             Ok(updates.snapshot())
         }
-        "restart" => Ok(updates.install_and_restart()),
+        "restart" => Ok(updates.install_and_restart(app)),
         _ => Err(serde_json::json!({ "kind": "not_available", "message": "Not an updates call." })),
     }
 }
