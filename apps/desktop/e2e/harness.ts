@@ -263,6 +263,23 @@ export async function webPage(app: AppHandle): Promise<Page> {
   return page;
 }
 
+/**
+ * A second Mobius window with the whole interface, beside the main one: a work window of the shell's where Chromium draws
+ * the windows (Playwright can't make a page there), another page of the same interface where there is no shell.
+ */
+export async function windowBeside(app: AppHandle, open: { app: string; label: string }): Promise<Page> {
+  const { shell, chromiumPort } = tauriParts.get(app)!;
+  if (chromiumPort === undefined) {
+    const page = await shell.context().newPage();
+    await page.goto(shell.url());
+    return page;
+  }
+  await shell.evaluate((target) => (window as unknown as { mobius: { windows: { open(target: unknown): Promise<unknown> } } }).mobius.windows.open(target), open);
+  let found: Page | undefined;
+  await expect.poll(async () => { found = (await otherWindows(app))[0]; return found !== undefined; }, { timeout: 20_000 }).toBe(true);
+  return found!;
+}
+
 /** The main window's page, found anew: for a page that was loaded again after its process ended (Chromium draws it). */
 export async function mainWindowAgain(app: AppHandle): Promise<Page | undefined> {
   const { chromiumPort } = tauriParts.get(app)!;
