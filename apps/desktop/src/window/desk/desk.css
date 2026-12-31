@@ -1,5 +1,5 @@
 /* The Desk (docs/design/desk.md): it covers the window from under its messages, on the window's own quiet ground. */
-.app[data-desk] :is(.one-bar, .title-row, .context-strip, .work-row, .work-side, .stage > .pane, .stage > .settings-frame, .stage > .split-divider, .body > .dock) { visibility: hidden; }
+.app[data-desk] :is(.one-bar, .stage > .pane, .stage > .settings-frame, .stage > .split-divider, .body > .dock) { visibility: hidden; }
 .dk { position: fixed; z-index: 20; inset: 0; display: flex; flex-direction: column; background: var(--frame); color: var(--ink); font-size: var(--fs-md); --dk-edge: 72px; --dk-gap: 32px; --dk-lift: #fff; --dk-card: 0 0 0 0.5px color-mix(in srgb, var(--ink) 14%, transparent), 0 1px 2px rgb(40 34 20 / 0.05), 0 8px 24px rgb(40 34 20 / 0.08); --dk-float: 0 0 0 0.5px color-mix(in srgb, var(--ink) 14%, transparent), 0 14px 40px rgb(40 34 20 / 0.16); }
 .dk button { font: inherit; color: inherit; text-align: left; }
 .dk :is(button, .ui-segment):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -307,7 +307,6 @@ html[data-leaving] { view-transition-name: none; }
 .dk-back-to { display: flex; align-items: center; gap: 4px; min-width: 0; height: 32px; padding: 0 4px 0 8px; border-radius: 16px 0 0 16px; font-weight: 500; }
 .dk-back-to > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The list at the left names the space already, and what is open needs the room. */
-.app[data-one]:has(.work-side) .dk-back-to > span { display: none; }
 .dk-back-to > i { flex: none; width: 7px; height: 7px; margin-left: 4px; border-radius: 50%; background: var(--ink); }
 .dk-back-list { flex: none; display: grid; place-items: center; width: 28px; height: 32px; padding: 0 4px 0 0; border-radius: 0 16px 16px 0; }
 .dk-back[data-page] { border-radius: var(--radius-pill); }

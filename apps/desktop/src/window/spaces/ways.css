@@ -2,10 +2,6 @@
    left, and the words that differ in a page. */
 ::highlight(mobius-way) { background: color-mix(in srgb, var(--c-violet) 22%, transparent); text-decoration: underline 1.5px var(--c-violet); text-underline-offset: 3px; }
 
-.work-ways { flex: none; display: flex; align-items: center; gap: 4px; padding: 2px 6px 6px; }
-.work-ways .ui-segmented { flex: 1 1 auto; min-width: 0; }
-.work-ways .ui-segment { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
 .ways { margin-bottom: var(--sp-6); }
 .ways-line { margin: calc(-1 * var(--sp-3)) 0 var(--sp-4); color: var(--muted); }
 .ways-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-6); }

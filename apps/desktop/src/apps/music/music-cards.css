@@ -72,8 +72,6 @@
 .studio-preset-trigger:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(var(--focus-w) * -1); }
 
 /* The editor's bar: the track's own mark, and in Sound its devices in the order the sound goes through them. */
-.studio-roll-mark { display: grid; place-items: center; width: var(--sp-6); height: var(--sp-6); border-radius: var(--radius-control); background: var(--tc); color: var(--on-content); }
-.studio-roll-mark .studio-mark { width: 14px; height: 14px; }
 .studio-roll-chips { flex: 1; min-width: 0; }
 .studio-roll-chips .studio-dev-overview { padding: 0; border: 0; background: transparent; }
 

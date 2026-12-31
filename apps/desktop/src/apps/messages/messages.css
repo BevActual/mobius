@@ -76,9 +76,6 @@
 
 /* Conversations: a # for a channel or group room, or the person's initials in the leading slot (icon at 10, name at 34), and an unread one with its
    name in medium weight and its count in ink, so it is not missed. */
-.messages-side .msg-lead { flex: none; display: grid; place-items: center; width: 16px; height: 16px; color: var(--muted); }
-.messages-side .msg-lead svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
-.messages-side .msg-lead .ui-avatar { width: 16px; height: 16px; font-size: 8px; }
 .messages-side .list-row:has(.list-count) .ui-side-name { font-weight: var(--fw-semibold); color: var(--ink); }
 .ui-dock[data-dock] .messages-side .list-row .list-count { color: var(--ink); font-weight: var(--fw-semibold); }
 
@@ -90,23 +87,6 @@
 
 /* The rail down the left of Conversations (Discord): All, your Mobius space, then each account; the chosen one on the
    selection grey with an ink bar at its edge. The list beside it scrolls on its own. */
-.messages-side:has(> .msg-rail-wrap) { padding: 0; overflow: hidden; }
-.messages-side .msg-rail-wrap { display: flex; height: 100%; min-height: 0; }
-.messages-side .msg-rail { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 44px; padding: 8px 0; border-right: var(--hairline-w) solid var(--line-soft); overflow-y: auto; }
-.messages-side .msg-rail-entry { position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-panel); background: none; color: var(--muted); cursor: pointer; }
-.messages-side .msg-rail-entry:hover { background: var(--soft); color: var(--ink); }
-.messages-side .msg-rail-entry[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
-.messages-side .msg-rail-entry[aria-pressed="true"]::before { content: ''; position: absolute; left: -6px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 2px 2px 0; background: var(--ink); }
-.messages-side .msg-rail-entry:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 1px; }
-.messages-side .msg-rail-entry > svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.messages-side .msg-rail-chip { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-control); font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 1; color: #fff; background: var(--chip, var(--muted)); }
-.msg-rail-chip[data-hue="0"] { --chip: #4a86c8; }
-.msg-rail-chip[data-hue="1"] { --chip: #c99a2e; }
-.msg-rail-chip[data-hue="2"] { --chip: #3f9f74; }
-.msg-rail-chip[data-hue="3"] { --chip: #d0703a; }
-.msg-rail-chip[data-hue="4"] { --chip: #2f9aa0; }
-.msg-rail-chip[data-hue="5"] { --chip: #7c8591; }
-.messages-side .msg-rail-list { flex: 1 1 auto; min-width: 0; overflow-y: auto; padding: var(--sp-2) var(--sp-1); display: flex; flex-direction: column; gap: var(--sp-1); }
 .ui-panel:has(.messages-side) > .ui-panel-head > .ui-panel-name { font-weight: var(--fw-semibold); color: var(--ink); }
 .messages-page .msg-space-setup { margin: auto; display: grid; justify-items: center; gap: var(--sp-3); width: min(380px, 100%); padding: var(--sp-4); text-align: center; }
 .messages-page .msg-space-setup .msg-space-status { width: 100%; justify-items: center; }
@@ -203,9 +183,6 @@
 .messages-call-spacer { flex: 1; }
 .messages-call-away { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) var(--sp-4) 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: var(--success-wash); color: var(--ink); font-size: var(--fs-sm); }
 .messages-call-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
-.messages-call-start { position: relative; }
-.messages-call-start[data-live] { color: var(--success); }
-.messages-call-count { position: absolute; top: 1px; right: 1px; min-width: 12px; height: 12px; padding: 0 2px; border-radius: var(--radius-control); background: var(--success); color: var(--paper); font-size: 9px; line-height: 12px; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .messages-call-tile { transition: none; } }
 
 /* "@Mobius" (messages-mobius.tsx): Mobius's answer in its dashed edge, said to be Mobius's, and a dashed line while it works. */
@@ -273,7 +250,6 @@
 .messages-faces { display: flex; }
 .messages-faces .face { box-shadow: 0 0 0 3px var(--paper); }
 .messages-faces .face + .face { margin-left: -10px; }
-.messages-side .msg-lead .face { margin: 0 -1px; }
 
 /* ---- The Desk (design/looks/123): one list with everyone in it, what people say as plain words beside their face,
    yours in a bubble, and the box to write in floating at the foot. */

@@ -78,14 +78,6 @@
    buttons at the toolbar's end or the panel beside it. The slot never clips: a control's popover opens from it. */
 /* The app's tools start right after the title (the toolbar rule) and the slot takes the rest of the row, so Panels, ⋯ and
    Mobius stay at the right edge. With no tools, the title takes the room instead. */
-.ui-toolbar-slot[data-covered] > :not([data-above]) { display: none; }
-.ui-toolbar-slot { display: flex; align-items: center; gap: var(--sp-2); flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
-.context-strip:has(> .ui-toolbar-slot:not(:empty):not([data-covered]), > .ui-toolbar-slot[data-covered] > [data-above]) .toolbar-place { flex: 0 1 auto; }
-.ui-toolbar-slot > .ui-toolbar-group { flex: none; }
-.ui-toolbar-item { display: contents; }
-:is(.ui-toolbar-slot, .strip-right) [data-dropped] { display: none !important; }
-.ui-toolbar-slot:empty { display: none; }
-.ui-toolbar-slot[hidden] { display: none; }
 .ui-toolbar-group { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
 .ui-toolbar-group[hidden] { display: none !important; }
 
@@ -198,15 +190,6 @@
   color: var(--muted); font: var(--fw-medium) var(--fs-xs)/1 var(--font); font-variant-numeric: tabular-nums;
 }
 .ui-tooltip .ui-keycap { color: color-mix(in srgb, var(--on-ink) 85%, transparent); }
-
-/* The key-hint bar (KeyHintBar.tsx): floats at the bottom of a list with its most useful keys. */
-.ui-key-hints {
-  position: sticky; bottom: var(--sp-3); z-index: 1; display: flex; align-items: center; gap: var(--sp-4); width: fit-content;
-  height: var(--control-h-lg); margin: auto auto var(--sp-3); flex-shrink: 0; padding: 0 var(--sp-3); box-sizing: border-box;
-  border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--raised); box-shadow: var(--shadow-2);
-  color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; pointer-events: none;
-}
-.ui-key-hint { display: inline-flex; align-items: center; gap: var(--sp-1); }
 
 /* The dot matrix and agent characters (DotMatrix.tsx): Mobius's colour for Mobius, an agent's own content colour for it. */
 .ui-dot-matrix { display: block; width: calc(var(--sp-8) * 3); height: auto; flex: none; color: var(--mobius); }

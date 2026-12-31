@@ -209,7 +209,6 @@
 /* Devices at their own height: the editor wraps its row, and the arrangement above takes what is left. */
 /* The divider between the tracks and the notes: a hairline with a wider grab area. */
 .studio-roll-bar { flex: none; container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); min-height: var(--row-list); padding: 0 var(--sp-2) 0 var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); background: var(--paper); font-size: var(--fs-sm); }
-.studio-roll-title { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: var(--fw-semibold); white-space: nowrap; }
 /* In a narrow Clip bar the buttons with a picture keep only it: the row stays one line, and the name is on hover. */
 @container (max-width: 1400px) { .studio-roll-bar .studio-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .studio-roll-bar .ui-button:has(> .studio-word) { position: relative; width: var(--control-h); padding: 0; justify-content: center; } }
 /* Where the velocity slider sits in the roll bar: its width only. */
@@ -330,7 +329,6 @@
 .studio-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .studio-roll-hint { flex: none; margin: var(--sp-2) var(--sp-3); }
 
-
 /* Automation: a line under each track, as wide as its clips, under a blank head. */
 .studio-page .studio-auto-head { position: sticky; left: 0; z-index: 2; display: flex; align-items: flex-start; padding: var(--sp-1) var(--sp-2); box-sizing: border-box; background: var(--paper); border-right: var(--hairline-w) solid var(--line); border-top: var(--hairline-w) solid var(--line-soft); }
 .studio-page .studio-auto-head { flex-direction: column; gap: var(--sp-1); }
@@ -449,10 +447,6 @@
 .studio-browser-foot { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2); border-top: var(--hairline-w) solid var(--line-soft); }
 .studio-browser-foot > .ui-preview { flex: 1; min-width: 0; }
 .studio-browser-foot > .btn, .studio-browser-foot > button { flex: none; white-space: nowrap; }
-/* The arrangement's header: its name in ink, what it holds in grey. */
-.studio-arrange-head { flex: none; display: flex; align-items: center; justify-content: space-between; height: var(--panel-head-h, 40px); padding: 0 var(--sp-3); }
-.studio-arrange-title { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
-.studio-arrange-sum { font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 /* One mono readout: position · tempo · metre · key in one rounded field. */
 .studio-readouts { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--control-h-lg); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper); font: var(--fs-md) / 1 var(--font); font-variant-numeric: tabular-nums; }
 .studio-readouts > .studio-readout { height: auto; padding: 0 2px; border: 0; background: none; font: inherit; font-variant-numeric: inherit; }
@@ -557,18 +551,12 @@
 .studio-audio-env > .ui-select, .studio-audio-env > label { margin-inline: var(--sp-3); align-self: flex-start; }
 .studio-audio-lane { height: 72px; }
 
-/* The view switch, wrapped so a dragged Session clip can open the other view; it lays out as the switch alone. */
-.studio-views { display: contents; }
-
 /* The time signature in the readout: the beats typed, the unit chosen, read as one "6/8". */
 .studio-meter { display: inline-flex; align-items: center; gap: 1px; }
 .studio-meter input { width: 2.2ch; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: right; appearance: none; -moz-appearance: textfield; }
 .studio-meter input::-webkit-inner-spin-button { display: none; }
 .studio-meter input:focus { outline: none; }
 .studio-meter:focus-within { border-color: var(--ink); }
-
-.studio-arrange-tools { display: flex; align-items: center; gap: var(--sp-3); }
-.studio-locator-tools { display: flex; align-items: center; gap: 2px; }
 
 /* The Song Tempo lane (Main's tempo line), above the tracks while their lines are shown. */
 .studio-page .studio-tempo-track { background: var(--paper); }
@@ -577,11 +565,6 @@
 /* The Mixer beside the Clip or Devices panel (Live 12, 18.1: apart from them): only as wide as its strips need, up to
    half the dock, so the device chain keeps the rest. */
 .ui-panels[data-app="studio"] .ui-dock[data-dock="bottom"] > .ui-panel + .ui-panel[data-panel="mixer"] { flex: 0 1 auto; max-width: 50%; }
-
-/* Recording into Session slots (Live 12, 19.3.2): an armed track's empty slots carry a Clip Record button, and the
-   clip being recorded has a red Launch button, as Live shows it. */
-.studio-session-record svg circle { fill: currentColor; stroke: none; }
-.studio-session-record[aria-pressed="true"] { color: var(--red); }
 
 /* Meters between devices (Live 12, 23.2): a thin bar in the gap after the instrument and each effect, filled from the
    bottom to the peak coming out of it while the song plays. Ink, as the Mixer's meters, never a colour of its own. */
@@ -743,9 +726,6 @@
 /* The new look (new-look.css): where the song is, its tempo, meter and key stand over the tracks, and what Mobius proposes has
    its colored edge. */
 .app[data-one] .studio-page .studio-clip[data-proposed], .app[data-one] .studio-page .studio-clip[data-proposed]:hover:not(:disabled) { border: 0; color: var(--ink); background: linear-gradient(#7480ff, #7480ff) left / 3px 100% no-repeat, var(--changed); }
-.studio-arrange-head[data-over] { gap: var(--sp-3); min-height: var(--panel-head-h, 40px); height: auto; padding-block: var(--sp-1); flex-wrap: wrap; }
-.studio-over-song { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-.studio-over-song .studio-readouts { border: 0; padding-left: 0; background: none; }
 .app[data-app="studio"] .one-tool[aria-label="Record"][aria-pressed="true"] { color: var(--danger); }
 /* Play, Stop and Record are one set of keys: no line or space between them. */
 .app[data-app="studio"] .one-group:not([data-folds]) + .one-group:has([aria-label="Stop"], [aria-label="Record"]) { margin-left: 0; padding-left: 0; }

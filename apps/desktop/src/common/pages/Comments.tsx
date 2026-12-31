@@ -82,7 +82,7 @@ export function usePublishSuggestions(app: string | null, count: number): void {
   useEffect(() => () => { if (app) publishSuggestions(app, 0); }, [app]);
 }
 
-const SKIP = '.comment-layer, .comment-card, [data-comment-toggle], .rail, .dock, .context-strip, .app-side, [role="tablist"], dialog';
+const SKIP = '.comment-layer, .comment-card, [data-comment-toggle], .rail, .dock, .app-side, [role="tablist"], dialog';
 
 /** What a click or the pointer is on: the nearest object with an id of its own, else the element itself. */
 function objectAt(target: Element, stage: Element): { element: Element; anchor: CommentAnchor; context: string } | null {

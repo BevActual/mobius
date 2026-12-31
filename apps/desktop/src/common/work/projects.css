@@ -1,14 +1,3 @@
-/*
- * Projects, like the other grey Mobius apps (Agents, Settings): the project's name is the toolbar's title, the page
- * sits in the centred column, and each part is a plain section: a grey label, then rows straight on the page with
- * hairlines between them. No cards, borders or corners.
- */
-.project-page { gap: var(--sp-5); }
-/* The page scrolls; its parts keep their height rather than shrinking to fit. */
-.project-page > * { flex-shrink: 0; }
-.proj-head-actions { display: inline-flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
-.proj-more svg { fill: currentColor; stroke: none; }
-
 .proj-group { display: grid; gap: 6px; }
 .proj-group-head { display: flex; align-items: baseline; gap: var(--sp-2); padding: 0; }
 .proj-group-title { flex: 1; margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
@@ -26,29 +15,9 @@ button.proj-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -
 .proj-row-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
 .proj-row-text .proj-row-title { white-space: nowrap; }
 .proj-row-sub { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.proj-row-actions { display: inline-flex; gap: 6px; flex: none; }
 .proj-row-note { margin: 0; padding: 10px 0 4px; color: var(--muted); font-size: var(--fs-sm); }
 .proj-empty { margin: 0; padding: 12px 0; color: var(--muted); font-size: var(--fs-md); }
-.proj-chevron { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: 0.7; }
 .proj-glyph { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
-
-/* A bot's side thread sits under the thread it was asked from. */
-.proj-row.project-side { padding-left: 38px; }
-.proj-row.project-side::before { left: 72px !important; }
-
-/* Facts the project knows: plain lines; one Mobius proposed is dashed until it is kept. */
-.proj-fact { padding-left: 0; min-height: 40px; }
-.proj-rows > li.proj-fact + li.proj-fact::before { left: 0; }
-.proj-fact .proj-row-title { font-weight: 400; white-space: normal; }
-.proj-fact[data-proposed] { margin: 4px; width: auto; border-radius: var(--radius-panel); outline: 1px dashed color-mix(in srgb, var(--mobius) 70%, transparent); outline-offset: -1px; }
-.proj-fact[data-proposed]::before { display: none; }
-.proj-fact .btn { height: 26px; }
-.proj-fact-edit { display: flex; flex: 1; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2); }
-.proj-fact-edit input { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--field); color: inherit; font: inherit; }
-
-/* The move-a-conversation pop-up closes the Threads card. */
-.proj-move { display: block; margin: 8px 0 12px; }
-.project-page select.popup { padding-right: 26px; background: var(--bg) var(--chevron) no-repeat right 8px center / 11px; appearance: none; cursor: pointer; }
 
 .proj-rules-summary .proj-row-title { font-weight: 400; color: var(--muted); }
 .proj-rules .popup { margin-left: auto; }
@@ -65,18 +34,12 @@ button.proj-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -
 .side-thread-ask select { flex: 0 1 auto; min-width: 0; max-width: 45%; height: var(--button-h); border: 0; border-radius: var(--radius-pill); background-color: var(--fill); }
 .side-thread-ask input { flex: 1; min-width: 0; height: var(--button-h); box-sizing: border-box; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: var(--fill); color: inherit; font: inherit; }
 
-/* Loading: quiet placeholder bars in the list's place. They never animate: only Mobius working loops. */
-.proj-loading { display: grid; gap: var(--sp-2); padding: 14px; }
-.proj-loading > span { display: block; height: 10px; border-radius: var(--radius-small); background: var(--sel); }
-.proj-loading > span:nth-child(2) { width: 72%; }
-.proj-loading > span:nth-child(3) { width: 48%; }
-
 /* Status, target day and progress under the project's line, as Linear's project properties: quiet chips set in place. */
 .proj-prop { position: relative; display: inline-flex; align-items: center; gap: 6px; height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: default; }
 .proj-prop:hover, .proj-prop:focus-within { background: var(--sel); }
 .proj-prop:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .proj-prop > svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.proj-clear, .proj-more { padding: 0 var(--sp-1); }
+.proj-clear { padding: 0 var(--sp-1); }
 
 .proj-about-field { width: 100%; min-height: 3em; padding: var(--sp-2) 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); line-height: var(--lh-body, 1.5); resize: none; }
 .proj-about-field::placeholder { color: var(--faint); }

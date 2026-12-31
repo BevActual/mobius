@@ -43,9 +43,6 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .core-status { margin-left: auto; padding-left: 12px; font-size: var(--fs-xs); white-space: nowrap; color: var(--muted); }
 .core-status[data-state="failed"] { color: #b3261e; font-weight: 600; }
 @media (prefers-color-scheme: dark) { .core-status[data-state="failed"] { color: #ff8a80; } }
-
-.context-strip { display: flex; align-items: center; gap: 12px; padding: 0 12px; height: var(--context); min-width: 0; }
-.strip-left, .strip-right { display: flex; align-items: center; gap: 4px; flex: none; }
 .strip-middle { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
 .strip-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 30px; height: 30px; padding: 0 6px; color: var(--ink); }
 .strip-btn[aria-pressed="true"] { background: var(--soft); }
@@ -617,7 +614,6 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .tasks-done-head .notebook-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .task { transition: none; } }
 
-
 /* Moving between apps: the new one settles in rather than snapping. */
 .stage > .tasks-page, .stage > .note-editor, .stage > .chat.full { animation: app-in var(--dur-med) var(--ease); }
 @keyframes app-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -712,8 +708,7 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .mobius-working[data-needs-you] .mobius-ring { background: var(--warning); animation: none; }
 @keyframes edge-in { from { opacity: 0; } }
 :root[data-working-look="glow"] .composer[data-working="agent"] .working-label,
-:root[data-working-look="glow"] .work-now-word,
-:root[data-working-look="glow"] .working-pill:not([data-needs-you], [data-paused]) .working-pill-label {
+:root[data-working-look="glow"] .work-now-word {
   background: linear-gradient(100deg, currentColor 0 38%, oklch(var(--mobius-l) calc(var(--mobius-c) + 0.03) 265deg) 46%, oklch(var(--mobius-l) calc(var(--mobius-c) + 0.03) 25deg) 54%, currentColor 62% 100%);
   background-size: 260% 100%;
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
@@ -725,51 +720,17 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
   .stage[data-mobius-here="review"]::before { display: none; }
   :root[data-working-look="glow"][data-mobius-working] :is(.note-row, .list-row, .task, .code-file)[data-proposed] { animation: none; }
   :root[data-working-look="glow"] .composer[data-working="agent"] .working-label,
-  :root[data-working-look="glow"] .work-now-word,
-  :root[data-working-look="glow"] .working-pill .working-pill-label { animation: none; background: none; -webkit-text-fill-color: currentColor; }
+  :root[data-working-look="glow"] .work-now-word { animation: none; background: none; -webkit-text-fill-color: currentColor; }
 }
 
 /* Search: one box for everything, centred like a fresh page, results in one quiet list. */
 
 /* The app hub (All apps): on the top layer, under the top bar. */
-.hub { position: fixed; inset: calc(var(--context) + 6px) auto auto 6px; margin: 0; width: min(560px, calc(100vw - 24px)); max-height: min(720px, calc(100vh - 60px)); overflow: auto; padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-sheet); color: var(--ink);
-  background: color-mix(in srgb, var(--bg) 82%, transparent); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.32); }
-.hub[open] { animation: none; }
-.hub::backdrop { background: rgba(0, 0, 0, 0.12); }
 @keyframes hub-in { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: none; } }
-.hub-search { display: flex; align-items: center; gap: var(--sp-2); height: 40px; padding: 0 var(--sp-2) 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--radius-panel); background: var(--bg); }
-.hub-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
-.hub-search > svg { color: var(--muted); }
-.hub-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; font-size: var(--fs-lg); }
-.hub-section { margin-top: var(--sp-4); }
-.hub-heading { margin: 0 0 var(--sp-2) var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
-.hub-starts { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: var(--sp-1); }
-.hub-start > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hub-start { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2); text-align: left; border-radius: var(--radius-group); font-size: var(--fs-sm); }
-.hub-start .hub-icon { width: 28px; height: 28px; }
-.hub-start .hub-icon svg { width: 15px; height: 15px; }
-.hub-plus { position: absolute; right: -3px; bottom: -3px; width: 13px; height: 13px; border-radius: var(--radius-small); background: var(--bg); box-shadow: 0 0 0 1px var(--line); }
-.hub-plus::before, .hub-plus::after { content: ""; position: absolute; left: 3px; right: 3px; top: 6px; height: 1.5px; background: var(--ink); }
-.hub-plus::after { transform: rotate(90deg); }
-.hub-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: var(--sp-1); }
-.hub-app { width: 100%; display: grid; justify-items: center; gap: 4px; padding: var(--sp-3) var(--sp-1) var(--sp-2); border-radius: var(--radius-panel); text-align: center; }
-.hub-app[aria-current="page"] { background: color-mix(in srgb, var(--soft) 70%, transparent); }
-.hub-app:disabled { opacity: 1; }
-.hub-app:disabled .hub-icon { filter: grayscale(1); opacity: 0.45; }
-.hub-app:disabled .hub-name { color: var(--muted); }
 .hub-icon { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-panel); color: #fff; background: var(--app-search); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.18); }
 .hub-icon svg { width: 22px; height: 22px; stroke-width: var(--icon-stroke); }
-.hub-more { margin: 4px 0 0 4px; padding: 4px 8px; border-radius: var(--radius-pill); color: var(--accent); font-size: var(--fs-sm); }
-.hub-more:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .hub-icon[data-app="connect"] { background: var(--app-connect); width: 34px; height: 34px; }
 .hub-icon[data-app="connect"] svg { width: 18px; height: 18px; }
-.hub-name { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
-.hub-status { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
-.hub-connect { width: 100%; display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-group) var(--radius-group); text-align: left; }
-.hub-connect > span:last-child { display: grid; gap: 1px; min-width: 0; }
-.hub-connect .hub-status { white-space: normal; }
-.hub-empty { margin: var(--sp-5) 0 var(--sp-3); text-align: center; color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { .hub[open] { animation: none; } }
 
 /* The full sidebar (Apple-style source list): apps by name with live counts, a New button that follows the app,
    and the open app's own list underneath. */
@@ -777,16 +738,9 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 /* On the sidebar head the badge sits on the app tile's corner, so it never takes room from the app's name. */
 
 @media (prefers-reduced-motion: reduce) { .app { transition: none; } }
-
-/* One toolbar for every app: where you are and a line about it, then that app's own controls, then the agent. */
-.context-strip { gap: var(--sp-3); }
 /* Tucked away (Settings, Hide tools): its place in the grid stays, and its own display would otherwise keep Undo and Redo drawn under the open work. */
-.context-strip[hidden] { visibility: hidden; }
-.toolbar-place { flex: 1; min-width: 0; display: grid; gap: 0; line-height: 1.25; }
-.toolbar-place .strip-title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
 .toolbar-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
 .toolbar-sub .note-status[data-status="error"], .toolbar-sub .note-status[data-status="conflict"] { color: var(--warning); }
-.toolbar-place[data-browser] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tool-btn { height: 28px; padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); font-size: var(--fs-sm); }
 .tool-btn:hover:not(:disabled) { background: var(--bg); border-color: var(--line-strong); }
 .core-status[data-state]:not([data-state="ready"]) { margin-left: 0; }
@@ -811,7 +765,6 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .clist-item[data-current] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 
 /* Toolbar: one per window, frosted, with grouped capsule controls. */
-.context-strip { position: relative; z-index: 3; background: var(--toolbar); border-bottom: 0.5px solid var(--hairline); }
 .strip-btn { border-radius: var(--radius-control); color: var(--ink); }
 .strip-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .cap-group { display: inline-flex; align-items: center; flex: none; gap: 0; height: 32px; padding: 0 3px; border-radius: var(--radius-pill); background: var(--capsule); box-shadow: inset 0 0 0 0.5px var(--hairline); }
@@ -823,7 +776,6 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .spinner { top: 10px; right: 14px; }
 .tool-btn { height: 30px; border: 0; border-radius: var(--radius-pill); background: var(--capsule); box-shadow: inset 0 0 0 0.5px var(--hairline); }
 .findbar { height: 32px; border: 0; border-radius: var(--radius-pill); background: var(--field); }
-.toolbar-place .strip-title { font-size: var(--fs-lg); font-weight: 700; letter-spacing: -0.01em; }
 
 /* The work area is flush with the sidebar and toolbar: no frame, no inset. */
 .body { padding: 0; }
@@ -853,11 +805,9 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 /* Menus and sheets on the top layer. */
 .popmenu-list, .convo-menu { border: 0; border-radius: var(--radius-panel); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22), 0 0 0 0.5px var(--hairline); }
 .popmenu-item, .convo-item { border-radius: var(--radius-control); }
-.launcher, .hub { border: 0; border-radius: 22px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.3), 0 0 0 0.5px var(--hairline); }
+.launcher { border: 0; border-radius: 22px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.3), 0 0 0 0.5px var(--hairline); }
 .launcher-option { border-radius: var(--radius-control); }
 .launcher-option[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: none; }
-.hub-search { border: 0; border-radius: var(--radius-pill); background: var(--field); }
-.hub-search:focus-within { background: var(--bg); box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); }
 .hub-icon { border-radius: var(--radius-sheet); }
 
 /* Controls. */
@@ -998,8 +948,6 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .review-why { display: block; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
 /* New, as the first row of an app's list, and under it Mobius's starts: dashed Mobius, as Mobius's things are. */
 .side-new { margin: 0 0 4px; }
-.side-start { height: 22px; padding: 0 8px; border: 1px dashed color-mix(in srgb, var(--mobius) 55%, var(--line)); border-radius: var(--radius-pill); font-size: var(--fs-xs); color: var(--mobius); background: transparent; }
-.side-start:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .side-new > .side-new-row { margin: 0; }
 .side-new-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; margin: 0 0 4px; padding: 0 var(--sp-2); border-radius: var(--radius-control); color: var(--ink); font-size: var(--fs-md); text-align: left; }
 .side-new-row svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; }
@@ -1055,32 +1003,6 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .about-brand { display: flex; align-items: center; gap: 16px; padding: 8px 0 20px; color: var(--accent); }
 .about-name { margin: 0; font-size: var(--fs-xl, 20px); font-weight: 700; color: var(--ink); letter-spacing: -0.01em; }
 .about-line { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--muted); }
-
-/* The hub's apps by what they are for: groups flow side by side, each with a quiet label and as wide as its apps. */
-.hub-groups { display: flex; flex-wrap: wrap; gap: 10px 4px; }
-.hub-group { flex: none; padding: 6px 4px 2px; border-radius: var(--radius-panel); background: color-mix(in srgb, var(--field) 55%, transparent); }
-.hub-group-name { margin: 0 8px 2px; font-size: var(--fs-xs, 11px); font-weight: 600; letter-spacing: 0.02em; color: var(--muted); }
-.hub-group .hub-grid { display: flex; gap: 2px; }
-.hub-group .hub-grid > li { width: 100px; }
-
-/* Menus in the toolbar: quiet titles that look like the rest of the toolbar until one is open. */
-.menubar { position: relative; display: flex; align-items: center; gap: 0; margin-left: 2px; -webkit-app-region: no-drag; }
-.menu-title { height: 28px; padding: 0 9px; border-radius: var(--radius-panel); font-size: var(--fs-sm); color: var(--ink); }
-.menubar[data-compact] .menu-title { padding: 0 6px; }
-.menu-title:hover, .menu-title[aria-expanded="true"] { background: var(--field); }
-.menu-panel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 70; display: flex; width: max-content; min-width: 248px; padding: 5px; border-radius: var(--radius-sheet); background: color-mix(in srgb, var(--bg) 96%, transparent); box-shadow: var(--shadow-3), 0 0 0 1px var(--hairline); animation: app-in var(--dur-fast) var(--ease); }
-.menu-names { display: flex; flex-direction: column; gap: 1px; padding-right: 5px; margin-right: 5px; border-right: 1px solid var(--hairline); }
-.menu-name { padding: 6px 12px; border-radius: var(--radius-control); text-align: left; font-size: var(--fs-sm); color: var(--ink); }
-.menu-name[aria-current] { background: var(--field); font-weight: 600; }
-.menu-items { display: flex; flex-direction: column; min-width: 236px; }
-.menu-item { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; gap: 6px; padding: 5px 10px 5px 6px; border-radius: var(--radius-control); font-size: var(--fs-sm); color: var(--ink); cursor: default; outline: none; }
-/* The shared menu's highlight (ui.css .ui-menu-item): a grey fill, never ink. */
-.menu-item:hover:not([aria-disabled]), .menu-item:focus-visible, .menu-item:focus:not([aria-disabled]) { background: color-mix(in srgb, var(--sel) 50%, transparent); color: inherit; }
-.menu-item[aria-disabled] .ui-keycap { opacity: 0.6; }
-.menu-item[aria-disabled] { color: var(--muted); opacity: 0.6; }
-.menu-check { font-size: var(--fs-sm); text-align: center; }
-.menu-keys { margin-left: auto; }
-.menu-sep { height: 1px; margin: 4px 8px; background: var(--hairline); }
 
 /* First run: hello, how much Mobius should do, then the model. */
 .choose-ai { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-6) var(--sp-4) var(--sp-2); text-align: center; }
@@ -1247,7 +1169,6 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .stage .slides-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: var(--panel); }
 .slides-page.empty { align-items: center; justify-content: center; background: var(--bg); }
 .slides-page .doc-toolbar select { height: 28px; padding: 0 24px 0 8px; border-radius: var(--radius-control); background: var(--field) var(--chevron) no-repeat right 6px center / 12px; appearance: none; border: 0; font: inherit; color: inherit; }
-.slides-play-btn { margin-left: var(--sp-2); }
 .slides-body { flex: 1; min-height: 0; display: flex; }
 .slides-nav { flex: 0 0 168px; overflow: auto; padding: var(--sp-3) var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-2); border-right: 1px solid var(--line); background: var(--bg); }
 .slides-thumb { position: relative; display: flex; gap: 6px; align-items: flex-start; padding: 4px; border-radius: var(--radius-control); text-align: left; }
@@ -1294,7 +1215,6 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .msg-gate { font-size: var(--fs-xs); color: #b36b00; }
 
 /* (Journey retired: what Mobius remembers is How I work in the Wiki.) */
-
 
 /* Review: everything Mobius changed, by day, and what waits for you. */
 .stage .review-page { position: absolute; z-index: 1; inset: 0; overflow-y: auto; padding: var(--sp-5) clamp(16px, 5vw, 56px) var(--sp-8); background: var(--bg); }
@@ -1502,20 +1422,6 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 /* Canvas: a whiteboard of stickies, shapes, text, arrows and pen lines on a dotted ground; Mobius's changes dashed. */
 .stage .canvas-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
 .canvas-page.empty { align-items: center; justify-content: center; padding: var(--sp-6); }
-.canvas-bar { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; row-gap: 6px; flex-shrink: 0; }
-.canvas-bar > * { flex-shrink: 0; }
-.canvas-bar-gap { flex: 1; }
-.canvas-tools { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-control); background: var(--field); }
-.canvas-tool { width: 30px; height: 28px; display: grid; place-items: center; border-radius: var(--radius-control); color: var(--muted); }
-.canvas-tool svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
-.canvas-tool:hover { color: var(--ink); }
-.canvas-tool[aria-checked="true"] { background: var(--bg); color: var(--accent); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
-.canvas-colours { display: flex; gap: 4px; align-items: center; }
-.canvas-swatch { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid; padding: 0; }
-.canvas-swatch[aria-checked="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
-.canvas-shape, .canvas-label { height: 28px; padding: 0 8px; border-radius: var(--radius-control); border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
-.canvas-label { width: 120px; }
-.canvas-count { color: var(--muted); font-size: var(--fs-sm); }
 .canvas-view { position: relative; flex: 1; min-height: 0; overflow: clip; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; background-color: color-mix(in srgb, var(--ink) 3%, var(--bg)); background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 16%, transparent) 1px, transparent 1.2px); }
 .canvas-page[data-tool="sticky"] .canvas-view, .canvas-page[data-tool="shape"] .canvas-view, .canvas-page[data-tool="text"] .canvas-view, .canvas-page[data-tool="pen"] .canvas-view, .canvas-page[data-tool="arrow"] .canvas-view { cursor: crosshair; }
 .canvas-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
@@ -1578,7 +1484,6 @@ path.canvas-sketch { fill: none; }
 .canvas-note { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 5; }
 .canvas-hint { position: absolute; left: 12px; bottom: 10px; color: var(--muted); font-size: var(--fs-xs); pointer-events: none; }
 .canvas-review { z-index: 2; }
-.canvas-bar .btn[aria-pressed="true"] { background: var(--sel); border-color: var(--accent); color: var(--ink); }
 /* Dot voting: a count in a dot at the item's top right; the bar at the bottom says how to vote. */
 .canvas-votes { position: absolute; top: -9px; right: -9px; min-width: 22px; height: 22px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sheet); background: var(--accent); color: var(--on-accent); font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: 0 1px 2px rgb(0 0 0 / .2); pointer-events: none; }
 .canvas-page[data-voting] .canvas-item:is([data-type="sticky"], [data-type="shape"]) { cursor: copy; }
@@ -1728,7 +1633,6 @@ path.canvas-sketch { fill: none; }
 
 .ext-title { margin: 0; font-size: var(--fs-xl); font-weight: 600; }
 .ext-name { font-weight: 500; }
-
 
 /* A request that came from something Mobius read, not from the person. */
 .approval-origin { margin: 0 0 var(--sp-2); padding: 6px 10px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--danger, #e5484d) 10%, transparent); color: var(--text); font-size: var(--fs-sm); font-weight: 500; }
@@ -1948,9 +1852,6 @@ path.canvas-sketch { fill: none; }
 
 /* Comments: a speech-bubble button with the count of open threads, a dashed ring in comment mode, pins shaped as
    speech bubbles (Mobius's colour open or sent, yellow a note, grey with a check resolved), and a small card beside each. */
-.comment-toggle { position: relative; }
-.comment-toggle[aria-pressed="true"] { background: var(--side-select); color: var(--accent); }
-.comment-badge { position: absolute; top: 0; right: -2px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-ink); font-size: var(--fs-floor); font-weight: 600; line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
 .comment-layer { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
 .comment-layer > * { pointer-events: auto; }
 .comment-ring { position: fixed; pointer-events: none !important; border: 1.5px dashed #7D7AFF; border-radius: var(--radius-panel); }
@@ -2028,8 +1929,6 @@ path.canvas-sketch { fill: none; }
 
 /* Settings is an app: its search and sections are the sidebar's list, and the page fills the rest. */
 .settings-body:not(:has(> .ui-side)) { grid-template-columns: minmax(0, 1fr); }
-/* Settings (panel look): its title row shows the section in grey after "Settings"; the tool row's middle stays hidden. */
-.app[data-settings] .context-strip .strip-middle { display: none; }
 
 /* Settings rows, as in System Settings: inset grouped cards with inset hairlines; the name and its grey help on the
    left, the control trailing on the same row (a wide control, such as a list, takes the row under them). */
@@ -2164,18 +2063,6 @@ path.canvas-sketch { fill: none; }
 /* A row shows one thing at its end: the mark when there is one (changed, unread, a comment), otherwise its count. */
 .row-mark ~ .list-count { display: none; }
 
-/* The app hub, wider and wrapping: no group runs past the right edge, the Start actions show their whole words, and the
-   groups are headed grids rather than cards, so a group of one (Agent) does not sit alone in a box. */
-.hub { width: min(760px, calc(100vw - 24px)); overflow-x: hidden; }
-.hub-starts { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
-.hub-start > span:last-child { overflow: visible; white-space: normal; text-overflow: clip; line-height: 1.25; }
-.hub-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(100%, 1fr)); gap: var(--sp-3); }
-.hub-group { padding: 0; border-radius: 0; background: none; }
-.hub-group-name { margin: 0 var(--sp-1) var(--sp-1); }
-.hub-group .hub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 2px; }
-.hub-group .hub-grid > li { width: auto; min-width: 0; }
-.hub-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
 /* Search: each result and each scope wears the icon of the app that keeps it; the field has one focus ring. */
 
 /* The Agent home: the greeting takes the message box's width, centred with it. The desk's own styles are in home.css. */
@@ -2188,12 +2075,9 @@ path.canvas-sketch { fill: none; }
 @property --scroll-edge { syntax: '<length>'; inherits: false; initial-value: 0px; }
 .glass,
 .glass-clear,
-html .context-strip,
 html .launcher,
-html .hub,
 html .popmenu-list,
 html .convo-menu,
-html .menu-panel,
 html .selection-menu,
 html .selection-bar,
 html .address-suggestions,
@@ -2207,37 +2091,31 @@ html .chat.full .composer,
 html .dock[data-floating] {
   background: var(--raised);
 }
-html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-menu) { border: 0; }
+html :is(.launcher, .popmenu-list, .convo-menu, .selection-menu) { border: 0; }
 /* Polish pilot: what floats is a touch see-through, the page softly blurred behind it, so it reads as above the work
    rather than pasted on it. Opaque again where the person asks for more contrast or less transparency. */
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  html :is(.ui-menu, .ui-popover, .launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-menu, .ui-undo) {
+  html :is(.ui-menu, .ui-popover, .launcher, .popmenu-list, .convo-menu, .selection-menu, .ui-undo) {
     background: var(--float-bg); -webkit-backdrop-filter: var(--float-blur); backdrop-filter: var(--float-blur);
   }
 }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
-  html :is(.ui-menu, .ui-popover, .launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-menu, .ui-undo) {
+  html :is(.ui-menu, .ui-popover, .launcher, .popmenu-list, .convo-menu, .selection-menu, .ui-undo) {
     background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none;
   }
 }
 :root:is([data-transparency="reduced"], [data-drawing="software"]) { --float-bg: var(--raised); --float-blur: none; }
 /* The title row's menus open the way the shared ones do: from where they hang, quickly. */
-html .menu-panel { box-shadow: var(--shadow-3); transform-origin: top left; animation: float-in var(--dur-fast) var(--ease); }
-.strip-right .menu-panel { transform-origin: top right; }
 @keyframes float-in { from { opacity: 0; transform: scale(0.97) translateY(-2px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { html .menu-panel { animation: face-fade var(--dur-fade) linear; } }
 
 /* Concentric corners: selected rows and the search field inside a sidebar or panel card follow the card. */
 .ui-dock[data-dock="left"] :is(.list-row, .side-new-row, .files-row, .calendar-row, .design-row, .note-row, .clist-item, .from-mobius-filter) { border-radius: var(--row-radius); }
 .ui-dock[data-dock="left"] .side-search { border-radius: var(--row-radius); }
 .dock.right .chat .composer { border-radius: var(--row-radius); }
 /* Sheets and dialogs are rounder than the controls inside them, and those follow them. */
-html .launcher, html .hub { border-radius: var(--sheet-radius); }
-.hub-search { border-radius: calc(var(--sheet-radius) - var(--sp-3)); }
+html .launcher { border-radius: var(--sheet-radius); }
 
 /* Toolbar groups: the window's own icons in one group. */
-.strip-right { display: flex; align-items: center; gap: 2px; padding: 2px; }
-.strip-right:empty { display: none; }
 .strip-texts { display: flex; align-items: center; gap: var(--sp-2); }
 .strip-texts:empty { display: none; }
 
@@ -2248,7 +2126,7 @@ html .launcher, html .hub { border-radius: var(--sheet-radius); }
 /* Reduce motion: the sidebar's change of face is a plain crossfade, nothing slides or grows. */
 @media (prefers-reduced-motion: reduce) {
   .rail, .rail * { transition-property: opacity !important; }
-  .hub[open], .launcher[open] { animation: none; }
+  .launcher[open] { animation: none; }
 }
 /* Settings in the sidebar: its sections fill the sidebar's width, and its search field matches the other sidebars'
    (full width, the card's inner corner, one soft focus ring). */
@@ -2264,8 +2142,7 @@ input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]):foc
    with a darker hairline under it, so the line never looks boxed in. Mark the input data-bare. */
 input[data-bare]:focus-visible, textarea[data-bare]:focus-visible { box-shadow: none; }
 :has(> input[data-bare]:focus-visible, > textarea[data-bare]:focus-visible) { border-bottom-color: var(--ink); }
-:is(.hub-search, .launcher-search, .composer) :is(input, textarea, [contenteditable]):is(:focus, :focus-visible) { outline: none; box-shadow: none; }
-.hub-search:focus-within { border-color: transparent; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+:is(.launcher-search, .composer) :is(input, textarea, [contenteditable]):is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 
 /* The shared context menu (ContextMenu.tsx): the standard actions' icons, Delete in red. */
 .action-icon { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
@@ -2315,10 +2192,6 @@ input.side-search.side-search {
 .app-side .rail-pinned { flex: none; margin: 0 var(--sp-1) var(--sp-1); border-top: 0; }
 .app-side-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .app-side-body > :is(.side, .settings-side) { flex: 1; min-height: 0; overflow: hidden auto; padding: 0 var(--sp-2) var(--sp-2); }
-/* The toolbar's trailing end: the menus as one ⋯ button, then Mobius, always last. */
-.strip-right .menubar { margin: 0; }
-.strip-right .menu-panel { left: auto; right: 0; }
-.strip-mobius svg { color: var(--mobius); }
 /* The review strip in a narrow Mobius panel: what changed keeps its words, and Keep all moves under it when the two do
    not fit on one line, instead of running into it. */
 .chat .review-strip .review-toggle { flex: 0 1 auto; min-width: 0; max-width: 100%; }
@@ -2346,45 +2219,22 @@ html .dock.right:not([data-floating]) > .chat { background: var(--frame); box-sh
    on its inner edge and only a light shadow to show it sits on top. */
 html .dock[data-floating], html .dock.right[data-floating] { top: 0; bottom: 0; border: 0; border-radius: 0; background: var(--frame); }
 html .dock.right[data-floating] { right: 0; border-left: var(--hairline-w) solid var(--line); box-shadow: -6px 0 18px -10px rgba(0, 0, 0, 0.18); }
-html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-menu) { background: var(--raised); box-shadow: var(--shadow-2); }
+html :is(.launcher, .popmenu-list, .convo-menu, .selection-menu) { background: var(--raised); box-shadow: var(--shadow-2); }
 /* The window's own controls stay on top and opaque when a narrow window squeezes the app's toolbar (Browser's address field) under them. */
-.strip-right { position: relative; z-index: 1; background-color: inherit; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: var(--radius-control); }
-:is(.strip-right .strip-btn, .cap-group) { border-radius: var(--radius-control); }
+:is(.cap-group) { border-radius: var(--radius-control); }
 /* A button with words is a capsule with a soft fill and no line (guide.md, Shape). */
-:is(.btn, .tool-btn, .starter, .desk .starter, .desk-act, .desk-answer, .suggest-chip, .review-btn, .doc-tool.mobius) { border-radius: var(--radius-pill); }
+:is(.btn, .tool-btn, .starter, .desk .starter, .desk-act, .suggest-chip, .review-btn, .doc-tool.mobius) { border-radius: var(--radius-pill); }
 :is(.btn, .tool-btn) { background: var(--fill); box-shadow: none; }
 :is(.btn, .tool-btn):hover:not(:disabled) { background: var(--fill-hover); }
 :is(.btn, .tool-btn):active:not(:disabled) { background: var(--fill-press); }
 .btn.primary, .btn.mobius { box-shadow: none; }
 .dock.right:not([data-floating]) .chat .composer { border-radius: 22px; margin: 0 var(--sp-3) var(--sp-3); background: var(--paper); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 6px 20px -10px rgba(20, 24, 40, 0.28); }
-/* The Mobius button is the one place Mobius's colour belongs in the toolbar: a pale Mobius-coloured fill when its panel is open. */
-.context-strip .strip-mobius[aria-pressed="true"], .context-strip .strip-mobius[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--mobius) 14%, transparent); color: var(--mobius); }
 
 /* Timeless toolbar: the title and its grey line on one row; the app's icons bare, groups parted by a hairline, not
    held in outlined capsules; the sidebar toggle is a plain icon; a chosen segment is a light fill, not ink. */
-.toolbar-place { display: flex; align-items: baseline; gap: var(--sp-2); }
-.toolbar-place .strip-title { flex: 0 1 auto; min-width: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); letter-spacing: -0.01em; }
 .toolbar-sub { flex: 0 1 auto; min-width: 0; font-size: var(--fs-sm); }
 /* On one row the title is wider: when room is short it gives way first (the subtitle trims), not the app's tools.
    Calendar's tools hide pieces by their own width, so they ask for room up front rather than settle for what is left. */
-/* The title takes only what it needs: at most about 24 characters (the whole name is in its tooltip), and when the row
-   is short it trims before any tool drops. The grey line after it goes first, by wrapping out of sight. */
-.app .context-strip .toolbar-place, .app .context-strip:has(.cal-tools) .toolbar-place { flex-shrink: 8; min-width: 6ch; flex-wrap: wrap; height: 22px; overflow: hidden; align-content: flex-start; }
-.app .context-strip .toolbar-place .strip-title { flex: 0 1 auto; min-width: 0; max-width: 20ch; }
-.app .context-strip .toolbar-sub { max-width: 18ch; }
-.app .context-strip .ui-toolbar-slot:has(.cal-tools) { flex: 0 1 auto; }
-/* The title row (docs/design/panel-layouts.md): the Go icon and the menus at the start, what is open in the middle, the
-   core's state at the end. Below it the tool row holds only tools, from the left edge. An app with no tools has only
-   this row, with its trailing end (Mobius) at the right. */
-.title-row { position: relative; z-index: 4; display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr); align-items: center; gap: var(--sp-3); height: 34px; padding: 0 var(--sp-2) 0 var(--sp-2); background: var(--toolbar); border-bottom: 0.5px solid var(--hairline); min-width: 0; }
-.title-start { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
-.title-row .menubar { margin: 0; }
-.title-row .menu-title { height: 26px; padding: 0 8px; }
-.title-row .toolbar-place { justify-content: center; align-items: center; gap: var(--sp-2); min-width: 0; overflow: hidden; white-space: nowrap; }
-.title-row .toolbar-place .strip-title { flex: 0 1 auto; min-width: 0; max-width: 40ch; font-size: var(--fs-md); font-weight: var(--fw-semibold); letter-spacing: 0; }
-.title-row .toolbar-sub { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
-.title-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); min-width: 0; }
-.context-strip[data-titled] { padding-left: var(--sp-2); }
 /* The window's own buttons, where the title row is the title bar (Windows, Linux): Windows' sizes and its red close. */
 .window-buttons { display: flex; align-self: flex-start; height: 28px; margin-right: calc(-1 * var(--sp-2)); }
 html[data-at-edge], html[data-at-edge] * { cursor: ns-resize !important; }
@@ -2397,51 +2247,16 @@ html[data-own-buttons] [data-base-ui-inert][role="presentation"] { top: 28px !im
 .window-btn svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1; }
 .window-btn:hover { background: var(--sel); }
 .window-btn[data-window="close"]:hover { background: var(--danger); color: white; }
-.title-row:has(.window-buttons) .title-end { gap: var(--sp-2); align-self: stretch; }
-/* ---- The tabbed top bar (docs/design/guide.md, Toolbars and tabs) ---------------------------------------------------
-   Title row: the app icon, File, the app's tabs, View, a contextual tab after a divider; what is open in the middle.
-   Tool row: the chosen tab's tools, Undo and Redo pinned at their start, one group at the end. */
-.bar-tabs { display: flex; align-items: center; gap: 1px; margin-left: var(--sp-1); -webkit-app-region: no-drag; }
-.bar-tab { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
-.bar-tab:hover { background: var(--field); color: var(--ink); }
-.bar-tab[aria-selected="true"] { background: var(--sel); color: var(--ink); font-weight: var(--fw-medium); }
-.bar-tab:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-.bar-tab svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 /* A contextual tab (Table while in a table): a soft tint and a blue underline; it slides in as it comes. */
-.bar-tab[data-contextual] { color: var(--c-blue); background: color-mix(in srgb, var(--c-blue) 8%, transparent); animation: bar-tab-in var(--dur-med) var(--ease); }
-.bar-tab[data-contextual]::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 1px; height: 2px; border-radius: 1px; background: var(--c-blue); }
-.bar-tab[data-contextual][aria-selected="true"] { background: color-mix(in srgb, var(--c-blue) 14%, transparent); }
 @keyframes bar-tab-in { from { opacity: 0; transform: translateX(-6px); } }
-.bar-tabs-sep { width: var(--hairline-w); height: 16px; margin: 0 var(--sp-1); background: var(--line); }
-/* Holding Alt: each tab's letter, in a small cap; Alt with the letter chooses the tab. */
-.bar-tab-key { display: none; position: absolute; top: -3px; right: -2px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: var(--radius-small); background: var(--ink); color: var(--bg); font-size: 10px; font-weight: var(--fw-semibold); line-height: 14px; text-align: center; }
-.app[data-bar-letters] .bar-tab-key { display: block; }
 /* What is open, centred: its folder in grey, then its name; as a button it takes a fill on hover. */
-.title-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; height: 26px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; cursor: pointer; -webkit-app-region: no-drag; }
-.title-btn:hover, .title-btn[data-popup-open] { background: var(--field); }
-.title-row .title-folder { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: var(--fs-md); white-space: nowrap; }
-.title-row .title-sep { margin: 0 0 0 6px; color: var(--muted); }
 .strip-title .title-name { overflow: hidden; text-overflow: ellipsis; }
 /* The tool row: tools swap with a short cross-fade when the tab changes. */
-.context-strip[data-titled] > .ui-toolbar-slot > .ui-toolbar-group:not([hidden]) { animation: bar-tools-in var(--dur-med) var(--ease); }
 @keyframes bar-tools-in { from { opacity: 0; } }
-.ui-toolbar-slot > .bar-pinned { order: -1; }
-/* The first group in the row has no divider before it. The menu group, first in the page's order, is drawn at the far end. */
-.context-strip .ui-toolbar-slot > .ui-toolbar-group:is(.bar-pinned, .ui-toolbar-slot:not(:has(> .bar-pinned)) > [data-place="menu"] + *) { margin-left: 0; padding-left: 0; }
-.context-strip .ui-toolbar-slot > .ui-toolbar-group:is(.bar-pinned, .ui-toolbar-slot:not(:has(> .bar-pinned)) > [data-place="menu"] + *)::before { content: none; }
-.ui-toolbar-slot[data-covered] > .bar-pinned { display: flex; }
-.ui-toolbar-slot[data-view] > :not([data-view], .bar-pinned) { display: none; }
-.ui-toolbar-slot[data-view] > [data-view] { display: flex; }
-.bar-view-group { display: flex; align-items: center; gap: 2px; }
-.bar-view-group + .bar-view-group { position: relative; margin-left: var(--sp-2); padding-left: var(--sp-2); }
-.bar-view-group + .bar-view-group::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: var(--hairline-w); background: var(--line); }
-.bar-text-btn { width: auto; padding: 0 var(--sp-2); font-size: var(--fs-sm); white-space: nowrap; }
-.bar-text-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
 /* A main tool with its name beside its icon (Rooms' Select, Wall, Door, Window): for a tab's few main tools; a row of
    many (Design's, Paint's) keeps icons alone, with names in their tooltips. */
 .bar-tool-btn { width: auto; padding: 0 var(--sp-2) 0 6px; font-size: var(--fs-sm); white-space: nowrap; }
 .bar-tool-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
-.bar-zoom { width: auto; min-width: 46px; padding: 0 var(--sp-1); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .bar-mode:empty { display: none; }
 .bar-mode { display: inline-flex; align-items: center; color: var(--muted); font-size: var(--fs-sm); }
 /* Mobius's suggestion, before the end group: a dashed Mobius edge; taken with a click or Ctrl+Enter, × dismisses. */
@@ -2449,39 +2264,6 @@ html[data-own-buttons] [data-base-ui-inert][role="presentation"] { top: 28px !im
 .mobius-suggest-take { height: 100%; padding: 0 var(--sp-2); border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .mobius-suggest-x { width: 22px; height: 100%; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .mobius-suggest :is(button):hover { background: color-mix(in srgb, var(--mobius) 8%, transparent); }
-/* Group names: a small tag under a group on hover, or under every group with View › Group names on (54px row). */
-.context-strip .ui-toolbar-group[data-name], .context-strip .bar-view-group[data-name] { position: relative; }
-.context-strip .ui-toolbar-group[data-name]:not(.bar-view):hover::after, .context-strip .bar-view-group[data-name]:hover::after {
-  content: attr(data-name); position: absolute; left: 50%; top: calc(100% + 2px); z-index: 5; transform: translateX(-50%); padding: 1px 6px; border-radius: var(--radius-small);
-  background: var(--raised); box-shadow: 0 0 0 var(--hairline-w) var(--line); color: var(--muted); font-size: var(--fs-floor); line-height: 14px; white-space: nowrap; pointer-events: none;
-}
-.app[data-bar-names] { --context: 54px; }
-.app[data-bar-names] .context-strip .ui-toolbar-group[data-name]:not(.bar-view), .app[data-bar-names] .context-strip .bar-view-group[data-name] { padding-bottom: 14px; }
-.app[data-bar-names] .context-strip .ui-toolbar-group[data-name]:not(.bar-view)::after, .app[data-bar-names] .context-strip .bar-view-group[data-name]::after {
-  content: attr(data-name); position: absolute; left: 50%; bottom: 0; top: auto; transform: translateX(-50%); padding: 0; background: none; box-shadow: none; color: var(--muted); font-size: var(--fs-floor); line-height: 14px; white-space: nowrap; pointer-events: none;
-}
-/* The tool row hidden (a double-click on a tab): the end group moves up into the title row. */
-.app[data-bar-collapsed]:has(> .title-row) { grid-template-rows: auto 0 minmax(0, 1fr); }
-.title-end > .strip-right { display: flex; align-items: center; gap: var(--sp-1); -webkit-app-region: no-drag; }
-/* Narrow windows: the title trims and moves aside before any tool folds; the tabs never fold. */
-.title-row .bar-tabs { flex: none; }
-@media (max-width: 900px) { .title-row .title-folder { display: none; } }
-@media (prefers-reduced-motion: reduce) {
-  .bar-tab[data-contextual], .context-strip[data-titled] > .ui-toolbar-slot > .ui-toolbar-group:not([hidden]) { animation: none; }
-}
-/* macOS: the window's own traffic lights sit at the title row's start (the overlay title bar). */
-.app[data-platform="darwin"] > .title-row { padding-left: 78px; }
-.app:has(> .title-row) { grid-template-rows: auto var(--context) minmax(0, 1fr); }
-.menu-panel[data-compact]:not(:has(.menu-names)) { min-width: 200px; }
-.context-strip .cap-group { height: auto; padding: 0; background: none; box-shadow: none; border-radius: 0; gap: 2px; }
-.context-strip .cap-group > .strip-btn + .strip-btn::before { content: none; }
-.context-strip .cap-group + .cap-group, .context-strip .ui-toolbar-group + .ui-toolbar-group { position: relative; margin-left: var(--sp-2); padding-left: var(--sp-2); }
-.context-strip .cap-group + .cap-group::before, .context-strip .ui-toolbar-group + .ui-toolbar-group::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: var(--hairline-w); background: var(--line); }
-.strip-left [data-dock-toggle], .strip-left [data-dock-toggle][aria-pressed="true"] { background: none; box-shadow: none; }
-.strip-left [data-dock-toggle]:hover { background: var(--sel); }
-/* App tool groups in the toolbar: bare icons, hairline between groups (no capsules). */
-.context-strip .sheet-tool-group + .sheet-tool-group { position: relative; margin-left: var(--sp-2); padding-left: var(--sp-2); }
-.context-strip .sheet-tool-group + .sheet-tool-group::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: var(--hairline-w); background: var(--line); }
 /* The frame draws line icons. Colour is for what people make (a list's colour shows as its icon's line, not a filled
    disc) and for an app's tile where apps are chosen or listed (app-tiles.css). These win over each app's own sheet. */
 :is(.launcher-icon svg:not([data-app]), .launcher-icon svg[data-app="agent"], .hub-icon:not([data-app]), .hub-icon[data-app="agent"], .files-icon[data-app], .sidebar-app-show svg, .rail-pin-open svg, .review-file > svg, .empty-state-icon, .act-row-icon[data-tile], .act-tile, .desk svg[style]) {
@@ -2872,7 +2654,7 @@ main.stage:focus { outline: none; }
    row or Mobius's panel, so moving between apps never makes the frame jump. Compact chosen in Settings (on html) still
    tightens everything. */
 html:not([data-density="compact"]) .app[data-density="compact"] { --context: 44px; }
-html:not([data-density="compact"]) .app[data-density="compact"] :is(.title-row, .context-strip, .chat:not(.full)) {
+html:not([data-density="compact"]) .app[data-density="compact"] :is(.chat:not(.full)) {
   --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 15px;
   --button-h: 30px; --icon-button: 32px; --control-h: 28px; --control-h-lg: 36px; --menu-row-h: 30px;
   --toolbar-h: 44px; --row-h: 36px; --tab-h: 36px; --pro-h: 28px;
@@ -2880,7 +2662,6 @@ html:not([data-density="compact"]) .app[data-density="compact"] :is(.title-row, 
 }
 html:not([data-density="compact"]) .app[data-density="compact"] .chat:not(.full) { --panel-head-h: 40px; }
 :root:not([data-panels="flat"]) .app { background: var(--frame); }
-:root:not([data-panels="flat"]) :is(.title-row, .context-strip) { background: transparent; border-bottom: 0; }
 :root:not([data-panels="flat"]) .body { padding: 0 var(--panel-gap) var(--panel-gap); }
 /* The stage holds an app's panels: it is only the room they sit in. An app drawn straight on the stage keeps the stage
    as its one panel. */
@@ -2900,13 +2681,6 @@ html:not([data-density="compact"]) .app[data-density="compact"] .chat:not(.full)
 :root:not([data-panels="flat"]) .ui-dock .ui-panel-body { background: transparent; }
 :root:not([data-panels="flat"]) .ui-panel-head { border-bottom: 0; }
 :root:not([data-panels="flat"]) .ui-panel-tab::after { bottom: var(--sp-1); }
-/* One panel at the left (docs/design/work-tabs.md, "One left panel"): what is open, then the app's own list, on the
-   frame itself with a line between them. The work beside it is the only card. */
-.ui-dock[data-dock="left"]:has(> .work-side-slot:not(:empty)) { gap: 0; background: transparent; }
-:root .ui-dock[data-dock="left"] > .work-side-slot:not(:empty) ~ .ui-panel.ui-panel { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.ui-dock[data-dock="left"] > .work-side-slot:not(:empty) ~ .ui-panel::before { content: ''; flex: none; height: var(--hairline-w); margin: var(--sp-3) var(--sp-2) var(--sp-1); background: var(--line); }
-/* The list's name is a quiet label, and its close button waits for the pointer or the keyboard. */
-.ui-dock[data-dock="left"] > .work-side-slot:not(:empty) ~ .ui-panel:not([data-tabbed]) > .ui-panel-head { height: 30px; padding-left: 8px; color: var(--muted); }
 /* A dock's resize edge sits in the gap beside it. */
 :root:not([data-panels="flat"]) .ui-dock[data-dock="left"] > .ui-dock-edge { right: calc(-1 * var(--panel-gap)); width: var(--panel-gap); }
 :root:not([data-panels="flat"]) .ui-dock[data-dock="right"] > .ui-dock-edge { left: calc(-1 * var(--panel-gap)); width: var(--panel-gap); }
@@ -2921,26 +2695,6 @@ html:not([data-density="compact"]) .app[data-density="compact"] .chat:not(.full)
 /* An app's own panel beside the work (the inspector: Calendar's Event, Mail's Contact): the same rounded panel, a gap from the app. */
 :root:not([data-panels="flat"]) .dock.inspector { margin-left: var(--panel-gap); border: var(--hairline-w) solid var(--panel-edge); border-radius: var(--radius-panel); background: var(--paper); box-shadow: var(--panel-card-shadow); overflow: hidden; }
 :root:not([data-panels="flat"]) .dock.inspector .panel-tabs-head { border-bottom: 0; }
-/* The tool row, in both looks (docs/design/guide.md, Toolbars and tabs): the app's tools from the left edge, Undo first,
-   so a tool stays where the hand expects it whichever tab or app is open; then, at the right end, Mobius's slot and the
-   view switches (Plan/3D, Solid/Lit, zoom); the trailing icons last. Groups say where they go with data-place (set by
-   ToolbarControls): "menu" (the app's ⋯ commands) after the tools, "mobius" then "view" pushed to the end. */
-.context-strip[data-titled]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 0 var(--panel-gap); }
-.context-strip[data-titled] > .ui-toolbar-slot { grid-column: 1; justify-content: flex-start; }
-.context-strip[data-titled] > .strip-right { grid-column: 2; justify-self: end; }
-.ui-toolbar-slot > .ui-toolbar-group[data-place="menu"] { order: 1; }
-.ui-toolbar-slot > .ui-toolbar-group[data-place="mobius"] { order: 2; margin-left: auto; }
-.ui-toolbar-slot > .ui-toolbar-group:is([data-place="view"], [data-place="end"]) { order: 3; margin-left: auto; }
-.ui-toolbar-slot:has(> .ui-toolbar-group[data-place="mobius"]:not([hidden])) > .ui-toolbar-group:is([data-place="view"], [data-place="end"]),
-.ui-toolbar-slot > .ui-toolbar-group:is([data-place="view"], [data-place="end"]):not([hidden]) ~ .ui-toolbar-group:is([data-place="view"], [data-place="end"]) { margin-left: 0; }
-
-/* The Mobius button, in every look: a Mobius-coloured trefoil, the one Mobius's colour in the bars. At rest it has no tint, so open and
-   closed read apart; hover gives a light tint (8%), and only while the panel is open is it pressed, with a 20% tint and
-   a Mobius-coloured edge. */
-.strip-mobius, .context-strip .strip-mobius { background: transparent; box-shadow: none; color: var(--mobius); }
-.strip-mobius:hover, .context-strip .strip-mobius:hover { background: color-mix(in srgb, var(--mobius) 8%, transparent); color: var(--mobius); }
-.context-strip .strip-mobius[aria-pressed="true"], .context-strip .strip-mobius[aria-pressed="true"]:hover,
-.title-row .strip-mobius[aria-pressed="true"], .title-row .strip-mobius[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--mobius) 12%, transparent); box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--mobius) 28%, transparent); color: var(--mobius); }
 
 /* ---- The Mobius panel in the panel look (design/reviews/panel-look/mobius-panel.md) ---------------------------------- */
 /* The header is the panel's: the chat's name in ink, 13px semibold. */
@@ -2974,21 +2728,8 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .dock.right .chat .composer .round.send:disabled { display: none; }
 
 /* Mobius at work while its panel is closed (WorkingPill.tsx): beside the Mobius button, with Stop. */
-.working-pill { display: inline-flex; align-items: center; height: 26px; margin-right: var(--sp-1); border: var(--hairline-w) dashed color-mix(in srgb, var(--mobius) 55%, transparent); border-radius: var(--radius-sheet); background: var(--paper); color: var(--ink); font-size: var(--fs-sm); max-width: 280px; animation: label-in var(--dur-med) var(--ease); }
 .working-pill-open { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 6px 0 9px; border: 0; border-radius: var(--radius-sheet); background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .working-pill-open:hover { color: var(--mobius); }
-.working-pill-mark { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--mobius); animation: pulse var(--dur-loop) var(--ease) infinite; }
-.working-pill-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.working-pill-step { flex: none; color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-.working-pill-stop { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-right: 2px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
-.working-pill-stop:hover { background: var(--wash); color: var(--ink); }
-.working-pill-stop svg { width: 12px; height: 12px; fill: currentColor; }
-.working-pill[data-needs-you] { border-style: solid; border-color: var(--mobius); color: var(--mobius); }
-.working-pill[data-needs-you] .working-pill-mark { animation: none; }
-.working-pill .working-pill-resume { flex: none; height: 20px; margin-right: 2px; padding: 0 8px; border: 0; border-radius: var(--radius-panel); background: var(--mobius); color: var(--on-mobius); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; }
-.working-pill .working-pill-resume:hover, .working-pill .working-pill-resume:focus-visible { background: var(--mobius); color: var(--on-mobius); filter: brightness(1.08); }
-.working-pill[data-paused] { border-style: solid; }
-.working-pill[data-paused] .working-pill-mark { animation: none; background: var(--muted); }
 /* Running jobs: other chats Mobius is working on, under this one (RunningJobs.tsx). */
 .running-job-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--sp-2); padding: 2px var(--sp-1); margin-left: calc(-1 * var(--sp-1)); border: 0; border-radius: var(--radius-small); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .running-job-open:hover, .running-job-open:focus-visible { background: var(--wash); }
@@ -3022,7 +2763,6 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .shortcut-sheet-row dt { min-width: 0; color: var(--ink); }
 .shortcut-sheet-row dd { flex: none; margin: 0; }
 /* Polish pilot: the living trefoil in the working pill, in place of the dot. */
-.working-pill-trefoil { width: calc(var(--sp-4) + var(--sp-1)); }
 .rec-trefoil { width: calc(var(--sp-4) + var(--sp-1)); }
 /* A folder shared with people (folder-sharing.tsx): two small heads beside its name. */
 .shared-mark { display: inline-flex; flex: none; width: 16px; height: 16px; color: var(--muted); }
@@ -3032,120 +2772,23 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
    their own above the title row. The row is the window's top edge: it starts with the Go button and ends with the
    window's buttons. */
 .work-tabs { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; flex: 1; -webkit-app-region: no-drag; }
-.work-tabs-list { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
-.work-tab { position: relative; display: inline-flex; align-items: center; flex: 0 1 auto; width: 184px; min-width: 44px; height: 26px; border-radius: var(--radius-control); color: var(--muted); }
-.work-tab:hover { background: var(--field); color: var(--ink); }
-.work-tab[data-current] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
 .work-tab-name { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; padding: 0 2px 0 8px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: default; }
-.work-tab[data-current] .work-tab-name { font-weight: var(--fw-medium); }
 .work-tab-name:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-.work-tab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The app's temporary tab (Notes): the next note chosen takes it, so its name leans, as a preview tab's does in VS Code. */
-.work-tab[data-preview] .work-tab-label { font-style: italic; }
-.work-tab-icon { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.work-tab-close, .work-tab-add { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); line-height: 1; cursor: default; }
-.work-tab-close { margin-right: 1px; opacity: 0; }
-.work-tab:hover .work-tab-close, .work-tab[data-current] .work-tab-close, .work-tab-close:focus-visible { opacity: 1; }
-.work-tab-close:hover, .work-tab-add:hover { background: var(--sel); color: var(--ink); }
-.work-tab-add { width: 24px; height: 24px; font-size: var(--fs-lg); }
-/* Mobius in a tab's app: its dot moves while it works and rests, filled, when changes wait there. */
-.work-tab-mark { flex: none; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--mobius); }
-.work-tab[data-mark="working"] .work-tab-mark { animation: pulse var(--dur-loop) var(--ease) infinite; }
-.work-tab[data-mark="working"] { box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--mobius) 45%, transparent); }
-.work-tab[data-mark] .work-tab-label { flex: 0 1 auto; }
-/* Held and pulled along the row. */
-.work-tab[data-dragging] { z-index: 1; background: var(--paper); color: var(--ink); box-shadow: var(--shadow-1, 0 1px 3px rgb(0 0 0 / 0.18)), 0 0 0 var(--hairline-w) var(--line); cursor: grabbing; }
-.work-tab[data-dragging] .work-tab-name { cursor: grabbing; }
-@media (prefers-reduced-motion: reduce) { .work-tab[data-mark="working"] .work-tab-mark { animation: none; } }
-/* A row of their own: the window's top edge, so the row drags the window and holds its buttons. */
-.work-row { position: relative; z-index: 5; display: flex; align-items: center; gap: var(--sp-2); height: 34px; padding: 0 var(--sp-2); background: var(--frame, var(--toolbar)); border-bottom: 0.5px solid var(--hairline); min-width: 0; }
-.work-row .window-buttons { margin-left: auto; }
-.work-row .strip-left { flex: none; }
-.app:has(> .work-row) { grid-template-rows: auto auto var(--context) minmax(0, 1fr); }
-.app[data-bar-collapsed]:has(> .work-row) { grid-template-rows: auto auto 0 minmax(0, 1fr); }
-/* With the work tabs on, the tab names what is open, so the title row does not say it again: the app's name and the
-   folder are kept for screen readers only, and the grey line (Saved, 12 unread) sits at the row's end. */
-.title-row[data-work] { grid-template-columns: max-content minmax(0, 1fr) max-content; }
-.title-row[data-work] .toolbar-place { justify-content: flex-end; }
-.title-row[data-work] .toolbar-place .strip-title, .title-row[data-work] .title-folder { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.title-row[data-work] .toolbar-sub { max-width: 48ch; }
-/* macOS: the window's own buttons are at the top left, which is now the tab row. */
-.app[data-platform="darwin"] > .work-row { padding-left: 78px; }
-.app[data-platform="darwin"]:has(> .work-row) > .title-row { padding-left: var(--sp-2); }
-/* A pinned tab: its icon only, at the start of the row. */
-.work-tab[data-pinned] { flex: none; width: 34px; min-width: 34px; }
-.work-tab[data-pinned] .work-tab-name { justify-content: center; padding: 0; }
-.work-tab[data-pinned] .work-tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.work-tab[data-pinned] .work-tab-mark { position: absolute; top: 3px; right: 3px; margin: 0; }
 /* A full row: each tab narrows to its icon before any is cut off; the one showing keeps its name. */
-.work-tab { container-type: inline-size; }
-.work-tab:not([data-current]) { min-width: 34px; }
-.work-tab[data-current]:not([data-pinned]) { min-width: 120px; }
 @container (max-width: 64px) {
-  .work-tab-close { display: none; }
-  .work-tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .work-tab-name { justify-content: center; padding: 0; }
 }
-/* The document Mobius changed: its tab wears the dashed edge Mobius's work has everywhere, until Keep or Discard. */
-.work-tab[data-mobius], .work-tab[data-mobius][data-current] { box-shadow: none; outline: var(--hairline-w) dashed color-mix(in srgb, var(--mobius) 70%, transparent); outline-offset: -1px; }
-/* A page's own icon on its tab. */
-.work-tab-favicon { border-radius: var(--radius-small); object-fit: contain; }
-/* Pulled clear of the row: let go here and it opens in a window of its own. */
-.work-tab[data-leaving] { transform: translateY(10px) scale(1.03); opacity: 0.85; box-shadow: var(--shadow-2, 0 6px 18px rgb(0 0 0 / 0.22)), 0 0 0 var(--hairline-w) var(--line); transition: transform var(--dur-fast) var(--ease); }
-@media (prefers-reduced-motion: reduce) { .work-tab[data-leaving] { transition: none; } }
 /* Work tabs at the left (a trial): a list of what is open, in the left dock's place. Its button at the title row's
    start shows and hides it; while it shows, the app's own left panels step aside (PanelLayout, WorkSideContext). */
 /* As wide as the list is in a left dock (DOCK_SIZE.left.initial, 248) with its margins, so it keeps its width going
    from an app with a dock (Docs, Board) to one without (the Browser). */
-.app[data-work-side] { grid-template-columns: calc(248px + 2 * var(--sp-2)) minmax(0, 1fr); }
-.app[data-work-side] > * { grid-column: 1 / -1; }
-.app[data-work-side] > .work-side { grid-column: 1; min-height: 0; }
-.app[data-work-side] > .body { grid-column: 2; padding-left: 0; }
-.work-side { display: flex; flex-direction: column; margin: 0 var(--sp-2) var(--sp-2) var(--sp-2); overflow: hidden; }
 .work-tabs[data-side] { flex-direction: column; align-items: stretch; gap: var(--sp-1); min-height: 0; }
-.work-tabs[data-side] .work-tabs-list { flex-direction: column; align-items: stretch; gap: 1px; overflow-y: auto; overflow-x: hidden; }
-/* While Settings is open its Sections share this column: the open work takes what the 14 sections, their search
-   and the rows around them leave (about 720px), and never fewer than three rows. In a tall window nothing scrolls; in a
-   short one a long list of tabs cannot push the sections off the bottom. */
-.app[data-settings] .work-tabs[data-side] .work-tabs-list { max-height: max(calc(3 * 31px), calc(100vh - 720px)); }
-.work-tabs[data-side] .work-tab, .work-tabs[data-side] .work-tab[data-pinned], .work-tabs[data-side] .work-tab[data-current]:not([data-pinned]) { flex: none; width: auto; min-width: 0; height: 30px; container-type: normal; }
 /* A row here reads as a row of the app's own list under it: the same size, colour and indent. */
-.work-tabs[data-side] :is(.work-tab, .work-tab-add) { margin-inline: 2px; }
-.work-tabs[data-side] .work-tab { color: var(--ink); }
-.work-tabs[data-side] .work-tab .work-tab-name { gap: 8px; padding-left: 12px; font-size: var(--fs-md); }
-.work-tabs[data-side] .work-tab[data-current] { background: var(--side-select); box-shadow: none; }
-.work-tabs[data-side] .work-tab[data-pinned] .work-tab-name { justify-content: flex-start; padding: 0 2px 0 8px; }
-.work-tabs[data-side] .work-tab[data-pinned] .work-tab-label { position: static; width: auto; height: auto; clip-path: none; }
-.work-tabs[data-side] .work-tab[data-pinned] .work-tab-mark { position: static; margin-left: auto; margin-right: 8px; }
-.work-tabs[data-side] .work-tab[data-pinned]::after { content: ''; flex: none; width: 4px; height: 4px; margin-right: 10px; border-radius: 50%; background: var(--muted); }
-.work-tabs[data-side] .work-tab-add { width: auto; height: 30px; justify-content: flex-start; gap: 8px; padding: 0 12px; font-size: var(--fs-md); display: flex; align-items: center; }
-.work-tab-add-name { color: var(--muted); }
-.work-tab-list svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 .work-side-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
-.bar-view-label { align-self: center; padding: 0 2px 0 4px; color: var(--muted); font-size: var(--fs-sm); }
-/* The list at the head of the app's left dock: one column with the app's own list under it. */
-.work-side-slot { flex: none; display: flex; flex-direction: column; min-height: 0; max-height: 45%; }
-.work-side-slot:empty { display: none; }
-.work-side[data-in-dock] { margin: 0; min-height: 0; flex: 1 1 auto; }
-/* In the list at the left a tab leaves sideways. */
-.work-tabs[data-side] .work-tab[data-leaving] { transform: translateX(14px) scale(1.02); }
-/* The list at the left, by project: a project's name over its tabs. */
-.work-group { flex: none; display: block; margin-top: var(--sp-2); padding: var(--sp-1) var(--sp-2) 2px; font-size: var(--fs-floor); font-weight: 600; letter-spacing: 0.02em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: none; }
-/* The space the list shows, at its head: a name that opens the list of spaces. */
-.work-space { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 0; border-radius: var(--radius-small); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: 600; text-align: left; cursor: default; }
-.work-space:hover, .work-space[aria-expanded="true"] { background: var(--sel); }
 /* The space switcher and the profile switcher share the top row of the list at the left. */
-.work-head { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; }
-.work-head .work-space { flex: 1 1 auto; min-width: 0; }
 .work-profile { flex: none; width: 24px; height: 24px; margin-right: 4px; border: 0; border-radius: 50%; background: hsl(var(--profile-hue, 220) 45% 46%); color: #fff; font: inherit; font-size: var(--fs-xs, 11px); font-weight: 600; line-height: 24px; text-align: center; cursor: default; }
 .work-profile:hover, .work-profile[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--sel); }
 .work-profile:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-.work-space-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.work-space-open { flex: none; width: 10px; height: 10px; color: var(--muted); }
-/* The tab on screen that is not the space's, and the offer to list it there. */
-.work-tabs[data-side] .work-tab[data-outside] .work-tab-label { color: var(--muted); font-style: italic; }
-.work-space-add { flex: none; height: 26px; padding: 0 8px; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
-.work-space-add:hover { background: var(--sel); color: var(--ink); }
 /* In an app's own list: the one click that narrows it to the space showing. */
 .side-space { display: block; width: calc(100% - 2 * var(--sp-2)); margin: 0 var(--sp-2) var(--sp-1); height: 26px; padding: 0 8px; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
 .side-space:hover { background: var(--sel); color: var(--ink); }
@@ -3161,11 +2804,6 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* Its words never run into what is beside it in a narrow panel: they end in an ellipsis instead. */
 .composer-tools .pill-compact[data-everything] { min-width: 0; flex-shrink: 1; }
 .composer-tools .pill-compact[data-everything] .pill-text { overflow: hidden; text-overflow: ellipsis; }
-/* The space's things that have no tab open: under its tabs, quieter, a click opens one. */
-.work-kept { flex: none; display: flex; flex-direction: column; gap: 1px; max-height: 40%; margin: var(--sp-1) 0 0; padding: var(--sp-1) 0 0; border-top: var(--hairline-w) solid var(--line); list-style: none; overflow-y: auto; overflow-x: hidden; }
-.work-kept-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: default; }
-.work-kept-row:hover { background: var(--sel); color: var(--ink); }
-.work-kept-row .work-tab-label { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Talk (composer): on, it shows as pressed in Mobius's colour; its readout takes the model's place, as dictation's does. */
 .composer-actions .composer-talk[aria-pressed='true'] { color: var(--mobius, var(--accent)); background: color-mix(in srgb, var(--mobius, var(--accent)) 14%, transparent); }
 .composer:has(.composer-talk[aria-pressed='true']) .composer-tools > .popmenu:has(> .pill-model) { display: none; }

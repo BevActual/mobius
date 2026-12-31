@@ -235,11 +235,7 @@ export function Menu({ label, entries, head, trigger, side = 'bottom', align = '
     document.addEventListener('pointerdown', pressed, true);
     return () => document.removeEventListener('pointerdown', pressed, true);
   }, [open, close, popup]);
-  // A tool folded into the toolbar's ⋯ menu is not drawn, so its own menu opens under the ⋯ it was chosen from.
-  const anchor = () => {
-    const el = button.current;
-    return el && el.getClientRects().length === 0 ? el.closest('.ui-toolbar-slot')?.querySelector('[data-place="menu"] button') ?? el : el;
-  };
+  const anchor = () => button.current;
   return (
     <Base.Root open={open} onOpenChange={(next) => { if (next) show(); else close(); }}>
       <Base.Trigger ref={button} render={trigger} />

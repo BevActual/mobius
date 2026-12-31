@@ -6,17 +6,9 @@
 .stage .design-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: var(--paper, var(--bg)); font-size: var(--fs-md); }
 .design-page.empty { align-items: center; justify-content: center; padding: var(--sp-6); }
 .design-page > .ui-panels { flex: 1; min-height: 0; height: auto; }
-
-/* Toolbar: bare icons in groups split by a hairline, as in Mail. The zoom level is a readout. */
-.design-tool { border-radius: var(--radius-control); color: var(--body, var(--ink)); }
-.design-tool:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
-.design-tool svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 /* The active tool is ink, inverted (rules.md, Controls). */
-.design-tool[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
-.design-tool:disabled { opacity: 0.35; }
 .design-zoom { min-width: calc(var(--control-h) * 1.75); height: var(--control-h); padding: 0 var(--sp-1); border: 0; border-radius: var(--radius-control); background: none; font: var(--fs-sm) var(--font-mono); color: var(--body, var(--ink)); font-variant-numeric: tabular-nums; }
 .design-zoom:hover { background: var(--soft); color: var(--ink); }
-.design-tab-note { align-self: center; padding: 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
 
 /* The content: the layer list, then the canvas. */
 /* The layer list is 0.8 of a sidebar: at 1440 with the Inspector and Mobius open, the canvas needs the room more. */
@@ -439,8 +431,6 @@
 .app[data-one] .design-body[data-foot] > .design-site { background: none; }
 @media (min-width: 1000px) { .app[data-one]:has(.dock.inspector[data-beside]:not([hidden])) .design-body[data-foot] > .design-site { margin-right: calc(var(--beside-w) + var(--sp-3)); } }
 .dock.inspector[data-beside] .design-field:has([aria-label="Background blur"]) { grid-column: 1 / -1; }
-.design-zoom-over { position: absolute; z-index: 4; right: var(--sp-4); bottom: var(--sp-4); display: flex; align-items: center; padding: 3px; border-radius: 12px; background: var(--raised); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 14%, transparent), 0 4px 14px rgb(0 0 0 / 0.08); }
-.design-zoom-over .design-tool { width: 30px; height: 30px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
 .app[data-one] .ui-dock[data-dock="left"] :is(.design-layer, .design-layer-row)[aria-current] { background: var(--pick); color: var(--tint-ink); }
 .app[data-one] .ui-dock[data-dock="left"] .design-layer-row[aria-current] .design-layer { background: none; }
 .app[data-one] .design-history { top: var(--bar-h); }
