@@ -200,10 +200,12 @@ Your calendars by day, week or month.
   iCal address each one gives (see [calendar sign-in](../reference/calendar-sign-in.md)).
 - **The Calendars panel** lists your calendars as plain rows, each with its color as a dot. Press one to hide its events, and
   again to show them. A calendar of your own has **⋯** (or right-click it) to **Rename** it or **Delete calendar**,
-  which the Undo pill brings back; **Tasks with due dates** works the same way, and so does
+  which the Undo pill brings back; **Tasks** works the same way, and so does
   **Birthdays**: everyone in Contacts with a birthday, on its day each year with the age they turn when the year is known.
   Its menu (⋯) sets the reminder: on the day at 9:00 (the default), the day before, or none. Under **From Mobius**, **Suggested events** says how
   many events Mobius suggested or added are waiting for you, and goes to the first.
+- **Tasks** are on the day you plan to do them and again on their deadline, where they say **Due**. Point at one to light
+  up its other day. A day with time set aside for a task shows that event in its place.
 - **Tasks due at a time** sit at their hour in Day and Week as a thin line you can tick, beside any event at that hour
   rather than over it; a task due only on a day waits
   in the all-day row. A repeating task shows a small repeat mark, and ticking it moves it on to its next day, as in
@@ -244,6 +246,11 @@ Your calendars by day, week or month.
   Day, Week, Month, Year and Agenda; the title says the week's number. When Mobius
   is open beside a small window, Today's word, then the views give way; T, N, Q, D, W, M, Y and the arrow keys still work. An hour is taller in the comfortable density, so a working day
   shows whole, and shorter in the compact one.
+- **With the Desk on**, today is the widest day of the week, with who is coming and **Join** on its meetings, and your free
+  time is said in words ("Free from 4:30 PM"). Add an event in the field at the foot, typed or spoken: "Lunch with Sam on
+  Thursday at 1". What Mobius understood stands over it before you press Enter, and **Undo** takes it back. Today, Back,
+  Forward and the views are in the bar; what you can do with an event is on its card, under **⋯**. The small month and
+  your calendars open from the name. A small window shows a day and the next one beside it.
 - **Events** are a soft tint of their calendar's color with a 3px edge in it; today's date is an ink badge, and the red
   current-time line is the only loud color. The all-day row shows two items a day;
   **+N more** shows the rest, and **Fewer** folds them away again. The **Calendar** menu shows each key: Ctrl+N, Q, T, D,
