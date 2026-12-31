@@ -419,6 +419,9 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   useEffect(() => {
     if (!place || !data) return undefined;
     SHEET_STEPS.arrived(place, data.version);
+    // Made just now, as a whole: that is its first step, whatever a sheet of this name had before.
+    const what = broughtHere(place);
+    if (what) { Object.assign(SHEET_STEPS.get(place, () => ({ undo: [], redo: [] })), { undo: [{ kind: 'brought', what }], redo: [] }); setTick((t) => t + 1); }
     return () => { const was = sheetNow.current; if (was?.place === place) SHEET_STEPS.left(place, was.version); };
   }, [place]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (place && data) sheetNow.current = { place, version: data.version }; }, [place, data?.version]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -789,7 +792,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const roomForCells = bodyW - 44 - (!noSide && chartsBeside && chartCount > 0 ? chartW : 0);
   let width = Math.min(52, Math.max(10, used.cols + 3, focus.c + 2, fillTo ? fillTo.c + 2 : 0));
   for (let filled = Array.from({ length: width }, (_, c) => colWidth(c)).reduce((x, y) => x + y, 0); width < 52 && filled < roomForCells; width++) filled += colWidth(width);
-  const steps = SHEET_STEPS.get(place, () => { const what = broughtHere(place); return { undo: what ? [{ kind: 'brought', what }] : [], redo: [] }; });
+  const steps = SHEET_STEPS.get(place, () => ({ undo: [], redo: [] }));
 
   // ---------- Changing cells, with undo ----------
   /** Whether a cell can be changed: any on a sheet that is not protected, else those left open. */
