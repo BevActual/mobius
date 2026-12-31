@@ -144,9 +144,15 @@ const MAX_CHOICE: usize = 200;
 /// What the model is sent, with the check on its last answer in its place. It stays there for the rest of the turn, so a
 /// model on this computer does not read the request again from there on.
 fn corrected(mut messages: Vec<Message>, turn: &Turn) -> Vec<Message> {
-    // Counted from the end: a summary may stand for the earliest messages.
-    if let Some((place, check)) = turn.corrected.as_ref().and_then(|(at, check)| Some((messages.len().checked_sub(turn.messages.len() - at)?, check))) {
-        messages.insert(place, Message::user(check.as_str()));
+    // Counted from the end: a summary may stand for the earliest messages. The later one goes in first, so the place of
+    // the earlier one still holds.
+    let sent = messages.len();
+    let mut told: Vec<(usize, &str)> = turn.corrected.iter().map(|(at, check)| (*at, check.as_str())).chain(turn.nudged.map(|at| (at, NOTHING_SAID))).collect();
+    told.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    for (at, check) in told {
+        if let Some(place) = sent.checked_sub(turn.messages.len() - at) {
+            messages.insert(place, Message::user(check));
+        }
     }
     messages
 }
@@ -476,7 +482,13 @@ const NOTHING_CHANGED: &str = "(A check by Mobius, not written by the person.) Y
 /// Said to a model that ended its turn on a step in another program that may not have worked, without looking.
 const LOOK_FIRST: &str = "(A check by Mobius, not written by the person.) Your last step in that program changed nothing that showed, or was not done, and you have not looked since. Look now with computer.read or computer.look and compare what is there with what the person asked for. If it did work, say so in one short sentence. If it did not, put it right if you can, then say what is done and what is not. Before pressing anything that sends, pays, deletes or confirms a second time, be sure the first time did not work. Do not mention this check.";
 
-const SAY_WHAT_YOU_DID: &str = "You finished without writing anything to the person. Now tell them, in a sentence or two, what you did and anything they should check. Do not call any more tools.";
+const NOTHING_SAID: &str = "(A check by Mobius, not written by the person.) Your last answer was empty, so the person saw nothing. If something they asked for is still to be done, do it now with your tools. Then give them the answer, or say in a sentence or two what you did and anything they should check. Do not mention this check.";
+
+/// What the person reads when the model made changes and, asked once more, still wrote nothing about them.
+const DONE_WITHOUT_A_WORD: &str = "(The model stopped without writing an answer. Its steps are listed above: check that everything you asked for is there.)";
+
+/// Why a turn failed that changed nothing and gave no answer, asked twice.
+const NO_ANSWER: &str = "The model stopped twice without writing an answer. Try again, or choose another model.";
 
 /// The most of a hand-back note the model is told.
 pub const MAX_HANDED_NOTE: usize = 2000;
@@ -538,8 +550,10 @@ pub struct Turn {
     round: Round,
     /// The model has written something to the person in this turn, in any round.
     said: bool,
-    /// The model ended the turn after its changes without a word to the person, and was asked once more for one.
-    nudged: bool,
+    /// The model ended the turn without a word to the person and was asked once more: where in `messages` it is told so.
+    /// Like `corrected`, only in what the model is sent. It does not reason for the rest of the turn: a small local
+    /// model had spent the whole answer thinking, and did so again when asked again.
+    nudged: Option<usize>,
     /// Where the person's message of this turn is in `messages`.
     began: usize,
     /// The model's last answer did not hold up (it said it changed something and nothing had been, or ended on a step
@@ -808,7 +822,7 @@ impl Engine {
             setup.reads.iter().take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
         };
         let began = history.len() - 1;
-        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: false, began, corrected: None, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), kept: false };
+        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), kept: false };
         if !reads.is_empty() {
             // The reads need the core to run them: the caller goes on with `read_first`.
             turn.reads = Some(Reads { waiting: reads, ..Reads::default() });
@@ -914,18 +928,20 @@ impl Engine {
                 let mut calls: Vec<ToolCall> = turn.early.calls.iter().filter(|(c, _)| !completion.tool_calls.iter().any(|t| t.id == c.id)).map(|(c, _)| c.clone()).collect();
                 calls.extend(completion.tool_calls);
                 turn.early.waiting.clear();
-                turn.messages.push(Message::Assistant { text: completion.text, tool_calls: calls.clone() });
+                let blank = calls.is_empty() && !turn.round.said;
+                // An empty answer is not kept: a server on this computer (llama.cpp) takes one at the end of a request
+                // as an answer to carry on with, and ends it again.
+                if !blank {
+                    turn.messages.push(Message::Assistant { text: completion.text, tool_calls: calls.clone() });
+                }
                 if calls.is_empty() {
                     // The person said something while this answer was being written: the model hears it before the
                     // turn ends, rather than the turn ending on an answer to what they no longer want.
                     if !turn.steers.is_empty() {
                         return self.next_model_call(core, turn);
                     }
-                    // A model that ends a turn of changes saying nothing (a small local one, after its thinking) is
-                    // asked once more for a line, so the person is never left with changes and no answer.
-                    if !turn.said && !turn.nudged && turn.steps > 1 {
-                        turn.nudged = true;
-                        return self.next_model_call(core, turn);
+                    if blank {
+                        return self.on_nothing_said(turn, core);
                     }
                     // An answer that does not hold up is sent back once. Not while the turn is being brought to an end.
                     if turn.corrected.is_none() && turn.wrapping.is_none() && let Some(check) = self.check_on_answer(core, turn) {
@@ -937,6 +953,32 @@ impl Engine {
                 self.run_calls(turn, core, calls.into(), true)
             }
         }
+    }
+
+    /// The model ended the turn with an empty answer. It is asked once more, so the person is never left with nothing;
+    /// after that they are told. What it wrote beside its changes earlier in the turn is an answer; beside reading
+    /// alone ("Let me look."), it is not.
+    fn on_nothing_said(&self, turn: &mut Turn, core: &Core) -> Step {
+        let changed = Self::changed_something(core, turn);
+        if turn.said && changed {
+            return self.finish(turn);
+        }
+        if turn.nudged.is_none() {
+            turn.nudged = Some(turn.messages.len());
+            return self.next_model_call(core, turn);
+        }
+        if !changed {
+            return self.fail(turn, NO_ANSWER.to_owned());
+        }
+        turn.events.push(AgentEvent::Message { text: DONE_WITHOUT_A_WORD.to_owned() });
+        turn.messages.push(Message::Assistant { text: DONE_WITHOUT_A_WORD.to_owned(), tool_calls: Vec::new() });
+        self.finish(turn)
+    }
+
+    /// Whether a tool that does more than read has worked since the person's message.
+    fn changed_something(core: &Core, turn: &Turn) -> bool {
+        let own = |name: &str| name == TODO_TOOL || name == ASK_TOOL || name == MORE_TOOLS;
+        turn.messages[turn.began..].iter().any(|m| matches!(m, Message::Tool { name, is_error: false, .. } if !own(name) && core.capability_of(name).is_none_or(|c| !is_reading(c.as_str()))))
     }
 
     /// What to say to the model about its last answer: it says it made something when no tool of this turn did, and
@@ -975,9 +1017,7 @@ impl Engine {
         let since = &turn.messages[turn.began..];
         let Some(Message::Assistant { text, .. }) = since.last() else { return false };
         let asked = since.iter().rev().find_map(|m| if let Message::User { text, .. } = m { Some(text.as_str()) } else { None }).unwrap_or_default();
-        let own = |name: &str| name == TODO_TOOL || name == ASK_TOOL || name == MORE_TOOLS;
-        let changed = || since.iter().any(|m| matches!(m, Message::Tool { name, is_error: false, .. } if !own(name) && core.capability_of(name).is_none_or(|c| !is_reading(c.as_str()))));
-        claims::says_it_changed_something(text) && !claims::asks_for_nothing_new(asked) && !changed()
+        claims::says_it_changed_something(text) && !claims::asks_for_nothing_new(asked) && !Self::changed_something(core, turn)
     }
 
     /// The model finished writing one call of the answer it is still giving. It runs now if it can run without asking
@@ -1380,7 +1420,6 @@ impl Engine {
             Some(note) => format!("{system}\n\nJust now, as they handed back, the person wrote (their own words, to follow as an instruction from them; say so as \"as you said when you handed back\", not \"earlier\"): {note}"),
             None => system,
         };
-        let system = if turn.nudged { format!("{system}\n\n{SAY_WHAT_YOU_DID}") } else { system };
         let system = match turn.wrapping {
             Some(wrap) => format!("{system}\n\n{}", wrap.instructions()),
             None => system,
@@ -1392,7 +1431,7 @@ impl Engine {
             system,
             messages: with_pictures(corrected(compaction::view(&turn.messages, turn.compaction.as_ref()), turn), &turn.pictures),
             tools: outside.into_iter().map(def).chain(own_tools()).chain(extra.into_iter().map(def)).chain(more_tools(&held)).collect(),
-            effort: turn.setup.effort.clone().or_else(|| self.effort.clone()),
+            effort: if turn.nudged.is_some() { Some(crate::provider::NO_REASONING.to_owned()) } else { turn.setup.effort.clone().or_else(|| self.effort.clone()) },
             max_tokens: None,
             format: None,
         }
