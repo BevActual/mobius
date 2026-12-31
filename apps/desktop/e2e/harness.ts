@@ -142,6 +142,15 @@ export async function launch(startUrl: string, options: { env?: Record<string, s
     if (on === '1') localStorage.setItem(key, '1'); else localStorage.removeItem(key);
     window.dispatchEvent(new Event('mobius:tests-old-home'));
   }, ['mobius.tests.old-home', old ? '1' : '0'] as const);
+  // As for someone who keeps each app's list open at the side: the lists a test uses stand there, and don't open over the page.
+  if (!startsOnDesk.has(userData) && !old) {
+    await launched.shell.evaluate(() => {
+      for (const app of ['agent', 'mail', 'contacts', 'messages', 'calendar', 'tasks', 'notes', 'files', 'passwords', 'docs', 'media', 'money', 'health', 'reader', 'research', 'wiki', 'cards', 'views', 'skills', 'sheets', 'database', 'forms', 'code', 'terminal', 'board', 'motion', 'publish', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'type', 'photo', 'canvas', 'studio', 'video', 'design', 'slides', 'browser', 'recorder', 'pdf']) {
+        const key = `mobius.layout.${app}`;
+        if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify({ size: {}, shown: {}, kept: { list: true } }));
+      }
+    });
+  }
   if (options.tabsAt === 'top') {
     await launched.shell.evaluate(() => {
       const key = 'mobius.toolbar.bar';
