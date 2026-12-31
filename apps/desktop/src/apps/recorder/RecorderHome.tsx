@@ -145,8 +145,8 @@ export function RecorderHome({ r, bar, onMenu }: { r: RecorderState; bar: { tool
           trigger={<button type="button" className="rec-chip" data-on title="Choose what to record" aria-label={`What to record: ${name}`}>{icon}<span>{name}</span></button>}>
           <WhatList what={what} onPick={(s) => { setOpen(false); lookAt(s.id); }} onOpen={() => setOpen(false)} />
           {(cameras.length > 1 || mics.length > 1) && <div className="rec-with">
-            {now !== 'voice' && <DevicePick label="Which camera" list={cameras} value={choice.cameraId} set={(id) => setChoice({ cameraId: id })} />}
-            <DevicePick label="Which microphone" list={mics} value={choice.micId} set={(id) => setChoice({ micId: id })} />
+            {now !== 'voice' && <DevicePick label="Which camera" usual="The usual camera" list={cameras} value={choice.cameraId} set={(id) => setChoice({ cameraId: id })} />}
+            <DevicePick label="Which microphone" usual="The usual microphone" list={mics} value={choice.micId} set={(id) => setChoice({ micId: id })} />
           </div>}
           {!seen && <p className="rec-none">{now === 'camera' ? 'You, with your voice if you want it.' : 'Only your microphone. Good for an idea, a memo or a voiceover.'}</p>}
         </Popover>

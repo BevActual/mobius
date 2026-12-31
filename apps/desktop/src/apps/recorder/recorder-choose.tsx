@@ -28,9 +28,9 @@ export function useDevices(kind: 'videoinput' | 'audioinput', on: boolean): { id
 }
 
 /** Which camera or microphone, where there is more than one. */
-export function DevicePick({ label, list, value, set }: { label: string; list: { id: string; name: string }[]; value: string; set: (id: string) => void }) {
+export function DevicePick({ label, usual = 'The usual one', list, value, set }: { label: string; usual?: string; list: { id: string; name: string }[]; value: string; set: (id: string) => void }) {
   if (list.length < 2) return null;
-  return <select className="rec-device" aria-label={label} value={list.some((d) => d.id === value) ? value : ''} onChange={(e) => set(e.target.value)}><option value="">The usual one</option>{list.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>;
+  return <select className="rec-device" aria-label={label} value={list.some((d) => d.id === value) ? value : ''} onChange={(e) => set(e.target.value)}><option value="">{usual}</option>{list.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>;
 }
 
 /** What is chosen, what there is to choose from, and `go`, which records it or takes the picture. */
