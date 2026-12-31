@@ -9,7 +9,7 @@ import { withCells, withReached } from './sheets-change';
 import { filtersFollow } from './sheets-filtered';
 import { Went, nameAfter, onMoved } from '../../common/library/moved';
 import { KeptSteps } from '../../review/kept-steps';
-import { takeBack, type BroughtSheets } from '../../common/between/hand-table';
+import { madeSheet, takeBack, type BroughtSheets } from '../../common/between/hand-table';
 
 const LAST_KEY = 'mobius.sheets.last';
 /** How long what Mobius just wrote counts as just come: long enough to be drawn once, too short to play on opening Sheets later. */
@@ -384,8 +384,9 @@ export function useSheets(active = true) {
     const made = await api.addSheet(d.workbook, name);
     if (isNotesFailure(made)) { setMessage(made.message); return false; }
     if (start) {
-      const put = await api.set(made.workbook, made.sheet, cellsOf(start), null);
+      const cells = cellsOf(start), put = await api.set(made.workbook, made.sheet, cells, null);
       if (isNotesFailure(put)) setMessage(put.message);
+      madeSheet({ workbook: made.workbook, fresh: false, from: d.sheet, sheets: [{ sheet: made.sheet, cells: isNotesFailure(put) ? [] : cells }] });
       const styled = await api.styles?.(made.workbook, made.sheet, start.styles);
       if (styled && isNotesFailure(styled)) setMessage(styled.message);
       await api.view?.(made.workbook, made.sheet, start.view);
@@ -426,7 +427,7 @@ export function useSheets(active = true) {
     if (left) await open(d.workbook, left);
   }, [api, refresh, open]);
 
-  /** Undo of "Use in…": the sheets it made go out again, the open one last of them. False when they stay. */
+  /** Undo of "Use in…", a PivotTable or a comparison: the sheets it made go out again, the open one last of them. False when they stay. */
   const takeOut = useCallback((b: BroughtSheets) => inTurn(async () => {
     const d = live.current;
     if (!d) return false;
@@ -434,7 +435,7 @@ export function useSheets(active = true) {
     if ('why' in done) { setMessage(done.why); return false; }
     for (const s of b.sheets) filtersFollow({ workbook: d.workbook, sheet: s.sheet }, null);
     if (done.held) setJustTrashed({ name: d.workbook, held: done.held });
-    const left = (await refresh()).find((w) => w.name === d.workbook)?.sheets[0];
+    const sheets = (await refresh()).find((w) => w.name === d.workbook)?.sheets ?? [], left = sheets.find((s) => s === b.from) ?? sheets[0];
     if (left) await open(d.workbook, left); else { live.current = null; setData(null); }
     return true;
   }), [inTurn, refresh, open]);

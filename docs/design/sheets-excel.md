@@ -52,6 +52,9 @@ of variance. The formulas (`T.TEST`, `F.TEST`, `CHISQ.TEST`, `CONFIDENCE.T` and 
 `sheets.analyze` and `db.analyze` share one set of sums, `crates/mobius-workspace/src/stats.rs`, checked against SciPy.
 Rows added past the table's end are not in the comparison, as with a pivot table; a new group is not either.
 
+A sheet made whole (a PivotTable, a comparison, a table from "Use in…") starts with one step of undo: its making. Undo takes
+the sheet out and goes back to the one it was made from; there is no Redo of it, and a sheet changed since by anyone else stays.
+
 ## How a sheet is shown is kept with the workbook
 
 Number formats, column widths, the header row and the frozen first column used to be remembered per device. They are

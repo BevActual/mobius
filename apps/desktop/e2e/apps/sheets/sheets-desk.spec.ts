@@ -209,3 +209,35 @@ test('Style is a card beside the grid: numbers and tables as pictures, fills, li
   await tool.click();
   await expect(card).toBeHidden();
 });
+
+test('Undo takes a PivotTable\'s sheet out again, back to the table it was made of, each time one is made', async () => {
+  await start();
+  const undo = () => shell().getByRole('button', { name: 'Undo', exact: true });
+  const tab = (name: string) => shell().getByRole('tab', { name, exact: true });
+  const pivot = () => path.join(book(), 'Pivot.csv');
+  const make = async () => {
+    await tab('Timeline').click();
+    await cell('B2').click();
+    await shell().getByRole('button', { name: 'Add', exact: true }).click();
+    await shell().getByRole('menuitem', { name: 'PivotTable…' }).click();
+    await shell().getByRole('dialog', { name: 'PivotTable' }).getByRole('button', { name: 'Create' }).click();
+    await expect(tab('Pivot')).toHaveAttribute('aria-selected', 'true');
+    await expect(cell('A1')).toHaveText('Sum of Spent by Month');
+  };
+  await make();
+  await undo().click();
+  await expect(tab('Pivot')).toHaveCount(0);
+  await expect(tab('Timeline')).toHaveAttribute('aria-selected', 'true');
+  expect(fs.existsSync(pivot())).toBe(false);
+  // Made again under the same name, by the keys this time, with a change of one's own taken back first.
+  await make();
+  await cell('F9').click();
+  await shell().keyboard.type('mine');
+  await shell().keyboard.press('Enter');
+  await expect(cell('F9')).toHaveText('mine');
+  await shell().keyboard.press('Control+z');
+  await expect(cell('F9')).toHaveText('');
+  await shell().keyboard.press('Control+z');
+  await expect(tab('Pivot')).toHaveCount(0);
+  expect(fs.existsSync(pivot())).toBe(false);
+});
