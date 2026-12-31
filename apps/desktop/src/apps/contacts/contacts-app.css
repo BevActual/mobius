@@ -44,7 +44,8 @@
 .ct-edit input, .ct-edit select, .ct-edit textarea, .ct-field input { font: inherit; color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); padding: 6px 8px; min-width: 0; }
 .ct-edit textarea { resize: vertical; }
 .ct-edit-names { flex: 1; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
-.ct-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.ct-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--sp-2); }
+.ct-edit :is(.ct-field, input, select, textarea) { min-width: 0; max-width: 100%; }
 .ct-photo-btn { border: 0; padding: 0; background: none; border-radius: 50%; cursor: pointer; }
 .ct-photo-btn:hover { filter: brightness(0.95); }
 .ct-many-field { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }

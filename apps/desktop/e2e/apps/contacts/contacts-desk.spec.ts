@@ -148,6 +148,12 @@ test('nothing Contacts can do is lost: search, places, edit, share, move and del
   await shell().keyboard.press('Escape');
   await people().getByRole('option', { name: /Sam Okafor/ }).click();
   await shell().getByRole('button', { name: 'Edit', exact: true }).click();
+  // Beside an open thread the form has little room: its fields go under each other, and none runs past its edge.
+  const form = app().getByRole('form', { name: 'Edit Sam Okafor' });
+  await form.evaluate((f) => { f.style.width = '260px'; });
+  expect(await form.evaluate((f) => [...f.querySelectorAll('input, select, textarea')].filter((i) => i.getBoundingClientRect().right > f.getBoundingClientRect().right + 1).length)).toBe(0);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'ct-narrow.png') });
+  await form.evaluate((f) => { f.style.width = ''; });
   await app().getByRole('form', { name: 'Edit Sam Okafor' }).getByRole('textbox', { name: 'Nickname' }).fill('Sammy');
   await app().getByRole('button', { name: 'Save' }).click();
   await expect(person('Sam Okafor')).toContainText('“Sammy”');
