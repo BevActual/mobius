@@ -33,7 +33,7 @@ impl Papers<'_> {
             "search" => web::search(text(0).unwrap_or_default(), args.get(1).and_then(Value::as_u64).unwrap_or(1) as usize, args.get(2) == Some(&Value::Bool(true))),
             "lookUp" => web::look_up(text(0).unwrap_or_default()),
             "check" => self.check(&args.first().and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>()),
-            "leave" => self.papers.looked(&args.first().and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>(), chrono::Local::now().date_naive()),
+            "leave" => self.papers.looked(&args.first().and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>(), chrono::Local::now().date_naive(), false),
             // The page open in a tab, read as the person sees it, so one behind their sign-in works too.
             "fromTab" => self.of_tab(text(0).unwrap_or_default()),
             "fromPdf" => self.of_pdf(text(0).unwrap_or_default()),
@@ -64,7 +64,7 @@ impl Papers<'_> {
         let said: Vec<Value> = said.into_iter().filter_map(std::sync::OnceLock::into_inner).collect();
         // One found wrong is asked about again until it is put right or left; one with no answer now, the next time.
         let right: Vec<String> = said.iter().filter(|r| r["state"] == "right").filter_map(|r| r["id"].as_str().map(str::to_owned)).collect();
-        self.papers.looked(&right, chrono::Local::now().date_naive())?;
+        self.papers.looked(&right, chrono::Local::now().date_naive(), true)?;
         Ok(json!({ "papers": said }))
     }
 

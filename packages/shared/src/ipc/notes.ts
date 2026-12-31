@@ -50,7 +50,8 @@ export interface Paper {
   DOI?: string;
   URL?: string;
   /** `file`: its PDF, by its path in the workspace. */
-  custom?: { file?: string };
+  /** Its PDF here, the day it was last looked up, and whether doi.org or Crossref then had it as it is here. */
+  custom?: { file?: string; seen?: string; found?: boolean };
   [field: string]: unknown;
 }
 /** Some words of a citation or a reference, in one look. */

@@ -29,6 +29,7 @@ import { SheetRulesDialog } from './SheetRules';
 import { GoalSeekDialog } from './SheetGoalSeek';
 import { NameManagerDialog, isCellName } from './SheetNames';
 import { SheetMaking, type Making } from './SheetMaking';
+import { useUnits } from './SheetUnits';
 import './sheets.css';
 import { type SheetElse, type SheetsState } from './useSheets';
 import { arrive } from '../../common/basics/arrive';
@@ -544,6 +545,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const { used, headerOn, footerAt, filterTo, hidden, fitted, numberHead, groupedCols, errorCount, paints } = useSheetSums(data, { header, formats, filters });
   // Subtotals count only the rows in view; what the filter itself looks at stays the sheet's own.
   const values = useFiltered(data, hidden);
+  const units = useUnits(data?.cells, headerOn);
   const display = (r: number, c: number) => cellShown(raw(r, c), shown(r, c), formats[c], groupedCols.has(c));
   // A selection takes in whole every merged block it touches.
   const sel = grow(rangeOf(anchor, focus), merges);
@@ -1320,13 +1322,14 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const formatEntries = (c0: number, c1: number): MenuEntry[] => NUMBER_FORMATS.map((f) => ({
     label: `${f.label} (${f.example})`, icon: check((formats[c0] ?? 'auto') === f.id), run: back(() => setFormat(c0, c1, f.id)),
   }));
+  const unitsEntry = (c: number): MenuEntry[] => (headerOn && used.rows > 0 ? [{ label: 'Units…', separated: true, run: () => { select({ r: 0, c }); setMaking('units'); } }] : []);
   const columnEntries = (c: number): MenuEntry[] => [
     { label: 'Sort A to Z', run: back(() => sortBy(c, true)) },
     { label: 'Sort Z to A', run: back(() => sortBy(c, false)) },
     { label: 'Add column before', separated: true, run: back(() => void shiftAt('column', c, true)) },
     { label: 'Add column after', run: back(() => void shiftAt('column', c + 1, true)) },
     { label: 'Fit to contents', run: back(() => fitColumn(c)) },
-    ...formatEntries(c, c).map((e, i) => (i === 0 ? { ...e, separated: true } : e)),
+    ...formatEntries(c, c).map((e, i) => (i === 0 ? { ...e, separated: true } : e)), ...unitsEntry(c),
     { label: 'Delete column', danger: true, separated: true, run: back(() => void shiftAt('column', c, false)) },
   ];
 
@@ -1448,7 +1451,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
         </div>, document.body)}
       {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the sheet's own. */}
       <ToolbarUndoFrom undo={() => void undo()} redo={() => void redo()} canUndo={steps.undo.length > 0} canRedo={steps.redo.length > 0} />
-      {one && <SheetsBar add={adds} style={cellStyles} number={formatEntries(sel.c0, sel.c1)} sums={sumEntries} arrange={arrangeEntries} errors={{ count: errorCount, next: goError }}
+      {one && <SheetsBar add={adds} style={cellStyles} number={[...formatEntries(sel.c0, sel.c1), ...unitsEntry(sel.c0)]} sums={sumEntries} arrange={arrangeEntries} errors={{ count: errorCount, next: goError }}
         chart={chart ? {
           kinds: CHART_KINDS.map((k) => ({ label: k.label, checked: chart.kind === k.id, run: () => changeChart({ kind: k.id }) })),
           cells: [
@@ -1786,6 +1789,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
                       data-num={isFigure(value) || (r === 0 && numberHead[c]) || undefined}
                       data-table={(r < used.rows && c < used.cols) || undefined}
                       data-error={isError(value) || undefined}
+                      {...units.mark(r, c)}
                       data-formula={raw(r, c).startsWith('=') || undefined}
                       data-changed={showReview && (changed.has(key) || markedNew(r, c)) ? true : undefined}
                       data-match={matchKeys.has(key) || undefined}
@@ -1823,7 +1827,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
                                   <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg>
                                 </button>
                               </span>
-                            : sparkAt(r, c) ?? display(r, c)}
+                            : sparkAt(r, c) ?? units.cell(r, c) ?? display(r, c)}
                       {filters && headerOn && r === 0 && c < used.cols && !here && (
                         <button type="button" className="sheet-filter-btn" tabIndex={-1} aria-haspopup="dialog" data-active={(filters[c]?.length ?? 0) > 0 || undefined}
                           aria-label={`Filter ${shown(0, c) || columnName(c)}${(filters[c]?.length ?? 0) > 0 ? ', filtered' : ''}`} title={(filters[c]?.length ?? 0) > 0 ? 'Filtered (Alt+Down)' : 'Filter (Alt+Down)'}
@@ -1856,7 +1860,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
         return <PointMenu x={pickMenu.x} y={pickMenu.y} label={`Choices for ${cellName(pickMenu.r, pickMenu.c)}`} onClose={(elsewhere) => { setPickMenu(null); if (!elsewhere) grid.current?.focus(); }}
           entries={[...choices.map((ch) => ({ label: ch, icon: check(ch === now), run: () => put(ch) })), ...(now ? [{ label: 'Clear', separated: true, run: () => put('') }] : [])]} />;
       })()}
-      {making && <SheetMaking what={making} sheets={sheets} data={data} at={{ r: sel.r0, c: sel.c0 }} show={display} freshName={freshName}
+      {making && <SheetMaking what={making} sheets={sheets} data={data} at={{ r: sel.r0, c: sel.c0 }} show={display} freshName={freshName} onHeading={(c, text) => void apply([{ row: 0, col: c, text }])}
         onGo={(r, c) => { setMaking(null); select({ r, c }); grid.current?.focus(); }} onClose={() => { setMaking(null); grid.current?.focus(); }} />}
       {namesOpen && <NameManagerDialog names={names} sheet={data.sheet} range={rangeName(sel)} onChange={sheets.setNames} onGo={goName}
         onClose={() => { setNamesOpen(false); grid.current?.focus(); }} />}

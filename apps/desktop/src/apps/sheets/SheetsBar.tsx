@@ -102,6 +102,7 @@ export function SheetsBar({ add, style, number, sums, arrange, errors, chart, na
       { label: 'Bold', checked: style.bold, keys: 'Ctrl+B', run: () => style.mark('b') }, { label: 'Italic', checked: style.italic, keys: 'Ctrl+I', run: () => style.mark('i') }, { label: 'Underline', checked: style.underline, keys: 'Ctrl+U', run: () => style.mark('u') },
       ...style.align.map((e) => ({ ...e, label: `Align ${e.label.toLowerCase()}` })), ...style.borders, ...style.rows,
     ].map(({ icon: _i, ...e }) => e) }] : []),
+    { label: 'Number format', entries: number.map(({ icon: _i, ...e }) => e) },
     { label: 'Sum', entries: sums },
     { label: 'Sort and filter', entries: arrange },
     ...tools,

@@ -11,7 +11,21 @@ export const OPEN_PDF_EVENT = 'mobius:open-pdf';
 
 const NO_PDF = 'A PDF can’t be made here. Print it to one, and attach that.';
 
-export interface OpenPdf { path: string; title: string }
+export interface OpenPdf { path: string; title: string; /** The page to open it at. */ page?: number }
+
+let landing: { path: string; page: number } | null = null;
+/** Opens a PDF of the PDF app (its path inside `pdf/`), at a page when one is given. */
+export function openPdf(what: OpenPdf): void {
+  landing = what.page ? { path: what.path, page: what.page } : null;
+  window.dispatchEvent(new CustomEvent<OpenPdf>(OPEN_PDF_EVENT, { detail: what }));
+}
+/** The page this PDF was asked to open at, once. */
+export function takeLanding(path: string): number | null {
+  if (landing?.path !== path) return null;
+  const { page } = landing;
+  landing = null;
+  return page;
+}
 
 /** The name a saved PDF gets: the item's own title, without what the file system cannot hold. */
 export function pdfName(title: string): string {

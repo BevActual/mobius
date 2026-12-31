@@ -1094,6 +1094,40 @@ test('What stands out looks at every pair of columns, checks finds in rows kept 
   await shot('answer');
 });
 
+test('Units: a heading’s unit in grey, what a formula comes to, and a length added to a time says so in place of a number', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  const rows = [[0.2, 9.02], [0.3, 10.93], [0.4, 12.72], [0.5, 14.17]].map(([l, t], i) => `${l},${t},=B${i + 2}/10,=C${i + 2}^2,=A${i + 2}+C${i + 2}`);
+  fs.writeFileSync(path.join(book, 'Pendulum.csv'), `Length (m),Ten swings (s),One swing,Squared,Sum\n${rows.join('\n')}\n`);
+  fs.writeFileSync(path.join(book, '.order'), '["Budget","People","Pendulum"]');
+  await start();
+  const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) for (const scheme of ['light', 'dark'] as const) { await shell().emulateMedia({ colorScheme: scheme }); await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `sheets-units-${name}-${scheme}.png`) }); } };
+  await shell().getByRole('tablist', { name: 'Sheets' }).getByRole('tab', { name: 'Pendulum' }).click();
+  await expect(cell('A1')).toHaveText('Length m');
+  await expect(cell('C1')).toHaveText('One swing s');
+  await expect(cell('D1')).toHaveText('Squared s²');
+  await expect(cell('E3')).toHaveText('Units differ');
+  await expect(cell('E3')).toHaveAttribute('title', 'This adds m and s, which can’t go together.');
+  await cell('C3').click();
+  await runTool(shell(), 'Units…');
+  const card = shell().getByRole('dialog', { name: 'Units' });
+  await expect(card).toContainText('One swingTen swings ÷ 10');
+  await expect(card).toContainText('One swing², s²');
+  await expect(card).toContainText('Sum, 4 cells This adds m and s, which can’t go together.');
+  await shot('card');
+  // One that isn't a unit is said so; a right one goes into the heading, and what doesn't fit it is told.
+  await card.getByLabel('One swing').fill('swings');
+  await expect(card.getByRole('alert')).toHaveText('That isn’t a unit Mobius knows. Write it as m, km/h or m/s².');
+  await card.getByLabel('One swing').fill('m');
+  await card.getByLabel('One swing').press('Enter');
+  await expect(card).toContainText('This comes to s, and its heading says m.');
+  await expect.poll(() => fs.readFileSync(path.join(book, 'Pendulum.csv'), 'utf8')).toMatch(/^Length \(m\),Ten swings \(s\),One swing \(m\),/);
+  await card.getByRole('button', { name: 'Show C2' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(cell('C2')).toHaveAttribute('aria-selected', 'true');
+  await expect(cell('C2')).toHaveText('0.902');
+  await shot('off');
+});
+
 test('Style: bold, a fill, a text color and alignment on the chosen cells, kept beside the workbook; Ctrl+B toggles, Undo takes a style back, and styles move with an added row', async () => {
   const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
   const kept = () => { try { return JSON.parse(fs.readFileSync(path.join(book, '.styles.json'), 'utf8')) as Record<string, Record<string, Record<string, unknown>>>; } catch { return {}; } };

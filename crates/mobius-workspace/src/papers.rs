@@ -459,13 +459,17 @@ impl Papers {
     }
 
     /// These papers were looked up on `day`, or the person said to leave them: not asked about again for a while. What
-    /// they say changes nothing else, and an edit to a paper's details clears it.
-    pub fn looked(&self, ids: &[String], day: NaiveDate) -> Res<Value> {
+    /// they say changes nothing else, and an edit to a paper's details clears it. `found`: they were found to be right,
+    /// which a citation's card then says.
+    pub fn looked(&self, ids: &[String], day: NaiveDate, found: bool) -> Res<Value> {
         self.change(|all| {
             for paper in all.iter_mut().filter(|p| p.get("id").and_then(Value::as_str).is_some_and(|id| ids.iter().any(|i| i == id))) {
                 let own = paper.entry("custom").or_insert_with(|| json!({}));
                 if own.is_object() {
                     own["seen"] = json!(day.to_string());
+                    if found {
+                        own["found"] = json!(true);
+                    }
                 }
             }
             Ok(json!({ "ok": true }))
@@ -544,10 +548,11 @@ fn put(all: &mut Vec<Map<String, Value>>, mut paper: Map<String, Value>, key: Op
     };
     if let Some(at) = all.iter().position(same) {
         if let Some(file) = paper.remove("custom") {
-            let seen = all[at].get("custom").and_then(|c| c.get("seen")).cloned();
-            all[at].insert("custom".into(), file);
-            if let Some(seen) = seen {
-                all[at]["custom"]["seen"] = seen;
+            let had = all[at].insert("custom".into(), file);
+            for key in ["seen", "found"] {
+                if let Some(kept) = had.as_ref().and_then(|c| c.get(key)) {
+                    all[at]["custom"][key] = kept.clone();
+                }
             }
         }
         return Ok((Value::Object(all[at].clone()), false));

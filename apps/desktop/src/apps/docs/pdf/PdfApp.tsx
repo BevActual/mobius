@@ -9,6 +9,7 @@ import { AnnotationEditorType, AnnotationMode, GlobalWorkerOptions, getDocument,
 import { EventBus, PDFFindController, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { pagesToPrint, printDoc } from '../../../common/pages/print-doc';
+import { OPEN_PDF_EVENT, takeLanding } from '../../../common/pages/save-pdf';
 import { onPrintKey } from '../../../ui/find-box';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { isNotesFailure } from '@mobius/shared';
@@ -165,7 +166,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
 
   /** Opens bytes as the document shown, keeping the page and zoom when it is the same file again. */
   const show = useCallback(async (data: Uint8Array, keepPlace: boolean) => {
-    const at = keepPlace ? viewer.current?.currentPageNumber : undefined;
+    const at = keepPlace ? viewer.current?.currentPageNumber : (takeLanding(pathNow.current ?? '') ?? undefined);
     const zoom = keepPlace ? viewer.current?.currentScaleValue : undefined;
     // pdf.js takes the buffer it is given to its worker: it gets a copy, so ours stays whole for pdf-lib and saving.
     const task = getDocument({ data: data.slice(), enableXfa: false });
@@ -252,6 +253,13 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
     });
     return () => { live = false; void keepNow(); };
   }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Asked for at a page while it is already open.
+  useEffect(() => {
+    const on = () => { const at = docNow.current && pathNow.current ? takeLanding(pathNow.current) : null; if (at && viewer.current) viewer.current.currentPageNumber = Math.min(at, docNow.current!.numPages); };
+    window.addEventListener(OPEN_PDF_EVENT, on);
+    return () => window.removeEventListener(OPEN_PDF_EVENT, on);
+  }, []);
 
   // Changed by another program or by Mobius while open (and not by us): read again, unless we have changes waiting.
   useEffect(() => window.mobius.pdf?.onChanged((c) => {
