@@ -1,6 +1,19 @@
 import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 
+/** Who is still connected to a server here. Mobius waits for new mail on a line of its own, and may be on it as a test
+ * ends: a server that is closed waits for everyone to hang up, so `shut` hangs up itself. */
+const lines = new WeakMap<net.Server, Set<net.Socket>>();
+function held(server: net.Server, socket: net.Socket): void {
+  const all = lines.get(server) ?? new Set<net.Socket>();
+  lines.set(server, all.add(socket));
+  socket.on('close', () => all.delete(socket));
+}
+const shut = (server: net.Server) => new Promise<void>((done) => {
+  server.close(() => done());
+  for (const socket of lines.get(server) ?? []) socket.destroy();
+});
+
 /** A tiny IMAP server for the tests: one account, an INBOX of the messages given, and a Sent mailbox. */
 export interface MailFixture { imapPort: number; smtpPort: number; sent: string[]; /** Every IMAP command the app sent, without its tag. */ commands: string[]; /** The password is another from now on, and who is signed in is put out. */ newPassword: (to: string) => void; close: () => Promise<void> }
 export interface FakeMessage { uid: number; flags: string; raw: string }
@@ -12,6 +25,7 @@ export async function startMailServers(password: string, messages: FakeMessage[]
   const kept: FakeMessage[] = [];
   const signedIn = new Set<net.Socket>();
   const imap = net.createServer((socket) => {
+    held(imap, socket);
     signedIn.add(socket);
     socket.on('error', () => undefined);
     socket.write('* OK fake IMAP ready\r\n');
@@ -70,6 +84,7 @@ export async function startMailServers(password: string, messages: FakeMessage[]
     socket.on('error', () => {});
   });
   const smtp = net.createServer((socket) => {
+    held(smtp, socket);
     socket.write('220 fake SMTP ready\r\n');
     let data = false;
     let message = '';
@@ -103,7 +118,7 @@ export async function startMailServers(password: string, messages: FakeMessage[]
     sent,
     commands,
     newPassword: (to) => { password = to; for (const socket of signedIn) socket.destroy(); },
-    close: async () => { await new Promise((r) => imap.close(() => r(null))); await new Promise((r) => smtp.close(() => r(null))); },
+    close: async () => { await shut(imap); await shut(smtp); },
   };
 }
 
@@ -115,6 +130,7 @@ export async function startSieveServer(password: string, extensions = 'fileinto 
   let running = active;
   const quoted = (line: string): string[] => [...line.matchAll(/"((?:[^"\\]|\\.)*)"|(\{\d+\+?\})/g)].map((m) => (m[1] ?? m[2] ?? '').replace(/\\(.)/g, '$1'));
   const server = net.createServer((socket) => {
+    held(server, socket);
     let buffer = Buffer.alloc(0);
     const say = (s: string) => socket.write(s + '\r\n');
     say(`"IMPLEMENTATION" "Fake"\r\n"SIEVE" "${extensions}"\r\n"SASL" "PLAIN"\r\nOK "Hello"`);
@@ -146,5 +162,5 @@ export async function startSieveServer(password: string, extensions = 'fileinto 
     socket.on('error', () => {});
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { port: (server.address() as AddressInfo).port, scripts, active: () => running, close: () => new Promise((resolve) => server.close(() => resolve())) };
+  return { port: (server.address() as AddressInfo).port, scripts, active: () => running, close: () => shut(server) };
 }

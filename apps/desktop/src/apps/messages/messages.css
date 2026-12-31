@@ -286,11 +286,14 @@
 .msg-list-problem { margin: 0; padding: 0 var(--sp-2) var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
 .msg-list-problem strong { color: var(--ink); font-weight: var(--fw-semibold); }
 .msg-rows { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.messages-side[data-desk][data-desk] .msg-row.msg-row.msg-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; column-gap: 11px; row-gap: 1px; align-items: center; width: 100%; height: auto; min-height: 56px; padding: 8px 10px; line-height: 1.35; font-weight: normal; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: default; }
-.messages-side[data-desk][data-desk] .msg-row.msg-row.msg-row:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
-.messages-side[data-desk][data-desk] .msg-row.msg-row.msg-row[aria-current] { background: color-mix(in srgb, var(--one-tint, var(--app-messages)) 15%, transparent); }
+.messages-side[data-desk][data-desk] .msg-row.msg-row.msg-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 1px; align-items: center; width: 100%; height: auto; min-height: 64px; padding: 8px 12px; line-height: 1.35; font-weight: normal; border: 0; border-radius: 16px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: default; }
+.messages-side[data-desk][data-desk] .msg-row.msg-row.msg-row:hover { background: var(--group); }
+.messages-side[data-desk][data-desk] .msg-row.msg-row.msg-row[aria-current] { background: var(--row-pick); }
+/* The list is on the page itself, as Mail's is: no ground of its own, no line beside it. */
+.app[data-one]:has(.messages-side[data-desk]) { --side: var(--page); }
+.app[data-one] .ui-dock[data-dock="left"] .messages-side[data-desk] .side-search { height: 36px; border: 0; border-radius: 18px; background-color: var(--soft); box-shadow: none; }
 .msg-rows .msg-row > :is(.face, .msg-tile) { grid-row: 1 / 3; }
-.msg-tile { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.msg-tile { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
 [data-desk] .messages-run:not([data-me]) > .messages-one:not([data-mobius]) { flex-flow: row wrap; column-gap: 8px; }
 [data-desk] .messages-run:not([data-me]) > .messages-one:not([data-mobius]) > :is(.messages-text, .messages-offers) { flex: 0 0 100%; }
 .msg-tile svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
@@ -316,7 +319,8 @@
 [data-desk] .messages-one { max-width: min(640px, 100%); }
 [data-desk] .messages-run[data-me] > .messages-one { max-width: min(560px, 88%); }
 [data-desk] .messages-run:not([data-me]) > .messages-one:not([data-mobius]) > .messages-text:not([data-emoji]) { padding: 0; border-radius: 0; background: none; box-shadow: none; }
-[data-desk] .messages-run[data-me] > .messages-one:not([data-mobius]) > .messages-text:not([data-emoji]) { padding: 9px 15px; border-radius: 20px; }
+[data-desk] .messages-run[data-me] > .messages-one:not([data-mobius]) > .messages-text:not([data-emoji]) { --mine: color-mix(in srgb, var(--one-tint, var(--app-messages)) 17%, var(--page, var(--paper))); padding: 9px 15px; border-radius: 20px; color: var(--ink); }
+[data-desk] .messages-run[data-me] > .messages-one:not([data-mobius]) > .messages-text :is(.messages-code, .messages-block, .messages-mention) { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 [data-desk] .messages-run:not([data-me]) .messages-mention { padding: 0; background: none; }
 [data-desk] .messages-reactions { gap: 6px; margin: 4px 0 2px; }
 [data-desk] .messages-reactions li, [data-desk] .messages-reactions li[data-mine] { background: color-mix(in srgb, var(--ink) 6%, transparent); box-shadow: none; }

@@ -5,7 +5,6 @@
  */
 import { useState, type ReactNode } from 'react';
 import { Slider } from '../../../ui/Slider';
-import { MobiusMark } from '../../../common/basics/MobiusMark';
 import { FONTS, fontStack, resolveColor, shadowsOf, typeOf, type DesignDoc, type DesignFrame, type DesignNode, type Shadow } from '../design-format';
 import { setShadows } from './parts';
 import { WEIGHTS } from './inspector';
@@ -65,14 +64,12 @@ export interface ChosenCardProps {
   onAll: () => void;
   /** Asks for the address a press opens, among all the settings. */
   onAddress: () => void;
-  onAsk?: ((words: string) => void) | undefined;
 }
 
 /** Keyed by what is chosen, so a slider keeps its range for as long as that is. */
-export function ChosenCard({ doc, frame, node, setNode, setFrame, onSettled, onType, onAll, onAddress, onAsk }: ChosenCardProps) {
+export function ChosenCard({ doc, frame, node, setNode, setFrame, onSettled, onType, onAll, onAddress }: ChosenCardProps) {
   const item = node ?? frame;
   const [top] = useState(() => sliderTop(item.h));
-  const [words, setWords] = useState('');
   const set = (fn: (x: DesignNode | DesignFrame) => void, typing?: string) => (node ? setNode(fn, typing) : setFrame(fn, typing));
   const type = node?.type === 'text' ? typeOf(node, doc) : null;
   const short = Math.min(item.w, item.h), shadow = shadowKind(shadowsOf(item));
@@ -125,12 +122,6 @@ export function ChosenCard({ doc, frame, node, setNode, setFrame, onSettled, onT
             {shadow === 'own' && <option value="own">Its own</option>}
           </select>
         </Row>
-      )}
-      {onAsk && (
-        <form className="design-quick-ask" onSubmit={(e) => { e.preventDefault(); if (words.trim()) { onAsk(words.trim()); setWords(''); } }}>
-          <MobiusMark size={16} />
-          <input type="text" aria-label={`Ask Mobius to change ${item.name}`} placeholder="Make it calmer" value={words} maxLength={500} onChange={(e) => setWords(e.target.value)} />
-        </form>
       )}
     </div>
   );

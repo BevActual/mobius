@@ -482,7 +482,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   the money went, by group against its budgets. Beside it is what is **to sort**, with a category offered when the book's
   rules or like payees give one (the tick files it), what is **coming up** in the next two weeks, and the latest
   payments. A book without budgets, or one account chosen, shows what was spent so far against the month before instead.
-  **Goals** and **Reports** are in the bar; the accounts, **All transactions**, **Budget** and **Subscriptions** are under the
+  **Investing**, **Goals** and **Reports** are in the bar; the accounts, **All transactions**, **Budget** and **Subscriptions** are under the
   book's name, and the button at the top left goes back to the month. With the Desk off, a book opens on its
   transactions, with every view in one row.
 - **Bring in** (toolbar): a bank's export as CSV, OFX or QFX. A CSV's columns, its date order (day or month first) and
@@ -521,6 +521,22 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   with its receipt), and **Save as CSV** (kept with the book's files) for a spreadsheet or an accountant.
 - **Worth a look** (in Reports): a payee charging the same amount twice within three days, a charge far over what
   that payee usually takes, and a repeating charge that went up. **Looks fine** puts one away for good.
+- **Investing**: the shares and funds you own, wherever you bought them. **Add what you own…** writes down what you
+  bought or sold, and a broker's own list of it (CSV, from Schwab, Fidelity, Vanguard, Robinhood and others) comes in like a
+  bank's file; dropping it on Money is enough. Splits since are worked in.
+  - **Connect…** adds prices and a practice account. Both come from Alpaca, a US broker, with a free key you make there; it
+    needs an email address and has no real money in it. Then Investing shows what it is all worth, today's change, how it compares with
+    what you paid, and its line over a day, a week, a month, half a year, a year or all of it. The line rises when you add money too.
+  - Beside it: **Worth knowing** (a company that has become much more of the whole than it was of the money you put in; a
+    fact, never advice), **Watching** (**+** adds a company) and **How it is spread**.
+  - Press a company for its own page: its price and chart, with what you paid on average and where you bought marked. The
+    star watches it.
+  - **Practice** (the switch beside the title) is an account with pretend money, kept apart from what you own. A company's
+    card then buys or sells: **Now**, **At a price**, or **If it rises** (**If it falls** when selling). Set the amount, or say
+    it ("buy $500", "sell half", "buy 2 shares at 190"), then **Review the order** and **Place practice order**. Saying an order
+    only fills the card in. An order that waits is in whole shares, lasts until the market closes, and can be **taken back**.
+  - Mobius can't place orders, and there is no way to trade real money here. Shares and funds listed in the US only, in US
+    dollars, with prices from one exchange (IEX), so they can differ a little from your broker's.
 - **Accounts** (across the top): every account's balance, and all of them together; choose one to see only its
   transactions. **Accounts and currency…** (under the book's name) renames them, sets each one's opening balance and the book's currency.
 - **Money with Mobius…** (under the book's name, or Ctrl+K): ask where the money went, to file what is not filed, to
@@ -528,7 +544,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   you to keep.
 - Undo takes back a whole step: filing a payee, its rule and the others it filed go back together.
 
-**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals, what you own and owe), with each year's
+**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals, what you own and owe, shares bought and sold, companies you watch), with each year's
 transactions and the receipts beside it in `<book> files/` (`<year>.csv`), which opens in Sheets or any spreadsheet. See the agent guide,
 [docs/agent/money.md](../agent/money.md), and the plan, [new-apps.md](../design/new-apps.md).
 

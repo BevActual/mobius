@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { isNotesFailure, type DbCell } from '@mobius/shared';
 import { useIn, type Parcel } from '../../common/between/handing';
 import { daysFrom } from '../../common/time/dates';
@@ -108,10 +108,15 @@ export const titleOf = (row: ChosenRow, db: DatabasesState): string => {
   return (t >= 0 ? editText(row.values[t] ?? null).trim() : '') || `Row ${row.at + 1}`;
 };
 
+/** Asks Mobius about the chosen row; null where nothing can be asked. */
+export const AskOfRow = createContext<((prompt: string) => void) | null>(null);
+
 /** The chosen row as a card beside the work (the Desk on): what it is and where it stands, what else is known, and what to do with it. */
 export function RowBeside({ db, row, named, onEmail }: { db: DatabasesState; row: ChosenRow | null; /** Starts a message to an address. */ onEmail?: ((to: string) => void) | undefined; /** With a line for the name itself, where the row can be renamed nowhere else. */ named?: boolean }) {
+  const ask = useContext(AskOfRow);
   return (
-    <PanelTab id="record" name="Record" shown={false} beside={row ? titleOf(row, db) : null}>
+    <PanelTab id="record" name="Record" shown={false} beside={row ? titleOf(row, db) : null}
+      onSay={ask && row ? (words) => ask(`About “${titleOf(row, db)}”, a row of the table “${db.table}” in my database “${db.open}”: ${words}`) : undefined}>
       {row ? <RowCard key={`${db.open}/${db.table}/${row.rowid || row.at}`} db={db} row={row} name={titleOf(row, db)} named={named === true} onEmail={onEmail} /> : <div className="db-record empty"><p>Pick a row to see it here.</p></div>}
     </PanelTab>
   );
@@ -192,11 +197,12 @@ function RowCard({ db, row: given, name, named, onEmail }: { db: DatabasesState;
     }} />;
     return <CellInput start={editText(start)} onDone={(text) => { setEditing(null); if (text !== null && text !== editText(start)) void put(j, typedValue(text, typeOf(j)?.type ?? '')); }} />;
   };
-  const value = (j: number, said: React.ReactNode, className = 'db-one-value') => {
+  const value = (j: number, said: React.ReactNode, className = 'db-one-value', color?: string) => {
+    const tint = color ? { 'data-state': true, style: { '--choice': color } as React.CSSProperties } : {};
     if (editing === j) return <span className="db-one-value" data-editing>{field(j, values[j] ?? null)}</span>;
     return can(j)
-      ? <button type="button" className={className} aria-label={`Change ${columns[j]}: ${words(j) || 'empty'}`} data-empty={!words(j) || undefined} onClick={() => setEditing(j)}>{said}</button>
-      : <span className={className} data-empty={!words(j) || undefined}>{said}</span>;
+      ? <button type="button" className={className} {...tint} aria-label={`Change ${columns[j]}: ${words(j) || 'empty'}`} data-empty={!words(j) || undefined} onClick={() => setEditing(j)}>{said}</button>
+      : <span className={className} {...tint} data-empty={!words(j) || undefined}>{said}</span>;
   };
   const line = (j: number) => <div key={columns[j]} className="db-one-line" data-key={looks[j]?.look === 'key' || undefined}><dt>{columns[j]}</dt><dd>{value(j, words(j) || 'Empty')}</dd></div>;
   const source = Number.isFinite(row.rowid) && db.open && db.table ? { database: db.open, table: db.table, rowid: row.rowid, open: (t: string) => void db.choose(db.open!, t) } : undefined;
@@ -205,8 +211,8 @@ function RowCard({ db, row: given, name, named, onEmail }: { db: DatabasesState;
       {row.picture && <img className="db-one-picture" src={row.picture} alt="" />}
       {s >= 0 && (
         <p className="db-one-state">
-          {value(s, <>{state && <i aria-hidden="true" style={{ '--choice': choiceColour(state.colour) } as React.CSSProperties} />}{words(s) || `No ${columns[s]!.toLowerCase()}`}</>, 'db-one-where')}
-          {due && editing !== s && <span>, {due}</span>}
+          {value(s, <>{state && <i aria-hidden="true" />}{words(s) || `No ${columns[s]!.toLowerCase()}`}</>, 'db-one-where', state ? choiceColour(state.colour) ?? undefined : undefined)}
+          {due && editing !== s && <span>{due}</span>}
         </p>
       )}
       <dl>

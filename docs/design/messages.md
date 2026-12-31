@@ -40,7 +40,7 @@ What is different (`MessagesList.tsx`, `MessageFoot.tsx`, `MessageOffers.tsx`; s
   counts as now, and the times of those read here are kept on this computer (`mobius.messages.times`, no words).
 - **Under the name**: Everyone, Unread, Rooms, People, each account, the Mobius space and Add an account, then Pin, Mute
   and Mark as read. When not everyone shows, a line above the list says what does, with Show everyone.
-- **What people say** is plain words beside their face; yours is a bubble in the app's colour. Reactions and replies are
+- **What people say** is plain words beside their face; yours is a bubble in a light tint of the app's colour, the words in ink. Reactions and replies are
   soft pills on one line.
 - **The box floats at the foot** as glass, and the messages end above whatever stands there (`--messages-foot`), so the
   newest is never behind it.

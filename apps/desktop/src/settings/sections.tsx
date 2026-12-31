@@ -111,7 +111,7 @@ function Slider({ label, value, range, step, onCommit, format }: { label: string
 
 /** Each theme's own frame, panel and ink, for its picture; System shows Light and Dark side by side. */
 const THEME_PICTURE: Record<Exclude<ThemeChoice, 'system'>, { frame: string; paper: string; ink: string }> = {
-  light: { frame: '#f4f3ef', paper: '#ffffff', ink: '#1b1b1a' },
+  light: { frame: '#f5f5f5', paper: '#ffffff', ink: '#1b1b1a' },
   mid: { frame: '#c9c9c5', paper: '#e3e3e0', ink: '#121211' },
   dark: { frame: '#09090a', paper: '#121214', ink: '#ededef' },
   cool: { frame: '#171b21', paper: '#1e232b', ink: '#e6eaf0' },

@@ -4,7 +4,7 @@ import { Look } from '../../common/library/FilesRecent';
 import { FileIcon } from '../../common/library/file-icons';
 import { dayLabel, daysFrom, nearDayLabel, timeLabel, weekdayLabel } from '../../common/time/dates';
 import { appOf } from '../../things';
-import { FootField } from '../../ui';
+import { SayField } from '../../composer/SayField';
 import { onFindKey } from '../../ui/find-box';
 
 /**
@@ -74,10 +74,19 @@ export function ThingCells({ path, type, modified, name, about }: { path: string
   </>;
 }
 
-/** A folder: its icon in its app's color, its name, and how many things it holds. */
+/** A folder as it looks: in its app's color, with a sheet showing at its mouth. */
+const Folder = ({ path }: { path: string }) => (
+  <svg className="files-folder-look" data-app={appOf(path) ?? 'files'} viewBox="0 0 44 34" aria-hidden="true">
+    <path d="M1 6a5 5 0 0 1 5-5h9.2a5 5 0 0 1 3.5 1.5L21 5h17a5 5 0 0 1 5 5v12H1z" />
+    <rect x="5" y="9" width="34" height="14" rx="2" />
+    <path d="M1 16h42v12a5 5 0 0 1-5 5H6a5 5 0 0 1-5-5z" />
+  </svg>
+);
+
+/** A folder: its picture, its name, and how many things it holds. */
 export function FolderCells({ path, name, about, end }: { path: string; name: ReactNode; about: ReactNode; end?: ReactNode }) {
   return <>
-    <FileIcon path={path} type="folder" />
+    <Folder path={path} />
     <span role="gridcell" className="files-cell files-thing-name">{name}</span>
     <span role="gridcell" className="files-cell files-about">{about}</span>
     {end}
@@ -112,7 +121,7 @@ export function FilesFind({ label, example, value, onChange, onPath }: {
   return <>
     <div className="files-fade" aria-hidden="true" />
     <div className="files-find" onKeyDown={(e) => { if (e.key === 'ArrowDown' && value.trim()) { e.preventDefault(); toFound(); } }}>
-      <FootField icon="find" label={label} example={example} value={value} onChange={onChange} inputRef={field} onEnter={() => { if (value.includes('/')) onPath(); else if (value.trim()) toFound(); }} />
+      <SayField icon="find" label={label} example={example} value={value} onChange={onChange} inputRef={field} onEnter={() => { if (value.includes('/')) onPath(); else if (value.trim()) toFound(); }} />
     </div>
   </>;
 }

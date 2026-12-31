@@ -3,8 +3,10 @@
  * one number for "am I all right", its line through the month and where it went; beside it what is to be sorted, what
  * comes out next and the latest payments. Everything else is one press from here, or under the book's name.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { MobiusMark } from '../../common/basics/MobiusMark';
 import { Button } from '../../ui';
+import { CategoryTile, GroupTile, groupColor } from './MoneyGlance';
 import { money, type Book, type Txn } from './money-format';
 import { monthName, monthSummary, monthsTo, spendingByDay, subscriptions, unfiledPart, upcoming } from './money-logic';
 import { leftToSpend, likelyCategory, toSort, usualSpending, whereItWent } from './money-month';
@@ -23,48 +25,39 @@ function when(date: string, today: string): string {
   const days = (Date.parse(today) - Date.parse(date)) / 86_400_000;
   return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : days > 1 && days < 7 ? utc(date, { weekday: 'long' }) : utc(date, { month: 'long', day: 'numeric' });
 }
-/** A round amount for the line's one mark, about half way up. */
-export function roundMark(most: number): number {
-  const half = most / 2;
-  if (half <= 0) return 0;
-  const step = 10 ** Math.floor(Math.log10(half));
-  return Math.round(half / step) * step;
-}
-
 const W = 300, H = 100;
-/** The number through the month, from its first day to the last one known. Pointing at a day reads it. */
+/** The number through the month, from its first day to today, or to its end once it is over. Pointing at a day reads it. */
 function MonthLine({ name, values, before, month, running, currency }: { name: string; /** At the month's start, then at the end of each day. */ values: readonly number[]; before?: readonly number[]; month: string; running: boolean; currency: string }) {
   const [at, setAt] = useState<number | null>(null);
-  const days = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate();
+  const last = values.length - 1, days = running ? Math.max(1, last) : new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate();
   const top = Math.max(1, ...values, ...(before ?? [])), low = Math.min(0, ...values);
   const x = (d: number) => (d / days) * W, y = (v: number) => H - ((v - low) / (top - low)) * H;
   const line = (list: readonly number[]) => list.slice(0, days + 1).map((v, d) => `${d ? 'L' : 'M'}${x(d).toFixed(1)} ${y(v).toFixed(1)}`).join('');
-  const last = values.length - 1, end = Math.min(at ?? last, last);
+  const end = Math.min(at ?? last, last);
   const whole = (v: number) => money(v, currency, { whole: true });
   const day = (d: number) => utc(`${month}-${String(Math.max(1, d)).padStart(2, '0')}`, { month: 'short', day: 'numeric' });
-  const mark = roundMark(top);
   // The last day's name takes the place of a mark it would stand on.
-  const marks = [1, 15].filter((d) => Math.abs(d - last) > 3 || d === last);
+  const marks = [1, 15].filter((d) => last - d > (d === 1 ? 5 : 3) || d === last);
   return (
     <div className="money-line" role="img" aria-label={`${name}: ${whole(values[0]!)} on ${day(1)}, ${whole(values[last]!)} ${running ? 'today' : `on ${day(last)}`}`}>
-      {[mark, 0].map((v, i) => (i === 0 && !mark ? null : <span key={v} className="money-line-mark" style={{ top: `${y(v)}%` }}><small>{whole(v)}</small></span>))}
       <div className="money-line-plot" onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAt(Math.max(0, Math.min(last, Math.round(((e.clientX - r.left) / r.width) * days)))); }} onPointerLeave={() => setAt(null)}>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
           {before?.some(Boolean) && <path data-before d={line(before)} />}
+          {last > 0 && <path data-under d={`${line(values)}L${x(Math.min(last, days)).toFixed(1)} ${H}L0 ${H}Z`} />}
           <path d={line(values)} />
         </svg>
         <i style={{ left: `${(x(end) / W) * 100}%`, top: `${y(values[end]!)}%` }} />
         {at !== null && <b data-end={end > days * 0.8 || undefined} style={{ left: `${(x(end) / W) * 100}%`, top: `${y(values[end]!)}%` }}>{day(end)} · {whole(values[end]!)}</b>}
       </div>
-      <p>{marks.map((d) => <small key={d} data-first={d === 1 || undefined} style={{ left: `${d === 1 ? 0 : (d / days) * 100}%` }}>{day(d)}</small>)}{!marks.includes(last) && <small data-last={last > days * 0.9 || undefined} style={{ left: `${(last / days) * 100}%` }}>{running ? 'Today' : day(last)}</small>}</p>
+      <p>{marks.map((d) => <small key={d} data-first={d === 1 || undefined} style={{ left: `${d === 1 ? 0 : (d / days) * 100}%` }}>{day(d)}{d === 1 && values[0] !== 0 && `, ${whole(values[0]!)}`}</small>)}{!marks.includes(last) && <small data-last={last > days * 0.9 || undefined} style={{ left: `${(last / days) * 100}%` }}>{running ? 'Today' : day(last)}</small>}</p>
     </div>
   );
 }
 
-function Row({ payee, under, amount, income, label, onOpen }: { payee: string; under: string; amount: string; income?: boolean; label?: string; onOpen: () => void }) {
+function Row({ tile, payee, under, amount, income, label, onOpen }: { tile: ReactNode; payee: string; under: string; amount: string; income?: boolean; label?: string; onOpen: () => void }) {
   return (
     <li><button type="button" className="money-row" title={label} onClick={onOpen}>
-      <span className="money-letter" aria-hidden="true">{(payee.match(/[\p{L}\p{N}]/u)?.[0] ?? '?').toUpperCase()}</span>
+      {tile}
       <span className="money-row-name">{payee || 'No name'}<small>{under}</small></span>
       <span className="money-row-sum" data-in={income || undefined}>{amount}</span>
     </button></li>
@@ -97,13 +90,14 @@ export function MoneyMonth({ book, txns, all, month, today, account, category, o
   const spent = [0, ...spendingByDay(book, txns, month).slice(0, running ? +today.slice(8, 10) : undefined)];
   const past = [0, ...spendingByDay(book, txns, monthsTo(month, 2)[0]!)];
   const where = whereItWent(account ? { categories: book.categories.map(({ budget: _b, ...c }) => c) } : book, txns, month);
+  const loose = where.find((g) => !g.group);
   const most = Math.max(1, ...where.map((g) => g.spent));
   const waiting = useMemo(() => toSort(txns), [txns]);
   const offers = waiting.slice(0, SORT).map((t) => ({ t, guess: t.splits?.length ? null : likelyCategory(book, all, t) }));
   const soon = useMemo(() => (running ? upcoming(subscriptions(txns, today, book.categories), today, SOON_DAYS, 0) : []), [txns, today, book.categories, running]);
   const lately = txns.filter((t) => t.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, LATELY);
   const names = new Map(book.categories.map((c) => [c.id, c.name])), accounts = new Map(book.accounts.map((a) => [a.id, a.name]));
-  const paidFor = (payee: string) => names.get(txns.filter((t) => t.payee === payee && t.category).at(-1)?.category ?? '');
+  const fileOf = (payee: string) => txns.filter((t) => t.payee === payee && t.category).at(-1)?.category ?? '';
   const step = (n: number) => { const k = +month.slice(0, 4) * 12 + +month.slice(5, 7) - 1 + n; onMonth(`${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`); };
   const diff = sum.spent - (running ? past[Math.min(spent.length, past.length) - 1]! : past.at(-1)!);
   const title = budget ? `${budget.left < 0 ? 'Over budget' : month >= today.slice(0, 7) ? 'Left to spend' : 'Left over'} in ${said}` : `Spent ${running ? 'so far ' : ''}in ${said}`;
@@ -124,10 +118,11 @@ export function MoneyMonth({ book, txns, all, month, today, account, category, o
 
       {waiting.length > 0 && (
         <section className="money-sort" aria-label="To sort">
-          <header><h3>{COUNT[waiting.length] ?? waiting.length.toLocaleString('en-US')} to sort</h3>
+          <header><h3><MobiusMark size={16} />{COUNT[waiting.length] ?? waiting.length.toLocaleString('en-US')} to sort</h3>
             {waiting.length > SORT ? <Button kind="quiet" onClick={() => onPayments({ unfiled: true })}>See all</Button> : offers.some((o) => o.guess) && <span>Mobius suggests</span>}</header>
           <ul>{offers.map(({ t, guess }) => (
             <li key={t.id}>
+              <CategoryTile book={book} id={guess?.id ?? ''} />
               <button type="button" className="money-link" title={`${utc(t.date, { month: 'long', day: 'numeric' })}: details`} onClick={() => onOpen(t)}><b>{t.payee || 'No name'}</b> <span>{money(Math.abs(t.amount), cur)}</span></button>
               {t.splits?.length ? <Button onClick={() => onOpen(t)}>Finish the split</Button> : category(guess?.id ?? '', `Category of ${t.payee} on ${t.date}`, (c) => { if (c) onFile(t, c); })}
               {guess && <button type="button" className="money-yes" aria-label={`File ${t.payee} under ${guess.name}`} title={`File under ${guess.name}`} onClick={() => onFile(t, guess.id)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8" /></svg></button>}
@@ -138,26 +133,28 @@ export function MoneyMonth({ book, txns, all, month, today, account, category, o
 
       <div className="money-now-where">
         <section className="money-part" aria-label="Where it went"><header><h3>Where it went</h3><Button kind="quiet" onClick={onBudget}>{book.categories.some((c) => c.budget) ? 'Budgets' : 'Set budgets'}</Button></header>
-          {where.length === 0 ? <p className="money-none">Nothing spent{running ? ' yet' : ''}.</p> : where.map((g) => {
+          {where.length === 0 ? <p className="money-none">Nothing spent{running ? ' yet' : ''}.</p> : <div className="money-tiles">{where.filter((g) => g.group).map((g) => {
             const part = g.budget > 0 ? g.spent / g.budget : g.spent / most;
             return (
-              <button key={g.group} type="button" className="money-went" title={`Show ${g.group ? `the payments in ${g.group}` : 'what is not filed'}`} onClick={() => onPayments(g.group ? { group: g.group } : { unfiled: true })}>
-                <span>{g.group || 'Not filed'}</span>
+              <button key={g.group} type="button" className="money-went" style={{ '--of': groupColor(book, g.group) } as CSSProperties} title={`Show the payments in ${g.group}`} onClick={() => onPayments({ group: g.group })}>
+                <GroupTile book={book} group={g.group} />
+                <span>{g.group}</span>
+                <b>{whole(g.spent)}</b>{g.budget > 0 && <small> of {whole(g.budget)}</small>}
                 {/* With budgets in the book, a bar is how much of one is used, so a group without one has none. */}
-                {budget && !g.budget ? <span /> : <span className="money-went-bar" data-nearly={(g.budget > 0 && part >= NEARLY && part <= 1) || undefined} data-over={(g.budget > 0 && part > 1) || undefined}><span style={{ width: `${Math.min(1, part) * 100}%` }} /></span>}
-                <span>{whole(g.spent)}{g.budget > 0 && ` of ${whole(g.budget)}`}</span>
+                {(!budget || g.budget > 0) && <span className="money-went-bar" data-nearly={(g.budget > 0 && part >= NEARLY && part <= 1) || undefined} data-over={(g.budget > 0 && part > 1) || undefined}><span style={{ width: `${Math.min(1, part) * 100}%` }} /></span>}
               </button>
             );
-          })}
+          })}</div>}
+          {loose && <button type="button" className="money-loose" title="Show what is not filed" onClick={() => onPayments({ unfiled: true })}>{whole(loose.spent)} is not filed yet.</button>}
         </section>
       </div>
 
       <div className="money-now-side">
         {soon.length > 0 && <Part title="Coming up" all="Every charge that repeats, and what is ahead" onAll={onSubscriptions}><ul>{soon.slice(0, SOON).map((u) => (
-          <Row key={`${u.payee}-${u.date}`} payee={u.payee} under={[paidFor(u.payee), `about ${utc(u.date, { month: 'short', day: 'numeric' })}`].filter(Boolean).join(', ').replace(/^a/, 'A')} amount={money(Math.abs(u.amount), cur)} onOpen={onSubscriptions} />
+          <Row key={`${u.payee}-${u.date}`} tile={<CategoryTile book={book} id={fileOf(u.payee)} />} payee={u.payee} under={[names.get(fileOf(u.payee)), `about ${utc(u.date, { month: 'short', day: 'numeric' })}`].filter(Boolean).join(', ').replace(/^a/, 'A')} amount={money(Math.abs(u.amount), cur)} onOpen={onSubscriptions} />
         ))}</ul></Part>}
         <Part title={running ? 'Lately' : `The latest in ${said}`} all="All payments" onAll={() => onPayments({})}>{lately.length === 0 ? <p className="money-none">No payments in {said}.</p> : <ul>{lately.map((t) => (
-          <Row key={t.id} payee={t.payee} under={`${when(t.date, today)}, ${t.splits?.length ? 'split' : unfiledPart(t) ? accounts.get(t.account) ?? 'not filed' : names.get(t.category) ?? t.category}`} amount={`${t.amount > 0 ? '+' : ''}${money(Math.abs(t.amount), cur)}`} income={t.amount > 0} label="Details: split it, add a receipt, change the payee" onOpen={() => onOpen(t)} />
+          <Row key={t.id} tile={<CategoryTile book={book} id={t.splits?.length ? '' : t.category} />} payee={t.payee} under={`${when(t.date, today)}, ${t.splits?.length ? 'split' : unfiledPart(t) ? accounts.get(t.account) ?? 'not filed' : names.get(t.category) ?? t.category}`} amount={`${t.amount > 0 ? '+' : ''}${money(Math.abs(t.amount), cur)}`} income={t.amount > 0} label="Details: split it, add a receipt, change the payee" onOpen={() => onOpen(t)} />
         ))}</ul>}</Part>
       </div>
     </div>

@@ -10,7 +10,7 @@ import { ChoicesDialog } from './DbChoices';
 import { LinkDialog, linkId } from './DbLinks';
 import { Grid, type GridEdit, type GridHead } from './DbGrid';
 import { columnsOf, Loading, useLinks, type At, type CellMenu } from './DbParts';
-import { RecordPanel, RowBeside, rowParcel, titleOf, type ChosenRow, type RecordRow } from './DbRow';
+import { AskOfRow, RecordPanel, RowBeside, rowParcel, titleOf, type ChosenRow, type RecordRow } from './DbRow';
 import { DbStart, useListAnswers } from './DbStart';
 import { DbTools, IMPORT_CSV, tableParcel, VIEWS } from './DbTools';
 import { BoardView, CalendarView, GalleryView } from './DbCards';
@@ -862,7 +862,7 @@ export function databaseSub(db: DatabasesState): string | undefined {
 const BESIDE_FROM = 960;
 
 /** The open database: a table's rows or columns, or a statement to run, and what it gave. */
-export function DatabasePage({ db, review, onEmail, listPanels = [] }: { db: DatabasesState; /** Starts a message in Mail to an address a row has. */ onEmail?: (to: string) => void; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
+export function DatabasePage({ db, review, onEmail, onAsk, listPanels = [] }: { db: DatabasesState; /** Asks Mobius about a row. */ onAsk?: (prompt: string) => void; /** Starts a message in Mail to an address a row has. */ onEmail?: (to: string) => void; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const { show, keep, discard } = useDbReview(review, db.open, db.list.find((d) => d.name === db.open)?.list, db.setMessage);
   const [record, setRecord] = useState<RecordRow | null>(null);
   // The way the table last showed, which a page opened from its name goes back to.
@@ -903,6 +903,7 @@ export function DatabasePage({ db, review, onEmail, listPanels = [] }: { db: Dat
   const recordPanel: PanelSpec = { id: 'record', name: 'Record', dock: 'right', shown: false, render: () => <RecordPanel row={record} /> };
   const panels = !table || view === 'sql' ? listPanels : view === 'data' && !desk ? [...listPanels, recordPanel, queryPanel] : [...listPanels, queryPanel];
   return (
+    <AskOfRow.Provider value={onAsk ?? null}>
     <PanelLayout app="database" panels={panels}>
     <section ref={setPage} className="db-page" aria-label="Database" data-desk={desk || undefined}>
       {desk && <DbStart db={db} />}
@@ -926,5 +927,6 @@ export function DatabasePage({ db, review, onEmail, listPanels = [] }: { db: Dat
       {view === 'sql' && <SqlView db={db} placeholder={placeholder} />}
     </section>
     </PanelLayout>
+    </AskOfRow.Provider>
   );
 }

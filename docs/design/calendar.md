@@ -135,6 +135,8 @@ out for it is in `calendar-desk.ts`.
 - **Today is the widest day** of a week, more than twice another day; days gone are narrow and a weekend to come a
   little narrower. A week without today is even. The wide day has room for who is coming, and Join on a meeting that is
   not over.
+- **No line stands between days**, and today is lit through every hour. An event is a soft ground of its calendar's color
+  with its time in that color.
 - **Free time is said in words**, only for today and only what is true: beside the date, when the rest of the day is
   free; between two events, how long. Less than 45 minutes is not said, nor anything over, and an invitation turned down
   or a suggestion does not count as busy. A day with only an all-day event says nothing.

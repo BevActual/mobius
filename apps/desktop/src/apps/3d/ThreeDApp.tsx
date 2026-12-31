@@ -304,7 +304,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       <VideoDialog open={toVideo !== null} onOpenChange={(open) => { if (!open) setToVideo(null); }} what="scene’s animation" {...(toVideo === 'take' ? { action: 'Add', description: 'The finished shot is added to the end of the project’s cut, to move where you like.' } : {})} seconds={filmSeconds(anim)}
         onSend={(project) => { setToVideo(null); void (toVideo === 'take' ? sendTake(project) : makeFilm(project)); }} />
       {adding && <PointMenu x={adding.x} y={adding.y} label="Add" entries={addEntries} onClose={() => setAdding(null)} />}
-      <PanelTab id="inspector" name="Inspector" shown beside={beside}>
+      <PanelTab id="inspector" name="Inspector" shown beside={beside} onSay={onAsk && active && !editing ? (words) => onAsk(scenePrompt(words, doc, sel)) : undefined}>
         {editing && editObj && topo ? <EditInspector o={editObj} topo={topo} world={world} picked={picked} mode={editMode}
           onMiddle={(to) => { if (!baseEditable || !picked.length) return; const from = middleOf(picked.map((i) => world[i]!)); commitMesh(moveCorners(baseEditable, pickedSet, (p) => add3(p, sub3(to, from)))); }}
           onExtrude={extrudeNow} onInset={insetNow} onLoopCut={() => loopCutNow()} onBevel={bevelNow} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} bare={one} />

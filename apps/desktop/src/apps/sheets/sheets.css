@@ -305,7 +305,6 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-page button.sheet-fx { align-self: stretch; border: 0; background: none; cursor: default; font: inherit; font-style: italic; }
 .sheet-page button.sheet-fx:is(:hover, [data-popup-open]) { background: var(--sel); color: var(--ink); }
 .sheet-style { width: 268px; }
-.sheet-style[data-kept] { width: auto; padding-bottom: 8px; border-bottom: var(--hairline-w) solid var(--line); }
 .sheet-style .doc-style-kinds { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
 .sheet-style-line { display: grid; grid-template-columns: 44px 1fr; align-items: start; padding: 2px 4px 2px 8px; }
 .sheet-style-line > span { padding-top: 5px; color: var(--muted); font-size: var(--fs-sm); }
@@ -372,3 +371,28 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .app[data-one] .sheet-page[data-no-side] .sheet-table td[data-changed] { background: var(--changed); }
 .sheet-page[data-no-side] .sheet-change .change-float-who { color: var(--ink); }
 .sheet-page[data-no-side] .sheet-change .change-float-why { display: flex; align-items: center; gap: var(--sp-2); }
+/* Style as the card beside the grid (SheetCard.tsx). */
+.sheet-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap); padding: 2px var(--sp-4) var(--sp-4); font-size: var(--fs-md); }
+.sheet-card-at { margin: calc(-1 * var(--sp-1)) 0 0; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.sheet-card .beside-pictures i { font-variant-numeric: tabular-nums; }
+.sheet-card .beside-pictures[aria-label="Number format"] button { flex-basis: calc((100% - 40px) / 5); }
+.sheet-card-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.sheet-card-bar { display: flex; padding: 3px; border-radius: 12px; background: var(--soft); }
+.sheet-card-bar button { flex: 1; display: grid; place-items: center; height: 32px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--ink); cursor: default; }
+.sheet-card-bar button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.sheet-card-bar button[aria-pressed="true"] { background: var(--raised); box-shadow: var(--shadow-1); }
+.sheet-card :is(.sheet-card-bar, .sheet-card-more) button:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: -1px; }
+.sheet-card-bar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.sheet-card-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.sheet-card-part h3 { display: flex; justify-content: space-between; margin: 0; font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.sheet-card-part h3 span { color: var(--muted); font-weight: 400; }
+.sheet-card .beside-colors button { width: 23px; height: 23px; }
+.sheet-card .beside-colors button[style*="none"] { background: linear-gradient(135deg, transparent 47%, var(--red) 47% 53%, transparent 53%) !important; }
+.sheet-card-table { display: grid; grid-template-rows: 9px repeat(3, 7px); align-self: stretch; align-content: center; width: 100%; padding: 0 7px; box-sizing: border-box; }
+.sheet-card-table > b:first-child { border-radius: 2px 2px 0 0; background: currentColor; }
+.sheet-card-table > b:not(:first-child) { background: linear-gradient(color-mix(in srgb, var(--ink) 28%, transparent), color-mix(in srgb, var(--ink) 28%, transparent)) 4px 3px / 11px 1.5px no-repeat, linear-gradient(color-mix(in srgb, var(--ink) 28%, transparent), color-mix(in srgb, var(--ink) 28%, transparent)) calc(100% - 4px) 3px / 11px 1.5px no-repeat; }
+.sheet-card-table > b[data-band] { background-color: color-mix(in srgb, currentColor 24%, transparent); }
+.sheet-card-more { display: grid; margin: 0 calc(-1 * var(--sp-2)); }
+.sheet-card-more button { height: 32px; padding: 0 var(--sp-2); border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: default; }
+.sheet-card-more button:hover:not(:disabled) { background: var(--sel); }
+.sheet-card-more button:disabled { color: var(--muted); }

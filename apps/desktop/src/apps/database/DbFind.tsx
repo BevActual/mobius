@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useDictation } from '../../composer/useDictation';
-import { FootField } from '../../ui';
+import { SayField } from '../../composer/SayField';
 import { columnsOf, readLabels } from './DbParts';
 import { condWords, exampleFor, findIn, knownOf, type Known } from './db-find';
 import { COND_OPS, pageQuery, type Cond } from './db-view';
 import type { DatabasesState } from './useDatabases';
 import './db-desk.css';
 
-const MIC = <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="3" width="5" height="8.5" rx="2.5" /><path d="M4.8 9.5a5.2 5.2 0 0 0 10.4 0M10 14.7V17" /></svg>;
 const X = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6.5 6.5 7 7M13.500 6.500l-7 7" /></svg>;
 /** Typing settles for a moment before the rows are read again. */
 const SETTLE_MS = 200;
@@ -20,7 +18,6 @@ export function DbFind({ db, onEdit }: { db: DatabasesState; onEdit: () => void 
   const [typed, setTyped] = useState('');
   const [known, setKnown] = useState<Known | null>(null);
   const field = useRef<HTMLInputElement>(null);
-  const { state, problem, toggle } = useDictation((said) => { setTyped((t) => (t.trim() ? `${t.trimEnd()} ${said}` : said).trim()); field.current?.focus(); });
   // What the table holds, from its first thousand rows: read when it opens, and again when someone comes to find.
   const columns = columnsOf(db);
   const read = async () => {
@@ -68,10 +65,8 @@ export function DbFind({ db, onEdit }: { db: DatabasesState; onEdit: () => void 
     <li key={key} data-new={!away || undefined}>{says}{away && <button type="button" aria-label={`Take away: ${says}`} title="Take away" onClick={away}>{X}</button>}</li>
   );
   const shows = on.length > 0 || words !== '' || (found?.where.length ?? 0) > 0;
-  const above = shows || problem ? (
-    <>
-      {problem && <p className="db-find-problem" role="alert">{problem}</p>}
-      {shows && <div className="db-find-now">
+  const above = shows ? (
+      <div className="db-find-now">
         <ul aria-label="Showing rows where">
           {on.map((c, i) => chip(`on${i}`, condWords(c, known), () => db.setWhere(db.prefs.where.filter((w) => w !== c))))}
           {found?.where.map((c, i) => chip(`new${i}`, condWords(c, known)))}
@@ -79,11 +74,9 @@ export function DbFind({ db, onEdit }: { db: DatabasesState; onEdit: () => void 
         </ul>
         {db.total !== null && <span role="status">{db.total === 1 ? '1 row' : `${db.total.toLocaleString()} rows`}</span>}
         <button type="button" className="db-find-edit" onClick={onEdit}>Edit</button>
-      </div>}
-    </>
+      </div>
   ) : undefined;
   return (
-    <FootField label="Find rows" icon="find" example={state === 'recording' ? 'Listening…' : state === 'transcribing' ? 'Writing down what you said…' : exampleFor(known)} value={typed} onChange={setTyped} onEnter={keep} inputRef={field} above={above}
-      end={<button type="button" className="db-find-mic" aria-pressed={state === 'recording'} aria-label={state === 'recording' ? 'Stop listening' : 'Say it'} title={state === 'recording' ? 'Stop listening' : 'Say it instead of typing'} disabled={state === 'transcribing'} onClick={toggle}>{MIC}</button>} />
+    <SayField label="Find rows" icon="find" example={exampleFor(known)} value={typed} onChange={setTyped} onEnter={keep} inputRef={field} above={above} />
   );
 }

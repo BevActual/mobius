@@ -64,6 +64,13 @@
 .doc-editor .doc-page table { border-radius: var(--radius-panel); overflow: hidden; border-style: hidden; box-shadow: 0 0 0 1px var(--line-strong); }
 .doc-editor .doc-page :is(th, td) { padding: var(--sp-2) var(--sp-3); font-variant-numeric: tabular-nums; border-color: color-mix(in srgb, var(--line) 75%, transparent); }
 .doc-editor .doc-page th { background: color-mix(in srgb, var(--ink) 5%, var(--bg)); border-bottom: 1px solid var(--line-strong); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: color-mix(in srgb, var(--ink) 80%, var(--muted)); }
+/* In the one-row look the words lead: no frame and no lines between the columns. */
+.app[data-one] .doc-editor .doc-page table { border-radius: 0; box-shadow: none; }
+.app[data-one] .doc-editor .doc-page :is(th, td) { border-inline: 0; }
+.app[data-one] .doc-editor .doc-page th { border: 0; }
+.app[data-one] .doc-editor .doc-page tr > th:first-child { border-radius: 12px 0 0 12px; }
+.app[data-one] .doc-editor .doc-page tr > th:last-child { border-radius: 0 12px 12px 0; }
+.app[data-one] .doc-editor .doc-page tr > th:only-child { border-radius: 12px; }
 .doc-editor .doc-page tr:hover > td { background: color-mix(in srgb, var(--ink) 2%, transparent); }
 .doc-editor .doc-page .note-figure { margin: 16px 0; }
 .doc-editor .doc-page .note-figure img { display: block; max-width: 100%; max-height: 560px; border-radius: var(--radius-panel); }

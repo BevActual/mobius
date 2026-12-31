@@ -358,10 +358,11 @@ test('with the Desk on, the chosen shot has its settings beside the film, a page
   await expect(card().getByText('2 seconds, sunset')).toBeVisible();
   const slide = async (name: string, value: string) => { await card().getByRole('slider', { name, exact: true }).fill(value); };
   await slide('Speed', '3'); await slide('Volume', '20'); await slide('Warmth', '10');
-  await card().getByRole('combobox', { name: 'Into the next shot' }).selectOption('Wipe');
+  await card().getByRole('radiogroup', { name: 'Into the next shot' }).getByRole('radio', { name: 'Wipe', exact: true }).click();
   await expect.poll(() => saved().shots).toMatchObject([{ speed: 1.5, volume: 0.2, grade: { temp: 10 } }, { dissolve: 1, between: 'wipe' }]);
-  await card().getByRole('combobox', { name: 'Into the next shot' }).selectOption('Cut');
+  await card().getByRole('radiogroup', { name: 'Into the next shot' }).getByRole('radio', { name: 'Cut', exact: true }).click();
   await expect.poll(() => 'dissolve' in saved().shots[1]!).toBe(false);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-card.png') }); }
   // Everything else a shot has is a page of the same card.
   const panel = shell().getByRole('region', { name: 'Shot' });
   for (const [part, holds] of [['Cut', panel.getByRole('region', { name: 'Trim' })], ['Look', panel.getByRole('radiogroup', { name: 'Look' })], ['Titles', panel.getByRole('textbox', { name: 'Title' })], ['Sound', panel.getByRole('combobox', { name: 'Music' })]] as const) {

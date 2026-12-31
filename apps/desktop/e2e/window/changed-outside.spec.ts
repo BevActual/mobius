@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
+import { launch, resizeWindow, startFixture, windowBeside, type Fixture, type Launched, removeTestData } from '../harness';
 
 /**
  * A file open in Mobius is changed by another program, with nobody telling Mobius (the workspace is not watched): what
@@ -78,15 +78,18 @@ test('the same slide changed here and by another program is asked about, and nei
   await noSaves();
   await deleteFour();
   await shell().waitForTimeout(300);
-  fs.writeFileSync(file(), deck('one', 'two', 'three', 'four, by them'));
+  // Its first slide has a big heading, which is not the deck's name.
+  const theirs = deck('one', 'two', 'three', 'four, by them').replace('## one', '# one');
+  fs.writeFileSync(file(), theirs);
   await shell().reload();
   await expect(shell().getByRole('button', { name: 'Keep mine' }).first()).toBeVisible({ timeout: 25_000 });
-  expect(saved()).toBe(deck('one', 'two', 'three', 'four, by them'));
+  expect(saved()).toBe(theirs);
   // Mine is written down while the question stands; once it is in the file, its copy goes and theirs is beside it.
   await expect.poll(() => decks().join('\0')).toContain(deck('one', 'two', 'three'));
   await shell().getByRole('button', { name: 'Keep mine' }).first().click();
   await expect.poll(saved).toBe(deck('one', 'two', 'three'));
-  await expect.poll(decks).toEqual([deck('one', 'two', 'three', 'four, by them'), deck('one', 'two', 'three')].sort());
+  await expect.poll(decks).toEqual([theirs, deck('one', 'two', 'three')].sort());
+  expect(fs.readdirSync(path.dirname(file())).filter((f) => f.endsWith('.md')).sort()).toEqual(['Numbers (other version).md', 'Numbers.md']);
 });
 
 test('Mobius ends while the question is on screen: what was typed is still there', async () => {
@@ -123,9 +126,9 @@ test('Mobius ends while the question is on screen: what was typed is still there
 });
 
 test('a second window takes the deck over when the first closes, and writes nothing of its own', async () => {
-  const second = await shell().context().newPage();
+  const home = shell().url();
+  const second = await windowBeside(mobius!.app, { app: 'slides', label: 'Slides' });
   try {
-    await second.goto(shell().url());
     const there = second.getByRole('navigation', { name: 'Slides' }).getByRole('button', { name: /^Slide \d/ });
     if (!await there.first().isVisible({ timeout: 5_000 }).catch(() => false)) {
       await second.waitForSelector('html[data-keys-ready]', { state: 'attached', timeout: 20_000 });
@@ -146,7 +149,11 @@ test('a second window takes the deck over when the first closes, and writes noth
     await there.nth(2).click();
     await second.keyboard.press('Delete');
     await expect.poll(saved).toBe(deck('one', 'two'));
-  } finally { await second.close(); }
+  } finally {
+    await second.close();
+    // The window has its page again, so Mobius can be asked to quit.
+    if (shell().url() !== home) await shell().goto(home);
+  }
 });
 
 test('a deck opens on the slide it was left on, after a restart too', async () => {

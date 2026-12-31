@@ -573,7 +573,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
       )}
       {note && <div className="mo-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
 
-      <PanelTab id="inspector" name="Inspector" shown beside={sel ? `${sel.name}${chosenMove ? `, ${moveWords(phase, chosenMove).toLowerCase()}` : ''}` : null}>
+      <PanelTab id="inspector" name="Inspector" shown beside={sel ? `${sel.name}${chosenMove ? `, ${moveWords(phase, chosenMove).toLowerCase()}` : ''}` : null} onSay={onAsk && sel ? (words) => { showPanel('mobius'); onAsk(animatePrompt(words, comp, sel, time)); } : undefined}>
         <MotionPanel card={foot} comp={comp} sel={sel} time={time} keySel={keySel} page={page} phase={phase} onPage={setPage} onPhase={setPhase} change={change} onKey={setKeySel}
           onPlay={(from, to) => { setTime(Math.max(0, from - 0.15)); setUntil(Math.min(comp.stage.duration, to + 0.15)); setPlaying(true); }}
           onSettings={() => setSettingUp(true)} onSlide={() => setFromSlides(true)} onMobius={onAsk ? () => setAsking(true) : undefined} />

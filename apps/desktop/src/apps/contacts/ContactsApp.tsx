@@ -280,7 +280,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
                   {group && <div className="ct-group" aria-hidden="true">{group}</div>}
                   {head && <div className="ct-letter" aria-hidden="true">{head}</div>}
                   <div role="option" aria-selected={c.picked.has(keyOf(p))} aria-current={c.chosen === keyOf(p) || undefined} className="ct-row" data-row={keyOf(p)} onClick={(e) => pick(p, e)} onContextMenu={rowMenu(p)}>
-                    <Avatar c={p} />
+                    <Avatar c={p} {...(calm ? { size: 42 } : {})} />
                     <span className="ct-row-text"><span className="ct-row-name">{p.name}</span><span className="ct-row-sub">{days !== null ? (days === 0 ? (calm ? 'Birthday today' : 'Today') : days === 1 ? 'Tomorrow' : `In ${days} days`) : subOf(p)}</span></span>
                   </div>
                 </li>
