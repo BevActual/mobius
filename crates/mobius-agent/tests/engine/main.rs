@@ -1145,6 +1145,8 @@ fn a_first_question_the_model_cannot_hold_fails_in_plain_words() {
     let (mut turn, step) = w.engine.start(&w.core, vec![], "what is in this sheet?", 1);
     let Step::Failed { message } = drive(&mut w, &mut turn, &provider, step) else { panic!("it should fail") };
     assert!(message.contains("Context size") && !message.contains("16803"), "{message}");
+    let used = turn.drain_events().into_iter().filter_map(|e| if let AgentEvent::Context { used, limit } = e { Some((used, limit)) } else { None }).next_back().unwrap();
+    assert_eq!(used.0, used.1, "the ring shows a full window beside it");
     // The server says meanwhile how little its model holds: asked once more, with fewer tools.
     w.core.register_tool(ToolSpec::new("show.card", &"x".repeat(40_000), "show.card").unwrap(), Box::new(|_| Ok(json!([])))).unwrap();
     let (mut turn, step) = w.engine.start(&w.core, vec![], "what is in this sheet?", 3);
