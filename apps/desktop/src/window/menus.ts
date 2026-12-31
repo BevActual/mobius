@@ -30,7 +30,6 @@ export interface MenuContext {
     todayBeside: boolean;
     /** Polish pilot: the living trefoil in place of the dot matrix while Mobius works. */
     trefoil: boolean;
-    /** The one-row bar and the look that comes with it, in the apps that have it (new-look.ts). */
     /** Polish pilot: the glow round the app Mobius works in, and the shimmering caption. */
     glow: boolean;
     zoom: number;

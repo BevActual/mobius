@@ -155,7 +155,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
     <ModeSlot.Provider value={modeSlot}>
     <BarContext.Provider value={bar}>
     <PanelTabsProvider app={appKey} open={openRight} mobiusAsked={mobiusAsked}>
-      <div className="app" style={style} {...data} data-one="" data-strip={ownsTitleBar() || undefined}>
+      <div className="app" style={style} {...data} data-one="" data-no-side="" data-strip={ownsTitleBar() || undefined}>
         {/* The bar is the window's title bar: everything not a control in it drags the window. */}
         <header className="one-bar" data-tauri-drag-region>
           <div className="one-start" data-tauri-drag-region>

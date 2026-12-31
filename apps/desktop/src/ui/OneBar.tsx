@@ -15,7 +15,7 @@ import { barNow, dropBar, foldFrom, onBar, onceEach, setBar, withWindowRow, type
  * show when the pointer rests on it. There is no More: what is done to the whole file is under its name, what is for
  * the chosen words stands beside them, and Ctrl+K finds every tool by name.
  *
- * An app fills it with `OneBarTools` and is named in new-look.ts (`NEW_LOOK_APPS`).
+ * An app fills it with `OneBarTools`.
  */
 
 export interface BarTool {
