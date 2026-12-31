@@ -1,7 +1,10 @@
 /* The notebooks at the left of Notes, with the Desk on (NotesPlaces.tsx): as calm as Contacts' list of people. */
 .nplaces-view { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--paper); animation: app-in var(--dur-med) var(--ease); }
-.nplaces-view[data-wide] { grid-template-columns: clamp(216px, 22%, 300px) minmax(0, 1fr); }
-.nplaces-pane { position: relative; min-width: 0; min-height: 0; }
+.nplaces-view[data-open] { grid-template-columns: clamp(216px, 22%, 300px) minmax(0, 1fr); }
+/* Folded away (useSideList) it slides out at the left, and nothing in it can be reached. */
+.nplaces-view:not([data-open]) > .nplaces { position: absolute; inset: 0 auto 0 0; width: clamp(216px, 22%, 300px); transform: translateX(-100%); opacity: 0; visibility: hidden; }
+.nplaces { transition: transform var(--dur-glide) var(--ease), opacity var(--dur-glide) var(--ease), visibility var(--dur-glide); }
+.nplaces-pane { position: relative; background: var(--paper); min-width: 0; min-height: 0; }
 .nplaces { box-sizing: border-box; min-width: 0; min-height: 0; overflow-y: auto; padding: calc(var(--bar-h) + var(--sp-3)) var(--sp-1) var(--sp-5) var(--sp-3); }
 .nplaces ul { margin: 0; padding: 0; list-style: none; }
 .nplaces-row { box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 38px; padding: 0 var(--sp-3); border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; text-align: start; cursor: default; }
@@ -28,5 +31,5 @@
 .nplaces-name { display: flex; gap: var(--sp-1); padding: 2px 0; }
 .nplaces-name input { flex: 1; min-width: 0; box-sizing: border-box; height: 34px; padding: 0 10px; border: var(--hairline-w) solid var(--line); border-radius: 10px; background: var(--raised); color: var(--ink); font: inherit; }
 /* Beside the list the wall needs less room at its own left. */
-.nplaces-view[data-wide] .nwall { padding-left: var(--sp-4); }
+.nplaces-view[data-open] .nwall { padding-left: var(--sp-4); }
 @media (prefers-reduced-motion: reduce) { .nplaces-fold svg { transition: none; } }

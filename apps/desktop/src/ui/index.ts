@@ -26,7 +26,7 @@ export { type ToolbarPriority } from './toolbarFit';
 export { useKeyboardClaim, keyboardClaimed } from './keyboardClaim';
 export { ViewSwitch, type ViewChoice } from './ViewSwitch';
 export { AppSidebar, SidebarSearch, SidebarSection, SidebarRow, type SidebarRowDrop } from './AppSidebar';
-export { PanelLayout, useListAside, PanelsListed, ShellPanelsContext, usePanelEntries, usePanelShape, type PanelShape, type ShellPanel, DOCK_SIZE, type PanelSpec, type PanelDock, type PanelsOfApp } from './PanelLayout';
+export { PanelLayout, useSideList, useListAside, PanelsListed, ShellPanelsContext, usePanelEntries, usePanelShape, type PanelShape, type ShellPanel, DOCK_SIZE, type PanelSpec, type PanelDock, type PanelsOfApp } from './PanelLayout';
 export { useStepBack, type StepBack } from './bar-own';
 export { FootField, FootTools } from './Foot';
 export { AllSettings, Colors, Pictures, SayWhat, type PictureChoice } from './BesideCard';

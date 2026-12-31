@@ -17,7 +17,7 @@ import { parseDeck, readReviews, itemsOf, today } from './cards/cards-format';
 import { NOTE_TICKED_EVENT, withBoxAt, type NoteTicked } from './note-ticks';
 import { cardWhen, faceOf, heldInPlace, writtenNote, type CardFace, type CardLine, type WallThing } from './wall-card';
 import { wallWay } from './wall-back';
-import { NOTE_DRAG, shownIn, usePlaced } from './NotesPlaces';
+import { NOTE_DRAG, placeName, shownIn, usePlaced } from './NotesPlaces';
 import { bookOf } from './notes-places';
 import { arrived, leaving } from './wall-motion';
 import './notes-wall.css';
@@ -312,7 +312,7 @@ export function NotesWall({ notes, starts, onOpen, onWiki }: {
   const entries = (t: WallThing): MenuEntry[] => [
     { label: 'Open', run: () => open(t, wall.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(t.key)}"]`) ?? null) },
     ...(t.kind === 'notes' ? [
-      ...(notes.move ? notes.notebooks.filter((b) => b.name !== t.book && !isTemplate(`${b.name}/`)).map((b, i) => ({ label: `Move to ${b.name}`, separated: i === 0, run: () => void notes.move!(t.path, b.name) })) : []),
+      ...(notes.move ? notes.notebooks.filter((b) => b.name !== t.book && !isTemplate(`${b.name}/`)).map((b, i) => ({ label: `Move to ${b.name}`, separated: i === 0, run: () => placed.moveTo(t.path, t.title, b.name) })) : []),
       { label: 'Duplicate', separated: true, run: () => void notes.duplicate(t.path) },
       ...(notes.trash ? [{ label: 'Move to Trash', separated: true, danger: true, run: () => void notes.trash!(t.path) }] : []),
     ] : []),
@@ -324,6 +324,9 @@ export function NotesWall({ notes, starts, onOpen, onWiki }: {
         fixed={[{ label: 'Search', name: 'Search notes', title: `Search notes (${window.mobius.platform === 'darwin' ? '⌘' : 'Ctrl+'}O)`, icon: I.find, run: () => sendCommand('open-note') }]} />
       {/* Undo here takes back the last tick; what is typed has the field's own. */}
       <ToolbarUndoFrom undo={() => { if (last) { tick(last.thing, last.line, last.show); setLast(null); } }} canUndo={last !== null} canRedo={false} />
+      {!placed.beside && placeName(placed) !== null && (
+        <div className="nwall-place"><h2>{placeName(placed)}</h2><button type="button" onClick={() => placed.setPlace('all')}>Show all notes</button></div>
+      )}
       <div className="nwall-grid" role="group" aria-label={own ? `Notes in ${own.name}` : 'Notes'}>
         <WriteCard notes={notes} space={own?.name ?? null} book={book} />
         {things.slice(0, shown).map((t) => <Card key={t.key} thing={t} now={now} onOpen={open} onMenu={askMenu} onTick={tick} />)}

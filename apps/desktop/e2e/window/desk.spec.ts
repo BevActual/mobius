@@ -496,11 +496,12 @@ test('Mail, Calendar and Photo have no side bar either: folders, calendars and a
   await shot('photo');
 });
 
+// Notes keeps its list beside the wall, and the keys fold it: e2e/apps/notes/notes-wall.spec.ts.
 test('No other app has a side bar, and each one’s list opens from the keys and goes on Esc', async () => {
   test.setTimeout(180_000);
   await start();
   const lists: [string, string, string][] = [
-    ['Contacts', 'contacts', 'Address books'], ['Tasks', 'tasks', 'All lists'], ['Notes', 'notes', 'All notebooks'], ['Files', 'files', 'Places'], ['Finance', 'money', 'All books'], ['Health', 'health', 'All records'], ['Database', 'database', 'All tables'], ['Whiteboard', 'board', 'All boards'], ['Recorder', 'recorder', 'All recordings'],
+    ['Contacts', 'contacts', 'Address books'], ['Tasks', 'tasks', 'All lists'], ['Files', 'files', 'Places'], ['Finance', 'money', 'All books'], ['Health', 'health', 'All records'], ['Database', 'database', 'All tables'], ['Whiteboard', 'board', 'All boards'], ['Recorder', 'recorder', 'All recordings'],
     ['Passwords', 'passwords', 'Vaults'], ['Media', 'media', 'Shelves'], ['Code', 'code', 'Explorer'], ['CAD', 'cad', 'All parts'], ['Circuits', 'circuits', 'All circuits'], ['Rooms', 'rooms', 'All homes'], ['3D', 'scene', 'All scenes'], ['Video', 'video', 'All videos'], ['Paint', 'canvas', 'All pictures'], ['Design', 'design', 'All designs'], ['Browser', 'browser', 'Tabs'],
   ];
   const side = shell().getByRole('button', { name: /open work$/ });

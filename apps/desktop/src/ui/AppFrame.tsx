@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { Menu, PointMenu, type MenuEntry } from './Menu';
 import { WindowButtons, useWindowTitle } from './WindowButtons';
 import { fitToolbar, menuRowsOf, type ToolbarPriority } from './toolbarFit';
-import { useHasOwnName } from './bar-own';
+import { toggleSideList, useHasOwnName, useSideListOf } from './bar-own';
 import { barNow, onBar, type ToolList } from './one-bar';
 import { WorkTiles } from './WorkTiles';
 import { WorkHead, WorkSpaceRest, tabEntries } from './work-menus';
@@ -381,6 +381,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
   // ---- Tabs: the app's own (or Home), View, and a contextual tab while something is selected.
   const appKey = toolbar.app ?? 'app';
   const ownName = useHasOwnName(appKey);
+  const sideList = useSideListOf(appKey);
   const [own, setOwnTabs] = useState<ToolbarTab[]>([]);
   const [contextual, setContextual] = useState<ContextualTab[]>([]);
   const [choice, setChoice] = useState<TabChoice>(() => ({ chosen: loadTab(appKey), back: null }));
@@ -583,6 +584,11 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
                 </h1>
                 {toolbar.sub && <span className="toolbar-sub" data-tauri-drag-region>{toolbar.sub}</span>}
               </div>}
+              {sideList !== null && (
+                <button type="button" className="strip-btn work-side-btn" aria-expanded={sideList === 'open'} aria-label={sideList === 'open' ? 'Hide the list' : 'Show the list'} title={`${sideList === 'open' ? 'Hide' : 'Show'} the list at the left (${isMac() ? '⌘\\' : 'Alt+L'})`} onClick={() => toggleSideList(appKey)}>
+                  <svg viewBox="0 0 20 20" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="14" height="12" rx="2.5" /><path d="M8 4v12" /></svg>
+                </button>
+              )}
               {sideButton}
             </div>
             <div className="one-place" data-tauri-drag-region>

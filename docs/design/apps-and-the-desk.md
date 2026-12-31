@@ -103,6 +103,14 @@ look at how we would make the other apps feel more modern as well", and "Yes, al
 
 A field on a card that already has a ground of its own says so with the class `bare`, so it gets no second one.
 
+## A list at the left
+
+Where an app has a list of its own at the left, it folds away in one way (`useSideList` in `src/ui`): the button after the
+name in the bar, Ctrl+\ or Alt+L. The list slides out, the page glides over, and the choice is kept with the
+app's layout, so Reset layout brings the list back. A list that is the only thing on the page never folds. What the page
+shows stays the same, so it says itself what was chosen in the list. Where the list does not fit there is no button, and the
+keys open the app's list over the page. Notes has it; the other apps with a list follow.
+
 ## Where each app is
 
 | App | Opening | Cards | Tools |
