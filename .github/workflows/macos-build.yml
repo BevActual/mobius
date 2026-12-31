@@ -52,3 +52,10 @@ jobs:
         run: cargo build -p mobius-shell -p mobius-cored
       - name: Shell tests
         run: cargo test -p mobius-shell
+      # The app and its disk image, from the programs just built: put together, signed as nobody, and whole.
+      - name: The app and its disk image
+        run: |
+          node scripts/pack.mjs target/debug 0.1.99 target/mac
+          plutil -lint target/mac/Mobius.app/Contents/Info.plist
+          codesign --verify --deep --strict target/mac/Mobius.app
+          hdiutil verify target/mac/Mobius_0.1.99_*.dmg

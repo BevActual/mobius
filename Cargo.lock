@@ -5487,6 +5487,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobius-sign"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "minisign",
+ "minisign-verify",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "mobius-store"
 version = "0.0.0"
 dependencies = [

@@ -7,7 +7,11 @@ fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-env-changed=MOBIUS_VERSION");
     // The release's version (scripts/package.mjs), or that of a build made for trying.
-    let version = std::env::var("MOBIUS_VERSION").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "0.1.0".to_owned());
+    let version = std::env::var("MOBIUS_VERSION").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| {
+        println!("cargo::rerun-if-changed=product.json");
+        let product: serde_json::Value = serde_json::from_str(include_str!("product.json")).unwrap_or_default();
+        product["version"].as_str().unwrap_or("0.1.0").to_owned()
+    });
     println!("cargo::rustc-env=MOBIUS_VERSION={version}");
     if let Err(error) = interface() {
         println!("cargo::error=the interface could not be put into the shell: {error}");

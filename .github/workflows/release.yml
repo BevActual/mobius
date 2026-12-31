@@ -13,8 +13,8 @@
 # AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID. Until AZURE_SIGNING_ACCOUNT is set, the installer is released unsigned
 # (SmartScreen warns about it).
 #
-# Updater signature: the secrets TAURI_SIGNING_PRIVATE_KEY (the key from `npx tauri signer generate`; its public half is
-# KEY in crates/mobius-shell/src/update_feed.rs) and TAURI_SIGNING_PRIVATE_KEY_PASSWORD (empty if it
+# Updater signature: the secrets TAURI_SIGNING_PRIVATE_KEY (minisign's, in base64; its public half is
+# KEY in crates/mobius-shell/src/update_feed.rs, and crates/mobius-sign signs with it) and TAURI_SIGNING_PRIVATE_KEY_PASSWORD (empty if it
 # has none). It is made after Authenticode signing, because signing changes the file and an earlier signature would
 # not verify.
 name: Release
@@ -328,25 +328,30 @@ jobs:
           if ($signers['mobius-shell.exe'] -ne $signers['mobius-shell.dll']) { throw "mobius-shell.exe and mobius-shell.dll are signed with different certificates: the bootstrap would refuse to start the shell" }
       # -------------------------------------------------------------------------------------------------------------
 
-      # The updater's signature, from the installer as it will be shipped (signed or not).
+      # The program that signs for the updater, built before the key is anywhere near.
+      - name: Build the signing program
+        if: github.event_name == 'push'
+        run: cargo build --release --locked -p mobius-sign
+
+      # The updater's signature, from the installer as it will be shipped (signed or not). The key is in this step alone.
       - name: Sign for the updater
         id: updater
         if: github.event_name == 'push'
         shell: pwsh
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          MOBIUS_UPDATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          MOBIUS_UPDATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           SETUP: ${{ steps.setup.outputs.path }}
           VERSION: ${{ steps.version.outputs.value }}
         run: |
-          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+          if (-not $env:MOBIUS_UPDATE_KEY) {
             Write-Warning 'No updater signature: set the TAURI_SIGNING_PRIVATE_KEY secret for in-app updates.'
             "signed=false" >> $env:GITHUB_OUTPUT
             exit 0
           }
-          # Bound to the version, as `tauri build` does when it signs.
-          npx tauri signer sign --app-version $env:VERSION "$env:SETUP"
-          if ($LASTEXITCODE -ne 0) { throw 'tauri signer sign failed' }
+          # Bound to the version. It refuses a key that is not the one every Mobius checks with.
+          target\release\mobius-sign.exe $env:VERSION "$env:SETUP"
+          if ($LASTEXITCODE -ne 0) { throw 'Not signed for the updater' }
           if (-not (Test-Path "$env:SETUP.sig")) { throw "No signature was written next to $env:SETUP" }
           "signed=true" >> $env:GITHUB_OUTPUT
 

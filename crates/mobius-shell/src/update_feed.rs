@@ -385,6 +385,10 @@ mod tests {
     fn the_key_and_the_feed_are_the_ones_every_mobius_has() {
         // Written out again on purpose: a change to either leaves everyone who has Mobius without updates.
         assert_eq!(KEY, "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJGRjREMEZCNDk4MTI4QzkKUldUSktJRkorOUQwTCtLcHhpWUI5QlpreTRWajc2N3dWeGVXRklmUXlmcnVxYklWQ3dJV2kvazkK");
+        // What a release checks its own key against (crates/mobius-sign).
+        let product: Value = serde_json::from_str(include_str!("../product.json")).unwrap();
+        assert_eq!(product["updateKey"], KEY);
+        assert_eq!(product["identifier"], crate::desk::IDENTIFIER);
         assert_eq!(FEED, "https://github.com/BevActual/mobius/releases/latest/download/latest.json");
     }
 

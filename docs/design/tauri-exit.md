@@ -40,7 +40,7 @@ All windows are made in one folder of the shell (`src/desk/`, step 5), so changi
 | One Mobius at a time | plugin | our own, with the same names as today |
 | Background work | `tauri::async_runtime` | `tokio` (MIT) |
 | Updates | plugin | our own: the same `latest.json`, the same key, checked with `minisign-verify` (MIT) |
-| Installer, `.app`, `.dmg`, `.deb`, AppImage | Tauri's bundler | our own NSIS script; small packing scripts for the others |
+| Installer, `.app`, `.dmg`, `.deb`, AppImage | Tauri's bundler | our own NSIS script; `scripts/pack.mjs` for the others: an app and disk image, a `.deb` and a `.tar.gz` |
 | The updater's signature in a release | `tauri signer` | our own small program with the same key and the same form |
 | Icon, version and manifest in the program | `tauri-build` | a resource step in our build script |
 
@@ -64,7 +64,10 @@ Each step is one or more commits that work by themselves, with Tauri running Mob
    `tauri-build` left Cargo.toml. Better than before: on Linux the window is resized at its edges, a second start hands
    over what it was given before anything is opened, and the tray no longer asks a question while it holds what the main
    thread may need. `tests/framed_page.rs` holds that a page framed in the window gets no key.
-6. **Packing and signing without Tauri's tool.** `@tauri-apps/cli` leaves package.json.
+6. **Packing and signing without Tauri's tool.** Written: `crates/mobius-sign` (the updater's signature, tried against
+   Tauri's with a throwaway key both ways) and `scripts/pack.mjs` (macOS: app and disk image; Linux: `.deb` and
+   `.tar.gz` in place of Tauri's `.deb` and AppImage, which no release ever had). `product.json` replaces Tauri's two
+   configuration files, and `@tauri-apps/cli` left package.json.
 
 Changes to release.yml, package.mjs and the CI files are shown to the Builder before they are joined. Launch tries step 5
 on a PC as soon as it opens a window and loads a profile, however rough.

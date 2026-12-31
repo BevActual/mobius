@@ -14,7 +14,9 @@ on:
       - .github/workflows/package-check.yml
       - .github/workflows/release.yml
       - crates/mobius-shell/Cargo.toml
-      - crates/mobius-shell/tauri*.json
+      - scripts/pack.mjs
+      - crates/mobius-shell/product.json
+      - crates/mobius-sign/**
       - crates/mobius-shell/windows/installer/**
 
 permissions:

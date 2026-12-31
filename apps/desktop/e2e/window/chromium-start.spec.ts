@@ -10,7 +10,7 @@ test.skip(process.env.MOBIUS_SHELL !== 'tauri' || process.platform !== 'win32', 
 
 const root = path.resolve(import.meta.dirname, '../../../..');
 const exe = path.join(root, 'target/debug/mobius-shell.exe');
-const version = (JSON.parse(fs.readFileSync(path.join(root, 'crates/mobius-shell/tauri.conf.json'), 'utf8')) as { version: string }).version;
+const version = (JSON.parse(fs.readFileSync(path.join(root, 'crates/mobius-shell/product.json'), 'utf8')) as { version: string }).version;
 const RETRY = 4;
 const CANCEL = 2;
 
