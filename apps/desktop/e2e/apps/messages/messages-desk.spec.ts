@@ -94,6 +94,7 @@ test('everyone is in one list, the latest first, with their newest words; the na
   await expect(row('build-floor')).toContainText('Lena: The dock is clear');
   await expect(names().first()).toHaveText('build-floor');
 
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-desk.png') });
   await under('People');
   await expect(names()).toHaveText(['Tom Okafor', 'Ben Okafor']);
   await under('Unread');

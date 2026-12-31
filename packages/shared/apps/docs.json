@@ -18,5 +18,6 @@
     "guideNone": "A document is plain Markdown, which the file tools say enough about",
     "tools": { "own": ["comments"], "with": [] },
     "checksNone": "The dates and sums in every page Mobius writes are checked, whichever app it is in"
-  }
+  },
+  "modes": [{ "id": "review" }]
 }

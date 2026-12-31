@@ -5,16 +5,15 @@
 use std::{collections::BTreeMap, path::Path};
 
 const LEFT: &[(&str, usize, &str)] = &[
-    ("assistant/agent.rs", 6, "the modes of Mail, Docs and Sheets, with what each is told: to go to those apps"),
-    ("assistant/made.rs", 5, "the sign of a currency, not the app; and an address leaves out the ending of a list or a sheet: to come from the cards"),
-    ("assistant/show.rs", 6, "what can be shown beside the work: a list, a day, a conversation, a page"),
+    ("assistant/made.rs", 1, "the sign of a currency, not the app"),
+    ("assistant/show.rs", 6, "the levels its tools ask for, each app's own, and the folders of the two pages it shows"),
     ("assistant/workspace_guide.rs", 1, "what a dashboard's tiles can show, told to the model"),
     ("making/shots.rs", 3, "a clip made by a model, whose tool Video has"),
     ("model/providers.rs", 2, "a kind of service that uses the web, not the app"),
     ("sound/hearing.rs", 1, "a song is played and then listened to"),
     ("sound/sound_local.rs", 5, "the Studio voice and a file of a model, not the apps"),
-    ("spaces/apart.rs", 10, "names a thing by its list or its workbook where a tool gives no path"),
-    ("spaces/projects.rs", 6, "what a space's things are called, and what its rules may never allow"),
+    ("spaces/apart.rs", 1, "a space's own page in Knowledge"),
+    ("spaces/projects.rs", 2, "what a space's rules may allow without asking, and what never"),
     ("spaces/projects_tools.rs", 2, "a space's tools ask for the level of Tasks"),
     ("spaces/ways_tools.rs", 2, "tools that only look, though their level may change things"),
 ];

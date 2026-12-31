@@ -19,7 +19,7 @@
 <p>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-5856D6?style=flat-square"></a>
   <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-5856D6?style=flat-square">
-  <img alt="Built with Rust, Tauri and React" src="https://img.shields.io/badge/built%20with-Rust%20%C2%B7%20Tauri%20%C2%B7%20React-5856D6?style=flat-square">
+  <img alt="Built with Rust, Chromium and React" src="https://img.shields.io/badge/built%20with-Rust%20%C2%B7%20Chromium%20%C2%B7%20React-5856D6?style=flat-square">
   <img alt="Status: early preview" src="https://img.shields.io/badge/status-early%20preview-8E8E93?style=flat-square">
 </p>
 
@@ -270,7 +270,7 @@ to look around. Setup, tests and the end-to-end suite are in the [developer guid
 ### How it's put together
 
 Everything that isn't interface is Rust: the core owns permissions, tools, the event log and the model providers, and
-runs as its own process. The interface is React and TypeScript in a Tauri shell, drawn by Chromium (CEF)
+runs as its own process. The interface is React and TypeScript in a shell written in Rust, drawn by Chromium (CEF)
 on Windows and by the system web view on macOS and Linux. The [architecture overview](docs/developers/architecture.md) walks through it, and design decisions are recorded
 in [`docs/adr/`](docs/adr).
 

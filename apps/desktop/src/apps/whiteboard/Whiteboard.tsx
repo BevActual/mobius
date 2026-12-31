@@ -13,10 +13,11 @@ import {
 } from './board-format';
 import { pageKey, type NotesState } from '../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
-import { PanelTab, PointMenu, SidebarRow, SidebarSection, useNoSide, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../ui';
+import { AllSettings, PanelTab, PointMenu, SidebarRow, SidebarSection, useNoSide, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../ui';
 import { WhiteboardBar, BoardChosen, BoardFoot, BoardPaint, BoardToDo, BoardZoom, type Chosen } from './WhiteboardBar';
 import { BOARD_TEMPLATES, addTemplate, type BoardTemplate } from './board-templates';
 import { boardSvg } from './board-export';
+import { BoardCard } from './BoardCard';
 import { BoardTimer, TIMER_MINUTES } from './board-timer';
 import { addSketch, readSketch, sketchSays, type Sketch } from './board-sketch';
 import { MOST_NOTES, addNotes, notesIn, type NoteGroup } from './board-lines';
@@ -938,8 +939,9 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
       {timerAt && <PointMenu x={timerAt.x} y={timerAt.y} label="Timer" onClose={() => setTimerAt(null)} entries={TIMER_MINUTES.map((m) => ({ label: m === 1 ? '1 minute' : `${m} minutes`, run: () => { setTimerAt(null); startTimer.current(m); } }))} />}
       {exportAt && <PointMenu x={exportAt.x} y={exportAt.y} label="Export" onClose={() => setExportAt(null)} entries={exports} />}
       {note && <div className="canvas-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
-      <PanelTab id="inspector" name="Inspector" shown={false} beside={null}>
-        <WhiteboardInspector board={board} selected={selected} onText={setText} onBox={(id, key, v) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && isBoxed(it)) it[key] = key === 'w' || key === 'h' ? Math.max(16, v) : v; })} />
+      <PanelTab id="inspector" name="Inspector" shown={false} beside={null} title={foot && one ? label(one) : undefined}
+        onSay={onAsk && one ? (words) => onAsk(`On this board, change the item with id ${one.id}: "${words}". Leave everything else as it is.`, true) : undefined}>
+        <WhiteboardInspector few={foot} onChange={change} board={board} selected={selected} onText={setText} onBox={(id, key, v) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && isBoxed(it)) it[key] = key === 'w' || key === 'h' ? Math.max(16, v) : v; })} />
       </PanelTab>
     </section>
   );
@@ -959,13 +961,18 @@ function SketchLine({ sketch: s, board, color }: { sketch: Sketch; board: Board;
 const label = (item: BoardItem) => (item.type === 'ink' || !item.text.trim() ? NAMES[item.type] : item.text.trim().split('\n')[0]!.slice(0, 40));
 
 /** The Inspector panel: what the one selected item is and where it sits, or what the board holds. */
-export function WhiteboardInspector({ board, selected, onText, onBox }: {
+export function WhiteboardInspector({ few = false, onChange, board, selected, onText, onBox }: {
+  /** The card beside the board: what an item is changed by most, the rest behind All settings. */
+  few?: boolean;
+  onChange?: (fn: (b: Board) => void) => void;
   board: Board;
   selected: readonly string[];
   onText: (id: string, text: string) => void;
   onBox: (id: string, key: 'x' | 'y' | 'w' | 'h', value: number) => void;
 }) {
   const one = selected.length === 1 ? board.items.find((x) => x.id === selected[0]) ?? null : null;
+  const [all, setAll] = useState(false);
+  if (few && one && onChange && !all && one.type !== 'arrow') return <BoardCard key={one.id} board={board} item={one} onChange={onChange} onAll={() => setAll(true)} />;
   if (!one) {
     const counts = (Object.keys(NAMES) as BoardItem['type'][]).map((t) => [t, board.items.filter((x) => x.type === t).length] as const).filter(([, n]) => n > 0);
     return (
@@ -1018,6 +1025,7 @@ export function WhiteboardInspector({ board, selected, onText, onBox }: {
           </>
         )}
       </dl>
+      {few && one.type !== 'arrow' && <AllSettings all onAll={setAll} />}
     </div>
   );
 }

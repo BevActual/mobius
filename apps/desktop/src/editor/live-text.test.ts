@@ -63,6 +63,31 @@ describe('text steps', () => {
 });
 
 describe('LiveText', () => {
+  it('keeps what is changed before the copy has come, with what the copy has', async () => {
+    const { api, flush } = host();
+    const a = window_(api, 'slides/deck.md', '# One\n\nFirst.\n');
+    await a.doc.start();
+    a.type('# One\n\nFirst.\nLast.\n');
+    await flush();
+    // Read from the file, which another program wrote; changed at once.
+    const b = window_(api, 'slides/deck.md', '# One\n\nFirst.\n');
+    const joining = b.doc.start();
+    b.type('# One and two\n\nFirst.\n');
+    await joining;
+    await flush();
+    expect(b.text).toBe('# One and two\n\nFirst.\nLast.\n');
+    expect(a.text).toBe(b.text);
+    // Nothing else had been changed: it is this window's text.
+    const c = host();
+    const d = window_(c.api, 'slides/deck.md', 'x');
+    await d.doc.start();
+    const e = window_(c.api, 'slides/deck.md', 'x');
+    const opening = e.doc.start();
+    e.type('x y');
+    await opening;
+    await c.flush();
+    expect([d.text, e.text]).toEqual(['x y', 'x y']);
+  });
   it('a window opening a text another has open shows that copy, and changes go both ways', async () => {
     const { api, flush } = host();
     const a = window_(api, 'slides/deck.md', '# One');

@@ -23,6 +23,29 @@ pub fn ask(on_main: impl FnOnce(Box<dyn FnOnce() + Send>), open: impl FnOnce(Asy
     wait(opened.recv().ok()?).map(|file| file.path().to_path_buf())
 }
 
+/// The dialog over one of Mobius's windows: Windows keeps it before that window, which waits for it. Without, a click on
+/// Mobius hides the box behind it, and the next press of the same button opens a second one.
+#[cfg(windows)]
+pub fn over(dialog: AsyncFileDialog, window: isize) -> AsyncFileDialog {
+    use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle};
+    struct Over(std::num::NonZeroIsize);
+    impl HasWindowHandle for Over {
+        fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+            // SAFETY: only the number is read, and handed to Windows, which refuses one whose window has gone.
+            Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::Win32(Win32WindowHandle::new(self.0))) })
+        }
+    }
+    impl HasDisplayHandle for Over {
+        fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+            Ok(DisplayHandle::windows())
+        }
+    }
+    match std::num::NonZeroIsize::new(window) {
+        Some(window) => dialog.set_parent(&Over(window)),
+        None => dialog,
+    }
+}
+
 struct Rung(Mutex<bool>, Condvar);
 
 impl Wake for Rung {

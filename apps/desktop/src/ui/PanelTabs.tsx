@@ -1,3 +1,4 @@
+import { SayWhat } from './BesideCard';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { SIDEBAR_WIDTH } from '@mobius/shared';
@@ -12,7 +13,7 @@ import { afterPaint } from './frame';
  * ever a tab beside it. With more than one panel the inspector shows them as tabs among themselves, and it opens again
  * on the one used last in that app.
  */
-interface Tab { id: string; name: string; shown: boolean; /** What is chosen in the work, for a panel that stands beside it: its name, null while nothing is. */ beside?: string | null }
+interface Tab { id: string; name: string; shown: boolean; /** What is chosen in the work, for a panel that stands beside it: its name, null while nothing is. */ beside?: string | null; title?: string }
 interface TabsApi {
   tabs: Tab[];
   add: (tab: Tab) => void;
@@ -80,7 +81,7 @@ export function PanelTabsProvider({ children, app = '', open: openMobius, mobius
 }) {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [hosts, setHosts] = useState<Record<string, HTMLElement | null>>({});
-  const add = useCallback((tab: Tab) => setTabs((all) => (all.some((t) => t.id === tab.id && t.name === tab.name && t.shown === tab.shown && t.beside === tab.beside) ? all : all.some((t) => t.id === tab.id) ? all.map((t) => (t.id === tab.id ? tab : t)) : [...all, tab])), []);
+  const add = useCallback((tab: Tab) => setTabs((all) => (all.some((t) => t.id === tab.id && t.name === tab.name && t.shown === tab.shown && t.beside === tab.beside && t.title === tab.title) ? all : all.some((t) => t.id === tab.id) ? all.map((t) => (t.id === tab.id ? tab : t)) : [...all, tab])), []);
   const remove = useCallback((id: string) => setTabs((all) => all.filter((t) => t.id !== id)), []);
   const setHost = useCallback((id: string, el: HTMLElement | null) => setHosts((all) => (all[id] === el ? all : { ...all, [id]: el })), []);
   const key = tabs.map((t) => t.id).join('+');
@@ -140,7 +141,16 @@ export function PanelTabsProvider({ children, app = '', open: openMobius, mobius
  * give the chosen thing's name, or null while nothing is chosen. The panel then stands over the work at its right, comes
  * with the choice and goes with it, and the person can keep it in its column at the side. Elsewhere it changes nothing.
  */
-export function PanelTab({ id, name, shown, beside, children }: { id: string; name: string; shown?: boolean; beside?: string | null; children: ReactNode }) {
+export function PanelTab({ id, name, shown, beside, title, onSay, sayHint, children }: {
+  id: string; name: string; shown?: boolean; beside?: string | null;
+  /** What a card that comes only when asked for is headed with: what is chosen. */
+  title?: string | undefined;
+  /** Asks Mobius to change what is chosen: given while something is, the card ends with the field to say what. */
+  onSay?: ((words: string) => void) | undefined;
+  /** What stands in that field while it is empty, where it is not a change that is asked for. */
+  sayHint?: string;
+  children: ReactNode;
+}) {
   const api = useContext(PanelTabsContext);
   const add = api?.add;
   const remove = api?.remove;
@@ -148,12 +158,12 @@ export function PanelTab({ id, name, shown, beside, children }: { id: string; na
   const noSide = useContext(NoSideContext), stands = noSide ? beside : undefined;
   useEffect(() => {
     if (!add || !remove) return undefined;
-    add({ id, name, shown: starts, ...(stands === undefined ? {} : { beside: stands }) });
+    add({ id, name, shown: starts, ...(stands === undefined ? {} : { beside: stands }), ...(title && stands !== undefined ? { title } : {}) });
     return undefined;
-  }, [add, remove, id, name, starts, stands]);
+  }, [add, remove, id, name, starts, stands, title]);
   useEffect(() => (remove ? () => remove(id) : undefined), [remove, id]);
   const host = api?.hosts[id];
-  return host ? createPortal(children, host) : null;
+  return host ? createPortal(<>{children}{stands !== undefined && onSay && <div className="beside-last"><SayWhat label={`Ask Mobius to change ${beside ?? title ?? 'this'}`} {...(sayHint ? { hint: sayHint } : {})} onAsk={onSay} /></div>}</>, host) : null;
 }
 
 /**
@@ -224,7 +234,7 @@ export function InspectorDock() {
   const tabs = api?.tabs ?? [];
   if (!api) return null;
   const { active, choose, open, setOpen, front, floats, keep } = api;
-  const standing = floats || tabs.some((t) => t.beside !== undefined), chosen = tabs.find((t) => t.id === active)?.beside;
+  const standing = floats || tabs.some((t) => t.beside !== undefined), inFront = tabs.find((t) => t.id === active), chosen = inFront?.beside ?? inFront?.title;
   const shown = drag ?? width;
   // Kept (hidden) while the app has no panels: dropping it and drawing it again on every visit to such an app left the
   // old one held in the full app (about 31 nodes a visit in the speed test's DOM node growth).

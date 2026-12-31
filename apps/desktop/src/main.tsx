@@ -2,7 +2,6 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { MobiusBridge } from '@mobius/shared';
 import { installTauriBridge } from './bridge/tauri';
-import { installPreviewBridge } from './bridge/preview';
 import { App } from './App';
 import { WindowBoundary } from './window/AppBoundary';
 import { FloatWindow, isFloatWindow } from './launcher/FloatWindow';
@@ -34,8 +33,9 @@ declare global {
   }
 }
 
-// In the dev server with no shell around it, a stand-in bridge lets the interface be looked at alone.
-if (!installTauriBridge() && import.meta.env.DEV) installPreviewBridge();
+// In the dev server with no shell around it, a stand-in bridge lets the interface be looked at alone. It is
+// asked for only there, so its sample files (and the PDF library that makes them) are in no build.
+if (!installTauriBridge() && import.meta.env.DEV) (await import('./bridge/preview')).installPreviewBridge();
 
 // No web page's right-click menu (Back, Reload, Inspect) anywhere in the app: a desktop app's own menus are the only ones.
 // Text keeps it, for Cut, Copy and Paste: a field, editable text, or words the person has selected.

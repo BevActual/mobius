@@ -359,7 +359,7 @@ fn an_apps_own_mode_adds_its_instructions_held_by_the_host_and_a_read_only_one_a
     assert!(parse_send(&json!({ "conversation": "c-1", "text": "hi", "mode": "make-it-so" })).is_none());
     assert!(parse_send(&json!({ "conversation": "c-1", "text": "hi", "mode": 3 })).is_none());
     let triage = parse_send(&json!({ "conversation": "c-1", "text": "sort my inbox", "mode": "triage" })).unwrap();
-    assert_eq!(triage.mode.map(|m| m.app), Some("mail"));
+    assert_eq!(triage.mode.map(|m| m.id.as_str()), Some("triage"));
     s.service.send_remembering(&triage, None, "Remembered: likes tea.");
     let analyse = parse_send(&json!({ "conversation": "c-1", "text": "what sold best", "mode": "analyse" })).unwrap();
     s.service.send(&analyse, None);

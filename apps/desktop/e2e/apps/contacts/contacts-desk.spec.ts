@@ -138,7 +138,9 @@ test('nothing Contacts can do is lost: search, places, edit, share, move and del
   const menu = async (row: string | RegExp) => { await expect(shell().getByRole('menu')).toHaveCount(0); await shell().locator('.one-name button').click(); await shell().getByRole('menuitem', { name: row }).or(shell().getByRole('menuitemcheckbox', { name: row })).first().click(); };
   await shell().locator('.one-name button').click();
   await shot('name-menu');
+  await expect(shell().getByRole('menu')).toBeVisible();
   await shell().keyboard.press('Escape');
+  await expect(shell().locator('.one-name button')).toBeFocused();
   await menu('Friends');
   await expect(people().getByRole('option')).toHaveCount(1);
   await expect(app().getByRole('heading', { name: 'Friends' })).toBeVisible();

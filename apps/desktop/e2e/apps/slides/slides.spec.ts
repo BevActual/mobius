@@ -800,6 +800,43 @@ test('Ctrl+F finds words across the deck, notes too, and replaces them in one st
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('Three days, eight people');
 });
 
+test('Undo takes back a whole run of typing in a title, by the bar or the keys, and Redo waits until something is undone', async () => {
+  await start();
+  const title = page().getByRole('textbox', { name: 'Title', exact: true });
+  const notes = page().getByRole('textbox', { name: 'Presenter notes' });
+  const undo = shell().getByRole('button', { name: 'Undo', exact: true });
+  const redo = shell().getByRole('button', { name: 'Redo', exact: true });
+  await title.click();
+  await title.press('Home');
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeDisabled();
+  await title.pressSequentially('Zq S1 ', { delay: 250 });
+  await expect(undo).toBeEnabled();
+  await expect(redo).toBeDisabled();
+  await undo.click();
+  await expect(title).toHaveValue('Lisbon, together');
+  await expect(undo).toBeDisabled();
+  await redo.click();
+  await expect(title).toHaveValue('Zq S1 Lisbon, together');
+  await expect(redo).toBeDisabled();
+  // The keys do the same from inside the field, and the caret stays where the words changed.
+  await title.press('Control+z');
+  await expect(title).toHaveValue('Lisbon, together');
+  await title.press('Control+Shift+z');
+  await expect(title).toHaveValue('Zq S1 Lisbon, together');
+  await title.pressSequentially('in ');
+  await expect(title).toHaveValue('Zq S1 in Lisbon, together');
+  // The notes are the deck's words too, and a step on another slide shows that slide.
+  await nav().getByRole('button').nth(1).click();
+  await notes.click();
+  await notes.pressSequentially('Slowly.');
+  await notes.press('Control+z');
+  await expect(notes).toHaveValue('');
+  await notes.press('Control+z');
+  await expect(title).toHaveValue('Zq S1 Lisbon, together');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('# Zq S1 Lisbon, together');
+});
+
 test('Ctrl+N makes a new deck with the deck list put away', async () => {
   await start([], false);
   await expect(page()).toBeVisible();

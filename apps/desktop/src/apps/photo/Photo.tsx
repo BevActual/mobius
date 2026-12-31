@@ -32,7 +32,8 @@ import { usePhotoKeys } from './editor/usePhotoKeys';
 import { useCropping } from './editor/useCropping';
 import { useParts } from './editor/useParts';
 import { useUnder } from './editor/useUnder';
-import { EditModes, FewSettings, Improve, SayWhat } from './editor/EditCard';
+import { EditModes, FewSettings, Improve } from './editor/EditCard';
+import { SayWhat } from '../../ui/BesideCard';
 import type { Later } from './editor/later';
 
 /** A share as a percentage: "0%", "0.4%", "12%". */

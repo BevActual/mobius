@@ -1,49 +1,43 @@
 //! Whether one of Mobius's windows is the one in front: the window the person is working in.
 //!
-//! On Windows the system is asked itself. Tauri answers "is the keyboard on the window?", and in Mobius it is on
-//! Chromium's page inside the window, so Tauri's answer turns to no the moment the person types.
+//! On Windows the system is asked itself. tao answers "is the keyboard on the window?", and in Mobius it is on
+//! Chromium's page inside the window, so its answer turns to no the moment the person types.
 
 #[cfg(windows)]
-pub use windows_front::{back_from, follow, hide, holds, interface_has_keyboard, is, keyboard_back, page_has_keyboard, show_behind, shows_in_front, title_row_pressed, watch};
+pub use windows_front::{back_from, follow, hide, interface_has_keyboard, is, keyboard_back, page_has_keyboard, show_behind, shows_in_front, title_row_pressed, watch};
 
 /// Whether `window` is the one in front.
 #[cfg(not(windows))]
-pub fn is(window: &tauri::Window) -> bool {
-    window.is_focused().unwrap_or(false)
-}
-
-/// Whether `window`, or a window that belongs to it, is the one in front.
-#[cfg(not(windows))]
-pub fn holds(window: &tauri::Window) -> bool {
-    is(window)
+pub fn is(window: &crate::native::Window) -> bool {
+    window.is_focused()
 }
 
 /// From now on, remember which windows were in front. Only Windows needs it, for `back_from`.
 #[cfg(not(windows))]
-pub fn follow(_app: &tauri::AppHandle) {}
+pub fn follow(_app: &crate::native::App) {}
 
 /// `leaving` are about to go: if one of them is in front, the window the person was in before comes forward. Elsewhere
 /// the system sees to it.
 #[cfg(not(windows))]
-pub fn back_from(_leaving: &[tauri::Window]) {}
+pub fn back_from(_leaving: &[crate::native::Window]) {}
 
 /// Shows a window without it coming to the front.
 #[cfg(not(windows))]
-pub fn show_behind(window: &tauri::Window) {
+pub fn show_behind(window: &crate::native::Window) {
     let _ = window.show();
 }
 
 /// Hides a window shown by `show_behind`.
 #[cfg(not(windows))]
-pub fn hide(window: &tauri::Window) {
+pub fn hide(window: &crate::native::Window) {
     let _ = window.hide();
 }
 
 /// Calls `told` on the main thread each time `window` comes to the front (`true`) or goes behind another (`false`).
 #[cfg(not(windows))]
-pub fn watch(window: &tauri::Window, told: impl Fn(bool) + Send + Sync + 'static) {
-    window.on_window_event(move |event| {
-        if let tauri::WindowEvent::Focused(front) = event {
+pub fn watch(window: &crate::native::Window, told: impl Fn(bool) + Send + Sync + 'static) {
+    window.on_event(move |event| {
+        if let crate::native::WindowEvent::Focused(front) = event {
             told(*front);
         }
     });
@@ -106,7 +100,7 @@ mod windows_front {
     }
 
     /// From now on, remember which windows were in front, for `back_from`.
-    pub fn follow(app: &tauri::AppHandle) {
+    pub fn follow(app: &crate::native::App) {
         static FOLLOWING: AtomicBool = AtomicBool::new(false);
         // SAFETY: only asks Windows which window is in front.
         note(&mut BEEN.lock().unwrap_or_else(PoisonError::into_inner), unsafe { GetForegroundWindow() }.0 as isize);
@@ -126,7 +120,7 @@ mod windows_front {
     /// `leaving` are about to go: if one of them is in front, the window the person was in before comes forward. Left
     /// to Windows it is another of Mobius's own, or none, and what is typed next goes nowhere. Called while they are
     /// still there: Windows lets only the program in front choose the next one.
-    pub fn back_from(leaving: &[tauri::Window]) {
+    pub fn back_from(leaving: &[crate::native::Window]) {
         let leaving: Vec<isize> = leaving.iter().filter_map(handle).collect();
         // SAFETY: only asks Windows which window is in front, and whose it is.
         let front = unsafe { GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) }.0 as isize;
@@ -141,19 +135,19 @@ mod windows_front {
         }
     }
 
-    /// Shows a window without it coming to the front. Asked through Tauri, Windows activates it whenever Mobius may
-    /// choose the front window, as it may just after a key was pressed in it. Tauri doesn't know it is shown then, so it
+    /// Shows a window without it coming to the front. Asked through tao, Windows activates it whenever Mobius may
+    /// choose the front window, as it may just after a key was pressed in it. tao doesn't know it is shown then, so it
     /// is hidden by `hide`.
-    pub fn show_behind(window: &tauri::Window) {
+    pub fn show_behind(window: &crate::native::Window) {
         show(window, SW_SHOWNOACTIVATE);
     }
 
     /// Hides a window shown by `show_behind`.
-    pub fn hide(window: &tauri::Window) {
+    pub fn hide(window: &crate::native::Window) {
         show(window, SW_HIDE);
     }
 
-    fn show(window: &tauri::Window, how: SHOW_WINDOW_CMD) {
+    fn show(window: &crate::native::Window, how: SHOW_WINDOW_CMD) {
         if let Some(window) = handle(window) {
             // SAFETY: shows or hides Mobius's own window.
             let _ = unsafe { ShowWindow(HWND(window as *mut _), how) };
@@ -215,14 +209,14 @@ mod windows_front {
     /// row, so the press took the keyboard there, where nothing is being typed in: a web page that had it gets it
     /// back, as in any browser. With `drag` the window follows the mouse from here until the button is let go of, and
     /// the page gets the keyboard after that: moving the keyboard in between ends the drag before it has begun.
-    pub fn title_row_pressed(window: &tauri::Window, drag: bool) {
+    pub fn title_row_pressed(window: &crate::native::Window, drag: bool) {
         let page = PAGE_BEFORE.lock().unwrap_or_else(PoisonError::into_inner).before_this_press(Instant::now());
         if drag && button_is_down() {
             *AFTER_DRAG.lock().unwrap_or_else(PoisonError::into_inner) = page;
             return;
         }
         let (Some(page), Some(window_handle)) = (page, handle(window)) else { return };
-        let _ = window.run_on_main_thread(move || give_keyboard(HWND(window_handle as *mut _), page));
+        let _ = window.app().run_on_main_thread(move || give_keyboard(HWND(window_handle as *mut _), page));
     }
 
     fn button_is_down() -> bool {
@@ -243,8 +237,8 @@ mod windows_front {
         }
     }
 
-    fn handle(window: &tauri::Window) -> Option<isize> {
-        window.hwnd().ok().map(|h| h.0 as isize)
+    fn handle(window: &crate::native::Window) -> Option<isize> {
+        window.hwnd()
     }
 
     /// `is`, for a window known by its number.
@@ -258,19 +252,13 @@ mod windows_front {
         unsafe { GetForegroundWindow() == window && IsWindowVisible(window).as_bool() && !IsIconic(window).as_bool() }
     }
 
-    pub fn is(window: &tauri::Window) -> bool {
+    pub fn is(window: &crate::native::Window) -> bool {
         handle(window).is_some_and(shows_in_front)
     }
 
-    /// Whether Windows counts `window`, or a window that belongs to it, as the one in front, seen or not.
-    pub fn holds(window: &tauri::Window) -> bool {
-        // SAFETY: only asks Windows which window is in front, and whose it is.
-        handle(window).is_some_and(|window| unsafe { GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) } == HWND(window as *mut _))
-    }
-
-    pub fn watch(window: &tauri::Window, told: impl Fn(bool) + Send + Sync + 'static) {
+    pub fn watch(window: &crate::native::Window, told: impl Fn(bool) + Send + Sync + 'static) {
         let Some(window_handle) = handle(window) else { return };
-        let _ = window.run_on_main_thread(move || {
+        let _ = window.app().run_on_main_thread(move || {
             let window = HWND(window_handle as *mut _);
             let watch = Arc::into_raw(Arc::new(Watch { told: Box::new(told), front: AtomicBool::new(in_front(window)) }));
             // SAFETY: on the thread that owns the window, as this needs. `changed` frees the watch with the window; if it
@@ -336,7 +324,7 @@ mod windows_front {
 
     /// `window` came to the front: the page inside it that had the keyboard gets it back, so a web page someone was
     /// typing in still has it after Alt+Tab. `false` when there is none, and the caller chooses.
-    pub fn keyboard_back(window: &tauri::Window) -> bool {
+    pub fn keyboard_back(window: &crate::native::Window) -> bool {
         let Some(window) = handle(window) else { return false };
         let page = KEYBOARD.lock().unwrap_or_else(PoisonError::into_inner).as_ref().and_then(|kept| kept.get(&window).copied());
         let window = HWND(window as *mut _);

@@ -73,14 +73,14 @@ fn words(newer: Option<&str>, problem: Option<&str>) -> Words {
 /// Says Mobius can't open its window and does what the person chooses: install a newer version, try again, or quit.
 /// On a thread of its own, so the rest of Mobius (the installer asking it to quit, too) still gets answers.
 #[cfg(windows)]
-pub fn say_it_failed(app: &tauri::AppHandle, data: &Path) {
+pub fn say_it_failed(app: &crate::native::App, data: &Path) {
     use crate::update_feed;
     use windows::Win32::UI::WindowsAndMessaging::{IDNO, IDRETRY, IDYES, MB_ICONWARNING, MB_RETRYCANCEL, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNOCANCEL, MessageBoxW};
     use windows::core::{HSTRING, w};
     eprintln!("[window] Chromium could not start; saying so");
     let (app, count) = (app.clone(), data.join(FILE));
     std::thread::spawn(move || {
-        let newer = crate::updater::newer(&app.package_info().version.to_string());
+        let newer = crate::updater::newer(&crate::native::VERSION.to_owned());
         let mut problem = None;
         loop {
             let words = words(newer.as_ref().map(|u| u.version.as_str()), problem.as_deref());

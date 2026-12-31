@@ -1,6 +1,6 @@
 // The inspector: numbers, material, modifiers, editing, sculpting and the world.
 import { useState, type ReactNode, type CSSProperties, useRef, useEffect } from 'react';
-import { Slider, Button, Switch, Segmented, Select, Menu } from '../../../ui';
+import { AllSettings, Slider, Button, Switch, Segmented, Select, Menu } from '../../../ui';
 import { SCENE_MATERIALS, isMaterial, materialName, sizeOf, sized } from '../scene-materials';
 import { type Vec3, type SceneObject, DEFAULT_MATERIAL, KIND_NAMES, type LightKind, lightSize, type Letters, MAX_LETTERS, LETTER_STYLES, type LetterStyle, type ModifierType, newModifier, IN_METRES, type Modifier, MAX_MODIFIERS, MODIFIER_NAMES, MAX_SUBDIVIDE, type SolidOp, SOLID_NAMES, type SceneDoc, type SkyKind } from '../scene-format';
 import { shapeOf } from '../scene-modifiers';
@@ -182,7 +182,7 @@ export function ObjectInspector({ o, linePoint, count, size, sidesOf, isCamera, 
         <div className="scene-line"><strong>Light</strong>{light.hour !== null && <span className="muted">{hourWords(light.hour)}</span>}</div>
         <HourSlider {...light} />
       </div>}
-      {light && <button type="button" className="scene-all" aria-expanded={all} onClick={() => showAll(!all)}>{all ? 'Fewer settings' : 'All settings'}</button>}
+      {light && <AllSettings all={all} onAll={showAll} />}
       <div className="scene-row" {...full}>
         <Button kind="quiet" onClick={onDelete}>Delete</Button>
       </div>

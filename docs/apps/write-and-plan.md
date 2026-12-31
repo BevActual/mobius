@@ -268,7 +268,7 @@ Your calendars by day, week or month.
 - **Open an event** with a click: it edits in a popover beside it. Changes are kept when you click elsewhere or press
   Enter; Escape leaves it as it was. Delete Event is at the popover's foot.
 - **The event you clicked stays picked out.** Press Delete to remove it, Enter to open it or Ctrl+D to duplicate it;
-  each change can be undone. Right-click an event for Open, Duplicate, Move to another calendar and Delete.
+  each can be undone, and so can adding an event, with **Undo** in the bar or Ctrl+Z. Right-click an event for Open, Duplicate, Move to another calendar and Delete.
 - **The current time** is a red line across the week, with the time written in the hour column. Times follow your
   computer's clock, 24-hour or with AM and PM.
 - **What Mobius adds or changes** in a turn is drawn dashed, and Calendar opens on the week of the first change with a

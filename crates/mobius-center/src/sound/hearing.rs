@@ -167,7 +167,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "marks": { "type": "array", "maxItems": MAX_MARKS, "description": "Stretches to box, each with a short label (a number or a word).", "items": { "type": "object", "properties": {
                     "from": { "type": "number" }, "to": { "type": "number" }, "label": { "type": "string" } }, "required": ["from", "to"] } }
             }, "required": ["path"] } }),
-        json!({ "name": LISTEN, "capability": "audio.listen", "resource_arg": "path",
+        json!({ "name": LISTEN, "capability": "audio.listen", "resource_arg": "path", "names": [["path", ""]],
             "description": "Hear a recording instead of only measuring it: the listening model the person chose in Settings, AI model, Hearing listens to a stretch (up to 5 minutes, music in stereo) and answers your question, and the same stretch is measured on this computer, part by part, so you can hold one against the other. Use it for what numbers miss: is the melody catchy, does the build work, what sounds cheap, silly or muddy, mood, genre, instruments, how a voice comes across. Ask one open question that leaves room for both sides and doesn't hint at the answer you expect (\"What works and what doesn't, and where?\", not \"What sounds cheap?\" or \"Is the lead too thin?\"): listeners tend to find what they are asked for. To judge a change you made, use audio.compare. Unless the model chosen runs on this computer, the sound leaves it for that service, and each use may cost money on the person's account, so use audio.analyze alone for anything it can measure. If no model is chosen, nothing is sent; say they can choose one in Settings.",
             "input_schema": { "type": "object", "properties": {
                 "path": { "type": "string", "description": PATH_HELP },
@@ -175,7 +175,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "from": { "type": "number", "description": "Seconds into the file to start (0 when left out)." },
                 "to": { "type": "number", "description": "Seconds into the file to stop (at most 5 minutes after from)." }
             }, "required": ["path", "question"] } }),
-        json!({ "name": COMPARE, "capability": "audio.listen", "resource_arg": "folder",
+        json!({ "name": COMPARE, "capability": "audio.listen", "resource_arg": "folder", "names": [["folder", ""]],
             "description": "Have the listening model hear two versions side by side (a song before and after a change, two takes, two mixes) and say which works better and why; both are measured on this computer too. Works as audio.listen does: the sound may leave this computer and cost money, and it needs a model chosen in Settings, AI model, Hearing. Both must be inside one folder.",
             "input_schema": { "type": "object", "properties": {
                 "folder": { "type": "string", "description": "The folder both are in, by its path in the workspace (studio/Demo)." },

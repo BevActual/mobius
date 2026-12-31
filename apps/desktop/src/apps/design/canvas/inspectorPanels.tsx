@@ -2,7 +2,7 @@
 import { usedColors, styleFromColor } from '../design-used';
 import { polyPoints } from '../design-shapes';
 import { pageKey } from '../../../common/library/useNotes';
-import { type PanelSpec, Checkbox } from '../../../ui';
+import { type PanelSpec, AllSettings, Checkbox } from '../../../ui';
 import { renameMode, removeMode, colourIn, addMode, type DesignGroup, placedBy, addVariant, componentOf, bindProp, renameProp, pickVariant, variantsOf, swapVariant, setType, typeOf, type Fit, FITS, type Pin, type PinX, type PinY, type Transition } from '../design-format';
 import { IMAGE_FORMATS } from '../design-export';
 import { outlined, BOOL_OPS, BOOL_NAME } from '../design-path';
@@ -10,7 +10,7 @@ import { SitePanel } from '../DesignSite';
 import { CommentList, commentAt } from '../design-comments';
 import { SectionHead, Section, AlignBar, LayoutSection, StretchSection, Field, FillSection, EffectsSection, GridSection, BorderSection, VariantFields, FormatPick, CornerFields, ShapeFields, PropSection, CopySection, TypeFields, ColorField, InspectSection, ADDRESS, AddressField } from './inspector';
 import { Icon, ICON, setShadows, KIND, RichTextFields, findNode } from './parts';
-import { ChosenCard, chosenPrompt } from './ChosenCard';
+import { ChosenCard } from './ChosenCard';
 import type { WithAssetsList } from './assetsList';
 
 export function inspectorPanels(w: WithAssetsList) {
@@ -142,8 +142,7 @@ export function inspectorPanels(w: WithAssetsList) {
           )}
           {few && at && (
             <ChosenCard key={one} doc={doc} frame={at.frame} node={at.node} setNode={setNode} setFrame={setFrame} onSettled={settled} onType={(part, typing) => setNode((n) => setType(n, doc, part), typing)}
-              onAll={() => setAllSettings(true)} onAddress={() => { setAddressFor(one); setAllSettings(true); }}
-              onAsk={onAskMobius && ((words) => onAskMobius(words, chosenPrompt(words, at.frame, at.node), []))} />
+              onAll={() => setAllSettings(true)} onAddress={() => { setAddressFor(one); setAllSettings(true); }} />
           )}
           {!few && one && at && !at.node && (
             <>
@@ -346,7 +345,7 @@ export function inspectorPanels(w: WithAssetsList) {
               <button type="button" className="btn danger" onClick={remove}>Delete layer</button>
             </>
           )}
-          {foot && one && at && at.node?.type !== 'instance' && <button type="button" className="btn design-quiet design-quick-all" aria-expanded={allSettings} onClick={() => setAllSettings(!allSettings)}>{allSettings ? 'Fewer settings' : 'All settings'}</button>}
+          {foot && one && at && at.node?.type !== 'instance' && <AllSettings all={allSettings} onAll={setAllSettings} />}
     </div>
   ));
   // The inspector is a panel in the right dock, beside Mobius, as in the Music mock; it hides from the Panels menu. With

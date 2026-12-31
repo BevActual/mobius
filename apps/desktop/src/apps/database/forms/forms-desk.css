@@ -18,8 +18,8 @@
 .forms-to-answers { display: none; }
 
 .forms-asks { display: flex; flex-direction: column; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
-.forms-ask { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; padding: var(--sp-5) var(--sp-6); border-radius: 18px; background: var(--raised); box-shadow: 0 0 0 var(--hairline-w) var(--line); cursor: default; outline: 0; transition: box-shadow var(--dur-fast) var(--ease); }
-.forms-ask:hover { box-shadow: 0 0 0 var(--hairline-w) var(--line-strong); }
+.forms-ask { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; padding: var(--sp-5) var(--sp-6); border-radius: 18px; background: var(--raised); cursor: default; outline: 0; transition: box-shadow var(--dur-fast) var(--ease); }
+.forms-ask:hover { box-shadow: 0 0 0 var(--hairline-w) var(--line); }
 .forms-ask:is([data-chosen], :focus-visible) { box-shadow: 0 0 0 2px var(--ink); }
 .forms-ask[data-section]:not([data-chosen]) { padding-block: var(--sp-3); background: none; }
 .forms-ask[data-section]:not([data-chosen], :hover, :focus-visible) { box-shadow: none; }
@@ -72,6 +72,11 @@
 .forms-view[data-desk] .forms-answers-head h2 { flex: 1; white-space: nowrap; }
 .forms-view[data-desk] .forms-where-pick { max-width: 200px; }
 .forms-view[data-desk] :is(.forms-table-wrap, .forms-table th, .forms-sum) { background: var(--raised); }
+.forms-view[data-desk] .forms-table-wrap { border: 0; border-radius: 18px; }
+.forms-view[data-desk] .forms-sum { border: 0; border-radius: 18px; }
+.forms-view[data-desk] .forms-table :is(th, td) { height: 44px; padding: 0 var(--sp-4); border-color: color-mix(in srgb, var(--line) 45%, transparent); }
+.forms-view[data-desk] .forms-table tr:last-child td { border-bottom: 0; }
+.forms-view[data-desk] .forms-where-pick { height: var(--sp-8); padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: var(--soft); }
 .forms-view[data-desk] .forms-fill-q { padding: var(--sp-5) var(--sp-6); border-radius: 18px; background: var(--raised); }
 
 /* A small window has the form; its answers are a press away. */

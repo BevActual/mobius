@@ -31,7 +31,9 @@ test('the pages stand in the bar, the open one as its address; what does not fit
   await expect(address()).toBeFocused();
   await go('/second');
   await expect(row().locator('.address-rest')).toContainText('Second page');
-  await expect(others()).toHaveText(['Fixture home']);
+  // By the button's name: a page without an icon has its address's first letter there, which the text would hold too.
+  await expect(others()).toHaveCount(1);
+  await expect(others().getByRole('button', { name: 'Fixture home', exact: true })).toBeVisible();
   // A press shows a page, a right click has its menu, a pinned one is its icon alone.
   await others().getByRole('button', { name: 'Fixture home', exact: true }).click();
   await expect(row().locator('.address-rest')).toContainText('Fixture home');

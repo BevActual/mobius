@@ -37,7 +37,7 @@ const ICONS: Record<string, ReactNode> = {
 /** Which icon a category takes, from what it is called; one the person made falls to a plain tag. */
 const WORDS: readonly (readonly [RegExp, string])[] = [
   [/groc|supermarket|market/, 'basket'], [/eat|food|restaurant|dining|coffee|lunch/, 'food'], [/rent|mortgage|home|house|garden/, 'home'],
-  [/util|electric|power|water|gas|internet|phone|bill/, 'power'], [/transport|car|fuel|bus|train|parking|taxi/, 'transport'], [/health|doctor|medic|dentist|pharm|gym/, 'health'],
+  [/util|electric|power|water|gas|internet|phone|bill/, 'power'], [/transport|car|fuel|bus|train|parking|taxi|around/, 'transport'], [/health|doctor|medic|dentist|pharm|gym|life/, 'health'],
   [/subscri|member/, 'repeat'], [/travel|holiday|vacation|flight|hotel/, 'travel'], [/fun|film|cinema|music|game|hobb/, 'fun'], [/shop|cloth|gift/, 'bag'], [/saving/, 'savings'],
 ];
 export function iconFor(c: Category | undefined): string {
@@ -52,6 +52,12 @@ export function CategoryTile({ book, id }: { book: Book; id: string }) {
   const c = book.categories.find((x) => x.id === id);
   const color = c?.income ? 'var(--success)' : c ? groupColor(book, c.group) : 'var(--chart-stone)';
   return <span className="money-tile" data-unfiled={!c || undefined} style={{ '--of': color } as CSSProperties} aria-hidden="true"><svg viewBox="0 0 20 20">{ICONS[iconFor(c)]}</svg></span>;
+}
+/** A whole group: the icon its own name asks for, else that of its first category. */
+export function GroupTile({ book, group }: { book: Book; group: string }) {
+  const first = book.categories.find((x) => x.group === group && !x.income && !x.transfer);
+  const named = first && iconFor({ ...first, id: '', name: group });
+  return <span className="money-tile" data-unfiled={!first || undefined} style={{ '--of': groupColor(book, group) } as CSSProperties} aria-hidden="true"><svg viewBox="0 0 20 20">{ICONS[named && named !== 'other' ? named : iconFor(first)]}</svg></span>;
 }
 export function AccountIcon({ kind }: { kind: AccountKind }) {
   return <svg className="money-account-icon" viewBox="0 0 20 20" aria-hidden="true">{ICONS[kind === 'credit' ? 'card' : kind === 'savings' ? 'savings' : kind === 'cash' ? 'bag' : 'bank']}</svg>;

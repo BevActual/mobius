@@ -126,12 +126,13 @@ function dropTiny(home: Home) {
 }
 
 /** What Mobius is asked when the person says what to draw or change. */
-export function roomsPrompt(words: string, home: Home, level: Level | undefined): string {
+export function roomsPrompt(words: string, home: Home, level: Level | undefined, chosen: string | null = null): string {
   const rooms = home.levels.flatMap((l) => roomsOf(home, l.id).map((r) => `${r.label?.name ?? 'an unnamed room'} (${l.name}, ${areaWords(r.area)})`));
   return [
     `Change this home: "${words.trim()}".`,
     `It has ${summaryOf(home)}${rooms.length ? `: ${rooms.join(', ')}` : ''}.`,
     level ? `The level shown is ${level.name} (id ${level.id}).` : '',
+    chosen ? `Chosen: ${chosen}.` : '',
     'Read skills.read app:rooms for the file format, then change the walls, openings, room names, stairs and roof in the file. Meters, x east, y north; walls meet where their ends touch. Keep the ids of things you leave alone.',
   ].filter(Boolean).join(' ');
 }
@@ -346,6 +347,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   const chosenPiece = chosen?.kind === 'piece' ? shown?.furniture.find((f) => f.id === chosen.id) ?? null : null;
 
   const chosenStairs = chosen?.kind === 'stairs' ? shown?.stairs.find((s) => s.id === chosen.id) ?? null : null;
+  const chosenIs = chosenPiece ? `the ${FURNITURE[chosenPiece.kind].name.toLowerCase()} (furniture id ${chosenPiece.id})` : chosenWall ? `the wall with id ${chosenWall.id}` : chosenOpening ? `the ${chosenOpening.kind} with id ${chosenOpening.id}`
+    : chosenStairs ? `the stairs with id ${chosenStairs.id}` : chosenRoom ? chosenRoom.label?.name ?? 'the unnamed room' : null;
 
   /** The wall being drawn ends at `p`: it is added, and the next one starts there (unless the run closed). */
   const placeWall = (p: Vec2) => {
@@ -885,7 +888,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
         )}
       </div>
       {note && <div className="rooms-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
-      <PanelTab id="inspector" name={foot ? 'Rooms and sizes' : 'Inspector'} shown beside={chosenPiece ? FURNITURE[chosenPiece.kind].name : chosenWall ? 'Wall' : chosenOpening ? (chosenOpening.kind === 'door' ? 'Door' : 'Window') : chosenStairs ? 'Stairs' : chosenRoom ? chosenRoom.label?.name ?? 'Room' : null}>
+      <PanelTab id="inspector" name={foot ? 'Rooms and sizes' : 'Inspector'} shown beside={chosenPiece ? FURNITURE[chosenPiece.kind].name : chosenWall ? 'Wall' : chosenOpening ? (chosenOpening.kind === 'door' ? 'Door' : 'Window') : chosenStairs ? 'Stairs' : chosenRoom ? chosenRoom.label?.name ?? 'Room' : null} onSay={onAsk && chosenIs ? (words) => onAsk(roomsPrompt(words, home, level, chosenIs)) : undefined}>
         {chosenPiece && foot ? <PieceCard key={chosenPiece.id} f={chosenPiece} home={shown} onEdit={(fn, live) => editPiece(chosenPiece.id, fn, live)} onDelete={remove} />
           : chosenPiece ? <PieceInspector f={chosenPiece} onEdit={(fn, live) => editPiece(chosenPiece.id, fn, live)} onDelete={remove} />
           : chosenWall ? <WallInspector w={chosenWall} level={level} onEdit={(fn, live) => editWall(chosenWall.id, fn, live)} onThickness={(t) => { lastThickness.current = t; }} onDelete={remove} />

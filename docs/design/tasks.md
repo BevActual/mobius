@@ -58,7 +58,7 @@ With no side bar ([the Desk](desk.md)) Tasks is one quiet page (drawing 123). Wi
   falls in. The others follow in their usual order (late ones first): one for each half hour of a free time, the rest after
   the last event. Nothing is written to a list, and since tasks have no length, none is shown or added up.
 - **Beside today** are the days to come (each task on the day Upcoming has it, and "Kestrel P2 is due" for a space's day)
-  and the tasks with no date. Choosing one opens its details; the headings open Upcoming and Anytime. Where there is no
+  and the tasks with no date. Choosing one opens its card; the headings open Upcoming and Anytime. Where there is no
   room they follow the day.
 - **Done** closes the page with what was ticked off today. Only the day is kept, so no time is shown.
 - **One field at the foot**, on every page of Tasks: "Call the bank tomorrow at 9". What the words were read as, and the
@@ -67,7 +67,7 @@ With no side bar ([the Desk](desk.md)) Tasks is one quiet page (drawing 123). Wi
 - **Rows** say their list, where they were made ("from your mail") and their note on a second line.
 - **Where the rest went.** The lists, the smart lists, tags and the search are under the name, with Show, Sort by and New
   heading. Show and Sort stand beside the name only while they are on. A chosen task's When, deadline, flag, list, Done
-  and Delete are in its details beside it; several chosen keep their tools in the bar.
+  and Delete are on the card beside it (`TaskCard.tsx`: six days to press, its steps, then a row for each of the rest); several chosen keep their tools in the bar.
 - **A space's list** has a bar under its goal for how much is done.
 
 Code: `tasks-day.ts` (the order, tested), `TasksToday.tsx`, `NewTask.tsx`, `tasks-desk.css`.

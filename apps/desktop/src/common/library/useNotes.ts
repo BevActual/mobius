@@ -6,13 +6,14 @@ import { copyTitle, liveTitle, nearestPage, onPageChanged, retitled, type SaveSt
 import { NOTE_ADDED_EVENT } from '../between/pieces';
 import { saveBeforeQuit, saveTypedOnHandBack } from '../basics/saveBeforeQuit';
 import { LiveText, cameFromElsewhere, parsesAsJson } from '../../editor/live-text';
-import { mergeFile } from '../pages/text-merge';
+import { holdsAll, mergeFile } from '../pages/text-merge';
 import { pointerFree } from '../basics/pointer-free';
 import { syncing } from '../basics/apart-id';
 import { flushSync } from 'react-dom';
 import { isLockedNote, makeKey, rememberPassword, seal, sessionPassword, unseal, type NoteKey } from './note-lock';
 import { workWindow } from '../work/work-window';
 import { APP_CARDS } from '@mobius/shared';
+import { sayWordsKept } from './words-kept';
 import { Went, nameAfter, onMoved } from './moved';
 import { KeptSteps } from '../../review/kept-steps';
 
@@ -80,7 +81,9 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   const [page, drawPage] = useState<OpenPage | null>(null);
   const [text, drawText] = useState('');
   /** The open page as it was last read from disk: `text` without what was typed since. */
-  const [asRead, setAsRead] = useState('');
+  const [asRead, drawAsRead] = useState('');
+  const asReadNow = useRef('');
+  const setAsRead = useCallback((words: string) => { asReadNow.current = words; drawAsRead(words); }, []);
   const [status, drawStatus] = useState<SaveStatus>('saved');
   const [message, setMessage] = useState('');
   // How many times the open page was read again because Mobius (or an undo) changed it, so a review can be worked out
@@ -184,6 +187,37 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     });
     return true;
   }, [kind, fileHolds, setPage, setText, setStatus]);
+  /** What was typed in a page that was changed somewhere else, kept as a page of its own beside it. Whether it was. */
+  const copyBeside = useCallback(async (p: OpenPage, mine: string, whose = 'your version'): Promise<Copy | null> => {
+    if (!api) return null;
+    // A deck goes by its file's name: its first slide's words are not what it is looked for by.
+    const own = p.title || p.path.slice(p.path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
+    const title = `${kind === 'slides' ? own : liveTitle(mine, own)} (${whose})`;
+    const made = await api.createPage(p.path.split('/')[0] ?? '', title);
+    // The list calls a note and a document what its heading says, so the copy's says which one it is.
+    const words = (kind === 'notes' || kind === 'docs') && liveTitle(mine, '') ? retitled(mine, title) : mine;
+    if (isNotesFailure(made)) return null;
+    const done = await api.save(made.path, await written(p.path, words), made.modified);
+    return isNotesFailure(done) ? null : { path: made.path, modified: done.modified, title };
+  }, [api, kind, written]);
+  /** Before the file's words `there` take the place of the open page's: what was typed here since the page was read, and
+   *  saved, can be missing from them (another program wrote the file from what it had read before that save). It is kept,
+   *  among the page's versions or as a copy beside it, however long ago it was typed. False when it could not be. */
+  const keepOverwritten = useCallback(async (path: string, there: string): Promise<boolean> => {
+    const { page: p, text: mine } = live.current;
+    const saved = inFile.current?.path === path ? inFile.current.words : null;
+    if (!api || !p || p.path !== path || saved === null || saved === asReadNow.current || there === saved || there === mine || isLockedNote(there) || lockNow.current?.path === path) return true;
+    // Both changed the same words: the person is asked, and theirs is kept with the question.
+    if (mergeFile(saved, mine, there) === null) return true;
+    // All of it is in there too: the other program had read it.
+    if (holdsAll(asReadNow.current, saved, there)) return true;
+    const kept = await api.keepVersion?.(path, saved).catch(() => null);
+    const folder = folderOfKind(kind), said = { file: `${folder}/${path}`, name: liveTitle(kind === 'slides' ? '' : there, p.title || path) };
+    if (kept && !isNotesFailure(kept)) { sayWordsKept({ ...said, version: kept.whenMs }); return true; }
+    const copy = await copyBeside(p, saved);
+    if (copy) sayWordsKept({ ...said, copy: `${folder}/${copy.path}` });
+    return copy !== null;
+  }, [api, kind, copyBeside]);
   const saveNow = useCallback(async (force = false, tries = 10): Promise<boolean> => {
     window.clearTimeout(timer.current);
     const { page: p, text: sent } = live.current;
@@ -204,7 +238,9 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
       if (inFile.current?.path === at() && inFile.current.words === there.content) { result = await api.save(at(), words, there.modified); continue; }
       await pointerFree();
       if (live.current.page?.path !== at()) return true;
-      if (!mergeIn(at(), there)) break;
+      const kept = await keepOverwritten(at(), there.content);
+      if (live.current.page?.path !== at()) return true;
+      if (!kept || !mergeIn(at(), there)) break;
       return live.current.status === 'saved' || saveNow(false, tries - 1);
     }
     if (isNotesFailure(result)) {
@@ -221,23 +257,12 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     // A save that failed before said why in the status line; now that one went through, that is no longer true.
     setMessage('');
     return true;
-  }, [api, kind, fileHolds, mergeIn, nowAt]);
+  }, [api, kind, fileHolds, keepOverwritten, mergeIn, nowAt]);
   const save = useCallback((force = false): Promise<boolean> => {
     const next = saving.current.then(() => saveNow(force), () => saveNow(force));
     saving.current = next.catch(() => false);
     return next;
   }, [saveNow]);
-  /** What was typed in a page that was changed somewhere else, kept as a page of its own beside it. Whether it was. */
-  const copyBeside = useCallback(async (p: OpenPage, mine: string, whose = 'your version'): Promise<Copy | null> => {
-    if (!api) return null;
-    const title = `${liveTitle(mine, p.title || 'Note')} (${whose})`;
-    const made = await api.createPage(p.path.split('/')[0] ?? '', title);
-    // The list calls a note and a document what its heading says, so the copy's says which one it is.
-    const words = (kind === 'notes' || kind === 'docs') && liveTitle(mine, '') ? retitled(mine, title) : mine;
-    if (isNotesFailure(made)) return null;
-    const done = await api.save(made.path, await written(p.path, words), made.modified);
-    return isNotesFailure(done) ? null : { path: made.path, modified: done.modified, title };
-  }, [api, kind, written]);
   /** What was typed and is not in the file while the person is asked which to keep: written at once, among the page's
    *  versions or, where it has none, as a copy beside it, so a crash meanwhile costs nothing. One for each question. */
   const aside = useRef<{ of: string; words: string; version?: number; copy?: Copy } | null>(null);
@@ -319,6 +344,12 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     // Putting it on screen would take those keys away (notes.spec:187 lost its last "."); their save comes next, and
     // meets the newer page as a conflict if the change elsewhere was real.
     if (reread && live.current.page?.path === path && live.current.status !== 'saved') return;
+    if (reread && elsewhere && live.current.page?.path === path) {
+      const kept = await keepOverwritten(path, got.content);
+      // Typed on, or another page asked for, while it was kept.
+      if (ask !== asked.current || live.current.page?.path !== path || live.current.status !== 'saved') return;
+      if (!kept) { setStatus('conflict'); return; }
+    }
     // Typing went on in the page being left while this one was read: it is saved before the page goes.
     const before = live.current;
     if (before.page && before.page.path !== path && (before.status === 'unsaved' || before.status === 'saving') && !(await save())) return;
@@ -346,7 +377,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     setStatus('saved');
     setMessage('');
     remember(path);
-  }, [api, fileHolds, remember, save, kind, nowAt]);
+  }, [api, fileHolds, keepOverwritten, remember, save, kind, nowAt]);
 
   /** The open locked note with its password; false when the password is wrong. */
   const unlock = useCallback(async (password: string): Promise<boolean> => {
@@ -819,14 +850,14 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
           if (now.status === 'saved') { void load(p.path, p.title, true, true).then(() => setReloads((n) => n + 1)); return; }
           // A save on its way meets the change itself.
           if (now.status === 'saving' || now.status === 'conflict') return;
-          if (isNotesFailure(got) || !mergeIn(p.path, got)) { setStatus('conflict'); return; }
+          if (isNotesFailure(got) || !(await keepOverwritten(p.path, got.content)) || !mergeIn(p.path, got)) { setStatus('conflict'); return; }
           if (live.current.status === 'saved') return;
           window.clearTimeout(timer.current);
           timer.current = window.setTimeout(() => void save(), SAVE_DELAY_MS);
         }).catch(() => setStatus('conflict'));
       }
     });
-  }, [active, api, refresh, readTrash, load, remembered, remember, kind, tell, mergeIn, save]);
+  }, [active, api, refresh, readTrash, load, remembered, remember, kind, tell, keepOverwritten, mergeIn, save]);
 
   // Another program can change the open page's file and nobody says so: coming back to Mobius looks at it again.
   useEffect(() => {
@@ -843,11 +874,12 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
         if (isNotesFailure(got) || now.page?.path !== p.path || now.page.base !== p.base || now.status !== 'saved' || followed() || got.modified === p.base) return;
         await load(p.path, p.title, true, true);
         setReloads((n) => n + 1);
+        void refresh();
       } catch { /* Looked at again the next time. */ } finally { looking = false; }
     })();
     window.addEventListener('focus', look);
     return () => window.removeEventListener('focus', look);
-  }, [active, api, load]);
+  }, [active, api, load, refresh]);
 
   // Another way of the space shown, or the real one again (useWays.ts): the list and the open page are read from it. A
   // page only the other way has gives its place to the one beside it.

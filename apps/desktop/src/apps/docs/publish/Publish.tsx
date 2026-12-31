@@ -193,7 +193,7 @@ async function pictureSize(path: string, src: string): Promise<{ w: number; h: n
 }
 
 /** The desk's edge around a spread, and the room the settings beside a choice take at its right (foot.css). */
-const DESK_EDGE = 24, CARD_ROOM = 296;
+const DESK_EDGE = 24, CARD_ROOM = 344;
 /** A window too small for a spread and the settings beside it. */
 const SMALL = '(max-width: 860px)';
 function useSmall(): boolean {
@@ -859,7 +859,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
         { label: 'Delete', title: `Delete the ${KIND_NAMES[chosenItem.kind].toLowerCase()}`, icon: BAR_ICONS.trash, run: () => { change((p) => removeItems(p, new Set([chosenItem.id]))); setSelected(null); } },
       ]} />}
 
-      <PanelTab id="inspector" name="Inspector" shown beside={sel && !small ? `${KIND_NAMES[sel.item.kind]}${sel.master ? ` on master ${sel.master}` : ''}` : null}>
+      <PanelTab id="inspector" name="Inspector" shown beside={sel && !small ? `${KIND_NAMES[sel.item.kind]}${sel.master ? ` on master ${sel.master}` : ''}` : null} onSay={onAsk && sel ? (words) => { showPanel('mobius'); onAsk(framePrompt(words, sel.item.id, KIND_NAMES[sel.item.kind])); } : undefined}>
         <PublishInspector pub={pub} beside={strip} onCaption={addCaption} sel={sel} flowed={flowed} change={change} current={current} editing={editing} onNewMaster={newMaster}
           onLink={(story) => { setLinking(story); setTool('select'); }}
           onCarryOn={(story) => {
@@ -1147,6 +1147,8 @@ function TextStylesDialog({ open, onOpenChange, styles, onChange }: { open: bool
 }
 
 /** What Mobius is asked when the words are too many for their frames. */
+/** What Mobius is asked about the chosen frame. */
+const framePrompt = (words: string, id: string, kind: string): string => `In this publication, change the ${kind.toLowerCase()} with id ${id}: "${words}". Read skills.read app:publish for the file format, and leave everything else as it is.`;
 function fitPrompt(pub: Publication, story: string, left: number): string {
   const words = (pub.stories[story] ?? '').match(/\S+/g)?.length ?? 0;
   const keep = Math.max(1, words - left);

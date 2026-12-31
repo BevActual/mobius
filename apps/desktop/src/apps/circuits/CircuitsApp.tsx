@@ -800,7 +800,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
         {finding && <CircuitFind where={() => (root.current!.querySelector('.ui-foot-tools button:last-of-type') ?? root.current!).getBoundingClientRect()} wire={ICONS.wire} onPart={(kind) => { if (mode !== 'circuit') chooseMode('circuit'); place(kind); }} onWire={wire.run} onClose={() => setFinding(false)} />}
         {menuAt && <PointMenu label="Part" x={menuAt.x} y={menuAt.y} entries={partMenu} onClose={() => setMenuAt(null)} />}
         {note && <div className="circ-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
-        <PanelTab id="inspector" name="Inspector" shown beside={beside}>
+        <PanelTab id="inspector" name="Inspector" shown beside={beside} onSay={onAsk && chosen.size > 0 && !onBoard && !running ? (words) => onAsk(circuitPrompt(words, c, [...chosen], problems)) : undefined}>
           {onBoard ? <BoardInspector state={board} part={placedPart} onMake={() => void makeBoard()} {...(onPart && window.mobius.circuits?.case ? { onCase: () => void makeCase() } : {})} onTurn={turnPlaced} />
             : running
             ? foot && r && canRun ? <CircuitCard circuit={c} part={chosenPart} runner={r} look={look} colors={colors} measure={netMeasure} shape={shape} probe={probe?.net ?? null} problems={problems} tools={groups.flat()} onShow={show} {...turning} />
