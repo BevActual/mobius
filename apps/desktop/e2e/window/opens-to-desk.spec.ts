@@ -11,6 +11,8 @@ test.beforeEach(async () => { fixture = await startFixture(); userData = fs.mkdt
 test.afterEach(async () => { await mobius?.close(); mobius = undefined; await fixture.close(); removeTestData(userData); });
 const shell = () => mobius!.shell;
 const desk = () => shell().getByRole('region', { name: 'The Desk' });
+/** The Desk, or an app with the way back to it. */
+const onDesk = () => desk().or(shell().getByRole('button', { name: 'Back to Desk' }));
 const chosen = () => (JSON.parse(fs.readFileSync(path.join(userData, 'preferences.json'), 'utf8')) as { desk?: string }).desk ?? '';
 const start = async (newPerson = false) => { mobius = await launch('about:blank', { userData, desk: true, openMobius: false, newPerson }); await resizeWindow(mobius.app, 1440, 900); };
 const again = async () => { await mobius!.close({ keepUserData: true }); mobius = undefined; await start(); };
@@ -22,14 +24,17 @@ const run = async (name: string) => {
 
 test('Mobius opens to the Desk; the old Home comes back from Ctrl+K or Settings, and the choice stays after a restart', async () => {
   await start();
-  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  // A window with setup behind it and nothing kept starts in the Browser; whoever is new comes to the Desk from setup (below).
+  await expect(shell().getByRole('button', { name: 'Back to Desk' })).toBeVisible({ timeout: 15_000 });
+  await shell().keyboard.press('Alt+Home');
+  await expect(desk()).toBeVisible();
   expect(chosen()).toBe('');
   await run('Go back to the old Home');
   await expect(desk()).toHaveCount(0);
   await expect.poll(chosen).toBe('off');
   await again();
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
-  await expect(desk()).toHaveCount(0);
+  await expect(shell().locator('.app[data-app]').first()).toBeVisible({ timeout: 15_000 });
+  await expect(onDesk()).toHaveCount(0);
   // And in Settings, for someone who looks there.
   await openSettings(shell());
   await findSetting(shell(), 'The Desk');
@@ -38,7 +43,7 @@ test('Mobius opens to the Desk; the old Home comes back from Ctrl+K or Settings,
   await row.click();
   await expect.poll(chosen).toBe('on');
   await again();
-  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  await expect(onDesk().first()).toBeVisible({ timeout: 15_000 });
 });
 
 test('someone new comes from setup to the Desk', async () => {
