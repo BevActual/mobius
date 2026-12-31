@@ -448,6 +448,10 @@ test('with the Desk on, a small window shows the list or the login, never both',
   await expect(entries()).toBeVisible();
   await expect(view().getByRole('article')).toBeVisible();
   await shot('desk-1000.png');
+  await shell().getByRole('button', { name: 'Hide the list' }).click();
+  await expect(shell().getByRole('list', { name: 'Entries' })).toBeHidden();
+  await shot('desk-folded.png');
+  await shell().getByRole('button', { name: 'Show the list' }).click();
   await resizeWindow(mobius!.app, 720, 700);
   await expect(entries()).toBeVisible();
   await expect(view().getByRole('article')).toHaveCount(0);

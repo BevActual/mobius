@@ -193,6 +193,11 @@
 .app[data-one] .ui-dock[data-stands] .ui-panel :is(.list-row, .note-row, .db-table)[aria-current] { background: var(--row-pick); font-weight: var(--fw-medium, 500); }
 .app[data-one] .ui-dock[data-stands] .side-search { height: 36px; border: 0; border-radius: 18px; background-color: var(--soft); box-shadow: none; }
 .ui-dock[data-stands] > .ui-dock-edge:not(:hover, :focus-visible)::after { opacity: 0; }
+/* One an app draws itself (Mail, Contacts, Passwords; `useListFolded`) slides out at the left, and nothing in it can be reached. */
+[data-list-folded] { position: relative; overflow: hidden; }
+[data-list-folded] > :first-child { position: absolute; inset: 0 auto 0 0; width: 300px; transform: translateX(-100%); opacity: 0; visibility: hidden; }
+.app[data-one] [data-list-folded][data-list-folded][data-list-folded] { grid-template-columns: minmax(0, 1fr); }
+:is(.ct-body, .pw-body, .mail-page) > :first-child { transition: transform var(--dur-glide) var(--ease), opacity var(--dur-glide) var(--ease), visibility var(--dur-glide); }
 .work-tiles-row { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 4px 4px 10px; margin-bottom: var(--sp-2); border-bottom: 1px solid var(--one-line); }
 .work-tiles-list { display: contents; }
 .work-tile { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 11px; background: none; color: var(--ink); cursor: default; transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }

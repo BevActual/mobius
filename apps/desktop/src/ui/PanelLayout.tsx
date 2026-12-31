@@ -122,7 +122,7 @@ export interface FloatRect { x: number; y: number; width: number; height: number
 export const FLOAT_MIN = { width: 220, height: 160 } as const;
 
 /** Whether the app's own list is folded, from the layout it is drawn in. */
-const SideListContext = createContext<{ folded: boolean; toggle: () => void } | null>(null);
+const SideListContext = createContext<{ folded: boolean; roomy: boolean; toggle: () => void } | null>(null);
 /**
  * The one way a list an app draws at its own left folds away (docs/design/apps-and-the-desk.md): a button after the name in
  * the bar, Ctrl+\ and Alt+L. The app gives its id and whether the list `fits` now, and draws it while this is true; the
@@ -134,6 +134,12 @@ export function useSideList(app: string, fits: boolean): boolean {
   const open = fits && layout?.folded !== true, toggle = layout?.toggle;
   useEffect(() => (fits && toggle ? putSideList(app, open, toggle) : undefined), [app, fits, open, toggle]);
   return open;
+}
+
+/** The same for a list that stands anyway (Mail, Contacts, Passwords): whether it is folded away now. `open`: something is open beside it. */
+export function useListFolded(app: string, open: boolean): boolean {
+  const fits = open && useContext(SideListContext)?.roomy === true;
+  return !useSideList(app, fits) && fits;
 }
 
 const storeKey = (app: string) => `mobius.layout.${app}`;
@@ -318,7 +324,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
     return { ...rest, shown, ...(Object.keys(kept).length > 0 ? { kept } : {}) };
   }), [update]);
   const foldList = useCallback(() => update(({ listFolded, ...rest }) => (listFolded ? rest : { ...rest, listFolded: true })), [update]);
-  const sideList = useMemo(() => ({ folded: saved.listFolded === true, toggle: foldList }), [saved.listFolded, foldList]);
+  const sideList = useMemo(() => ({ folded: saved.listFolded === true, roomy, toggle: foldList }), [saved.listFolded, roomy, foldList]);
   letGo.current = (id) => keepOpen(id, false);
   // The panel open over the page, which is never kept: another app, or the thing chosen in it, puts it away.
   const [over, setOver] = useState<string | null>(null);
@@ -375,6 +381,12 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
     for (const p of panels) reveals.current[p.id] = p.reveal;
     if (now.length > 0) update((was) => ({ ...withFront(was, now), shown: { ...was.shown, ...Object.fromEntries(now.map((p) => [p.id, true])) } }));
   }, [panels, update]);
+
+  // A list that stands has the same button and keys as one an app draws itself.
+  const standing = away || !roomy ? undefined : panels.find((p) => p.stands && p.over === undefined), standingOpen = standing !== undefined && isShown(standing), standingId = standing?.id;
+  const foldStanding = useRef(() => undefined as void);
+  foldStanding.current = () => { if (standingId) toggle(standingId); };
+  useEffect(() => (standingId ? putSideList(appId, standingOpen, () => foldStanding.current()) : undefined), [appId, standingId, standingOpen]);
 
   // The search of a panel that stands: one that is folded away is drawn a moment later, so look for its box a few times.
   const seek = useCallback((id: string) => {

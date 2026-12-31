@@ -142,8 +142,8 @@ unless it is overdue.
 
 ![The Tasks app in Mobius](../readme/apps/tasks.png)
 
-- **Your lists stand at the left**, with Today, Upcoming and the rest. Alt+L folds them away and brings them back, and Tasks
-  remembers which. In a small window Alt+L opens them over the page.
+- **Your lists stand at the left**, with Today, Upcoming and the rest. The button after the name (or Alt+L) folds them away and
+  brings them back, and Tasks remembers which. In a small window Alt+L opens them over the page.
 
 - Tasks opens on your day: today's tasks between your events, with the free time between them. What
   comes next and tasks with no date are at the right, and the field at the foot takes a task in words, such as "Call the
@@ -361,7 +361,7 @@ imports a CSV file, and **Share** saves the table as Excel or CSV.
 
 The page is the table alone:
 
-- **With more than one table**, they stand at the left. Alt+L folds them away and brings them back.
+- **With more than one table**, they stand at the left. The button after the name (or Alt+L) folds them away.
 - **Table**, **Board**, **Pictures** and **Calendar** are in the bar. The row you press has a card beside the table, with
   where it stands and its fields: press a value to change it. Under them is what can be done next: **Mark as received**
   (the state that means it is finished) and, when the row or one it links to has an address, **Email Veltro**. In a small
@@ -550,7 +550,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   through time, the event's other answers, how it is decided, and how your largest holding did on the days the chance rose
   most. Following only: there is no way to bet.
 - **Accounts** (at the left, above All transactions, Budget and Subscriptions): every account's balance, and all of them
-  together; choose one to see only its transactions. Alt+L folds them away; they are then across the top and under the book's name. **Accounts and currency…** (under the book's name) renames them, sets each one's opening balance and the book's currency.
+  together; choose one to see only its transactions. The button after the name folds them away; they are then across the top and under the book's name. **Accounts and currency…** (under the book's name) renames them, sets each one's opening balance and the book's currency.
 - **Finance with Mobius…** (under the book's name, or Ctrl+K): ask where the money went, to file what is not filed, to
   set budgets or which subscriptions to cancel. Mobius reads the book and its transactions; what it changes waits for
   you to keep.

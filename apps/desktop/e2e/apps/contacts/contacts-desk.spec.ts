@@ -191,6 +191,16 @@ test('in a small window the list and the card take turns', async () => {
   await contacts();
   await resizeWindow(mobius!.app, 1000, 760);
   await shot('1000');
+  // With room for both, the list folds away; finding someone brings it back, and it stays folded after.
+  await shell().getByRole('button', { name: 'Hide the list' }).click();
+  await expect(people()).toBeHidden();
+  await shot('folded');
+  await shell().keyboard.press('Control+f');
+  await expect(people()).toBeVisible();
+  await shell().getByRole('button', { name: 'Close search' }).click();
+  await expect(people()).toBeHidden();
+  await shell().getByRole('button', { name: 'Show the list' }).click();
+  await expect(people()).toBeVisible();
   await resizeWindow(mobius!.app, 640, 760);
   await expect(people()).toBeVisible();
   await expect(app().getByRole('article')).toHaveCount(0);

@@ -92,12 +92,18 @@ Andrew, 31 December 2026: "should we identify other apps we need this in", "We c
 
 - **It stands where a person goes between many places of their own**: Notes' notebooks, Tasks' lists, Files' places, Code's files,
   Photo's albums while no photo is open, Finance's accounts, Database's tables once there are two. Where one stays in one
-  thing (a document, a picture, a song) it only takes room, and the Desk already finds the next thing.
+  thing (a document, a picture) it only takes room, and the Desk already finds the next thing. Mail, Messages, Contacts and
+  Passwords have theirs as before.
 - **On the page's own ground**: no gray column, no header, no line. What is chosen is `--row-pick`.
-- **It folds away** with Alt+L or Ctrl+\, and the app remembers that. It never folds away the only thing on the page.
-- **Below 800 px** (`LIST_FITS`), a split half included, it opens over the page as in every other app, and goes once something in it is chosen.
-- **In code** it is the app's own list panel with `stands` (`useLayout.tsx`); `PanelLayout.tsx` does the rest. An app's Search that is
-  in its list goes there with `panels.seek('list')`, so it never folds the list by mistake.
+- **It folds away in one way**: the button after the name in the bar, Alt+L or Ctrl+\ (in Code Ctrl+\ splits an open file). The
+  page takes the room, and the choice is kept with the app's layout, so Reset layout brings the list back. A list that is
+  the only thing on the page never folds. The page says itself what was chosen in the list, for when it is folded.
+- **Below 800 px** (`LIST_FITS`), a split half included, there is no button, and the keys open the list over the page as in
+  every other app; it goes once something in it is chosen.
+- **In code**: an app's list panel takes `stands` (`useLayout.tsx`) and `PanelLayout.tsx` does the rest; an app that draws its own
+  list calls `useSideList` (Notes) or `useListFolded` (Mail, Contacts, Passwords). Looking for something brings a folded
+  list back until the search is closed. An app's Search that is in its list goes there with `panels.seek('list')`, so it
+  never folds the list by mistake.
 
 ### The look
 
@@ -116,14 +122,6 @@ look at how we would make the other apps feel more modern as well", and "Yes, al
 - **What Mobius changed** has a thin mark at its side and a light tint on what is new.
 
 A field on a card that already has a ground of its own says so with the class `bare`, so it gets no second one.
-
-## A list at the left
-
-Where an app has a list of its own at the left, it folds away in one way (`useSideList` in `src/ui`): the button after the
-name in the bar, Ctrl+\ or Alt+L. The list slides out, the page glides over, and the choice is kept with the
-app's layout, so Reset layout brings the list back. A list that is the only thing on the page never folds. What the page
-shows stays the same, so it says itself what was chosen in the list. Where the list does not fit there is no button, and the
-keys open the app's list over the page. Notes has it; the other apps with a list follow.
 
 ## Where each app is
 

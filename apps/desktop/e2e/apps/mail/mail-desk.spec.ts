@@ -97,6 +97,12 @@ test('what needs an answer comes first, a reply Mobius wrote stands with it, and
   const form = page().getByRole('form', { name: 'Reply' });
   await expect(form.getByRole('textbox', { name: 'Message' })).toContainText('both drivers');
   await shot('change');
+  // The list folds away beside an open message.
+  await shell().getByRole('button', { name: 'Hide the list' }).click();
+  await expect(shell().getByRole('listbox', { name: 'Messages' })).toBeHidden();
+  await shot('list-folded');
+  await shell().keyboard.press('Alt+l');
+  await expect(shell().getByRole('listbox', { name: 'Messages' })).toBeVisible();
   await form.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(asks().getByRole('option').first()).toContainText('Your reply, not sent');
   await page().getByRole('region', { name: 'Your draft reply' }).getByRole('button', { name: 'Send', exact: true }).click();
