@@ -73,5 +73,7 @@ t3,2026-03-04,a1,COSTCO WHOLESALE,-120.00,groceries,,,eating-out:-30.00,Receipt 
 - To set budgets from what was spent: average the last three months per category and round up to a whole 10.
 - To explain investments: work from `trades`; what is held cost its average price. Prices and the practice account are not in the
   files, and you cannot place orders: the person does that in Money, Investing.
+- `following` holds questions on a prediction market the person follows (`slug`, `event`, `name`). Leave them as they are. A chance
+  there is what people bet, not a fact; you cannot place bets, and do not say whether to.
 - To explain spending: read the CSV rows of the months asked about and answer with totals by category; say which
   payees made the most of it. Do not move money, sign in to banks, or give investment advice.

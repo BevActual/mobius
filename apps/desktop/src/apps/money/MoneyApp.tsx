@@ -17,6 +17,7 @@ import { balances, categoryFor, goalProgress, learn, lookAhead, monthName, month
 import { AccountIcon, CategoryTile, MoneyGlance, groupColor } from './MoneyGlance';
 import { isTrades } from './invest-import';
 import { MoneyInvesting, type InvestAsk } from './MoneyInvesting';
+import { useExpects } from './MoneyQuestions';
 import { MoneyMonth, type Look } from './MoneyMonth';
 import { isReceipt, keepReceipt, ReceiptCard, type DroppedReceipt } from './ReceiptCard';
 import './money-app.css';
@@ -83,6 +84,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const [editingAccounts, setEditingAccounts] = useState(false);
   const [importing, setImporting] = useState<{ name: string; text: string } | null>(null);
   const [investAsk, setInvestAsk] = useState<InvestAsk | null>(null);
+  const expects = useExpects();
   const [tradesFile, setTradesFile] = useState<{ name: string; text: string } | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -275,6 +277,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
     { label: 'Add a transaction…', run: () => setAdding({}) },
     { label: 'Add a receipt…', run: () => receiptPicker.current?.click() },
     { label: 'Add shares you own…', run: () => invest('add') },
+    ...(expects ? [{ label: 'Follow a question…', run: () => invest('follow') }] : []),
     { label: 'File what is not filed', run: fileAllNow },
     { label: 'Budgets from the last 3 months', run: budgetsFromSpending, separated: true },
     { label: CARRY, checked: !!book.rollover, run: setRollover },
@@ -310,7 +313,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   return (
     <section {...dropped} className="money-view" aria-label={`Money: ${notes.page.title}`}>
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={stack.current.undo.length > 0} canRedo={stack.current.redo.length > 0} />
-      {one && <OneBarTools app="money" add={[{ label: 'Transaction…', run: () => setAdding({}) }, { label: 'Receipt…', run: () => receiptPicker.current?.click() }, { label: 'Bank file…', run: () => picker.current?.click() }, { label: 'Shares you own…', run: () => invest('add') }]}
+      {one && <OneBarTools app="money" add={[{ label: 'Transaction…', run: () => setAdding({}) }, { label: 'Receipt…', run: () => receiptPicker.current?.click() }, { label: 'Bank file…', run: () => picker.current?.click() }, { label: 'Shares you own…', run: () => invest('add') }, ...(expects ? [{ label: 'Question to follow…', run: () => invest('follow') }] : [])]}
         {...(noSide ? { fixed: [{ label: 'Find', name: 'Find transactions', title: 'Find transactions', icon: BAR_ICONS.find, run: () => payments({ find: true }) }].map((f) => (at === 'investing' ? { ...f, name: 'Find a company', title: 'Find a company', run: () => invest('find') } : f)) } : {})}
         name={[
           ...places,
@@ -345,7 +348,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
         {one && !(noSide && roomy) && <OverViews>{views}</OverViews>}
         {at !== 'month' && at !== 'investing' && accounts}
         {txns === null ? null
-          : at === 'investing' ? <MoneyInvesting key={path} book={book} today={todayText()} ask={investAsk} file={tradesFile} onFile={setTradesFile} onPickFile={() => picker.current?.click()} onBook={(b) => change({ book: b })} onNote={setNote} onAsk={onAsk && ((words, about) => onAsk(`${moneyPrompt(words, path, book, all, month)}\n${about}`))} />
+          : at === 'investing' ? <MoneyInvesting key={path} book={book} today={todayText()} ask={investAsk} expects={expects} file={tradesFile} onFile={setTradesFile} onPickFile={() => picker.current?.click()} onBook={(b) => change({ book: b })} onNote={setNote} onAsk={onAsk && ((words, about) => onAsk(`${moneyPrompt(words, path, book, all, month)}\n${about}`))} />
           : all.length === 0 && at !== 'budget' && at !== 'goals' ? <Welcome onBringIn={() => picker.current?.click()} onAdd={() => setAdding({})} />
           : at === 'month' ? <MoneyMonth book={book} txns={shown} all={all} month={month} today={todayText()} account={account} onMonth={setMonth} onAccount={setAccount} onFile={file} onOpen={(t) => setDetail(t.id)} onPayments={payments} onBudget={() => setView('budget')} onSubscriptions={() => setView('subscriptions')}
               category={(value, label, onChange) => <CategorySelect book={book} value={value} label={label} onChange={onChange} />} />

@@ -537,6 +537,11 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
     only fills the card in. An order that waits is in whole shares, lasts until the market closes, and can be **taken back**.
   - Mobius can't place orders, and there is no way to trade real money here. Shares and funds listed in the US only, in US
     dollars, with prices from one exchange (IEX), so they can differ a little from your broker's.
+- **What people expect** (in Investing; built, and off in every release until Polymarket agrees to it, see
+  `AGREED` in `crates/mobius-host/src/apps/money/expect.rs`): **+**, **Question to follow…** finds a question on Polymarket US,
+  such as whether the Fed will cut rates by March. Its chance then sits beside your shares, and pressing it shows the chance
+  through time, the event's other answers, how it is decided, and how your largest holding did on the days the chance rose
+  most. Following only: there is no way to bet.
 - **Accounts** (across the top): every account's balance, and all of them together; choose one to see only its
   transactions. **Accounts and currency…** (under the book's name) renames them, sets each one's opening balance and the book's currency.
 - **Money with Mobius…** (under the book's name, or Ctrl+K): ask where the money went, to file what is not filed, to
@@ -544,7 +549,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   you to keep.
 - Undo takes back a whole step: filing a payee, its rule and the others it filed go back together.
 
-**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals, what you own and owe, shares bought and sold, companies you watch), with each year's
+**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals, what you own and owe, shares bought and sold, companies you watch, questions you follow), with each year's
 transactions and the receipts beside it in `<book> files/` (`<year>.csv`), which opens in Sheets or any spreadsheet. See the agent guide,
 [docs/agent/money.md](../agent/money.md), and the plan, [new-apps.md](../design/new-apps.md).
 

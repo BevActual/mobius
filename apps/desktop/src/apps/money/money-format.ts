@@ -34,9 +34,11 @@ export interface Thing { id: string; name: string; owe?: boolean; worth: { on: s
 export interface Trade { id: string; /** YYYY-MM-DD. */ on: string; symbol: string; name: string; sold?: boolean; shares: number; amount: number }
 /** A company the person keeps an eye on. */
 export interface Watched { symbol: string; name: string }
+/** A prediction market's question the person follows: its own name there, that of its event, and what it asks. */
+export interface Followed { slug: string; event: string; name: string }
 export interface Book {
   version: 1; currency: string; accounts: Account[]; categories: Category[]; rules: Rule[]; goals?: Goal[]; things?: Thing[];
-  trades?: Trade[]; watching?: Watched[];
+  trades?: Trade[]; watching?: Watched[]; following?: Followed[];
   /** Transactions the person looked at and said are fine (by id), so "Worth a look" stops showing them. */
   fine?: string[];
   /** What is left of a budget (or overspent) carries into the next month, as YNAB does. */
@@ -150,14 +152,19 @@ export function parseBook(text: string): { book: Book } | { problem: string } {
     const symbol = str(o.symbol).trim().toUpperCase();
     return symbol ? [{ symbol, name: str(o.name) || symbol }] : [];
   });
+  const following = (Array.isArray(r.following) ? r.following : []).flatMap((x): Followed[] => {
+    const o = (x ?? {}) as Record<string, unknown>;
+    const slug = str(o.slug), event = str(o.event);
+    return slug && event ? [{ slug, event, name: str(o.name) || slug }] : [];
+  });
   const fine = [...new Set((Array.isArray(r.fine) ? r.fine : []).filter((x): x is string => typeof x === 'string' && !!x))];
-  return { book: { version: 1, currency: /^[A-Z]{3}$/.test(str(r.currency)) ? str(r.currency) : 'USD', accounts, categories, rules, ...(goals.length ? { goals } : {}), ...(things.length ? { things } : {}), ...(trades.length ? { trades } : {}), ...(watching.length ? { watching } : {}), ...(fine.length ? { fine } : {}), ...(r.rollover === true ? { rollover: true } : {}) } };
+  return { book: { version: 1, currency: /^[A-Z]{3}$/.test(str(r.currency)) ? str(r.currency) : 'USD', accounts, categories, rules, ...(goals.length ? { goals } : {}), ...(things.length ? { things } : {}), ...(trades.length ? { trades } : {}), ...(watching.length ? { watching } : {}), ...(following.length ? { following } : {}), ...(fine.length ? { fine } : {}), ...(r.rollover === true ? { rollover: true } : {}) } };
 }
 
 /** The book's file text: one account, category or rule a line, so a change reads as one line in history. */
 export function writeBook(b: Book): string {
   const list = (items: readonly unknown[]) => (items.length ? `[\n${items.map((i) => `    ${JSON.stringify(i)}`).join(',\n')}\n  ]` : '[]');
-  return `{\n  "version": 1,\n  "currency": ${JSON.stringify(b.currency)},\n  "accounts": ${list(b.accounts)},\n  "categories": ${list(b.categories)},\n  "rules": ${list(b.rules)}${b.goals?.length ? `,\n  "goals": ${list(b.goals)}` : ''}${b.things?.length ? `,\n  "things": ${list(b.things)}` : ''}${b.trades?.length ? `,\n  "trades": ${list(b.trades)}` : ''}${b.watching?.length ? `,\n  "watching": ${list(b.watching)}` : ''}${b.fine?.length ? `,\n  "fine": ${JSON.stringify(b.fine)}` : ''}${b.rollover ? ',\n  "rollover": true' : ''}\n}\n`;
+  return `{\n  "version": 1,\n  "currency": ${JSON.stringify(b.currency)},\n  "accounts": ${list(b.accounts)},\n  "categories": ${list(b.categories)},\n  "rules": ${list(b.rules)}${b.goals?.length ? `,\n  "goals": ${list(b.goals)}` : ''}${b.things?.length ? `,\n  "things": ${list(b.things)}` : ''}${b.trades?.length ? `,\n  "trades": ${list(b.trades)}` : ''}${b.watching?.length ? `,\n  "watching": ${list(b.watching)}` : ''}${b.following?.length ? `,\n  "following": ${list(b.following)}` : ''}${b.fine?.length ? `,\n  "fine": ${JSON.stringify(b.fine)}` : ''}${b.rollover ? ',\n  "rollover": true' : ''}\n}\n`;
 }
 
 /** Cents as the files write them: "-12.50". */

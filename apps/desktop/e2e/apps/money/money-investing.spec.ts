@@ -13,9 +13,10 @@ let mobius: Launched | undefined;
 let model: ModelFixture;
 let userData: string;
 let alpaca: Alpaca;
+let market: Polymarket;
 const folder = () => path.join(userData, 'workspace', 'money', 'Home');
 const bookFile = () => path.join(folder(), 'Household.json');
-const book = () => JSON.parse(fs.readFileSync(bookFile(), 'utf8')) as { trades?: { symbol: string; shares: number; amount: number; sold?: boolean }[]; watching?: { symbol: string }[] };
+const book = () => JSON.parse(fs.readFileSync(bookFile(), 'utf8')) as { trades?: { symbol: string; shares: number; amount: number; sold?: boolean }[]; watching?: { symbol: string }[]; following?: { slug: string; name: string }[] };
 
 const BOOK = { version: 1, currency: 'USD', accounts: [{ id: 'chk', name: 'Checking', kind: 'checking', opening: 300000 }], categories: [], rules: [] };
 const TRADES = [
@@ -81,17 +82,49 @@ async function startAlpaca(): Promise<Alpaca> {
   return me;
 }
 
+interface Polymarket { url: string; asked: string[]; close: () => Promise<void> }
+/** A stand-in for Polymarket US: one event with four answers, and one question of its own. */
+async function startPolymarket(): Promise<Polymarket> {
+  const DAY = 86_400_000, usd = (n: number) => ({ value: n.toFixed(3), currency: 'USD' });
+  const make = (slug: string, title: string, question: string, now: number, more: object = {}) => ({ slug, title, question, now, active: true, closed: false, hidden: false, status: 'MARKET_STATUS_OPEN', volume: 4_100_000 * now, endDate: '2027-03-17T18:00:00Z',
+    description: 'Yes, if the Fed lowers its rate at or before its meeting on March 17. The Fed’s own statement settles it.', bestBidQuote: usd(Math.max(0, now - 0.01)), bestAskQuote: usd(now),
+    marketSides: [{ id: '1', long: true, description: 'Yes', price: now.toFixed(3), quote: usd(now) }, { id: '2', long: false, description: 'No', price: (1 - now).toFixed(3) }], ...more });
+  const events = [
+    { slug: 'fed-cut', title: 'When will the Fed cut rates?', closed: false, markets: [make('fed-january', 'By January', 'Will the Fed cut rates by January?', 0, { closed: true, status: 'MARKET_STATUS_RESOLVED' }), make('fed-march', 'By March', 'Will the Fed cut rates by March?', 0.62), make('fed-may', 'By May', 'Will the Fed cut rates by May?', 0.81), make('fed-july', 'By July', 'Will the Fed cut rates by July?', 0.9)] },
+    { slug: 'inflation-january', title: 'Will inflation be under 3% in January?', closed: false, markets: [make('inflation-under-3', '', 'Will inflation be under 3% in January?', 0.71, { bestBidQuote: usd(0.4) })] },
+  ];
+  const at = (slug: string, days: number, now: number) => Math.max(0.03, Math.min(0.97, now - 0.3 * Math.min(1, days / 300) + (Math.sin(days / 1.7 + slug.length) * 0.04 + Math.sin(days / 11) * 0.06) * Math.min(1, days / 3)));
+  const me: Polymarket = { url: '', asked: [], close: () => new Promise((r) => { server.close(() => r()); server.closeAllConnections(); }) };
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url!, 'http://x'), say = (v: unknown, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
+    me.asked.push(`${req.method} ${url.pathname}`);
+    const all = events.flatMap((e) => e.markets), last = url.pathname.split('/').at(-1)!;
+    if (url.pathname === '/v1/search') { const w = url.searchParams.get('query')!.toLowerCase(); say({ events: events.filter((e) => e.title.toLowerCase().includes(w)) }); }
+    else if (url.pathname.startsWith('/v1/events/slug/')) { const event = events.find((e) => e.slug === last); say(event ? { event } : {}, event ? 200 : 404); }
+    else if (url.pathname.startsWith('/v1/market/slug/')) { const m = all.find((x) => x.slug === last); say(m ? { market: m } : {}, m ? 200 : 404); }
+    else if (url.pathname === '/v1/price-history') {
+      const m = all.find((x) => x.slug === url.searchParams.get('symbol')), span = url.searchParams.get('fixedInterval')!;
+      const days = { INTERVAL_1D: 1, INTERVAL_1W: 7, INTERVAL_1M: 30, INTERVAL_ALL: 300 }[span]!, step = span === 'INTERVAL_1D' ? 300_000 : span === 'INTERVAL_ALL' ? DAY : 3 * 3_600_000;
+      say({ history: m ? Array.from({ length: Math.floor((days * DAY) / step) }, (_, i) => { const t = Date.now() - days * DAY + i * step, p = at(m.slug, (Date.now() - t) / DAY, m.now); return { timestamp: String(Math.floor(t / 1000)), longPrice: p, shortPrice: 1 - p }; }) : [] });
+    } else say({}, 404);
+  });
+  await new Promise<void>((r) => { server.listen(0, '127.0.0.1', r); });
+  me.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return me;
+}
+
 test.beforeEach(async () => {
   fixture = await startFixture();
   model = await startModel([]);
   alpaca = await startAlpaca();
+  market = await startPolymarket();
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-money-investing-'));
   fs.mkdirSync(folder(), { recursive: true });
 });
 test.afterEach(async () => {
   await mobius?.close();
   mobius = undefined;
-  await model.close(); await fixture.close(); await alpaca.close();
+  await model.close(); await fixture.close(); await alpaca.close(); await market.close();
   removeTestData(userData);
 });
 
@@ -101,10 +134,10 @@ const region = (name: string) => view().getByRole('region', { name, exact: true 
 const dialog = (name: string | RegExp) => shell().getByRole('dialog', { name });
 const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `invest-${name}.png`) }); } };
 
-async function start(more: object = {}): Promise<void> {
+async function start(more: object = {}, env: Record<string, string> = {}): Promise<void> {
   fs.writeFileSync(bookFile(), JSON.stringify({ ...BOOK, ...more }, null, 2));
   deskFrom(userData);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', MOBIUS_ALPACA_URL: alpaca.url } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', MOBIUS_ALPACA_URL: alpaca.url, ...env } });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Alt+Home');
@@ -255,4 +288,67 @@ test('practice money buys and sells, each order looked over first', async () => 
   await expect(region('Practice account').getByRole('list', { name: 'Companies' })).toContainText('Cash');
   // Everything went to the stand-in's practice addresses, and nothing of it is in the person's own book.
   expect(book().trades).toBeUndefined();
+});
+
+test('what people expect is followed beside the shares, and only looked at', async () => {
+  await start({ trades: TRADES }, { MOBIUS_POLYMARKET_URL: market.url });
+  await connect();
+  await expect(region('What you hold').locator('strong')).toHaveText('$34,213');
+  // Nothing is shown and nothing asked until a question is looked for.
+  await expect(region('What people expect')).toHaveCount(0);
+  expect(market.asked).toEqual([]);
+  const add = async () => { await shell().getByRole('button', { name: 'Add', exact: true }).click(); await shell().getByRole('menuitem', { name: 'Question to follow…' }).click(); };
+  await add();
+  const find = dialog('Which question would you like to follow?');
+  await find.getByRole('combobox', { name: 'Question' }).fill('the fed');
+  await expect(find.getByRole('option')).toHaveCount(3);
+  await shot('12-find-question');
+  await find.getByRole('option', { name: /by March/ }).click();
+
+  const one = region('Will the Fed cut rates by March?');
+  await expect(one.locator('strong')).toHaveText('62%');
+  await expect(one).toContainText(/\d+ points? (more|less) than a week ago · what people are betting/);
+  await expect(region('The answers')).toContainText('By JanuaryNoBy March62%By May81%By July90%');
+  await expect(region('How it is decided')).toContainText('The Fed’s own statement settles it.');
+  await expect(region('How it is decided')).toContainText('EndsMarch 17, 2027');
+  await expect(region('Beside what you own')).toContainText(/Beside what you ownOn the five days this rose most since .+, Total Market Fund rose on (none|one|two|three|four|all five)\.$/);
+  await shot('13-question');
+  await shell().emulateMedia({ colorScheme: 'dark' });
+  await shot('14-question-dark');
+  await shell().emulateMedia({ colorScheme: 'light' });
+  for (const r of ['1D', '1W', '1M', '6M', 'All']) {
+    await one.getByRole('radio', { name: r, exact: true }).click();
+    await expect(one.getByRole('img', { name: /: \d+% on .*, 62% now$/ })).toBeVisible();
+  }
+  await region('The answers').getByRole('button', { name: /By January/ }).click();
+  await expect(region('Will the Fed cut rates by January?')).toContainText('NoThis one is settled.');
+  await shell().getByRole('button', { name: 'Back to Investing' }).click();
+  await expect(region('What people expect')).toContainText('Will the Fed cut rates by March?62%');
+
+  await region('What people expect').getByRole('button', { name: 'Follow a question' }).click();
+  await find.getByRole('combobox', { name: 'Question' }).fill('inflation');
+  await expect(find.getByRole('option')).toHaveCount(1);
+  await shell().keyboard.press('Enter');
+  // Offers far apart make it a rough guess, and it says so.
+  await expect(region('Will inflation be under 3% in January?')).toContainText('Few are trading it, so this is a rough guess');
+  await expect.poll(() => book().following?.map((f) => f.slug)).toEqual(['fed-march', 'inflation-under-3']);
+  await shell().getByRole('button', { name: 'Back to Investing' }).click();
+  await shot('15-expect');
+  await resizeWindow(mobius!.app, 720, 900);
+  await expect.poll(() => shell().evaluate(() => innerWidth)).toBe(720);
+  await region('What people expect').getByRole('button', { name: /March/ }).click();
+  await shot('16-question-720');
+  expect(await view().locator('.money-main').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  await region('Will the Fed cut rates by March?').getByRole('button', { name: 'Stop following this question' }).click();
+  await expect.poll(() => book().following?.map((f) => f.slug)).toEqual(['inflation-under-3']);
+  expect(market.asked.every((a) => a.startsWith('GET /v1/'))).toBe(true);
+});
+
+test('without Polymarket’s yes nothing of what people expect is shown or asked', async () => {
+  await start({ trades: TRADES, following: [{ slug: 'fed-march', event: 'fed-cut', name: 'Will the Fed cut rates by March?' }] });
+  await expect(region('What you hold')).toBeVisible();
+  await shell().getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Shares you own…' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'Question to follow…' })).toHaveCount(0);
+  await expect(region('What people expect')).toHaveCount(0);
 });
