@@ -39,7 +39,7 @@
 .ui-foot-tools button:disabled { opacity: 0.4; }
 .ui-foot-tools svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .ui-foot-tools.ui-foot-tools[data-words] { height: 58px; border-radius: 20px; }
-.ui-foot-tools[data-words] button { flex: 0 1 62px; min-width: 46px; height: 50px; align-content: center; gap: 4px; padding: 0 2px; border-radius: 16px; font-size: var(--fs-xs); }
+.ui-foot-tools[data-words] button { flex: 0 1 62px; min-width: min-content; height: 50px; align-content: center; gap: 4px; padding: 0 var(--sp-1); border-radius: 16px; font-size: var(--fs-xs); }
 .ui-foot-own { flex: none; display: flex; align-items: center; gap: 2px; margin-left: 4px; padding-left: 6px; border-left: var(--hairline-w) solid color-mix(in srgb, var(--ink) 20%, transparent); }
 
 .ui-foot-field.ui-foot-field {

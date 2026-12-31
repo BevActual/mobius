@@ -4,6 +4,7 @@ import { PointMenu, useMenuCounted, type MenuEntry } from './Menu';
 import { useInspector } from './PanelTabs';
 import { afterPaint } from './frame';
 import { answersFind, asksToFind, findBox } from './find-box';
+import { LIST_WANTED } from '../common/basics/commands';
 import { dockIn, dockLeaves, dockOut, growFrom } from '../common/basics/motion';
 
 /**
@@ -364,9 +365,12 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
       const hit = panels.find((p) => p.keys && pressIs(p.keys, e, mac()));
       if (hit) { e.preventDefault(); toggle(hit.id); }
     };
+    // A command the list answers, sent while the list is put away.
+    const onWanted = () => { const list = panels.find((p) => p.over !== undefined); if (list && !isShown(list)) toggle(list.id); };
+    window.addEventListener(LIST_WANTED, onWanted);
     window.addEventListener('keydown', onDock, true);
     window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('keydown', onDock, true); window.removeEventListener('keydown', onKey); };
+    return () => { window.removeEventListener(LIST_WANTED, onWanted); window.removeEventListener('keydown', onDock, true); window.removeEventListener('keydown', onKey); };
   }, [panels, isShown, toggle, update]);
 
   // Ctrl+F in an app with no find of its own goes to its search box, showing the app's list first when that is where the

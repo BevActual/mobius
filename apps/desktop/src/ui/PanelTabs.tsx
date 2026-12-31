@@ -112,7 +112,7 @@ export function PanelTabsProvider({ children, app = '', open: openMobius, mobius
     setOpenNow((all) => ({ ...all, [key]: next }));
     setFront(next ? 'inspector' : 'mobius');
     write(OPEN_KEY + key, next ? 'open' : 'closed');
-  }, [key, standing, chosenNow, kept]);
+  }, [key, keptAs, standing, chosenNow, kept]);
   const active = frontTab(tabs, chosen[key] ?? read(LAST_KEY + key));
   const choose = useCallback((id: string) => { setChosen((all) => ({ ...all, [key]: id })); write(LAST_KEY + key, id); }, [key]);
   // A panel asked for before it has registered (an app can ask in the same render) is brought forward when it comes.
