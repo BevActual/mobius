@@ -42,6 +42,8 @@ export interface PasswordEntry {
   hasOtp: boolean;
   modified: string | null;
   expires: string | null;
+  /** When it was last shown, copied or filled in; null when it never was. Kept inside the vault. */
+  used?: string | null;
 }
 
 export interface VaultContents {
@@ -156,6 +158,18 @@ export function siteOf(url: string): string {
   } catch {
     return '';
   }
+}
+
+/** How many entries stand under Used lately, and for how many days after their last use. */
+const LATELY = 8;
+const LATELY_DAYS = 60;
+
+/** A list with those used lately taken out to go first, the newest first; the rest keep their order. */
+export function usedLately(entries: readonly PasswordEntry[], now = Date.now()): { lately: PasswordEntry[]; rest: PasswordEntry[] } {
+  const at = (e: PasswordEntry) => (e.used ? Date.parse(e.used) : NaN);
+  const lately = entries.filter((e) => now - at(e) < LATELY_DAYS * 86_400_000).sort((a, b) => at(b) - at(a)).slice(0, LATELY);
+  const first = new Set(lately);
+  return { lately, rest: entries.filter((e) => !first.has(e)) };
 }
 
 /** Entries that match the search (title, user name, site, tags), titles first. */
