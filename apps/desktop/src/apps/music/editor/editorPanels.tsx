@@ -86,8 +86,8 @@ export function editorPanels(w: WithSoundDrops & { shellPanels: { current: Panel
   ) };
   // The Browser (Live 12's): the Library, Collections and Places in one panel; the songs list is its Songs place.
   const songsList = listPanels[0];
-  const libraryPanel: PanelSpec = { id: 'library', name: noSide ? 'Sounds and loops' : 'Browser', dock: 'left', size: 420, keys: 'mod+alt+b', ...(noSide ? { over: songs.page?.path ?? '', overWidth: 420 } : { shown: true, reveal: makeReveal }), render: () => (
-    <MusicLibrary songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={noSide ? undefined : songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample} arrange={makeArrange} openMake={makeReveal} onMakeOpened={noSide ? () => setMakeReveal(0) : undefined} makeSong={<SongForm making={making} empty={isEmpty(song) || (madeSong ? madeSong.bar === 0 : false)} onServices={onServices} />}
+  const libraryPanel: PanelSpec = { id: 'library', name: noSide ? 'Sounds and loops' : 'Browser', dock: 'left', size: noSide ? 280 : 420, keys: 'mod+alt+b', ...(noSide ? { over: songs.page?.path ?? '', overWidth: 300 } : { shown: true, reveal: makeReveal }), render: () => (
+    <MusicLibrary slim={noSide} songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songs={noSide ? undefined : songsList?.render()} songPath={songs.page?.path ?? ''} onUseSample={applySample} arrange={makeArrange} openMake={makeReveal} onMakeOpened={noSide ? () => setMakeReveal(0) : undefined} makeSong={<SongForm making={making} empty={isEmpty(song) || (madeSong ? madeSong.bar === 0 : false)} onServices={onServices} />}
       plugins={{ all: pluginList.all, message: pluginList.message, rescan: pluginList.rescan }} onUsePlugin={(found) => applyPlugin(found, track?.id ?? null)}
       templates={{ items: browserTemplates, onUse: startFromTemplate }} />
   ) };
