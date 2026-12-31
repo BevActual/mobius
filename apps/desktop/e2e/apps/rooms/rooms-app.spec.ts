@@ -490,3 +490,31 @@ test('with the Desk on, Measure reads a distance off the plan, the home stands b
   await runTool(shell(), 'Plant');
   await expect(shell().getByText('Click where the plant goes')).toBeVisible();
 });
+
+test('with the Desk on, the tools at the foot keep clear of the open thread in smaller windows, and a home with two floors has its floor button', async () => {
+  fs.writeFileSync(file(), JSON.stringify(twoFloors()));
+  const { foot } = await startOnDesk();
+  const thread = shell().locator('.dock.right');
+  await expect(thread).toBeVisible();
+  for (const width of [1304, 1087, 787, 720]) {
+    await shell().setViewportSize({ width, height: 860 });
+    // Every tool there is stands whole beside the thread, and all the furniture is behind the last one.
+    await expect.poll(async () => {
+      const over = (await thread.boundingBox())!.x, bar = (await foot.boundingBox())!, last = (await foot.getByRole('button', { name: 'Furniture' }).boundingBox())!;
+      return { clear: bar.x + bar.width <= over, whole: last.x + last.width <= bar.x + bar.width, inside: bar.x >= 0 };
+    }, { message: `${width} px wide` }).toEqual({ clear: true, whole: true, inside: true });
+    await shot(`rooms-beside-thread-${width}.png`);
+  }
+  await foot.getByRole('button', { name: 'Furniture' }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Plant' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+
+  await shell().setViewportSize({ width: 1304, height: 860 });
+  // The bar lays its tools out anew for the wider window first.
+  await expect.poll(async () => (await foot.getByRole('button').count())).toBe(13);
+  await shell().waitForTimeout(500);
+  await barTools(shell()).getByRole('button', { name: 'Level: Ground floor' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'First floor' }).click();
+  await expect(barTools(shell()).getByRole('button', { name: 'Level: First floor' })).toBeVisible();
+  await expect(plan()).toContainText('Landing');
+});

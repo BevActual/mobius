@@ -28,6 +28,7 @@ import { footprint, measureAt, saidAcross, softPath } from './rooms-space';
 import { PIECE_COLOURS, PieceCard } from './PieceCard';
 import { Num } from './RoomsFields';
 import { WalkAround } from './WalkAround';
+import { useCovered } from './useCovered';
 import type { SheetStart } from '../../common/library/starts';
 import { FOV, VIEWS, framing, type Camera } from '../cad/cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from '../3d/scene-view';
@@ -181,6 +182,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   }, []);
   const svg = useRef<SVGSVGElement>(null);
   const root = useRef<HTMLElement>(null);
+  const covered = useCovered(root, foot, path);
   useEffect(() => { setChosen(null); setChain(null); setTyped(''); setMeasured(null); setView(null); setLevelId(null); setDraft(null); setGesture(null); }, [path]);
   useEffect(() => { if (tool !== 'measure') setMeasured(null); }, [tool]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
@@ -731,7 +733,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
   const drawTools: BarTool[] = TOOLS.map((t) => ({ label: t.label, title: t.title, icon: <Icon>{t.icon}</Icon>, pressed: tool === t.id, run: () => pickTool(t.id) }));
   const measureTool: BarTool = { label: 'Measure', title: 'Measure from one place on the plan to another (M)', icon: <Icon>{RULER}</Icon>, pressed: tool === 'measure', run: () => pickTool(tool === 'measure' ? 'select' : 'measure') };
   // As many pieces at the foot as fit, each with its name; Find has them all.
-  const room = Math.max(2, Math.min(AT_HAND.length, Math.floor((size[0] - 48) / 56) - TOOLS.length - 1));
+  const room = Math.max(0, Math.min(AT_HAND.length, Math.floor((size[0] - 48) / 56) - TOOLS.length - 1));
   const footTools: BarTool[] = [
     ...drawTools,
     ...AT_HAND.slice(0, room).map(([kind, label]): BarTool => ({ label, title: `${FURNITURE[kind].name}: click where it goes`, icon: <PieceIcon kind={kind} />, pressed: tool === 'furniture' && placing === kind, run: () => { setPlacing(kind); pickTool('furniture'); } })),
@@ -787,7 +789,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
       </ToolbarControls>
       <AppMenu label="Rooms" entries={menu} />
       </>}
-      <div className="rooms-body">
+      <div className="rooms-body" style={covered ? { paddingRight: covered } : undefined}>
         {show === 'plan' ? (
           <div className="rooms-stage" data-tool={tool} data-desk={foot || undefined} data-gesture={gesture?.moved ? gesture.kind : undefined}>
             <svg ref={svg} className="rooms-plan" role="application" aria-label="Plan" data-view={`${r3(v.x)} ${r3(v.y)} ${r3(v.k)}`} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onPointerLeave={() => { if (!gesture) setHover(null); }} onContextMenu={(e) => e.preventDefault()}>
