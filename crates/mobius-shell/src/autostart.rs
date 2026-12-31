@@ -1,12 +1,33 @@
 //! Starting Mobius when the person signs in to Windows: an entry of their own under the registry's Run key, off until
 //! they turn it on from the tray. Started that way, Mobius waits in the tray without opening its window.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 /// What the Run entry passes, so Mobius starts in the tray.
 pub const HIDDEN_ARG: &str = "--hidden";
 
 /// Whether this start came from signing in (the Run entry), so the window stays hidden.
 pub fn started_hidden() -> bool {
     std::env::args().skip(1).any(|a| a == HIDDEN_ARG)
+}
+
+/// A test copy's choice (MOBIUS_TEST=1), held in memory: the Run entry is the computer's own, and the installed Mobius's.
+static IN_TEST: AtomicBool = AtomicBool::new(false);
+
+fn testing() -> bool {
+    std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")
+}
+
+pub fn enabled() -> bool {
+    if testing() { IN_TEST.load(Ordering::Relaxed) } else { imp::enabled() }
+}
+
+pub fn set(on: bool) -> Result<(), String> {
+    if testing() {
+        IN_TEST.store(on, Ordering::Relaxed);
+        return Ok(());
+    }
+    imp::set(on)
 }
 
 #[cfg(windows)]
@@ -48,7 +69,7 @@ mod imp {
     }
 }
 
-pub use imp::{AVAILABLE, enabled, set};
+pub use imp::AVAILABLE;
 
 #[cfg(test)]
 mod tests {
