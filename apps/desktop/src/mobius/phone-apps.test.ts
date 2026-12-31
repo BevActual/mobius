@@ -143,6 +143,11 @@ describe('the apps on a phone', () => {
     await expect(act({ act: 'notesave', path: 'Notes/Shop.md', content: 'x', base: 3 })).rejects.toThrow('changed on your computer');
     await act({ act: 'notesave', path: 'Notes/Shop.md', content: 'New', base: 7 });
     expect(api.files['Notes/Shop.md']).toBe('New');
+    // A phone is sent only the start of a very long note, so it can't put its words back whole.
+    const long = 'x'.repeat(200_001);
+    api.files['Notes/Shop.md'] = long;
+    await expect(act({ act: 'notesave', path: 'Notes/Shop.md', content: long.slice(0, 200_000), base: 7 })).rejects.toThrow('too long to change here');
+    expect(api.files['Notes/Shop.md']).toBe(long);
   });
 
   it('tells Mobius what the phone had open, and shows only the person’s words', async () => {

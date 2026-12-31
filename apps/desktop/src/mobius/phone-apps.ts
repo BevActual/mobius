@@ -343,7 +343,7 @@ export async function doInApp(api: AppsApi, a: Record<string, unknown>, moved: (
     case 'task': return said('tasks', addTask(api, a));
     case 'tick': return said('tasks', tick(api, a));
     case 'notetick': return said('notes', changeNote(api, textOf(a.path, 1000), (c) => withBoxAt(c, Number(a.at), textOf(a.text, 2000), a.done === true)));
-    case 'notesave': return said('notes', changeNote(api, textOf(a.path, 1000), (_, modified) => (modified === a.base ? textOf(a.content, MOST_TEXT) : refuse('It was changed on your computer meanwhile. Open it again to change it.'))));
+    case 'notesave': return said('notes', changeNote(api, textOf(a.path, 1000), (was, modified) => (was.length > MOST_TEXT ? refuse('That note is too long to change here. Open it on your computer.') : modified === a.base ? textOf(a.content, MOST_TEXT) : refuse('It was changed on your computer meanwhile. Open it again to change it.'))));
     default: return undefined;
   }
 }
