@@ -5,6 +5,7 @@
  * to a bank. Filing a payee once teaches the book, subscriptions are found in repeats, and Reports draws the months.
  */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
+import { withSteps } from '@mobius/shared';
 import { NotesSidebar, newItemIn, type SidebarWords } from '../../common/library/NotesSidebar';
 import { EmptyState } from '../../common/basics/EmptyState';
 import type { NotesState } from '../../common/library/useNotes';
@@ -43,20 +44,22 @@ const FIRST_ROWS = 300;
 const CARRY = 'Carry over what is left each month';
 const todayText = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-/** What Mobius is asked when the person says what they want with their money, with what it needs to start. */
-export function moneyPrompt(words: string, path: string, book: Book, txns: readonly Txn[], month: string): string {
+/** What Mobius is asked when the person says what they want with their money: their words, and behind Details what it
+ * needs to start. `about` is what they looked at. */
+export function moneyPrompt(words: string, path: string, book: Book, txns: readonly Txn[], month: string, about = ''): string {
   const s = monthSummary(book, txns, month);
   const years = [...new Set(txns.map((t) => t.date.slice(0, 4)))].sort();
   const stem = path.replace(/\.json$/, '');
   const unfiled = txns.filter((t) => !t.category).length;
   const subs = subscriptions(txns, txns.reduce((m, t) => (t.date > m ? t.date : m), '') || todayText(), book.categories).filter((x) => !x.stopped);
-  return [
-    `Help with this money book: "${words.trim()}".`,
+  return withSteps(words.trim(), [
+    'This is about a money book in Finance.',
     `Read skills.read app:money for the format. The book is money/${path}; its transactions are in ${years.length ? years.map((y) => `money/${stem} files/${y}.csv`).join(', ') : `money/${stem} files/<year>.csv (none yet)`}.`,
     `${txns.length} transactions, ${unfiled} not filed yet. ${monthName(month)}: ${money(s.income, book.currency)} in, ${money(s.spent, book.currency)} spent.`,
     subs.length ? `Repeating charges: ${subs.slice(0, 12).map((x) => `${x.payee} ${money(x.amount, book.currency)} ${EVERY_WORD[x.every].toLowerCase()}`).join('; ')}.` : '',
     'Change only what is asked. Never change dates or amounts the bank gave; file transactions by their category column and add rules to the book for payees that come back.',
-  ].filter(Boolean).join('\n');
+    about,
+  ].filter(Boolean).join('\n'));
 }
 export const MONEY_IDEAS = [
   'File the transactions that are not filed yet',
@@ -366,7 +369,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
         {one && !(noSide && roomy) && <OverViews>{views}</OverViews>}
         {at !== 'month' && at !== 'investing' && !beside && accounts}
         {txns === null ? null
-          : at === 'investing' ? <MoneyInvesting key={path} path={path} book={book} today={todayText()} ask={investAsk} expects={expects} file={tradesFile} onFile={setTradesFile} onPickFile={() => picker.current?.click()} onBook={(b) => change({ book: b })} onNote={setNote} onAsk={onAsk && ((words, about) => onAsk(`${moneyPrompt(words, path, book, all, month)}\n${about}`))} />
+          : at === 'investing' ? <MoneyInvesting key={path} path={path} book={book} today={todayText()} ask={investAsk} expects={expects} file={tradesFile} onFile={setTradesFile} onPickFile={() => picker.current?.click()} onBook={(b) => change({ book: b })} onNote={setNote} onAsk={onAsk && ((words, about) => onAsk(moneyPrompt(words, path, book, all, month, about)))} />
           : all.length === 0 && at !== 'budget' && at !== 'goals' ? <Welcome onBringIn={() => picker.current?.click()} onAdd={() => setAdding({})} />
           : at === 'month' ? <MoneyMonth book={book} txns={shown} all={all} month={month} today={todayText()} account={account} onMonth={setMonth} onAccount={setAccount} onFile={file} onOpen={(t) => setDetail(t.id)} onPayments={payments} onBudget={() => setView('budget')} onSubscriptions={() => setView('subscriptions')}
               category={(value, label, onChange) => <CategorySelect book={book} value={value} label={label} onChange={onChange} />} />
