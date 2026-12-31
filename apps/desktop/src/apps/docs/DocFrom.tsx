@@ -3,8 +3,10 @@ import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
 import { isNotesFailure, type NumberHeld } from '@mobius/shared';
 import { APP_ICONS } from '../../common/basics/Rail';
-import { OPEN_SOURCE_EVENT, targetOfSource } from '../../mobius/second-look';
+import { OPEN_SOURCE_EVENT, secondLookOn, targetOfSource, type Check } from '../../mobius/second-look';
 import { AnchoredPopover } from '../../ui';
+import { figureFile, figureName, figureNow, figureText, readFigure, type FigureFrom } from '../../common/between/notebook-figure';
+import { pictureLookText, readPictureLook } from '../../common/pages/doc-picture';
 import { follow, fromsOf, keyOf, tellHeld, unlinked, type FromHere } from './doc-from';
 import '../../common/work/change-once.css';
 import './doc-from.css';
@@ -13,19 +15,39 @@ import './doc-from.css';
 const nameOf = (h: NumberHeld | undefined, f: FromHere): string => (h?.source?.in === 'cell' ? `${h.source.title}, row ${h.source.row}` : h?.source && 'title' in h.source ? h.source.title : f.from.path.split('/').pop()!.replace(/\.\w+$/, ''));
 const open = (h: NumberHeld | undefined) => { const target = h?.source ? targetOfSource(h.source) : null; if (target) window.dispatchEvent(new CustomEvent(OPEN_SOURCE_EVENT, { detail: target })); };
 
+/** A picture on the page that a notebook drew. */
+interface FigureHere { pos: number; from: FigureFrom }
+function figuresOf(editor: Editor): FigureHere[] {
+  const out: FigureHere[] = [];
+  editor.state.doc.descendants((node, pos) => { const from = node.type.name === 'image' ? readFigure(readPictureLook(node.attrs.look).from) : null; if (from) out.push({ pos, from }); });
+  return out;
+}
+interface Redrawn { key: string; from: FigureFrom; png: string; print: string }
+async function redrawnOf(editor: Editor): Promise<(Redrawn & { pos: number })[]> {
+  const all = await Promise.all(figuresOf(editor).map(async ({ pos, from }) => { const now = await figureNow(from); return now && 'png' in now ? [{ key: figureText(from), pos, from, ...now }] : []; }));
+  return all.flat();
+}
+/** Before it is shared: the figures its notebooks have drawn differently since. */
+export async function figureChecks(editor: Editor): Promise<Check[]> {
+  if (!secondLookOn()) return [];
+  return (await redrawnOf(editor).catch(() => [])).map((f) => ({ key: `figure:${f.key}`, app: 'code', title: `${figureName(f.from)} has drawn a figure again`, detail: 'This document still has the one from before.', words: '', text: '', figure: f.pos, fix: { do: 'show', label: 'Show me', done: 'Shown' } }));
+}
+
 /**
  * A document's linked numbers (doc-from.ts) held against their sheets and notebooks: when it opens, when one of those is
  * saved, and when the window comes back. What says something else now is offered; nothing changes until it is kept.
  */
-export function DocFroms({ editor, path, text, viewing, pressed, onPressed }: { editor: Editor; path: string; text: string; viewing: boolean; pressed: FromHere | null; onPressed: (here: FromHere | null) => void }) {
+export function DocFroms({ editor, path, text, viewing, onAttach, pressed, onPressed }: { editor: Editor; path: string; text: string; viewing: boolean; /** Puts a picture beside the document, and says how the page names it. */ onAttach?: ((file: File) => Promise<string | null>) | undefined; pressed: FromHere | null; onPressed: (here: FromHere | null) => void }) {
   const [held, setHeld] = useState<Map<string, NumberHeld>>(() => new Map());
   /** Offers put away: the number and what it would have become. Its source changing again asks again. */
   const [left, setLeft] = useState<ReadonlySet<string>>(() => new Set());
   const asked = useRef(0);
+  const [redrawn, setRedrawn] = useState<Redrawn[]>([]);
   const look = useCallback(() => {
     const api = window.mobius.follow;
     if (!api || editor.isDestroyed) return;
     const all = fromsOf(editor.state.doc), mine = ++asked.current;
+    void redrawnOf(editor).then((now) => { if (mine === asked.current) setRedrawn((had) => (had.map((f) => f.key + f.print).join() === now.map((f) => f.key + f.print).join() ? had : now)); }).catch(() => undefined);
     if (!all.length) { setHeld((h) => (h.size ? new Map() : h)); return; }
     void api.sources(all.map(({ from, text: said }) => ({ from, text: said }))).then((got) => {
       if (mine !== asked.current || isNotesFailure(got) || editor.isDestroyed) return;
@@ -63,13 +85,32 @@ export function DocFroms({ editor, path, text, viewing, pressed, onPressed }: { 
     const at = editor.view.domAtPos(here.pos).node;
     (at instanceof Element ? at : at.parentElement)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   };
+  const figures = viewing || !onAttach ? [] : redrawn.filter((f) => !left.has(`${f.key}>${f.print}`));
+  const leaveFigures = (these: readonly Redrawn[]) => setLeft((l) => new Set([...l, ...these.map((f) => `${f.key}>${f.print}`)]));
+  /** The new drawing in the old one's place, with its size and side. The old file stays, for Ctrl+Z and earlier versions. */
+  const keepFigures = async (these: readonly Redrawn[]) => {
+    for (const f of these) {
+      const src = await onAttach?.(await figureFile(f.png, figureName(f.from))).catch(() => null);
+      if (!src || editor.isDestroyed) { setProblem('The new figure could not be put in.'); return; }
+      const { tr } = editor.state;
+      for (const here of figuresOf(editor)) if (figureText(here.from) === f.key) {
+        tr.setNodeAttribute(here.pos, 'src', src);
+        tr.setNodeAttribute(here.pos, 'look', pictureLookText({ ...readPictureLook(editor.state.doc.nodeAt(here.pos)?.attrs.look), from: figureText({ ...f.from, print: f.print }) }));
+      }
+      editor.view.dispatch(tr);
+    }
+    setProblem(null);
+  };
+  const [problem, setProblem] = useState<string | null>(null);
+  const changed = offered.length + figures.length;
+  const title = changed === 1 ? (figures.length ? 'A figure changed' : 'A number changed') : !figures.length ? `${changed} numbers changed` : !offered.length ? `${changed} figures changed` : `${changed} things changed`;
   const at = pressed && fromsOf(editor.state.doc).find((f) => f.pos === pressed.pos);
   const now = at ? held.get(keyOf(at)) : undefined;
 
   return (<>
-    {offered.length > 0 && !at && createPortal(
-      <div className="once-card doc-froms" data-once role="dialog" aria-label="Numbers that changed" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); leave(offered); editor.commands.focus(undefined, { scrollIntoView: false }); } }}>
-        <h2>{offered.length === 1 ? 'A number changed' : `${offered.length} numbers changed`}</h2>
+    {changed > 0 && !at && createPortal(
+      <div className="once-card doc-froms" data-once role="dialog" aria-label="What changed since" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); leave(offered); leaveFigures(figures); editor.commands.focus(undefined, { scrollIntoView: false }); } }}>
+        <h2>{title}</h2>
         <ul role="list">
           {offered.map((m) => (
             <li key={m.key} className="doc-froms-row">
@@ -77,17 +118,30 @@ export function DocFroms({ editor, path, text, viewing, pressed, onPressed }: { 
                 <span className="hub-icon with-tile once-tile" data-app={m.here.from.at ? 'sheets' : 'code'} aria-hidden="true"><svg viewBox="0 0 20 20">{APP_ICONS[m.here.from.at ? 'sheets' : 'code']}</svg></span>
                 <span className="once-words"><b>{nameOf(held.get(m.key), m.here)}</b><span className="once-swap"><s>{m.here.text}</s> <b>{m.to}</b></span></span>
               </button>
-              {offered.length > 1 && <span className="doc-froms-acts">
+              {changed > 1 && <span className="doc-froms-acts">
                 <button type="button" className="review-btn" aria-label={`Discard ${m.to}`} onClick={() => leave([m])}>Discard</button>
                 <button type="button" className="review-btn" aria-label={`Keep ${m.to}`} onClick={() => keep([m])}>Keep</button>
               </span>}
             </li>
           ))}
+          {figures.map((f) => (
+            <li key={f.key} className="doc-froms-row">
+              <button type="button" className="once-row" title="Show it on the page" onClick={() => { const here = figuresOf(editor).find((x) => figureText(x.from) === f.key), el = here && editor.view.nodeDOM(here.pos); if (el instanceof Element) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }}>
+                <span className="hub-icon with-tile once-tile" data-app="code" aria-hidden="true"><svg viewBox="0 0 20 20">{APP_ICONS.code}</svg></span>
+                <span className="once-words"><b>{figureName(f.from)}</b><span className="once-line">Drawn again</span><img className="doc-froms-figure" alt="The new figure" src={`data:image/png;base64,${f.png}`} /></span>
+              </button>
+              {changed > 1 && <span className="doc-froms-acts">
+                <button type="button" className="review-btn" aria-label="Discard the new figure" onClick={() => leaveFigures([f])}>Discard</button>
+                <button type="button" className="review-btn" aria-label="Keep the new figure" onClick={() => void keepFigures([f])}>Keep</button>
+              </span>}
+            </li>
+          ))}
         </ul>
+        {problem && <p className="review-problem" role="alert">{problem}</p>}
         <div className="once-foot">
           <span />
-          <button type="button" className="review-btn" onClick={() => leave(offered)}>{offered.length === 1 ? 'Discard' : 'Discard all'}</button>
-          <button type="button" className="review-btn" data-kind="keep" onClick={() => keep(offered)}>{offered.length === 1 ? 'Keep' : 'Keep all'}</button>
+          <button type="button" className="review-btn" onClick={() => { leave(offered); leaveFigures(figures); }}>{changed === 1 ? 'Discard' : 'Discard all'}</button>
+          <button type="button" className="review-btn" data-kind="keep" onClick={() => { keep(offered); void keepFigures(figures); }}>{changed === 1 ? 'Keep' : 'Keep all'}</button>
         </div>
       </div>, document.body)}
     {at && (

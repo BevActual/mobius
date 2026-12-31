@@ -100,7 +100,7 @@ test('a number pasted from a sheet keeps up with it, once kept', async () => {
   await shell().keyboard.type('9500');
   await shell().keyboard.press('Enter');
   await goTo(shell(), 'Docs');
-  const offer = card('Numbers that changed');
+  const offer = card('What changed since');
   await expect(offer).toContainText('Costs, row 2');
   await expect(page().locator('.doc-from-to')).toHaveText(/^9,?500$/);
   await shot('worked-moved');
@@ -123,4 +123,46 @@ test('a number pasted from a sheet keeps up with it, once kept', async () => {
   await page().locator('.doc-from').click();
   await where.getByRole('button', { name: 'Make it plain text' }).click();
   await expect(page().locator('.doc-from')).toHaveCount(0);
+});
+
+/** A picture as Python's plots come: one color a run. */
+const DOTS = { blue: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==', red: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==' };
+const pendulum = (g: string, png: string) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: 'python3', language: 'python', display_name: 'Python 3' } }, cells: [
+  { cell_type: 'code', id: 'fit', metadata: {}, execution_count: 1, source: ['fit()'], outputs: [{ output_type: 'stream', name: 'stdout', text: [`${g} m/s2\n`] }, { output_type: 'display_data', metadata: {}, data: { 'image/png': png } }] },
+] });
+
+test('a number and a figure from a notebook keep up with its next run', async () => {
+  const book = 'notebooks/Lab/Pendulum.ipynb';
+  put(book, pendulum('g = 9.47 ± 0.23', DOTS.blue));
+  await goTo(shell(), 'Notebook');
+  await shell().getByRole('button', { name: 'Pendulum', exact: true }).click();
+  const out = shell().getByLabel('Output of cell 1', { exact: true });
+  // Double-press chooses the number as anyone would.
+  await out.locator('pre').evaluate((el) => { const t = el.firstChild!, at = t.textContent!.indexOf('9.47'), r = document.createRange(); r.setStart(t, at); r.setEnd(t, at + 4); const s = window.getSelection()!; s.removeAllRanges(); s.addRange(r); });
+  await shell().keyboard.press('Control+c');
+  await goTo(shell(), 'Docs');
+  await page().getByText('The packs cost').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' ');
+  await shell().keyboard.press('Control+v');
+  await expect(page().locator('.doc-from')).toHaveText('9.47');
+  // Its figure goes into the same document.
+  await goTo(shell(), 'Notebook');
+  await shell().getByRole('button', { name: 'More for cell 1' }).click();
+  await shell().getByRole('menuitem', { name: 'Use the figure in…' }).click();
+  await card('Use “Pendulum” in').getByText('Grip test').first().click();
+  await expect(page().locator('.doc-picture img')).toHaveCount(1);
+  await expect.poll(() => read('docs/Lab/Grip test.md')).toMatch(/<!-- picture: from notebooks\/Lab\/Pendulum\.ipynb fit 0 \w+ -->\n!\[/);
+  const before = await page().locator('.doc-picture img').getAttribute('src');
+  // It is run again elsewhere, and says something else.
+  put(book, pendulum('g = 9.80 ± 0.03', DOTS.red));
+  await shell().evaluate(() => { window.dispatchEvent(new Event('focus')); });
+  const offer = card('What changed since');
+  await expect(offer).toContainText('2 things changed');
+  await expect(offer).toContainText('9.80');
+  await shot('worked-figure');
+  await offer.getByRole('button', { name: 'Keep all' }).click();
+  await expect(offer).toBeHidden();
+  await expect(page().locator('.doc-from')).toHaveText('9.80');
+  await expect(page().locator('.doc-picture img')).not.toHaveAttribute('src', before!);
 });

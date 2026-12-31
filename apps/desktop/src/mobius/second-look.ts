@@ -26,6 +26,7 @@ export interface Check {
   title: string; detail: string;
   /** The doubtful words, and the line they are in. */ words: string; text: string;
   /** The paper it is about, by its key: its citation shows a name and a year instead. */ paper?: string;
+  /** The picture it is about, by its place on the page. */ figure?: number;
   fix:
     | { do: 'swap'; to: string; label: string; done: string }
     | { do: 'attach'; path: string; label: string; done: string }

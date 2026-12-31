@@ -63,6 +63,7 @@ fn next(line: &str) -> Option<(Value, &str, &str)> {
 /// The document without where its numbers came from, for a copy that leaves Mobius.
 #[must_use]
 pub fn plain(text: &str) -> String {
+    let text: &str = &figures_plain(text);
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find(OPEN) {
@@ -72,6 +73,30 @@ pub fn plain(text: &str) -> String {
     }
     out.push_str(rest);
     out.replace(CLOSE, "")
+}
+
+/// The same for its figures: `<!-- picture: width 45; from notebooks/Lab/Fit.ipynb a 0 x1 -->` keeps only the look.
+fn figures_plain(text: &str) -> std::borrow::Cow<'_, str> {
+    const PICTURE: &str = "<!-- picture: ";
+    if !text.contains("from notebooks/") {
+        return text.into();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(PICTURE) {
+        let look = at + PICTURE.len();
+        let Some(end) = rest[look..].find(" -->") else { break };
+        let kept: Vec<&str> = rest[look..look + end].split(';').map(str::trim).filter(|p| !p.starts_with("from ")).collect();
+        out.push_str(&rest[..at]);
+        rest = &rest[look + end + 4..];
+        if kept.is_empty() {
+            rest = rest.strip_prefix('\n').unwrap_or(rest);
+        } else {
+            out.push_str(&format!("{PICTURE}{} -->", kept.join("; ")));
+        }
+    }
+    out.push_str(rest);
+    out.into()
 }
 
 /// A number in some words: where it is, its value and its decimals.

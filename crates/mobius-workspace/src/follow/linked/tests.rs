@@ -93,5 +93,6 @@ fn a_document_says_which_of_its_numbers_moved_and_leaves_without_its_links() {
     assert_eq!(found.len(), 1);
     assert_eq!((found[0]["words"].as_str(), found[0]["to"].as_str(), found[0]["text"].as_str()), (Some("$9,000"), Some("$9,500"), Some("Packs cost **$9,000** in all.")));
     assert!(plain(md).starts_with("# Plan\n\nPacks cost **$9,000** in all.\n"));
+    assert_eq!(plain("a\n\n<!-- picture: width 45; from notebooks/Lab/Fit.ipynb a 0 x1 -->\n![Fit](f.png)\n\n<!-- picture: from notebooks/Lab/Fit.ipynb a 0 x1 -->\n![Fit](f.png)\n"), "a\n\n<!-- picture: width 45 -->\n![Fit](f.png)\n\n![Fit](f.png)\n");
     assert_eq!(plain("a <!-- from: broken"), "a <!-- from: broken");
 }

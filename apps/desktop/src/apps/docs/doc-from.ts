@@ -20,7 +20,10 @@ const read = (said: string): NumberFrom | null => {
   try { const got = JSON.parse(said) as NumberFrom; return typeof got?.path === 'string' ? got : null; } catch { return null; }
 };
 /** A document's Markdown without its links, for a copy that leaves Mobius. */
-export const withoutFrom = (text: string): string => (text.includes(OPEN) ? text.replace(/<!-- from: .*?-->/g, '').replaceAll(CLOSE, '') : text);
+export const withoutFrom = (text: string): string => {
+  const plain = text.includes('from notebooks/') ? text.replace(/<!-- picture: from [^\n]*? -->\n?/g, '').replace(/(<!-- picture: [^\n]*?); from [^\n]*?( -->)/g, '$1$2') : text;
+  return plain.includes(OPEN) ? plain.replace(/<!-- from: .*?-->/g, '').replaceAll(CLOSE, '') : plain;
+};
 
 /** One number on the page. The same one twice is two. */
 export interface FromHere { pos: number; end: number; text: string; from: NumberFrom }

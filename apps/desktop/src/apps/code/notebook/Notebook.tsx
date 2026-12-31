@@ -15,6 +15,8 @@ import { Menu, type MenuEntry } from '../../../ui/Menu';
 import { Segmented } from '../../../ui/Segmented';
 import { Slider } from '../../../ui/Slider';
 import { copiedNumber, numberChosen } from '../../../common/between/number-source';
+import { useIn, type Parcel } from '../../../common/between/handing';
+import { figureFile, figureText, printOf } from '../../../common/between/notebook-figure';
 import { useKeyboardClaim } from '../../../ui/keyboardClaim';
 import type { CodeState } from '../useCode';
 
@@ -362,6 +364,7 @@ export function NotebookCells({ text, path, file, onText, onSave, onRaw, runner,
             { label: 'Paste cell below', keys: 'V', disabled: !copiedCells.length, run: () => paste(i + 1) },
             cell.type === 'code' ? { label: 'Turn into text', keys: 'M', separated: true, run: () => change(cell.id, (c) => cellAs(c, 'markdown')) } : { label: 'Turn into code', keys: 'Y', separated: true, run: () => change(cell.id, (c) => cellAs(c, 'code')) },
             ...(cell.type === 'code' ? [{ label: hidden ? 'Show the code' : 'Hide the code', run: () => change(cell.id, (c) => withSourceHidden(c, !hidden)) }] : []),
+            ...(file ? figuresOut(cell, file).map((p, k, all) => ({ label: all.length > 1 ? `Use figure ${k + 1} in…` : 'Use the figure in…', run: () => useIn([p]) })) : []),
             ...(cell.type === 'code' ? [{ label: 'Clear output', disabled: !cell.outputs.length && cell.count === null, run: () => change(cell.id, (c) => ({ ...c, count: null, outputs: [] })) }] : []),
             { label: 'Delete cell', keys: 'D, D', danger: true, separated: true, disabled: nb.cells.length < 2, run: () => remove(cell.id) },
           ];
@@ -416,6 +419,12 @@ export function NotebookCells({ text, path, file, onText, onSave, onRaw, runner,
       </ol>
     </section>
   );
+}
+
+/** The figures a cell drew, each to use in a document, which then keeps up with it. */
+function figuresOut(cell: NbCell, file: string): Parcel[] {
+  const title = file.split('/').pop()!.replace(/\.ipynb$/, '');
+  return cell.outputs.flatMap((o) => (o.kind === 'image' ? [o.png] : [])).map((png, n) => ({ from: { title, path: file, figure: figureText({ path: file, cell: cell.id, n, print: printOf(png) }) }, picture: () => figureFile(png, title) }));
 }
 
 /** A cell's numbers as sliders. A slider's ends stay where they were first drawn, however far its number is dragged. */

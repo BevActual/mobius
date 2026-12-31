@@ -80,7 +80,7 @@ import { Highlight } from '../../common/pages/note-highlight';
 import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
 import { docMath } from './doc-math';
-import { DocFroms } from './DocFrom';
+import { DocFroms, figureChecks } from './DocFrom';
 import { docFrom, putLinked, withoutFrom, type FromHere } from './doc-from';
 import { linkOf, sourceOfPasted } from '../../common/between/number-source';
 import { CiteBook, citeOnPage, docCite } from './doc-cite';
@@ -1332,7 +1332,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const [adding, setAdding] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 6000); return () => window.clearTimeout(t); }, [note]);
-  const addFiles = async (files: File[], atEnd = false) => {
+  const addFiles = async (files: File[], atEnd = false, from?: string) => {
     const page = pathNow.current;
     const attach = own?.attach;
     if (!page || !attach || !files.length) return;
@@ -1342,7 +1342,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       try {
         if (file.size > 20 * 1024 * 1024) { setNote(`${file.name} is too big to add (20 MB at most).`); continue; }
         const got = await attach(page, file.name || 'Pasted', await readFile(file));
-        if ('ref' in got) added.push(fileMarkdown(got.ref, got.name, got.image));
+        if ('ref' in got) added.push(`${from && got.image ? `<!-- picture: from ${from} -->\n` : ''}${fileMarkdown(got.ref, got.name, got.image)}`);
         else setNote(`${file.name} could not be added: ${got.message}.`);
       } catch {
         setNote(`${file.name} could not be read.`);
@@ -1353,8 +1353,8 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     if (added.length && pathNow.current === page && editor && !editor.isDestroyed) editor.chain().focus(atEnd ? 'end' : undefined).insertContent(added.join('\n\n'), { contentType: 'markdown' }).run();
   };
   filesIn.current = (files) => void addFiles(files);
-  useHanded('docs', own ? path : null, !!editor, ({ files, lines, words }) => {
-    if (files.length) void addFiles([...files], true);
+  useHanded('docs', own ? path : null, !!editor, ({ files, lines, words, from }) => {
+    if (files.length) void addFiles([...files], true, files.length === 1 ? from?.figure : undefined);
     if ((lines.length || words) && editor && !editor.isDestroyed) editor.chain().focus('end').insertContent(words || listOf(lines), { contentType: 'markdown' }).run();
   });
 
@@ -1398,6 +1398,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       const said = await window.mobius.papers?.check(c.fix.ids);
       return said && !isNotesFailure(said) ? heldChecks(said.papers, docs.text) : false;
     }
+    if (c.figure !== undefined) { editor?.view.nodeDOM(c.figure)?.parentElement?.querySelector('.doc-picture')?.scrollIntoView({ block: 'center' }); return true; }
     const cited = c.paper && editor ? citeOnPage(editor.view.dom, c.paper) : null;
     return cited ? showRange(cited) : showWords(editor?.view.dom ?? null, c);
   };
@@ -1407,7 +1408,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     const page = pathNow.current;
     if (!page) return;
     if (own && !checked && how !== 'markdown' && how !== 'formatted') {
-      const checks = await Promise.race([lookAt({ text: docs.text, subject: docTitle(), path: `docs/${page}` }, true), new Promise<Check[]>((r) => { window.setTimeout(() => r([]), 1500); })]);
+      const checks = await Promise.race([Promise.all([lookAt({ text: docs.text, subject: docTitle(), path: `docs/${page}` }, true), editor ? figureChecks(editor) : []]).then((all) => all.flat()), new Promise<Check[]>((r) => { window.setTimeout(() => r([]), 1500); })]);
       if (checks.length > 0 && pathNow.current === page) { setChecking({ checks, how }); return; }
     }
     if (how === 'markdown') { setNote((await copyText(withoutFrom(docs.text))) ? 'Copied as Markdown.' : 'The document could not be copied.'); return; }
@@ -1581,7 +1582,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
         </Dialog>
       )}
       {inFrame && editor && <DocSymbols open={symbols} onOpenChange={(o) => { setSymbols(o); if (!o) editor.commands.focus(); }} onPick={(char) => editor.chain().focus().insertContent(char).run()} />}
-      {editor && path && window.mobius.follow && !isWiki && <DocFroms editor={editor} path={path} text={docs.text} viewing={mode === 'viewing' || !!history} pressed={fromHere} onPressed={setFromHere} />}
+      {editor && path && window.mobius.follow && !isWiki && <DocFroms editor={editor} path={path} text={docs.text} viewing={mode === 'viewing' || !!history} onAttach={own?.attach ? async (file) => { const got = await own.attach!(path, file.name, await readFile(file)); return 'ref' in got ? got.ref : null; } : undefined} pressed={fromHere} onPressed={setFromHere} />}
       {editor && window.mobius.papers && !isWiki && <DocCiting editor={editor} book={book} viewing={mode === 'viewing' || !!history} />}
       {finding && editor && <DocFind editor={editor} replacing={finding.replacing} focusToken={finding.token} onClose={() => setFinding(null)} />}
       {docs.status === 'conflict' && (
