@@ -224,3 +224,48 @@ test('a note: what another program wrote is there after a reload, and stays with
   await shell().waitForTimeout(16_000);
   expect(fs.readFileSync(at, 'utf8')).toBe('# Plan\n\nFirst line, by them.\n\nLast line. Mine.\n');
 });
+
+test('words typed between two writes of another program are always kept somewhere, whatever the timing', async () => {
+  test.setTimeout(240_000);
+  const texts = () => [noteFile(), ...fs.readdirSync(path.join(userData, 'workspace', 'notes'), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.md')).map((f) => path.join(userData, 'workspace', 'notes', f))].map((f) => fs.readFileSync(f, 'utf8')).join('\0');
+  const back = () => shell().evaluate(() => window.dispatchEvent(new Event('focus')));
+  await openIn('Notes');
+  const note = shell().locator('.ProseMirror').first();
+  await expect(note).toContainText('Last line.');
+  const keep = shell().getByRole('button', { name: 'Keep mine' }).first();
+  for (const gap of [0, 200, 400, 450, 500, 550, 600, 700, 900, 1500, 3000]) {
+    fs.writeFileSync(noteFile(), `# Plan ${gap}\n\nTheirs first ${gap}.\n`);
+    await back();
+    await expect(note).toContainText(`Theirs first ${gap}.`);
+    await note.click();
+    await shell().keyboard.press('Control+a');
+    await shell().keyboard.insertText(`typed at ${gap}`);
+    await shell().waitForTimeout(gap);
+    fs.writeFileSync(noteFile(), `# Plan ${gap}\n\nTheirs second ${gap}.\n`);
+    await back();
+    await expect(async () => {
+      expect(await keep.isVisible() || (await note.innerText()).includes(`Theirs second ${gap}.`)).toBe(true);
+    }).toPass({ timeout: 10_000 });
+    await expect.poll(texts, { message: `typed ${gap} ms before the second write` }).toContain(`typed at ${gap}`);
+    if (await keep.isVisible()) { await keep.click(); await expect(keep).toHaveCount(0); await expect.poll(() => fs.readFileSync(noteFile(), 'utf8')).toContain(`typed at ${gap}`); }
+  }
+});
+
+test('a deck: slides changed here and written over by another program are kept as a copy, and nothing is copied when they are in there', async () => {
+  const back = () => shell().evaluate(() => window.dispatchEvent(new Event('focus')));
+  await deleteFour();
+  await expect.poll(saved).toBe(deck('one', 'two', 'three'));
+  // Made from the deck as it is now: nothing of what was done here is missing.
+  fs.writeFileSync(file(), deck('one', 'three'));
+  await back();
+  await expect.poll(names).toBe('one three');
+  expect(decks()).toHaveLength(1);
+  await slides().filter({ has: shell().locator('.slide-title', { hasText: 'three' }) }).click();
+  await shell().keyboard.press('Delete');
+  await expect.poll(saved).toBe(deck('one'));
+  // Made from what it had read before.
+  fs.writeFileSync(file(), deck('one', 'three', 'five'));
+  await back();
+  await expect.poll(names).toBe('one three five');
+  await expect.poll(decks).toEqual([deck('one'), deck('one', 'three', 'five')].sort());
+});

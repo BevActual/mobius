@@ -1,3 +1,4 @@
+import { withArrived } from './editor-load';
 import { collab, getVersion, receiveTransaction, sendableSteps } from 'prosemirror-collab';
 import { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorState, Plugin, PluginKey, Transaction } from '@tiptap/pm/state';
@@ -86,6 +87,7 @@ export class LiveDocument {
 
   /** Joins the document: the editor already shows the file; it then shows the live copy, if another window has it. */
   async start(): Promise<void> {
+    const asOpened = this.editor.state().doc;
     this.off.push(this.api.onSteps((s) => { if (s.path === this.path) void this.received(s); }));
     this.off.push(this.api.onOwner((o) => { if (o.path === this.path) this.setOwner(o.owner === this.client); }));
     const joined = await this.api.join(this.path);
@@ -94,15 +96,22 @@ export class LiveDocument {
     open.add(this);
     heartbeat(this.api);
     let version = joined.version;
+    /** What was typed before the copy came: put on top of it below. */
+    let typed: PMNode | null = null;
     if (joined.base === null) {
       const seeded = await this.api.seed(this.path, joined.client, 0, this.editor.state().doc.toJSON());
       if (seeded.ok) version = 0;
-      else version = this.adopt(seeded.base, seeded.steps ?? [], seeded.version ?? 0);
+      else {
+        typed = this.editor.state().doc;
+        version = this.adopt(seeded.base, seeded.steps ?? [], seeded.version ?? 0);
+      }
     } else {
+      typed = this.editor.state().doc;
       version = this.adopt(joined.base, joined.steps, joined.version);
     }
     this.install(version);
     this.setOwner(joined.owner);
+    if (typed && !typed.eq(asOpened)) this.editor.dispatch(withArrived(this.editor.state(), asOpened, typed).setMeta('mobius-load', false));
     heldHere(this.api, this.path, joined.client);
   }
 
