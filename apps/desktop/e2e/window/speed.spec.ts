@@ -194,8 +194,8 @@ test('start, switching apps, a long list and memory after long use stay within t
     fs.writeFileSync(path.join(big, `Page ${n}.md`), `# Page ${n}\n\nA note kept on day ${i}, with a #tag and a [link](https://example.com/${i}).\n`);
   }
   // Docs opens on a document.
-  fs.mkdirSync(path.join(userData, 'workspace', 'docs'), { recursive: true });
-  fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Plan.md'), '# Plan\n\nThree days.\n');
+  fs.mkdirSync(path.join(userData, 'workspace', 'docs', 'Work'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Plan.md'), '# Plan\n\nThree days.\n');
 
   // Start. The first start on a new folder makes the web view's profile; the second is the start a person has every day.
   measured('first start', await start(), 'ms');

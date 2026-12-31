@@ -157,11 +157,11 @@ test('a space is tried another way, seen side by side and in its apps, then kept
   await dialog.getByRole('button', { name: 'Keep March' }).click();
   await expect(both).toHaveCount(0);
   await expect(ways()).toHaveCount(0);
+  await expect.poll(() => kept('sheets/P2 budget/Costs.csv')).toContain('5200');
   const now = kept('docs/Kestrel/Build brief.md');
   expect(now).toContain('# Build brief for Kestrel');
   expect(now).toContain('March 8');
   expect(now).toContain('They wait in storage.');
-  expect(kept('sheets/P2 budget/Costs.csv')).toContain('5200');
   await screen('kept');
 
   // And back again.
