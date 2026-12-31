@@ -333,13 +333,21 @@ test('in Ask mode the model is offered only what reads', async () => {
 });
 
 test('effort Off tells a model on this computer not to think', async () => {
-  await start([says(['quick'])]);
+  await start([says(['deep']), says(['quick'])]);
+  // Low, Medium and High have it think first; without a choice it answers straight away, as with Off.
+  await openComposerMenu(shell(), 'Model');
+  await menu('Model').getByRole('menuitem', { name: /^Effort/ }).click();
+  await menu('Model').getByRole('group', { name: 'Thinking' }).getByRole('menuitemradio', { name: /^High/ }).click();
+  await say('think hard');
+  await expect(log().locator('.msg.assistant')).toHaveText('deep');
+  expect(model!.requests.at(-1)).toMatchObject({ reasoning_effort: 'high' });
+  expect(model!.requests.at(-1)).not.toHaveProperty('chat_template_kwargs');
   await openComposerMenu(shell(), 'Model');
   await menu('Model').getByRole('menuitem', { name: /^Effort/ }).click();
   await menu('Model').getByRole('group', { name: 'Thinking' }).getByRole('menuitemradio', { name: /^Off/ }).click();
   await expect(shell().getByRole('button', { name: 'Model' })).toHaveAttribute('title', /Off effort/);
   await say('fast please');
-  await expect(log().locator('.msg.assistant')).toHaveText('quick');
+  await expect(log().locator('.msg.assistant').last()).toHaveText('quick');
   expect(model!.requests.at(-1)).toMatchObject({ chat_template_kwargs: { enable_thinking: false } });
   expect(model!.requests.at(-1)).not.toHaveProperty('reasoning_effort');
 });
