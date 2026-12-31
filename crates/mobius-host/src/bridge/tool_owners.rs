@@ -90,6 +90,7 @@ const NAMES_A_THING: &[(&str, &str)] = &[
     ("to:cad/ path:circuits/", "circuit.case"),
     ("path:scene/", "scene.check scene.look"),
     ("path:pdf/", "pdf.fill"),
+    ("path:health/", "health.log health.days"),
     ("path:publish/", "publish.check"),
     ("path:motion/", "motion.check"),
 ];
