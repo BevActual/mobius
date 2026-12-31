@@ -130,6 +130,10 @@ unless it is overdue.
 
 ![The Tasks app in Mobius](../readme/apps/tasks.png)
 
+- **With the Desk on**, Tasks opens on your day: today's tasks between your events, with the free time between them. What
+  comes next and tasks with no date are at the right, and the field at the foot takes a task in words, such as "Call the
+  bank tomorrow at 9". Your lists and the search are under the name at the top left. The order between events is only
+  how they are shown: no date changes.
 - **With no tasks yet**, Tasks offers three lists to start from: this week, a project and moving home.
 - **When and Deadline**, as in Things: **When** is the day you plan to do a task, or **Someday**; **Deadline** is the
   day it is due. A date typed at the end of a new task sets the deadline.

@@ -47,6 +47,31 @@ The Lists panel's views across every list, in Things' order, then Flagged:
 The views keep their old ids, so tiles in Views and the menus still open them. **Your day** in the Mobius panel counts
 Overdue, the rest of Today, and Flagged.
 
+## With the Desk on
+
+With no side bar ([the Desk](desk.md)) Tasks is one quiet page (drawing 123). With the Desk off it stays as described above.
+
+- **Today is the day itself.** The tasks stand between today's events: "Before 10:30", the event, "12:00 to 1:00 free",
+  "After 4:30". Events that have ended leave the page, ones for the whole day stand first, and calendars hidden in
+  Calendar stay hidden. An event opens in Calendar. With no events left Today is one list.
+- **Only the order, never a date.** A task with a time today stands in the free time that has it, or before the event it
+  falls in. The others follow in their usual order (late ones first): one for each half hour of a free time, the rest after
+  the last event. Nothing is written to a list, and since tasks have no length, none is shown or added up.
+- **Beside today** are the days to come (each task on the day Upcoming has it, and "Kestrel P2 is due" for a space's day)
+  and the tasks with no date. Choosing one opens its details; the headings open Upcoming and Anytime. Where there is no
+  room they follow the day.
+- **Done** closes the page with what was ticked off today. Only the day is kept, so no time is shown.
+- **One field at the foot**, on every page of Tasks: "Call the bank tomorrow at 9". What the words were read as, and the
+  list the task goes to, stand over it while typing. N and Ctrl+N go to it. A heading's or a day's + points it there; Esc
+  takes that back.
+- **Rows** say their list, where they were made ("from your mail") and their note on a second line.
+- **Where the rest went.** The lists, the smart lists, tags and the search are under the name, with Show, Sort by and New
+  heading. Show and Sort stand beside the name only while they are on. A chosen task's When, deadline, flag, list, Done
+  and Delete are in its details beside it; several chosen keep their tools in the bar.
+- **A space's list** has a bar under its goal for how much is done.
+
+Code: `tasks-day.ts` (the order, tested), `TasksToday.tsx`, `NewTask.tsx`, `tasks-desk.css`.
+
 ## Tasks that wait for others
 
 A task can wait for others in its list: "Send invites" for "Book the hall".
