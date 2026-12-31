@@ -27,6 +27,17 @@ test('Mobius opens to the Desk, also with the old Home chosen before it was take
   await expect(shell().getByRole('option', { name: /old Home/ }).and(shell().getByRole('option', { name: /^(Go back|Back) to/ }))).toHaveCount(0);
 });
 
+test('the first start after an update opens to the Desk, not the app that was in front; later starts carry on where it was', async () => {
+  await start();
+  await shell().evaluate(() => { localStorage.setItem('mobius.panes', '["passwords",null]'); localStorage.removeItem('mobius.desk.met'); });
+  await shell().reload();
+  await expect(desk()).toBeVisible({ timeout: 15_000 });
+  await shell().evaluate(() => localStorage.setItem('mobius.panes', '["passwords",null]'));
+  await shell().reload();
+  await expect(shell().getByRole('button', { name: 'Back to Desk' })).toBeVisible({ timeout: 15_000 });
+  await expect(desk()).toHaveCount(0);
+});
+
 test('someone new comes from setup to the Desk', async () => {
   await start(true);
   const setup = shell().getByRole('dialog'), press = (name: string) => setup.getByRole('button', { name }).click();
