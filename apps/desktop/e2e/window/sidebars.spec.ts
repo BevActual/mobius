@@ -17,19 +17,10 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 const tabs = (): Locator => shell().getByRole('complementary', { name: 'Tabs' });
 const agentPanel = (): Locator => shell().getByRole('complementary', { name: 'Agent', exact: true });
-const left = (): Locator => shell().locator('.ui-dock[data-dock="left"]');
 const right = (): Locator => shell().locator('.dock.right');
 const appearance = () => shell().evaluate(() => window.mobius.appearance.get());
 const setAppearance = (change: object) => shell().evaluate((c) => window.mobius.appearance.set(c), change);
 const pageVisible = async () => (await views(mobius!.app)).some((v) => v.visible);
-// Where the page starts, measured from the window's left edge.
-const pageEdge = async () => (await shell().getByTestId('surface-slot').boundingBox())!.x;
-// The native page sits on its slot, wherever the panels put the slot.
-const pageOnSlot = async () => {
-  const slot = (await shell().getByTestId('surface-slot').boundingBox())!;
-  const view = (await views(mobius!.app)).find((v) => v.visible)!;
-  return Math.max(...(['x', 'y', 'width', 'height'] as const).map((key) => Math.abs(view.bounds[key] - slot[key])));
-};
 
 test('a list kept beside the page can be dragged wider, within limits, and its app keeps the width', async () => {
   await resizeWindow(mobius!.app, 1600, 900);

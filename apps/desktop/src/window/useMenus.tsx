@@ -309,7 +309,8 @@ export function useMenus(w: WithAsking) {
   launcherCommands.push({ id: 'open-agents', label: 'Agents', detail: 'Your named agents', run: () => { closeSettings(); setSideMode('bots'); openApp('agent'); } });
   // What a new document, workbook or deck can start from, by name ("Invoice"): the Desk is where work begins.
   if (deskOn()) for (const [app, one, starts] of [['docs', 'document', DOC_STARTS], ['sheets', 'workbook', SHEET_STARTS], ['slides', 'deck', DECK_STARTS]] as const) for (const s of starts) launcherCommands.push({ id: `start-${app}-${s.id}`, label: s.name, detail: `New ${one}`, run: () => w.startFrom(app, s.id) });
-  // A space by its name, on the Desk.
+  // A space by its name, on the Desk, and a new one: before there is any, this is where one is made.
+  if (w.projects.available) launcherCommands.push({ id: 'new-space', label: 'New space', detail: 'Keeps one job’s things and threads together', run: () => { closeSettings(); w.setSpaceSheet('new'); } });
   if (deskOn() && space) launcherCommands.push({ id: 'space-desk', label: 'Desk', detail: 'Everything, from every space', run: () => { setSpaceChosen(''); try { localStorage.setItem(SPACE_KEY, ''); } catch { /* kept while Mobius is open */ } homeTab.current(); } });
   if (deskOn()) for (const p of workProjects) launcherCommands.push({ id: `space-${p.id}`, label: p.name, detail: 'Space', run: () => { setSpaceChosen(p.id); try { localStorage.setItem(SPACE_KEY, p.id); } catch { /* kept while Mobius is open */ } homeTab.current(); } });
   launcherCommands.push({ id: 'all-apps', label: 'All apps', detail: 'Every app, with what is happening in it', run: openHub });

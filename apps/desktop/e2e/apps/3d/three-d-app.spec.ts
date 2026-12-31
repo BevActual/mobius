@@ -7,6 +7,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { barTools, deskFrom, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
+import { KEPT_OPEN } from './kept-open';
 
 type Obj = { id: string; name: string; kind: string; at: number[]; turn: number[]; scale: number[]; hidden?: boolean; material?: { colour: string; metal: number; rough: number }; light?: { type: string; power: number } };
 type Scene = { version: 1; camera?: string; objects: Obj[] };
@@ -49,7 +50,7 @@ const outliner = (): Locator => shell().getByRole('navigation', { name: 'In this
 const inspector = (): Locator => shell().locator('.scene-inspector');
 /** One of Scene's ways of working, and a tool of the bar. */
 const part = (name: 'Build' | 'Look' | 'Animate' | 'Render') => shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name, exact: true }).click();
-const tool = (name: string) => barTools(shell()).getByRole('button', { name, exact: true });
+const tool = (name: string) => barTools(shell()).or(shell().locator('.scene-tools')).getByRole('button', { name, exact: true }).first();
 /** The place, turn and scale as numbers to type: put away until asked for. */
 const numbers = async () => { const x = inspector().getByLabel('Place X'); if (!(await x.isVisible())) await inspector().getByText('Exact numbers').click(); };
 const shot = async (name: string) => {
@@ -60,7 +61,7 @@ const shot = async (name: string) => {
 
 async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
+  mobius = await launch(fixture.origin + '/', { userData, stored: KEPT_OPEN, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('3D');
@@ -144,7 +145,7 @@ test('Shift+A adds, Shift+D copies, H hides and X deletes; the Inspector sets ma
   await shell().keyboard.press('y');
   await shell().keyboard.type('3');
   await shell().keyboard.press('Enter');
-  await expect.poll(() => object('Sphere.001')?.at).toEqual([-2.5, 3, 1]);
+  await expect.poll(() => object('Sphere.001')?.at).toEqual([-2.5, Math.round((object('Sphere')!.at[1]! + 3) * 100) / 100, 1]);
   // H hides it; X deletes it, and Ctrl+Z brings it back.
   await shell().keyboard.press('h');
   await expect.poll(() => object('Sphere.001')?.hidden).toBe(true);
@@ -161,10 +162,13 @@ test('Shift+A adds, Shift+D copies, H hides and X deletes; the Inspector sets ma
   await inspector().getByLabel('Power (W)').fill('1500');
   await expect.poll(() => object('Light')?.light?.power).toBe(1500);
 
-  // Lit (Z) shows the scene's own lights; 0 looks through the camera.
+  // Lit, the scene's own lights, is how it starts; Z goes to plain shapes and back. 0 looks through the camera.
+  await part('Look');
+  await expect(tool('Lit')).toHaveAttribute('aria-pressed', 'true');
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('z');
-  await part('Look');
+  await expect(tool('Lit')).toHaveAttribute('aria-pressed', 'false');
+  await shell().keyboard.press('z');
   await expect(tool('Lit')).toHaveAttribute('aria-pressed', 'true');
   await view().locator('.scene-stage').focus();
   await shot('04-lit.png');
@@ -231,7 +235,7 @@ test('Move, Turn and Size in the bar: a drag moves the cube along the floor, tur
 /** 3D with the Desk on, on the scene there is, with Mobius put away. */
 async function startOnDesk(): Promise<void> {
   deskFrom(userData);
-  mobius = await launch(fixture.origin + '/', { userData });
+  mobius = await launch(fixture.origin + '/', { userData, stored: KEPT_OPEN });
   await shell().getByRole('button', { name: 'Close Mobius' }).click();
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Still life');

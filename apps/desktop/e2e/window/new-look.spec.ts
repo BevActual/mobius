@@ -419,12 +419,3 @@ test('Undo and Redo are dimmed while there is nothing to take back', async () =>
   await expect(page()).not.toContainText('at ten');
   await expect(redo()).toBeEnabled();
 });
-  const add = () => shell().locator('.work-tile-add').first();
-  await add().click();
-  await expect(shell().getByRole('region', { name: 'Desk' })).toBeVisible();
-  await expect(launcher()).toHaveCount(0);
-  await add().click();
-  await expect(launcher()).toBeFocused();
-  await shell().keyboard.press('Escape');
-  await expect(launcher()).toHaveCount(0);
-});

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { barTools, launch, removeTestData, startFixture, type Fixture, type Launched } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
+import { KEPT_OPEN } from './kept-open';
 
 /** The Rendered look: a red ball beside a white wall, a glass one, and a soft box over them. */
 type Obj = { id: string; material?: { colour: string; metal: number; rough: number; glass?: number; coat?: number }; light?: { type: string; size?: number }; camera?: { lens: number; fstop?: number; shutter?: number; focus?: number; exposure?: number } };
@@ -24,7 +25,7 @@ test.beforeEach(async () => {
     ],
   }));
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, stored: KEPT_OPEN, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('3D');

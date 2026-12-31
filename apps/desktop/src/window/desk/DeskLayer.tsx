@@ -188,7 +188,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   const addable = useAddWidgets(space, spaceInfo?.name ?? 'Widgets', needs, w.setToast), [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
   const addHere = () => { choose('overview'); const at = page.current?.closest('.dk')?.querySelector('.dk-space')?.getBoundingClientRect(); if (at) window.setTimeout(() => setAdding({ x: at.left, y: at.bottom + 6 }), 0); };
   // What is kept beside the work in a space comes back with it.
-  useEffect(() => { if (space) bringPiecesOf(space); }, [space]);
+  useEffect(() => { bringPiecesOf(space); }, [space]);
   const beside = usePieces().filter((p) => p.by === 'you').length, keptBeside = projectPieces(space).length;
   const way = waysChoice(w.ways);
   const spaceRows: MenuEntry[] = [
