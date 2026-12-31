@@ -23,7 +23,8 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 120
+    # Without the caches the programs and the kernel of CAD take over 95 minutes.
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
