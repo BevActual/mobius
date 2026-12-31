@@ -774,7 +774,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
               {gesture?.kind === 'box' && <rect x={Math.min(gesture.from[0], gesture.to[0])} y={Math.min(gesture.from[1], gesture.to[1])} width={Math.abs(gesture.to[0] - gesture.from[0])} height={Math.abs(gesture.to[1] - gesture.from[1])} className="circ-box" />}
             </g>
           </svg>
-          {onBoard && <BoardPage state={board} circuit={c} chosen={chosen} onChoose={setChosen} back={below} bare={bare} root={root} one foot wide={wide} onProblem={board.can ? board.problem : 'Laying out a board needs the Mobius app.'} />}
+          {onBoard && <BoardPage state={board} circuit={c} chosen={chosen} onChoose={setChosen} back={below} bare={bare} root={root} wide={wide} onProblem={board.can ? board.problem : 'Laying out a board needs the Mobius app.'} />}
           {running && probe && probeNet !== null && probeNet >= 0 && r && <output className="circ-probe" style={{ left: v.x + probe.at[0] * v.k, top: v.y + probe.at[1] * v.k, ['--net' as string]: colors.get(probe.net) }}>{inWords(settledVolts(r.volts(probeNet)), 'V', 3)}</output>}
           {!c.parts.length && !placing && !onBoard && <p className="circ-first">{'Take a part from the foot and click where it goes.'} Drag from pin to pin to wire them.</p>}
           <FootTools label={onBoard ? 'The board' : 'Parts'} words tools={footTools} />

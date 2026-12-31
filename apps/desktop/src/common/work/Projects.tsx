@@ -329,7 +329,7 @@ function Group({ label, heading, link, children, tone, id }: { label: string; he
  * What the project knows: its memory page's lines, and what Mobius proposed for it in the project's threads, dashed
  * until kept (Keep adds the line to the page; Discard drops it).
  */
-function ProjectMemory({ project, incoming, onOpen, quiet }: { project: ProjectInfo; incoming: WikiIncoming; onOpen: () => void; /** Nothing is drawn until there is something to show. */ quiet?: boolean }) {
+function ProjectMemory({ project, incoming, onOpen }: { project: ProjectInfo; incoming: WikiIncoming; onOpen: () => void; }) {
   const page = memoryPage(project);
   const [lines, setLines] = useState<string[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -350,7 +350,7 @@ function ProjectMemory({ project, incoming, onOpen, quiet }: { project: ProjectI
     await incoming.load();
     await load();
   };
-  if (quiet && (lines ?? []).length === 0 && proposed.length === 0) return null;
+  if ((lines ?? []).length === 0 && proposed.length === 0) return null;
   return (
     <Group label="Space memory" heading="Memory" link={{ label: 'Open in Notes', run: onOpen }}>
       {problem && <p className="field-error proj-row-note" role="alert">{problem}</p>}
@@ -495,7 +495,7 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
         ]} />,
         document.body,
       )}
-      <ProjectMemory project={p} incoming={incoming} onOpen={() => onOpenMemory(p)} quiet />
+      <ProjectMemory project={p} incoming={incoming} onOpen={() => onOpenMemory(p)} />
     </section>
   );
 }

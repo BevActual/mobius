@@ -1884,7 +1884,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
   };
   return (
     <LightTasks><DeskLook.Provider value><section className="calendar-page" aria-label="Calendar" ref={page} data-desk>
-      <CalendarBar atFoot onAdd={() => setQuick(true)} onAddDetails={create} picked={pickedEvent && !pickedEvent.suggestion ? {
+      <CalendarBar onAdd={() => setQuick(true)} onAddDetails={create} picked={pickedEvent && !pickedEvent.suggestion ? {
             readOnly: !movable(calendar, pickedEvent), onOpen: () => open(pickedEvent, rectOf(keyOf(pickedEvent)), movable(calendar, pickedEvent)), onDuplicate: () => void duplicate(pickedEvent), onUse: () => useIn([eventParcel(pickedEvent)]),
             calendars: movable(calendar, pickedEvent) && !pickedEvent.repeats ? writable.filter((c) => c !== pickedEvent.calendar) : [], onMove: (to) => void moveTo(pickedEvent, to),
             onRecord: onMeeting ? () => onMeeting(pickedEvent) : null, onDelete: () => void removeEvent(pickedEvent),

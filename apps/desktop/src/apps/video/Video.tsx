@@ -1133,7 +1133,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
         </>
       ) : selSound ? soundDetails : selOverlay ? overlayDetails : null}
       {/* The film's own: with nothing chosen, and in Titles and Sound beside the shot's. */}
-      {((!sel && !selSound && !selOverlay) || (sel && true && (part === 'titles' || part === 'sound'))) && (
+      {((!sel && !selSound && !selOverlay) || (sel && (part === 'titles' || part === 'sound'))) && (
         <>
           <header className="video-inspector-head" data-second={sel ? true : undefined}><h2 data-own-name={!sel || undefined}>Film</h2><span>{timecode(total)}</span></header>
           {!sel && <p className="video-inspector-empty">{PART_HINTS[part]}</p>}
@@ -1434,7 +1434,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
     <section ref={page} className="video-page" aria-label="Video" data-foot data-beside={beside.open || undefined} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* Undo and Redo are the shell's: they press the cut's own. */}
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={history.current.past.length > 0} canRedo={history.current.future.length > 0} />
-      <VideoBar {...tools} foot name={nameRows} />
+      <VideoBar {...tools} name={nameRows} />
       <PanelLayout app="video" panels={[...listPanels, timelinePanel]}>
       <div className="video-main">
       <div ref={viewer} className="video-viewer" data-full={full || undefined}>
@@ -1511,7 +1511,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
       </PanelTab>}
       {/* Beside the film it is there once what was said is known, or when it is asked for. */}
       {(asked === 'words' || wordsKnown) && <PanelTab id="words" name="Words">
-        <WordsPanel key={video.project} beside cut={cut} film={film} t={t} playing={playing} away={writer.away} onOpenVoice={onOpenVoice} onSeek={seek} onPlay={() => { if (!playing) toggle(); }}
+        <WordsPanel key={video.project} cut={cut} film={film} t={t} playing={playing} away={writer.away} onOpenVoice={onOpenVoice} onSeek={seek} onPlay={() => { if (!playing) toggle(); }}
           onTakeOut={(lines) => {
             const got = takeOutLines(cut, film.words, lines);
             if (!got) { setExported(null); setExportError('The film has as many shots as it can hold, so nothing more can be cut out of its middle.'); return; }

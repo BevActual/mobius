@@ -28,7 +28,7 @@ export interface EventPicked {
   call: { room: string; run: () => void } | null;
 }
 
-export function CalendarBar({ onAdd, onAddDetails, picked, atFoot = false }: { /** Adding is at the foot, and what is done to an event stands beside it: the bar has neither, and Ctrl+K has both. */ atFoot?: boolean; /** In words. */ onAdd: () => void; onAddDetails: () => void; picked: EventPicked | null }) {
+export function CalendarBar({ onAdd, onAddDetails, picked }: { /** In words. */ onAdd: () => void; onAddDetails: () => void; picked: EventPicked | null }) {
   const add: BarTool = { label: 'Add', name: 'Add an event', title: 'Add an event (Q): say it in words', icon: ICONS.add, run: onAdd };
   const act: BarTool[] = picked ? [
     picked.readOnly ? { label: 'Details', title: 'Open the event (Enter)', icon: ICONS.details, run: picked.onOpen } : { label: 'Edit', title: 'Open the event (Enter)', icon: I.rename, run: picked.onOpen },
@@ -43,7 +43,7 @@ export function CalendarBar({ onAdd, onAddDetails, picked, atFoot = false }: { /
     ...(picked ? [{ label: 'Event', entries: [...[...join, ...act].flatMap(entry), { label: 'Use in…', run: picked.onUse }] }] : []),
     { label: 'Calendar', entries: [{ label: 'New event', icon: ICONS.add, keys: 'Ctrl+N', run: onAddDetails }, { label: 'Quick event…', keys: 'Q', run: onAdd }] },
   ];
-  return <OneBarTools app="calendar" first={atFoot ? undefined : add} groups={atFoot ? [] : [join, act]} tools={tools} />;
+  return <OneBarTools app="calendar" groups={[]} tools={tools} />;
 }
 
 /** Over the calendar: moving through time on the left, how it shows on the right. */

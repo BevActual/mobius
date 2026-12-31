@@ -500,7 +500,7 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
         </div>
         {/* The trailing edge, as in Linear: the subtask count, the list (in views across lists), the flag, then the
             due date in tabular figures, grey unless overdue. */}
-        {((task.due && (!hideDue || task.time || task.repeat)) || task.repeat || false || subtasks.length > 0 || task.flagged || waiting || (task.when && !hideWhen)) && (
+        {((task.due && (!hideDue || task.time || task.repeat)) || task.repeat || subtasks.length > 0 || task.flagged || waiting || (task.when && !hideWhen)) && (
           <span className="task-meta">
             {waiting && <span className="task-waits" title={`Waits for ${waiting.join(', ')}`}>{waitsWords(waiting)}</span>}
             {subtasks.length > 0 && <span className="task-subcount" title={`${subsDone} of ${subtasks.length} subtasks done`}>{subsDone}/{subtasks.length}</span>}

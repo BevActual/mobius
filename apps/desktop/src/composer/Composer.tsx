@@ -74,9 +74,6 @@ export interface ComposerProps {
   dropped?: { token: number; pictures: string[] } | null;
   /** Offer "Send in the background" (Alt+Enter): beside an app, not in the Agent app where the chat is the work. */
   offerBackground?: boolean;
-  /** Home's message box: +, the permission, Talk, Dictate and Send. What is chosen now and then (mode, model, this
-   *  computer, speaking aloud) is under +, and stands in the row only once it is brought out or set differently. */
-  tidy?: boolean;
   /** Words another place put in the box, with the steps that go along when they are sent. */
   stepsFor?: { box: string; steps: string } | null;
   /** In an empty conversation: where three starters go, as plain text under the greeting, instead of chips here. */
@@ -160,7 +157,7 @@ function inMainWindow(): boolean {
 /** The last pictures dropped on the window that a composer took. */
 let droppedTaken = 0;
 
-export function Composer({ dropped = null, stepsFor = null, takeFocus = true, draft, onDraft, context, onContext, pictures, onPictures: setPictures, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, tidy = false, conversation }: ComposerProps) {
+export function Composer({ dropped = null, stepsFor = null, takeFocus = true, draft, onDraft, context, onContext, pictures, onPictures: setPictures, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -796,7 +793,7 @@ export function Composer({ dropped = null, stepsFor = null, takeFocus = true, dr
     setOpening(null);
     formRef.current?.querySelector<HTMLElement>({ mode: '[data-put="mode"] button', model: '.pill-model', speaker: '.composer-speaker' }[opening])?.click();
   }, [opening, formRef]);
-  const inRow = (what: Put, set: boolean) => !tidy || set || brought.has(what);
+  const inRow = (what: Put, set: boolean) => set || brought.has(what);
   const shown = models.state === 'ready' ? filterCatalog(models.catalog.groups, find) : [];
 
   return (
@@ -986,13 +983,11 @@ export function Composer({ dropped = null, stepsFor = null, takeFocus = true, dr
                     <span>Send in the background</span><KeyCaps keys={BACKGROUND_KEYS} />
                   </button>
                 )}
-                {tidy && <>
-                  <p className="popmenu-heading popmenu-plus-heading popmenu-separated" aria-hidden="true">This thread</p>
+                <p className="popmenu-heading popmenu-plus-heading popmenu-separated" aria-hidden="true">This thread</p>
                   <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" disabled={busy} title={`${modeInfo.hint}. Shift+Tab in the message box changes it.`} onClick={() => { close(); bring('mode'); }}><span>Mode</span><span className="model-effort-value">{modeInfo.name}</span>{ARROW}</button>
                   <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" disabled={!configured || busy} onClick={() => { close(); bring('model'); }}><span>Model</span><span className="model-effort-value">{modelShown === 'Model' ? '' : modelShown}</span>{ARROW}</button>
                   {canUseComputer() && <button type="button" role="menuitemcheckbox" aria-checked={preferences.value.computerUse} className="popmenu-item popmenu-checkable" title="Mobius can see and use other programs on this computer. Sending, paying or deleting still asks." onClick={() => { close(); void preferences.set({ computerUse: !preferences.value.computerUse }); }}><Check on={preferences.value.computerUse} /><span>Use this computer</span></button>}
                   <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" onClick={() => { close(); bring('speaker'); }}><span>Speak out loud</span>{ARROW}</button>
-                </>}
                 <button type="button" role="menuitem" className="popmenu-item popmenu-arrow popmenu-separated" onClick={() => { close(); onOpenSettings('safety'); }}>
                   <span>Apps Mobius can use</span>{ARROW}
                 </button>
@@ -1103,7 +1098,7 @@ export function Composer({ dropped = null, stepsFor = null, takeFocus = true, dr
           {contextUse && <ContextRing used={contextUse.used} limit={contextUse.limit} />}
           {dictation.state === 'recording' && <span className="rec" role="status" aria-label={`Listening ${clock(dictation.seconds)}`}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={dictation.level} /> : <LevelMeter level={dictation.level} />}{clock(dictation.seconds)}</span>}
           {dictation.state === 'transcribing' && <span className="rec" role="status">Turning speech into text…</span>}
-          {canUseComputer() && (!tidy || preferences.value.computerUse) && (
+          {canUseComputer() && preferences.value.computerUse && (
             <button type="button" className="round ghost composer-computer" aria-pressed={preferences.value.computerUse} aria-label="Use this computer"
               title={preferences.value.computerUse ? 'Mobius can see and use other programs on this computer. Sending, paying or deleting still asks. Press to turn it off.' : 'Let Mobius see and use other programs on this computer'}
               onClick={() => void preferences.set({ computerUse: !preferences.value.computerUse })}>

@@ -311,7 +311,7 @@ export function useEditorState(w: MusicEditorGiven) {
     setSelected(soundOnly); setEditing(true); setDetail('device');
   }, [soundOnly]);
   return {
-    one: true, noSide: true, pageW, speedAsked, setSpeedAsked, full, setFull, aside, setAside, headW, parsed, song, selected, setSelected, shownWith, setShownWith, focusOthers, setFocusOthers, chosenRows,
+    pageW, speedAsked, setSpeedAsked, full, setFull, aside, setAside, headW, parsed, song, selected, setSelected, shownWith, setShownWith, focusOthers, setFocusOthers, chosenRows,
     setRows, picked, setPicked, wordRun, setWordRun, playing, setPlaying, loop, setLoop, range, setRange, naming,
     setNaming, loopDrag, lastZonePress, menu, setMenu, click, setClick, beat, setBeat, timePiece, setTimePiece,
     recording, setRecording, heardInput, setHeardInput, audioArms, setAudioArms, counts, setCounts, counting,

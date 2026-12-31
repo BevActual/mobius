@@ -300,7 +300,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
               <PersonCard key={keyOf(chosen)} p={chosen} now={now} people={people} chats={chats} back={back} onPick={(p) => c.setChosen(keyOf(p))} onEmail={onEmail} onCall={call} onMeet={onMeet} onOpenMail={onOpenMail} onOpenEvent={onOpenEvent}
                 onGroup={(g) => { setReading(false); c.setPlace(`group:${g}`); }} more={manyEntries([chosen]).filter((e) => e.label !== 'Email')} />
             ) : chosen ? (
-              <CardView p={chosen} now={now} people={people} onPick={(p) => c.setChosen(keyOf(p))} onEdit={() => editOne(chosen)} tools={false} onEmail={onEmail} onCall={call} onOpenMail={onOpenMail} onOpenEvent={onOpenEvent} onMeet={onMeet} more={manyEntries([chosen]).filter((e) => e.label !== 'Edit' && e.label !== 'Email')} onGroup={(g) => c.setPlace(`group:${g}`)} />
+              <CardView p={chosen} now={now} people={people} onPick={(p) => c.setChosen(keyOf(p))} onEdit={() => editOne(chosen)} onEmail={onEmail} onCall={call} onOpenMail={onOpenMail} onOpenEvent={onOpenEvent} onMeet={onMeet} more={manyEntries([chosen]).filter((e) => e.label !== 'Edit' && e.label !== 'Email')} onGroup={(g) => c.setPlace(`group:${g}`)} />
             ) : null}
           </div>
         </div>
@@ -314,8 +314,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   );
 }
 
-function CardView({ p, now, people, onPick, onEdit, onEmail, onCall, onMeet, onOpenMail, onOpenEvent, more, onGroup, tools }: {
-  /** Email, Edit and the rest beside the name; in the one-row bar otherwise. */ tools: boolean;
+function CardView({ p, now, people, onPick, onEdit, onEmail, onCall, onMeet, onOpenMail, onOpenEvent, more, onGroup }: {
   onMeet: ((invite: string) => void) | undefined;
   p: Contact; now: Date; people: readonly Contact[]; onPick: (p: Contact) => void; onEdit: () => void; onEmail: (a: string) => void; onCall: (phone: string) => void; onOpenMail: (id: string, subject: string) => void; onOpenEvent: (e: CalendarEvent) => void; more: MenuEntry[]; onGroup: (g: string) => void;
 }) {
@@ -366,10 +365,6 @@ function CardView({ p, now, people, onPick, onEdit, onEmail, onCall, onMeet, onO
           {email && onMeet && <button type="button" className="ct-act" aria-label={`Meet with ${p.name}`} title="A new event with them invited" onClick={() => onMeet(`${p.name} <${email}>`)}><i>{svg(ICON.meet)}</i>Meet</button>}
           {p.urls[0] && <a className="ct-act" aria-label={`${p.name}’s website`} href={p.urls[0].value} target="_blank" rel="noreferrer noopener"><i>{svg(ICON.web)}</i>Website</a>}
         </div>
-        {tools && <div className="ct-actions">
-          <Button onClick={onEdit}>Edit</Button>
-          <Menu label="More for this contact" entries={more} trigger={<button type="button" className="btn ct-more" aria-label="More for this contact">⋯</button>} />
-        </div>}
       </header>
       <div className="ct-about">
       {days !== null && days <= 30 && <p className="ct-bday">{svg(ICON.gift)}<span><b>{days === 0 ? 'Birthday today' : days === 1 ? 'Birthday tomorrow' : `Birthday in ${days} days`}</b>{age ? `, turning ${age}` : ''}</span></p>}

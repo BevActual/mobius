@@ -717,7 +717,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
   return (
     <section className="canvas-page" aria-label="Whiteboard" data-tool={tool} data-one data-desk data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
       <ToolbarUndoFrom canUndo={history.canUndo} canRedo={history.canRedo} />
-      <WhiteboardBar foot timer={startTimer} tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} voting={voting} onVote={toggleVoting} sections={sections.length} onPresent={() => show(0)} onTimeUp={() => setNote("Time's up.")}
+      <WhiteboardBar timer={startTimer} tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} voting={voting} onVote={toggleVoting} sections={sections.length} onPresent={() => show(0)} onTimeUp={() => setNote("Time's up.")}
         name={[{ label: 'Boards as pictures', run: onAll }, { label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={[...templates, { label: 'Timer', run: () => setTimerAt(atFoot()) }, ...things]} />
       <div
         className="canvas-view"
@@ -877,7 +877,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
       {note && <div className="canvas-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown={false} beside={null} title={one ? label(one) : undefined}
         onSay={onAsk && one ? (words) => onAsk(`On this board, change the item with id ${one.id}: "${words}". Leave everything else as it is.`, true) : undefined}>
-        <WhiteboardInspector few onChange={change} board={board} selected={selected} onText={setText} onBox={(id, key, v) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && isBoxed(it)) it[key] = key === 'w' || key === 'h' ? Math.max(16, v) : v; })} />
+        <WhiteboardInspector onChange={change} board={board} selected={selected} onText={setText} onBox={(id, key, v) => change((b) => { const it = b.items.find((x) => x.id === id); if (it && isBoxed(it)) it[key] = key === 'w' || key === 'h' ? Math.max(16, v) : v; })} />
       </PanelTab>
     </section>
   );
@@ -897,9 +897,7 @@ function SketchLine({ sketch: s, board, color }: { sketch: Sketch; board: Board;
 const label = (item: BoardItem) => (item.type === 'ink' || !item.text.trim() ? NAMES[item.type] : item.text.trim().split('\n')[0]!.slice(0, 40));
 
 /** The Inspector panel: what the one selected item is and where it sits, or what the board holds. */
-export function WhiteboardInspector({ few = false, onChange, board, selected, onText, onBox }: {
-  /** The card beside the board: what an item is changed by most, the rest behind All settings. */
-  few?: boolean;
+export function WhiteboardInspector({ onChange, board, selected, onText, onBox }: {
   onChange?: (fn: (b: Board) => void) => void;
   board: Board;
   selected: readonly string[];
@@ -908,7 +906,7 @@ export function WhiteboardInspector({ few = false, onChange, board, selected, on
 }) {
   const one = selected.length === 1 ? board.items.find((x) => x.id === selected[0]) ?? null : null;
   const [all, setAll] = useState(false);
-  if (few && one && onChange && !all && one.type !== 'arrow') return <BoardCard key={one.id} board={board} item={one} onChange={onChange} onAll={() => setAll(true)} />;
+  if (one && onChange && !all && one.type !== 'arrow') return <BoardCard key={one.id} board={board} item={one} onChange={onChange} onAll={() => setAll(true)} />;
   if (!one) {
     const counts = (Object.keys(NAMES) as BoardItem['type'][]).map((t) => [t, board.items.filter((x) => x.type === t).length] as const).filter(([, n]) => n > 0);
     return (
@@ -961,7 +959,7 @@ export function WhiteboardInspector({ few = false, onChange, board, selected, on
           </>
         )}
       </dl>
-      {few && one.type !== 'arrow' && <AllSettings all onAll={setAll} />}
+      {one.type !== 'arrow' && <AllSettings all onAll={setAll} />}
     </div>
   );
 }

@@ -8,16 +8,16 @@ import type { WithDesignFile } from './useDesignFile';
 export function useZoom(w: WithDesignFile) {
   const {
     view, setZoom, setPan, shownFrames, doc, selected, zoom, page, designs, setPageId, setSelected, setTool, pan, one,
-    drag, measureTo, setMeasureTo, foot,
+    drag, measureTo, setMeasureTo,
   } = w;
   /** Shows a box of the canvas in the middle of the view. */
   const showBox = useCallback((box: { x: number; y: number; w: number; h: number }, most: number) => {
     if (!view.current) return;
     const { width, height } = view.current.getBoundingClientRect();
-    const next = foot ? zoomClear(box, width, height, most) : zoomOnto(box, width, height, 50, most);
+    const next = zoomClear(box, width, height, most);
     setZoom(next.zoom);
     setPan(next.pan);
-  }, [foot]);
+  }, []);
   const fit = useCallback(() => {
     if (shownFrames.length === 0) return;
     showBox(around(shownFrames)!, 2);

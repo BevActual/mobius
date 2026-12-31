@@ -644,8 +644,7 @@ function ThemeSection({ theme, setTheme }: { theme: DeckTheme; setTheme: (patch:
  * The Format inspector, as Keynote's: one segmented control at the top (Slide | Deck), and only what belongs to that
  * choice below it. It is a tab in the right panel, before Mobius.
  */
-function SlidesFormat({ slides, at, current, change, toggleSkip, adding, replace, onPlay, onTool, busy, deckTheme, setTheme, strip }: {
-  strip: boolean; slides: readonly Slide[]; at: number; current: Slide; change: (patch: Partial<Slide>) => void; toggleSkip: () => void;
+function SlidesFormat({ slides, at, current, change, toggleSkip, adding, replace, onPlay, onTool, busy, deckTheme, setTheme }: { slides: readonly Slide[]; at: number; current: Slide; change: (patch: Partial<Slide>) => void; toggleSkip: () => void;
   deckTheme: DeckTheme; setTheme: (patch: Partial<DeckTheme>) => void;
   adding: boolean; replace: readonly MenuEntry[]; onPlay: (from: number) => void; onTool?: ((tool: SlidesTool, slide: number) => void) | undefined; busy: boolean;
 }) {
@@ -711,10 +710,10 @@ function SlidesFormat({ slides, at, current, change, toggleSkip, adding, replace
           <section className="slides-section">
             <div className="slides-section-title">Length</div>
             <p className="slides-deck-facts">{slides.length === 1 ? '1 slide' : `${slides.length} slides`} · about {talkMinutes(slides)} min</p>
-            {strip && <label className="slides-row"><span>Time for the talk</span>
+            <label className="slides-row"><span>Time for the talk</span>
               <span className="slides-minutes"><input type="number" min={1} max={MOST_MINUTES} aria-label="Time for the talk, in minutes" placeholder="Not set" value={deckTheme.minutes ?? ''} title="The presenter's view (P in Play) says whether you are on time"
                 onChange={(e) => { const n = Math.round(Number(e.target.value)); setTheme({ minutes: n >= 1 ? Math.min(MOST_MINUTES, n) : undefined }); }} />min</span>
-            </label>}
+            </label>
             <button type="button" className="btn" title="Play from slide 1" onClick={() => onPlay(0)}>Play from the start</button>
           </section>
           {onTool && (
@@ -1404,7 +1403,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
           onClose={() => setFinding(false)} />
       )}
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={can.undo} canRedo={can.redo} />
-      <SlidesBar strip layouts={newSlides}
+      <SlidesBar layouts={newSlides}
         boxes={(['text', 'rect', 'ellipse', 'line', 'chart', 'table'] as const).map((k) => ({ kind: k, label: BOX_NAMES[k], run: () => addBox(k) }))}
         picture={canPicture ? [...(current.picture ? pictureFrom('Replace picture', 'replace') : pictureFrom('Picture', 'on')), ...(current.picture ? [{ label: 'Remove the picture', run: () => change({ picture: '' }) }] : [])] : []}
         video={canPicture ? { label: 'Video…', disabled: addingVideo, run: () => { videoFor.current = null; videoPicker.current?.click(); } } : null}
@@ -1458,7 +1457,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         </main>
         </div>
         </PanelLayout>
-        <PanelTab id="format" name="Format" shown={false}><SlidesFormat slides={slides} at={at} current={current} change={change} toggleSkip={toggleSkip} adding={adding} replace={pictureFrom('Replace picture', 'replace')} onPlay={setPlaying} onTool={onTool} busy={busy} deckTheme={deckTheme} setTheme={setTheme} strip /></PanelTab>
+        <PanelTab id="format" name="Format" shown={false}><SlidesFormat slides={slides} at={at} current={current} change={change} toggleSkip={toggleSkip} adding={adding} replace={pictureFrom('Replace picture', 'replace')} onPlay={setPlaying} onTool={onTool} busy={busy} deckTheme={deckTheme} setTheme={setTheme} /></PanelTab>
       </div>
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={`Slide ${menu.i + 1}`} items={menuFor(menu.i)} onClose={() => setMenu(null)} />, document.body)}
       {tablePasting !== null && current.boxes[tablePasting]?.table && (
@@ -1469,7 +1468,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         <ChartDataDialog chart={current.boxes[chartEditing]!.chart!} onClose={() => setChartEditing(null)}
           onDone={(chart) => { const i = chartEditing; setChartEditing(null); setBoxes(current.boxes.map((x, j) => (j === i ? { ...x, chart } : x))); }} />
       )}
-      {playing !== null && <Playing.Provider value><Play slides={slides} start={Math.min(playing, slides.length - 1)} strip minutes={deckTheme.minutes} onClose={() => setPlaying(null)} /></Playing.Provider>}
+      {playing !== null && <Playing.Provider value><Play slides={slides} start={Math.min(playing, slides.length - 1)} minutes={deckTheme.minutes} onClose={() => setPlaying(null)} /></Playing.Provider>}
     </section>
     </ThemeVars.Provider>
     </DeckPath.Provider>

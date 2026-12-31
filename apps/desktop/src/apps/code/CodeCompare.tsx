@@ -60,7 +60,7 @@ export const forgetKeptParts = (conversation: string) => { for (const k of [...k
  * What the agent's last turn changed in the open file, as removed and added lines, each change kept or put back. With the
  * Desk on (`placed`) each change has its own answer under its lines; before that, one bar at the foot answers for all.
  */
-export function Suggestion({ rows, lang, file, endsWithNewline, onWrite, onKeepAll, onDiscardAll, conversation, others, onAll, placed = false }: { rows: DiffRow[]; lang: Lang; /** The file in the workspace. */ file: string; endsWithNewline: boolean; onWrite: (text: string) => unknown; onKeepAll: () => void; onDiscardAll: () => unknown; conversation?: string; /** How many files the turn changed, when more than this one: All N files shows them together. */ others?: number; onAll?: () => void; placed?: boolean }) {
+export function Suggestion({ rows, lang, file, endsWithNewline, onWrite, onKeepAll, onDiscardAll, conversation, others, onAll }: { rows: DiffRow[]; lang: Lang; /** The file in the workspace. */ file: string; endsWithNewline: boolean; onWrite: (text: string) => unknown; onKeepAll: () => void; onDiscardAll: () => unknown; conversation?: string; /** How many files the turn changed, when more than this one: All N files shows them together. */ others?: number; onAll?: () => void; }) {
   const groups = changeGroups(rows);
   const lastOf = new Map(groups.map(([, e], g) => [e, g]));
   const discardOne = (g: number) => onWrite(applyGroups(rows, new Set(groups.map((_, i) => i).filter((i) => i !== g)), endsWithNewline));
@@ -68,7 +68,7 @@ export function Suggestion({ rows, lang, file, endsWithNewline, onWrite, onKeepA
   const under = `${conversation ?? ''}|${file}`;
   const [kept, setKept] = useState<ReadonlySet<string>>(() => keptParts.get(under) ?? new Set());
   const keys = groups.map(([from, to]) => rows.slice(from, to + 1).map((r) => `${r.kind} ${r.text}`).join('\n')).map((k, g, all) => `${all.slice(0, g).filter((x) => x === k).length}|${k}`);
-  const answered = placed ? new Set(groups.flatMap((_, g) => (kept.has(keys[g]!) ? [g] : []))) : new Set<number>();
+  const answered = new Set(groups.flatMap((_, g) => (kept.has(keys[g]!) ? [g] : [])));
   const keepOne = (g: number) => {
     const next = new Set([...kept, keys[g]!]);
     if (keys.every((k) => next.has(k))) { keptParts.delete(under); onKeepAll(); return; }
@@ -80,19 +80,19 @@ export function Suggestion({ rows, lang, file, endsWithNewline, onWrite, onKeepA
     if (groups.length === 1) return onDiscardAll();
     return Promise.resolve(discardOne(g)).then(() => { if (keys.every((k, i) => i === g || kept.has(k))) { keptParts.delete(under); onKeepAll(); } });
   };
-  const said = firstSaid(useTurnSaid(placed ? conversation : null));
+  const said = firstSaid(useTurnSaid(conversation));
   // A long file opens at its first change.
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const box = top.current, first = placed ? box?.querySelector<HTMLElement>('.code-line[data-kind]') : null;
+    const box = top.current, first = box?.querySelector<HTMLElement>('.code-line[data-kind]');
     if (box && first && first.offsetTop - box.offsetTop > box.clientHeight / 2) box.scrollTop = first.offsetTop - box.offsetTop - box.clientHeight / 3;
-  }, [placed, file]);
+  }, [file]);
   const inGroup = new Map(groups.flatMap(([from, to], g) => Array.from({ length: to - from + 1 }, (_, i) => [from + i, g] as const)));
   return (
-    <div ref={top} className="code-lines code-diff" role="region" aria-label="Suggested change" data-placed={placed || undefined}>
+    <div ref={top} className="code-lines code-diff" role="region" aria-label="Suggested change" data-placed>
       {rows.map((r, i) => {
         const g = lastOf.get(i), done = answered.has(inGroup.get(i) ?? -1);
-        const bar = placed && g !== undefined && !done;
+        const bar = g !== undefined && !done;
         return (
           <Fragment key={i}>
             {!(done && r.kind === 'del') && <div className="code-line" data-kind={r.kind === 'same' || done ? undefined : r.kind}>
@@ -104,19 +104,9 @@ export function Suggestion({ rows, lang, file, endsWithNewline, onWrite, onKeepA
               <ChangeBar floating who={(groups.length === 1 && said) || changeSaid(rows.slice(groups[g]![0], groups[g]![1] + 1).filter((x) => x.kind === 'add').length, rows.slice(groups[g]![0], groups[g]![1] + 1).filter((x) => x.kind === 'del').length)}
                 {...(conversation ? { why: <WhyThis conversation={conversation} file={file} /> } : {})} discardTitle="Put these lines back as they were" keepTitle="Keep these lines" onKeep={() => keepOne(g)} onDiscard={() => undoOne(g)} />
             )}
-            {!placed && g !== undefined && (
-              <div className="code-diff-actions" role="group" aria-label={`Change ${g + 1}`}>
-                {groups.length > 1 && <button type="button" className="review-btn" onClick={() => discardOne(g)}>Discard this</button>}
-              </div>
-            )}
           </Fragment>
         );
       })}
-      {!placed && <div className="code-diff-bar" role="group" aria-label="Mobius's change">
-        <span>{groups.length === 1 ? 'One change from Mobius' : `${groups.length} changes from Mobius`}{conversation && <WhyThis conversation={conversation} />}</span>
-        {onAll && others && <button type="button" className="btn quiet" title="Every file Mobius changed in this turn, one under another" onClick={onAll}>All {others} files</button>}
-        <ReviewActions onKeep={onKeepAll} onDiscard={onDiscardAll} discardTitle={`Discard (${IS_MAC ? '⌘⌫' : 'Ctrl+Backspace'})`} keepTitle={`Keep (${IS_MAC ? '⌘⏎' : 'Ctrl+Enter'})`} />
-      </div>}
     </div>
   );
 }

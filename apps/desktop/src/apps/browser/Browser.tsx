@@ -392,7 +392,7 @@ function FolderRow({ folder, tabs, row, renaming, onRenamed, onMenu }: { folder:
 /** How many pages Read later shows before "Show all". */
 const LATER_FIRST = 12;
 
-export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, onPinPage, onOpenBookmark, readLater = [], reading = null, onRead, onShowTab, split = null, onSay, feeds, beside = false, one = false }: {
+export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, onPinPage, onOpenBookmark, readLater = [], reading = null, onRead, onShowTab, split = null, onSay, feeds }: {
   tabs: readonly BrowserTabState[]; pin?: ReactNode; onNewTab: () => void; onAsk?: () => void; downloads: DownloadEntry[]; pinnedPages: ReadonlySet<string>; onPinPage: (tab: BrowserTabState) => void; onOpenBookmark: (url: string) => void;
   /** Read later (Safari's Reading List): articles kept in reader mode, newest first. */
   readLater?: readonly ReadLater[];
@@ -407,12 +407,6 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
   onShowTab?: () => void;
   /** The two tabs showing side by side, if any (Arc's Split View). */
   split?: { first: string; second: string } | null;
-  /** The window's list of open work is showing beside it: that list has the pages, New tab and the switcher of spaces,
-   * so this one keeps only what is saved (favourites, pinned tabs, Read later) and search, which still finds tabs. */
-  beside?: boolean;
-  /** On the one-row bar: the open work is app icons, so this list has every page by name; the window's own switcher has
-   * the spaces and the bar has Ask. */
-  one?: boolean;
 }) {
   usePagesKept(tabs, split);
   const sp = useSpaces();
@@ -426,8 +420,8 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
   useEffect(() => { historyAsked = false; }, []);
   const search = useRef<HTMLInputElement>(null);
   const bookmarks = useBookmarks();
-  const ownSpaces = !one || hasOwnSpaces(sp);
-  const mine = one ? pagesHere(sp, tabs) : inSpace(sp, tabs);
+  const ownSpaces = hasOwnSpaces(sp);
+  const mine = pagesHere(sp, tabs);
   const drag = useTabDrag(mine);
   const matches = (title: string, url: string) => sidebarMatch(query, title, url);
   // Tabs Mobius is reading or using for its work; "From Mobius" can narrow the list to them.
@@ -503,7 +497,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
   );
   // On the one-row bar the panel has the same head, New and search as every other app's; a window with spaces of its own
   // in this list keeps their switcher as its head.
-  const plain = one && !beside && !ownSpaces;
+  const plain = !ownSpaces;
   const options = (
     <Menu label="Tabs options" align="end" entries={optionEntries} trigger={<IconButton label="Tabs options" icon={<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h.01M8 8h.01M12 8h.01" /></svg>} />} />
   );
@@ -511,7 +505,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
   const closeHistory = () => { setShowHistory(false); afterPaint(() => document.querySelector<HTMLElement>('.tab[aria-current="page"] .tab-main, .tab .tab-main')?.focus()); };
   if (showHistory) return <AppSidebar label="Tabs"><HistoryList tabs={tabs} plain={plain} onClose={closeHistory} /></AppSidebar>;
   return (
-    <AppSidebar label={beside ? 'Saved' : 'Tabs'}>
+    <AppSidebar label="Tabs">
       <div className="browser-side" data-plain={plain || undefined}>
         {!plain && <div className="space-head">
           {renaming ? (
@@ -521,7 +515,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
                 // Kept from going on: the new tab's address takes focus next, and would take this Enter as its own.
                 if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } else if (e.key === 'Escape') { e.preventDefault(); e.currentTarget.value = space.name; e.currentTarget.blur(); }
               }} />
-          ) : beside || !ownSpaces ? <span className="space-saved">{beside ? 'Saved' : 'Tabs'}</span> : (
+          ) : !ownSpaces ? <span className="space-saved">Tabs</span> : (
             <Menu label="Spaces" entries={spaceEntries} trigger={<button type="button" className="space-name" title="Spaces (Ctrl+Alt+Left, Ctrl+Alt+Right)">{space.name}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 7 3 3 3-3" /></svg></button>} />
           )}
           <span className="space-options">{options}</span>
@@ -534,7 +528,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
               <kbd className="side-keys" aria-hidden="true">{describeCombo('mod+t', window.mobius.platform)}</kbd>
             </button>
           </div>
-        ) : one && newTabRow}
+        ) : newTabRow}
         {plain ? <SidebarSearch label="Search tabs and bookmarks" title="Search tabs and bookmarks (Ctrl+Shift+A)" field={search} value={query} onChange={setQuery} /> : <label className="space-search">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.3 10.3 13.5 13.5" /></svg>
           <input ref={search} type="search" aria-label="Search tabs and bookmarks" title="Search tabs and bookmarks (Ctrl+Shift+A)" placeholder="Search tabs" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery(''); } }} />
@@ -581,7 +575,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
               )}
             </section>
           )}
-          {(searching || !beside) && <section className="ui-side-section">
+          <section className="ui-side-section">
             <div className="side-head">
               <span className="side-title">{searching ? 'Tabs' : 'Today'}</span>
               {!searching && open.some((t) => !t.active && !t.driver) && (
@@ -593,13 +587,9 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
               <AnimatePresence initial={false}>{open.map(row)}</AnimatePresence>
             </ul>
             {searching && open.length === 0 && pinned.length === 0 && saved.length === 0 && pastPages.length === 0 && <p className="tabs-empty">Nothing matches.</p>}
-            {!searching && !one && newTabRow}
-          </section>}
+          </section>
           </div>
           <div className="tab-half">
-          {beside && !searching && pinned.length === 0 && folders.length === 0 && sp.favourites.length === 0 && later.length === 0 && reading === null && (
-            <p className="saved-empty">Open pages are in the list of open work. Pin a tab or keep an article to read later, and it is kept here.</p>
-          )}
           {onRead && (later.length > 0 || reading !== null) && (
             // Read later, as Safari's Reading List: an article opens in reader mode, in place of the page.
             <section className="ui-side-section read-later">
@@ -634,7 +624,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
               ))}
             </SidebarSection>
           )}
-          {one && !searching && (
+          {!searching && (
             <SidebarSection title="Library">
               <SidebarRow label="Bookmarks" title="Bookmarks manager (Ctrl+Shift+O)" onSelect={() => window.dispatchEvent(new Event(OPEN_BOOKMARKS_MANAGER))} icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3.5h8v13l-4-3-4 3z" /></svg>} />
               <SidebarRow label="History" title="History (Ctrl+H)" onSelect={() => setShowHistory(true)} icon={<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.500V10l2.500 1.500" /></svg>} />
@@ -654,14 +644,8 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
           </div>
         </div>
         <div className="tabs-foot">
-          {onAsk && !one && (
-            <button type="button" className="ask-page" title="Ask Mobius about this page" onClick={onAsk}>
-              <MobiusMark size={14} />
-              <span>Ask about this page</span>
-            </button>
-          )}
           <div className="spaces-bar">
-            {!beside && ownSpaces && <div className="spaces" role="group" aria-label="Spaces">
+            {ownSpaces && <div className="spaces" role="group" aria-label="Spaces">
               {sp.spaces.map((s) => (
                 <button key={s.id} type="button" className="space-letter" aria-pressed={s.id === sp.current} aria-label={s.name} title={s.name} onClick={() => { if (s.id !== sp.current) goToSpace(s.id, tabs, onNewTab); }}>
                   {tileLetter(s.name)}

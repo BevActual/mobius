@@ -540,7 +540,7 @@ function Connectors() {
   };
   return (
     <>
-      {api?.addConnector && true && <OneBarTools app="skills" first={{ label: 'Add a connector', icon: BAR_ICONS.add, run: () => addingConnector.set(true) }} />}
+      {api?.addConnector && <OneBarTools app="skills" first={{ label: 'Add a connector', icon: BAR_ICONS.add, run: () => addingConnector.set(true) }} />}
       {!api && <p className="abl-empty">Only the desktop app runs connectors.</p>}
       {status?.problem && <p className="field-error abl-problem" role="alert">{status.problem}</p>}
       {problem && <p className="field-error abl-problem" role="alert">{problem}</p>}

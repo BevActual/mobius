@@ -117,7 +117,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const had = { ...w16, ...scenePanels(w16) };
   Object.assign(later, had);
   const {
-    one, desk, also, showTab, beside, pointer, local, startModal, setModal, letGoKeeps, aside, objectsPanel, stage, history, part, toPart, sculpting, hand, setHand, editing, toggleEdit, canEdit,
+    also, showTab, beside, pointer, local, startModal, setModal, letGoKeeps, aside, objectsPanel, stage, history, part, toPart, sculpting, hand, setHand, editing, toggleEdit, canEdit,
     toggleSculpt, finerNow, sculptObj, extrudeNow, insetNow, loopCutNow, bevelNow, mergeNow, softNow, soft, setLook,
     look, texPicker, material, edit, chosen, allSmooth, grouped, ungroupNow, groupNow, sel, person, setBones, bones,
     makePerson, setFalls, fallingNow, shaped, keyHere, unkey, frameNo, lookThrough, through, savePicture, makeFilm,
@@ -170,73 +170,13 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
   const lightNow: MenuEntry = { label: 'Light and sky', detail: 'The time of day, the weather and what is all round', run: () => { setChosen([]); showTab('inspector'); } };
   const views: MenuEntry[] = [{ label: sel.length ? 'Frame what is chosen' : 'Frame everything', keys: 'F', run: () => frame() }, ...VIEW_BUTTONS.filter((v) => v.id !== 'camera').map((v, i) => ({ label: v.label, keys: v.key, separated: i === 0, run: () => turnTo(v.id as ViewName) }))];
   const grabAxis = (axis: 0 | 1 | 2, e: ReactPointerEvent) => { pointer.current = local(e.clientX, e.clientY); startModal('move'); setModal((m) => m && { ...m, drag: true, axis }); letGoKeeps(e.pointerId); };
-  const held = desk && hand === 'move' && !editing && !sculpting && look !== 'rendered' && !filming && !taking && !playing ? shown.objects.filter((o) => chosen.includes(o.id) && !o.place) : [];
+  const held = hand === 'move' && !editing && !sculpting && look !== 'rendered' && !filming && !taking && !playing ? shown.objects.filter((o) => chosen.includes(o.id) && !o.place) : [];
   return (
-    <PanelLayout app="scene" {...(one ? { mode: 'edit' } : {})} panels={one ? [...aside.panels, objectsPanel, ...(desk ? [toolsPanel(bar, lightNow)] : [])] : listPanels}>
-    <section className="scene-view" aria-label={`3D: ${scene.page.title}`} data-stage={stage ? (stage.light ? 'light' : 'dark') : undefined} data-under={stage && !stage.light ? 'dark' : undefined} data-to-edge={desk || undefined}>
+    <PanelLayout app="scene" mode="edit" panels={[...aside.panels, objectsPanel, toolsPanel(bar, lightNow)]}>
+    <section className="scene-view" aria-label={`3D: ${scene.page.title}`} data-stage={stage ? (stage.light ? 'light' : 'dark') : undefined} data-under={stage && !stage.light ? 'dark' : undefined} data-to-edge>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
-      {one ? <ThreeDBar {...bar} {...(desk ? { desk, more: [...bar.more, lightNow] } : {})} /> : <>
-      <SceneTabs editing={!!editing} sculpting={!!sculpting} />
-      <ToolbarControls label="Add">
-        <Menu label="Add" entries={addEntries} trigger={<button type="button" className="strip-btn bar-text-btn" title="Add an object (Shift+A)">Add ▾</button>} />
-        {(['cube', 'sphere', 'cylinder'] as const).map((kind) => (
-          <button key={kind} type="button" className="strip-btn doc-bar-btn" aria-label={`Add a ${kind}`} title={`Add a ${kind}`} onClick={() => addObject(kind)}><Icon>{KIND_ICON[kind]}</Icon></button>
-        ))}
-        <button type="button" className="strip-btn doc-bar-btn" aria-label="Add a light" title="Add a point light" onClick={() => addObject('light')}><Icon>{KIND_ICON.light}</Icon></button>
-      </ToolbarControls>
-      <ToolbarControls label="Edit">
-        <button type="button" className="strip-btn bar-text-btn" aria-pressed={!!editing} disabled={!editing && !canEdit} title={editing ? 'Back to objects (Tab)' : 'Edit the chosen shape’s corners, edges and faces (Tab)'} onClick={toggleEdit}>Edit</button>
-        <button type="button" className="strip-btn bar-text-btn" aria-pressed={!!sculpting} disabled={!sculpting && !canEdit} title={sculpting ? 'Stop sculpting (Tab)' : 'Shape the chosen shape with brushes, as clay'} onClick={toggleSculpt}>Sculpt</button>
-        <Menu label="Add modifier" entries={modifierEntries(MODIFIER_NAMES, !canModify, addModifier)}
-          trigger={<button type="button" className="strip-btn bar-text-btn" disabled={!canModify} title="Add a modifier to the chosen shapes: copies, rounding, bending, bumps and more">Modifier ▾</button>} />
-      </ToolbarControls>
-      {onAsk && <ToolbarControls label="Mobius">
-        <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the scene" onClick={() => setAsking(true)}>With Mobius…</button>
-      </ToolbarControls>}
-      {/* Mesh (contextual, while editing): what Edit mode does to corners, edges and faces. */}
-      <ToolbarControls label="Choose" tab="mesh">
-        <button type="button" className="strip-btn bar-text-btn" aria-pressed title="Back to objects (Tab)" onClick={toggleEdit}>Edit</button>
-        <Segmented<EditMode> label="Choose" value={editMode} onChange={setEditMode} choices={EDIT_MODES.map((m) => ({ value: m.id, label: m.label, title: `${m.label} (${m.key})` }))} />
-      </ToolbarControls>
-      <ToolbarControls label="Mesh" tab="mesh">
-        <button type="button" className="strip-btn bar-text-btn" title="Pull the chosen faces out (E)" onClick={extrudeNow}>Extrude</button>
-        <button type="button" className="strip-btn bar-text-btn" title="Draw the chosen faces in, with a ring round them (I)" onClick={insetNow}>Inset</button>
-        <button type="button" className="strip-btn bar-text-btn" title="Cut a loop round the ring of faces across the chosen edge (Ctrl+R)" onClick={() => loopCutNow()}>Loop cut</button>
-        <button type="button" className="strip-btn bar-text-btn" title="Cut the chosen edges off with a strip, rounder with the wheel (Ctrl+B)" onClick={bevelNow}>Bevel</button>
-        <button type="button" className="strip-btn bar-text-btn" title="Make the chosen corners one, at their middle (M)" onClick={mergeNow}>Merge</button>
-        <button type="button" className="strip-btn bar-text-btn" aria-pressed={soft} title="What is near follows what you move; the wheel changes how far (O)" onClick={softNow}>Soft area</button>
-        <Menu label="More on corners, edges and faces" entries={editMore} trigger={<button type="button" className="strip-btn bar-text-btn" title="Knife, cut in four, fill or join, dissolve">Cut ▾</button>} />
-      </ToolbarControls>
-      {/* Sculpt (contextual, while sculpting): the brush. */}
-      <ToolbarControls label="Sculpt" tab="sculpt">
-        <button type="button" className="strip-btn bar-text-btn" aria-pressed title="Stop sculpting (Tab)" onClick={toggleSculpt}>Sculpt</button>
-        <Menu label="Brush" entries={BRUSHES.map((b) => ({ label: b.label, detail: b.about, keys: b.key, run: () => setBrush(b.id) }))}
-          trigger={<button type="button" className="strip-btn bar-text-btn" title="The brush">{BRUSHES.find((b) => b.id === brush)!.label} ▾</button>} />
-      </ToolbarControls>
-      {/* Look: how the view shows the scene and where it looks from. */}
-      <ToolbarControls label="Look" tab="look" every>
-        <Segmented<Look> label="Look" value={look} onChange={setLook} choices={[{ value: 'solid', label: 'Solid' }, { value: 'lit', label: 'Lit' }, { value: 'rendered', label: 'Rendered' }]} />
-      </ToolbarControls>
-      <ToolbarControls label="Views" tab="look">
-        {VIEW_BUTTONS.map((v) => (
-          <button key={v.id} type="button" className="strip-btn bar-text-btn" aria-pressed={v.id === 'camera' ? !!through : undefined} title={v.id === 'camera' ? 'Look through the scene’s camera (0)' : `${v.label} view (${v.key})`} onClick={() => (v.id === 'camera' ? lookThrough() : turnTo(v.id))}>{v.label}</button>
-        ))}
-        <button type="button" className="strip-btn bar-text-btn" title="Frame what is chosen (F), or everything (Home)" onClick={() => frame()}>Frame</button>
-      </ToolbarControls>
-      {/* Render: pictures and films through the camera, and glTF in and out. */}
-      <ToolbarControls label="Picture" tab="render">
-        <button type="button" className="strip-btn bar-text-btn" title="Save a picture through the camera, lit (F12)" onClick={() => void savePicture()}>Picture</button>
-        <Menu label="Film" entries={[
-          { label: 'Save a film', detail: 'Kept with the scene’s files', keys: 'Ctrl+F12', disabled: !!filming, run: () => void makeFilm() },
-          { label: 'Send to Video…', detail: 'Added to the end of a Video project’s cut', disabled: !!filming || !window.mobius.video, run: () => setToVideo('film') },
-        ]} trigger={<button type="button" className="strip-btn bar-text-btn" title="Record the animation through the camera, lit" disabled={!!filming}>Film ▾</button>} />
-      </ToolbarControls>
-      <ToolbarControls label="glTF" tab="render">
-        <Menu label="glTF" entries={[{ label: 'Bring in glTF…', run: () => picker.current?.click() }, { label: 'Export glTF (.glb)', run: () => void exportGlb() }]} trigger={<button type="button" className="strip-btn bar-text-btn" title="Bring in or export glTF, the 3D format Blender and game engines read">glTF ▾</button>} />
-      </ToolbarControls>
-      <AppMenu label="3D" entries={menu} /></>}
-      <div className="scene-body" data-one={one || undefined} data-desk={desk || undefined}>
-        {!one && <div className="scene-outliner">{objects}</div>}
+      <ThreeDBar {...bar} desk={desk} more={[...bar.more, lightNow]} />
+      <div className="scene-body" data-one data-desk>
         <div className="scene-stage" ref={wrap} tabIndex={-1} style={stage ? { background: stage.colour } : undefined} data-hand={sculpting || hand === 'select' ? undefined : hand} data-look={look} data-rendered={look === 'rendered' && rendered ? true : undefined} data-gesture={modal ? modal.kind : gesture?.moved ? gesture.kind : undefined}>
           {look === 'rendered' && <SceneRendered key={path} doc={shown} cam={viewCam} fov={viewFov} camera={camObject?.camera ?? null} pictures={pictureOf} picturesIn={picturesIn + solids}
             busy={!!modal || !!stroke || playing} paused={!!taking || !!filming} onPicture={setRendered} onFail={(why) => { setLook('lit'); setNote(why); }} />}
@@ -284,18 +224,12 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
               : camObject ? <span>Through {camObject.name}</span> : null}
           </div>
           {held.length > 0 && <MoveArrows at={scale3(held.reduce<Vec3>((sum, o) => add3(sum, o.at), [0, 0, 0]), 1 / held.length)} reach={Math.hypot(...sub3(held[0]!.at, eyeOf(viewCam))) * viewFov * 0.16} toScreen={(p) => toScreen(p, viewCam, w, h, viewFov)} onGrab={grabAxis} onSized={() => sizedAgain((n) => n + 1)} />}
-          {desk && <SceneCapsule {...bar} />}
-          {desk && <SceneFoot views={views} camera={{ on: !!through, run: lookThrough }} busy={!!taking || !!filming} onPicture={() => void savePicture()} />}
-          {one && !desk && <div className="scene-corner glass-over" role="group" aria-label="The view">
-            <button type="button" className="one-tool" aria-label="Frame" title="Frame what is chosen (F), or everything (Home)" onClick={() => frame()}><Icon><path d="M3.5 7V3.5H7M13 3.500h3.500V7M16.500 13v3.500H13M7 16.500H3.500V13" /></Icon></button>
-            <Menu label="View from" align="end" entries={VIEW_BUTTONS.filter((v) => v.id !== 'camera').map((v) => ({ label: v.label, keys: v.key, run: () => turnTo(v.id as ViewName) }))}
-              trigger={<button type="button" className="one-tool" aria-label="View from" title="View from the front (1), the right (3) or the top (7)"><Icon>{KIND_ICON.cube}</Icon></button>} />
-            <button type="button" className="one-tool" aria-label="Camera" aria-pressed={!!through} title="Look through the scene’s camera (0)" onClick={lookThrough}><Icon>{KIND_ICON.camera}</Icon></button>
-          </div>}
+          <SceneCapsule {...bar} />
+          <SceneFoot views={views} camera={{ on: !!through, run: lookThrough }} busy={!!taking || !!filming} onPicture={() => void savePicture()} />
           {sculpting && <div ref={ring} className="scene-brush" hidden aria-hidden="true" style={{ width: brushSize * 2, height: brushSize * 2 }} />}
           {note && <div className="scene-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
         </div>
-        {(!one || part === 'animate') && <Timeline anim={anim} frame={frameNo} playing={playing} keys={keyFrames(keyed().filter((o) => asBuilt(o) === o))} canKey={one && !desk ? null : sel.length > 0}{...(desk ? { onLeave: () => toPart('build') } : {})}
+        {part === 'animate' && <Timeline anim={anim} frame={frameNo} playing={playing} keys={keyFrames(keyed().filter((o) => asBuilt(o) === o))} canKey={sel.length > 0}onLeave={() => toPart('build')}
           clips={person && <MoveClips character={person} anim={anim} frame={frameNo} clip={clip} onClip={setClip} onDelete={() => { if (clip !== null) { changePerson(person.name, (c) => { c.moves.splice(clip, 1); }); setClip(null); } }}
             onChange={(moves, done) => { if (done) { setTrying(null); change((d) => { const c = d.characters?.find((x) => x.name === person.name); if (c) c.moves = moves; const end = Math.max(...moves.map((m) => m.end)); if (end > anim.end) d.animation = { ...anim, end }; }); } else setTrying({ name: person.name, moves }); }} />}
           onFrame={goTo} onPlay={() => setPlaying((p) => !p)} onJump={jumpKey} onAnim={setAnim} onKey={() => keyHere(chosen)} />}
@@ -308,7 +242,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
       <PanelTab id="inspector" name="Inspector" shown beside={beside} onSay={onAsk && active && !editing ? (words) => onAsk(withSteps(words, scenePrompt(words, doc, sel))) : undefined}>
         {editing && editObj && topo ? <EditInspector o={editObj} topo={topo} world={world} picked={picked} mode={editMode}
           onMiddle={(to) => { if (!baseEditable || !picked.length) return; const from = middleOf(picked.map((i) => world[i]!)); commitMesh(moveCorners(baseEditable, pickedSet, (p) => add3(p, sub3(to, from)))); }}
-          onExtrude={extrudeNow} onInset={insetNow} onLoopCut={() => loopCutNow()} onBevel={bevelNow} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} bare={one} />
+          onExtrude={extrudeNow} onInset={insetNow} onLoopCut={() => loopCutNow()} onBevel={bevelNow} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} />
           : sculptObj ? <SculptInspector o={sculptObj} brush={brush} size={brushSize} strength={strength} onBrush={setBrush} onSize={setBrushSize} onStrength={setStrength} both={bothSides} onBoth={setBothSides} adding={addsDetail} onAdding={setAddsDetail}
               onMask={(way) => edit([sculptObj.id], (x) => { if (!x.mesh) return; if (way === 'none') delete x.mesh.masked; else { const n = x.mesh.positions.length / 3, was = x.mesh.masked; x.mesh = { ...x.mesh, masked: Array.from({ length: n }, (_, i) => 1 - (was?.[i] ?? 0)) }; } })}
               onSmooth={(on) => edit([sculptObj.id], (x) => { if (on) x.smooth = true; else delete x.smooth; })} onFiner={finerNow} onLeave={toggleSculpt} />
@@ -324,18 +258,18 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
               {...(onAsk ? { onAsk: (words: string) => onAsk(withSteps(words, placePrompt(words, saved!))) } : {})} onStop={() => { change((d) => { d.places = d.places?.filter((p) => p.name !== place.name); }); setNote(`${place.name} is a group of shapes again.`); }} />
           : active?.person && active.group && sel.length > 1 && sel.every((o) => o.group === active.group) ? <PersonInspector key={active.group} name={active.group} person={active.person.who} things={sel} title={<GroupName key={active.group} group={{ name: active.group, names: groupsOf(doc.objects), rename: (name) => change((d) => { const was = active.group!; for (const o of d.objects) if (o.group === was) { o.group = name; if (o.person) o.id = partId(name, o.person.part); } for (const c of d.characters ?? []) if (c.name === was) c.name = name; }, 'group') }} />}
               onPerson={(p, drag) => remakePerson(active.group!, p, drag)} onColour={(what, colour) => edit(sel.filter((o) => o.person?.part === what).map((o) => o.id), (o) => { if (o.material) o.material.colour = colour; }, `person ${what}`)} />
-          : active ? <ObjectInspector key={active.id} light={desk ? light : null} o={asBuilt(active)} linePoint={linePoint} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={!one || part === 'animate'}
+          : active ? <ObjectInspector key={active.id} light={light} o={asBuilt(active)} linePoint={linePoint} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={part === 'animate'}
               size={shaped(active) ? sizeWords(boxOf([active])!) : null} sidesOf={(x) => { const b = boxOf([{ ...x, at: [0, 0, 0], turn: [0, 0, 0] }]); return b ? (b.max.map((v, i) => v - b.min[i]!) as Vec3) : x.scale; }} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => void applyModifier(active.id, i)} onTakeOut={(i, part) => takeOut(active.id, i, part)} problem={solidProblem(active)}
               group={group ? { name: group, names: groupsOf(doc.objects), rename: (name) => change((d) => { for (const o of d.objects) if (o.group === group) o.group = name; for (const c of [...(d.characters ?? []), ...(d.places ?? [])]) if (c.name === group) c.name = name; }, 'group'), ungroup: ungroupNow } : null}
-              falls={shaped(active) && (!one || part === 'animate') ? <FallInspector o={asBuilt(active)} name={sel.length > 1 ? `these ${sel.length}` : `“${active.name}”`} set={(on) => setFalls(chosen, on)} hang={() => setHangs(chosen)} changeHang={(fn, drag) => edit(chosen, (o) => { if (o.hangs) fn(o.hangs); }, drag && `hang ${drag}`)} onKeepShape={() => void keepHanging()} change={(fn, drag) => edit(chosen, (o) => { if (o.falls) fn(o.falls); }, drag && `fall ${drag}`)}
+              falls={shaped(active) && part === 'animate' ? <FallInspector o={asBuilt(active)} name={sel.length > 1 ? `these ${sel.length}` : `“${active.name}”`} set={(on) => setFalls(chosen, on)} hang={() => setHangs(chosen)} changeHang={(fn, drag) => edit(chosen, (o) => { if (o.hangs) fn(o.hangs); }, drag && `hang ${drag}`)} onKeepShape={() => void keepHanging()} change={(fn, drag) => edit(chosen, (o) => { if (o.falls) fn(o.falls); }, drag && `fall ${drag}`)}
                 drawing={!!pushing} onDraw={() => { setPlaying(false); setFrameNo(anim.start); setPushing((p) => (p ? null : active.id)); }} onPlay={playAgain} onKeep={() => void keepFalls()} sideways={[round(-Math.sin(viewCam.yaw), 0.001), round(Math.cos(viewCam.yaw), 0.001), 0]} /> : null}
               frame={frameNo} onKey={() => keyHere(chosen)} onUnkey={() => unkey(chosen)} onPicture={() => texPicker.current?.click()} focus={focusTarget} />
           : <WorldInspector doc={doc} light={light} onWorld={(world) => change((d) => { d.world = world; })} />}
       </PanelTab>
-      {(!desk || also === 'model') && <PanelTab id="model" name="Make a model" beside={beside}>
+      {also === 'model' && <PanelTab id="model" name="Make a model" beside={beside}>
         {path && <MakeModel path={path} models={models} onKeep={() => void keepModel()} onServices={onServices} />}
       </PanelTab>}
-      {(!desk || also === 'finish') && <PanelTab id="finish" name="Finish" beside={beside}>
+      {also === 'finish' && <PanelTab id="finish" name="Finish" beside={beside}>
         {path && <FinishShot path={path} finish={finish} seconds={filmSeconds(anim)} camera={camera?.name ?? null} look={look === 'rendered' ? 'rendered' : 'lit'} busy={!!filming || !!taking} onServices={onServices}
           onMake={() => void makeReal()} onSave={() => void makeFilm()} onSend={() => setToVideo('film')} onSendTake={() => setToVideo('take')} />}
       </PanelTab>}

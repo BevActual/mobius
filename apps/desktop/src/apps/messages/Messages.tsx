@@ -878,7 +878,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
               <MessageLog label={name} list={messages.messages} onAsked={pickAsk} {...(window.mobius.tasks ? { onTask: pickTask } : {})} under={under} beginning={<Beginning name={name} kind={channel.kind} on={`${account.name} · ${SERVICE_NAMES[account.service] ?? account.service}`} people={people} />} onThread={messages.openThread} onPerson={setPerson} working={workingUnder} newFrom={firstUnread(messages.messages, messages.unreadAtOpen)} actions={actions} found={foundAt >= 0 ? found[foundAt] : messages.pointed} earlier={{ more: messages.more, reading: messages.reading, read: () => void messages.earlier() }} />
               </Files.Provider>
             </FindText.Provider>
-            <MessageFoot floats>
+            <MessageFoot>
             {messages.message && <p className="tasks-message" role="alert">{messages.message}</p>}
             {notice && <div className="messages-notice"><UndoToast text={notice.text} {...(notice.see ? { undoLabel: notice.see.label, onUndo: () => { notice.see!.run(); setNotice(null); } } : {})} onDismiss={() => setNotice(null)} /></div>}
             <Compose label={`Message ${name}`} reset={where} put={put && !put.inThread ? put : null} onSend={(text) => messages.send(text)} {...(sendFiles ? { onFiles: sendFiles(false) } : {})} {...editProps(false)} />

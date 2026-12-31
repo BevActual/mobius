@@ -92,7 +92,7 @@ function PhotoView({ photos, canEmail, review, working, onDrop, onAsk, onEditInP
   Object.assign(later, w);
   const {
     open, sel, changed, images, edits, geometry, shown, img, copyPhoto, photoParcel, cropping, lift, snapshot, editInPaint,
-    emailPhoto, at, setSlides, setPrinting, slideList, setHdr, setPano, one, tab, setTab, showPanel, auto, toggleAuto,
+    emailPhoto, at, setSlides, setPrinting, slideList, setHdr, setPano, tab, setTab, showPanel, auto, toggleAuto,
     comparing, rotate, setGeometry, setComparing, copyNow, setChoosingCopy, pasteNow, revert, setExportOpen,
     exportSettings, exportOpen, setExportSettings, exportIt, choosingCopy, hdr, pano, slides, printing, draw, backTo,
     back, order, copyNumber, hold, zoomed, retouching, filling, go, libraryKeywords, libraryPeople, findPeople, busy,
@@ -103,12 +103,12 @@ function PhotoView({ photos, canEmail, review, working, onDrop, onAsk, onEditInP
     others, addPicture, add, remove, removePicture, placed, baseThumb, setPicked, set, closed, toggleSection,
     setPicking, channel, setChannel, band, setBand, findArea, setPaint, finding, basic, setBasic, tiles, brush,
     setBrush, spots, setSpots, discardFill, anotherFill, keepFill, fillPrompt, setFillPrompt, runFill, painted,
-    setFillStrokes, aspect, chooseAspect, lens, setLens, setAspect, naming, setNaming, noSide, few, setAllSettings, hinting, hintCanvas,
+    setFillStrokes, aspect, chooseAspect, lens, setLens, setAspect, naming, setNaming, few, setAllSettings, hinting, hintCanvas,
   } = w;
   const beside = useInspector();
   // With no side bar the button at the top left goes back to the album first, by its name.
-  useStepBack('photo', noSide && open ? { label: backTo ?? 'Photos', run: back } : null);
-  const dark = useUnder(shown, noSide && zoomed && !cropping, edits);
+  useStepBack('photo', open ? { label: backTo ?? 'Photos', run: back } : null);
+  const dark = useUnder(shown, zoomed && !cropping, edits);
   if (!open) return null;
   const area = sel?.area;
   const showReview = changed.size > 0;
@@ -196,76 +196,34 @@ function PhotoView({ photos, canEmail, review, working, onDrop, onAsk, onEditInP
     <section className="photo-page photo-view" data-under={dark ? 'dark' : undefined} data-to-edge={dark || undefined} aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
       <ToolbarUndoFrom canUndo={photos.canUndo} canRedo={photos.canRedo} />
-      {one && <PhotoEditBar tab={tab} onTab={goTo} {...(noSide ? { desk: { note: many, picked: edits.flag === 'pick', onPick: () => void photos.mark(open.path, { flag: edits.flag === 'pick' ? null : 'pick' }), away: !beside.open } } : {})} auto={{ on: auto !== undefined, toggle: toggleAuto }} comparing={comparing}
+      <PhotoEditBar tab={tab} onTab={goTo} desk={{ note: many, picked: edits.flag === 'pick', onPick: () => void photos.mark(open.path, { flag: edits.flag === 'pick' ? null : 'pick' }), away: !beside.open }} auto={{ on: auto !== undefined, toggle: toggleAuto }} comparing={comparing}
         turn={{ left: rotate, flipped: geometry.flip, flip: () => setGeometry({ ...geometry, flip: !geometry.flip, crop: flippedCrop(geometry.crop) }) }} onCompare={() => setComparing((c) => !c)}
         onCopy={() => copyNow(copyParts())} onChooseCopy={() => setChoosingCopy(true)} onPaste={photos.copied ? pasteNow : null} pasteTitle={PASTE_HINT(photos.copied)}
-        onRevert={unedited(edits) ? null : revert} onExport={img ? () => setExportOpen(true) : null} exportAs={exportWords(exportSettings)} make={photoOut} />}
+        onRevert={unedited(edits) ? null : revert} onExport={img ? () => setExportOpen(true) : null} exportAs={exportWords(exportSettings)} make={photoOut} />
       {exportOpen && <ExportDialog count={1} settings={exportSettings} onChange={setExportSettings} out={{ folder: photos.exportFolder, choose: photos.chooseExportFolder }} onExport={() => void exportIt()} onClose={() => setExportOpen(false)} />}
       {choosingCopy && <CopyEditsDialog onCopy={copyNow} onClose={() => setChoosingCopy(false)} />}
-      {!one && <PhotoTabs first={EDIT_TAB} />}
-      {!one && <AppMenu label="Photo" entries={photoOut} />}
-      {!one && <OutputTools entries={photoOut} exporting={{ label: 'Export a copy', title: `Export a copy with the edits: ${exportWords(exportSettings)}`, disabled: !img, run: () => void exportIt() }} />}
       {hdr && at >= 0 && <HdrSheet photos={photos} list={slideList} at={at} onClose={() => setHdr(false)} />}
       {pano && at >= 0 && <PanoSheet photos={photos} list={slideList} at={at} onClose={() => setPano(false)} />}
       {slides !== null && <Slideshow photos={photos} list={slideList} start={slides} onClose={() => setSlides(null)} />}
       {printing && open && <PrintSheet items={[{ path: open.path, name: photoName(open.path) }]} draw={draw} onClose={() => setPrinting(false)} />}
-      {!one && <ToolbarControls label="Photo">
-        {/* Each control on its own, so a short toolbar moves the least used into the ⋯ menu: the edit switch always stays. */}
-        <ToolbarItem priority="low" menu={[{ label: `Back to ${backTo ?? 'the album'}`, keys: 'Esc', run: back }]}>
-          <button type="button" className="strip-btn photo-tb photo-back" aria-label={`Back to ${backTo ?? 'the album'}`} title={`Back to ${backTo ?? 'the album'} (Esc)`} onClick={back}>
-            <Icon d="M12.5 4.5L7 10l5.5 5.5" /><span>{backTo}</span>
-          </button>
-          <span className="photo-meta">{at >= 0 ? `${at + 1} of ${order.length}` : ''}{copyNumber ? ` · Copy ${copyNumber}` : ''}</span>
-        </ToolbarItem>
-        <ToolbarItem priority="keep">
-          <div className="photo-tabs" role="tablist" aria-label="Edit">
-            {TABS.map((t) => (
-              <button key={t.id} type="button" role="tab" id={`photo-tab-${t.id}`} aria-controls="photo-tabpanel" aria-selected={tab === t.id} className="photo-tab" onClick={() => { setTab(t.id); showPanel('adjust'); }}>{t.name}</button>
-            ))}
-          </div>
-        </ToolbarItem>
-        <span className="photo-tb-spacer" aria-hidden="true" />
-        {/* Holding M still shows the original when this button has moved into the ⋯ menu, where a row cannot be held. */}
-        <ToolbarItem priority="low" menu={[]}><HoldButton hold={hold} text="Original" /></ToolbarItem>
-        <ToolbarItem priority="low" menu={[
-          { label: 'Copy edits', keys: 'Ctrl+Shift+C', run: () => copyNow(copyParts()) },
-          { label: 'Paste edits', keys: 'Ctrl+Shift+V', disabled: !photos.copied, run: () => pasteNow() },
-        ]}>
-          <CopyEdits onCopy={copyNow} />
-          <button type="button" className="strip-btn photo-tb" disabled={!photos.copied} aria-label="Paste edits" title={PASTE_HINT(photos.copied)} onClick={pasteNow}><Icon d="M7.5 4.5h5v2h-5zM12.5 5.5h2v10h-9v-10h2" /></button>
-        </ToolbarItem>
-        <ToolbarItem>
-          <button type="button" className="strip-btn photo-tb photo-revert" disabled={unedited(edits)} aria-label="Revert" title="Revert all edits" onClick={revert}><Icon d="M7.5 5 4 8.5 7.5 12M4 8.5h7.5a4.5 4.5 0 0 1 0 9H9" /><span>Revert</span></button>
-        </ToolbarItem>
-        <ToolbarItem>
-          <button type="button" className="photo-export" disabled={!img} aria-label="Export" title={`Export a copy with the edits: ${exportWords(exportSettings)}`} onClick={() => void exportIt()}><Icon d="M10 3v9M6.5 6.5 10 3l3.5 3.5M4.5 11v4.5h11V11" /><span>Export</span></button>
-          <ExportOptions settings={exportSettings} onChange={setExportSettings} out={{ folder: photos.exportFolder, choose: photos.chooseExportFolder }} onExport={() => void exportIt()} />
-        </ToolbarItem>
-      </ToolbarControls>}
       {photos.message && <p className="tasks-message" role="alert">{photos.message}</p>}
-      {one && !noSide && <PhotoOver>
-        <button type="button" className="photo-over-back" aria-label={`Back to ${backTo ?? 'the album'}`} title={`Back to ${backTo ?? 'the album'} (Esc)`} onClick={back}><Icon d="M12.5 4.5L7 10l5.5 5.5" /><span>{backTo}</span></button>
-        <span className="photo-meta">{at >= 0 ? `${at + 1} of ${order.length}` : ''}{copyNumber ? ` · Copy ${copyNumber}` : ''}</span>
-        <HoldButton hold={hold} />
-      </PhotoOver>}
       <div className="photo-body">
         <div className="photo-stage" data-zoomed={zoomed || undefined} data-cropping={cropping || undefined}>
           {!cropping && !retouching && !filling && at > 0 && <button type="button" className="photo-step prev glass-clear" aria-label="Previous photo" title="Previous photo (←)" onClick={() => go(-1)}><Icon d="M12.5 4.5L7 10l5.5 5.5" /></button>}
           {!cropping && !retouching && !filling && at >= 0 && at < order.length - 1 && <button type="button" className="photo-step next glass-clear" aria-label="Next photo" title="Next photo (→)" onClick={() => go(1)}><Icon d="M7.5 4.5L13 10l-5.5 5.5" /></button>}
           {/* The photo's facts along the foot of the content, as the mock has them: its name and size as it will export. */}
-          <p className="photo-info" role={noSide ? undefined : 'status'} data-floats={noSide || undefined}>
-            <span>{one ? '' : `${photoName(open.path)}${img ? ` · ${shownSize(img, geometry)}` : ''}`}</span>
+          <p className="photo-info" data-floats>
+            <span></span>
             <span className="photo-about glass-over">
               <Marks rating={edits.rating ?? 0} flag={edits.flag} label={edits.label} onMark={(m) => void photos.mark(open.path, m)} />
               <PhotoInfoButton made={edits.made} info={photos.info} size={img ? shownSize(img, geometry) : ''} />
               <Keywords keywords={edits.keywords ?? []} known={libraryKeywords} onChange={(keywords) => void photos.mark(open.path, { keywords })} />
               <People img={img} faces={edits.people} known={libraryPeople} onFind={findPeople} onChange={(people) => void photos.mark(open.path, { people })} />
-              {noSide && <HoldButton hold={hold} />}
-              {!one && <button type="button" className="photo-keywords-open" aria-pressed={comparing} aria-label="Compare before and after" title="Compare before and after (Y)" onClick={() => setComparing((c) => !c)}><Icon d="M10 3.5v13M4.5 5.5h11v9h-11z" /><span>Compare</span></button>}
+              <HoldButton hold={hold} />
             </span>
-            <span>{noSide ? '' : busy || count}</span>
+            <span></span>
           </p>
-          {noSide && <p className="photo-busy" role="status">{busy && <span className="glass-over">{busy}</span>}</p>}
+          <p className="photo-busy" role="status">{busy && <span className="glass-over">{busy}</span>}</p>
           <div className="photo-frame" ref={(el) => { frame.current = el; lift.frame.current = el; }} {...lift.press}
             onContextMenu={(e) => { if (cropping || retouching || filling || painting) return; e.preventDefault(); setPhotoMenu({ x: e.clientX, y: e.clientY }); }}
             onDoubleClick={() => { if (!cropping && !retouching && !filling) setZoomed((z) => !z); }}>
@@ -359,10 +317,10 @@ function PhotoView({ photos, canEmail, review, working, onDrop, onAsk, onEditInP
         </div>
         {/* Adjust, Filters and Crop live in the right panel as its Adjust tab, before Mobius. The wrapper carries
             .photo-page so the panel's styles follow it out of the page. */}
-        <PanelTab id="adjust" name={one ? 'Edit' : 'Adjust'} beside="Edit">
-        <div className="photo-page photo-dock" data-card={noSide || undefined} data-few={(few && tab === 'adjust') || undefined}>
-        <aside className="photo-panel" id="photo-tabpanel" role={one ? 'region' : 'tabpanel'} aria-label={TAB_LABELS[tab]}>
-          {noSide && <EditModes tab={tab} setTab={setTab} more={more} />}
+        <PanelTab id="adjust" name="Edit" beside="Edit">
+        <div className="photo-page photo-dock" data-card data-few={(few && tab === 'adjust') || undefined}>
+        <aside className="photo-panel" id="photo-tabpanel" role="region" aria-label={TAB_LABELS[tab]}>
+          <EditModes tab={tab} setTab={setTab} more={more} />
           {/* What Mobius changed, once, at the top of the panel: dashed Mobius until it is kept or discarded. */}
           {showReview && (
             <div className="photo-proposal" role="group" aria-label="Mobius's change">
@@ -384,13 +342,11 @@ function PhotoView({ photos, canEmail, review, working, onDrop, onAsk, onEditInP
                 </button>
               </div>
               {clip && <p className="photo-clip-note" role="status">Blown {percent(clipped.high)} · Black {percent(clipped.low)}</p>}
-              {noSide && <Improve on={auto !== undefined} disabled={!img} run={toggleAuto} />}
+              <Improve on={auto !== undefined} disabled={!img} run={toggleAuto} />
               {few ? <FewSettings w={w} placed={picked} own={sel && (area?.kind === 'brush' || area?.kind === 'ellipse' || area?.kind === 'below' || area?.kind === 'above') ? where : null} /> : <>
-              {noSide && settingsRow}
+              {settingsRow}
               <div className="photo-panel-head">
                 <span className="photo-panel-title">Layers</span>
-                {!noSide && <button type="button" className="photo-chip" aria-pressed={auto !== undefined} title="Let Photo set the light and color" onClick={toggleAuto}>Auto
-                </button>}
                 <Menu label="Place a picture" entries={others.length > 0 && images.length < MAX_IMAGES
                   ? others.slice(0, 40).map((p) => ({ label: p.name, run: () => addPicture(p.name) }))
                   : [{ label: images.length >= MAX_IMAGES ? `At most ${MAX_IMAGES} pictures` : 'No other pictures in this album', disabled: true, run: () => {} }]}
@@ -494,10 +450,10 @@ function PhotoView({ photos, canEmail, review, working, onDrop, onAsk, onEditInP
               )}
               </>}
               {few && settingsRow}
-              {noSide && onAsk && <SayWhat onAsk={onAsk} busy={working} />}
+              {onAsk && <SayWhat onAsk={onAsk} busy={working} />}
             </>
           )}
-          {noSide && tab !== 'adjust' && <p className="photo-card-foot"><span role="status">{count}</span></p>}
+          {tab !== 'adjust' && <p className="photo-card-foot"><span role="status">{count}</span></p>}
           {tab === 'snapshots' && <Snapshots photos={photos} naming={naming} setNaming={setNaming} />}
           {tab === 'filters' && (<>
             <div className="photo-filters" role="radiogroup" aria-label="Filters" title="A filter is a layer under your adjustments, so it can be changed in Adjust">
@@ -613,9 +569,6 @@ function PhotoView({ photos, canEmail, review, working, onDrop, onAsk, onEditInP
         </aside>
         </div>
         </PanelTab>
-        {!noSide && <PanelTab id="snapshots" name="Snapshots">
-          <div className="photo-page photo-dock"><Snapshots photos={photos} naming={naming} setNaming={setNaming} /></div>
-        </PanelTab>}
       </div>
     </section>
   );

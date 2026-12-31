@@ -89,7 +89,7 @@ export function useDesignState(w: OpenDesignGiven, later: Later) {
     return () => watch.disconnect();
   }, [designs.page?.path]);
   return {
-    aside, foot: true, allSettings, setAllSettings, part, setPart, made, parsed, doc, selected, setSelected, tool, setTool, commentOpen,
+    aside, allSettings, setAllSettings, part, setPart, made, parsed, doc, selected, setSelected, tool, setTool, commentOpen,
     setCommentOpen, commentDraft, setCommentDraft, showResolved, setShowResolved, zoom, setZoom, pan, setPan,
     showGrids, setShowGrids, rulers, setRulers, measureTo, setMeasureTo, drag, setDrag, editing, setEditing, pen,
     setPen, presenting, setPresenting, versionsOpen, setVersionsOpen, findOpen, setFindOpen, pointsOf, setPointsOf,

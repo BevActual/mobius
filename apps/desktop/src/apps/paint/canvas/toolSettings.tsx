@@ -9,7 +9,7 @@ import type { WithPaintKeys } from './usePaintKeys';
 
 export function toolSettings(w: WithPaintKeys) {
   const {
-    setTool, setPart, holdRef, desk, fit, fill, zoomTo, turnView, angle, view, one, part, brush, setBrush, tool, setTyping, shape,
+    setTool, setPart, holdRef, fit, fill, zoomTo, turnView, angle, view, part, brush, setBrush, tool, setTyping, shape,
     setShape, typing, textStyle, setTextStyle, tolerance, setTolerance, bucketGap, setBucketGap, referenceNote,
     bucketAll, setBucketAll, contiguous, setContiguous, guideRows, guideWords, symmetry, persp, liquifyMode,
     setLiquifyMode, size,
@@ -17,13 +17,13 @@ export function toolSettings(w: WithPaintKeys) {
   // Picking up a tool goes to the group it is in.
   const hold = (id: Tool) => { setTool(id); setPart((p) => (id === 'select' || id === 'wand' || id === 'move' ? 'select' : id === 'hand' ? p : 'draw')); };
   holdRef.current = hold;
-  const zoomRows: MenuEntry[] = [{ label: 'Zoom to fit', keys: 'Ctrl+0', run: fit }, ...(desk ? [{ label: 'Fill the window', run: fill }] : []), { label: 'Actual size', keys: 'Ctrl+1', run: () => zoomTo(1) }, { label: 'Turn canvas left', keys: '4', separated: true, run: () => turnView(-15) }, { label: 'Turn canvas right', keys: '6', run: () => turnView(15) }, { label: 'Straighten canvas', keys: '5', disabled: angle === 0, run: () => turnView(null) }];
+  const zoomRows: MenuEntry[] = [{ label: 'Zoom to fit', keys: 'Ctrl+0', run: fit }, { label: 'Fill the window', run: fill }, { label: 'Actual size', keys: 'Ctrl+1', run: () => zoomTo(1) }, { label: 'Turn canvas left', keys: '4', separated: true, run: () => turnView(-15) }, { label: 'Turn canvas right', keys: '6', run: () => turnView(15) }, { label: 'Straighten canvas', keys: '5', disabled: angle === 0, run: () => turnView(null) }];
   const zoomTools = <>
     <button type="button" className="strip-btn paint-zoom" aria-label="Zoom to fit" title="Zoom to fit (Ctrl+0). Ctrl+1 is actual size." onClick={fit}>{zoomWords(view.zoom)}</button>
     {angle !== 0 && <button type="button" className="strip-btn paint-zoom" aria-label={`Canvas turned ${angle}°: straighten`} title="Straighten the canvas (5). 4 and 6 turn it." onClick={() => turnView(null)}>{`${angle}°`}</button>}
   </>;
   // How the tool in hand works: in the old tool row, and over the picture in the new look.
-  const Item = one ? OverItem : ToolbarItem;
+  const Item = OverItem;
   const setColor = (color: string) => { setBrush({ color }); setTyping((t) => (t ? { ...t, spec: { ...t.spec, color } } : t)); };
   /** What a tool needs beyond the brush, its color and its size. */
   const own = <>
@@ -60,7 +60,7 @@ export function toolSettings(w: WithPaintKeys) {
   </>;
   const settings = <>
     <Item priority="keep">
-      {!(one && part === 'select') && <BrushPicker brush={brush} color={brush.color} onChange={(b) => { setBrush(b); if (tool !== 'brush') setTool('brush'); }} />}
+      {!(part === 'select') && <BrushPicker brush={brush} color={brush.color} onChange={(b) => { setBrush(b); if (tool !== 'brush') setTool('brush'); }} />}
       <ColorPicker color={brush.color} recent={brush.recent} onChange={setColor} />
     </Item>
     {own}

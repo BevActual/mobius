@@ -957,8 +957,8 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
   ];
   const pickShapeRow = (id: string) => { const s = part.shapes.find((x) => x.id === id); setSelected(id); if (part.components?.length) setComp(part.components.find((c) => c.id === comp && (c.like ?? c.id) === s?.in)?.id ?? s?.in ?? null); };
   const saysDoes = (s: Shape) => (isFinish(s) ? FINISH_OF[s.kind].says : OP_SAYS[s.op]);
-  const own = sel && isFinish(sel) ? <FinishInspector key={sel.id} shape={sel} compact edit={(fn) => edit(sel.id, fn)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
-    : sel ? <ShapeInspector key={sel.id} shape={sel} compact edit={(fn) => edit(sel.id, fn)} onOutline={() => setOutlining(sel.id)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
+  const own = sel && isFinish(sel) ? <FinishInspector key={sel.id} shape={sel} edit={(fn) => edit(sel.id, fn)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
+    : sel ? <ShapeInspector key={sel.id} shape={sel} edit={(fn) => edit(sel.id, fn)} onOutline={() => setOutlining(sel.id)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
     : chosenComp ? <ComponentInspector part={part} component={chosenComp} mesh={full} edit={(fn) => editComponent(chosenComp.id, fn)} onDuplicate={() => againComponent(chosenComp)} onDelete={() => removeComponent(chosenComp.id)} /> : null;
   const shapes = (
     <CadShapes shapes={part.shapes} at={rolled ?? steps} selected={selected} search={steps > 12} made={{ icon: (s: Shape) => <Icon>{[...ADDS, ...FINISH_ADDS].find((a) => a.kind === s.kind)?.icon ?? ADDS[0]!.icon}</Icon>, says: (s: Shape) => stepSays(s, mesh), under: own }} add={addEntries} does={saysDoes} tells={tellsOf}
@@ -1185,8 +1185,8 @@ function NumberField({ label, short, value, onChange, step = 1, min, max, sum }:
   return sliding ? <div className="cad-sliding">{field}{slides && onMoving && <SizeSlider label={label} value={value} min={min ?? 0} {...(max === undefined ? {} : { max })} onMoving={onMoving} onChange={onChange} />}</div> : field;
 }
 /** What a step has beyond its sizes: folded away in How it's made, and as it always was elsewhere. */
-function Rest({ compact, label = 'Name, place and copies', children }: { compact: boolean | undefined; label?: string; children: ReactNode }) {
-  return compact ? <details className="cad-copies cad-rest"><summary>{label}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m4.500 3 3 3-3 3" /></svg></summary><div className="cad-rest-all">{children}</div></details> : <>{children}</>;
+function Rest({ label = 'Name, place and copies', children }: { label?: string; children: ReactNode }) {
+  return <details className="cad-copies cad-rest"><summary>{label}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m4.500 3 3 3-3 3" /></svg></summary><div className="cad-rest-all">{children}</div></details>;
 }
 function Triple({ legend, unit, value, onChange, min, names = ['X', 'Y', 'Z'], sums, lines }: { /** Each on a line of its own, its name before it. */ lines?: boolean; legend: string; unit: string; value: Vec3; onChange: (v: Vec3) => void; min?: number; names?: [string, string, string]; sums?: 'size' | 'at' | 'turn' }) {
   return (
@@ -1206,7 +1206,7 @@ function ShapeTitle({ shape: s, edit, says }: { shape: Shape; edit: (fn: (s: Sha
     </div>
   );
 }
-function ShapeInspector({ shape: s, compact, edit, onOutline, onDuplicate, onDelete }: { shape: Shape; /** Under its row in How it's made. */ compact?: boolean; edit: (fn: (s: Shape) => void) => void; onOutline: () => void; onDuplicate: () => void; onDelete: () => void }) {
+function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { shape: Shape; edit: (fn: (s: Shape) => void) => void; onOutline: () => void; onDuplicate: () => void; onDelete: () => void }) {
   const topRadius = <NumberField label="Top radius" value={s.r2 ?? s.r ?? 10} min={0} max={1000} sum="r2" onChange={(v) => edit((x) => { if (v === x.r) delete x.r2; else x.r2 = v; })} />;
   const rounding = <>
         {(s.kind === 'box' || s.kind === 'cylinder') && <NumberField label="Round the edges" value={s.round ?? 0} min={0} max={500} step={0.5} sum="round" onChange={(v) => edit((x) => { if (v > 0) x.round = v; else { delete x.round; delete x.edges; } })} />}
@@ -1220,15 +1220,13 @@ function ShapeInspector({ shape: s, compact, edit, onOutline, onDuplicate, onDel
   </>;
   return (
     <div className="cad-inspector" aria-label={`About the ${kindName(s).toLowerCase()}`}>
-      {!compact && about}
-      <Slides.Provider value={!!compact}>
+      <Slides.Provider value>
       <div className="cad-lines" role="group" aria-label="Size">
         <strong>Size <span className="muted">mm</span></strong>
         {s.kind === 'box' && (['Width', 'Depth', 'Height'] as const).map((name, i) => <NumberField key={name} label={name} value={(s.size ?? [20, 20, 20])[i]!} min={0.01} max={1000} sum={`size.${i}` as ExprKey} onChange={(v) => edit((x) => { const n = [...(x.size ?? [20, 20, 20])] as Vec3; n[i] = v; x.size = n; })} />)}
         {s.kind === 'cylinder' && (
           <>
             <NumberField label="Radius" value={s.r ?? 10} min={0.01} max={1000} sum="r" onChange={(v) => edit((x) => { x.r = v; })} />
-            {!compact && topRadius}
             <NumberField label="Height" value={s.h ?? 20} min={0.01} max={1000} sum="h" onChange={(v) => edit((x) => { x.h = v; })} />
           </>
         )}
@@ -1265,12 +1263,11 @@ function ShapeInspector({ shape: s, compact, edit, onOutline, onDuplicate, onDel
         )}
         {s.kind === 'prism' && <NumberField label={s.down ? 'Depth' : 'Height'} value={s.h ?? 10} min={0.01} max={1000} sum="h" onChange={(v) => edit((x) => { x.h = v; })} />}
         {s.kind === 'prism' && <Switch label="Pull down (into the face it was drawn on)" checked={!!s.down} onChange={(on) => edit((x) => { if (on) x.down = true; else delete x.down; })} />}
-        {!compact && rounding}
       </div>
       </Slides.Provider>
-      <Rest compact={compact}>
-      {compact && about}
-      {compact && (s.kind === 'box' || s.kind === 'cylinder') && <div className="cad-lines" role="group" aria-label="Edges">{s.kind === 'cylinder' && topRadius}{rounding}</div>}
+      <Rest>
+      {about}
+      {(s.kind === 'box' || s.kind === 'cylinder') && <div className="cad-lines" role="group" aria-label="Edges">{s.kind === 'cylinder' && topRadius}{rounding}</div>}
       <Triple lines legend="Place" unit="mm" names={['Left, right', 'Front, back', 'Up']} value={s.at} sums="at" onChange={(v) => edit((x) => { x.at = v; })} />
       <details className="cad-copies" open={!!s.turn || undefined}>
         <summary>Turn<span className="muted">{(s.turn ?? [0]).map((n) => `${Math.round(n * 10) / 10}°`).join(', ')}</span></summary>
@@ -1327,12 +1324,11 @@ function renameParam(part: Part, from: string, to: string): void {
 }
 
 /** A finish's settings: how much, and which edges (or which side is left open). */
-function FinishInspector({ shape: s, compact, edit, onDuplicate, onDelete }: { shape: Shape & { kind: FinishKind }; compact?: boolean; edit: (fn: (s: Shape) => void) => void; onDuplicate: () => void; onDelete: () => void }) {
+function FinishInspector({ shape: s, edit, onDuplicate, onDelete }: { shape: Shape & { kind: FinishKind }; edit: (fn: (s: Shape) => void) => void; onDuplicate: () => void; onDelete: () => void }) {
   const title = <ShapeTitle shape={s} edit={edit} says={s.kind === 'shell' ? 'Hollows out the shapes before it, with one side open' : `${s.kind === 'fillet' ? 'Rounds' : 'Bevels'} the edges of the shapes before it`} />;
   return (
     <div className="cad-inspector" aria-label={`About the ${FINISH_OF[s.kind].label.toLowerCase()}`}>
-      {!compact && title}
-      <Slides.Provider value={!!compact}>
+      <Slides.Provider value>
       <div className="cad-lines" role="group" aria-label="Size">
         <strong>Size <span className="muted">mm</span></strong>
       {s.kind === 'fillet' && <NumberField label="Radius" value={s.r ?? 1} min={0.01} max={500} step={0.5} sum="r" onChange={(v) => edit((x) => { x.r = v; })} />}
@@ -1345,8 +1341,8 @@ function FinishInspector({ shape: s, compact, edit, onDuplicate, onDelete }: { s
             choices={[{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }]} />
         : <Segmented<EdgePick> label="Which edges" wide value={s.edges ?? 'all'} onChange={(w) => edit((x) => { if (w === 'all') delete x.edges; else x.edges = w; })}
             choices={[{ value: 'all', label: 'All' }, { value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }, { value: 'upright', label: 'Upright' }]} />}
-      <Rest compact={compact} label="Name, hide and delete">
-      {compact && title}
+      <Rest label="Name, hide and delete">
+      {title}
       <Switch label="Hidden (left out of the part)" checked={!!s.hidden} onChange={(h) => edit((x) => { if (h) x.hidden = true; else delete x.hidden; })} />
       <div className="cad-row">
         <Button kind="quiet" onClick={onDuplicate}>Duplicate</Button>

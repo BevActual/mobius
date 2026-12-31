@@ -36,9 +36,7 @@ type Tools = readonly { id: Tool; label: string; key: string }[];
 const toolOf = (tools: Tools, tool: Tool, onTool: (tool: Tool) => void) => (id: Tool): BarTool => { const t = tools.find((x) => x.id === id)!; return { label: t.label, title: `${t.label} (${t.key.toUpperCase()})`, icon: ICONS[id], pressed: tool === id, run: () => onTool(id) }; };
 const pictureTool = (run: () => void): BarTool => ({ label: 'Add picture', title: 'Picture: from this computer, or paste one', icon: I.picture, run });
 
-export function WhiteboardBar({ foot, timer, tools, tool, onTool, onPicture, voting, onVote, onPresent, sections, onTimeUp, name, share, more }: {
-  /** The tools are at the foot of the board (`BoardFoot`): the bar only knows them by name, for Ctrl+K. */
-  foot: boolean;
+export function WhiteboardBar({ timer, tools, tool, onTool, onPicture, voting, onVote, onPresent, sections, onTimeUp, name, share, more }: {
   /** Given what starts the timer, where it is started from the foot. */
   timer: { current: (minutes: number) => void };
   tools: Tools;
@@ -55,17 +53,15 @@ export function WhiteboardBar({ foot, timer, tools, tool, onTool, onPicture, vot
   /** What has no place in the bar, for Ctrl+K. */
   more: readonly MenuEntry[];
 }) {
-  const does = toolOf(tools, tool, onTool), picture = pictureTool(onPicture), shareAs = foot ? 'Share' : 'Export';
+  const does = toolOf(tools, tool, onTool), picture = pictureTool(onPicture), shareAs = 'Share';
   const groups = [[does('select')], [does('sticky'), does('shape'), does('text')], [does('section'), does('arrow'), does('pen'), picture]];
   return <>
-    <OneBarTools app="board" name={name} groups={foot ? [] : groups} tools={[
+    <OneBarTools app="board" name={name} groups={[]} tools={[
       { label: 'Board', entries: [...groups.flat().map((t) => ({ label: t.label, icon: t.icon, run: t.run! })), { label: 'Vote', icon: vote, run: onVote }, ...(sections ? [{ label: 'Present', icon: present, run: onPresent }] : []), ...more] },
       { label: shareAs, entries: share },
     ]} />
     <OneBarEnd><span data-board>
-      <BoardTimer one onDone={onTimeUp} {...(foot ? { starts: timer } : {})} />
-      {!foot && <><OneTool align="end" tool={{ label: 'Vote', title: 'Vote: click an idea to give it a dot, Shift-click to take one back', icon: vote, pressed: voting, run: onVote }} />
-      <OneTool align="end" tool={{ label: 'Present', title: sections ? 'Present: the sections one at a time' : 'Present: add a section first', icon: present, run: onPresent, disabled: !sections }} /></>}
+      <BoardTimer onDone={onTimeUp} starts={timer} />
     </span></OneBarEnd>
     <OneBarEnd last><OneTool align="end" tool={{ label: shareAs, title: `${shareAs}: by email, as a picture or a drawing`, icon: I.share, menu: share }} /></OneBarEnd>
   </>;

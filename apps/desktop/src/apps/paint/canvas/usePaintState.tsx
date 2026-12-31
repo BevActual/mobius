@@ -145,7 +145,7 @@ export function usePaintState(w: PaintCanvasGiven) {
     return () => ro.disconnect();
   }, []);
   return {
-    one: true, desk: true, part, setPart, holdRef, open, brush, setBrush, symmetry, grid, setGrid, quick, liquifyMode, setLiquifyMode,
+    part, setPart, holdRef, open, brush, setBrush, symmetry, grid, setGrid, quick, liquifyMode, setLiquifyMode,
     persp, setPerspState, setPersp, guideWords, guideRows, vpDrag, tool, setTool, view, setView, angle, angleRef,
     turnView, viewRef, host, screen, box, flat, stroke, painting, strokeSeed, holding, stopHolding, pointer, pan,
     setSpace, setAlt, shownTool, layer, size, pixelBrush, shape, setShape, tolerance, setTolerance, bucketAll,

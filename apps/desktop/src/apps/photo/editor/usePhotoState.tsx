@@ -76,7 +76,7 @@ export function usePhotoState(w: PhotoViewGiven) {
   const [channel, setChannel] = useState<Channel>('rgb');
   return {
     shown, frame, img, setImg, placed, hold, before, comparing, setComparing, split, setSplit, beforeCanvas, busy,
-    setBusy, one: true, noSide: true, few, setAllSettings, exportOpen, setExportOpen, choosingCopy, setChoosingCopy, showPanel, tab, setTab, aspect, setAspect,
+    setBusy, few, setAllSettings, exportOpen, setExportOpen, choosingCopy, setChoosingCopy, showPanel, tab, setTab, aspect, setAspect,
     zoomed, setZoomed, bins, setBins, clip, setClip, clipped, setClipped, clipCanvas, picking, setPicking, tiles,
     setTiles, closed, toggleSection, open, edits, naming, setNaming, snapshot, geometry, albumName, cropping,
     retouching, brush, setBrush, paint, setPaint, band, setBand, channel, setChannel,

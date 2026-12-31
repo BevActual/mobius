@@ -1140,7 +1140,6 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
           {state.items.length === 0 && configured && home && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
           {!homeWithout && <Composer
             dropped={incoming?.pictures ? { token: incoming.token, pictures: incoming.pictures } : null}
-            tidy
             talkToken={talkToken}
             onTalk={setTalking}
             onAsked={(spoken) => { askedAloud.current = spoken; }}

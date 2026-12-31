@@ -127,7 +127,7 @@ export function useSceneState(had: OpenSceneGiven) {
   const pointer = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const geometry = useMemo(() => geometryCache(shapeOf), []);
   return {
-    one: true, desk: true, also, aside, part, setPart, hand, setHand, path, saved, falling, pushing, setPushing, playFall, anim, frameNo,
+    also, aside, part, setPart, hand, setHand, path, saved, falling, pushing, setPushing, playFall, anim, frameNo,
     setFrameNo, playing, setPlaying, filming, setFilming, toVideo, setToVideo, finish, models, trial, trialAt,
     setTrialAt, showTab, chosen, setChosen, cam, setCam, look, setLook, rendered, setRendered, taking, setTaking,
     through, setThrough, gesture, setGesture, modal, setModal, adding, setAdding, asking, setAsking, note, setNote,

@@ -420,7 +420,7 @@ function EntryCard({ pw, entry, groups, onEdit }: { pw: PasswordsState; entry: P
         {entry.hasPassword && (
           <Line label="Password" acts={<><button type="button" className="pw-pill" onClick={() => void reveal()}>{shown === null ? 'Show' : 'Hide'}</button>{copy('Copy password', 'password')}</>}>{secret}</Line>
         )}
-        {entry.hasOtp && <Line label="Code" acts={copy('Copy code', 'otp')}><OtpCode pw={pw} id={entry.id} plain /></Line>}
+        {entry.hasOtp && <Line label="Code" acts={copy('Copy code', 'otp')}><OtpCode pw={pw} id={entry.id} /></Line>}
         {entry.notes && <Line label="Note" acts={copy('Copy note', 'notes')}><span className="pw-notes">{entry.notes}</span></Line>}
         {entry.url && <Line label="Website">{entry.url}</Line>}
         {entry.tags.length > 0 && <Line label="Tags">{entry.tags.join(', ')}</Line>}
@@ -475,7 +475,7 @@ function EntryHistory({ pw, entry }: { pw: PasswordsState; entry: PasswordEntry 
   );
 }
 
-function OtpCode({ pw, id, plain = false }: { pw: PasswordsState; id: string; /** The code and its seconds in words, for a line that has a Copy of its own. */ plain?: boolean }) {
+function OtpCode({ pw, id }: { pw: PasswordsState; id: string; }) {
   const [code, setCode] = useState<{ code: string; until: number; period: number } | null>(null);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -496,14 +496,7 @@ function OtpCode({ pw, id, plain = false }: { pw: PasswordsState; id: string; /*
   if (!code) return <span className="pw-faint">…</span>;
   const left = Math.max(0, Math.ceil((code.until - now) / 1000));
   const words = `${left} ${left === 1 ? 'second' : 'seconds'} left`;
-  if (plain) return <><span className="pw-otp" aria-label="Code">{code.code.replace(/^(\d{3})(\d{3})$/, '$1 $2')}</span><span className="pw-otp-words">{words}</span></>;
-  return (
-    <>
-      <span className="pw-value pw-otp" aria-label="Code">{code.code.replace(/^(\d{3})(\d{3})$/, '$1 $2')}</span>
-      <span className="pw-otp-left" title={`${left} seconds left`} aria-label={`${left} seconds left`} style={{ '--left': left / code.period } as React.CSSProperties}>{left}</span>
-      <CopyButton label="Copy code" onCopy={() => void pw.copy(id, 'otp')} />
-    </>
-  );
+  return <><span className="pw-otp" aria-label="Code">{code.code.replace(/^(\d{3})(\d{3})$/, '$1 $2')}</span><span className="pw-otp-words">{words}</span></>;
 }
 
 function EntryForm({ pw, start, groups, onDone }: { pw: PasswordsState; start: EntryChange; groups: readonly PasswordGroup[]; onDone: (id: string | null) => void }) {

@@ -807,7 +807,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
       ]} />}
 
       <PanelTab id="inspector" name="Inspector" shown beside={sel && !small ? `${KIND_NAMES[sel.item.kind]}${sel.master ? ` on master ${sel.master}` : ''}` : null} onSay={onAsk && sel ? (words) => { showPanel('mobius'); onAsk(withSteps(words, framePrompt(words, sel.item.id, KIND_NAMES[sel.item.kind]))); } : undefined}>
-        <PublishInspector pub={pub} beside onCaption={addCaption} sel={sel} flowed={flowed} change={change} current={current} editing={editing} onNewMaster={newMaster}
+        <PublishInspector pub={pub} onCaption={addCaption} sel={sel} flowed={flowed} change={change} current={current} editing={editing} onNewMaster={newMaster}
           onLink={(story) => { setLinking(story); setTool('select'); }}
           onCarryOn={(story) => {
             // As InDesign's autoflow: pages after the last one, each with a frame in its margins, until the words fit.
@@ -880,8 +880,7 @@ function Rest({ folded, children }: { folded: boolean; children: ReactNode }) {
 }
 
 /** The Inspector: the chosen frame's words, thread, look and place, or the publication's page. */
-function PublishInspector({ beside, onCaption, pub, sel, flowed, change, current, editing, onNewMaster, onLink, onCarryOn, onFit, onPicture, onCrop, onPageSetup }: {
-  /** It stands beside what is chosen (the Desk): what is used most first, the rest under More. */ beside: boolean; onCaption: (it: PubItem) => void;
+function PublishInspector({ onCaption, pub, sel, flowed, change, current, editing, onNewMaster, onLink, onCarryOn, onFit, onPicture, onCrop, onPageSetup }: { onCaption: (it: PubItem) => void;
   pub: Publication; sel: ReturnType<typeof findItem>; flowed: Map<string, Flowed>; current: number; editing: string | null; onNewMaster: () => void;
   change: (fn: (p: Publication) => void) => void;
   onLink: (story: string) => void; onCarryOn: (story: string) => void; onFit?: (story: string, left: number) => void; onPicture: (id: string) => void; onCrop?: (it: PubItem) => void; onPageSetup: () => void;
@@ -928,7 +927,7 @@ function PublishInspector({ beside, onCaption, pub, sel, flowed, change, current
   const at = thread.findIndex((t) => t.item.id === id);
   const flow = story ? flowed.get(story) : undefined;
   return (
-    <div className="pub-inspector" data-stands={beside || undefined} aria-label={`About the ${KIND_NAMES[it.kind].toLowerCase()}`}>
+    <div className="pub-inspector" data-stands aria-label={`About the ${KIND_NAMES[it.kind].toLowerCase()}`}>
       <strong data-own-name="">{KIND_NAMES[it.kind]} <span className="muted">{sel.master ? `on master ${sel.master}` : `on page ${sel.page + 1}`}</span></strong>
       {story && (
         <>
@@ -956,7 +955,7 @@ function PublishInspector({ beside, onCaption, pub, sel, flowed, change, current
           </div>
         </>
       )}
-      {it.kind === 'picture' && beside && (
+      {it.kind === 'picture' && (
         <>
           <div className="pub-pair">
             <Button onClick={() => onPicture(id)}>{it.src ? 'Replace' : 'Choose a picture…'}</Button>
@@ -971,24 +970,6 @@ function PublishInspector({ beside, onCaption, pub, sel, flowed, change, current
           <Button kind="quiet" onClick={() => onCaption(it)}>Add a caption</Button>
         </>
       )}
-      {it.kind === 'picture' && !beside && (
-        <>
-          <Button onClick={() => onPicture(id)}>{it.src ? 'Replace the picture…' : 'Choose a picture…'}</Button>
-          <div className="pub-row">
-            <span className="pub-field-name">Fit</span>
-            <Segmented label="Fit" value={it.fit ?? 'fill'} onChange={(fit) => set({ fit })} choices={[{ value: 'fill', label: 'Fill the frame' }, { value: 'fit', label: 'Show it all' }]} />
-          </div>
-          {it.src && (
-            <div className="pub-box pub-crop" role="group" aria-label="Crop">
-              <NumberField label="Zoom (%)" value={Math.round((it.zoom ?? 1) * 100)} min={100} max={500} step={10} onChange={(z) => set({ zoom: z > 100 ? Math.min(5, z / 100) : undefined })} />
-              <NumberField label="Across (%)" value={Math.round((it.focus?.x ?? 0.5) * 100)} min={0} max={100} step={5} onChange={(x) => set({ focus: { x: Math.max(0, Math.min(1, x / 100)), y: it.focus?.y ?? 0.5 } })} />
-              <NumberField label="Down (%)" value={Math.round((it.focus?.y ?? 0.5) * 100)} min={0} max={100} step={5} onChange={(y) => set({ focus: { x: it.focus?.x ?? 0.5, y: Math.max(0, Math.min(1, y / 100)) } })} />
-              {onCrop && <Button title="Or double-click the picture" onClick={() => onCrop(it)}>Move in frame</Button>}
-              <Button disabled={!it.zoom && !it.focus} onClick={() => set({ zoom: undefined, focus: undefined })}>Reset crop</Button>
-            </div>
-          )}
-        </>
-      )}
       {(it.kind === 'shape' || it.kind === 'line') && (
         <div className="pub-colours">
           {it.kind === 'shape' && <label className="pub-field"><span>Fill</span><input type="color" aria-label="Fill color" value={it.fill ?? '#ffffff'} onChange={(e) => set({ fill: e.target.value })} /></label>}
@@ -996,9 +977,9 @@ function PublishInspector({ beside, onCaption, pub, sel, flowed, change, current
           <NumberField label="Weight (pt)" value={it.weight ?? (it.kind === 'line' ? 1 : 0)} min={0} max={20} step={0.25} onChange={(weight) => set(weight > 0 ? { weight, stroke: it.stroke ?? '#1a1a1a' } : { weight: undefined, stroke: undefined })} />
         </div>
       )}
-      {it.kind === 'shape' && it.shape !== 'ellipse' && beside && <Slider label="Corners" max={Math.max(1, Math.floor(Math.min(it.w, it.h) / 2))} step={1} value={Math.round(it.radius ?? 0)} format={(v) => (v ? `${v} mm` : '0')} onChange={(v) => set({ radius: v || undefined })} />}
-      <Rest folded={beside}>
-      {it.kind === 'picture' && beside && it.src && (
+      {it.kind === 'shape' && it.shape !== 'ellipse' && <Slider label="Corners" max={Math.max(1, Math.floor(Math.min(it.w, it.h) / 2))} step={1} value={Math.round(it.radius ?? 0)} format={(v) => (v ? `${v} mm` : '0')} onChange={(v) => set({ radius: v || undefined })} />}
+      <Rest folded>
+      {it.kind === 'picture' && it.src && (
         <div className="pub-box" role="group" aria-label="Crop">
           <NumberField label="Across (%)" value={Math.round((it.focus?.x ?? 0.5) * 100)} min={0} max={100} step={5} onChange={(x) => set({ focus: { x: Math.max(0, Math.min(1, x / 100)), y: it.focus?.y ?? 0.5 } })} />
           <NumberField label="Down (%)" value={Math.round((it.focus?.y ?? 0.5) * 100)} min={0} max={100} step={5} onChange={(y) => set({ focus: { x: it.focus?.x ?? 0.5, y: Math.max(0, Math.min(1, y / 100)) } })} />
