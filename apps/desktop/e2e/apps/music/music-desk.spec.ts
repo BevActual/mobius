@@ -46,7 +46,8 @@ const place = (shell: Page, name: string) => shell.getByRole('radiogroup', { nam
 
 test('the song takes the window, and one capsule plays it and sets its speed and key', async () => {
   const shell = await open();
-  await expect(shell.getByRole('region', { name: 'Library' })).toHaveCount(0);
+  // The sounds stand at the left of it from the start.
+  await expect(shell.getByRole('region', { name: 'Library' })).toBeVisible();
   const playing = shell.getByRole('group', { name: 'Playing' });
   await expect(playing.getByRole('status', { name: 'Position' })).toHaveText('1.1');
   await expect(playing.getByRole('button', { name: '92 bpm, D minor' })).toBeVisible();
@@ -123,14 +124,20 @@ test('the chosen track’s sound is at the foot, with its notes, effects and the
   await expect(place(shell, 'Mixer')).toHaveAttribute('aria-checked', 'true');
 });
 
-test('sounds, effects and the mixer can stay open at the side, and Music remembers it', async () => {
+test('the sounds fold away, effects and the mixer can stay open at the side, and Music remembers both', async () => {
   let shell = await open();
+  const library = shell.getByRole('region', { name: 'Library' });
+  // Its button and Alt+L fold it away and bring it back; Add goes to its search, bringing it back too.
+  await shell.getByRole('button', { name: 'Hide the list' }).click();
+  await expect(library).toHaveCount(0);
+  await shell.keyboard.press('Alt+l');
+  await expect(library).toBeVisible();
+  await shell.keyboard.press('Alt+l');
+  await expect(library).toHaveCount(0);
   await barTools(shell).getByRole('button', { name: 'Add', exact: true }).click();
   await shell.getByRole('menuitem', { name: 'Sounds and loops…' }).click();
-  const library = shell.getByRole('region', { name: 'Library' });
-  await expect(library).toBeVisible();
-  await shell.keyboard.press('Escape');
-  await expect(library).toHaveCount(0);
+  await expect(library.getByRole('searchbox', { name: 'Search the library' })).toBeFocused();
+  await shell.getByRole('button', { name: 'Hide the list' }).click();
 
   await place(shell, 'Effects').click();
   await foot(shell).getByRole('button', { name: 'Keep open at the side' }).click();
@@ -138,14 +145,11 @@ test('sounds, effects and the mixer can stay open at the side, and Music remembe
   await expect(effects.getByRole('button', { name: 'Add effect', exact: true })).toBeVisible();
   await expect(place(shell, 'Sound')).toHaveAttribute('aria-checked', 'true');
   await expect(place(shell, 'Effects')).toHaveCount(0);
-  await barTools(shell).getByRole('button', { name: 'Add', exact: true }).click();
-  await shell.getByRole('menuitem', { name: 'Sounds and loops…' }).click();
-  await shell.getByRole('button', { name: 'Keep it open at the side' }).click();
-  await expect(library).toBeVisible();
   await mobius!.close({ keepUserData: true });
 
   shell = await open();
-  await expect(shell.getByRole('region', { name: 'Library' })).toBeVisible();
+  await expect(shell.getByRole('button', { name: 'Show the list' })).toBeVisible();
+  await expect(shell.getByRole('region', { name: 'Library' })).toHaveCount(0);
   const again = shell.locator('[data-panel="device-side"]');
   await expect(again).toBeVisible();
   // Closed at the side, it is one of the foot's places again.
@@ -173,7 +177,7 @@ test('playing it live is one press away, and All tools brings the full set', asy
   // Nothing is lost without it: every tool has a row under the song's name or with Ctrl+K.
   await bar.getByRole('button', { name: 'All tools', exact: true }).click();
   await shell.getByRole('button', { name: 'File: Night Drive' }).click();
-  for (const row of ['Play it live', 'Arrange it', 'Mix', 'Speed and key…', 'Show automation', 'Save as audio', 'Sounds and loops…', 'All songs…']) await expect(shell.getByRole('menuitem', { name: row }).or(shell.getByRole('menuitemcheckbox', { name: row })).first()).toBeVisible();
+  for (const row of ['Play it live', 'Arrange it', 'Mix', 'Speed and key…', 'Show automation', 'Save as audio', 'Sounds and loops', 'All songs…']) await expect(shell.getByRole('menuitem', { name: row }).or(shell.getByRole('menuitemcheckbox', { name: row })).first()).toBeVisible();
   await shell.keyboard.press('Escape');
 });
 
@@ -184,11 +188,17 @@ test('in a small window the capsule stands over the foot, and nothing is cut off
   await expect(main.getByRole('group', { name: 'Playing' })).toBeVisible();
   await expect(shell.getByRole('group', { name: 'Main settings' }).getByRole('slider')).toHaveCount(6);
   for (const name of ['Brightness', 'Volume']) await expect(shell.getByRole('group', { name: 'Main settings' }).getByRole('slider', { name })).toBeInViewport({ ratio: 1 });
+  // There is no room for the sounds beside it: Alt+L opens them over the song.
+  const library = shell.getByRole('region', { name: 'Library' });
+  await expect(library).toHaveCount(0);
+  await shell.keyboard.press('Alt+l');
+  await expect(library).toBeVisible();
+  await shell.keyboard.press('Escape');
+  await expect(library).toHaveCount(0);
 });
 
 test('the sounds are one column: into a place and out again, by mouse and keys, and a search looks in all of them', async () => {
   const shell = await open();
-  await shell.keyboard.press('Control+Alt+b');
   const library = shell.getByRole('region', { name: 'Library' });
   const places = library.getByRole('navigation', { name: 'Places' });
   await expect(places.getByRole('button')).toHaveText([/^All/, /^Sounds/, /^Drums/, /^Instruments/, /^Clips/, /^Effects/, /^Samples/, /^Make/, /^Plug-ins/]);

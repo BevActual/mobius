@@ -80,8 +80,12 @@
 .studio-foot-body { flex: 1; min-height: 0; display: flex; align-items: center; gap: var(--sp-6); padding: 0 var(--sp-4) var(--sp-3); overflow: auto; }
 .studio-foot-body > .studio-dev-note { align-self: center; max-width: 26ch; margin: 0; }
 .ui-panel-body:has(> .studio-editor > .studio-foot-body) { container: studio-foot / inline-size; }
-/* A small window: the knobs take the foot's width, and the keys wait for more of it. */
-@container studio-foot (max-width: 820px) { .studio-foot-body:has(.studio-foot-play) .studio-foot-knobs { flex: 1; justify-content: space-between; } .studio-foot-body .studio-foot-play { display: none; } }
+/* With less room one octave or eight pads stand beside the knobs (MusicFoot.tsx, KEYS_FIT); a small window's wait for more of it. */
+@container studio-foot (max-width: 820px) {
+  .studio-foot-body { gap: var(--sp-4); }
+  .studio-foot-body .studio-foot-play { min-width: 150px; }
+}
+@container studio-foot (max-width: 700px) { .studio-foot-body:has(.studio-foot-play) .studio-foot-knobs { flex: 1; justify-content: space-between; } .studio-foot-body .studio-foot-play { display: none; } }
 .studio-foot-knobs { flex: 0 1 auto; display: flex; align-items: center; gap: var(--sp-4); }
 .studio-foot-knobs .ui-knob { --knob-size: 56px; grid-template-areas: 'dial' 'name' 'value'; min-width: 64px; gap: 2px; }
 .studio-foot-knobs .ui-knob > .ui-knob-name { grid-area: name; margin-top: 2px; color: var(--ink); font-size: var(--fs-sm); }
@@ -129,7 +133,6 @@
 .studio-foot-mixer { display: contents; }
 
 /* The sounds at the left of the song: one column on the page's own ground, its search level with the bar numbers. */
-:root .ui-dock[data-dock="left"]:has(> .ui-panel[data-panel="library"] .studio-library[data-slim]), :root .ui-dock[data-dock="left"] > .ui-panel[data-panel="library"]:has(.studio-library[data-slim]) { background: var(--paper); border: 0; }
 .studio-library[data-slim] { background: none; font-size: var(--fs-md); }
 .studio-library[data-slim] .studio-library-head { padding: 0 var(--sp-1) var(--sp-2) var(--sp-3); }
 .studio-library[data-slim] .studio-browser-cols { grid-template-columns: minmax(0, 1fr); }
@@ -151,10 +154,7 @@
 .studio-library[data-slim] .studio-browser-main > .ui-filters { display: flex; flex: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: var(--sp-1) var(--sp-3); }
 .studio-library[data-slim] .ui-filter-group, .studio-library[data-slim] .ui-filter-group > :not(.ui-filter-name) { flex: none; display: flex; flex-wrap: nowrap; }
 .studio-library[data-slim] .studio-browser-foot { border: 0; padding: var(--sp-2) var(--sp-3); }
-/* No header row of its own: the button beside the song's name folds it. */
-.ui-dock .ui-panel[data-panel="library"]:has(.studio-library[data-slim]) > .ui-panel-head { display: none; }
-/* No line between the sounds and the song, as in Notes: the space parts them. The handle to make it wider shows when pointed at. */
+/* No line between the sounds and the foot of the song either: the space parts them. */
 .studio-library[data-slim] .studio-library-head { padding-top: var(--sp-2); }
-.app[data-one] .ui-panels:has(> .ui-dock[data-dock="left"] .studio-library[data-slim]) :is(.ui-panels-content, .ui-dock[data-dock="bottom"], .ui-dock[data-dock="bottom"] > .ui-panel) { box-shadow: none; }
-.ui-dock[data-dock="left"]:has(.studio-library[data-slim]) > .ui-dock-edge:not(:hover, :focus-visible, [data-dragging])::after { opacity: 0; }
+.app[data-one] .ui-panels:has(> .ui-dock[data-dock="left"] .studio-library[data-slim]) :is(.ui-dock[data-dock="bottom"], .ui-dock[data-dock="bottom"] > .ui-panel) { box-shadow: none; }
 .app[data-one] .ui-panels:has(> .ui-dock[data-dock="left"] .studio-library[data-slim]) .studio-track[aria-current] .studio-track-head { border-radius: 12px 0 0 12px; }

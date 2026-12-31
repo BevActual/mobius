@@ -69,7 +69,7 @@ export function MusicDeskBar({ w, overView }: { w: WithEditorPanels; /** A clip 
   };
   return <>
     <OneBarTools app="studio"
-      add={[{ label: 'Sounds and loops…', icon: ICON.note, run: () => shellPanels.current?.toggle('library') }, ...trackAdds.map((e, i) => (i === 0 ? { ...e, separated: true } : e)), { label: 'New song from a template…', separated: true, run: fromTemplate }]}
+      add={[{ label: 'Sounds and loops…', icon: ICON.note, run: () => shellPanels.current?.seek?.('library') }, ...trackAdds.map((e, i) => (i === 0 ? { ...e, separated: true } : e)), { label: 'New song from a template…', separated: true, run: fromTemplate }]}
       groups={[[playIt, allTools], full ? [...(live ? [session] : [automation, split]), looped, keys] : []]}
       name={[
         { label: 'Play it live', checked: live, run: () => setView('session') }, { label: 'Arrange it', checked: !live, run: () => setView('arrange') }, { label: 'Mix', run: mixer },

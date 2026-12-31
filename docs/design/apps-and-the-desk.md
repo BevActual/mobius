@@ -116,7 +116,7 @@ Andrew, 31 December 2026: "should we identify other apps we need this in", "We c
 "All six". It replaces the rule that only Mail, Messages, Contacts and Passwords keep a list.
 
 - **It stands where a person goes between many places of their own**: Notes' notebooks, Tasks' lists, Files' places, Code's files,
-  Photo's albums while no photo is open, Finance's accounts, Database's tables once there are two. Where one stays in one
+  Photo's albums while no photo is open, Finance's accounts, Database's tables once there are two, Music's sounds and loops. Where one stays in one
   thing (a document, a picture) it only takes room, and the Desk already finds the next thing. Mail, Messages, Contacts and
   Passwords have theirs as before.
 - **On the page's own ground**: no gray column, no header, no line. What is chosen is `--row-pick`.
