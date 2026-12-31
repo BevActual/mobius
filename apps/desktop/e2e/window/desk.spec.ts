@@ -67,7 +67,9 @@ test('a document opened from All apps is on Open and under Carry on, and closes 
   await expect(desk()).toHaveCount(0);
   await shell().getByRole('button', { name: /Build brief/ }).first().click();
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Deposit due');
+  // The corner's menu goes with the page it is of.
   await shell().keyboard.press('Control+t');
+  await expect(shell().getByRole('menu')).toHaveCount(0);
   const carry = desk().getByRole('region', { name: 'Carry on' });
   await expect(carry.getByRole('button', { name: 'Build brief, in Docs' })).toContainText('Deposit due by the 14th');
   await shot('overview');

@@ -585,7 +585,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
         {one ? (
           <header className="one-bar" data-tauri-drag-region>
             <div className="one-start" data-tauri-drag-region>
-              {toolbar.corner ? toolbar.corner.draw(<PageMenu title={title} words={typeof toolbar.title === 'string' ? toolbar.title : ''} about={toolbar.folder || toolbar.sub ? <>{toolbar.folder ? `In ${toolbar.folder}` : ''}{toolbar.folder && toolbar.sub ? ' · ' : ''}{toolbar.sub}</> : undefined} own={ownName} places={toolbar.corner.places} />) : toolbar.lead}
+              {toolbar.corner ? toolbar.corner.draw(<PageMenu key={appKey} title={title} words={typeof toolbar.title === 'string' ? toolbar.title : ''} about={toolbar.folder || toolbar.sub ? <>{toolbar.folder ? `In ${toolbar.folder}` : ''}{toolbar.folder && toolbar.sub ? ' · ' : ''}{toolbar.sub}</> : undefined} own={ownName} places={toolbar.corner.places} />) : toolbar.lead}
               {/* An app that draws the name itself (OneBarName) leaves it here for screen readers only. */}
               {ownName ? <h1 className="sr-only">{title}</h1> : <div className="one-name" data-quiet={toolbar.corner ? '' : undefined} data-tauri-drag-region>
                 <h1 className="strip-title" data-tauri-drag-region title={typeof toolbar.title === 'string' ? [toolbar.folder, toolbar.title].filter(Boolean).join(' › ') : undefined}>
