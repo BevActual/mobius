@@ -14,6 +14,12 @@ A full web browser, with Mobius able to read and work on pages for you.
   show when the pointer is on it, and right-clicking a tab gives the rest. Drag a tab to reorder it or across the line
   to pin it. The Mobius mark shows only on tabs Mobius opened or is using; **From Mobius › Opened for research** shows
   just those.
+- **With the Desk on** there is no side bar: your pages stand in the bar. The open one is the address, with the site and
+  the page's title; the others are small tabs beside it, and pinned ones are their icon alone. Click one to show it,
+  middle-click to close it, right-click for the rest, and drag to reorder or pin. When they do not all fit, a number says
+  how many pages there are and opens the list of all of them, which **Alt+L** does too. The icon at the start of the address
+  opens what you can do with the page: Reader, Find, zoom, split view, Copy link, Save as PDF, Print and more. The shield and
+  Reader show in the address when the pointer is on it. A page that is not encrypted says **Not secure**.
 - **A new tab** opens Mobius's start page: your favorites, other sites you visit most, and your reading list. It is drawn
   by Mobius, so none of it is shown to a web page.
 - **Bookmarks** with the star beside the address, **Find** (Ctrl+F), downloads and history. To pin a page, right-click
