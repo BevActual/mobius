@@ -735,11 +735,21 @@ impl Agent {
                         if let Ok(Completion { usage: Some(usage), .. }) = &result {
                             inbox.send(Inbox::Usage { turn_id, kind: "chat", usage: usage.clone() }).ok();
                         }
+                        let tell_window = |inbox: &std::sync::mpsc::SyncSender<Inbox>| {
+                            if let Some((provider, model, setup)) = &ask_window
+                                && let Ok(Some(tokens)) = catch_unwind(AssertUnwindSafe(|| provider.window(model)))
+                            {
+                                inbox.send(Inbox::Window { setup: *setup, tokens }).ok();
+                            }
+                        };
+                        // Refused for its length: what the model holds is told first, so the turn can ask with less.
+                        let refused = result.as_ref().is_err_and(mobius_agent::compaction::is_context_overflow);
+                        if refused {
+                            tell_window(&inbox);
+                        }
                         inbox.send(Inbox::ModelDone { turn_id, result }).ok();
-                        if let Some((provider, model, setup)) = ask_window
-                            && let Ok(Some(tokens)) = catch_unwind(AssertUnwindSafe(|| provider.window(&model)))
-                        {
-                            inbox.send(Inbox::Window { setup, tokens }).ok();
+                        if !refused {
+                            tell_window(&inbox);
                         }
                     });
                 }

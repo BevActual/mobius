@@ -533,6 +533,8 @@ pub struct Turn {
     summarizing: Option<usize>,
     /// A request was refused as too long once already in this turn.
     overflow_retried: bool,
+    /// The size of the last request, as this program counts it.
+    sent: usize,
     /// A model step that failed for a passing reason (no answer in time, a dropped connection, the service busy) was
     /// asked again, and no step has answered since.
     retried: bool,
@@ -833,7 +835,7 @@ impl Engine {
             setup.reads.iter().take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
         };
         let began = history.len() - 1;
-        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), kept: false };
+        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), kept: false };
         if !reads.is_empty() {
             // The reads need the core to run them: the caller goes on with `read_first`.
             turn.reads = Some(Reads { waiting: reads, ..Reads::default() });
@@ -911,6 +913,8 @@ impl Engine {
                 turn.overflow_retried = true;
                 match self.make_room(core, turn, true) {
                     Some(step) => step,
+                    // The model's server has said meanwhile how little it holds, so fewer tools go with the request.
+                    None if self.size_of_request(core, turn) < turn.sent => self.call_model(core, turn),
                     None => self.fail(turn, TOO_LONG.to_owned()),
                 }
             }
@@ -1371,6 +1375,7 @@ impl Engine {
         turn.round = Round::default();
         let request = self.request(core, turn);
         let used = compaction::tokens_of(&request.system, &request.messages, &request.tools);
+        turn.sent = used;
         turn.events.push(AgentEvent::Context { used, limit: self.budget.context_tokens });
         Step::CallModel(request)
     }
@@ -1468,6 +1473,11 @@ impl Engine {
             max_tokens: None,
             format: None,
         }
+    }
+
+    fn size_of_request(&self, core: &Core, turn: &Turn) -> usize {
+        let request = self.request(core, turn);
+        compaction::tokens_of(&request.system, &request.messages, &request.tools)
     }
 
     /// When the next request would be too big for the window: drop old tool output, and if that is not enough, ask
