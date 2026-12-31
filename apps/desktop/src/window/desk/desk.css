@@ -348,11 +348,14 @@ html .app .dk .dk-thread .chat.full :is(.chat-scroll, .composer, .review-strip, 
 .app .dk .dk-hand[data-shape="card"] .chat.full .chat-scroll { box-sizing: border-box; min-height: 150px; margin-bottom: 10px; padding: 50px 24px 18px; border-radius: 28px; background: var(--raised); box-shadow: var(--dk-float); }
 .app[data-one] .dk-hand[data-shape="card"] .chat.full .composer { margin-bottom: 0; border-radius: 28px; background: var(--raised); box-shadow: var(--dk-float); }
 
-.dk-hand[data-shape="page"] { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 56px var(--dk-edge) 0; }
+.dk-hand[data-shape="page"] { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; padding: calc(56px + var(--dk-strip, 0px)) var(--dk-edge) 0; }
 .dk-hand[data-shape="page"] .dk-thread { width: min(720px, 100%); }
 .app .dk-hand[data-shape="page"] .chat.full .composer { margin-bottom: 28px; }
 .dk[data-hand="page"] .dk-top { height: 48px; }
 .dk-thread-bar { position: absolute; left: 12px; right: 150px; top: 8px; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.dk[data-hand="page"]:has(> .dk-top > .window-buttons) { --dk-strip: 28px; }
+.dk[data-hand="page"]:has(> .dk-top > .window-buttons) .dk-top { height: 84px; }
+.dk[data-hand="page"]:has(> .dk-top > .window-buttons) .dk-thread-bar { top: 40px; right: 12px; }
 .dk-thread-bar .convo { min-width: 0; }
 .dk-thread-bar > .dk-round { margin-left: auto; }
 .dk-thread-bar > .dk-round + .dk-round { margin-left: 0; }

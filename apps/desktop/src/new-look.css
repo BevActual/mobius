@@ -37,6 +37,13 @@
 }
 :root:not([data-panels="flat"]) .app[data-one], .app[data-one] { background: var(--side); }
 
+/* Where Mobius draws the window's own buttons (Windows, Linux) they have a strip to themselves over the tools' row. It is
+   part of the bar, so pages still run up under both, and what starts below the bar needs no rule for it. */
+.app[data-one][data-strip] { --strip-h: 28px; --bar-h: 84px; }
+.app[data-strip] > .one-bar { padding-top: var(--strip-h); }
+.app[data-strip] > .one-bar > .window-buttons { position: absolute; top: 0; right: 0; margin: 0; }
+.app[data-one]:not([data-settings]):has([data-under="dark"]):not(:has(:is(.dock.inspector:not([data-beside]), .dock.right, .ui-dock[data-dock="right"]):not([hidden]))) > .one-bar > .window-buttons { --ink: #f4f5f7; }
+
 /* ---- The row */
 .one-bar { grid-area: 1 / 1 / 2 / -1; position: relative; z-index: 6; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); min-width: 0; padding: 0 var(--sp-2) 0 var(--sp-3); -webkit-app-region: drag; }
 .app[data-platform="darwin"] > .one-bar { padding-left: 82px; }
@@ -77,10 +84,8 @@
    name stand on the same dark glass as the tools, since nothing else tells what is behind them. */
 .app[data-one]:not([data-settings]):has([data-under="dark"][data-to-edge]):not(:has(.ui-dock[data-dock="left"])) .one-start { color: var(--ink); }
 .app[data-one]:not([data-settings]):has([data-under="dark"][data-to-edge]):not(:has(.ui-dock[data-dock="left"])) .one-start :is(.dk-back, .one-file) { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
-/* The name is as tall as the way back beside it there, and the window's buttons stand on glass of their own. */
+/* The name is as tall as the way back beside it there. */
 .app[data-one]:not([data-settings]):has([data-under="dark"][data-to-edge]) .one-file { height: 32px; padding: 0 var(--sp-3); border-radius: 16px; }
-.app[data-one]:not([data-settings]):has([data-under="dark"][data-to-edge]) .one-end .window-buttons { height: 38px; margin: 0 0 0 var(--sp-2); border-radius: 19px; overflow: hidden; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
-.app[data-one]:not([data-settings]):has([data-under="dark"][data-to-edge]) .one-end .window-btn { height: 38px; }
 .one-tray { display: flex; align-items: center; }
 .one-item { display: flex; }
 .one-tools:not([data-measuring]) [data-gone] { display: none; }
@@ -128,8 +133,6 @@
 .one-end .one-ask { order: 4; }
 .one-end .one-ask:has(.one-ask-word) { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: auto; min-width: 36px; }
 .one-ask-word { padding-right: 10px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; }
-.one-end > .window-buttons { order: 9; height: var(--bar-h); margin: 0 calc(-1 * var(--sp-2)) 0 var(--sp-2); }
-.one-end .window-btn { height: var(--bar-h); }
 
 /* The buttons in the boxes that open from the bar (Share, Find, a comment). */
 .one-pill { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 30px; padding: 0 13px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; cursor: default; }

@@ -5,7 +5,7 @@ import { PanelTabsProvider } from './PanelTabs';
 import { AppMenuProvider, useAppMenuHost, type AppMenuState } from './AppMenu';
 import { createPortal } from 'react-dom';
 import { Menu, PointMenu, type MenuEntry } from './Menu';
-import { WindowButtons, useWindowTitle } from './WindowButtons';
+import { WindowButtons, ownsTitleBar, useWindowTitle } from './WindowButtons';
 import { fitToolbar, menuRowsOf, type ToolbarPriority } from './toolbarFit';
 import { toggleSideList, useHasOwnName, useSideListOf } from './bar-own';
 import { barNow, onBar, type ToolList } from './one-bar';
@@ -573,7 +573,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
     <ModeSlot.Provider value={modeSlot}>
     <BarContext.Provider value={bar}>
     <PanelTabsProvider app={appKey} open={openRight} mobiusAsked={mobiusAsked}>
-      <div className="app" style={style} {...data} data-one={one ? '' : undefined} data-no-side={toolbar.noSide || undefined} data-work-side={(workSide && !sideSlot) || undefined} data-bar-names={prefs.names || undefined} data-bar-collapsed={(!one && tucked) || undefined} data-bar-plain={toolbar.plain || undefined} data-bar-letters={showLetters || undefined}>
+      <div className="app" style={style} {...data} data-one={one ? '' : undefined} data-strip={(one && ownsTitleBar()) || undefined} data-no-side={toolbar.noSide || undefined} data-work-side={(workSide && !sideSlot) || undefined} data-bar-names={prefs.names || undefined} data-bar-collapsed={(!one && tucked) || undefined} data-bar-plain={toolbar.plain || undefined} data-bar-letters={showLetters || undefined}>
         {/* The title row is the window's title bar: everything not a control in it drags the window. */}
         {workOn && (
           <div className="work-row" data-tauri-drag-region>
@@ -617,8 +617,8 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
                 <span ref={setModeSlot} className="bar-mode" />
                 {one.ask}
               </div>
-              <WindowButtons />
             </div>
+            <WindowButtons />
           </header>
         ) : <>
         <div className="title-row" data-tauri-drag-region data-work={workOn || undefined}>

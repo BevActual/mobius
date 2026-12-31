@@ -201,6 +201,8 @@ test('in a small window the card comes with the row’s name, and the ways of lo
   await shot('card-720');
   await card.getByRole('button', { name: 'Hide the inspector' }).click();
   await expect(card).toBeHidden();
+  // At 720 the ways of looking still fit as words; smaller, they fold.
+  await resizeWindow(mobius!.app, 560, 760);
   await shell.getByRole('button', { name: 'View: Table' }).click();
   await shell.getByRole('menuitemcheckbox', { name: 'Board' }).click();
   await expect(page.getByLabel('Board', { exact: true })).toBeVisible();

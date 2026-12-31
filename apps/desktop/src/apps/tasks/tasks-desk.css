@@ -50,7 +50,7 @@
 .day-event time { flex: none; min-width: 44px; color: color-mix(in srgb, var(--event) 55%, var(--ink)); font-variant-numeric: tabular-nums; }
 .day-event > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .day-part + .day-event { margin-top: var(--sp-3); }
-.tasks-page[data-day] .tasks-empty { padding: var(--sp-6) 0; text-align: left; }
+.tasks-page[data-desk] .tasks-empty { margin: 0; padding: var(--sp-6) 0; text-align: left; }
 
 /* Beside today: what is next, and what has no day. */
 .tasks-next { min-width: 0; padding-top: 12px; }
@@ -64,6 +64,10 @@
 .next-task:is(:hover, [aria-pressed="true"]):not(:disabled) { background: color-mix(in srgb, var(--sel) 55%, transparent); }
 .next-due { font-weight: var(--fw-semibold); opacity: 1; }
 .next-free .next-task { color: var(--muted); }
+.next-free > div { display: flex; align-items: center; gap: 10px; }
+.next-free .task-check { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; padding: 0; border: 1.5px solid var(--muted); border-radius: 50%; background: none; color: var(--muted); }
+.next-free .task-check svg { visibility: hidden; }
+.next-free .task-check:is(:hover, :focus-visible) svg { visibility: visible; }
 .next-more { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 13.5px; }
 
 /* The field, as wide as the drawing has it, and what its words were understood as. */

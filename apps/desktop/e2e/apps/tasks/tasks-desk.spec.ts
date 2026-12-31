@@ -70,6 +70,7 @@ test('Today is the day: its tasks between its events, what is next beside them, 
   const next = page().getByRole('complementary', { name: 'After today' });
   await expect(next.getByRole('region', { name: 'Next' }).locator('dd')).toHaveText(['Weigh the pack', 'Kestrel P2 is dueBook the test hall']);
   await expect(next.getByRole('region', { name: 'No date' })).toContainText('Read the wiring note');
+  await expect(next.getByRole('region', { name: 'No date' }).getByRole('checkbox', { name: 'Read the wiring note' })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) {
     await shell().getByRole('button', { name: 'Close Mobius' }).first().click();
     await shot('today-light');

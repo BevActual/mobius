@@ -12,7 +12,7 @@ import { TaskRepeatDialog } from './TaskRepeatDialog';
 /** The Repeat menu's last choice: opens the custom repeat sheet. */
 const CUSTOM = '__custom';
 const CROSS = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>;
-const TICK = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.5 7 11l5-6" /></svg>;
+export const TICK = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.5 7 11l5-6" /></svg>;
 
 /** A due "YYYY-MM-DD" as a day, and "HH:MM" to and from minutes, for the shared date and time fields. */
 export const dayOf = (due: string): Date => { const [y, m, d] = due.split('-').map(Number); return new Date(y!, m! - 1, d!); };

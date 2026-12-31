@@ -100,6 +100,16 @@ buttons", then "Id go c" to three drawings: no name in any app.
 - A thread keeps its name in its own bar: it is a page of the Desk, not an app.
 - **In code**: `corner` of `AppFrame`, `DeskBack` with a `page`, `deskPlaces`.
 
+### The window's own buttons
+
+Andrew, 31 December 2026: "Should we shift minimize open close up so it dosent interfere with our top row", then "A thin strip
+of their own, on top".
+
+- On Windows and Linux minimize, maximize and close stand in a strip of 28 px over the tools, in every app, in Settings and on the
+  Desk. Nothing else goes in it; it moves the window, and close reaches the very corner. On a Mac the system's own stay where they are.
+- **In code** the strip is part of the bar (`data-strip` in `new-look.css`): `--bar-h` holds both, so a page runs up under them and
+  starts below them as it did below the bar. Nothing measures from the top of the window with a number of its own.
+
 ### The list at the left
 
 Andrew, 31 December 2026: "should we identify other apps we need this in", "We can look at making it a collapsable as well", then

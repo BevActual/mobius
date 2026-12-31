@@ -198,7 +198,7 @@ test('an OFX statement comes in to a new account once, and again adds nothing', 
   await dialog.getByRole('button', { name: 'Bring in 2' }).click();
   await expect.poll(() => book().accounts.map((a) => a.name)).toEqual(['Everyday account', 'Savings 7766']);
   await show('Transactions');
-  await expect(view().getByRole('complementary', { name: 'Accounts' })).toContainText('$501.25');
+  await expect(shell().getByRole('complementary', { name: 'Accounts' })).toContainText('$501.25');
 
   // The same file again: its bank ids are already there, and it goes to the account whose name ends with its number.
   dialog = await bringIn('savings.ofx');
