@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { Menu, PointMenu, type MenuEntry } from './Menu';
 import { WindowButtons, useWindowTitle } from './WindowButtons';
 import { fitToolbar, menuRowsOf, type ToolbarPriority } from './toolbarFit';
+import { useHasOwnName } from './bar-own';
 import { barNow, onBar, type ToolList } from './one-bar';
 import { WorkTiles } from './WorkTiles';
 import { WorkHead, WorkSpaceRest, tabEntries } from './work-menus';
@@ -378,6 +379,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
 
   // ---- Tabs: the app's own (or Home), View, and a contextual tab while something is selected.
   const appKey = toolbar.app ?? 'app';
+  const ownName = useHasOwnName(appKey);
   const [own, setOwnTabs] = useState<ToolbarTab[]>([]);
   const [contextual, setContextual] = useState<ContextualTab[]>([]);
   const [choice, setChoice] = useState<TabChoice>(() => ({ chosen: loadTab(appKey), back: null }));
@@ -573,12 +575,13 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
           <header className="one-bar" data-tauri-drag-region>
             <div className="one-start" data-tauri-drag-region>
               {toolbar.lead}
-              <div className="one-name" data-tauri-drag-region>
+              {/* An app that draws the name itself (OneBarName) leaves it here for screen readers only. */}
+              {ownName ? <h1 className="sr-only">{title}</h1> : <div className="one-name" data-tauri-drag-region>
                 <h1 className="strip-title" data-tauri-drag-region title={typeof toolbar.title === 'string' ? [toolbar.folder, toolbar.title].filter(Boolean).join(' › ') : undefined}>
                   <NameMenu title={title} words={typeof toolbar.title === 'string' ? toolbar.title : ''} />
                 </h1>
                 {toolbar.sub && <span className="toolbar-sub" data-tauri-drag-region>{toolbar.sub}</span>}
-              </div>
+              </div>}
               {sideButton}
             </div>
             <div className="one-place" data-tauri-drag-region>

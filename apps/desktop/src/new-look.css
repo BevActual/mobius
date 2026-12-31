@@ -62,7 +62,7 @@
 :is(.one-group, .one-history, .one-tray:has(button), .one-modes, .one-mode-now, .glass-over) { box-sizing: border-box; height: 38px; padding: 1px; border-radius: 19px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge); }
 /* Over a dark picture, film or scene the glass is dark and its icons light, whatever the theme. The app says so with
    data-under="dark" on its view; the bar's right end stays the theme's own while a panel is docked under it. */
-.app[data-one]:not([data-settings]):has([data-under="dark"]) :is(.one-history, .one-place), .app[data-one]:not([data-settings]):has([data-under="dark"]):not(:has(:is(.dock.inspector, .dock.right):not([hidden]))) .one-end, .app[data-one] [data-under="dark"] .glass-over {
+.app[data-one]:not([data-settings]):has([data-under="dark"]) :is(.one-history, .one-place), .app[data-one]:not([data-settings]):has([data-under="dark"]):not(:has(:is(.dock.inspector:not([data-beside]), .dock.right):not([hidden]))) .one-end, .app[data-one] [data-under="dark"] .glass-over {
   --ink: #f4f5f7; --bg: #1d1f24; --raised: #70747f; --muted: #c4c8d0; --glass: var(--glass-dark); --lit-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.16), 0 6px 18px -8px rgb(0 0 0 / 0.5); --pick: rgb(255 255 255 / 0.22); --tint-ink: #fff;
 }
 :is(.one-group, .one-modes) + :is(.one-group, .one-modes), .one-history + .one-slot { margin-left: 8px; }
