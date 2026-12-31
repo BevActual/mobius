@@ -276,7 +276,7 @@ function saidTime(text: string): { rest: string; time: string; phrase: string } 
   if (ampm) {
     if (h < 1 || h > 12) return null;
     h = (h % 12) + (ampm.toLowerCase() === 'pm' ? 12 : 0);
-  }
+  } else if (h >= 1 && h <= 6 && !hRaw!.startsWith('0')) h += 12; // "at 3" is the afternoon's, as in Calendar.
   if (h > 23 || min > 59) return null;
   return { rest: text.slice(0, m.index).trim(), time: `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`, phrase: m[0].trim() };
 }

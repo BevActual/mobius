@@ -191,6 +191,8 @@ describe('times and repeats', () => {
     expect(when('Call Sam tomorrow at 3pm')).toEqual({ text: 'Call Sam', due: '2026-11-07', time: '15:00', phrase: 'tomorrow at 3pm' });
     expect(when('Stand-up mon 9:30')).toEqual({ text: 'Stand-up', due: '2026-11-09', time: '09:30', phrase: 'mon 9:30' });
     expect(when('Ring Mum at 6pm')).toEqual({ text: 'Ring Mum', due: '2026-11-06', time: '18:00', phrase: 'at 6pm' });
+    expect(when('Call the bank tomorrow at 3')).toMatchObject({ time: '15:00' });
+    expect(when('Run tomorrow at 7')).toMatchObject({ time: '07:00' });
     expect(when('Lunch at 12am')).toEqual({ text: 'Lunch', due: '2026-11-06', time: '00:00', phrase: 'at 12am' });
     expect(when('Gym 7am')?.time).toBe('07:00');
     // Numbers that are not times stay words; a day alone still works.

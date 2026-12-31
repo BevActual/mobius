@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CalendarEvent } from '@mobius/shared';
 import { useDictation } from '../../composer/useDictation';
 import { FootField } from '../../ui';
-import { draftOf, readEvent, SaidEvent } from './QuickEvent';
+import { readEvent } from '../../common/time/said-event';
+import { draftOf, SaidEvent } from './QuickEvent';
 import type { CalendarState } from './useCalendar';
 
 const MIC = <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v2.500" /></svg>;
