@@ -202,7 +202,7 @@ test('Mobius’s changes are answered one by one under their own lines', async (
   await ask('Guard the division');
   await expect(change.locator('.change-float')).toHaveCount(2);
   await shot('two-changes');
-  await change.locator('.change-float').first().getByRole('button', { name: /^Undo/ }).click();
+  await change.locator('.change-float').first().getByRole('button', { name: /^Discard/ }).click();
   await expect.poll(budget).toContain('// Splits a budget');
   await expect(change.locator('.change-float')).toHaveCount(1);
   await change.locator('.change-float').getByRole('button', { name: /^Keep/ }).click();

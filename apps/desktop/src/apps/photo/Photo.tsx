@@ -194,7 +194,7 @@ function PhotoView({ photos, canEmail, review, working, onDrop, onAsk, onEditInP
   const more: MenuEntry[] = [{ label: 'Fill', detail: 'Take something out or put something in', checked: tab === 'fill', run: () => setTab('fill') }, { label: 'Snapshots', detail: 'Looks kept by name', checked: tab === 'snapshots', run: () => setTab('snapshots') },
     { label: 'Show clipping', keys: 'J', separated: true, checked: clip, run: () => setClip((on) => !on) }, { label: 'All settings', checked: !few, run: () => { setTab('adjust'); setAllSettings(few); } }];
   return (
-    <section className="photo-page photo-view" data-under={dark ? 'dark' : undefined} aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+    <section className="photo-page photo-view" data-under={dark ? 'dark' : undefined} data-to-edge={dark || undefined} aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
       <ToolbarUndoFrom canUndo={photos.canUndo} canRedo={photos.canRedo} />
       {one && <PhotoEditBar tab={tab} onTab={goTo} {...(noSide ? { desk: { note: many, picked: edits.flag === 'pick', onPick: () => void photos.mark(open.path, { flag: edits.flag === 'pick' ? null : 'pick' }), away: !beside.open } } : {})} auto={{ on: auto !== undefined, toggle: toggleAuto }} comparing={comparing}
