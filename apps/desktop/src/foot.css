@@ -27,10 +27,14 @@
 
 /* The tools that make something, and the one field for words, at the foot of the work (Foot.tsx). The view they are in is
    positioned, and leaves `--foot-room` under its last row. */
-:root { --foot-room: 84px; }
+:root { --foot-room: 84px; --covered: 0px; }
+/* Where the open thread slides over the page instead of standing beside it, they keep to what it leaves free. (Rooms makes
+   its whole plan narrower for that.) */
+@media (max-width: 1100px) { .app[data-one] > .body:has(> .dock.right:not([data-floating], [hidden])) > :not(.dock) { --covered: var(--right-w); } }
+.app .rooms-body { --covered: 0px; }
 .ui-foot-tools.ui-foot-tools {
-  position: absolute; z-index: 4; left: 50%; bottom: var(--sp-4); translate: -50% 0; display: flex; align-items: center; gap: 2px;
-  max-width: calc(100% - var(--sp-8)); height: 44px; padding: 4px; border-radius: 22px; color: var(--ink); overflow-x: auto; scrollbar-width: none;
+  position: absolute; z-index: 4; left: calc((100% - var(--covered)) / 2); bottom: var(--sp-4); translate: -50% 0; display: flex; align-items: center; gap: 2px;
+  max-width: calc(100% - var(--sp-8) - var(--covered)); height: 44px; padding: 4px; border-radius: 22px; color: var(--ink); overflow-x: auto; scrollbar-width: none;
 }
 .ui-foot-tools button { flex: none; display: grid; place-items: center; min-width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: none; color: var(--ink); font: inherit; cursor: default; }
 .ui-foot-tools button:is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
@@ -43,7 +47,7 @@
 .ui-foot-own { flex: none; display: flex; align-items: center; gap: 2px; margin-left: 4px; padding-left: 6px; border-left: var(--hairline-w) solid color-mix(in srgb, var(--ink) 20%, transparent); }
 
 .ui-foot-field.ui-foot-field {
-  position: absolute; z-index: 4; left: 50%; bottom: var(--sp-4); translate: -50% 0; box-sizing: border-box; width: min(560px, calc(100% - var(--sp-8)));
+  position: absolute; z-index: 4; left: calc((100% - var(--covered)) / 2); bottom: var(--sp-4); translate: -50% 0; box-sizing: border-box; width: min(560px, calc(100% - var(--sp-8) - var(--covered)));
   height: auto; margin: 0; padding: 0; border-radius: 23px;
 }
 .ui-foot-line { display: flex; align-items: center; gap: var(--sp-2); height: 46px; padding: 0 var(--sp-2) 0 var(--sp-4); }
