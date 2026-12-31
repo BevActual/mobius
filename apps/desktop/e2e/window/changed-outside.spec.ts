@@ -268,4 +268,62 @@ test('a deck: slides changed here and written over by another program are kept a
   await back();
   await expect.poll(names).toBe('one three five');
   await expect.poll(decks).toEqual([deck('one'), deck('one', 'three', 'five')].sort());
+  // It says so, and shows the copy.
+  const line = shell().locator('.ui-undo', { hasText: 'Another program changed “Numbers”. Your version is kept.' });
+  await expect(line).toBeVisible();
+  await line.getByRole('button', { name: 'Show' }).click();
+  await expect(line).toHaveCount(0);
+  await expect.poll(names).toBe('one');
+});
+
+test('words put aside are said in one line, which opens the version that has them', async () => {
+  const back = () => shell().evaluate(() => window.dispatchEvent(new Event('focus')));
+  await openIn('Notes');
+  const note = shell().locator('.ProseMirror').first();
+  await expect(note).toContainText('Last line.');
+  await note.click();
+  await shell().keyboard.press('Control+a');
+  await shell().keyboard.insertText('All of it mine.');
+  await expect.poll(() => fs.readFileSync(noteFile(), 'utf8')).toContain('All of it mine.');
+  // Read by the other program first: nothing is missing, and nothing is said.
+  const line = shell().locator('.ui-undo', { hasText: 'Another program changed “Plan”. Your words are kept.' });
+  fs.writeFileSync(noteFile(), `${fs.readFileSync(noteFile(), 'utf8').trimEnd()}\n\nAnd theirs.\n`);
+  await back();
+  await expect(note).toContainText('And theirs.');
+  await expect(line).toHaveCount(0);
+  await note.getByText('And theirs.').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.insertText(' Mine again.');
+  await expect.poll(() => fs.readFileSync(noteFile(), 'utf8')).toContain('Mine again.');
+  fs.writeFileSync(noteFile(), '# Plan\n\nOnly theirs.\n');
+  await back();
+  await expect(note).toContainText('Only theirs.');
+  await expect(line).toBeVisible();
+  if (process.env.SHOTS) await shell().screenshot({ path: `${process.env.SHOTS}/kept-line.png` });
+  await line.getByRole('button', { name: 'Show' }).click();
+  await expect(shell().getByLabel('The note as it was')).toContainText('And theirs. Mine again.');
+  if (process.env.SHOTS) await shell().screenshot({ path: `${process.env.SHOTS}/kept-version.png` });
+});
+
+test('a board changed at one spot here and by another program asks which to keep', async () => {
+  const at = path.join(userData, 'workspace', 'boards', 'Offsite', 'Ideas.json');
+  const board = (text: string) => ({ version: 1, items: [{ id: 's1', type: 'sticky', x: 0, y: 0, w: 180, h: 180, color: 'yellow', text }] });
+  const text = () => (JSON.parse(fs.readFileSync(at, 'utf8')) as { items: { text: string }[] }).items[0]!.text;
+  fs.mkdirSync(path.dirname(at), { recursive: true });
+  fs.writeFileSync(at, JSON.stringify(board('Book the hall')));
+  await openIn('Whiteboard', 'Ideas');
+  const sticky = shell().getByRole('application', { name: 'Whiteboard' }).getByLabel(/^Sticky: /);
+  await expect(sticky).toBeVisible();
+  fs.writeFileSync(at, JSON.stringify(board('Book their hall')));
+  await sticky.dblclick();
+  await shell().keyboard.press('Control+a');
+  await shell().keyboard.type('Book my hall');
+  await shell().keyboard.press('Escape');
+  const asks = shell().locator('.ui-undo', { hasText: '“Ideas” was changed somewhere else too.' });
+  await expect(asks).toBeVisible({ timeout: 10_000 });
+  if (process.env.SHOTS) await shell().screenshot({ path: `${process.env.SHOTS}/which-version.png` });
+  expect(text()).toBe('Book their hall');
+  await asks.getByRole('button', { name: 'Keep mine' }).click();
+  await expect.poll(text).toBe('Book my hall');
+  await expect(asks).toHaveCount(0);
 });

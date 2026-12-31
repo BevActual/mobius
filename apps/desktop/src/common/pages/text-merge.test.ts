@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeFile, mergeText } from './text-merge';
+import { mergeFile, mergeText, holdsAll } from './text-merge';
 
 describe('mergeText', () => {
   const base = '# Plan\n\nShip on Monday.\n\nCall the printer.\n';
@@ -71,5 +71,23 @@ describe('mergeFile', () => {
   });
   it('treats a page that only looks like JSON as text', () => {
     expect(mergeFile('[Plan](a)\n\nx\n', '[Plan](a) mine\n\nx\n', '[Plan](a)\n\nx y\n')).toBe('[Plan](a) mine\n\nx y\n');
+  });
+});
+
+describe('holdsAll', () => {
+  it('tells a text made from ours from one made before it', () => {
+    const base = '# Plan\n\nFirst line.\n\nLast line.\n';
+    // All written anew here, and added to there.
+    expect(holdsAll(base, 'Mine.\n', 'Mine.\n\nAnd theirs.\n')).toBe(true);
+    expect(holdsAll(base, 'Mine.\n', '# Plan\n\nFirst line, by them.\n\nLast line.\n')).toBe(false);
+    expect(holdsAll(base, 'Mine.\n', base)).toBe(false);
+    // A line of ours in the middle.
+    const ours = '# Plan\n\nFirst line.\n\nMine here.\n\nLast line.\n';
+    expect(holdsAll(base, ours, ours.replace('Last line', 'The end'))).toBe(true);
+    expect(holdsAll(base, ours, base.replace('Last line', 'The end'))).toBe(false);
+    expect(holdsAll(base, ours, ours.replace('Mine here', 'Mine'))).toBe(false);
+    // Taken out here, and back again there.
+    expect(holdsAll(base, '# Plan\n\nLast line.\n', base)).toBe(false);
+    expect(holdsAll(base, '# Plan\n\nLast line.\n', '# The plan\n\nLast line.\n')).toBe(true);
   });
 });

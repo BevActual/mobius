@@ -6,13 +6,14 @@ import { copyTitle, liveTitle, nearestPage, onPageChanged, retitled, type SaveSt
 import { NOTE_ADDED_EVENT } from '../between/pieces';
 import { saveBeforeQuit, saveTypedOnHandBack } from '../basics/saveBeforeQuit';
 import { LiveText, cameFromElsewhere, parsesAsJson } from '../../editor/live-text';
-import { mergeFile } from '../pages/text-merge';
+import { holdsAll, mergeFile } from '../pages/text-merge';
 import { pointerFree } from '../basics/pointer-free';
 import { syncing } from '../basics/apart-id';
 import { flushSync } from 'react-dom';
 import { isLockedNote, makeKey, rememberPassword, seal, sessionPassword, unseal, type NoteKey } from './note-lock';
 import { workWindow } from '../work/work-window';
 import { APP_CARDS } from '@mobius/shared';
+import { sayWordsKept } from './words-kept';
 import { Went, nameAfter, onMoved } from './moved';
 import { KeptSteps } from '../../review/kept-steps';
 
@@ -209,10 +210,14 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     // Both changed the same words: the person is asked, and theirs is kept with the question.
     if (mergeFile(saved, mine, there) === null) return true;
     // All of it is in there too: the other program had read it.
-    if (mergeFile(asReadNow.current, saved, there) === there) return true;
+    if (holdsAll(asReadNow.current, saved, there)) return true;
     const kept = await api.keepVersion?.(path, saved).catch(() => null);
-    return (!!kept && !isNotesFailure(kept)) || (await copyBeside(p, saved)) !== null;
-  }, [api, copyBeside]);
+    const folder = folderOfKind(kind), said = { file: `${folder}/${path}`, name: liveTitle(kind === 'slides' ? '' : there, p.title || path) };
+    if (kept && !isNotesFailure(kept)) { sayWordsKept({ ...said, version: kept.whenMs }); return true; }
+    const copy = await copyBeside(p, saved);
+    if (copy) sayWordsKept({ ...said, copy: `${folder}/${copy.path}` });
+    return copy !== null;
+  }, [api, kind, copyBeside]);
   const saveNow = useCallback(async (force = false, tries = 10): Promise<boolean> => {
     window.clearTimeout(timer.current);
     const { page: p, text: sent } = live.current;
@@ -869,11 +874,12 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
         if (isNotesFailure(got) || now.page?.path !== p.path || now.page.base !== p.base || now.status !== 'saved' || followed() || got.modified === p.base) return;
         await load(p.path, p.title, true, true);
         setReloads((n) => n + 1);
+        void refresh();
       } catch { /* Looked at again the next time. */ } finally { looking = false; }
     })();
     window.addEventListener('focus', look);
     return () => window.removeEventListener('focus', look);
-  }, [active, api, load]);
+  }, [active, api, load, refresh]);
 
   // Another way of the space shown, or the real one again (useWays.ts): the list and the open page are read from it. A
   // page only the other way has gives its place to the one beside it.

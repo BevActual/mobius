@@ -56,6 +56,7 @@ import { DocPageSetup } from './DocPageSetup';
 import { ASK_HERE } from '../../mobius/AskBox';
 import { CommentComposer, CommentList, commentLine, useNoteComments } from '../../common/pages/NoteComments';
 import { NoteHistory, dayOf } from '../../common/pages/NoteHistory';
+import { onShowVersion } from '../../common/library/words-kept';
 import { ThroughTime } from '../../common/pages/ThroughTime';
 import { copyFormatted, copyText, pageAsHtml } from '../../common/pages/note-share';
 import { FindMarks } from '../../common/pages/doc-find';
@@ -1346,6 +1347,10 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const [history, setHistory] = useState<false | 'time' | 'list'>(false);
   const [restored, setRestored] = useState<{ was: string; label: string } | null>(null);
   useEffect(() => { setHistory(false); setRestored(null); }, [path]);
+  // One version asked for by the line that says it was kept (words-kept.ts).
+  const [firstAt, setFirstAt] = useState<number | null>(null);
+  useEffect(() => { if (!history) setFirstAt(null); }, [history]);
+  useEffect(() => (path && editor ? onShowVersion(`docs/${path}`, (when) => { setFirstAt(when); setHistory('time'); }) : undefined), [path, editor]);
   /** Another whole text for this page, as one step Ctrl+Z takes back. */
   const putWhole = (text: string) => {
     if (editor && !editor.isDestroyed) { replaceAsEdit(editor, docs.text, text); known.current = text; }
@@ -1630,7 +1635,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
             {problem && <p className="tasks-message" role="alert">{problem}</p>}
             {redLinks.length > 0 && <style>{`${redLinks.map((h) => `.wiki-doc .doc-page a[href="${CSS.escape(h)}"]`).join(', ')} { color: var(--red); text-decoration-style: dotted; }`}</style>}
             <div className="doc-sheet" data-new={wholeNew || undefined} data-beside={beside || undefined} data-comments={besideWide || undefined}>
-              {history === 'time' && path && editor && <ThroughTime key={path} kind="docs" path={path} text={docs.text} editor={editor} over={section.current} onRestore={restore} onList={() => setHistory('list')} onClose={() => { setHistory(false); window.setTimeout(() => editor.commands.focus(undefined, { scrollIntoView: false })); }} onNote={setNote} />}
+              {history === 'time' && path && editor && <ThroughTime key={`${path} ${firstAt ?? ''}`} first={firstAt} kind="docs" path={path} text={docs.text} editor={editor} over={section.current} onRestore={restore} onList={() => setHistory('list')} onClose={() => { setHistory(false); window.setTimeout(() => editor.commands.focus(undefined, { scrollIntoView: false })); }} onNote={setNote} />}
               <EditorContent editor={editor} className="doc-paper" hidden={!!history} onMouseUp={() => { if (editor) window.setTimeout(() => placeSelection(editor), 0); }}
                 onContextMenu={(e) => { if (!editor) return; e.preventDefault(); setEditMenu({ x: e.clientX, y: e.clientY }); }} />
               {!history && besidePage}

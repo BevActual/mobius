@@ -67,6 +67,7 @@ import { Highlight } from '../../common/pages/note-highlight';
 import { NoteFold } from './note-fold';
 import { LockDialog, LockedNote } from './NoteLock';
 import { NoteHistory, dayOf } from '../../common/pages/NoteHistory';
+import { onShowVersion } from '../../common/library/words-kept';
 import { ThroughTime } from '../../common/pages/ThroughTime';
 import './notes.css';
 import { CommentComposer, CommentList, useNoteComments } from '../../common/pages/NoteComments';
@@ -928,6 +929,10 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   const [history, setHistory] = useState<false | 'time' | 'list'>(false);
   const [restored, setRestored] = useState<{ was: string; label: string } | null>(null);
   useEffect(() => { setHistory(false); setRestored(null); }, [path]);
+  // One version asked for by the line that says it was kept (words-kept.ts).
+  const [firstAt, setFirstAt] = useState<number | null>(null);
+  useEffect(() => { if (!history) setFirstAt(null); }, [history]);
+  useEffect(() => (path && editor ? onShowVersion(`${notes.kind}/${path}`, (when) => { setFirstAt(when); setHistory('time'); }) : undefined), [path, editor]);
   /** Another whole text for this page, as one step Ctrl+Z takes back. */
   const putWhole = (text: string) => {
     if (editor && !editor.isDestroyed && !sourceNow.current) { replaceAsEdit(editor, notes.text, text); known.current = text; }
@@ -1330,7 +1335,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
       )}
       {history === 'time' && path && editor && (
         <div className="note-scroll">
-          <ThroughTime key={path} kind="notes" path={path} text={notes.text} editor={editor} over={section.current} onRestore={restore} onList={() => setHistory('list')} onNote={setShared}
+          <ThroughTime key={`${path} ${firstAt ?? ''}`} first={firstAt} kind="notes" path={path} text={notes.text} editor={editor} over={section.current} onRestore={restore} onList={() => setHistory('list')} onNote={setShared}
             onClose={() => { setHistory(false); window.setTimeout(() => editor.commands.focus(undefined, { scrollIntoView: false })); }} />
         </div>
       )}
