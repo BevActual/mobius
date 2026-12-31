@@ -92,3 +92,6 @@ the settings in their column, as before.
 | Passwords | On the logins used lately | None, on purpose | Open and sign in first on the card |
 | Notes | On all its notes, as a wall of cards; a card, a tab, search or a link goes straight to the note | The note itself | Text tools at the foot; notebooks under the name |
 | Code | On its last file, or the project | As before | Run, the tests, changes and Terminal in one capsule at the foot; files and branches under the name; Mobius's changes answered under their own lines; the list, Changes and the bottom panels can stay open |
+| Calendar | On its days | A day, the next seven days | As before |
+| Video | On its last film | None yet | Cut, words, voice and Add over the timeline, the shot's settings beside it, words to cross out once what was said is known |
+| Motion | On its last animation | None yet | Text, shapes and Add over the timeline, the chosen move's line, bounce and length beside the stage |
