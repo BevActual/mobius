@@ -11,9 +11,11 @@ on the Desk or in the app before that page goes.
 ## 1. Opening
 
 - **An app opens on a thing**, the one last used in the space showing. It has no page of its own for choosing.
-- **With nothing to open, the Desk shows the app's shelf** (`window/desk/DeskShelf.tsx`) and the app stays closed: a new
-  one, what a new one can start from, and what there is, with the field finding among them. The shelf is also one press
-  away in All apps, under New, and each start is found by its name in the field ("Invoice").
+- **With nothing to open, or once its last thing was closed, the Desk shows the app's shelf**
+  (`window/desk/DeskShelf.tsx`) and the app stays closed: a new one, what a new one can start from (the person's own
+  templates first), and what there is, with the field finding among them. What was closed last is first there, and
+  doesn't open again by itself. The shelf is also one press away in All apps, under New, and each start is found by its
+  name in the field ("Invoice").
 - **What is made in a space is the space's**, and is made only when chosen, so looking in an app leaves nothing behind.
 - **An app whose list is the work opens on the list**: Mail, Messages, Calendar, Files, Contacts and Passwords. New email and
   New event are in All apps beside the others.
@@ -68,6 +70,10 @@ Shared by every app (`src/ui`), so none makes its own:
   is for the whole file. With `words`, names stand under things few know by their picture (a resistor, a shelf).
 - **One field at the foot** (`FootField`) where an app takes words: to add in Tasks and Calendar, to find in Files and
   Database. In it stands an example of what can be said. The last row ends above it (`--foot-room`).
+- **A step back of the app's own** (`useStepBack`): an open note goes back to all notes first. The button at the top left
+  then has that name; the keys for the Desk still go to the Desk, and the arrow beside it has the way back to the space.
+- **A name the app draws itself** (`OneBarName`): the Browser's address stands where the name does, and opens the same menu.
+  The app's list then opens under what is marked `data-list-from`, as wide as its panel's `overWidth`.
 
 A tool that moves to the foot stays in the list Ctrl+K finds tools in. With the Desk off (`useNoSide()` is false) the tools are in the bar and
 the settings in their column, as before.
@@ -77,8 +83,21 @@ the settings in their column, as before.
 | App | Opening | Cards | Tools |
 | --- | --- | --- | --- |
 | Docs | Shelf | A document's list to tick | Style can stay open at the side |
-| Sheets | Shelf | Chosen cells | Style can stay open at the side |
-| Slides | Shelf | The deck itself | Format can stay open at the side |
-| Mail | On its list | Mail to answer | As before |
+| Sheets | Shelf | Chosen cells | Style can stay open at the side; sums and charts at the foot |
+| Slides | Shelf | The deck itself | Font, size and color beside the chosen box; Format can stay open at the side |
+| Mail | On its list: what needs an answer, then the rest | Mail to answer | The reply at an email's foot |
 | Rooms | On its last home | The home itself | Tools and furniture at the foot, settings beside the piece |
-| Calendar | On its days | A day, the next seven days | As before |
+| Calendar | On its days, today the widest | A day, the next seven days | A sentence at the foot adds an event |
+| 3D | On its last scene | The scene itself | Tools at the left, settings beside the thing, the picture at the foot |
+| Design | On its last design | As before | Drawing tools at the foot, settings beside the layer, Try it in the bar |
+| Circuits | On its last circuit | As before | Parts at the foot, Run beside them, and a card with what it does while it runs |
+| Money | On the month | As before | A sentence at the foot adds what was spent |
+| Page layout | On its last pages | As before | Pages in a strip at the foot, settings beside what is chosen |
+| Browser | On its open pages | As before | The pages stand in the bar, the open one as its address |
+| Contacts | On who you were in touch with lately | As before | How to reach them first on the card |
+| Passwords | On the logins used lately | None, on purpose | Open and sign in first on the card |
+| Notes | On all its notes, as a wall of cards; a card, a tab, search or a link goes straight to the note | The note itself | Text tools at the foot; notebooks under the name |
+| Code | On its last file, or the project | As before | Run, the tests, changes and Terminal in one capsule at the foot; files and branches under the name; Mobius's changes answered under their own lines; the list, Changes and the bottom panels can stay open |
+| Video | On its last film | None yet | Cut, words, voice and Add over the timeline, the shot's settings beside it, words to cross out once what was said is known |
+| Motion | On its last animation | None yet | Text, shapes and Add over the timeline, the chosen move's line, bounce and length beside the stage |
+| Recorder | On what will be recorded, with the newest at the foot; the list, a tab or search goes straight to a recording | None yet | One row under the picture: what, camera, voice, sound, Record; marks at the foot of a screenshot; the rest under the name |

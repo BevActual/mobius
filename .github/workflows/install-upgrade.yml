@@ -25,17 +25,19 @@ on:
         default: 'v0.1.44'
       to:
         description: 'The release to update to (its tag; a draft release is fine)'
-        required: true
+      to_run:
+        description: 'Or the number of a Release run made by hand, whose installer is not in a release'
   # Its own changes, and the installer's: the last two published releases, so the steps themselves are tried.
   pull_request:
     paths:
       - .github/workflows/install-upgrade.yml
       - scripts/install-upgrade.mjs
-      - crates/mobius-shell/windows/installer-hooks.nsh
+      - crates/mobius-shell/windows/installer/**
 
 # Write, only so a draft release's installer can be downloaded: nothing here uploads, tags or publishes.
 permissions:
   contents: write
+  actions: read
 
 jobs:
   install:
@@ -44,6 +46,7 @@ jobs:
     env:
       ASKED_FROM: ${{ inputs.from }}
       ASKED_TO: ${{ inputs.to }}
+      ASKED_RUN: ${{ inputs.to_run }}
       GH_TOKEN: ${{ github.token }}
       MOBIUS_NO_UPDATES: '1'
     steps:
@@ -65,10 +68,27 @@ jobs:
             Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Sort-Object { [version]($_ -replace '^v', '') } -Descending)
           $from = if ($env:ASKED_FROM) { $env:ASKED_FROM } else { $published[1] }
           $to = if ($env:ASKED_TO) { $env:ASKED_TO } else { $published[0] }
+          if ($env:ASKED_RUN) {
+            # This job may write to the repository, so it starts only what this repository's Release workflow made by hand.
+            if ($env:ASKED_RUN -notmatch '^\d+$') { throw "Not the number of a run: $env:ASKED_RUN" }
+            $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:ASKED_RUN" | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw "No run $env:ASKED_RUN here" }
+            if (($run.path -replace '@.*$', '') -ne '.github/workflows/release.yml' -or $run.event -ne 'workflow_dispatch' -or $run.head_repository.full_name -ne $env:GITHUB_REPOSITORY -or $run.conclusion -ne 'success') {
+              throw "Run $env:ASKED_RUN is $($run.path) by $($run.event) on $($run.head_repository.full_name), $($run.conclusion): not a finished Release run of this repository started by hand"
+            }
+            $made = Join-Path $env:RUNNER_TEMP 'made'
+            gh run download $env:ASKED_RUN --repo $env:GITHUB_REPOSITORY --name installer --dir $made
+            $setup = Get-ChildItem $made -Recurse -Filter '*_x64-setup.exe' | Select-Object -First 1
+            if (-not $setup) { throw "No installer in run $env:ASKED_RUN" }
+            $to = "v$($setup.Name -replace '^Mobius_(.+)_x64-setup\.exe$', '$1')"
+            New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP $to) | Out-Null
+            Move-Item $setup.FullName (Join-Path $env:RUNNER_TEMP $to)
+          }
           Write-Host "From $from to $to"
           "FROM=$from", "TO=$to" >> $env:GITHUB_ENV
           foreach ($tag in $from, $to) {
             $dir = Join-Path $env:RUNNER_TEMP $tag
+            if (Test-Path $dir) { continue }
             gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern '*_x64-setup.exe' --dir $dir
             if ($LASTEXITCODE -ne 0) { throw "No installer on release $tag" }
             Get-ChildItem $dir | ForEach-Object { Write-Host "${tag}: $($_.Name) ($([math]::Round($_.Length / 1MB)) MB)" }

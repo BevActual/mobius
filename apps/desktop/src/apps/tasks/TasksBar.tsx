@@ -1,4 +1,4 @@
-import { BAR_ICONS as I, barIcon, OneBarTools, OverMenu, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS as I, barIcon, OneBarTools, OverMenu, Segmented, useNoSide, useOneBarShell, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
  * Tasks' tools in the one-row bar (docs/design/guide.md, The top bar): adding first, then what can be done with the
@@ -35,11 +35,20 @@ export interface TasksLook {
   filtered: string | null;
   sort: readonly MenuEntry[];
   sorted: string | null;
+  /** A list is shown as a list or as a timeline; null for a view across lists. */
+  as: { now: ListAs; set: (as: ListAs) => void } | null;
+}
+export type ListAs = 'list' | 'timeline';
+
+/** List or Timeline, beside a list's name in either bar. */
+export function TasksAs({ as }: Pick<TasksLook, 'as'>) {
+  return as && <Segmented className="tasks-as" label="Show the list as" value={as.now} onChange={as.set} choices={[{ value: 'list', label: 'List' }, { value: 'timeline', label: 'Timeline' }]} />;
 }
 
-export function TasksOver({ onHeading, filter, filtered, sort, sorted }: TasksLook) {
+export function TasksOver({ onHeading, filter, filtered, sort, sorted, as }: TasksLook) {
   return (
     <span className="tasks-over">
+      <TasksAs as={as} />
       {onHeading && <button type="button" className="over-menu" aria-label="New heading" title="New heading: a section in this list" onClick={onHeading}>Heading</button>}
       <OverMenu label="Show which tasks" name={`Show: ${filtered ?? 'All tasks'}`} now={filtered ?? 'All tasks'} on={filtered !== null} entries={filter} />
       <OverMenu label="Sort by" name={`Sort by: ${sorted ?? 'Manual'}`} now={sorted ? `By ${sorted.toLowerCase()}` : 'Sort'} on={sorted !== null} entries={sort} />
@@ -47,9 +56,11 @@ export function TasksOver({ onHeading, filter, filtered, sort, sorted }: TasksLo
   );
 }
 
-export function TasksBar({ onAdd, look: { onHeading, filter, sort }, days, lists, picked }: {
+export function TasksBar({ onAdd, look: { onHeading, filter, sort }, looks, days, lists, picked }: {
   onAdd: () => void;
   look: TasksLook;
+  /** The page can show some tasks only, or in another order. */
+  looks: boolean;
   /** The days a task can be put on; null is Anytime. */
   days: readonly { label: string; day: string | null }[];
   /** The lists a task can go to. */
@@ -62,7 +73,14 @@ export function TasksBar({ onAdd, look: { onHeading, filter, sort }, days, lists
     { label: 'List', entries: [{ label: 'New task', keys: 'N', run: onAdd }] },
     { label: 'Show', entries: [...filter] }, { label: 'Sort by', entries: [...sort] },
   ];
-  if (!picked) return <OneBarTools app="tasks" first={add} name={head} tools={tools} />;
+  // With no side bar (docs/design/desk.md): a task is added at the foot of the page, the lists and the search are under
+  // the name, how the page shows is there as well, and the chosen task's own tools are in its details beside it.
+  const noSide = useNoSide();
+  const shell = useOneBarShell();
+  const find: BarTool[] = noSide && shell.panels ? [{ label: 'Search', name: 'Search tasks', title: 'Search tasks', icon: I.find, run: () => shell.panels?.toggle('list') }] : [];
+  const apart = (entries: readonly MenuEntry[], what: string) => entries.map((e, i) => ({ ...e, label: `${what}: ${e.label}`, separated: i === 0 }));
+  const name = noSide && looks ? [...head, ...apart(filter, 'Show'), ...apart(sort, 'Sort by')] : head;
+  if (!picked) return <OneBarTools app="tasks" {...(noSide ? {} : { first: add })} groups={[find]} name={name} tools={tools} />;
 
   const them = picked.many ? 'them' : 'it';
   const act: BarTool[] = [
@@ -76,6 +94,6 @@ export function TasksBar({ onAdd, look: { onHeading, filter, sort }, days, lists
   ];
   const clear: BarTool[] = picked.many ? [{ label: 'Clear', name: 'Clear: choose none', title: 'Choose none (Esc)', icon: I.cross, run: picked.onClear }] : [];
   const entry = (t: BarTool): MenuEntry[] => t.run ? [{ label: t.name ?? t.label, icon: t.icon, run: t.run }] : (t.menu ?? []).map((e) => ({ ...e, label: `${t.label}: ${e.label}` }));
-  return <OneBarTools app="tasks" first={add} {...(picked.many ? { note: `${picked.count} chosen` } : {})} groups={[act, place, clear]} name={head}
+  return <OneBarTools app="tasks" {...(noSide ? {} : { first: add })} {...(picked.many ? { note: `${picked.count} chosen` } : {})} groups={noSide && !picked.many ? [find] : [act, place, clear]} name={name}
     tools={[{ label: picked.many ? `${picked.count} chosen` : 'Task', entries: [...act, ...place].flatMap(entry) }, ...tools]} />;
 }

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, recordedNotices, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { deskFrom, launch, recordedNotices, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 let fixture: Fixture;
@@ -39,7 +39,13 @@ const todo = (): Locator => page().getByRole('list', { name: 'To do' });
 const file = (list: string) => path.join(userData, 'workspace', 'tasks', `${list}.md`);
 const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-async function start(replies: ModelReply[] = []): Promise<void> {
+/** Tasks as Mobius now is, with the Desk on and the lists kept open at the side. `old`: as it was before the Desk, which can still be chosen. */
+async function start(replies: ModelReply[] = [], { old = false } = {}): Promise<void> {
+  if (!old) {
+    // What a test's Mobius starts with (harness.ts), as those are only written where there are no choices yet.
+    fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ agentPrivateUrls: true, setupDone: true, approvalMode: 'manual', morningBrief: false, foresight: 'off' }));
+    deskFrom(userData);
+  }
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   // Room for the whole toolbar: in a narrow window its controls move into the ⋯ menu.
@@ -49,6 +55,10 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
   await shell().keyboard.press('Enter');
   await expect(page()).toBeVisible();
+  if (old) return;
+  await bar().getByRole('button', { name: 'Search tasks' }).click();
+  await shell().getByRole('button', { name: 'Keep it open at the side' }).click();
+  await expect(lists()).toBeVisible();
 }
 
 test('a task typed into a list is a line in a real file, and ticking it off folds it away', async () => {
@@ -66,12 +76,12 @@ test('a task typed into a list is a line in a real file, and ticking it off fold
 
   await todo().getByRole('checkbox', { name: 'Call the plumber' }).click();
   await expect(todo().getByRole('checkbox')).toHaveCount(0);
-  await expect(page().getByText('Completed · 1')).toBeVisible();
+  await expect(page().getByText('Done 1', { exact: true })).toBeVisible();
   await expect.poll(() => fs.readFileSync(file('Inbox'), 'utf8')).toBe(`# Inbox\n\n- [x] Call the plumber (done ${isoToday()})\n`);
   // Clearing them is in the Completed fold's own menu (and the window's ⋯ menu), not a button in the toolbar.
   await page().getByRole('button', { name: 'More for Completed' }).click({ force: true });
   await shell().getByRole('menuitem', { name: 'Clear 1 completed' }).click();
-  await expect(page().getByText('Completed · 1')).toHaveCount(0);
+  await expect(page().getByText('Done 1', { exact: true })).toHaveCount(0);
   await expect.poll(() => fs.readFileSync(file('Inbox'), 'utf8')).toBe('# Inbox\n\n');
 });
 
@@ -111,7 +121,6 @@ test('rewording, dates in plain words, new lists, and Today gathering from every
   await expect(todo().getByRole('checkbox')).toHaveCount(2);
   await expect(todo().locator('.task').first()).toContainText('Fix the tap');
   await expect(todo().locator('.task').first().locator('.task-meta .task-due')).toHaveAttribute('data-tone', 'late');
-  await expect(todo().locator('.task').nth(1)).toContainText('Today');
   await expect(todo().locator('.task').nth(1)).toContainText('Home');
   // The Mobius panel's Glance counts the day across every list: one late, one more for today, none flagged.
   await expect(shell().getByRole('region', { name: 'Your day' }).locator('.glance-fact')).toHaveText([/Overdue\s*1/, /Today\s*1/, /Flagged\s*0/]);
@@ -192,15 +201,15 @@ test('details beside the list: notes, a flag, subtasks and another list, all pla
   await page().getByRole('button', { name: 'Paint the door', exact: true }).hover();
   await page().getByRole('button', { name: 'Details for Paint the door' }).click();
   // Hiding the panel puts the task down; picking it again brings Details back.
-  await shell().getByRole('button', { name: 'Hide Details' }).click();
+  await shell().getByRole('button', { name: 'Hide the inspector' }).click();
   await expect(shell().getByRole('complementary', { name: 'Details' })).toHaveCount(0);
   // The row's tools show on hover, after its date and flag.
   await page().getByRole('button', { name: 'Paint the door', exact: true }).hover();
   await page().getByRole('button', { name: 'Details for Paint the door' }).click();
   const details = shell().getByRole('complementary', { name: 'Details' });
   await details.getByRole('textbox', { name: 'Notes' }).fill('White, not gray.');
-  await bar().getByRole('button', { name: 'Flag' }).click();
-  await expect(bar().getByRole('button', { name: 'Flag' })).toHaveAttribute('aria-pressed', 'true');
+  await details.getByRole('switch', { name: 'Flagged' }).click();
+  await expect(details.getByRole('switch', { name: 'Flagged' })).toBeChecked();
   await details.getByRole('textbox', { name: 'New subtask' }).fill('Buy brushes');
   await details.getByRole('textbox', { name: 'New subtask' }).press('Enter');
   await expect(details.getByRole('checkbox', { name: 'Buy brushes' })).toBeVisible();
@@ -211,8 +220,7 @@ test('details beside the list: notes, a flag, subtasks and another list, all pla
   // Open in the details, the row shows its tools where the flag and date were: Unflag says it is flagged.
   await expect(row.getByRole('button', { name: 'Unflag Paint the door' })).toHaveAttribute('aria-pressed', 'true');
   await expect(row.locator('.task-subcount')).toHaveText('0/1');
-  await bar().getByRole('button', { name: 'Move to a list' }).click();
-  await shell().getByRole('menuitem', { name: 'Garden', exact: true }).click();
+  await choose(details, 'List', 'Garden');
   await expect.poll(() => fs.readFileSync(file('Garden'), 'utf8')).toBe('# Garden\n\n- [ ] Paint the door (flagged)\n  White, not gray.\n  - [ ] Buy brushes\n');
   // The move writes the new list, then takes the task out of the old one: two writes, so wait for the second.
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] Fix the tap\n');
@@ -241,7 +249,7 @@ test('a date said in words becomes the due date, and a deleted task or list come
   // The row's tools show on hover, after its date and flag.
   await page().getByRole('button', { name: 'Paint the door', exact: true }).hover();
   await page().getByRole('button', { name: 'Details for Paint the door' }).click();
-  await bar().getByRole('button', { name: 'Delete the task' }).click();
+  await details().getByRole('button', { name: 'Delete task' }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).not.toContain('Paint the door');
   await page().getByRole('status').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain('- [ ] Paint the door\n  White, not gray.\n- [ ] Fix the tap\n');
@@ -274,9 +282,9 @@ test('Upcoming sorts by day, a task has a right-click menu, and the keyboard mov
   await expect(page().getByRole('checkbox', { name: 'Pay the gas bill' })).toHaveCount(0);
   await expect(page().getByRole('region', { name: 'Tomorrow' }).getByRole('checkbox', { name: 'Paint the door' })).toBeVisible();
   await expect(page().locator('.tasks-day').nth(1).getByRole('checkbox', { name: 'Sand the shelf' })).toBeVisible();
-  // A deadline says it is one, so it never reads as the planned day; how the list shows stands beside its name, in words.
+  // A deadline says it is one, so it never reads as the planned day; how the list shows is under its name.
   await expect(page().locator('.task', { hasText: 'Sand the shelf' })).toContainText(/Due \w+/);
-  await expect(page().getByRole('button', { name: 'Show: All tasks' })).toHaveText('All tasks');
+  await expect(page().getByRole('button', { name: /^Show: / })).toHaveCount(0);
   // Its deadline is another day, so the row still says it.
   await expect(page().locator('.task', { hasText: 'Sand the shelf' }).locator('.task-meta .task-due')).toBeVisible();
 
@@ -365,8 +373,7 @@ test('When and Deadline: Today, Someday and the Logbook, set from Details, the m
   // Details: When is apart from the deadline; Today plans it for today and Today lists it, deadline and all.
   await page().getByRole('button', { name: 'Plan the trip', exact: true }).hover();
   await page().getByRole('button', { name: 'Details for Plan the trip' }).click();
-  await bar().getByRole('button', { name: 'Date: choose when' }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Today', exact: true }).click();
+  await details().getByRole('button', { name: 'Today', exact: true }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain(`- [ ] Plan the trip (when ${day(0)}) (due ${day(9)})`);
   await lists().getByRole('button', { name: /^Today/ }).click();
   await expect(todo().getByRole('checkbox', { name: 'Plan the trip' })).toBeVisible();
@@ -425,7 +432,7 @@ test('a list shown beside stays as a piece in other apps: tick and add there, op
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
   await shell().keyboard.press('Enter');
-  await expect(shell().getByRole('complementary', { name: 'Notebooks' })).toBeVisible();
+  await expect(page()).toBeHidden();
   await expect(piece).toBeVisible();
   const field = piece.getByRole('textbox', { name: 'New task', exact: true });
   await field.fill('Buy stamps');
@@ -457,7 +464,7 @@ test('Mobius brings up the list it works in beside another app, and puts it away
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
   await shell().keyboard.press('Enter');
-  await expect(shell().getByRole('complementary', { name: 'Notebooks' })).toBeVisible();
+  await expect(page()).toBeHidden();
   const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
   await composer.fill('Remind me to buy stamps');
   await composer.press('Enter');
@@ -481,7 +488,7 @@ test('a piece Mobius brought goes when its change is discarded', async () => {
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
   await shell().keyboard.press('Enter');
-  await expect(shell().getByRole('complementary', { name: 'Notebooks' })).toBeVisible();
+  await expect(page()).toBeHidden();
   const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
   await composer.fill('Remind me to buy stamps');
   await composer.press('Enter');
@@ -622,7 +629,7 @@ test('asked to, Mobius shows a list beside the work, and it stays as the person\
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
   await shell().keyboard.press('Enter');
-  await expect(shell().getByRole('complementary', { name: 'Notebooks' })).toBeVisible();
+  await expect(page()).toBeHidden();
   const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
   await composer.fill('Show me my errands beside this');
   await composer.press('Enter');
@@ -638,10 +645,10 @@ test('asked to, Mobius shows a list beside the work, and it stays as the person\
   await expect(piece).toBeVisible();
 });
 
-test('a picked task’s done, date, flag, list and delete are in the bar', async () => {
+test('as Mobius was before the Desk, a picked task’s done, date, flag, list and delete are in the bar', async () => {
   fs.mkdirSync(path.dirname(file('Home')), { recursive: true });
   fs.writeFileSync(file('Home'), '# Home\n\n- [ ] Sweep the yard\n- [ ] Learn the banjo\n');
-  await start();
+  await start([], { old: true });
   await lists().getByRole('button', { name: /^Home/ }).click();
   await expect.poll(inBar).toEqual(['Add a task']);
   await page().getByRole('button', { name: 'Sweep the yard', exact: true }).hover();
@@ -723,8 +730,9 @@ test('headings make sections in a list: add one, add a task under it, drag a tas
   await expect(section('Day one').getByRole('checkbox', { name: 'Museum' })).toBeVisible();
   await expect(page().getByRole('list', { name: 'To do', exact: true }).getByRole('checkbox')).toHaveCount(2);
 
-  // A new heading from the bar, named in place, goes at the end of the file.
-  await shell().getByRole('button', { name: 'New heading', exact: true }).click();
+  // A new heading from under the name, named in place, goes at the end of the file.
+  await shell().getByRole('button', { name: 'File: Tasks' }).click();
+  await shell().getByRole('menuitem', { name: 'New heading', exact: true }).click();
   await page().getByRole('textbox', { name: 'Heading name' }).fill('Packing');
   await page().getByRole('textbox', { name: 'Heading name' }).press('Enter');
   await expect.poll(() => fs.readFileSync(file('Trip'), 'utf8')).toBe('# Trip\n\n- [ ] Book flights\n- [ ] Passport\n\n## Day one\n- [ ] Museum\n\n## Packing\n');
@@ -848,7 +856,8 @@ test('choose many tasks with Ctrl- and Shift-click, then do one thing to all of 
 });
 
 test('with a menu open, a press on another menu’s button opens that one, and a press beside them only closes it', async () => {
-  await start();
+  // Show and Sort stand beside the name as they did before the Desk: two menus next to each other.
+  await start([], { old: true });
   await lists().getByRole('button', { name: /^Inbox/ }).click();
   const press = async (button: Locator) => {
     const at = (await button.boundingBox())!;
@@ -950,4 +959,78 @@ test('Set aside time opens a new event for the task on its planned day, and keep
   await expect.poll(kept).toContain('SUMMARY:Send invoice Friday');
   expect(kept()).toContain('X-MOBIUS-WITH:task Inbox/Send%20invoice%20Friday Send invoice Friday');
   expect(kept()).toMatch(new RegExp(`DTSTART[^\\n]*:${tomorrow.replaceAll('-', '')}T`));
+});
+
+/** The day `n` days from today, as a list file keeps it. */
+const inDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const timeline = (): Locator => page().getByRole('region', { name: /^Timeline of/ });
+const timelineBar = (name: string): Locator => timeline().getByRole('button', { name: new RegExp(`^${name}, `) });
+
+test('a list as a timeline: a bar is dragged, what waits for it moves too, and one Undo puts all of it back', async () => {
+  const before = [
+    '# P2 build', '', '## Cells', '',
+    `- [ ] Pay the deposit (due ${inDays(2)})`,
+    `- [ ] Hold 8 packs (when ${inDays(4)}) (due ${inDays(5)}) (after "Pay the deposit")`,
+    '', '## Build week', '',
+    `- [ ] Collect the packs (when ${inDays(6)}) (after "Hold 8 packs")`,
+    `- [ ] Load test (when ${inDays(12)}) (due ${inDays(13)}) (after "Collect the packs")`,
+    '- [ ] Check the straps', '',
+  ].join('\n');
+  fs.mkdirSync(path.dirname(file('P2 build')), { recursive: true });
+  fs.writeFileSync(file('P2 build'), before);
+  const read = () => fs.readFileSync(file('P2 build'), 'utf8');
+  await start();
+  await lists().getByRole('button', { name: /^P2 build/ }).click();
+  await page().getByRole('radio', { name: 'Timeline' }).click();
+  await expect(timeline().getByRole('heading')).toHaveText(['Cells', 'Build week', 'No day yet']);
+  await expect(timeline().locator('.tl-bar')).toHaveCount(4);
+  await expect(timeline().locator('.tl-lines path')).toHaveCount(3);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-timeline.png') }); }
+  // The lines' layer covers all the days, so none is cut off.
+  expect(await timeline().evaluate((el) => el.querySelector('.tl-lines')!.clientWidth >= el.querySelector('.tl-in')!.clientWidth)).toBe(true);
+
+  // Three days later: the two that must move are asked about, the one with room is not.
+  const bar = timelineBar('Pay the deposit');
+  const box = (await bar.boundingBox())!;
+  const day = (await timeline().locator('.tl-day').first().boundingBox())!.width;
+  const mouse = shell().mouse;
+  await mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await mouse.down();
+  await mouse.move(box.x + box.width / 2 + day * 1.5, box.y + 4, { steps: 4 });
+  await mouse.move(box.x + box.width / 2 + day * 3, box.y + 4, { steps: 4 });
+  await expect(timeline().locator('.tl-bar[data-new]')).toHaveCount(2);
+  await mouse.up();
+  const ask = page().getByRole('group', { name: 'Tasks that wait for this' });
+  await expect(ask).toContainText('2 tasks wait for this and would start too early');
+  await expect.poll(read).toContain(`Pay the deposit (due ${inDays(5)})`);
+  expect(read()).toContain(`Hold 8 packs (when ${inDays(4)}) (due ${inDays(5)})`);
+  await ask.getByRole('button', { name: 'Move them too' }).click();
+  await expect.poll(read).toContain(`Hold 8 packs (when ${inDays(6)}) (due ${inDays(7)})`);
+  await expect.poll(read).toContain(`Collect the packs (when ${inDays(8)})`);
+  expect(read()).toContain(`Load test (when ${inDays(12)}) (due ${inDays(13)})`);
+  await expect(page().locator('.ui-undo')).toContainText('Moved 3 tasks');
+  await page().locator('.ui-undo').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(read).toBe(before);
+
+  // The keyboard: Shift gives it a longer end, Enter keeps it. Left where they are, the others stay.
+  await timelineBar('Hold 8 packs').focus();
+  await shell().keyboard.press('Shift+ArrowRight');
+  await shell().keyboard.press('Shift+ArrowRight');
+  await shell().keyboard.press('Enter');
+  await expect(ask).toContainText('1 task waits for this');
+  await expect.poll(read).toContain(`Hold 8 packs (when ${inDays(4)}) (due ${inDays(7)})`);
+  await shell().keyboard.press('Escape');
+  await expect(ask).toHaveCount(0);
+  expect(read()).toContain(`Collect the packs (when ${inDays(6)})`);
+
+  // A task with no day goes where its row is pressed, a click on a bar opens its details, and the choice is kept.
+  await timeline().locator('.tl-empty').click({ position: { x: 4, y: 10 } });
+  await expect(timeline().getByRole('heading')).toHaveText(['Cells', 'Build week']);
+  await expect.poll(read).toMatch(/Check the straps \(when \d{4}-\d{2}-\d{2}\)/);
+  await timelineBar('Load test').click();
+  await expect(details()).toContainText('Load test');
+  await lists().getByRole('button', { name: /^Inbox/ }).click();
+  await expect(page().getByRole('radio', { name: 'Timeline' })).toBeChecked();
+  await shell().keyboard.press('n');
+  await expect(page().getByRole('textbox', { name: 'New task', exact: true })).toBeFocused();
 });

@@ -317,7 +317,19 @@ impl Telegram {
                     p => p.name().unwrap_or("").to_owned(),
                 };
                 let last = d.last_message.as_ref().map(|m| m.date().as_millisecond());
-                out.push(channel(account, d.peer_id().bot_api_dialog_id_unchecked(), &name, kind_of(d.peer()), unread, mentions, last));
+                let mut c = channel(account, d.peer_id().bot_api_dialog_id_unchecked(), &name, kind_of(d.peer()), unread, mentions, last);
+                if let Some(m) = &d.last_message {
+                    let text = m.text().trim().to_owned();
+                    let text = if text.is_empty() { placeholder(m.media().is_some(), m.action().is_some()).unwrap_or("").to_owned() } else { text };
+                    if !text.is_empty() {
+                        let mut said = json!({ "text": text, "author": { "name": m.sender().and_then(|s| s.name()).unwrap_or("") } });
+                        if m.outgoing() {
+                            said["author"]["me"] = json!(true);
+                        }
+                        c["said"] = crate::apps::messages::messages::said_of(&said);
+                    }
+                }
+                out.push(c);
             }
             Ok(out)
         })

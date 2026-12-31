@@ -217,7 +217,7 @@ test('a conversation started outside can be moved into a space, and from then on
   await newSpace('Kestrel');
   await setRule('Kestrel', 'Docs', 'act');
   const page = overview('Kestrel');
-  const move = page.getByRole('combobox', { name: 'Move a conversation into Kestrel' });
+  const move = page.getByRole('combobox', { name: 'Move a thread into Kestrel' });
   await move.selectOption({ label: 'hello' });
   await expect(page.getByRole('list', { name: 'Threads' }).getByRole('button')).toHaveText([/hello/]);
   await expect(move).toHaveCount(0);
@@ -232,7 +232,7 @@ test('a conversation started outside can be moved into a space, and from then on
   await again.getByRole('list', { name: 'Threads' }).getByRole('button', { name: /hello/ }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Remove from space' }).click();
   await expect(again.getByRole('list', { name: 'Threads' }).getByRole('button')).toHaveCount(0);
-  await expect(again.getByRole('combobox', { name: 'Move a conversation into Kestrel' })).toBeVisible();
+  await expect(again.getByRole('combobox', { name: 'Move a thread into Kestrel' })).toBeVisible();
   expect(JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8'))[0].threads).toEqual([]);
 });
 
@@ -387,6 +387,19 @@ test('a space’s goal is at the head of its Tasks list: status, day, progress a
   await expect.poll(() => saved()[0]?.milestones?.[0]?.done).toBe(true);
   await expect(goal.getByRole('checkbox', { name: 'Venue signed reached' })).toBeChecked();
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-goal.png') });
+  // On the list's timeline, a milestone with a day stands in a row of its own at the top.
+  const soon = new Date();
+  soon.setDate(soon.getDate() + 5);
+  await goal.getByRole('button', { name: 'Add milestone' }).click();
+  await goal.getByRole('textbox', { name: 'Milestone name' }).fill('Agenda out');
+  await goal.getByLabel('Milestone day').fill(`${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}`);
+  await goal.getByRole('button', { name: 'Add', exact: true }).click();
+  await shell().getByRole('radio', { name: 'Timeline' }).click();
+  const timeline = shell().getByRole('region', { name: 'Timeline of Offsite' });
+  await expect(timeline.getByRole('heading')).toHaveText(['Milestones', 'No day yet']);
+  await expect(timeline.locator('.tl-milestone')).toHaveText(['Agenda out']);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-timeline-milestones.png') }); }
+  await shell().getByRole('radio', { name: 'List', exact: true }).click();
   // A list that is no space's has no goal.
   await shell().getByRole('button', { name: /^Errands/ }).first().click();
   await expect(shell().getByRole('heading', { level: 1, name: /Errands/ })).toBeVisible();

@@ -8,12 +8,14 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { NotesSidebar, newItemIn, type SidebarWords } from '../../common/library/NotesSidebar';
 import { EmptyState } from '../../common/basics/EmptyState';
 import type { NotesState } from '../../common/library/useNotes';
+import { useWideWindow } from '../../common/basics/wide-window';
 import { useUndoKeys } from '../../common/basics/undo-keys';
-import { AppMenu, Button, Chart, Checkbox, Dialog, OneBarTools, OverViews, Segmented, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../ui';
+import { AppMenu, BAR_ICONS, Button, Chart, Checkbox, Dialog, ONE_BAR, OneBarTools, OverViews, Segmented, ToolbarControls, useNoSide, useOneBar, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Thing, type Txn } from './money-format';
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
 import { balances, categoryFor, goalProgress, learn, lookAhead, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, thingWorth, unfiledPart, upcoming, worthByMonth, type Subscription } from './money-logic';
 import { AccountIcon, CategoryTile, MoneyGlance, groupColor } from './MoneyGlance';
+import { MoneyMonth, type Look } from './MoneyMonth';
 import { isReceipt, keepReceipt, ReceiptCard, type DroppedReceipt } from './ReceiptCard';
 import './money-app.css';
 
@@ -27,7 +29,8 @@ export function MoneySidebar(props: { books: NotesState; pin: ReactNode; changed
   return <NotesSidebar notes={books} words={MONEY_WORDS} {...rest} />;
 }
 
-type View = 'transactions' | 'budget' | 'goals' | 'subscriptions' | 'reports';
+type View = 'month' | 'transactions' | 'budget' | 'goals' | 'subscriptions' | 'reports';
+const VIEW_NAME: Record<View, string> = { month: 'Month', transactions: 'Transactions', budget: 'Budget', goals: 'Goals', subscriptions: 'Subscriptions', reports: 'Reports' };
 const EVERY_WORD: Record<Subscription['every'], string> = { week: 'Weekly', fortnight: 'Every 2 weeks', month: 'Monthly', quarter: 'Every 3 months', year: 'Yearly' };
 const KIND_WORD: Record<AccountKind, string> = { checking: 'Checking', savings: 'Savings', credit: 'Credit card', cash: 'Cash', other: 'Other' };
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'NZD', 'JPY', 'CHF', 'SEK', 'NOK', 'DKK', 'INR', 'ZAR', 'BRL', 'MXN', 'SGD', 'HKD'];
@@ -66,7 +69,8 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const parsed = useMemo(() => parseBook(notes.text), [notes.text]);
   const book = 'book' in parsed ? parsed.book : null;
   const [txns, setTxns] = useState<Txn[] | null>(null);
-  const [view, setView] = useState<View>('transactions');
+  const [view, setView] = useState<View>('month');
+  const [look, setLook] = useState<Look>({});
   const [month, setMonth] = useState(() => todayText().slice(0, 7));
   const [account, setAccount] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -146,6 +150,11 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const redo = useCallback(() => { const s = stack.current.redo.pop(); if (s) { stack.current.undo.push(s); apply(s, false); } }, [apply]);
   useUndoKeys('.money-view', undo, redo);
   const one = useOneBar();
+  // With no side bar (docs/design/apps-and-the-desk.md) Money opens on the month; without, on the list, as it always did.
+  const noSide = useNoSide() && one, roomy = useWideWindow(1000);
+  const at: View = view === 'month' && !noSide ? 'transactions' : view;
+  // The button at the top left goes back to the month first.
+  useStepBack('money', noSide && (at === 'transactions' || at === 'budget' || at === 'subscriptions') ? { label: 'Month', run: () => setView('month') } : null);
 
   const pick = async (f: File | undefined) => {
     if (!f) return;
@@ -206,7 +215,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const update = (t: Txn) => change({ txns: all.map((x) => (x.id === t.id ? t : x)) });
   /** A payment changed by its receipt: written, and brought into view with a ring round it. */
   const show = (t: Txn) => {
-    setView('transactions');
+    setView('transactions'); setLook({});
     setAccount((a) => (a && a !== t.account ? null : a));
     setMonth(t.date.slice(0, 7));
     setFound(t.id);
@@ -279,18 +288,30 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
       ))}
     </aside>
   );
-  const views = <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'transactions', label: 'Transactions' }, { value: 'budget', label: 'Budget' }, { value: 'goals', label: 'Goals' }, { value: 'subscriptions', label: 'Subscriptions' }, { value: 'reports', label: 'Reports' }]} />;
+  const views = <Segmented<View> label="Show" value={at} onChange={setView} choices={(noSide ? ['month', 'goals', 'reports'] as const : ['transactions', 'budget', 'goals', 'subscriptions', 'reports'] as const).map((v) => ({ value: v, label: VIEW_NAME[v] }))} />;
+  const payments = (l: Look) => { setLook(l); setView('transactions'); };
+  /** What the side bar and the row of views had, under the book's name: which account it is about, and the other views. */
+  const places: MenuEntry[] = !noSide ? [] : [
+    { label: 'All accounts', detail: money([...bal.values()].reduce((a, b) => a + b, 0), cur), checked: account === null, run: () => setAccount(null) },
+    ...book.accounts.map((a) => ({ label: a.name, detail: money(bal.get(a.id) ?? 0, cur), checked: account === a.id, run: () => setAccount(a.id) })),
+    { label: 'All transactions', separated: true, run: () => payments({}) },
+    { label: 'Budget', run: () => setView('budget') },
+    { label: 'Subscriptions', run: () => setView('subscriptions') },
+  ];
   return (
     <section {...dropped} className="money-view" aria-label={`Money: ${notes.page.title}`}>
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={stack.current.undo.length > 0} canRedo={stack.current.redo.length > 0} />
       {one && <OneBarTools app="money" add={[{ label: 'Transaction…', run: () => setAdding({}) }, { label: 'Receipt…', run: () => receiptPicker.current?.click() }, { label: 'Bank file…', run: () => picker.current?.click() }]}
+        {...(noSide ? { fixed: [{ label: 'Find', name: 'Find transactions', title: 'Find transactions', icon: BAR_ICONS.find, run: () => payments({ find: true }) }] } : {})}
         name={[
-          { label: 'Accounts and currency…', run: () => setEditingAccounts(true) },
+          ...places,
+          { label: 'Accounts and currency…', run: () => setEditingAccounts(true), separated: noSide },
           { label: 'File what is not filed', run: fileAllNow },
           { label: 'Budgets from the last 3 months', run: budgetsFromSpending },
           { label: CARRY, checked: !!book.rollover, run: setRollover },
           ...(onAsk ? [{ label: 'Money with Mobius…', run: () => setAsking(true) }] : []),
         ]} />}
+      {noSide && roomy && <ToolbarControls label="Show" tab={ONE_BAR}><div className="one-bar-field money-bar-views">{views}</div></ToolbarControls>}
       {!one && <>
       <ToolbarControls label="Bring in">
         <button type="button" className="strip-btn bar-tool-btn" title="Bring in a bank export: CSV, OFX or QFX" onClick={() => picker.current?.click()}>
@@ -312,14 +333,16 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
       <input ref={receiptPicker} type="file" hidden multiple aria-label="Receipt to find the payment of" accept="image/*,.pdf" onChange={(e) => { drop([...(e.target.files ?? [])]); e.target.value = ''; }} />
 
       <div className="money-main">
-        {one && <OverViews>{views}</OverViews>}
-        {accounts}
+        {one && !(noSide && roomy) && <OverViews>{views}</OverViews>}
+        {at !== 'month' && accounts}
         {txns === null ? null
-          : all.length === 0 && view !== 'budget' && view !== 'goals' ? <Welcome onBringIn={() => picker.current?.click()} onAdd={() => setAdding({})} />
-          : view === 'transactions' ? <Transactions book={book} txns={shown} month={month} found={found} onMonth={setMonth} showAccount={!account && book.accounts.length > 1} onFile={file} onRemove={remove} onFileAll={fileAllNow} onOpen={(t) => setDetail(t.id)} onSoon={() => setView('subscriptions')} />
-          : view === 'budget' ? <Budget book={book} txns={shown} month={month} onMonth={setMonth} onBook={(b) => change({ book: b })} onFromSpending={budgetsFromSpending} />
-          : view === 'goals' ? <Goals book={book} txns={all} onBook={(b) => change({ book: b })} />
-          : view === 'subscriptions' ? <Subscriptions book={book} txns={shown} balance={book.accounts.filter((a) => (account ? a.id === account : a.kind === 'checking' || a.kind === 'cash')).reduce((n, a) => n + (bal.get(a.id) ?? 0), 0)} onFile={(s) => { const key = s.key; change({ book: { ...book, rules: learn(book.rules, s.payee, 'subscriptions') }, txns: all.map((t) => (payeeKeyOf(t.payee) === key && t.amount < 0 ? { ...t, category: 'subscriptions' } : t)) }); }} />
+          : all.length === 0 && at !== 'budget' && at !== 'goals' ? <Welcome onBringIn={() => picker.current?.click()} onAdd={() => setAdding({})} />
+          : at === 'month' ? <MoneyMonth book={book} txns={shown} all={all} month={month} today={todayText()} account={account} onMonth={setMonth} onAccount={setAccount} onFile={file} onOpen={(t) => setDetail(t.id)} onPayments={payments} onBudget={() => setView('budget')} onSubscriptions={() => setView('subscriptions')}
+              category={(value, label, onChange) => <CategorySelect book={book} value={value} label={label} onChange={onChange} />} />
+          : at === 'transactions' ? <Transactions key={JSON.stringify(look)} look={look} book={book} txns={shown} month={month} found={found} onMonth={setMonth} showAccount={!account && book.accounts.length > 1} onFile={file} onRemove={remove} onFileAll={fileAllNow} onOpen={(t) => setDetail(t.id)} onSoon={() => setView('subscriptions')} />
+          : at === 'budget' ? <Budget book={book} txns={shown} month={month} onMonth={setMonth} onBook={(b) => change({ book: b })} onFromSpending={budgetsFromSpending} />
+          : at === 'goals' ? <Goals book={book} txns={all} onBook={(b) => change({ book: b })} />
+          : at === 'subscriptions' ? <Subscriptions book={book} txns={shown} balance={book.accounts.filter((a) => (account ? a.id === account : a.kind === 'checking' || a.kind === 'cash')).reduce((n, a) => n + (bal.get(a.id) ?? 0), 0)} onFile={(s) => { const key = s.key; change({ book: { ...book, rules: learn(book.rules, s.payee, 'subscriptions') }, txns: all.map((t) => (payeeKeyOf(t.payee) === key && t.amount < 0 ? { ...t, category: 'subscriptions' } : t)) }); }} />
           : <Reports book={book} account={account} txns={shown} month={month} path={path} onBook={(b) => change({ book: b })} onOpen={(t) => setDetail(t.id)} onNote={setNote} />}
       </div>
       {note && <p className="money-note" role="status">{note}</p>}
@@ -385,13 +408,14 @@ function dayName(date: string, today: string): string {
   return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', ...(date.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }), timeZone: 'UTC' });
 }
 
-function Transactions({ book, txns, month, found, onMonth, showAccount, onFile, onRemove, onFileAll, onOpen, onSoon }: { book: Book; txns: readonly Txn[]; month: string; /** The payment a receipt has just found. */ found: string | null; onMonth: (m: string) => void; showAccount: boolean; onFile: (t: Txn, c: string) => void; onRemove: (t: Txn) => void; onFileAll: () => void; onOpen: (t: Txn) => void; onSoon: () => void }) {
+function Transactions({ look, book, txns, month, found, onMonth, showAccount, onFile, onRemove, onFileAll, onOpen, onSoon }: { /** What was pressed to come here. */ look: Look; book: Book; txns: readonly Txn[]; month: string; /** The payment a receipt has just found. */ found: string | null; onMonth: (m: string) => void; showAccount: boolean; onFile: (t: Txn, c: string) => void; onRemove: (t: Txn) => void; onFileAll: () => void; onOpen: (t: Txn) => void; onSoon: () => void }) {
   const [find, setFind] = useState('');
-  const [unfiledOnly, setUnfiledOnly] = useState(false);
+  const [unfiledOnly, setUnfiledOnly] = useState(look.unfiled ?? false);
   const [rows, setRows] = useState(FIRST_ROWS);
-  const [group, setGroup] = useState<string | null>(null);
+  const [group, setGroup] = useState<string | null>(look.group ?? null);
   useEffect(() => setRows(FIRST_ROWS), [month, find, unfiledOnly, group]);
-  useEffect(() => setGroup(null), [month]);
+  const monthWas = useRef(month);
+  useEffect(() => { if (monthWas.current !== month) setGroup(null); monthWas.current = month; }, [month]);
   const foundRow = useRef<HTMLTableRowElement>(null);
   useEffect(() => { if (found) { setFind(''); setUnfiledOnly(false); setGroup(null); setRows(Infinity); } }, [found]);
   useLayoutEffect(() => { if (found) foundRow.current?.scrollIntoView({ block: 'center' }); }, [found, month, rows]);
@@ -414,7 +438,7 @@ function Transactions({ book, txns, month, found, onMonth, showAccount, onFile, 
   return (
     <div className="money-pane">
       <MonthBar month={month} onMonth={onMonth}>
-        <input className="money-find" type="search" aria-label="Find transactions" placeholder="Find in all months" value={find} onChange={(e) => setFind(e.target.value)} />
+        <input className="money-find" type="search" aria-label="Find transactions" placeholder="Find in all months" autoFocus={look.find} value={find} onChange={(e) => setFind(e.target.value)} />
         <button type="button" className="money-chip" aria-pressed={unfiledOnly} onClick={() => setUnfiledOnly((u) => !u)}>Not filed{unfiled ? ` (${unfiled})` : ''}</button>
         {unfiled > 0 && <Button kind="quiet" onClick={onFileAll}>File by rules</Button>}
       </MonthBar>

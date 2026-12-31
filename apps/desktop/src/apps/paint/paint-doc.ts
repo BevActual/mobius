@@ -61,6 +61,12 @@ export const fitZoom = (w: number, h: number, vw: number, vh: number, margin = 4
   if (room >= 2) return [...ZOOMS].reverse().find((z) => Number.isInteger(z) && z <= room) ?? 1;
   return clampZoom(Math.min(1, Math.max(0.05, room)));
 };
+/** The zoom that fills a `vw` × `vh` view with the picture, when that hides only a little of it and doesn't blow it up; null
+ * when the whole picture in sight is better (a tall one in a wide window, a small one, pixel art). */
+export const fillZoom = (w: number, h: number, vw: number, vh: number): number | null => {
+  const zoom = Math.max(vw / w, vh / h);
+  return zoom <= 1.5 && (vw * vh) / (w * h * zoom * zoom) >= 0.8 ? zoom : null;
+};
 export const zoomWords = (z: number): string => `${Math.round(z * 100)}%`;
 
 export const BRUSH_SIZES = { min: 1, max: 500 } as const;

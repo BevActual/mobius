@@ -196,9 +196,9 @@ test('a thread asked on the Desk opens as a page, comes along beside the work un
   await expect(answer.getByRole('textbox', { name: 'Message Mobius' })).toBeFocused();
   await shot('answer');
   await answer.getByRole('button', { name: 'Open as a page' }).click();
-  await expect(desk().getByRole('region', { name: 'Thread' }).getByText('The deposit, by Friday.')).toBeVisible();
+  await expect(desk().getByRole('region', { name: 'Thread', exact: true }).getByText('The deposit, by Friday.')).toBeVisible();
   // What is typed next goes into the thread, also after a press beside it has taken the keys away.
-  const box = desk().getByRole('region', { name: 'Thread' }).getByRole('textbox', { name: 'Message Mobius' });
+  const box = desk().getByRole('region', { name: 'Thread', exact: true }).getByRole('textbox', { name: 'Message Mobius' });
   await expect(box).toBeFocused();
   await shell().evaluate(() => (document.activeElement as HTMLElement).blur());
   await shell().keyboard.type('hello');
@@ -223,14 +223,14 @@ test('a thread asked on the Desk opens as a page, comes along beside the work un
   await expect(beside.getByText('The deposit, by Friday.')).toBeVisible();
   // A page again, then a new one; the first is under the name.
   await beside.getByRole('button', { name: 'Open as a page' }).click();
-  await expect(desk().getByRole('region', { name: 'Thread' })).toBeVisible();
+  await expect(desk().getByRole('region', { name: 'Thread', exact: true })).toBeVisible();
   await desk().getByRole('button', { name: 'New thread' }).click();
   await field().fill('And after that?');
   await shell().keyboard.press('Enter');
   await answer.getByRole('button', { name: 'Open as a page' }).click();
   await desk().getByRole('button', { name: /: all threads$/ }).click();
   await shell().getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: /^What is due first/ }).click();
-  await expect(desk().getByRole('region', { name: 'Thread' }).getByRole('log').getByText('What is due first?')).toBeVisible();
+  await expect(desk().getByRole('region', { name: 'Thread', exact: true }).getByRole('log').getByText('What is due first?')).toBeVisible();
   // Put away beside an app, it stays away in the next one.
   await open('Docs');
   await beside.getByRole('button', { name: 'Hide' }).click();
@@ -299,7 +299,7 @@ test('Docs, Sheets and Slides have no side bar: their list opens from the name a
   await expect(list).toHaveCount(0);
   await expect(shell().getByRole('region', { name: 'Document: Build brief' })).toBeVisible();
   const headings = shell().getByRole('navigation', { name: 'On this page' });
-  await expect(headings.getByRole('button')).toHaveText(['Goal', 'Packs'], { useInnerText: false });
+  await expect(headings.getByRole('button')).toHaveText(['Build brief', 'Goal', 'Packs'], { useInnerText: false });
   await shot('docs');
   // From the name; Esc puts it away and changes nothing.
   await shell().getByRole('button', { name: /^File: Build brief/ }).click();
@@ -353,6 +353,22 @@ test('Docs, Sheets and Slides have no side bar: their list opens from the name a
   await shot('slides');
   await shell().locator('.one-bar').getByRole('button', { name: 'Play', exact: true }).click();
   await expect(shell().locator('.slide-play')).toBeVisible();
+});
+
+test('your own templates are among the starts, and what was closed does not open again by itself', async () => {
+  put('docs/Documents/Build brief.md', '# Build brief\n\nTwo chassis by Friday.\n');
+  put('docs/Templates/House letter.md', '# House letter\n\nDear friend of the workshop,\n');
+  await start();
+  await launchApp('New document');
+  await expect(shelf('Docs').getByRole('group', { name: 'Carry on' }).getByRole('button')).toHaveCount(1);
+  await shelf('Docs').getByRole('group', { name: 'New document' }).getByRole('button', { name: 'House letter' }).click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Dear friend of the workshop');
+  await shell().keyboard.press('Alt+Home');
+  await desk().getByRole('radio', { name: 'Open' }).click();
+  await desk().getByRole('button', { name: /^More for House letter/ }).click();
+  await shell().getByRole('menuitem', { name: 'Close' }).click();
+  await launchApp('Docs');
+  await expect(shelf('Docs').getByRole('group', { name: 'Carry on' }).getByRole('button').first()).toHaveAccessibleName(/^House letter/);
 });
 
 test('documents, workbooks and decks are started and found on the Desk: from All apps, from the field, and where an app has nothing to open', async () => {
@@ -466,7 +482,7 @@ test('Mail, Calendar and Photo have no side bar either: folders, calendars and a
 
   await go('Calendar');
   await expect(side).toHaveCount(0);
-  // Where you are in time and the views are in the bar; a small window has them over the calendar.
+  // Where you are in time and the views are in the bar; a small window names its view there, and a press lists them all.
   const views = shell().getByRole('radiogroup', { name: 'View' });
   await expect(shell().locator('.one-bar').getByRole('radiogroup', { name: 'View' })).toBeVisible();
   await views.getByRole('radio', { name: 'Month' }).click();
@@ -479,10 +495,12 @@ test('Mail, Calendar and Photo have no side bar either: folders, calendars and a
   await shot('calendar-list');
   await shell().keyboard.press('Escape');
   await resizeWindow(mobius!.app, 940, 700);
-  await expect(shell().locator('.cal-over').getByRole('radiogroup', { name: 'View' })).toBeVisible();
+  await expect(shell().locator('.one-bar').getByRole('button', { name: 'View: Week' })).toBeVisible();
   await resizeWindow(mobius!.app, 1440, 900);
 
   await go('Photo');
+  // Photo opens on a photo by itself; the key is Photo's once it stands there.
+  await expect(shell().getByRole('button', { name: /^File: One/ })).toBeVisible();
   await expect(side).toHaveCount(0);
   await shell().keyboard.press('Control+\\');
   const albums = shell().getByRole('dialog', { name: 'All albums' });
@@ -931,7 +949,6 @@ test('every app that keeps files opens on the space’s own thing, and on nothin
         await open(app);
         await shot(`space-${one}-${space.split(' ')[0]}`);
         // What the space has open, the one showing first and marked; the space with nothing in it shows nothing of the others'.
-        await expect(shell().getByRole('button', { name: `Back to ${space}` })).toBeVisible();
         await shell().getByRole('button', { name: `Open in ${space}` }).click();
         const list = shell().getByRole('menu', { name: `Open in ${space}` });
         await expect(list).toBeFocused();
@@ -995,10 +1012,10 @@ test('a thing opened from Ctrl+K leaves the space as it is, also where its app l
       for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple']] as const) {
         await go(space);
         await openThing(`${name} ${one}`);
-        // The app comes on screen with what it showed last, then goes to the one chosen.
+        // The app comes on screen with what it showed last, then goes to the one chosen. The arrow has the space's name; the button before it may go back inside the app first.
         await expect.poll(() => shell().evaluate(() => { const w = JSON.parse(localStorage.getItem('mobius.work.tabs')!) as { tabs: { label: string }[]; active: number }; return w.tabs[w.active]?.label ?? ''; })).toContain(`${name} ${one}`);
         await shell().waitForTimeout(500);
-        await expect(shell().locator('.dk-back-to')).toHaveAccessibleName(`Back to ${space}`);
+        await expect(shell().locator('.dk-back-list')).toHaveAccessibleName(`Open in ${space}`);
         await shell().keyboard.press('Alt+Home');
         await expect(desk().getByRole('button', { name: `Space: ${space}` })).toBeVisible();
       }
@@ -1033,9 +1050,6 @@ test('a thing opened in a space stays there when answers are slow, and stepping 
   // Every answer takes a moment, as with large files on a busy computer.
   await shell().evaluate(() => {
     const later = <T,>(got: T) => new Promise<T>((r) => setTimeout(() => r(got), 250));
-    // Where Chromium draws the window the calls are requests (src/bridge/transport.ts), elsewhere Tauri's own.
-    const w = window as unknown as { __TAURI_INTERNALS__?: { invoke?: (c: string, a: unknown) => Promise<unknown> } }, inside = w.__TAURI_INTERNALS__, invoke = inside?.invoke?.bind(inside);
-    if (inside && invoke) inside.invoke = async (c, a) => { const got = await invoke(c, a); return c === 'bridge' ? later(got) : got; };
     const ask = window.fetch.bind(window);
     window.fetch = async (to, how) => { const got = await ask(to, how); return String(to).endsWith('/__ipc/bridge') ? later(got) : got; };
   });
@@ -1055,7 +1069,7 @@ test('a thing opened in a space stays there when answers are slow, and stepping 
       for (const [space, name] of [['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple'], ['Juniper Law', 'Juniper'], ['Maple Homes', 'Maple']] as const) {
         await go(space);
         await openThing(`${name} ${one}`);
-        await expect.soft(shell().locator('.dk-back-to')).toHaveAccessibleName(`Back to ${space}`);
+        await expect.soft(shell().locator('.dk-back-list')).toHaveAccessibleName(`Open in ${space}`);
         // By Esc, which steps out of the thing first where the app has a list of its own.
         for (let n = 0; n < 4 && !(await desk().isVisible()); n++) { await shell().keyboard.press('Escape'); await shell().waitForTimeout(300); }
         if (!(await desk().isVisible())) await shell().keyboard.press('Alt+Home');
@@ -1112,7 +1126,7 @@ test('what is typed and attached in a thread goes with it to an app, back to its
   await answer.getByRole('button', { name: 'Allow once' }).click();
   await expect(answer.getByText('The note is made.')).toBeVisible();
   await answer.getByRole('button', { name: 'Open as a page' }).click();
-  const page = desk().getByRole('region', { name: 'Thread' }), beside = shell().getByRole('complementary', { name: 'Agent' });
+  const page = desk().getByRole('region', { name: 'Thread', exact: true }), beside = shell().getByRole('complementary', { name: 'Agent' });
   const boxIn = (where: typeof page) => where.getByRole('textbox', { name: 'Message Mobius' });
   const picture = { name: 'tent.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
   await expect(boxIn(page)).toBeFocused();
@@ -1146,7 +1160,7 @@ test('what is typed and attached in a thread goes with it to an app, back to its
   mobius = await launch('about:blank', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(desk()).toBeVisible({ timeout: 15_000 });
-  const again = desk().getByRole('region', { name: 'Thread' });
+  const again = desk().getByRole('region', { name: 'Thread', exact: true });
   await expect(boxIn(again)).toHaveValue('zq and pegs', { timeout: 15_000 });
   await desk().getByRole('button', { name: 'Back to Desk' }).click();
   // The thread by its name, chosen in the list: it opens, nothing new is asked. (Enter on the same words asks again.)

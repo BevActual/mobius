@@ -85,6 +85,30 @@ export function mergeText(base: string, ours: string, theirs: string): string | 
   return out + base.slice(at);
 }
 
+/** A deck both changed, whole slides at a time, for when word by word there is no telling (two slides beside each other
+ *  taken out, one here and one there). Null where both changed the same slide, or it is no text in slides. */
+export function mergeSlides(base: string, ours: string, theirs: string): string | null {
+  const [b, o, t] = [base, ours, theirs].map((text) => text.trimEnd().split(/\n---\n/).map((s) => s.replace(/^\n+|\n+$/g, '')));
+  if (b!.length < 2 || o!.join('\n\n---\n\n') !== ours.trimEnd()) return null;
+  const [mine, other] = [listHunks(b!, o!), listHunks(b!, t!)];
+  const out: string[] = [];
+  let at = 0;
+  let last: (Hunk & { from: string[]; words: string[] }) | null = null;
+  for (const h of [...mine.map((m) => ({ ...m, from: o! })), ...other.map((m) => ({ ...m, from: t! }))].sort((x, y) => x.aFrom - y.aFrom || x.aTo - y.aTo)) {
+    const words = h.from.slice(h.bFrom, h.bTo);
+    // Both did the very same.
+    if (last && h.from !== last.from && h.aFrom === last.aFrom && h.aTo === last.aTo && words.join('\n') === last.words.join('\n')) continue;
+    // Both took slides out, one more than the other: they are all out.
+    if (last && !words.length && !last.words.length && h.aFrom < at) { at = Math.max(at, h.aTo); continue; }
+    if (h.aFrom < at) return null;
+    last = { ...h, words };
+    out.push(...b!.slice(at, h.aFrom), ...words);
+    at = h.aTo;
+  }
+  out.push(...b!.slice(at));
+  return out.length ? out.join('\n\n---\n\n') + ours.slice(ours.trimEnd().length) : null;
+}
+
 const CLASH = Symbol('clash');
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 export const sameValue = (a: unknown, b: unknown): boolean => {
@@ -164,7 +188,7 @@ function parsed(text: string): unknown {
 export function mergeFile(base: string, ours: string, theirs: string): string | null {
   if (ours === theirs || base === theirs) return ours;
   if (base === ours) return theirs;
-  if (!/^\s*[[{]/.test(ours)) return mergeText(base, ours, theirs);
+  if (!/^\s*[[{]/.test(ours)) return mergeText(base, ours, theirs) ?? mergeSlides(base, ours, theirs);
   const [b, o, t] = [base, ours, theirs].map(parsed);
   // Not JSON after all (a page that starts with a link): it is text.
   if (o === undefined) return mergeText(base, ours, theirs);

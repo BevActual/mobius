@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
+import { windowName } from '../../bridge/transport';
 import './recorder-pin.css';
 
 /** True in a pinned screenshot's own window. The shell labels it `recorder-pin-<n>`; `?view=recorder-pin` shows one in a plain browser. */
 export function isRecorderPinWindow(): boolean {
-  const meta = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata;
-  if (meta?.currentWindow?.label?.startsWith('recorder-pin-')) return true;
+  if (windowName()?.startsWith('recorder-pin-')) return true;
   try { return new URLSearchParams(window.location.search).get('view') === 'recorder-pin'; } catch { return false; }
 }
 

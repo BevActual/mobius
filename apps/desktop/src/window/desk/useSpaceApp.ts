@@ -9,7 +9,7 @@ import { WORK_WINDOW } from '../parts';
 import type { WithOpening } from '../useOpening';
 import { byUse, readUsed, thingOf, type DeskThing } from './desk-view';
 import { useDeskOn } from './desk-on';
-import { hasShelf, lastIn, showShelf } from './desk-shelf';
+import { closedAfter, closedThings, hasShelf, keepClosed, lastIn, showShelf } from './desk-shelf';
 import { isTemplate } from '../../common/pages/docs-view';
 import { projectOf } from '../work-tabs';
 
@@ -22,16 +22,28 @@ export function useSpaceApp(w: WithOpening) {
   const desk = useDeskOn() && !WORK_WINDOW, on = desk && space !== '' && spaceInfo !== null;
   const stores: Partial<Record<string, { clear: () => Promise<boolean> }>> = { docs, notes, slides, design: designs, board: boards, ...filed, sheets, studio: songs, research, reader: reading, views, photo: photos, canvas: paint, video, database: databases, code, recorder: { clear: async () => { recorder.openRecording(null); return false; } } };
 
+  // What is closed on purpose in an app with a shelf stays closed until it is opened again.
+  const openNow = work.tabs.filter((t) => t.ref && hasShelf(t.app as AppId)).map((t) => `${t.app} ${thingOf(t).key}`), openWas = useRef<readonly string[]>([]), openKeys = openNow.join('\n');
+  useEffect(() => {
+    const was = closedThings(), after = closedAfter(was, openWas.current, openNow);
+    openWas.current = openNow;
+    if (after !== was) keepClosed(after);
+  }, [openKeys]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /** What the space last had in this app, open or kept. */
   const last = (id: AppId): DeskThing | null => {
+    const closed = hasShelf(id) ? closedThings() : [];
     const open = work.tabs.filter((t) => t.app === id && t.ref && !t.away && projectOf(t, workProjects) === space).map((t) => ({ ...thingOf(t), tab: t.id }));
-    const kept = (spaceInfo?.items ?? []).filter((i) => i.app === id).map(thingOf).filter((t) => !open.some((o) => o.key === t.key));
+    const kept = (spaceInfo?.items ?? []).filter((i) => i.app === id).map(thingOf).filter((t) => !open.some((o) => o.key === t.key) && !closed.includes(`${id} ${t.key}`));
     return byUse<DeskThing>([...open, ...kept], readUsed())[0] ?? null;
   };
   /** Opens the app on the space's own; false where that is for the app itself to say. */
   const openInSpace = (id: AppId): boolean => {
-    // An app whose work is started on the Desk, with nothing to open: what it can start from shows there. A split keeps its two sides.
-    if (desk && !split && app !== id && hasShelf(id) && (on ? !last(id) : !lastIn(id) && !work.tabs.some((t) => t.app === id && t.ref))) { showShelf(id); if (app !== 'agent') homeTab.current(); return true; }
+    // An app whose work is started on the Desk, with nothing to open: what it can start from shows there, also after its
+    // last thing was closed. A split keeps its two sides.
+    if (desk && !split && app !== id && hasShelf(id) && (on ? !last(id) : !work.tabs.some((t) => t.app === id && t.ref) && (!lastIn(id) || closedThings().some((k) => k.startsWith(`${id} `))))) { showShelf(id); if (app !== 'agent') homeTab.current(); return true; }
+    // Notes opens on all its notes, a space's own in a space; a note's card, tab, link or search goes straight to it.
+    if (desk && !split && id === 'notes' && app !== id) { void notes.clear().finally(() => openApp(id)); return true; }
     if (!on) return false;
     if (id === 'tasks' && spaceInfo.list) { openTarget({ app: 'tasks', list: spaceInfo.list }); return true; }
     const store = stores[id];

@@ -6,14 +6,14 @@ import { loopedNotes, MAX_SHOWN, focusOn } from '../music-multiclip';
 import { DEVICES_CHANGED } from '../music-library';
 import { isBlack, spellIn, stepOctave, scaleRows, moveNotes } from '../music-view';
 import { foldedRows } from '../music-fold';
-import { DRUM_ROW_H, VEL_H, ENV_H, ROW_H, DRUM_KEYS_W, KEYS_W, MELODY_TOP, MELODY_BOTTOM, ROLL_BEAT_W, HEAD_W, BEAT_MIN } from './parts';
+import { DRUM_ROW_H, VEL_H, ENV_H, ROW_H, DRUM_KEYS_W, KEYS_W, MELODY_TOP, MELODY_BOTTOM, ROLL_BEAT_W, BEAT_MIN } from './parts';
 import type { WithSongInEngine } from './useSongInEngine';
 
 type Before = Omit<WithSongInEngine, 'song'> & { song: Song };
 
 export function notesInView(w: Before) {
   const {
-    song, selected, change, bench, view, clipAt, sessionNow, beat, openClip, editorH, fold, zoom, laneW, beatW, held,
+    song, selected, change, bench, view, clipAt, sessionNow, beat, openClip, editorH, fold, zoom, laneW, headW, beatW, held,
     stepOct, picked, shownWith, setShownWith, setSelected, setPicked,
   } = w;
   const track = song.tracks.find((t) => t.id === selected) ?? song.tracks[0] ?? null;
@@ -67,7 +67,7 @@ export function notesInView(w: Before) {
   const rows = drums ? drumList.map((d) => ({ pitch: d.pitch, label: d.name, shade: false, black: false, c: true })) : melodyRows.map((p) => ({ pitch: p, label: noteName(p), shade: !inKey.has(p % 12), black: isBlack(p), c: p % 12 === 0 }));
   const rowOf = (pitch: number) => rows.findIndex((r) => r.pitch === pitch);
   // A clip's notes fill the editor's width, so a one-bar clip is not a strip at the left; the song's notes keep their scale.
-  const rbw = clip ? Math.max(ROLL_BEAT_W * zoom, (laneW + HEAD_W - keysW) / span) : ROLL_BEAT_W * zoom;
+  const rbw = clip ? Math.max(ROLL_BEAT_W * zoom, (laneW + headW - keysW) / span) : ROLL_BEAT_W * zoom;
   // The arrangement fits the whole song across the window, then zooms in from there.
   const bw = Math.max(BEAT_MIN, laneW / total) * zoom;
   beatW.current = view === 'arrange' ? bw : 0;

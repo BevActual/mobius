@@ -36,6 +36,7 @@ import { SpeakerMenu } from './SpeakerMenu';
 import { speakWords, speakWordsDone } from '../mobius/speak-when';
 import { RunOnServerItem, sendJob } from '../mobius/server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../apps/docs/research/research-format';
+import { windowName } from '../bridge/transport';
 import { appName, type AppId } from '../apps';
 import { APPLY_EVENT, BEST_FIT_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, runsEverything, setRunsEverything, useChatMode, type PermissionInfo } from '../mobius/chat-mode';
 
@@ -151,8 +152,7 @@ const total = (items: ContextItem[]) => items.reduce((sum, item) => sum + item.t
 
 /** The main window, where Live listens (not the floating Mobius or the Live bar's own window). */
 function inMainWindow(): boolean {
-  const label = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata?.currentWindow?.label;
-  return label === undefined || label === 'main';
+  return (windowName() ?? 'main') === 'main';
 }
 
 /** The last pictures dropped on the window that a composer took. */
@@ -984,7 +984,7 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
                   </button>
                 )}
                 {tidy && <>
-                  <p className="popmenu-heading popmenu-plus-heading popmenu-separated" aria-hidden="true">This chat</p>
+                  <p className="popmenu-heading popmenu-plus-heading popmenu-separated" aria-hidden="true">This thread</p>
                   <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" disabled={busy} title={`${modeInfo.hint}. Shift+Tab in the message box changes it.`} onClick={() => { close(); bring('mode'); }}><span>Mode</span><span className="model-effort-value">{modeInfo.name}</span>{ARROW}</button>
                   <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" disabled={!configured || busy} onClick={() => { close(); bring('model'); }}><span>Model</span><span className="model-effort-value">{modelShown === 'Model' ? '' : modelShown}</span>{ARROW}</button>
                   {canUseComputer() && <button type="button" role="menuitemcheckbox" aria-checked={preferences.value.computerUse} className="popmenu-item popmenu-checkable" title="Mobius can see and use other programs on this computer. Sending, paying or deleting still asks." onClick={() => { close(); void preferences.set({ computerUse: !preferences.value.computerUse }); }}><Check on={preferences.value.computerUse} /><span>Use this computer</span></button>}
@@ -1045,10 +1045,10 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
               onChange={(id) => { const option = PERMISSIONS.find((p) => p.id === id); if (option) choosePermission(option); }}
               choices={PERMISSIONS.map((option) => ({ value: option.id, label: option.name, meaning: option.hint }))}
               footer={[
-                ...(conversation ? [{ label: everything ? 'Stop running everything in this chat' : 'Run everything in this chat…', run: toggleEverything }] : []),
+                ...(conversation ? [{ label: everything ? 'Stop running everything in this thread' : 'Run everything in this thread…', run: toggleEverything }] : []),
                 { label: 'Always ask and never lists…', run: () => onOpenSettings('safety') },
               ]}
-              trigger={<button type="button" className="pill pill-compact" data-space={inSpace ? '' : undefined} data-auto={inSpace?.auto || undefined} data-everything={everything || undefined} aria-label={`Permission: ${everything ? 'Run everything' : inSpace?.name ?? permission.name}`} title={everything ? 'Run everything in this chat: steps run without asking, commands and scripts too, and a script can still change or remove files. Mobius still asks before paying, sending to other people, deleting, pushing or publishing, reading secrets and confirming in another program. Something Mobius reads from outside can still mislead it, so use it for work you can undo.' : inSpace ? inSpace.title : `Permission: ${permission.name}. ${permission.hint}`}><span className="pill-text"><span className="pill-long">{everything ? 'Run everything' : inSpace?.name ?? permission.name}</span><span className="pill-short">{everything ? 'All' : inSpace?.short ?? permission.short}</span></span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
+              trigger={<button type="button" className="pill pill-compact" data-space={inSpace ? '' : undefined} data-auto={inSpace?.auto || undefined} data-everything={everything || undefined} aria-label={`Permission: ${everything ? 'Run everything' : inSpace?.name ?? permission.name}`} title={everything ? 'Run everything in this thread: steps run without asking, commands and scripts too, and a script can still change or remove files. Mobius still asks before paying, sending to other people, deleting, pushing or publishing, reading secrets and confirming in another program. Something Mobius reads from outside can still mislead it, so use it for work you can undo.' : inSpace ? inSpace.title : `Permission: ${permission.name}. ${permission.hint}`}><span className="pill-text"><span className="pill-long">{everything ? 'Run everything' : inSpace?.name ?? permission.name}</span><span className="pill-short">{everything ? 'All' : inSpace?.short ?? permission.short}</span></span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
             />
           </span>
           {inRow('model', false) && <PopMenu label="Model" buttonLabel={modelShown === 'Model' ? 'Model' : `Model: ${modelShown}`} className="pill pill-model" disabled={!configured || busy} onOpen={loadModels} title={bestFit ? `Model: Best fit (${quickName} for short questions, ${modelName} for the rest)${effort ? ` · ${effortLabel} effort` : ''}` : modelName ? `Model: ${modelName}${effort ? ` · ${effortLabel} effort` : ''}` : 'Model'} trigger={<><svg className="pill-model-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" /><path d="M6 2v2M10 2v2M6 12v2M10 12v2M2 6h2M2 10h2M12 6h2M12 10h2" /></svg><span className="pill-text">{bestFit ? 'Best fit' : pillName || 'Model'}{effort ? <span className="pill-suffix"> · {effortLabel}</span> : null}</span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></>}>

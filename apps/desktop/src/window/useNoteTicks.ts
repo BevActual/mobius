@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { isLockedNote } from '../common/library/note-lock';
-import { boxesTicked, noteTaskKey, noteTasks, tasksTicked, withBox, type Ticked } from '../apps/notes/note-ticks';
+import { NOTE_TICKED_EVENT, boxesTicked, noteTaskKey, noteTasks, tasksTicked, withBox, type NoteTicked, type Ticked } from '../apps/notes/note-ticks';
 import type { NotesState } from '../common/library/useNotes';
 import type { TasksState } from '../apps/tasks/useTasks';
 
@@ -27,20 +27,31 @@ export function useNoteTicks(notes: NotesState, tasks: TasksState, files: boolea
   const now = useRef({ notes, tasks, files });
   now.current = { notes, tasks, files };
 
+  /** Boxes ticked in a note: the tasks made from their lines are ticked too. */
+  const passOn = useRef(({ note, before, after }: NoteTicked) => {
+    const { tasks: t } = now.current;
+    const made = noteTasks(t.all);
+    if (![...made.values()].some((m) => m.note === note)) return;
+    for (const { words, done } of boxesTicked(before, after, new Date())) {
+      const found = made.get(noteTaskKey(note, words));
+      if (found && found.task.done !== done) void t.change(found.list, found.task, { done });
+    }
+  });
+
   const path = notes.page && !notes.page.way ? notes.page.path : null;
   const text = useRef({ path, text: notes.text });
   useEffect(() => {
     const was = text.current;
     text.current = { path, text: notes.text };
     if (!path || was.path !== path || was.text === notes.text) return;
-    const { tasks: t } = now.current;
-    const made = noteTasks(t.all);
-    if (![...made.values()].some((m) => m.note === path)) return;
-    for (const { words, done } of boxesTicked(was.text, notes.text, new Date())) {
-      const found = made.get(noteTaskKey(path, words));
-      if (found && found.task.done !== done) void t.change(found.list, found.task, { done });
-    }
+    passOn.current({ note: path, before: was.text, after: notes.text });
   }, [path, notes.text]);
+  // On the wall of notes, a line is ticked in a note that is not open.
+  useEffect(() => {
+    const on = (e: Event) => passOn.current((e as CustomEvent<NoteTicked>).detail);
+    window.addEventListener(NOTE_TICKED_EVENT, on);
+    return () => window.removeEventListener(NOTE_TICKED_EVENT, on);
+  }, []);
 
   const lists = useRef(tasks.all);
   const writing = useRef<Promise<void>>(Promise.resolve());

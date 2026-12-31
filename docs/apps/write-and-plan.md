@@ -7,6 +7,11 @@ Quick pages, saved as you type.
 ![The Notes app in Mobius](../readme/apps/notes.png)
 
 - **With no notes yet**, Notes offers a meeting, a trip and a recipe to start from, each shown as the page it makes.
+- **With the Desk on**, Notes opens on all your notes as cards, last edited first: how each one starts, a list you can tick
+  on the card, its picture, a deck with how many cards are due, a page of Knowledge. A locked note shows no words. Write on the
+  first card and it is a note when you go on to something else (or press Ctrl+Enter); say it, add a picture or make it a
+  list there too. Click a card to open it; **Notes** at the top left goes back to where it was. The notebooks are under the name,
+  **Notes**, or Alt+L. In a space you see that space's notes.
 - **The Notebooks panel** lists each notebook, folding away, newest pages first, each page as its title with when it was edited at the end (the time today, the weekday this week, the date before that) and a gray line of how it starts, with search, **Pinned** pages at the top,
   **New notebook** under the notebooks and a **Tags** section built from every `#tag` you write. [Study cards](#cards) and
   [Knowledge pages](#knowledge) are in the same list, a deck in the notebook of the same name; the arrow beside **New
@@ -72,6 +77,9 @@ Longer documents, with an outline and comments.
 - **Comments** stand beside the words they are about, and the page makes room for them only while there are some. The
   button at the top right says how many wait. **Ask Mobius** on a comment and its answer comes back in the thread; open
   comments are sent along with the document when you ask Mobius about it.
+- **With the Desk on**, short lines at the page's left edge stand for its title and headings, the one you are reading
+  darker: point at them for their names, and click one to go there. A comment stands in the margin, and the page stays
+  where it is when there is room for both.
 - **Mobius's writing tools** work on the selection or the whole document. Each change Mobius makes has a colored edge
   in the page where it is, with the words it took out struck through, and its own **Discard**, **Try another** and
   **Keep**.
@@ -130,6 +138,10 @@ unless it is overdue.
 
 ![The Tasks app in Mobius](../readme/apps/tasks.png)
 
+- **With the Desk on**, Tasks opens on your day: today's tasks between your events, with the free time between them. What
+  comes next and tasks with no date are at the right, and the field at the foot takes a task in words, such as "Call the
+  bank tomorrow at 9". Your lists and the search are under the name at the top left. The order between events is only
+  how they are shown: no date changes.
 - **With no tasks yet**, Tasks offers three lists to start from: this week, a project and moving home.
 - **When and Deadline**, as in Things: **When** is the day you plan to do a task, or **Someday**; **Deadline** is the
   day it is due. A date typed at the end of a new task sets the deadline.
@@ -155,6 +167,9 @@ unless it is overdue.
   Ctrl+↑ and Ctrl+↓ move it within its list.
 - **Tasks that wait for others**: in Details, **Waits for** picks the tasks in the same list that must be done first. The
   row says what it waits for, Anytime leaves it out until it can start, and ticking off the last one tells you it can.
+- **A list as a timeline**: **Timeline** beside a list's name shows each task as a bar from When to Deadline, with lines to
+  what waits for it and the space's milestones on top. Drag a bar to other days, or an end to make it longer or shorter; if
+  tasks that wait would then start too early, Tasks asks whether to move them too. Undo puts it all back.
 - **Several lines at once**: paste them into the add row and each becomes a task, with its day read and list marks left
   out. **Undo** takes them all back.
 - **Where a task came from**: one made from a note, an email or a web page shows it in Details; click it to go back there.
@@ -192,10 +207,12 @@ Your calendars by day, week or month.
   iCal address each one gives (see [calendar sign-in](../reference/calendar-sign-in.md)).
 - **The Calendars panel** lists your calendars as plain rows, each with its color as a dot. Press one to hide its events, and
   again to show them. A calendar of your own has **⋯** (or right-click it) to **Rename** it or **Delete calendar**,
-  which the Undo pill brings back; **Tasks with due dates** works the same way, and so does
+  which the Undo pill brings back; **Tasks** works the same way, and so does
   **Birthdays**: everyone in Contacts with a birthday, on its day each year with the age they turn when the year is known.
   Its menu (⋯) sets the reminder: on the day at 9:00 (the default), the day before, or none. Under **From Mobius**, **Suggested events** says how
   many events Mobius suggested or added are waiting for you, and goes to the first.
+- **Tasks** are on the day you plan to do them and again on their deadline, where they say **Due**. Point at one to light
+  up its other day. A day with time set aside for a task shows that event in its place.
 - **Tasks due at a time** sit at their hour in Day and Week as a thin line you can tick, beside any event at that hour
   rather than over it; a task due only on a day waits
   in the all-day row. A repeating task shows a small repeat mark, and ticking it moves it on to its next day, as in
@@ -236,6 +253,11 @@ Your calendars by day, week or month.
   Day, Week, Month, Year and Agenda; the title says the week's number. When Mobius
   is open beside a small window, Today's word, then the views give way; T, N, Q, D, W, M, Y and the arrow keys still work. An hour is taller in the comfortable density, so a working day
   shows whole, and shorter in the compact one.
+- **With the Desk on**, today is the widest day of the week, with who is coming and **Join** on its meetings, and your free
+  time is said in words ("Free from 4:30 PM"). Add an event in the field at the foot, typed or spoken: "Lunch with Sam on
+  Thursday at 1". What Mobius understood stands over it before you press Enter, and **Undo** takes it back. Today, Back,
+  Forward and the views are in the bar; what you can do with an event is on its card, under **⋯**. The small month and
+  your calendars open from the name. A small window shows a day and the next one beside it.
 - **Events** are a soft tint of their calendar's color with a 3px edge in it; today's date is an ink badge, and the red
   current-time line is the only loud color. The all-day row shows two items a day;
   **+N more** shows the rest, and **Fewer** folds them away again. The **Calendar** menu shows each key: Ctrl+N, Q, T, D,
@@ -329,6 +351,20 @@ count under it. How it shows (**Data**, **Board**, **Gallery** or **Calendar**) 
 chosen over the table, beside the filter and the saved views. Its columns, a form for a new row and SQL open from the
 table's name, and **Done** goes back. **Add** in the bar makes a row, a column or a table, or
 imports a CSV file, and **Share** saves the table as Excel or CSV.
+
+With the Desk on, the page is the table alone:
+
+- **Table**, **Board**, **Pictures** and **Calendar** are in the bar. The row you press has a card beside the table, with
+  where it stands and its fields: press a value to change it. Under them is what can be done next: **Mark as received**
+  (the state that means it is finished) and, when the row or one it links to has an address, **Email Veltro**. In a small
+  window, press a row's name for its card.
+- **Find rows** at the foot takes words, typed or said: "late parts from Veltro", "ordered price over 500". It shows the
+  conditions it understood while you type, and Enter keeps them. Take one away with its ×. Words it finds no column for
+  are looked for in every column. This happens on your computer, with no model.
+- Under the table's name: **Conditions…**, **Group by…**, your saved views, **Columns…**, the form, SQL, **Use in…** and
+  saving the table as Excel or CSV. Its pages go back with the arrow at the top left.
+
+The rest of this page is the same either way.
 
 - **Values are drawn by what they hold.** A column of states (such as *Ordered*, *In transit*, *Received*) shows each as
   a pill in the color of what it means, and a date reads *Dec 17*; hold the pointer on one for the date as it is kept.
@@ -439,6 +475,16 @@ files.
 A household's money in plain files: accounts and their balances, spending by category against monthly budgets, the
 subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; you bring in the files banks give.
 
+- **The month** (with [the Desk](../design/desk.md) on, what a book opens on): one number, **left to spend**: the month's
+  budgets, with what earlier months left when that is carried over, less everything spent, filed or not. Under it is what
+  it is counted from, and once there are three whole months to go by, what you usually spend in one (the middle one of the last
+  six; the book's first month is left out, since it may have begun part way). Then its line through the month and where
+  the money went, by group against its budgets. Beside it is what is **to sort**, with a category offered when the book's
+  rules or like payees give one (the tick files it), what is **coming up** in the next two weeks, and the latest
+  payments. A book without budgets, or one account chosen, shows what was spent so far against the month before instead.
+  **Goals** and **Reports** are in the bar; the accounts, **All transactions**, **Budget** and **Subscriptions** are under the
+  book's name, and the button at the top left goes back to the month. With the Desk off, a book opens on its
+  transactions, with every view in one row.
 - **Bring in** (toolbar): a bank's export as CSV, OFX or QFX. A CSV's columns, its date order (day or month first) and
   its decimal mark are worked out, and the dialog shows the rows as they will come in; then **Bring in**. When
   something could not be told for sure (dates that read either way round, a row left out), the choices are open under it;
@@ -518,6 +564,13 @@ never lost when cards change) and pictures in the same folder. See the agent gui
 
 Surveys, sign-ups, quizzes, checklists and inspections: build a form, fill it in here or send it as a web page, and
 read every answer in one place. Nothing is collected over the internet by itself. Forms are in Database's Tables list.
+
+With the Desk on, the form stands in the middle as people see it, with what they answered beside each question: how
+many chose what, an average, or the latest words. All of it is counted from the answers. Press a question to change it
+where it stands, and Esc to put it back. **Add a question** is at the foot, and **Share** is the filled button. **Fill it
+in yourself**, **All answers as a table** and **Bring in answers…** are under the form's name, and new forms, templates
+and polls under **+**. **Ask what they say**, under written answers, asks Mobius to sum them up; nothing is asked before
+you press it. In a small window the form is alone, and **8 answers** under its title opens them.
 
 - **Starting**: with no form yet, start from an event sign-up, feedback or meeting times.
 - **Edit**: the form's questions as cards. Choose one to edit it: its words, its kind, help under it, and whether it is

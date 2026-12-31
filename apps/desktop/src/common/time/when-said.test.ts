@@ -90,3 +90,30 @@ describe('several days', () => {
     expect(parseEventWithPlace('Book club every Tuesday 7pm at Dock 2', now, parseWhen)).toMatchObject({ title: 'Book club', repeat: 'weekly', location: 'Dock 2' });
   });
 });
+
+describe('a day of the week said with a date', () => {
+  const after = new Date(2026, 11, 30, 9, 0); // Wednesday 30 December 2026
+  const said = (text: string, at = after) => { const s = parseWhen(text, at); return s && [s.due, s.to, s.gone && 'gone', s.odd].filter(Boolean).join(' | '); };
+  it('tells the year: the day just gone when it fits', () => {
+    expect(said('Call Sam on Monday December 28')).toBe('2026-12-28 | gone');
+    expect(said('Call Sam Mon, 12/28')).toBe('2026-12-28 | gone');
+    expect(said('Call Sam Monday December 28', new Date(2027, 0, 2))).toBe('2026-12-28 | gone');
+    expect(said('Call Sam Tuesday December 28')).toBe('2027-12-28');
+    expect(said('Call Sam December 28')).toBe('2027-12-28');
+    expect(said('Call Sam Friday January 1')).toBe('2027-01-01');
+    expect(said('Call Sam Monday, December 28, 2026')).toBe('2026-12-28 | gone');
+  });
+  it('says so when the two do not match', () => {
+    expect(said('Call Sam Friday December 28')).toBe('2027-12-28 | December 28, 2027 is a Tuesday');
+    expect(said('Call Sam Monday January 1, 2027')).toBe('2027-01-01 | January 1, 2027 is a Friday');
+  });
+  it('of a span', () => {
+    expect(said('Trip Mon Dec 28 to Wed Dec 30')).toBe('2026-12-28 | 2026-12-30 | gone');
+    expect(said('Trip Mon Dec 28 to Dec 29')).toBe('2026-12-28 | 2026-12-29 | gone');
+    expect(said('Trip Mon Dec 28 to Jan 2')).toBe('2026-12-28 | 2027-01-02 | gone');
+    expect(said('Trip Dec 28 to Jan 2')).toBe('2026-12-28 | 2027-01-02');
+  });
+  it('is the day of an event', () => {
+    expect(parseEventWords('Call Sam on Monday December 28 at 10am', after, parseWhen)).toMatchObject({ start: '2026-12-28T10:00', gone: true });
+  });
+});

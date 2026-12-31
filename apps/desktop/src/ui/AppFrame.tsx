@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { Menu, PointMenu, type MenuEntry } from './Menu';
 import { WindowButtons, useWindowTitle } from './WindowButtons';
 import { fitToolbar, menuRowsOf, type ToolbarPriority } from './toolbarFit';
+import { useHasOwnName } from './bar-own';
 import { barNow, onBar, type ToolList } from './one-bar';
 import { WorkTiles } from './WorkTiles';
 import { WorkHead, WorkSpaceRest, tabEntries } from './work-menus';
@@ -378,6 +379,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
 
   // ---- Tabs: the app's own (or Home), View, and a contextual tab while something is selected.
   const appKey = toolbar.app ?? 'app';
+  const ownName = useHasOwnName(appKey);
   const [own, setOwnTabs] = useState<ToolbarTab[]>([]);
   const [contextual, setContextual] = useState<ContextualTab[]>([]);
   const [choice, setChoice] = useState<TabChoice>(() => ({ chosen: loadTab(appKey), back: null }));
@@ -559,7 +561,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
     <ToolbarSlot.Provider value={slot}>
     <ModeSlot.Provider value={modeSlot}>
     <BarContext.Provider value={bar}>
-    <PanelTabsProvider open={openRight} mobiusAsked={mobiusAsked}>
+    <PanelTabsProvider app={appKey} open={openRight} mobiusAsked={mobiusAsked}>
       <div className="app" style={style} {...data} data-one={one ? '' : undefined} data-no-side={toolbar.noSide || undefined} data-work-side={(workSide && !sideSlot) || undefined} data-bar-names={prefs.names || undefined} data-bar-collapsed={(!one && tucked) || undefined} data-bar-plain={toolbar.plain || undefined} data-bar-letters={showLetters || undefined}>
         {/* The title row is the window's title bar: everything not a control in it drags the window. */}
         {workOn && (
@@ -573,12 +575,13 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
           <header className="one-bar" data-tauri-drag-region>
             <div className="one-start" data-tauri-drag-region>
               {toolbar.lead}
-              <div className="one-name" data-tauri-drag-region>
+              {/* An app that draws the name itself (OneBarName) leaves it here for screen readers only. */}
+              {ownName ? <h1 className="sr-only">{title}</h1> : <div className="one-name" data-tauri-drag-region>
                 <h1 className="strip-title" data-tauri-drag-region title={typeof toolbar.title === 'string' ? [toolbar.folder, toolbar.title].filter(Boolean).join(' › ') : undefined}>
                   <NameMenu title={title} words={typeof toolbar.title === 'string' ? toolbar.title : ''} />
                 </h1>
                 {toolbar.sub && <span className="toolbar-sub" data-tauri-drag-region>{toolbar.sub}</span>}
-              </div>
+              </div>}
               {sideButton}
             </div>
             <div className="one-place" data-tauri-drag-region>
@@ -591,6 +594,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
               <div ref={setSlot} className="one-slot" data-tauri-drag-region />
             </div>
             <div className="one-end" data-tauri-drag-region>
+              <span className="one-act" />
               <div className="one-tray" data-tauri-drag-region>
                 {toolbar.working}
                 {toolbar.status}
@@ -738,8 +742,9 @@ export function useToolbarUndo(undo: ToolbarUndo | null): void {
 }
 
 /** The app's mode, at the tool row's end before Comments (Docs: "Suggesting", only while it is on). */
-export function ToolbarMode({ children }: { children: ReactNode }) {
-  const slot = useContext(ModeSlot);
+export function ToolbarMode({ children, act = false }: { children: ReactNode; /** In a place of its own before the rest of the bar's end: the one filled button (`OneBarAct`). */ act?: boolean }) {
+  const mode = useContext(ModeSlot);
+  const slot = act ? mode?.closest('.one-end')?.querySelector('.one-act') : mode;
   if (!slot) return null;
   return createPortal(children, slot);
 }

@@ -30,6 +30,15 @@ As Notes' Notebooks panel, on the same shared list (`NotesSidebar`), so the two 
   name with its tick. Once shown, it stays shown for that person.
 - **Comments** are the Outline's neighbour in the right dock, as now.
 
+### With the Desk on
+
+- **Short lines at the page's left edge** (`DocTicks.tsx`) stand for the title and each heading, the one in view darker;
+  pointed at, they show their names. At the top it is always the title.
+- **What Mobius changed keeps its place**: the words stay in line with the page's own, the colored edge and tint hang in
+  the margin, and the change's answers start where the words do.
+- **A comment stands in the margin and the page keeps the middle** where there is room for both; with less, the page gives
+  way by as much as the comment needs.
+
 ## Editing, Suggesting and Viewing
 
 As Google Docs has the three modes: one small menu in the tool row, before Share, that names the mode (muted while

@@ -24,7 +24,8 @@
  * x, y, w and h are percent of the slide's width and height, so a box keeps its place at any size. `kind` is text,
  * rect, ellipse or line (a line runs from its box's top left to bottom right; `flip` runs it bottom left to top right).
  * `text` is a box's words (shapes may hold words too), `size` their size in em of the slide's body text (1 when
- * left out), `fill` a shape's colour (`#rrggbb`), `color` the words' colour.
+ * left out), `font` their font (sans, serif or mono; the deck's when left out), `fill` a shape's colour (`#rrggbb`),
+ * `color` the words' colour.
  *
  * A chart is a box too: `{"kind":"chart",...,"chart":{"type":"column","labels":["Q1","Q2"],"series":[{"name":"Sales",
  * "values":[12,18]}]}}`, its type column, line or pie (a pie draws the first series only).
@@ -37,7 +38,8 @@
  *     <!-- theme: {"palette":"ocean","heading":"serif","body":"sans","accent":"#0a84ff"} -->
  *
  * `palette` sets the colours of all four slide styles; `heading` (kicker and title) and `body` are sans, serif or mono;
- * `accent` (`#rrggbb`, optional) replaces the palette's Accent style colour.
+ * `accent` (`#rrggbb`, optional) replaces the palette's Accent style colour. `minutes` (optional) is how long the talk
+ * may take: the presenter's view says whether you are on time.
  */
 import { pictureCrop, type PictureCrop } from '../../common/media/picture-crop';
 export type SlideStyle = 'light' | 'dark' | 'warm' | 'accent';
@@ -128,7 +130,7 @@ export function tableChart(text: string, type: ChartType): ChartData | null {
   return readChart({ type, labels: body.map((r) => r[0] ?? ''), series: Array.from({ length: width }, (_, j) => ({ name: names[j] || `Series ${j + 1}`, values: body.map((r) => num(r[j + 1])) })) });
 }
 /** A free box over the slide's layout: where it is (percent of the slide), what kind, and its words and colours. */
-export interface Box { kind: BoxKind; x: number; y: number; w: number; h: number; text?: string; size?: number; fill?: string; color?: string; flip?: boolean; chart?: ChartData; table?: TableData; /** A clip: its link in the deck's files, whether Play starts it on its own, and whether it plays round. */ src?: string; autoplay?: boolean; loop?: boolean; /** What is cut from a picture's left, top, right and bottom, in percent of the whole of it. */ crop?: PictureCrop }
+export interface Box { kind: BoxKind; x: number; y: number; w: number; h: number; text?: string; size?: number; /** Its words' own font, in place of the deck's. */ font?: SlideFont; fill?: string; color?: string; flip?: boolean; chart?: ChartData; table?: TableData; /** A clip: its link in the deck's files, whether Play starts it on its own, and whether it plays round. */ src?: string; autoplay?: boolean; loop?: boolean; /** What is cut from a picture's left, top, right and bottom, in percent of the whole of it. */ crop?: PictureCrop }
 export interface Slide { style: SlideStyle; kicker: string; title: string; bullets: string[]; text: string; notes: string; picture: string; skip: boolean; transition: Transition; boxes: Box[]; /** Play brings the bullets in one at a time. */ build?: boolean; /** A picture behind the whole slide, over its style's colour: a link into the deck's files. */ background?: string }
 
 export const blankSlide = (): Slide => ({ style: 'light', kicker: '', title: '', bullets: [], text: '', notes: '', picture: '', skip: false, transition: 'dissolve', boxes: [] });
@@ -140,7 +142,8 @@ export const PALETTES: Palette[] = ['classic', 'paper', 'ocean', 'forest', 'embe
 export type SlideFont = 'sans' | 'serif' | 'mono';
 export const SLIDE_FONTS: SlideFont[] = ['sans', 'serif', 'mono'];
 /** The deck's look: one palette for its slide styles, a font for headings and one for the rest, and maybe its own accent. */
-export interface DeckTheme { palette: Palette; heading: SlideFont; body: SlideFont; accent?: string }
+export interface DeckTheme { palette: Palette; heading: SlideFont; body: SlideFont; accent?: string; /** How long the talk may take. */ minutes?: number }
+export const MOST_MINUTES = 600;
 export const defaultTheme = (): DeckTheme => ({ palette: 'classic', heading: 'sans', body: 'sans' });
 const THEME_LINE = /^<!--\s*theme:\s*(\{.*\})\s*-->$/;
 /** The deck's theme from its theme line (the first one, anywhere), made safe; the default when there is none. */
@@ -157,6 +160,7 @@ export function parseTheme(markdown: string): DeckTheme {
     if ((SLIDE_FONTS as unknown[]).includes(r.heading)) theme.heading = r.heading as SlideFont;
     if ((SLIDE_FONTS as unknown[]).includes(r.body)) theme.body = r.body as SlideFont;
     if (typeof r.accent === 'string' && COLOUR.test(r.accent)) theme.accent = r.accent.toLowerCase();
+    if (typeof r.minutes === 'number' && r.minutes >= 1) theme.minutes = Math.min(MOST_MINUTES, Math.round(r.minutes));
     return theme;
   }
   return theme;
@@ -164,11 +168,12 @@ export function parseTheme(markdown: string): DeckTheme {
 /** The theme's line, or '' for the default theme (so a plain deck stays plain). */
 export function writeTheme(theme: DeckTheme | undefined): string {
   if (!theme) return '';
-  const out: Record<string, string> = {};
+  const out: Record<string, string | number> = {};
   if (theme.palette !== 'classic') out.palette = theme.palette;
   if (theme.heading !== 'sans') out.heading = theme.heading;
   if (theme.body !== 'sans') out.body = theme.body;
   if (theme.accent && COLOUR.test(theme.accent)) out.accent = theme.accent.toLowerCase();
+  if (theme.minutes) out.minutes = theme.minutes;
   return Object.keys(out).length > 0 ? `<!-- theme: ${JSON.stringify(out)} -->` : '';
 }
 const clampPct = (n: unknown, lo: number, hi: number, at: number) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(Math.min(hi, Math.max(lo, n)) * 100) / 100 : at);
@@ -182,6 +187,7 @@ export function readBox(json: string): Box | null {
   const box: Box = { kind: r.kind as BoxKind, x: clampPct(r.x, -50, 150, 10), y: clampPct(r.y, -50, 150, 10), w: clampPct(r.w, 0, 200, 30), h: clampPct(r.h, 0, 200, 15) };
   if (typeof r.text === 'string' && r.text) box.text = r.text.slice(0, 2000);
   if (typeof r.size === 'number' && Number.isFinite(r.size) && r.size !== 1) box.size = clampPct(r.size, 0.3, 12, 1);
+  if ((SLIDE_FONTS as unknown[]).includes(r.font) && ['text', 'rect', 'ellipse', 'table'].includes(box.kind)) box.font = r.font as SlideFont;
   if (typeof r.fill === 'string' && COLOUR.test(r.fill)) box.fill = r.fill.toLowerCase();
   if (typeof r.color === 'string' && COLOUR.test(r.color)) box.color = r.color.toLowerCase();
   if (r.flip === true && box.kind === 'line') box.flip = true;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { MadeCard } from '@mobius/shared';
 import { useSchedules } from '../../apps/home/home-state';
+import { landOnCells } from '../../apps/sheets/sheets-landing';
 import { TILES_EVENT, setWidgetsPath, useTileTables } from '../../apps/database/views/Views';
 import { countText, tileContent, tileSummary, type ViewSources } from '../../apps/database/views/views-data';
 import { changeTile, moveTile, parseView, removeTile, showsOf, tileTitle, writeView, type Tile, type View } from '../../apps/database/views/views-format';
@@ -63,10 +64,10 @@ async function putBack(path: string, tile: Tile, index: number): Promise<void> {
   window.dispatchEvent(new CustomEvent(TILES_EVENT));
 }
 
-/** A kept card's title: of something of an app's, it opens that. */
+/** A kept card's title: of something of an app's, it opens that, a sheet at the cells that are kept. */
 function CardName({ card, name }: { card: MadeCard; name: string }) {
   const { to, gone, go } = useLead(placeOf(card));
-  return to && !gone ? <button type="button" title={`Open in ${appName(to.app)}`} onClick={go}>{name}</button> : <span>{name}</span>;
+  return to && !gone ? <button type="button" title={`Open in ${appName(to.app)}`} onClick={() => { if (card.shows?.from === 'sheets/cells') landOnCells(card.shows.of); go(); }}>{name}</button> : <span>{name}</span>;
 }
 
 /** What the person kept, side by side in the Overview: live, and in the order they gave it. `room` is how many fit in the row. */

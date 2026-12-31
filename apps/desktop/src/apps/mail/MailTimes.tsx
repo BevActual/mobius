@@ -219,6 +219,7 @@ export function TimeGlance({ picked, source, choose = false, onClose, onEvent }:
         {there
           ? <>{onEvent && <Button kind="primary" onClick={() => { onClose(); onEvent(there); }}>Show in Calendar</Button>}{added && <Button onClick={() => void undo()}>Undo</Button>}</>
           : <Button kind="primary" disabled={busy || events === null || !time.start} onClick={() => void add()}>Add to Calendar</Button>}
+        {!there && <Button onClick={onClose}>Cancel</Button>}
       </div>
     </AnchoredPopover>
   );

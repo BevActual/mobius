@@ -27,13 +27,21 @@ url = "2"
 serde_json.workspace = true
 keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
 tauri = { version = "2", features = ["unstable", "webview-data-url", "tray-icon", "image-png"] }
-tauri-plugin-notification = "2"
-tauri-plugin-global-shortcut = "2"
+# What Tauri's plugins did, asked of the libraries under them (docs/design/tauri-exit.md): work away from the main thread
+# (MIT), choosing files (MIT), shortcuts from anywhere and notices (MIT or Apache-2.0).
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "time", "sync"] }
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
+global-hotkey = "0.8"
+notify-rust = "4.17"
 arboard = "3"
 zeroize = "1"
-tauri-plugin-dialog = "2"
-tauri-plugin-updater = "2"
-tauri-plugin-single-instance = "2"
+# Checking that an update is signed as Mobius (MIT), and which version is newer (MIT or Apache-2.0): src/update_feed.rs.
+minisign-verify = "0.2"
+semver = "1"
+# Fetching it as Tauri's updater did: through the proxy set in the system, trusting the certificates the system trusts
+# (an office's own, too), with the same cryptography. MIT or Apache-2.0; ISC for ring. Already used by the phone's part.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy", "http2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 getrandom = "0.3"
 # When each start is written in the log (src/run_log.rs).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
@@ -45,8 +53,6 @@ zune-jpeg = "0.4"
 cef = "156.3"
 # Only so the build script learns where CEF's files are (DEP_CEF_DLL_WRAPPER_CEF_DIR) and copies them beside the shell.
 cef-dll-sys = "156.3"
-# Desktop notices on Windows go straight to notify-rust (the version the notification plugin uses): see src/toast.rs.
-notify-rust = "4.17"
 windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Power", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_UI_HiDpi", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_Globalization", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Threading", "Win32_Graphics_Dwm", "Win32_System_Ole", "Win32_System_Variant", "Win32_Storage_Xps", "Win32_Media_MediaFoundation", "Win32_System_Diagnostics_Debug", "Win32_Storage_FileSystem", "Win32_System_Kernel", "Win32_System_Memory", "Win32_System_Console"] }
 
 # Placing the window's web views on Linux (see src/linux_views.rs); the same versions Tauri uses.
@@ -60,6 +66,8 @@ libloading = "0.7"
 
 [dev-dependencies]
 tempfile = "3"
+# Signs with a key made for the test, as a release does. MIT.
+minisign = "0.11"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

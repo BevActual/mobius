@@ -312,7 +312,7 @@ function Chat({ link, conversation, onBack, onNew, onLeft }: Shared & { conversa
   const { approval, question } = chat ?? {};
   return (
     <main className="screen">
-      <Top title={chat?.title ?? ''} left={<Round icon="back" label="Back" onClick={onBack} />} right={<Round icon="compose" label="New chat" onClick={onNew} />} />
+      <Top title={chat?.title ?? ''} left={<Round icon="back" label="Back" onClick={onBack} />} right={<Round icon="compose" label="New thread" onClick={onNew} />} />
       <div className="pad grow chat" aria-live="polite">
         {shown.map((m, i) => (m.from === 'you' ? <div key={i} className="me">{m.text}</div> : <div key={i} className="answer"><Words text={m.text} /></div>))}
         {sent && mineCount <= sent.after && <div className="me">{sent.text}</div>}
@@ -324,7 +324,7 @@ function Chat({ link, conversation, onBack, onNew, onLeft }: Shared & { conversa
         </div>}
         {question && <div className="change"><p><b>{question.text}</b></p>{question.choices.length > 0 && <div className="choices">{question.choices.map((c) => <button key={c} type="button" className="soft" disabled={busy} onClick={() => void go({ kind: 'do', act: 'answer', conversation, callId: question.callId, text: c })}>{c}</button>)}</div>}</div>}
         {(!chat && !problem) || chat?.state === 'working' ? <p className="working" role="status"><Mark size={22} /><span className="sr">Mobius is working</span></p> : null}
-        {chat?.state === 'failed' && <p className="problem">Mobius stopped before it was done. The chat on your computer says why.</p>}
+        {chat?.state === 'failed' && <p className="problem">Mobius stopped before it was done. The thread on your computer says why.</p>}
         {problem && <p className="problem" role="alert">{problem}</p>}
         <div ref={end} />
       </div>

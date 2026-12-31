@@ -1,12 +1,11 @@
-//! Desktop notices on Windows, sent through notify-rust rather than the notification plugin, for two reasons.
+//! Desktop notices.
 //!
-//! A toast shows the name registered for the app id it is sent under. The installed app's Start shortcut registers
-//! Mobius under its identifier. A build run from a cargo target directory has no shortcut, so the plugin sends its
-//! toasts under PowerShell's id and they said "Windows PowerShell". Such a build registers its own id here, under
-//! HKCU\Software\Classes\AppUserModelId (how an app with no shortcut names its toasts), and sends under that.
+//! On Windows a toast shows the name registered for the app id it is sent under. The installed app's Start shortcut
+//! registers Mobius under its identifier. A build run from a cargo target directory has no shortcut, so it registers
+//! its own id here, under HKCU\Software\Classes\AppUserModelId (how an app with no shortcut names its toasts), and
+//! sends under that; without one its toasts would say "Windows PowerShell".
 //!
-//! The plugin also passes its sound name straight through, and Windows knows "Default" but not "default": every toast
-//! went out silent, whatever the notice asked for.
+//! The system's own sound is "Default" on Windows and "default" elsewhere; the wrong one is silence.
 use std::path::Path;
 
 /// The app id a build run from a cargo target directory sends its toasts under.
@@ -16,9 +15,8 @@ pub const SOURCE_BUILD_ID: &str = "app.mobius.shell.dev";
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const SOURCE_BUILD_NAME: &str = "Mobius (dev build)";
 
-/// Whether the exe in this folder is a build in a cargo target directory rather than an installed copy: the same test
-/// the notification plugin makes before it gives a toast the app's identifier.
-#[cfg_attr(not(windows), allow(dead_code))]
+/// Whether the exe in this folder is a build in a cargo target directory rather than an installed copy.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub fn is_source_build(exe_dir: &Path) -> bool {
     exe_dir.ends_with("target/debug") || exe_dir.ends_with("target/release")
 }
@@ -51,16 +49,23 @@ fn register_source_build() -> bool {
     set("DisplayName", SOURCE_BUILD_NAME) && set("IconUri", &icon.display().to_string())
 }
 
-/// Shows one notice. A source build that could not register its id sends under PowerShell's, as before.
-#[cfg(windows)]
+/// Shows one notice. On Windows a source build that could not register its id sends under PowerShell's.
+#[cfg_attr(target_os = "linux", allow(unused_variables))]
 pub fn show(identifier: &str, notice: &mobius_host::notify::Notice) {
     let mut toast = notify_rust::Notification::new();
     toast.summary(&notice.title).body(&notice.body).auto_icon();
     if !notice.silent {
-        toast.sound_name("Default");
+        toast.sound_name(if cfg!(windows) { "Default" } else { "default" });
     }
+    #[cfg(windows)]
     if let Some(id) = app_id(identifier) {
         toast.app_id(&id);
+    }
+    // macOS sends a notice for an app it knows; a source build is not one, so it borrows the Terminal's name.
+    #[cfg(target_os = "macos")]
+    {
+        let source = std::env::current_exe().ok().is_some_and(|exe| exe.parent().is_some_and(is_source_build));
+        let _ = notify_rust::set_application(if source { "com.apple.Terminal" } else { identifier });
     }
     std::thread::spawn(move || {
         let _ = toast.show();

@@ -101,6 +101,18 @@ fn matrix_link(room: &str, event: &str) -> String {
     format!("https://matrix.to/#/{}/{}", part(room), part(event))
 }
 
+/// The newest message in a conversation's row (`ChatChannel.said`): who wrote it and its first words, on one line.
+pub fn said_of(message: &Value) -> Value {
+    let words = message["text"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut said = json!({ "text": words.chars().take(140).collect::<String>() });
+    if message["author"]["me"] == true {
+        said["me"] = json!(true);
+    } else if let Some(by) = message["author"]["name"].as_str().map(str::trim).filter(|n| !n.is_empty()) {
+        said["by"] = json!(by);
+    }
+    said
+}
+
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }

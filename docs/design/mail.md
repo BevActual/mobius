@@ -17,6 +17,26 @@ As Gmail's conversation view groups them
 - **Done (E) and Later (H) act on the whole conversation** in the list, as Superhuman's do, and Undo puts back all of
   it. The arrows and J and K move from conversation to conversation.
 
+## One list, with the Desk on
+
+With no side bar (`useNoSide()`) the inbox is one list, in this order. With the Desk off Mail stays as it was, with its tabs.
+
+- **Needs an answer.** Only what is known, never a guess from the words of a mail (`mail-needs.ts`): what a kept Get to zero
+  plan said needs a reply, until one is sent, and what has a reply written and not sent. With none there is no heading.
+- **Other mail**, the rest of Primary.
+- **The rest**, a row each: the person's own splits, then Transactions and Updates while they hold mail, and what waits for a
+  reply. A row has the faces of who wrote and how many are unread. It opens in the list's place, and the bar's button at the
+  top left leads back to the Inbox. A search looks through all of the inbox and has the same way back.
+
+**The reply stands at the email's foot**, over a long one: the box to write in, a reply the person kept, or the one Mobius
+wrote, with Send, Change and Discard. Nothing is written until it is asked for, and only the person sends. Its row in the list
+says **Reply ready**.
+
+**Under the name** are the folders, the labels, and the accounts, where a press shows only one account's mail. New split…,
+Rules… and Away reply… are in the name's menu. Done, Later and Delete stand at the bar's end while an email is open; Reply is
+at its foot, on R and in Ctrl+K. With no room for the list and an email side by side (700 pixels), the email takes the list's
+place and the bar's button leads back to it.
+
 ## What is being written
 
 To, Cc, the subject and the message are saved to the draft on this computer 0.6 seconds after the typing stops, and every
@@ -24,16 +44,17 @@ To, Cc, the subject and the message are saved to the draft on this computer 0.6 
 are read again only when a field is left. One message is one draft. Once it is sent or deleted, a save still on its way
 is dropped, so it can't bring the draft back. Drafts stay on this computer; the mail server gets none.
 
-**One reply to an email.** Reply (R) goes on with the reply already begun, if there is one, and Reply all adds the people
-it leaves out. A reply waiting for its Send later time is finished, so Reply starts a new one. **Write another reply**, in
-the email's ⋯, is there only while a begun one is. Under the email a kept reply shows what was written, with its quoted
-message folded.
+**Reply goes on.** Reply (R) goes on with the reply already begun, if there is one. Reply all is an answer of its own:
+each goes on with its own draft (`replyAll` on it), so Reply never opens one that goes to everyone. A reply waiting
+for its Send later time is finished, so Reply starts a new one. **Write another reply**, in the email's ⋯, is there
+only while a begun one is. Under the email a kept reply shows what was written, with its quoted message folded.
 
 ## What became of it
 
 "Sent" is said once the mail server has taken the message, not when Undo goes away, and in whatever app is open by then
 (`window/MailGoneToast.tsx`). One that could not go stays in Drafts, and the line that says why stays until it is closed
-or **Open draft** is pressed. The same goes for Send later, which the engine sends (`mobius:mail-gone`).
+or its draft is opened. It says why in plain words (`mail-gone.ts`); what the mail server said is behind **Details**. The
+same goes for Send later, which the engine sends (`mobius:mail-gone`).
 
 ## Attachments
 

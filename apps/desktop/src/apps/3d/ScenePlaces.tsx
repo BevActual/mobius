@@ -11,12 +11,15 @@ export interface Light {
 }
 /** What the time and the weather are, in a few words. */
 export const lightWords = ({ hour }: Light): string => (hour === null ? 'Your own light' : hourWords(hour));
+export function HourSlider({ hour, onHour }: Pick<Light, 'hour' | 'onHour'>) {
+  return <Slider className="scene-time" label="Time" value={hour ?? 12} min={0} max={23.75} step={0.25} format={(v) => (hour === null ? 'Your own' : timeLabel(new Date(2000, 0, 1, Math.floor(v), Math.round((v % 1) * 60))))} onChange={onHour} />;
+}
 /** The time of day, which sets the sun and the sky, and the weather. `season` is a place's own. */
 export function LightAndWeather({ world, hour, onHour, onWeather, onHow, season }: Light & { season?: ReactNode }) {
   return (
     <div className="scene-group scene-light" role="group" aria-label="Time and weather">
       {!season && <strong>Time and weather</strong>}
-      <Slider label="Time" value={hour ?? 12} min={0} max={23.75} step={0.25} format={(v) => (hour === null ? 'Your own' : timeLabel(new Date(2000, 0, 1, Math.floor(v), Math.round((v % 1) * 60))))} onChange={onHour} />
+      <HourSlider hour={hour} onHour={onHour} />
       {season}
       <Segmented<Weather> label="Weather" wide value={weatherOf(world)} onChange={onWeather} choices={(Object.keys(WEATHERS) as Weather[]).map((w) => ({ value: w, label: WEATHERS[w].label }))} />
       {world.falls && <Slider label="How much" value={world.falls.much} min={0.05} max={1} step={0.05} format={(much) => fallsWords({ what: world.falls!.what, much })} onChange={(v) => onHow('falls', v)} />}

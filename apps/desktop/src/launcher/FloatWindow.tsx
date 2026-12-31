@@ -18,12 +18,12 @@ import { useBots } from '../apps/home/useBots';
 import { STORAGE_KEY, useConversation } from '../mobius/useConversation';
 import { useCoreStatus } from '../common/basics/useCoreStatus';
 import { usePreferences } from '../common/basics/usePreferences';
+import { windowName } from '../bridge/transport';
 import './float.css';
 
 /** True in the floating Mobius's window. The shell gives it the label `float`; `?view=float` shows it in a plain browser. */
 export function isFloatWindow(): boolean {
-  const meta = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata;
-  if (meta?.currentWindow?.label === 'float') return true;
+  if (windowName() === 'float') return true;
   try { return new URLSearchParams(window.location.search).get('view') === 'float'; } catch { return false; }
 }
 

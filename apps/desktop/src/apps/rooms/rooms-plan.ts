@@ -79,6 +79,12 @@ export const lengthWords = (l: number, units: RoomsUnits = shownUnits) => {
   const ft = Math.floor(inches / 12), inch = inches % 12;
   return ft === 0 ? `${inch}″` : `${ft}′ ${inch}″`;
 };
+/** The same length written out, for a sentence or a large label: "8 ft 6 in", "2.6 m". */
+export const sizeWords = (l: number, units: RoomsUnits = shownUnits) => {
+  if (units === 'metric') return l < 1 ? `${Math.round(l * 100)} cm` : `${Math.round(l * 100) / 100} m`;
+  const inches = Math.round(l / FOOT * 12), ft = Math.floor(inches / 12), inch = inches % 12;
+  return [ft ? `${ft} ft` : '', inch || !ft ? `${inch} in` : ''].filter(Boolean).join(' ');
+};
 
 /** The plan's bounds, in metres, over every wall of the level (a little room round them). */
 export function boundsOf(home: Home, level: string): { min: Vec2; max: Vec2 } {

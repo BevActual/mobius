@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { barShare, barTools, launch, removeTestData, runTool, startFixture, type Fixture, type Launched } from '../../harness';
+import { barShare, barTools, launch, deskFrom, removeTestData, runTool, startFixture, type Fixture, type Launched } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
 type Circuit = { parts: { id: string; kind: string; at: number[]; turn?: number; value?: number; on?: boolean }[]; joints: { id: string; at: number[] }[]; wires: { id: string; from: string; to: string; via?: number[][] }[]; board?: { size: number[]; by_hand: boolean; words?: string; parts: { id: string; at: number[]; turn: number }[]; tracks: { net: string }[] } };
@@ -64,7 +64,8 @@ function unzipped(file: string): Record<string, string> {
 }
 const ends = (name: string) => saved(name).wires.map((w) => `${w.from} ${w.to}`);
 
-async function start(): Promise<void> {
+async function start(desk = false): Promise<void> {
+  if (desk) deskFrom(userData);
   model = await startModel([]);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -283,4 +284,100 @@ test('a case for the board is a new part in CAD, and a second one never replaces
   await inspector().getByRole('button', { name: 'Make a case in CAD' }).click();
   await expect.poll(() => cases().length).toBe(2);
   expect(fs.readFileSync(path.join(userData, 'workspace', 'cad', 'Cases', cases().find((f) => fs.readFileSync(path.join(userData, 'workspace', 'cad', 'Cases', f), 'utf8') === first)!), 'utf8')).toBe(first);
+});
+
+test('with the Desk on: parts at the foot, Run in the bar, and a card that says what it does, with its wave and what sets it', async () => {
+  await start(true);
+  await shell().getByRole('button', { name: 'Blinker' }).click();
+  await expect(page()).toBeVisible();
+  const foot = shell().getByRole('toolbar', { name: 'Parts' }), beside = shell().getByRole('complementary', { name: 'Inspector' }), bar = shell().locator('.one-bar');
+  await expect(list()).toBeHidden();
+  // The page to itself: Mobius put away.
+  await shell().keyboard.press('Control+Shift+m');
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeHidden();
+  await expect(beside).toBeHidden();
+  await shot('desk-01-drawing.png');
+
+  // It runs, and is described from what it does.
+  await bar.getByRole('button', { name: 'Run' }).click();
+  await expect(beside.getByRole('heading', { name: 'While it runs' })).toBeVisible();
+  await expect(beside).toContainText('It blinks once a second', { timeout: 12_000 });
+  await expect(beside).toContainText('Voltage at the light');
+  await expect(beside).toContainText('Nothing gets too hot');
+  // How long a battery lasts is not said while nobody knows what it holds.
+  await expect(beside).not.toContainText('battery');
+  await shot('desk-02-running.png');
+  // What sets the time can be moved here, and the sentence follows.
+  const slider = beside.getByRole('slider', { name: 'R2' });
+  await slider.focus();
+  for (let i = 0; i < 2; i++) await shell().keyboard.press('Shift+ArrowLeft');
+  await shell().keyboard.press('ArrowLeft');
+  await expect.poll(() => saved('Blinker').parts.find((p) => p.id === 'R2')!.value!).toBeLessThan(68_000);
+  await expect(beside).toContainText(/It blinks (twice|1\.\d times|2\.\d times) a second/, { timeout: 12_000 });
+  // A part pressed has the card to itself, and gives it back.
+  await click(35, 13);
+  await expect(beside.getByRole('heading', { name: 'D1, Light (LED)' })).toBeVisible();
+  await expect(beside).toContainText(/Light0 to \d/);
+  await shell().keyboard.press('Escape');
+  await expect(beside.getByRole('heading', { name: 'While it runs' })).toBeVisible();
+  await beside.getByRole('button', { name: 'Every wire' }).click();
+  await expect(beside.getByRole('region', { name: 'Wires' })).toContainText('U1 OUT');
+  await beside.getByRole('button', { name: 'Every wire' }).click();
+  await beside.getByRole('button', { name: 'Graph' }).click();
+  await expect(shell().getByRole('region', { name: 'Graph' })).toBeVisible();
+  await shot('desk-03-graph.png');
+  await beside.getByRole('button', { name: 'Graph' }).click();
+
+  // The battery's size, told, says how long it lasts.
+  await bar.getByRole('button', { name: 'Stop' }).click();
+  await expect(beside).toBeHidden();
+  await click(0, 8);
+  await beside.getByRole('textbox', { name: 'If a battery, it holds' }).fill('500 mAh');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => (saved('Blinker').parts.find((p) => p.id === 'J1') as { holds?: number }).holds).toBe(0.5);
+  await shot('desk-04-battery.png');
+  await shell().keyboard.press('Escape');
+  await page().press('Escape');
+  await bar.getByRole('button', { name: 'Run' }).click();
+  await expect(beside).toContainText(/About \d+ (hours|days) on one battery/, { timeout: 12_000 });
+
+  // A part taken while it runs stops it and is in the hand; Find has the rest, and a wire.
+  await foot.getByRole('button', { name: 'Resistor' }).click();
+  await expect(bar.getByRole('button', { name: 'Run' })).toBeVisible();
+  await click(26, -4);
+  await expect.poll(() => saved('Blinker').parts.filter((p) => p.kind === 'resistor').length).toBe(4);
+  await foot.getByRole('button', { name: 'Chip' }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Timer (555)' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await foot.getByRole('button', { name: 'All parts' }).click();
+  await shot('desk-05-find.png');
+  await shell().getByRole('searchbox', { name: 'Find a part' }).fill('knob');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByText('Click where the knob (potentiometer) goes.')).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await foot.getByRole('button', { name: 'All parts' }).click();
+  await shell().getByRole('dialog', { name: 'All parts' }).getByRole('button', { name: 'Wire', exact: true }).click();
+  await expect(shell().getByText('Click a pin, a wire or the page to start.')).toBeVisible();
+  await shell().keyboard.press('v');
+  await shell().keyboard.press('Control+z');
+
+  // The board is under the name, with its own tools at the foot; a step back is the drawing.
+  await bar.getByRole('button', { name: /^File: Blinker/ }).click();
+  await shot('desk-06-name.png');
+  await shell().getByRole('menuitemcheckbox', { name: 'Board' }).or(shell().getByRole('menuitem', { name: 'Board' })).click();
+  await expect(beside).toContainText('Ready to make');
+  await expect(shell().getByRole('toolbar', { name: 'The board' }).getByRole('button', { name: 'From below' })).toBeVisible();
+  await shot('desk-07-board.png');
+  await bar.getByRole('button', { name: 'Drawing' }).click();
+  await expect(foot).toBeVisible();
+
+  // A small window: the circuit alone, and the sentence over the parts opens the card.
+  await shell().setViewportSize({ width: 720, height: 640 });
+  await bar.getByRole('button', { name: 'Run' }).click();
+  await expect(shell().getByRole('button', { name: 'It blinks' })).toBeVisible({ timeout: 12_000 });
+  await expect(beside).toBeHidden();
+  await shot('desk-08-small.png');
+  await shell().getByRole('button', { name: 'It blinks' }).click();
+  await expect(beside).toContainText('Voltage at the light');
+  await shot('desk-09-small-card.png');
 });

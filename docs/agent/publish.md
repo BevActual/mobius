@@ -29,7 +29,9 @@ stories. Pictures sit in a `<name> files` folder beside it.
     in page order, then in the order they sit on the page. `columns` 1–4, `gutter` mm between them.
   - `picture`: `src` a path beside the publication, `fit` `fill` (cropped to the frame) or `fit` (all of it shows).
     `zoom` 1–5 crops in, `focus` `{"x": 0–1, "y": 0–1}` is the part that shows (0 its left or top edge).
-  - `shape`: `shape` `rect` or `ellipse`, `fill` and `stroke` `#rrggbb`, `weight` the line in points.
+    `radius` rounds its corners, in mm.
+  - `shape`: `shape` `rect` or `ellipse`, `fill` and `stroke` `#rrggbb`, `weight` the line in points,
+    `radius` rounds a `rect`'s corners in mm.
   - `line`: from (`x`, `y`) to (`x + w`, `y + h`); `w` or `h` may be negative.
   - `number`: the page's number.
 - **masters**: what repeats. A page with `"master": "A"` shows master A's items under its own. On facing pages a

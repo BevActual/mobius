@@ -172,6 +172,29 @@ export function setMove(stage: Stage, layer: Layer, phase: Phase, kind: MoveKind
   }
 }
 
+/** How far a pop goes past its size before it settles, as a share of it; null for a move that does not bounce. */
+export function bounceOf(layer: Layer, phase: Phase): number | null {
+  if (phase === 'mid' || edge(layer, phase)?.kind !== 'pop') return null;
+  const k = phase === 'in' ? first(layer, 'scale') : last(layer, 'scale');
+  return r3(k[1]!.v / (phase === 'in' ? k[2]!.v : k[0]!.v) - 1);
+}
+/** The least a pop goes past its size: with none it would be a Grow. */
+export const LEAST_BOUNCE = 0.02;
+export function setBounce(layer: Layer, phase: Phase, share: number): void {
+  if (bounceOf(layer, phase) === null) return;
+  const k = phase === 'in' ? first(layer, 'scale') : last(layer, 'scale'), rest = phase === 'in' ? k[2]!.v : k[0]!.v;
+  put(layer, 'scale', keysOf(layer, 'scale').map((x) => (x === k[1] ? { ...x, v: r3(rest * (1 + Math.max(LEAST_BOUNCE, share))) } : x)), rest);
+}
+
+/** How far along a move is over its own time (0 to 1 of it): from 0 to 1 when it comes or goes on, past 1 where it bounces, and back down as it goes out. */
+export function curveOf(layer: Layer, phase: Phase): ((u: number) => number) | null {
+  const m = moveOf(layer, phase);
+  if (!m || !m.props.length) return null;
+  const p = m.props.find((x) => x !== 'opacity') ?? m.props[0]!, at = (u: number) => valueAt(layer.props[p], m.start + u * m.len), from = at(0), to = at(1);
+  if (near(from, to)) { const line = lineOf(layer.props[p], p); return (u) => line(m.start + u * m.len); }
+  return (u) => { const v = (at(u) - from) / (to - from); return phase === 'out' ? 1 - v : v; };
+}
+
 /** Moves a move in time: its keys spread over the new time as they were over the old. */
 export function retime(stage: Stage, layer: Layer, phase: Phase, start: number, len: number): void {
   const m = moveOf(layer, phase);

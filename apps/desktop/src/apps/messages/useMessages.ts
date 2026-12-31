@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { teamName, useTeamChats } from './messages-team';
-import { channelGroups, toggled } from './messages-view';
+import { channelGroups, newestFrom, newestOf, toggled, type Newest } from './messages-view';
 import { conversationKey, messagesPrefs } from './messages-prefs';
 import { answers, asksMobius, type Asked } from './messages-mobius';
 import { isNotesFailure, type ChatAccount, type ChatChannel, type ChatFile, type ChatMessage } from '@mobius/shared';
@@ -321,6 +321,21 @@ export function useMessages(active = true) {
     const name = teamName(c, teams.get(c.account));
     return name === c.name ? c : { ...c, name };
   })), [channels, teams]);
+  // The newest words read here, for the one list: the words only while Mobius is open, the times kept, as Slack gives none.
+  const [seen, setSeen] = useState<ReadonlyMap<string, Newest>>(readTimes);
+  useEffect(() => {
+    const got = newestFrom(messages);
+    if (!open || !got || messages[0]!.channel !== open.channel) return;
+    const key = conversationKey(open.account, open.channel);
+    setSeen((had) => {
+      const next = new Map(had);
+      next.delete(key);
+      next.set(key, got);
+      keepTimes(next);
+      return next;
+    });
+  }, [open, messages]);
+  const newest = useCallback((c: ChatChannel): Newest => newestOf(c, seen.get(conversationKey(c.account, c.id))), [seen]);
   const account = accounts.find((a) => a.id === open?.account) ?? null;
   const channel = named.find((c) => c.account === open?.account && c.id === open?.channel) ?? null;
   // Reacting and marking unread are Slack's; a link to a message, Slack's and Matrix's.
@@ -334,10 +349,22 @@ export function useMessages(active = true) {
     // Sending and opening files: Matrix's for now.
     files: api?.sendFile !== undefined && account?.service === 'matrix',
   };
-  return { available: api !== undefined, asked, loaded, accounts, channels: named, teams, open, account, channel, messages, message, unreadAtOpen, choose, send, sendFiles, fileData, saveFile, pointed, refresh, thread, replies, openThread, react, permalink, markUnread, markRead, earlier, more, reading, edit, remove, can };
+  return { newest, available: api !== undefined, asked, loaded, accounts, channels: named, teams, open, account, channel, messages, message, unreadAtOpen, choose, send, sendFiles, fileData, saveFile, pointed, refresh, thread, replies, openThread, react, permalink, markUnread, markRead, earlier, more, reading, edit, remove, can };
 }
 
 export type MessagesState = ReturnType<typeof useMessages>;
+
+const TIMES_KEY = 'mobius.messages.times';
+/** When each conversation last spoke, as read here. No words are kept. */
+function readTimes(): ReadonlyMap<string, Newest> {
+  try {
+    const kept = JSON.parse(localStorage.getItem(TIMES_KEY) ?? '[]') as unknown;
+    return new Map(Array.isArray(kept) ? kept.flatMap((x) => (Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'number' ? [[x[0], { last: x[1] }] as const] : [])) : []);
+  } catch { return new Map(); }
+}
+function keepTimes(all: ReadonlyMap<string, Newest>) {
+  try { localStorage.setItem(TIMES_KEY, JSON.stringify([...all].slice(-500).map(([k, n]) => [k, n.last]))); } catch { /* kept for this session only */ }
+}
 
 /** The largest file a room takes (as the host's MAX_FILE). */
 export const MAX_FILE = 50 * 1024 * 1024;

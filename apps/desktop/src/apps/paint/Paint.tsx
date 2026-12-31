@@ -3,17 +3,18 @@
  * panel lists them; the page is the picture, with the tools in the window's toolbar and the Layers panel at the right.
  */
 import { createPortal } from 'react-dom';
-import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
+import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { ContextMenu } from '../../common/basics/ContextMenu';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { SideNew } from '../../common/library/SideNew';
-import { ToolbarUndoFrom, ToolbarControls, ToolbarItem, AppMenu, type MenuEntry, Button, Slider, Segmented, useToolbarTabs, AppSidebar, SidebarSearch, Dialog, TextField, Select, type PanelSpec, useListAside, useOneBar, PanelLayout, useListPlace } from '../../ui';
+import { ToolbarUndoFrom, ToolbarControls, ToolbarItem, AppMenu, type MenuEntry, Button, Slider, Segmented, useToolbarTabs, AppSidebar, SidebarSearch, Dialog, TextField, Select, type PanelSpec, useListAside, useOneBar, useNoSide, PanelLayout, useListPlace } from '../../ui';
 import { roomIn, SIZES, MAX_SIDE } from './paint-doc';
 import { PaintBetween, PaintPlaced } from './PaintBetween';
 import { PaintMouths } from './PaintMouths';
 import { useVoiceWords } from './useVoiceWords';
 import { PaintBar } from './PaintBar';
+import { PaintHand } from './PaintHand';
 import { textBox, fontOf, LINE_HEIGHT } from './paint-text';
 import { degrees } from './paint-select';
 import { type PaintingStyle, PAINTING_STYLES } from './paint-by-hand';
@@ -144,11 +145,29 @@ function NewPicture({ paint, onClose }: { paint: PaintState; onClose: () => void
   );
 }
 
+/** Where the layers are with the Desk on: a small card over the picture, a column kept at its side, or put away. */
+type LayersAt = 'card' | 'side' | 'away';
+const LAYERS_KEY = 'mobius.paint.layers';
+/** Under this width a picture opens without the card, which would cover much of it. */
+const NARROW = 900;
+function useLayersAt(): [LayersAt, (at: LayersAt) => void] {
+  const [at, setAt] = useState<LayersAt>(() => {
+    let kept: string | null = null;
+    try { kept = window.localStorage.getItem(LAYERS_KEY); } catch { /* Nothing kept. */ }
+    return window.innerWidth < NARROW ? 'away' : kept === 'side' || kept === 'away' ? kept : 'card';
+  });
+  return [at, (next) => { setAt(next); try { window.localStorage.setItem(LAYERS_KEY, next); } catch { /* Not kept. */ } }];
+}
+
 /** The open picture, with the Pictures and Layers panels, and the timeline under it when it is an animation. With none open there are no layers, so no Layers panel. */
 export function PaintEditor({ paint, toVideo, listPanels, onOpenVoice }: { /** Opens Settings where who listens is chosen. */ onOpenVoice?: () => void; paint: PaintState; toVideo?: ToVideo; listPanels: readonly PanelSpec[] }) {
   const animated = !!paint.open?.animation;
   const timeline: PanelSpec = useMemo(() => ({ id: 'timeline', name: 'Timeline', dock: 'bottom', shown: true, size: 236, min: { height: 150 }, reveal: paint.revealTimeline, render: () => <PaintTimeline paint={paint} /> }), [paint]);
-  const layersPanel: PanelSpec = useMemo(() => ({ id: 'layers', name: 'Layers', dock: 'right', shown: true, size: 280, render: () => <LayersPanel paint={paint} />, ...(animated ? { group: 'paint-side' } : {}) }), [paint, animated]);
+  const desk = useNoSide();
+  const [layersAt, setLayersAt] = useLayersAt();
+  const putAt = useRef(setLayersAt);
+  putAt.current = setLayersAt;
+  const layersPanel: PanelSpec = useMemo(() => ({ ...(desk ? { id: 'layers-side', onHide: () => putAt.current('card'), hideLabel: 'Back to a small card' } : { id: 'layers' }), name: 'Layers', dock: 'right', shown: true, size: 280, render: () => <LayersPanel paint={paint} />, ...(animated ? { group: 'paint-side' } : {}) }), [paint, animated, desk]);
   const voice = useVoiceWords(paint);
   const { reveal } = paint.mouthsPanel;
   const mouths: PanelSpec = useMemo(() => ({ id: 'mouths', name: 'Mouths', dock: 'right', size: 280, group: 'paint-side', reveal, render: () => <PaintMouths paint={paint} voice={voice} onOpenVoice={onOpenVoice} /> }), [paint, voice, onOpenVoice, reveal]);
@@ -156,11 +175,13 @@ export function PaintEditor({ paint, toVideo, listPanels, onOpenVoice }: { /** O
   const aside = useListAside(listPanels);
   // In the new look the list stays: the left panel is there anyway, with the open work.
   const one = useOneBar();
-  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open && !one ? aside.panels : listPanels), ...(paint.open ? [layersPanel] : []), ...(animated ? [mouths, timeline] : [])]}><PaintPage paint={paint} toVideo={toVideo} onPictures={aside.show} /></PanelLayout>;
+  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open && !one ? aside.panels : listPanels), ...(paint.open && (!desk || layersAt === 'side') ? [layersPanel] : []), ...(animated ? [mouths, timeline] : [])]}><PaintPage paint={paint} toVideo={toVideo} onPictures={aside.show} layersAt={layersAt} onLayers={setLayersAt} /></PanelLayout>;
 }
 
-function PaintPage({ paint, toVideo, onPictures }: { paint: PaintState; toVideo?: ToVideo; /** Shows the list of pictures, put aside while one is open. */ onPictures: () => void }) {
-  const listAt = useListPlace();
+function PaintPage({ paint, toVideo, onPictures, layersAt, onLayers }: { paint: PaintState; toVideo?: ToVideo; layersAt: LayersAt; onLayers: (at: LayersAt) => void; /** Shows the list of pictures, put aside while one is open. */ onPictures: () => void }) {
+  const listAt = useListPlace(), desk = useNoSide() && !!paint.open;
+  /** The picture is behind the bar, so the glass on it turns dark (new-look.css). */
+  const [covered, setCovered] = useState(false);
   const [making, setMaking] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const onOpen = () => picker.current?.click();
@@ -182,22 +203,37 @@ function PaintPage({ paint, toVideo, onPictures }: { paint: PaintState; toVideo?
     return () => { stopRedo(); };
   }, [paint]);
   return (
-    <section className="paint-page" aria-label="Paint">
+    <section className="paint-page" aria-label="Paint" data-desk={desk || undefined} {...(desk && covered ? { 'data-under': 'dark', 'data-to-edge': true } : {})}>
       {!paint.open && <AppMenu label="Paint" entries={fileEntries(paint, () => setMaking(true), onOpen)} />}
       <input ref={picker} type="file" hidden aria-label="Open PSD or image" accept=".psd,image/png,image/jpeg,image/webp"
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(paint, f); }} />
-      {paint.open ? <PaintCanvas paint={paint} toVideo={toVideo} onNew={() => setMaking(true)} onOpen={onOpen} onPictures={onPictures} /> : (
+      {paint.open ? <PaintCanvas paint={paint} toVideo={toVideo} onNew={() => setMaking(true)} onOpen={onOpen} onPictures={onPictures} onCovers={setCovered} layers={{ shown: layersAt !== 'away', toggle: () => onLayers(layersAt === 'away' ? 'card' : 'away') }} /> : (
         <EmptyState app="canvas" title={paint.list.length ? 'No picture open' : 'No pictures yet'} line={paint.list.length ? `Choose one ${listAt}, or start a new one.` : 'Start a picture to paint on, in layers.'}
           action={{ label: 'New picture', run: () => setMaking(true) }} />
       )}
+      {desk && layersAt === 'card' && <aside className="paint-layer-card" aria-label="Layers"><LayersPanel paint={paint} card={{ onKeep: () => onLayers('side') }} /></aside>}
       {paint.message && <p className="paint-message" role="status">{paint.message}</p>}
       {making && <NewPicture paint={paint} onClose={() => setMaking(false)} />}
     </section>
   );
 }
 
+/** How far in the picture is, over it for a moment when that changes, and for as long as the canvas is turned. */
+function ZoomNow({ zoom, turned, children }: { zoom: number; turned: boolean; children: ReactNode }) {
+  const [shown, setShown] = useState(false);
+  const first = useRef(zoom);
+  useEffect(() => {
+    if (first.current === zoom) return undefined;
+    first.current = zoom;
+    setShown(true);
+    const t = window.setTimeout(() => setShown(false), 1500);
+    return () => window.clearTimeout(t);
+  }, [zoom]);
+  return <span className="paint-zoom-now glass-over" data-shown={shown || turned || undefined}>{children}</span>;
+}
+
 /** The picture itself: drawn at the view's zoom, painted on with the pointer (a pen's pressure sets the width). */
-function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: PaintState; toVideo?: ToVideo; onNew: () => void; onOpen: () => void; onPictures: () => void }) {
+function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures, layers, onCovers }: { /** Told whether the picture is behind the whole bar. */ onCovers: (covers: boolean) => void; layers: { shown: boolean; toggle: () => void }; paint: PaintState; toVideo?: ToVideo; onNew: () => void; onOpen: () => void; onPictures: () => void }) {
   const later = {} as Later;
   const before1 = { paint, toVideo, onNew, onOpen, onPictures };
   const w1 = { ...before1, ...usePaintState(before1) };
@@ -212,19 +248,39 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
   const w = { ...w9, ...toolSettings(w9) };
   Object.assign(later, w);
   const {
-    one, part, setPart, tool, setTool, hold, anim, setSizing, videoRow, sel, layer, lifting, grid, setExporting,
+    one, desk, part, setPart, tool, setTool, hold, anim, setSizing, videoRow, sel, layer, lifting, grid, setExporting,
     zoomRows, filt, startFilter, paintingRow, selectCmd, lastSel, setFillMade, setFillAsk, fillBusy, setGrid,
     toggleAnimation, settings, zoomTools, host, shownTool, grabHint, pan, angle, screen, open, onDown, onMove, onUp,
     typingRef, stroke, pointer, redraw, typing, view, setTyping, commitTyping, fillAsk, fillMade, fillCmd, runFill,
     filterCmd, setFilt, repaint, endRepaint, setRepaint, startRepaint, lift, cancelLift, commitLift, sizing, sending,
     setSending, exporting, onMask, playing, frameNow,
+    brush, setBrush, size, setColor, ownSettings, guideWords, guideRows, symmetry, persp, covers: behindBar,
   } = w;
+  useLayoutEffect(() => { onCovers(behindBar); }, [behindBar, onCovers]);
+  /** The foot of the view has something of its own: a transform, a filter, what Mobius made. */
+  const footTaken = !!lifting || !!filt || !!repaint || fillAsk !== null || !!fillMade || !!paint.between || paint.proposed.length > 0;
+  /** One of the tools held in the hand, as an icon that stays pressed while it is held. */
+  const toolOf = (id: string) => { const t = TOOLS.find((x) => x.id === id)!; return { label: t.name, title: `${t.name} (${t.key})`, icon: <Icon d={t.icon} />, pressed: tool === id, run: () => hold(t.id) }; };
+  const noDrawing = !!layer && !!anim && !playing && !!layer.cel && !covers(layer.cel, frameNow);
+  // What matters while painting is marked: with the Desk on, only that shows over the picture.
+  const foot = (
+    <p className="paint-foot" aria-live="polite">
+      <span>{open.width} × {open.height}</span>
+      {open.source && <span title={open.savedTo ? `Saved back as ${open.savedTo}` : 'Save back to Photo (Ctrl+S) to keep it beside the photo'}>From {open.source.split('/').pop()}</span>}
+      {sel && <span data-note>Selection {sel.bounds.w} × {sel.bounds.h}</span>}
+      {onMask && <span data-note>Painting on {layer!.name}'s mask</span>}
+      <span data-note={noDrawing || layer?.locked || undefined}>{!layer ? '' : noDrawing ? 'No drawing on this frame' : layer.name}{layer?.locked ? ' · locked' : ''}</span>
+      {anim && layer?.pose && <span data-note>{usedOn(paint.layers, layer.canvas)}</span>}
+      <span>{paint.saved ? 'Saved' : 'Saving…'}</span>
+    </p>
+  );
   return (
     <>
       <ToolbarUndoFrom undo={paint.undo} redo={paint.redo} canUndo={paint.canUndo} canRedo={paint.canRedo} {...(paint.undoLabel ? { undoLabel: paint.undoLabel } : {})} />
       {one ? <>
         <PaintBar part={part} onPart={(p) => { setPart(p); if (p === 'draw' && (tool === 'select' || tool === 'wand')) setTool('brush'); if (p === 'select' && tool !== 'move' && tool !== 'wand') setTool('select'); }}
-          tool={(id) => { const t = TOOLS.find((x) => x.id === id)!; return { label: t.name, title: `${t.name} (${t.key})`, icon: <Icon d={t.icon} />, pressed: tool === id, run: () => hold(t.id) }; }}
+          tool={toolOf} layers={layers} guides={{ words: guideWords, on: symmetry !== 'off' || persp.kind !== 'off', rows: guideRows }}
+          over={desk ? (selection) => <PaintHand tool={tool} tools={toolOf} hold={hold} brush={brush} setBrush={setBrush} onColor={setColor} size={size} settings={ownSettings} selection={selection} has={!!sel} busy={footTaken} /> : null}
           add={[{ label: 'New layer', keys: 'Ctrl+Shift+N', disabled: !roomIn(paint.layers), run: paint.addLayer }, ...(anim ? [{ label: 'New drawing', keys: 'N', disabled: !roomIn(paint.layers), run: () => { paint.addDrawing(); } }, { label: 'In-between drawings', keys: 'Shift+N', disabled: !roomIn(paint.layers), run: () => paint.startBetween() }, { label: 'Sound…', disabled: (paint.open?.sounds?.length ?? 0) >= MAX_SOUNDS || paint.hearing, run: paint.pickSound }, { label: 'Mouths…', run: () => paint.showMouths() }] : []), { label: 'Text', keys: 'T', run: () => hold('text') },
             { label: 'New picture…', keys: 'Ctrl+N', separated: true, run: onNew }, { label: 'Open PSD or image…', keys: 'Ctrl+O', run: onOpen }]}
           name={[...fileEntries(paint, onNew, onOpen).slice(2), { label: 'Image size…', separated: true, run: () => setSizing('image') }, { label: 'Canvas size…', run: () => setSizing('canvas') },
@@ -236,10 +292,10 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
             adjust: { run: selectCmd.adjust, off: !roomIn(paint.layers) }, clip: { run: selectCmd.clip, off: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1 },
             transform: { run: selectCmd.transform }, flipH: { run: selectCmd.flipH }, flipV: { run: selectCmd.flipV }, right: { run: () => selectCmd.turn(1) }, left: { run: () => selectCmd.turn(-1) },
             canvas: { run: () => setSizing('canvas') }, image: { run: () => setSizing('image') }, grid: { run: () => setGrid(!grid) }, animate: { run: toggleAnimation } }} />
-        <div className="paint-over" role="toolbar" aria-label="Tool settings">
+        {!desk && <div className="paint-over" role="toolbar" aria-label="Tool settings">
           {(part === 'draw' || part === 'select') && settings}
           <span className="paint-over-end">{zoomTools}</span>
-        </div>
+        </div>}
       </> : <>
       <ToolbarControls label="Pictures">
         {barText('Pictures', 'Show your pictures, to open another one', onPictures)}
@@ -413,15 +469,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures }: { paint: Pai
       {sizing && <SizeDialog paint={paint} kind={sizing} onClose={() => setSizing(null)} />}
       {sending && anim && <PaintToVideo name={open.name} sound={(open.sounds ?? []).some((s) => !s.muted)} fps={anim.fps} seconds={lengthOf(paint.layers, anim.length) / anim.fps} onSave={paint.save} to={toVideo!} onSay={paint.setMessage} onClose={() => setSending(false)} />}
       {exporting && <ExportDialog paint={paint} onClose={() => setExporting(false)} />}
-      <p className="paint-foot" aria-live="polite">
-        <span>{open.width} × {open.height}</span>
-        {open.source && <span title={open.savedTo ? `Saved back as ${open.savedTo}` : 'Save back to Photo (Ctrl+S) to keep it beside the photo'}>From {open.source.split('/').pop()}</span>}
-        {sel && <span>Selection {sel.bounds.w} × {sel.bounds.h}</span>}
-        {onMask && <span>Painting on {layer!.name}'s mask</span>}
-        <span>{!layer ? '' : anim && !playing && layer.cel && !covers(layer.cel, frameNow) ? 'No drawing on this frame' : layer.name}{layer?.locked ? ' · locked' : ''}</span>
-        {anim && layer?.pose && <span>{usedOn(paint.layers, layer.canvas)}</span>}
-        <span>{paint.saved ? 'Saved' : 'Saving…'}</span>
-      </p>
+      {desk ? <div className="paint-notes"><ZoomNow zoom={view.zoom} turned={angle !== 0}>{zoomTools}</ZoomNow>{foot}</div> : foot}
     </>
   );
 }

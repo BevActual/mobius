@@ -310,14 +310,14 @@ test('Run everything is turned on for one chat: its steps run without asking, an
   await start([callsTool('clock-now'), says(['It is noon.'])]);
   const permission = shell().getByRole('button', { name: /^Permission/ });
   await permission.click();
-  await menu('Permission').getByRole('menuitem', { name: 'Run everything in this chat…' }).click();
+  await menu('Permission').getByRole('menuitem', { name: 'Run everything in this thread…' }).click();
   await expect(permission).toContainText('Run everything');
   await say('what time is it?');
   await expect(log().locator('.msg.assistant').last()).toHaveText('It is noon.');
   await expect(shell().getByRole('button', { name: /^Allow/ })).toHaveCount(0);
   expect(JSON.stringify(model!.requests.at(-1))).toContain('clock');
   await permission.click();
-  await menu('Permission').getByRole('menuitem', { name: 'Stop running everything in this chat' }).click();
+  await menu('Permission').getByRole('menuitem', { name: 'Stop running everything in this thread' }).click();
   await expect(permission).toContainText('Ask me first');
 });
 

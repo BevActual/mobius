@@ -8,7 +8,7 @@ import { printMessage } from './mail-print';
 import { useIn } from '../../common/between/handing';
 import { showPiece } from '../../common/between/pieces';
 import { mailParcel } from './mail-lines';
-import { BAR_ICONS as I, Menu, oneBarNow, whenOneBar, ListenButton, useNoSide, useOneBarShell, OneBarEnd, OneBarTools, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS as I, Menu, oneBarNow, whenOneBar, ListenButton, useNoSide, useOneBarShell, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 import type { MailState } from './useMail';
 
 /**
@@ -19,7 +19,7 @@ import type { MailState } from './useMail';
 type Many = Parameters<MailState['many']>[0];
 type Format = 'bold' | 'italic' | 'link' | 'bullets' | 'numbers';
 
-export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, onLater, onTask, onEvent, onRules, onAway, rowFor }: {
+export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, onLater, onTask, onEvent, onRules, onAway, onSplit, rowFor }: {
   mail: MailState;
   /** How many conversations are ticked in the list. */
   chosen: number;
@@ -33,6 +33,8 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
   onEvent: () => void;
   onRules: (start?: Partial<RuleDraft>) => void;
   onAway: () => void;
+  /** Makes a split of the inbox: with no side bar its tabs are gone, and so is their +. */
+  onSplit: () => void;
   rowFor: (id: string) => HTMLElement | null | undefined;
 }) {
   const none = mail.accounts.length === 0;
@@ -44,7 +46,8 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
   useEffect(() => setReading(null), [open?.id]);
   // With no side bar (docs/design/desk.md) the search is with the folders, over the page.
   const shell = useOneBarShell();
-  const look = useNoSide() && shell.panels ? [[{ label: 'Search', name: 'Search mail', title: 'Search mail (Ctrl+F)', icon: I.find, run: () => shell.panels?.toggle('list') } satisfies BarTool]] : [];
+  const noSide = useNoSide();
+  const look = noSide && shell.panels ? [[{ label: 'Search', name: 'Search mail', title: 'Search mail (Ctrl+F)', icon: I.find, run: () => shell.panels?.toggle('list') } satisfies BarTool]] : [];
   // The message being written has the bar to itself (MailDraftBar).
   if (mail.editing) return null;
 
@@ -54,6 +57,7 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
     { label: mail.syncing ? 'Checking for mail…' : 'Check for mail', icon: I.check, disabled: none || mail.syncing, run: () => void mail.sync() },
     { label: 'Rules…', disabled: none, separated: true, run: () => onRules() },
     { label: 'Away reply…', disabled: none, run: onAway },
+    ...(noSide && mail.splits.length < 8 ? [{ label: 'New split…', disabled: none, run: onSplit }] : []),
   ];
   if (chosen > 0) return (
     <OneBarTools app="mail" first={write} note={`${chosen} chosen`} name={place} groups={[[
@@ -110,7 +114,9 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
   const tools: ToolList[] = [{ label: THIS_EMAIL, entries: email }, { label: 'Message', entries: groups[0]!.map((t) => ({ label: t.name ?? t.label, icon: t.icon, run: t.run! })) }];
   return <>
     {reading === id && <OneBarEnd><ListenButton id={`mail:${id}`} className="one-tool one-listen" startNow text={() => `${open.subject || ''}.\n\n${open.text}`} /></OneBarEnd>}
-    <OneBarTools app="mail" first={write} groups={[...look, ...groups]} name={place} tools={tools} />
+    {/* With no side bar a reply starts at the foot of the email, and what puts the email away stands over it, at the bar's end. */}
+    {noSide && shell.app === 'mail' && <OneBarEnd><span className="one-group mail-put-away">{groups[0]!.slice(1).map((t) => <OneTool key={t.label} tool={t} align="end" />)}</span></OneBarEnd>}
+    <OneBarTools app="mail" first={write} groups={noSide ? look : [...look, ...groups]} name={place} tools={tools} />
   </>;
 }
 

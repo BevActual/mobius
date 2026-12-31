@@ -1,5 +1,5 @@
 /** What the wires did over the last moments, a lane for each, drawn as it happens. */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type PointerEvent } from 'react';
 import { inWords } from './circuit-format';
 import { WINDOW, measure, speedWords, type Runner } from './circuit-run';
 
@@ -10,7 +10,8 @@ export function gridStep(seconds: number): { step: number; words: string } {
   return { step, words: step === 1 ? 'A line each second' : `A line each ${inWords(step, 's')}` };
 }
 
-export function CircuitScope({ runner, traces, onRemove }: { runner: Runner; traces: readonly Trace[]; onRemove: (name: string) => void }) {
+/** Draws the traces on a canvas as they happen; `plain` is the line alone, for a small one. */
+function useGraph(runner: Runner, traces: readonly Trace[], plain = false) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const now = useRef(traces);
   now.current = traces;
@@ -29,13 +30,13 @@ export function CircuitScope({ runner, traces, onRemove }: { runner: Runner; tra
       g.clearRect(0, 0, w, h);
       g.font = `11px ${font}`;
       g.textBaseline = 'middle';
-      const seconds = WINDOW * runner.speed, left = 56, right = w - 12, across = right - left;
+      const seconds = WINDOW * runner.speed, left = plain ? 0 : 56, right = plain ? w : w - 12, across = right - left;
       const x = (t: number) => right - ((runner.at - t) / seconds) * across;
       g.strokeStyle = line;
       g.lineWidth = 1;
       const { step } = gridStep(seconds);
       g.beginPath();
-      for (let t = Math.ceil(Math.max(0, runner.at - seconds) / step) * step; t <= runner.at; t += step) { const at = Math.round(x(t)) + 0.5; g.moveTo(at, 2); g.lineTo(at, h - 2); }
+      if (!plain) for (let t = Math.ceil(Math.max(0, runner.at - seconds) / step) * step; t <= runner.at; t += step) { const at = Math.round(x(t)) + 0.5; g.moveTo(at, 2); g.lineTo(at, h - 2); }
       g.stroke();
       const lanes = now.current, tall = h / Math.max(1, lanes.length);
       lanes.forEach((trace, i) => {
@@ -48,10 +49,10 @@ export function CircuitScope({ runner, traces, onRemove }: { runner: Runner; tra
         g.strokeStyle = line;
         g.fillStyle = muted;
         g.textAlign = 'right';
-        for (const n of steady ? [m.mean] : [m.least, m.most]) { const at = Math.round(y(n)) + 0.5; g.beginPath(); g.moveTo(left, at); g.lineTo(right, at); g.stroke(); g.fillText(inWords(Math.abs(n) < Math.max(5e-4, 0.02 * Math.max(Math.abs(m.least), Math.abs(m.most))) ? 0 : n, 'V', 2), left - 8, at); }
+        if (!plain) for (const n of steady ? [m.mean] : [m.least, m.most]) { const at = Math.round(y(n)) + 0.5; g.beginPath(); g.moveTo(left, at); g.lineTo(right, at); g.stroke(); g.fillText(inWords(Math.abs(n) < Math.max(5e-4, 0.02 * Math.max(Math.abs(m.least), Math.abs(m.most))) ? 0 : n, 'V', 2), left - 8, at); }
         g.setLineDash([]);
         g.strokeStyle = trace.color;
-        g.lineWidth = 1.8;
+        g.lineWidth = plain ? 2 : 1.8;
         g.lineJoin = 'round';
         g.beginPath();
         v.forEach((n, k) => { if (k) g.lineTo(x(t[k]!), y(n)); else g.moveTo(x(t[k]!), y(n)); });
@@ -73,7 +74,18 @@ export function CircuitScope({ runner, traces, onRemove }: { runner: Runner; tra
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [runner]);
+  }, [runner, plain]);
+  return { ref: canvas, onPointerMove: (e: PointerEvent<HTMLCanvasElement>) => { pointer.current = e.clientX - e.currentTarget.getBoundingClientRect().left; }, onPointerLeave: () => { pointer.current = null; } };
+}
+
+/** One wire's voltage over the last moments, small, for the card beside the circuit. */
+export function CircuitWave({ runner, trace }: { runner: Runner; trace: Trace }) {
+  const graph = useGraph(runner, [trace], true);
+  return <canvas className="circ-wave" {...graph} role="img" aria-label={`${trace.words} over time`} />;
+}
+
+export function CircuitScope({ runner, traces, onRemove }: { runner: Runner; traces: readonly Trace[]; onRemove: (name: string) => void }) {
+  const graph = useGraph(runner, traces);
   return (
     <section className="circ-scope" aria-label="Graph">
       <header>
@@ -81,7 +93,7 @@ export function CircuitScope({ runner, traces, onRemove }: { runner: Runner; tra
         {!traces.length && <span className="muted">Press a wire to see its voltage here</span>}
         <span className="circ-scale">{gridStep(WINDOW * runner.speed).words}{runner.speed !== 1 && ` · ${speedWords(runner.speed)}`}</span>
       </header>
-      <canvas ref={canvas} role="img" aria-label={traces.length ? `The voltage of ${traces.map((t) => t.words).join('; ')} over time` : 'Nothing on the graph'} onPointerMove={(e) => { pointer.current = e.clientX - e.currentTarget.getBoundingClientRect().left; }} onPointerLeave={() => { pointer.current = null; }} />
+      <canvas {...graph} role="img" aria-label={traces.length ? `The voltage of ${traces.map((t) => t.words).join('; ')} over time` : 'Nothing on the graph'} />
     </section>
   );
 }

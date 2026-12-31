@@ -9,6 +9,7 @@ import type { ColourAt } from '../code-colour';
 import { type DocState, docOf, History, normalize, mapPos } from '../code-doc';
 import type { CodeCompletion, CodeProblem, CodeSignature, CodePlace } from '@mobius/shared';
 import type { ContextMenuItem } from '../../../common/basics/ContextMenu';
+import { useNoSide } from '../../../ui';
 import { EMMET_KEY, PASTE_FIT_KEY, diffSpan, type CodeReference, type InlineEdit, NO_PROBLEMS } from './parts';
 import type { CodeTextGiven } from './later';
 
@@ -18,6 +19,8 @@ export function useTextState(w: CodeTextGiven) {
   } = w;
   // Indents as the project's .editorconfig asks (two spaces when it says nothing).
   const TAB = code.style.size;
+  // With the Desk on, what floats at the foot (CodeFoot.tsx) lies over the last rows: the text ends, and the cursor stays, above it.
+  const footRoom = useNoSide() ? 60 : 0;
   const UNIT = code.style.tabs ? '\t' : ' '.repeat(TAB);
   const [keyMap, setKeyMap] = useState<KeyMap>(readKeyMap);
   const [emmetOn, setEmmetOnState] = useState<boolean>(() => { try { return window.localStorage.getItem(EMMET_KEY) !== '0'; } catch { return true; } });
@@ -150,6 +153,7 @@ export function useTextState(w: CodeTextGiven) {
   /** Completions come from the server, or from installed snippets alone. */
   const completes = smart || lsp?.snippets === true;
   return {
+    footRoom,
     TAB, UNIT, keyMap, emmetOn, setEmmetOn, pasteFit, setPasteFit, pasteFitRef, emmetMode, path, doc, history, goals,
     folds, redraw, state, text, scroller, content, input, measure, fontSize, setFontSize, LINE, wrapOn, setWrapOn,
     mapOn, setMapOn, composing, view, setView, cw, setCw, focused, setFocused, found, setFound, complete, setComplete,

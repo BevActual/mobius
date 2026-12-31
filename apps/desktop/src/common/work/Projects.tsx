@@ -156,15 +156,15 @@ const projectProgress = (project: ProjectInfo, lists: readonly TaskListInfo[] | 
 
 
 
-/** Move a conversation that is in no project into this one: from then on, the project's rules count in it. */
+/** Move a thread that is in no project into this one: from then on, the project's rules count in it. */
 function MoveHere({ projects, project, conversations }: { projects: ProjectsState; project: ProjectInfo; conversations: readonly ConversationInfo[] }) {
   const taken = new Set(projects.list.flatMap((x) => x.threads));
   const free = conversations.filter((c) => !taken.has(c.id) && c.messages > 0);
   if (free.length === 0) return null;
   return (
-    <select className="popup proj-move" aria-label={`Move a conversation into ${project.name}`} value="" onChange={(e) => { if (e.target.value) void projects.addThread(project.id, e.target.value); }}>
-      <option value="">Move a conversation here…</option>
-      {free.map((c) => <option key={c.id} value={c.id}>{c.title || 'A conversation'}</option>)}
+    <select className="popup proj-move" aria-label={`Move a thread into ${project.name}`} value="" onChange={(e) => { if (e.target.value) void projects.addThread(project.id, e.target.value); }}>
+      <option value="">Move a thread here…</option>
+      {free.map((c) => <option key={c.id} value={c.id}>{c.title || 'A thread'}</option>)}
     </select>
   );
 }
@@ -468,7 +468,7 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
     <section className="skills-page project-page" aria-label={p.name}>
       <SpaceToolbar project={p} onNewThread={() => onNewThread(p.id)} />
       {(p.links ?? []).length > 0 && <ProjectLinks projects={projects} project={p} onOpen={onOpenLink} />}
-      <Group label="Chat and threads" heading="Threads">
+      <Group label="Threads" heading="Threads">
         {threads.length === 0 && (
           <p className="proj-empty">No threads yet. A message to Mobius below starts one here.</p>
         )}

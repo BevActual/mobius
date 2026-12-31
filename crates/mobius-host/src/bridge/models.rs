@@ -278,7 +278,7 @@ impl Bridge {
             return Ok(());
         }
         if runs && self.chat_is_at(&runtime["baseUrl"]) {
-            return Err("Your chat is using another model on this computer, and only one runs at a time. Choose that one here, or change the chat model first.".to_owned());
+            return Err("Your thread is using another model on this computer, and only one runs at a time. Choose that one here, or change the chat model first.".to_owned());
         }
         let started = models.start_for_quick(&json!(id), &self.quick_context());
         if started["ok"] == true { Ok(()) } else { Err(started["error"].as_str().unwrap_or("That model could not be started.").to_owned()) }

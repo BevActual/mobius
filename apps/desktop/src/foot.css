@@ -6,6 +6,14 @@
   border: 0; border-radius: var(--radius-float); background: var(--raised);
   box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 14px 40px -16px color-mix(in srgb, #000 38%, transparent); overflow: hidden;
 }
+/* Mobius slides over the page's right side in a window this wide: the card stands beside it, and where there is no room
+   for both, Mobius has it until it is put away. */
+@media (max-width: 1100px) {
+  .app[data-one] > .body:has(> .dock.right:not([data-floating], [hidden])) > .dock.inspector[data-beside][data-beside][data-beside] { right: calc(var(--right-w) + var(--sp-3)); }
+}
+@media (max-width: 720px) {
+  .app[data-one] > .body:has(> .dock.right:not([data-floating], [hidden])) > .dock.inspector[data-beside] { display: none; }
+}
 .app[data-one] .dock.inspector[data-beside][data-beside]::before { display: none; }
 .dock.inspector[data-beside] .panel-tabs-head { height: 40px; border-bottom: 0; }
 .dock.inspector[data-beside] .panel-tab-body { flex: 0 1 auto; }
@@ -19,10 +27,14 @@
 
 /* The tools that make something, and the one field for words, at the foot of the work (Foot.tsx). The view they are in is
    positioned, and leaves `--foot-room` under its last row. */
-:root { --foot-room: 84px; }
+:root { --foot-room: 84px; --covered: 0px; }
+/* Where the open thread slides over the page instead of standing beside it, they keep to what it leaves free. (Rooms makes
+   its whole plan narrower for that.) */
+@media (max-width: 1100px) { .app[data-one] > .body:has(> .dock.right:not([data-floating], [hidden])) > :not(.dock) { --covered: var(--right-w); } }
+.app .rooms-body { --covered: 0px; }
 .ui-foot-tools.ui-foot-tools {
-  position: absolute; z-index: 4; left: 50%; bottom: var(--sp-4); translate: -50% 0; display: flex; align-items: center; gap: 2px;
-  max-width: calc(100% - var(--sp-8)); height: 44px; padding: 4px; border-radius: 22px; color: var(--ink); overflow-x: auto; scrollbar-width: none;
+  position: absolute; z-index: 4; left: calc((100% - var(--covered)) / 2); bottom: var(--sp-4); translate: -50% 0; display: flex; align-items: center; gap: 2px;
+  max-width: calc(100% - var(--sp-8) - var(--covered)); height: 44px; padding: 4px; border-radius: 22px; color: var(--ink); overflow-x: auto; scrollbar-width: none;
 }
 .ui-foot-tools button { flex: none; display: grid; place-items: center; min-width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: none; color: var(--ink); font: inherit; cursor: default; }
 .ui-foot-tools button:is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
@@ -31,16 +43,16 @@
 .ui-foot-tools button:disabled { opacity: 0.4; }
 .ui-foot-tools svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .ui-foot-tools.ui-foot-tools[data-words] { height: 58px; border-radius: 20px; }
-.ui-foot-tools[data-words] button { flex: 0 1 62px; min-width: 46px; height: 50px; align-content: center; gap: 4px; padding: 0 2px; border-radius: 16px; font-size: var(--fs-xs); }
+.ui-foot-tools[data-words] button { flex: 0 1 62px; min-width: max-content; height: 50px; align-content: center; gap: 4px; padding: 0 var(--sp-2); border-radius: 16px; font-size: var(--fs-xs); }
 .ui-foot-own { flex: none; display: flex; align-items: center; gap: 2px; margin-left: 4px; padding-left: 6px; border-left: var(--hairline-w) solid color-mix(in srgb, var(--ink) 20%, transparent); }
 
 .ui-foot-field.ui-foot-field {
-  position: absolute; z-index: 4; left: 50%; bottom: var(--sp-4); translate: -50% 0; box-sizing: border-box; width: min(420px, calc(100% - var(--sp-8)));
+  position: absolute; z-index: 4; left: calc((100% - var(--covered)) / 2); bottom: var(--sp-4); translate: -50% 0; box-sizing: border-box; width: min(560px, calc(100% - var(--sp-8) - var(--covered)));
   height: auto; margin: 0; padding: 0; border-radius: 23px;
 }
 .ui-foot-line { display: flex; align-items: center; gap: var(--sp-2); height: 46px; padding: 0 var(--sp-2) 0 var(--sp-4); }
 .ui-foot-line > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
-.ui-foot-line input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); }
+.ui-foot-line input, .ui-foot-line input:focus-visible { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); }
 .ui-foot-line input::placeholder { color: var(--muted); }
 .ui-foot-field:focus-within { outline: 1.5px solid color-mix(in srgb, var(--ink) 30%, transparent); outline-offset: -1px; }
 .ui-foot-above { max-height: 40vh; padding: var(--sp-3) var(--sp-4) 0; overflow-y: auto; }

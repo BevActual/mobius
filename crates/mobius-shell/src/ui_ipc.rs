@@ -1,13 +1,12 @@
-//! Mobius's own window as Chromium draws it on Windows, where macOS and Linux have the system web view.
+//! The door between the interface in a Mobius window and Rust, the same on every system.
 //!
-//! The interface talks to Rust the same way in both: `invoke` and `listen` (apps/desktop/src/bridge/transport.ts). With
-//! Tauri's web view those are Tauri's own. With Chromium the page is served from Mobius's own scheme, so its calls are
-//! requests to `<origin>/__ipc/<command>` that the engine's scheme handler hands to [`UiIpc::handle`], and events come
-//! back as script run in the page (`window.__mobiusEmit(name, payload)`) through the sink the engine gives.
+//! The page (apps/desktop/src/bridge/transport.ts) is served from Mobius's own address, so its calls are requests to
+//! `<origin>/__ipc/<command>` that end in [`UiIpc::answer`], and events come back as script run in the page
+//! (`window.__mobiusEmit(name, payload)`) through the sink what draws the window gives.
 //!
-//! This part knows nothing of Chromium: the engine serves the requests and runs the script.
-#![cfg_attr(not(windows), allow(dead_code))]
-use std::collections::HashSet;
+//! This part knows nothing of what draws the window: Chromium on Windows (`cef_engine/chromium/interface.rs`), the
+//! system's web view on macOS and Linux (`web_view_door.rs`).
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
@@ -16,22 +15,47 @@ use tauri::{AppHandle, Listener};
 /// Where the interface's calls go, under the page's own origin.
 pub const IPC_PREFIX: &str = "/__ipc/";
 
+/// The request headers any of the interface's addresses reads.
+pub const HEADERS: [&str; 7] = ["range", "origin", "mobius-door", "mobius-job", "mobius-kind", "mobius-at", "mobius-key"];
+
+/// What the page asked for, taken out of the engine's own request so that another thread can answer.
+#[derive(Debug, Default)]
+pub struct Asked {
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub url: String,
+    pub method: String,
+    /// Those of [`HEADERS`] that came.
+    pub headers: HashMap<String, String>,
+    pub body: Vec<u8>,
+}
+
+impl Asked {
+    pub fn header(&self, name: &str) -> Option<String> {
+        self.headers.get(name).cloned()
+    }
+}
+
 /// An answer to one request from the page.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Reply {
     pub status: u16,
-    pub mime: String,
+    /// `Content-Type` first, then what else is said with it.
+    pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
-    /// The Content-Security-Policy the page is served with, as Tauri serves it.
-    pub policy: Option<String>,
 }
 
 impl Reply {
+    pub fn new(status: u16, kind: &str, body: Vec<u8>) -> Reply {
+        Reply { status, headers: vec![("Content-Type".into(), kind.into())], body }
+    }
+    pub fn empty(status: u16) -> Reply {
+        Reply::new(status, "text/plain", Vec::new())
+    }
     fn json(status: u16, value: &Value) -> Reply {
-        Reply { status, mime: "application/json".into(), body: serde_json::to_vec(value).unwrap_or_default(), policy: None }
+        Reply::new(status, "application/json", serde_json::to_vec(value).unwrap_or_default())
     }
     fn bytes(body: Vec<u8>) -> Reply {
-        Reply { status: 200, mime: "application/octet-stream".into(), body, policy: None }
+        Reply::new(200, "application/octet-stream", body)
     }
     pub fn failed(status: u16, message: &str) -> Reply {
         Reply::json(status, &json!({ "kind": "invalid", "message": message }))
@@ -58,9 +82,34 @@ impl UiIpc {
         Arc::new(UiIpc { app, window, label: label.to_owned(), sink, listening: Mutex::new(HashSet::new()), sent: Arc::default() })
     }
 
-    /// One call from the page: `command` is what follows [`IPC_PREFIX`], `header` reads the request's headers and
-    /// `body` is what was posted (JSON for every command but `mp4_part`, whose body is the frame or sound itself).
-    pub async fn handle(self: &Arc<Self>, command: &str, header: impl Fn(&str) -> Option<String>, body: Vec<u8>) -> Reply {
+    /// One call from the page; `command` is what follows [`IPC_PREFIX`]. Dragging and maximising are the window's own.
+    pub async fn answer(self: &Arc<Self>, command: &str, asked: Asked) -> Reply {
+        let window = &self.window;
+        match command {
+            "drag" => {
+                #[cfg(windows)]
+                crate::front::title_row_pressed(window, true);
+                let _ = window.start_dragging();
+                Reply::empty(204)
+            }
+            "maximize" => {
+                #[cfg(windows)]
+                crate::front::title_row_pressed(window, false);
+                let _ = if window.is_maximized().unwrap_or(false) { window.unmaximize() } else { window.maximize() };
+                Reply::empty(204)
+            }
+            _ => {
+                let headers = asked.headers;
+                let mut reply = self.handle(command, |name| headers.get(name).cloned(), asked.body).await;
+                reply.headers.push(("mobius-events".into(), self.sent().to_string()));
+                reply
+            }
+        }
+    }
+
+    /// `header` reads the request's headers and `body` is what was posted (JSON for every command but `mp4_part`, whose
+    /// body is the frame or sound itself).
+    async fn handle(self: &Arc<Self>, command: &str, header: impl Fn(&str) -> Option<String>, body: Vec<u8>) -> Reply {
         // The page is up and calling: this start counts as a good one (crate::chromium_start).
         static READY: std::sync::Once = std::sync::Once::new();
         READY.call_once(crate::chromium_start::ready);
@@ -71,7 +120,7 @@ impl UiIpc {
                 let args = call["args"].as_array().cloned().unwrap_or_default();
                 match crate::bridge_call(self.app.clone(), self.window.clone(), self.label.clone(), namespace.to_owned(), method.to_owned(), args).await {
                     Ok(value) => Reply::json(200, &value),
-                    // Tauri rejects with the error value itself; the page's transport does the same with this.
+                    // The page's transport rejects with this value itself.
                     Err(error) => Reply::json(422, &error),
                 }
             }
@@ -124,30 +173,34 @@ impl UiIpc {
         });
     }
 
-    /// A file of the interface, from what is built into the program (or the dev server's build, in development).
-    /// A window's own page is asked for with the script it runs first.
-    pub fn asset(&self, path: &str, first_script: Option<&str>) -> Reply {
-        let path = if path.is_empty() || path == "/" { "/index.html" } else { path };
-        let Some(asset) = self.app.asset_resolver().get_for_scheme(path.to_owned(), false) else { return Reply::failed(404, "Not part of Mobius.") };
-        let mut policy = asset.csp_header;
-        let mut body = asset.bytes;
-        if let Some(script) = first_script {
-            // The page's rules allow no script written in the page, so this one is let in by a number used once.
-            let Some(nonce) = random_key() else { return Reply::failed(500, "Windows gave no random number.") };
-            policy = policy.map(|p| p.replacen("script-src ", &format!("script-src 'nonce-{nonce}' "), 1));
-            body = with_first_script(&body, &nonce, script);
-        }
-        Reply { status: 200, mime: asset.mime_type, body, policy }
-    }
-
     /// How many events the page has been sent up to now.
-    pub fn sent(&self) -> u64 {
+    fn sent(&self) -> u64 {
         *self.sent.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
+}
 
-    pub fn window(&self) -> &tauri::Window {
-        &self.window
+/// A file of the interface, from what is built into the program (or the dev server's build, in development). A window's
+/// own page can be given the script it runs first.
+pub fn asset(app: &AppHandle, path: &str, first_script: Option<&str>) -> Reply {
+    let path = if path.is_empty() || path == "/" { "/index.html" } else { path };
+    let Some(asset) = app.asset_resolver().get_for_scheme(path.to_owned(), false) else { return Reply::failed(404, "Not part of Mobius.") };
+    let mut policy = asset.csp_header;
+    let mut body = asset.bytes;
+    if let Some(script) = first_script {
+        // The page's rules allow no script written in the page, so this one is let in by a number used once.
+        let Some(nonce) = random_key() else { return Reply::failed(500, "The system gave no random number.") };
+        policy = policy.map(|p| p.replacen("script-src ", &format!("script-src 'nonce-{nonce}' "), 1));
+        body = with_first_script(&body, &nonce, script);
     }
+    let mut reply = Reply::new(200, &asset.mime_type, body);
+    reply.headers.extend(policy.map(|p| ("Content-Security-Policy".to_owned(), p)));
+    reply
+}
+
+/// What a window's page runs first (`first.js`): its key and name, and then `then`. `title_row`: the page itself sees to
+/// the title row that drags the window.
+pub fn first_script(label: &str, key: &str, title_row: bool, then: &str) -> String {
+    format!("{}({}, {}, {title_row});\n{then}", include_str!("first.js").trim_end(), json!(label), json!(key))
 }
 
 /// Event names are Tauri's: letters, digits, `-`, `/`, `:` and `_`.
@@ -157,7 +210,7 @@ fn is_event_name(name: &str) -> bool {
 
 /// The script that hands one event to the page. `payload` is JSON already (Tauri keeps it as text), which is a script
 /// expression as it stands; anything else becomes null rather than script.
-pub fn emit_script(name: &str, payload: &str, number: u64) -> String {
+fn emit_script(name: &str, payload: &str, number: u64) -> String {
     let payload = if serde_json::from_str::<Value>(payload).is_ok() { payload } else { "null" };
     format!("window.__mobiusEmit&&window.__mobiusEmit({},{payload},{number})", json!(name))
 }
@@ -169,9 +222,8 @@ pub fn random_key() -> Option<String> {
     Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// The interface's page with the first script at the top of its head, so it runs before anything of the page's own, as
-/// Tauri's initialisation script does.
-pub fn with_first_script(page: &[u8], nonce: &str, script: &str) -> Vec<u8> {
+/// The interface's page with the first script at the top of its head, so it runs before anything of the page's own.
+fn with_first_script(page: &[u8], nonce: &str, script: &str) -> Vec<u8> {
     let page = String::from_utf8_lossy(page);
     // Data in the script may hold the words that would end it.
     let script = script.replace("</", "<\\/").replace("<!--", "<\\!--");
@@ -201,6 +253,12 @@ mod tests {
         for bad in ["", "a b", "a\"b", "x);alert(1", &"a".repeat(129)] {
             assert!(!is_event_name(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_first_script_leaves_the_key_and_the_name_as_words_and_never_as_script() {
+        let script = first_script("work-1", "k\"1", false, "window.x=1");
+        assert!(script.ends_with("})(\"work-1\", \"k\\\"1\", false);\nwindow.x=1"), "{script}");
     }
 
     #[test]

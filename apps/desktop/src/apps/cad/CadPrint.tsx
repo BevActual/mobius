@@ -5,6 +5,8 @@ import { PRINTERS, printChecks, readMesh, writePart, type Part, type PartMesh, t
 import { Button, Dialog } from '../../ui';
 
 const PRINTER_KEY = 'mobius.cad.printer';
+/** The printer chosen last, for the checks. */
+export const printerNow = () => { let id = 'bambu'; try { id = localStorage.getItem(PRINTER_KEY) ?? id; } catch { /* the usual one */ } return PRINTERS.find((p) => p.id === id) ?? PRINTERS[0]!; };
 interface Piece { name: string; count: number; mesh: PartMesh }
 
 const Checks = ({ checks, label }: { checks: readonly PrintCheck[]; label: string }) => (
@@ -18,8 +20,8 @@ const Checks = ({ checks, label }: { checks: readonly PrintCheck[]; label: strin
   </ul>
 );
 
-export function PrintDialog({ onOpenChange, part, path, mesh }: { onOpenChange: (o: boolean) => void; part: Part; path: string | null; mesh: PartMesh | null }) {
-  const [printer, setPrinter] = useState(() => { try { return localStorage.getItem(PRINTER_KEY) ?? 'bambu'; } catch { return 'bambu'; } });
+export function PrintDialog({ onOpenChange, part, path, mesh, onSave }: { /** Saves the file a slicer opens; given where Print it opens this. */ onSave?: () => void; onOpenChange: (o: boolean) => void; part: Part; path: string | null; mesh: PartMesh | null }) {
+  const [printer, setPrinter] = useState(() => printerNow().id);
   const chosen = PRINTERS.find((p) => p.id === printer) ?? PRINTERS[0]!;
   /** An assembly's components as they are printed; null until they are there. */
   const [pieces, setPieces] = useState<Piece[] | null>(null);
@@ -43,8 +45,10 @@ export function PrintDialog({ onOpenChange, part, path, mesh }: { onOpenChange: 
   const size = (m: PartMesh) => ([0, 1, 2].map((i) => Math.round((m.max[i]! - m.min[i]!) * 10) / 10) as Vec3).join(' × ');
   return (
     <Dialog open onOpenChange={onOpenChange} wide title="Check for printing"
-      description={failed ?? (checked ? (bad ? `${bad} thing${bad === 1 ? '' : 's'} to look at before printing.` : `Ready to print: export it as STL or 3MF for your slicer.${assembly ? ' Each component comes out by itself, turned the way it prints best.' : ''}`) : assembly ? 'Building each component…' : 'There is nothing to check yet: add a shape first.')}
-      actions={<Button kind="primary" onClick={() => onOpenChange(false)}>Done</Button>}>
+      description={failed ?? (checked ? (bad ? `${bad} thing${bad === 1 ? '' : 's'} to look at before printing.` : `Ready to print: ${onSave ? 'save the file, and open it in your printer’s own app' : 'export it as STL or 3MF for your slicer'}.${assembly ? ' Each component comes out by itself, turned the way it prints best.' : ''}`) : assembly ? 'Building each component…' : 'There is nothing to check yet: add a shape first.')}
+      actions={onSave
+        ? <><Button onClick={() => onOpenChange(false)}>Done</Button><Button kind="primary" disabled={!checked} title="Kept with the part’s files. Open it in your printer’s own app (Bambu Studio, Cura, PrusaSlicer), which sends it to the printer" onClick={() => { onOpenChange(false); onSave(); }}>Save the file to print</Button></>
+        : <Button kind="primary" onClick={() => onOpenChange(false)}>Done</Button>}>
       <label className="cad-field cad-printer">
         <span>Printer</span>
         <select aria-label="Printer" value={chosen.id} onChange={(e) => { setPrinter(e.target.value); try { localStorage.setItem(PRINTER_KEY, e.target.value); } catch { /* kept for this time only */ } }}>

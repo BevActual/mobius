@@ -38,7 +38,7 @@ fn with_copies(said: &str, way: &Way) -> String {
 
 /// Said when something the copy does not cover is asked for.
 fn only_these(way: &Way) -> String {
-    format!("Not done: this chat is trying \"{}\", where only {COVERED} can be changed, so nothing real is touched. Carry on without it, and tell the person what else would have to change if they keep it.", way.name)
+    format!("Not done: this thread is trying \"{}\", where only {COVERED} can be changed, so nothing real is touched. Carry on without it, and tell the person what else would have to change if they keep it.", way.name)
 }
 
 impl Bridge {
@@ -73,7 +73,7 @@ impl Bridge {
     pub(super) fn way_note(&self, conversation: &str) -> Option<String> {
         if let Some(way) = self.way_of_turn(conversation) {
             return Some(format!(
-                "The person is trying this project another way, called \"{}\", beside \"{}\", which is the real one. In this chat files.read, files.write, files.edit, design.edit and the sheets and tasks tools work on \"{}\"'s own copy of its {COVERED}, at their usual paths. Nothing real changes, and tools that would change anything else are turned down. When you have changed something, call ways.compare with the facts that decide between the two. The person keeps one of them on the space's Home.",
+                "The person is trying this project another way, called \"{}\", beside \"{}\", which is the real one. In this thread files.read, files.write, files.edit, design.edit and the sheets and tasks tools work on \"{}\"'s own copy of its {COVERED}, at their usual paths. Nothing real changes, and tools that would change anything else are turned down. When you have changed something, call ways.compare with the facts that decide between the two. The person keeps one of them on the space's Home.",
                 way.name, way.other, way.name
             ));
         }
@@ -187,6 +187,10 @@ impl Bridge {
     fn sheets_done(&self, method: &str, args: &[Value]) -> Value {
         let done = self.sheets_app(&self.sheets).call(method, args);
         if method == "shift" { self.cells_follow(args, &done); }
+        // A sheet with another name is told of only here: what holds a workbook holds it by the workbook's name.
+        if method == "renameSheet" && let (Some(book), Some(was), Some(now)) = (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), done["sheet"].as_str()) {
+            self.cards_follow(&[(format!("sheets/{book}/{was}"), format!("sheets/{book}/{now}"))]);
+        }
         done
     }
 
@@ -287,7 +291,7 @@ impl Bridge {
         }
         let way = self.way_of_turn(conversation);
         if tool == crate::spaces::ways_tools::SAY {
-            let Some(way) = way else { return Some(Err("No other way is being tried in this chat. ways.start starts one.".into())) };
+            let Some(way) = way else { return Some(Err("No other way is being tried in this thread. ways.start starts one.".into())) };
             return Some(self.say_facts(&way, args));
         }
         let way = way?;
@@ -423,7 +427,7 @@ impl Bridge {
     }
 
     fn start_way(&self, args: &Value, conversation: &str) -> Result<Value, String> {
-        let space = self.projects.project_of(conversation).and_then(|id| self.projects.list().into_iter().find(|p| p.id == id)).ok_or("This chat is not in a space. Another way can be tried in a space only: the person chooses one at the left, or makes one, and asks there.")?;
+        let space = self.projects.project_of(conversation).and_then(|id| self.projects.list().into_iter().find(|p| p.id == id)).ok_or("This thread is not in a space. Another way can be tried in a space only: the person chooses one at the left, or makes one, and asks there.")?;
         let text = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or("");
         let mut things: Vec<String> = space.items.iter().filter_map(|i| thing_held(&i.app, &i.reference)).collect();
         // The list its goal is in, too.

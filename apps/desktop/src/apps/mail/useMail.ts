@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction 
 import { formatWith } from '../../common/time/dates';
 import { usePreferences } from '../../common/basics/usePreferences';
 import { threadKey, threads } from './mail-threads';
+import { asksFirst, foldedOf, oneList, sentIn, withAsks, type Folded } from './mail-needs';
 import { undoSendMs } from './mail-prefs';
 import { mailLabel, sayMail } from './mail-gone';
 import { listOf } from '../../common/between/handing';
@@ -108,17 +109,19 @@ export function sortSplits(splits: readonly MailSplit[], found: readonly (readon
 
 const NO_COUNTS: MailCounts = { primary: 0, transactions: 0, updates: 0, all: 0, drafts: 0, suggested: 0 };
 
-/** What a message not saved yet is known by: what it answers or forwards. */
-/** A draft with these people on it too: those it leaves out are added to Cc. */
-export function withPeople(draft: MailDraft, more: { to: string; cc: string }): MailDraft {
-  const each = (list: string) => list.split(/[,;]/).map((x) => x.trim()).filter(Boolean);
-  const address = (x: string) => (/<([^>]+)>/.exec(x)?.[1] ?? x).trim().toLowerCase();
-  const there = new Set([...each(draft.to), ...each(draft.cc)].map(address));
-  const missing = [...each(more.to), ...each(more.cc)].filter((x) => !there.has(address(x)));
-  return missing.length === 0 ? draft : { ...draft, cc: [...each(draft.cc), ...missing].join(', ') };
+/**
+ * Whether a reply was begun with Reply all. One kept before drafts said so, or made by Mobius, is taken for one when it goes
+ * to someone Reply would leave out: `all` is what Reply all gives.
+ */
+export function isToAll(draft: Pick<MailDraft, 'replyAll' | 'to' | 'cc'>, all: { to: string; cc: string }, one: string): boolean {
+  if (draft.replyAll !== undefined) return draft.replyAll;
+  const each = (list: string) => list.split(/[,;]/).map((x) => (/<([^>]+)>/.exec(x)?.[1] ?? x).trim().toLowerCase()).filter(Boolean);
+  const more = new Set([...each(all.to), ...each(all.cc)].filter((x) => x !== one.trim().toLowerCase()));
+  return [...each(draft.to), ...each(draft.cc)].some((x) => more.has(x));
 }
 
-const firstKey = (draft: Partial<MailDraft>): string => `new:${draft.replyTo ?? ''}:${draft.forwardOf ?? ''}`;
+/** What a message not saved yet is known by: what it answers, and whether to all, or what it forwards. */
+const firstKey = (draft: Partial<MailDraft>): string => `new:${draft.replyTo ?? ''}:${draft.replyAll ? 'all' : ''}:${draft.forwardOf ?? ''}`;
 
 /** The Mail app's state: accounts, the list on screen, the message open, and drafts. */
 export function useMail() {
@@ -137,8 +140,8 @@ export function useMail() {
   // Unread closes it) or opened another stays closed.
   const opens = useRef(0);
   /** A message is on its way: nothing is said of there being none to read. */
-  const [opening, setOpening] = useState(false);
-  const setOpen = useCallback((next: SetStateAction<MailContent | null>) => { opens.current += 1; setOpening(false); setShown(next); }, []);
+  const [opening, setOpening] = useState<string | null>(null);
+  const setOpen = useCallback((next: SetStateAction<MailContent | null>) => { opens.current += 1; setOpening(null); setShown(next); }, []);
   const [editing, setEditing] = useState<MailDraft | null>(null);
   const editingNow = useRef(editing);
   editingNow.current = editing;
@@ -162,8 +165,14 @@ export function useMail() {
   const { value: prefs, set: setPrefs } = usePreferences();
   const splits = useMemo(() => prefs.mailSplits ?? [], [prefs.mailSplits]);
   const [splitCounts, setSplitCounts] = useState<SplitCounts>({ each: {}, primary: 0, other: 0 });
-  const live = useRef({ view, query, open, splits });
-  live.current = { view, query, open, splits };
+  /** The inbox as one list (mail-needs.ts), as Mail's page asks for it with no side bar; and only one account's mail. */
+  const [grouped, group] = useState(false);
+  const [only, setOnly] = useState<string | null>(null);
+  oneList.on = grouped;
+  /** What the one list is made with beside its messages: when each conversation was last written in, and its folded rows. */
+  const [around, setAround] = useState<{ sent: ReadonlyMap<string, number>; folded: Folded[] }>({ sent: new Map(), folded: [] });
+  const live = useRef({ view, query, open, splits, grouped, only });
+  live.current = { view, query, open, splits, grouped, only };
 
   // Several reads of the list can be under way at once (after a change, and when Mail says it changed). Only the
   // newest is shown: one that began before a change would bring back what the change took out of the inbox.
@@ -171,12 +180,15 @@ export function useMail() {
   const refresh = useCallback(async () => {
     if (!api) return;
     const mine = ++reading.current;
-    const v = live.current.view;
+    // A search from the one list looks through all of the inbox, what is folded away too.
+    const v: MailView = live.current.grouped && live.current.view === IMPORTANT && live.current.query.trim() ? { kind: 'box', box: 'inbox', category: 'all' } : live.current.view;
     const own = live.current.splits;
     const split = v.kind === 'box' && v.split ? own.find((x) => x.name === v.split) : undefined;
     const q = split ? `${split.query} ${live.current.query}`.trim() : live.current.query;
-    const [a, list, c, d, found] = await Promise.all([api.accounts(), v.kind === 'box' ? (v.box === 'inbox' || v.box === 'sent' ? api.list(v.box, v.category === 'other' ? 'all' : v.category, q) : api.list(v.box === 'trash' ? 'trash' : 'all', 'all', q)) : Promise.resolve([] as MailMessage[]), api.counts(), api.drafts(),
-      Promise.all(own.map((x) => api.list('inbox', 'all', x.query)))]);
+    const { grouped: one, only: from } = live.current;
+    const whole = one && v.kind === 'box' && v.box === 'inbox' && v.category === 'primary' && !v.split && !q;
+    const [a, list, c, d, found, inbox, sent] = await Promise.all([api.accounts(), v.kind === 'box' ? (v.box === 'inbox' || v.box === 'sent' ? api.list(v.box, v.category === 'other' ? 'all' : v.category, q) : api.list(v.box === 'trash' ? 'trash' : 'all', 'all', q)) : Promise.resolve([] as MailMessage[]), api.counts(), api.drafts(),
+      Promise.all(own.map((x) => api.list('inbox', 'all', x.query))), whole ? api.list('inbox', 'all', '') : null, whole ? api.list('sent', 'all', '') : null]);
     if (mine !== reading.current) return;
     const sorted = sortSplits(own, found.map((f) => (isNotesFailure(f) ? [] : f)));
     setSplitCounts(sorted.counts);
@@ -185,16 +197,24 @@ export function useMail() {
     const mineOnly = (l: MailMessage[]) => {
       if (v.kind !== 'box' || v.box !== 'inbox' || !own.length) return l;
       if (split) { const before = sortSplits(own.slice(0, own.indexOf(split)), found.slice(0, own.indexOf(split)).map((f) => (isNotesFailure(f) ? [] : f))).taken; return l.filter((m) => !before.has(m.id)); }
-      if (v.category === 'primary' || v.category === 'other') return l.filter((m) => !sorted.taken.has(m.id));
+      if (v.category === 'primary' || v.category === 'other' || (one && v.category !== 'all')) return l.filter((m) => !sorted.taken.has(m.id));
       return l;
     };
-    if (!isNotesFailure(list)) setMessages(v.kind === 'box' ? mineOnly(inBox(v.box, list, v.category)) : list);
+    const ofOne = (l: readonly MailMessage[]) => (from ? l.filter((m) => m.account === from) : [...l]);
+    if (!isNotesFailure(list)) {
+      const shown = ofOne(v.kind === 'box' ? mineOnly(inBox(v.box, list, v.category)) : list);
+      if (inbox && sent && !isNotesFailure(inbox) && !isNotesFailure(sent)) {
+        const last = sentIn(sent), all = ofOne(inbox);
+        setMessages(withAsks(shown, all, isNotesFailure(d) ? draftsNow.current : d, last));
+        setAround({ sent: last, folded: foldedOf(all, own, found.map((f) => (isNotesFailure(f) ? [] : ofOne(f)))) });
+      } else setMessages(shown);
+    }
     if (!isNotesFailure(c)) setCounts(c);
     if (!isNotesFailure(d)) setDrafts(() => d);
     setLoaded(true);
   }, [api]);
 
-  useEffect(() => { void refresh(); }, [view, query, splits, refresh]);
+  useEffect(() => { void refresh(); }, [view, query, splits, grouped, only, refresh]);
   /** Makes, changes (`was`: its old name) or removes (`next` null) one of the inbox's own split tabs. */
   const setSplit = useCallback(async (was: string | null, next: MailSplit | null) => {
     const cur = live.current.splits;
@@ -211,17 +231,18 @@ export function useMail() {
   const marking = useRef(0);
   /** Opens a message; says whether it is the one showing now. */
   const read = useCallback(async (id: string): Promise<boolean> => {
-    const before = marking.current;
+    const before = marking.current, writing = editingNow.current;
     const mine = ++opens.current;
-    setOpening(true);
+    setOpening(id);
     const got = await api?.read(id);
     if (got && !isNotesFailure(got) && mine === opens.current) await senderMailSoon(got.from.email, got.id);
-    if (mine === opens.current) setOpening(false);
+    if (mine === opens.current) setOpening(null);
     if (!got) return false;
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
     if (mine !== opens.current) return false;
     setShown(got);
-    setEditing(null);
+    // Reply pressed while it was on its way stays open.
+    setEditing((cur) => (cur !== writing && cur?.replyTo === id ? cur : null));
     if (marking.current === before) setMessages((cur) => cur.map((m) => (m.id === id ? { ...m, seen: true } : m)));
     void api?.counts().then((c) => { if (!isNotesFailure(c)) setCounts(c); });
     return true;
@@ -344,7 +365,8 @@ export function useMail() {
   }, [api, refresh, inLine]);
 
   /** The list as conversations, as Gmail and Superhuman show it: one row for each, its latest message on top. */
-  const rows = useMemo(() => threads(messages), [messages]);
+  const whole = grouped && view === IMPORTANT && !query.trim();
+  const { rows, asks } = useMemo(() => (whole ? asksFirst(threads(messages), drafts, around.sent) : { rows: threads(messages), asks: 0 }), [messages, whole, drafts, around]);
   /** Every message in the list that is in the same conversation as this one (just this one if it is not listed). */
   const sameThread = (id: string): string[] => {
     const m = messages.find((x) => x.id === id);
@@ -447,11 +469,18 @@ export function useMail() {
   // Each account's signature, from Settings › Mail; a reply goes from the first account unless the host picks another.
   const signatures = prefs.mailSignatures;
   const signatureOf = useCallback((account: string) => signatures?.[account || accounts[0]?.id || ''] ?? '', [signatures, accounts]);
-  /** A reply to a message: goes on with the one already begun, if there is one, unless `another` is asked for. */
+  /**
+   * A reply to a message: goes on with the one already begun, if there is one, unless `another` is asked for. Reply and
+   * Reply all are two answers: each goes on with its own, so Reply never opens one that goes to everyone.
+   */
   const reply = useCallback(async (to: MailContent, all = false, another = false) => {
-    if (editingNow.current?.replyTo === to.id) return;
-    const people = all ? replyAllTo(to, accounts.map((a) => a.email)) : { to: to.from.email, cc: '' };
-    if (another) firstSaves.current.delete(firstKey({ replyTo: to.id }));
+    const everyone = replyAllTo(to, accounts.map((a) => a.email)), one = { to: to.from.email, cc: '' };
+    // With nobody more to add they are the same.
+    const same = !everyone.cc.trim() && everyone.to.trim().toLowerCase() === one.to.trim().toLowerCase();
+    const toAll = all && !same;
+    const ofThis = (d: MailDraft) => d.replyTo === to.id && (same || isToAll(d, everyone, one.to) === toAll);
+    if (editingNow.current && ofThis(editingNow.current)) return;
+    if (another) firstSaves.current.delete(firstKey({ replyTo: to.id, replyAll: toAll }));
     else {
       // The last words of one just closed may still be on their way.
       if (saves.current > 0) {
@@ -461,10 +490,10 @@ export function useMail() {
         if (opens.current !== at || editingNow.current !== was) return;
       }
       // One waiting for its Send later time is finished: that is not the one to go on with.
-      const begun = draftsNow.current.filter((d) => d.by === 'you' && d.replyTo === to.id && !d.sendAtMs && !gone.current.has(d.id)).sort((a, b) => b.updatedMs - a.updatedMs)[0];
-      if (begun) { setEditing(all ? withPeople(begun, people) : begun); return; }
+      const begun = draftsNow.current.filter((d) => d.by === 'you' && ofThis(d) && !d.sendAtMs && !gone.current.has(d.id)).sort((a, b) => b.updatedMs - a.updatedMs)[0];
+      if (begun) { setEditing(begun); return; }
     }
-    setEditing({ id: '', account: '', ...people, subject: reSubject(to.subject), body: withSignature(quoted(to), signatureOf('')), replyTo: to.id, by: 'you', why: '', updatedMs: 0 });
+    setEditing({ id: '', account: '', ...(toAll ? everyone : one), subject: reSubject(to.subject), body: withSignature(quoted(to), signatureOf('')), replyTo: to.id, replyAll: toAll, by: 'you', why: '', updatedMs: 0 });
   }, [accounts, signatureOf]);
   // A forward carries the message's files: kept at once with them, so they show on it straight away.
   const forward = useCallback((m: MailContent) => {
@@ -516,7 +545,7 @@ export function useMail() {
 
   // A message waiting out its Undo seconds is not shown as a draft.
   const shownDrafts = useMemo(() => (holding.size === 0 ? drafts : drafts.filter((d) => !holding.has(d.id))), [drafts, holding]);
-  return { splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, counts, drafts: shownDrafts, open, setOpen, read, opening, editing, setEditing, written, wrote, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, composeWith, composeWithWork, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
+  return { splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, grouped, group, only, setOnly, whole, asks, folded: around.folded, counts, drafts: shownDrafts, open, setOpen, read, opening, editing, setEditing, written, wrote, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, composeWith, composeWithWork, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
 }
 
 export type MailState = ReturnType<typeof useMail>;

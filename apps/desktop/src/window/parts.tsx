@@ -93,7 +93,7 @@ export const NO_PANELS: readonly PanelSpec[] = [];
 /** A kind of thing in a list that keeps several kinds: its app's glyph, in the row's ink. */
 export const sideIcon = (id: AppId) => <svg className="side-kind" viewBox="0 0 20 20" aria-hidden="true">{id === 'pdf' ? <path d="M5 2.500h7l3.500 3.500v11.500H5zM12 2.500V6h3.500M8 14.500c3-1.200 3.200-5.500 2-5.500s0 4 3 4.500" /> : id === 'publish' ? <><rect x="3.500" y="4" width="13" height="12.500" rx="1.500" /><path d="M3.500 8h13M8.500 8v8.500" /></> : APP_ICONS[id]}</svg>;
 export const OWN_LIST: Partial<Record<AppId, string>> = {
-  agent: 'Chats', mail: 'Mailboxes', contacts: 'Address book', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', cards: 'Notebooks', docs: 'Documents', pdf: 'Documents', publish: 'Documents', files: 'Places',
+  agent: 'Threads', mail: 'Mailboxes', contacts: 'Address book', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', cards: 'Notebooks', docs: 'Documents', pdf: 'Documents', publish: 'Documents', files: 'Places',
   reader: 'Library', research: 'Reports', wiki: 'Notebooks', views: 'Tables',
   skills: 'Store', sheets: 'Workbooks', database: 'Tables', forms: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', motion: 'Videos', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', circuits: 'Circuits', notebook: 'Explorer', money: 'Books', type: 'Designs', media: 'Shelves', recorder: 'Recordings', passwords: 'Vaults',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',

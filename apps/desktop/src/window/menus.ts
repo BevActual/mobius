@@ -102,7 +102,7 @@ export const nextZoom = (zoom: number, step: 1 | -1): number =>
 export function buildMenus(c: MenuContext): Menu[] {
   const { state: s, do: d, keys } = c;
   const file: Menu = { id: 'file', label: 'File', items: [
-    item('new-conversation', 'New chat', d.create.conversation),
+    item('new-conversation', 'New thread', d.create.conversation),
     item('new-tab', 'New tab', d.create.tab, { keys: keys.newTab }),
     item('new-note', 'New note', d.create.note),
     item('new-task', 'New task', d.create.task),
@@ -173,7 +173,7 @@ export function buildMenus(c: MenuContext): Menu[] {
 export function buildFileMenu(c: MenuContext): Menu {
   const { state: s, do: d, keys } = c;
   return { id: 'file', label: 'File', items: [
-    item('new-conversation', 'New chat', d.create.conversation),
+    item('new-conversation', 'New thread', d.create.conversation),
     item('new-tab', 'New tab', d.create.tab, { keys: keys.newTab }),
     item('new-note', 'New note', d.create.note),
     item('new-task', 'New task', d.create.task),
@@ -397,8 +397,8 @@ function appMenu(c: MenuContext): Menu | null {
         ] : []),
       ] };
     case 'agent':
-      return { id: 'app', label: 'Conversation', items: [
-        item('new-conversation-here', 'New chat', c.do.create.conversation),
+      return { id: 'app', label: 'Thread', items: [
+        item('new-conversation-here', 'New thread', c.do.create.conversation),
         item('stop', 'Stop', d.agent.stop, { keys: STOP_KEYS, disabled: !s.agent.busy }),
       ] };
     default:

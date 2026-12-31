@@ -104,7 +104,7 @@ export const jobStateWord = (s: AgentJob['state']): string => STATE_WORDS[s] ?? 
 export function jobLine(j: AgentJob): string {
   const first = (j.result ?? '').split('\n').map((l) => l.trim()).find(Boolean);
   const files = j.changed?.length ?? 0;
-  const from = j.from === 'chat' ? 'Sent from chat' : j.from ? `Sent from ${j.from}` : 'Sent';
+  const from = j.from === 'chat' ? 'Sent from a thread' : j.from ? `Sent from ${j.from}` : 'Sent';
   const did = j.state === 'done' || j.state === 'kept'
     ? first ?? (files > 0 ? `Changed ${files} file${files === 1 ? '' : 's'}` : 'Done')
     : j.state === 'needs-you' ? first ?? 'Stopped to ask you something'

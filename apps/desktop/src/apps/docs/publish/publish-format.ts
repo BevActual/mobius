@@ -30,6 +30,8 @@ export interface PubItem {
   shape?: ShapeKind;
   /** Shapes and lines: fill and line colours as #rrggbb, the line's width in points. */
   fill?: string;
+  /** Pictures and rectangles: rounded corners, in millimetres. */
+  radius?: number;
   stroke?: string;
   weight?: number;
 }
@@ -135,6 +137,7 @@ function readItem(v: unknown, page: PageSetup): PubItem | null {
   }
   if (kind === 'shape' && o.shape === 'ellipse') item.shape = 'ellipse';
   const fill = colour(o.fill); if (fill && (kind === 'shape' || kind === 'text')) item.fill = fill;
+  if (kind === 'picture' || (kind === 'shape' && item.shape !== 'ellipse')) { const radius = num(o.radius, 0, 500, 0); if (radius > 0) item.radius = Math.round(radius * 10) / 10; }
   const stroke = colour(o.stroke); if (stroke && (kind === 'shape' || kind === 'line' || kind === 'picture')) item.stroke = stroke;
   if (item.stroke || kind === 'line') item.weight = num(o.weight, 0.25, 20, 1);
   return item;
@@ -253,7 +256,7 @@ export function styleVars(styles: Styles): Record<string, string> {
 export const baselineStep = (styles: Styles) => (styles.body.size * styles.body.leading * 25.4) / 72;
 
 /** An item's keys in the order they are written, whatever order they were set in. */
-const ITEM_KEYS: (keyof PubItem)[] = ['id', 'kind', 'story', 'x', 'y', 'w', 'h', 'columns', 'gutter', 'src', 'fit', 'zoom', 'focus', 'shape', 'fill', 'stroke', 'weight'];
+const ITEM_KEYS: (keyof PubItem)[] = ['id', 'kind', 'story', 'x', 'y', 'w', 'h', 'columns', 'gutter', 'src', 'fit', 'zoom', 'focus', 'shape', 'radius', 'fill', 'stroke', 'weight'];
 
 /** The file as written: each item on a line of its own, so a change shows as the line it touched. */
 export function writePublication(pub: Publication): string {

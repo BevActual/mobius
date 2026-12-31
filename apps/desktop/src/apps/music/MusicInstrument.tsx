@@ -155,18 +155,7 @@ export function InstrumentCard({ track, songPath, moved, proposed, onTrack }: {
 }) {
   const card = cardOf(track, { songPath, onTrack, proposed });
   if (!card) return null;
-  const { values, ranges, defaults, key } = card;
-  const set = (patch: Settings, tag: string) => put(track.instrument, onTrack, patch, `${key}:${tag}`);
-  const knob = (c: Cell): RingProps => {
-    const r = ranges[c.k]!, start = defaults[c.k] as number, v = values[c.k] as number;
-    const turn = (x: number) => (c.flip ? r.hi + r.lo - x : x);
-    return {
-      label: c.name, value: turn(v), min: r.lo, max: r.hi, step: c.step ?? (c.whole ? 1 : 0.01), scale: c.log ? 'log' : 'linear', origin: c.origin ?? undefined, reset: turn(start),
-      format: (x) => c.format(x), help: c.help, disabled: card.idle?.(c.k), proposed: proposed?.has(`${key}:${c.k}`),
-      moved: c.k === 'cutoff' || c.k === 'resonance' ? moved.get(`synth:${c.k}`) : undefined,
-      onChange: (x) => set({ [c.k]: c.whole ? Math.round(x) : Number(turn(x).toFixed(4)) }, c.k),
-    };
-  };
+  const { key, set, knob } = knobsOf(card, track, { moved, proposed, onTrack });
   // What Mobius changed and nobody has kept yet opens the card, so it is never out of sight.
   const front = new Set(card.rings.map((c) => c.k));
   const hidden = card.groups.some((g) => g.cells?.some((c) => !front.has(c.k) && proposed?.has(`${key}:${c.k}`)));
@@ -184,6 +173,36 @@ export function InstrumentCard({ track, songPath, moved, proposed, onTrack }: {
       {card.more}
     </SoundCard>
   );
+}
+
+/** How a card's settings are turned: one setting as a knob, and putting several at once. */
+function knobsOf(card: Card, track: Track, { moved, proposed, onTrack }: { moved: ReturnType<typeof movedSettings>; proposed?: ReadonlySet<string>; onTrack: (fn: (t: Track) => void, tag?: string) => void }) {
+  const { values, ranges, defaults, key } = card;
+  const set = (patch: Settings, tag: string) => put(track.instrument, onTrack, patch, `${key}:${tag}`);
+  const knob = (c: Cell): RingProps => {
+    const r = ranges[c.k]!, start = defaults[c.k] as number, v = values[c.k] as number;
+    const turn = (x: number) => (c.flip ? r.hi + r.lo - x : x);
+    return {
+      label: c.name, value: turn(v), min: r.lo, max: r.hi, step: c.step ?? (c.whole ? 1 : 0.01), scale: c.log ? 'log' : 'linear', origin: c.origin ?? undefined, reset: turn(start),
+      format: (x) => c.format(x), help: c.help, disabled: card.idle?.(c.k), proposed: proposed?.has(`${key}:${c.k}`),
+      moved: c.k === 'cutoff' || c.k === 'resonance' ? moved.get(`synth:${c.k}`) : undefined,
+      onChange: (x) => set({ [c.k]: c.whole ? Math.round(x) : Number(turn(x).toFixed(4)) }, c.k),
+    };
+  };
+  return { key, set, knob };
+}
+
+/**
+ * The few settings of a track's instrument that matter most, for the foot of the song (docs/design/looks 123): its card's
+ * four main ones. A synth's shape is seen in its picture, one press away; how slowly it starts takes its place here.
+ */
+export function mainKnobs(track: Track, on: { songPath: string; moved: ReturnType<typeof movedSettings>; proposed?: ReadonlySet<string>; onTrack: (fn: (t: Track) => void, tag?: string) => void }): RingProps[] {
+  const card = cardOf(track, on);
+  if (!card) return [];
+  const { knob } = knobsOf(card, track, on);
+  if (card.key !== 'sound') return card.rings.map(knob);
+  const [, bright, warm, wide] = card.rings;
+  return [bright!, warm!, { k: 'attack', name: 'Slow in', log: true, step: 0.001, format: secs, help: 'How long each note takes to reach its full loudness.' }, wide!].map(knob);
 }
 
 /** Puts settings on a track's instrument, over what it has. */

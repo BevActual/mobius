@@ -35,7 +35,7 @@ const APP_REACH: Partial<Record<AppId, string[]>> = {
   browser: ['The web, with its own history, favorites and downloads on this computer'],
   mail: ['The mail accounts you add in Settings › Accounts'],
   messages: ['The chat accounts you add in Settings › Accounts', 'Your own Mobius space, run on this computer'],
-  calendar: ['The calendars you add in Settings › Accounts', 'Tasks with a due date'],
+  calendar: ['The calendars you add in Settings › Accounts', 'Tasks with a day'],
   contacts: ['The CardDAV address books you add in Settings › Accounts', 'Your mail and calendar, to show what you have with someone'],
   research: ['The web, to search and read pages for a report'],
   code: ['Projects in your workspace, and git'],

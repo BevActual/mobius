@@ -5,7 +5,9 @@
   "things": [],
   "takes": [
     { "form": "picture", "as": "Attached", "new": "A new email" },
-    { "form": "lines", "as": "As a list", "new": "A new email" }
+    { "form": "lines", "as": "As a list", "new": "A new email" },
+    { "form": "film", "as": "Attached", "new": "A new email" },
+    { "form": "sound", "as": "Attached", "new": "A new email" }
   ],
   "mobius": {
     "read": [{ "can": "mail.read" }],

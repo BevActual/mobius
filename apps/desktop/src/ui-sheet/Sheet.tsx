@@ -473,8 +473,8 @@ function Composer() {
   const quiet = (text: string, label: string) => <Button kind="quiet" aria-label={label}>{text} <span aria-hidden="true">⌄</span></Button>;
   return (
     <div className="sheet-composer">
-      <Popover label="More for this chat" side="top" trigger={<IconButton label="More for this chat" icon={<Icon d={PLUS} />} />}>
-        <PopoverTitle>This chat</PopoverTitle>
+      <Popover label="More for this thread" side="top" trigger={<IconButton label="More for this thread" icon={<Icon d={PLUS} />} />}>
+        <PopoverTitle>This thread</PopoverTitle>
         <Switch label="Web search" checked={web} onChange={setWeb} />
         <Switch label="Knowledge" detail="Reads and adds to Knowledge" checked={know} onChange={setKnow} />
         <PopoverLink onClick={() => {}}>Manage in Store</PopoverLink>
@@ -781,7 +781,7 @@ export function Sheet() {
             <EmptyState kind="calendar">No events this week.</EmptyState>
             <EmptyState kind="files">This folder is empty.</EmptyState>
             <EmptyState kind="search">Nothing matches “harness q4”.</EmptyState>
-            <EmptyState kind="chats">Chats with Mobius show up here.</EmptyState>
+            <EmptyState kind="chats">Threads with Mobius show up here.</EmptyState>
             <EmptyState kind="done">That’s everything for today.</EmptyState>
           </div>
           <div className="sheet-row">

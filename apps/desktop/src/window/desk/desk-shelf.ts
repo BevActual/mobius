@@ -20,3 +20,17 @@ export const useShelf = (): ShelfApp | null => useSyncExternalStore((h) => { hea
 export function lastIn(app: ShelfApp): boolean {
   try { return !!window.localStorage.getItem(`mobius.${app}.last`); } catch { return false; }
 }
+
+/** What was closed on purpose, as "app key", the newest last: its app shows its shelf, and doesn't open it again by itself. */
+const CLOSED = 'mobius.shelf.closed';
+export function closedThings(): readonly string[] {
+  try { const v: unknown = JSON.parse(window.localStorage.getItem(CLOSED) ?? '[]'); return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : []; } catch { return []; }
+}
+/** The list once `was` has become `now`: what went is closed, what is open again is not. */
+export function closedAfter(closed: readonly string[], was: readonly string[], now: readonly string[]): readonly string[] {
+  const gone = was.filter((k) => !now.includes(k)), kept = closed.filter((k) => !now.includes(k) && !gone.includes(k));
+  return gone.length || kept.length !== closed.length ? [...kept, ...gone].slice(-60) : closed;
+}
+export function keepClosed(closed: readonly string[]): void {
+  try { window.localStorage.setItem(CLOSED, JSON.stringify(closed)); } catch { /* Not remembered. */ }
+}

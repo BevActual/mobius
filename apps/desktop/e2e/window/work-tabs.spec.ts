@@ -1238,8 +1238,8 @@ test('a chat asked beside a document of a space is that space\'s thread, and one
   expect(kept().threads).toEqual([]);
   // A new chat beside a document opened in the space: the box says where it will be kept, and the Permission
   // control shows the space's rule for Docs.
-  await shell().getByRole('button', { name: 'All chats' }).click();
-  await shell().getByRole('menu', { name: 'Conversations' }).getByRole('menuitem', { name: 'New chat' }).click();
+  await shell().getByRole('button', { name: 'All threads' }).click();
+  await shell().getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: 'New thread' }).click();
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
   await expect(shell().locator('.work-tab', { hasText: 'Offsite plan' })).toHaveAttribute('data-group', /./);

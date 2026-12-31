@@ -116,6 +116,19 @@ describe('deck theme', () => {
     expect(slides.map((s) => s.title)).toEqual(['One', 'Two']);
     expect(slides[0]!.text).toBe('');
   });
+  it('keeps the time set for the talk, within reason', () => {
+    const deck = writeDeck([{ ...blankSlide(), title: 'One' }], { ...defaultTheme(), minutes: 10 });
+    expect(deck.split('\n')[0]).toBe('<!-- theme: {"minutes":10} -->');
+    expect(parseTheme(deck).minutes).toBe(10);
+    expect(parseTheme('<!-- theme: {"minutes":0} -->').minutes).toBeUndefined();
+    expect(parseTheme('<!-- theme: {"minutes":99999} -->').minutes).toBe(600);
+  });
+  it('keeps the font of a box, where it has words', () => {
+    const box = (json: string) => parseDeck(`# A\n\n<!-- box: ${json} -->\n`)[0]!.boxes[0]!;
+    expect(box('{"kind":"text","text":"Hi","font":"serif"}').font).toBe('serif');
+    expect(box('{"kind":"text","text":"Hi","font":"Comic"}').font).toBeUndefined();
+    expect(box('{"kind":"line","font":"serif"}').font).toBeUndefined();
+  });
   it('drops what it does not know and keeps the rest', () => {
     expect(parseTheme('<!-- theme: {"palette":"neon","heading":"mono","accent":"red"} -->\n# A')).toEqual({ palette: 'classic', heading: 'mono', body: 'sans' });
     expect(parseTheme('<!-- theme: {nope} -->')).toEqual(defaultTheme());

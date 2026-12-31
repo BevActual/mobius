@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isAnimated, keyTimes, moveKey, toFrame, toggleAnimated, valueAt, type Composition, type Key, type Layer, type LayerKind, type PropName, type Prop, type Stage } from './motion-format';
-import { lineOf, moveOf, moveWords, presence } from './motion-moves';
+import { lineOf, limitsOf, moveOf, moveWords, PHASES, presence, retime, type Phase } from './motion-moves';
 
 /**
  * Motion's timeline: a colored strip a layer, from when it shows to when it ends, with how much of it is there drawn
@@ -38,11 +38,13 @@ function lineIn(stage: Stage, at: (t: number) => number, top: number, foot: numb
 
 interface Chosen { layer: string; prop: PropName; t: number }
 
-export function Timeline({ comp, time, setTime, selected, keySel, opened, all, onSelect, onOpen, onKey, change }: {
+export function Timeline({ comp, time, setTime, selected, keySel, opened, all, onSelect, onOpen, onKey, change, moves }: {
   comp: Composition; time: number; setTime: (t: number) => void; selected: string | null; keySel: Chosen | null;
   /** Layers whose lanes are open; the chosen one's are too while all its settings are shown. */
   opened: ReadonlySet<string>; all: boolean; onSelect: (id: string) => void; onOpen: (id: string) => void; onKey: (k: Chosen | null) => void;
   change: (fn: (c: Composition) => void) => void;
+  /** Under the stage's tools: each move is a bar of its own, to choose, drag and stretch, on a quiet track. */
+  moves?: { phase: Phase; choose: (layer: string, phase: Phase) => void } | undefined;
 }) {
   const track = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -93,6 +95,31 @@ export function Timeline({ comp, time, setTime, selected, keySel, opened, all, o
       change((c) => { const x = c.layers.find((y) => y.id === l.id); if (!x) return; const len = x.out - x.in; x.in = toFrame(c.stage, Math.max(0, Math.min(c.stage.duration - len, x.in + dt))); x.out = toFrame(c.stage, x.in + len); });
     });
   };
+  /** A move's bar: dragged it starts at another time, by its end it takes longer. The choice comes with the press. */
+  const moveDrag = (l: Layer, p: Phase, end: boolean) => (e: ReactPointerEvent) => {
+    moves?.choose(l.id, p);
+    const m = moveOf(l, p)!, [least, most] = limitsOf(stage, l, p);
+    const to = (dt: number): [number, number] => (end ? [m.start, Math.max(1 / stage.fps, Math.min(most - m.start, m.len + dt))] : [Math.max(least, Math.min(most - m.len, m.start + dt)), m.len]);
+    drag(e, (dt) => setShift({ id: l.id, what: `${end ? 'end' : 'move'}-${p}`, dt }), (dt) => {
+      setShift(null);
+      if (Math.abs(dt) < 0.5 / stage.fps) return;
+      change((c) => { const x = c.layers.find((y) => y.id === l.id); if (x) retime(c.stage, x, p, ...to(dt)); });
+    });
+  };
+  const moveBar = (l: Layer, p: Phase) => {
+    const m = moves && moveOf(l, p);
+    if (!m) return null;
+    const [least, most] = limitsOf(stage, l, p), at = shift?.id === l.id ? shift : null;
+    const start = at?.what === `move-${p}` ? Math.max(least, Math.min(most - m.len, m.start + at.dt)) : m.start;
+    const len = at?.what === `end-${p}` ? Math.max(1 / stage.fps, Math.min(most - m.start, m.len + at.dt)) : m.len;
+    const words = moveWords(p, m);
+    return (
+      <button key={p} type="button" className="mo-move-bar" aria-pressed={selected === l.id && moves.phase === p} title={`${words}, ${shortTime(start)} to ${shortTime(start + len)} s. Drag it to another time, or its end to make it longer.`}
+        aria-label={`${l.name} ${words.toLowerCase()}`} style={{ left: pct(start), width: pct(len) }} onClick={(e) => { if (e.detail === 0) moves.choose(l.id, p); }} onPointerDown={moveDrag(l, p, false)}>
+        <span>{words}</span><span className="mo-move-end" onPointerDown={moveDrag(l, p, true)} />
+      </button>
+    );
+  };
   const layerRow = (l: Layer) => {
     const bar = shift?.id === l.id ? shift : null;
     const start = Math.max(0, Math.min(stage.duration, l.in + (bar && (bar.what === 'bar' || bar.what === 'in') ? bar.dt : 0)));
@@ -107,7 +134,7 @@ export function Timeline({ comp, time, setTime, selected, keySel, opened, all, o
       <div key={l.id} className="mo-tl-layer" data-hue={hueOf(l)} data-selected={selected === l.id || undefined}>
         <div className="mo-tl-row">
           <span className="mo-tl-name">
-            <button type="button" className="mo-layer-name" aria-pressed={selected === l.id} onClick={() => onSelect(l.id)}><LayerIcon layer={l} /><span>{l.name}</span></button>
+            <button type="button" className="mo-layer-name" aria-pressed={selected === l.id} onClick={() => onSelect(l.id)}>{moves ? <span className="mo-hue" data-hue={hueOf(l)} aria-hidden="true" /> : <LayerIcon layer={l} />}<span>{l.name}</span></button>
             {props.length > 0 && <button type="button" className="mo-caret" aria-label={`${opened.has(l.id) ? 'Hide' : 'Show'} the points of ${l.name}`} aria-expanded={open} onClick={() => onOpen(l.id)}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 4.5 6 7.500l2.5-3" /></svg></button>}
           </span>
           <div className="mo-tl-track" onPointerDown={scrub}>
@@ -115,11 +142,13 @@ export function Timeline({ comp, time, setTime, selected, keySel, opened, all, o
               <span className="mo-bar-end" data-end="in" onPointerDown={edgeDrag(l, 'in')} />
               <span className="mo-bar-end" data-end="out" onPointerDown={edgeDrag(l, 'out')} />
             </div>
+            {moves && PHASES.some((p) => moveOf(l, p.id)) ? PHASES.map((p) => moveBar(l, p.id)) : <>
             <svg className="mo-line" viewBox="0 0 1000 100" preserveAspectRatio="none" style={cut} aria-hidden="true"><path className="mo-line-under" d={`${line.d}V100H0z`} /><path d={line.d} /></svg>
             {keyTimes(l).map((t) => <span key={t} className="mo-dot" style={{ left: pct(t), top: `${line.y(t)}%` }} aria-hidden="true" />)}
             <span className="mo-says" style={{ left: `calc(${pct(from)} + 18px)`, right: `calc(${100 - (to / stage.duration) * 100}% + 18px)` }}>
               {mIn && <span>{moveWords('in', mIn)}</span>}{mid && <span>{moveWords('mid', mid)}</span>}{mOut && <span>{moveWords('out', mOut)}</span>}
             </span>
+            </>}
           </div>
         </div>
         {open && props.map((p) => {
@@ -162,7 +191,7 @@ export function Timeline({ comp, time, setTime, selected, keySel, opened, all, o
         <span />
         <div className="mo-tl-track mo-ruler" ref={track} onPointerDown={scrub} role="slider" aria-label="Playhead" aria-valuemin={0} aria-valuemax={stage.duration} aria-valuenow={Math.round(time * 100) / 100} aria-valuetext={`${shortTime(time)} seconds`} tabIndex={0}
           onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); setTime(toFrame(stage, time + (e.key === 'ArrowRight' ? 1 : -1) / stage.fps)); } }}>
-          {ticks.map((t) => <span key={t} className="mo-tick" data-half={!Number.isInteger(t) || undefined} style={{ left: pct(t) }}>{Number.isInteger(t) ? `${t}s` : ''}</span>)}
+          {ticks.map((t) => <span key={t} className="mo-tick" data-half={!Number.isInteger(t) || undefined} style={{ left: pct(t) }}>{Number.isInteger(t) ? `${t}${moves ? ' s' : 's'}` : ''}</span>)}
         </div>
       </div>
       <div className="mo-tl-rows" ref={list}>

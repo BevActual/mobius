@@ -9,7 +9,7 @@ import type { WithInspectorPanels } from './inspectorPanels';
 export function layersTree(w: WithInspectorPanels) {
   const {
     isPicked, moving, renaming, setMoving, dropLayer, setRenaming, change, changed, pick, openMenu, doc, pictures,
-    toggle, setSelected, selected, setMenu, pages, page, setPageId, shownFrames, add, listOpen, setFrameOpen,
+    toggle, setSelected, selected, setMenu, pages, page, setPageId, shownFrames, add, listOpen, setFrameOpen, foot,
   } = w;
   /** A frame's layer list (or a group's), front-most first: layers alone, and each group with its layers and groups under it. */
   type LayerRowT = { kind: 'layer'; node: DesignNode } | { kind: 'group'; group: DesignGroup; nodes: DesignNode[]; rows: LayerRowT[] };
@@ -55,7 +55,7 @@ export function layersTree(w: WithInspectorPanels) {
                 </li>
   );
   // Layers (left, under the list of designs): the frames and their layers as a tree, as Figma and Sketch keep them.
-  const layersPanel: PanelSpec = { id: 'layers', name: 'Layers', dock: 'left', group: 'side', shown: true, render: () => (
+  const layersPanel: PanelSpec = { id: 'layers', name: 'Layers', dock: 'left', ...(foot ? { over: '' } : { group: 'side', shown: true }), render: () => (
     <nav className="design-layers" aria-label="Layers">
       <PagesList pages={pages} page={page} onPick={setPageId} onAdd={() => { let made = ''; change((d) => { made = addPage(d); }); setPageId(made); }}
         onRename={(id, name) => change((d) => { const p = pagesOf(d).find((x) => x.id === id); if (!p) return; d.pages = pagesOf(d).map((x) => (x.id === id ? { ...x, name: name.slice(0, 80) } : x)); })}

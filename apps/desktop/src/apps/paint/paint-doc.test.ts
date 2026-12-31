@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blendFromFile, blendToFile, BRUSHES, brushById, clipRect, dabsAlong, fitZoom, freshLayerName, hexOf, hexToRgb, hsvToHex, MAX_RECENT, pixelSquare, readBrush, rgbToHsv, sizeAt, spacingFor, stabilise, SWATCHES, withRecent, zoomStep } from './paint-doc';
+import { blendFromFile, blendToFile, BRUSHES, brushById, clipRect, dabsAlong, fillZoom, fitZoom, freshLayerName, hexOf, hexToRgb, hsvToHex, MAX_RECENT, pixelSquare, readBrush, rgbToHsv, sizeAt, spacingFor, stabilise, SWATCHES, withRecent, zoomStep } from './paint-doc';
 
 describe('paint', () => {
   it('spaces dabs evenly along a stroke, carrying the gap from one stretch to the next', () => {
@@ -27,6 +27,12 @@ describe('paint', () => {
     expect(zoomStep(1, 1)).toBe(1.5);
     expect(zoomStep(1, -1)).toBe(0.75);
     expect(zoomStep(0.3, 1)).toBe(0.33);
+  });
+  it('fills the view when little is hidden by it, and leaves the rest to be seen whole', () => {
+    expect(fillZoom(1600, 1000, 1440, 900)).toBeCloseTo(0.9, 5);
+    expect(fillZoom(1000, 1000, 1440, 900)).toBeNull();
+    expect(fillZoom(1000, 3000, 1440, 900)).toBeNull();
+    expect(fillZoom(400, 250, 1440, 900)).toBeNull();
   });
   it('names blends as the file does and new layers by number', () => {
     expect(blendFromFile('src-over')).toBe('source-over');

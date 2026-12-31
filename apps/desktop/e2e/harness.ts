@@ -4,7 +4,7 @@ import http from 'node:http';
 import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import fs from 'node:fs';
-import { startDevBridge, tauriStandIn } from './dev-bridge';
+import { startDevBridge, shellStandIn } from './dev-bridge';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -173,7 +173,7 @@ export async function showMobius(shell: Page): Promise<void> {
   if (!(await ask.isVisible())) return;
   await ask.click();
   // What its last row says depends on the turn it shows.
-  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking|Open in chat|Choose an AI)$/ }).click();
+  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking|Open the thread|Choose an AI)$/ }).click();
 }
 
 export interface ViewInfo { id: string; visible: boolean; bounds: { x: number; y: number; width: number; height: number }; url: string }
@@ -206,7 +206,7 @@ async function launchLocal(userData: string, env: Record<string, string>): Promi
     viewport: { width: 1440, height: 900 },
     bypassCSP: true,
   });
-  await context.addInitScript(tauriStandIn, { url: bridge.url, token: bridge.token });
+  await context.addInitScript(shellStandIn, { url: bridge.url, token: bridge.token });
   const shell = context.pages()[0] ?? await context.newPage();
   shell.on('console', (message) => { if (message.text().startsWith('[mobius]')) console.log(`[e2e app] ${test.info().titlePath.slice(1).join(' › ')}: ${message.text()}`); });
   await shell.goto(LOCAL_URL);
@@ -263,12 +263,29 @@ export async function webPage(app: AppHandle): Promise<Page> {
   return page;
 }
 
+/**
+ * A second Mobius window with the whole interface, beside the main one: a work window of the shell's where Chromium draws
+ * the windows (Playwright can't make a page there), another page of the same interface where there is no shell.
+ */
+export async function windowBeside(app: AppHandle, open: { app: string; label: string }): Promise<Page> {
+  const { shell, chromiumPort } = tauriParts.get(app)!;
+  if (chromiumPort === undefined) {
+    const page = await shell.context().newPage();
+    await page.goto(shell.url());
+    return page;
+  }
+  await shell.evaluate((target) => (window as unknown as { mobius: { windows: { open(target: unknown): Promise<unknown> } } }).mobius.windows.open(target), open);
+  let found: Page | undefined;
+  await expect.poll(async () => { found = (await otherWindows(app))[0]; return found !== undefined; }, { timeout: 20_000 }).toBe(true);
+  return found!;
+}
+
 /** The main window's page, found anew: for a page that was loaded again after its process ended (Chromium draws it). */
 export async function mainWindowAgain(app: AppHandle): Promise<Page | undefined> {
   const { chromiumPort } = tauriParts.get(app)!;
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${chromiumPort}`);
   for (const page of browser.contexts().flatMap((c) => c.pages()).filter((p) => p.url().includes('tauri.localhost'))) {
-    const label = await page.evaluate(() => (window as unknown as { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: string } } } }).__TAURI_INTERNALS__.metadata.currentWindow.label).catch(() => '');
+    const label = await page.evaluate(() => (window as unknown as { __MOBIUS_WINDOW__: string }).__MOBIUS_WINDOW__).catch(() => '');
     if (label === 'main') return page;
   }
   return undefined;
@@ -281,7 +298,7 @@ export async function otherWindows(app: AppHandle): Promise<Page[]> {
   if (chromiumPort === undefined) return ours(browser);
   // Drawn by Chromium: a window opened after Playwright connected is seen only by connecting again (see launchTauri).
   const now = ours(await chromium.connectOverCDP(`http://127.0.0.1:${chromiumPort}`));
-  const labels = await Promise.all(now.map((page) => page.evaluate(() => (window as unknown as { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: string } } } }).__TAURI_INTERNALS__.metadata.currentWindow.label).catch(() => 'main')));
+  const labels = await Promise.all(now.map((page) => page.evaluate(() => (window as unknown as { __MOBIUS_WINDOW__: string }).__MOBIUS_WINDOW__).catch(() => 'main')));
   return now.filter((_, i) => labels[i] !== 'main');
 }
 
@@ -331,11 +348,10 @@ const testHook = async <T>(app: AppHandle, method: string, args: unknown[]): Pro
 const tauriHook = <T>(app: AppHandle, method: string, args: unknown[]): Promise<T> =>
   tauriParts.get(app)!.shell.evaluate(
     async ({ method, args }) => {
-      // Tauri's own call, or the one src/bridge/transport.ts makes when Chromium draws the window.
-      const w = window as unknown as { __MOBIUS_CEF__?: string; __TAURI_INTERNALS__: { invoke(c: string, a: unknown): Promise<unknown> } };
+      // As src/bridge/transport.ts asks.
       const callBridge = async (call: unknown): Promise<unknown> => {
-        if (!w.__MOBIUS_CEF__) return w.__TAURI_INTERNALS__.invoke('bridge', call);
-        const reply = await fetch('/__ipc/bridge', { method: 'POST', body: JSON.stringify(call), headers: { 'mobius-door': w.__MOBIUS_CEF__ } });
+        const door = (window as unknown as { __MOBIUS_DOOR__: string }).__MOBIUS_DOOR__;
+        const reply = await fetch('/__ipc/bridge', { method: 'POST', body: JSON.stringify(call), headers: { 'mobius-door': door } });
         const value: unknown = await reply.json();
         if (!reply.ok) throw value;
         return value;
@@ -631,10 +647,11 @@ function leftFiles(folder: string): string[] {
   return out;
 }
 
-/** Mobius as it is with the Desk on, from its first start: call it before `launch`. */
-export function deskFrom(userData: string): void {
+/** Mobius as it is with the Desk on, from its first start: call it before `launch`. `showsFirst` leaves the permission a new person has, Show me first, where the other tests ask each time. */
+export function deskFrom(userData: string, showsFirst = false): void {
   const file = path.join(userData, 'preferences.json');
-  const was = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>) : {};
+  // With no choices yet, the ones `launch` would have written: it writes none where there are some.
+  const was = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>) : { agentPrivateUrls: true, setupDone: true, ...(showsFirst ? {} : { approvalMode: 'manual' }), morningBrief: false, foresight: 'off' };
   fs.mkdirSync(userData, { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ ...was, desk: 'on' }));
 }
@@ -699,7 +716,7 @@ export async function openSettings(shell: Page): Promise<void> {
 }
 
 /** Settings' pages that are a row on another page, not in the sidebar. */
-const UNDER_SECTION: Record<string, string> = { 'AI services': 'AI model', 'Models on this computer': 'AI model', Usage: 'AI model', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Conversations: 'General', Advanced: 'General', Store: 'Apps' };
+const UNDER_SECTION: Record<string, string> = { 'AI services': 'AI model', 'Models on this computer': 'AI model', Usage: 'AI model', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Threads: 'General', Advanced: 'General', Store: 'Apps' };
 
 /** With Settings open, goes to one of its pages by name. */
 export async function goToSection(shell: Page, name: string): Promise<void> {
