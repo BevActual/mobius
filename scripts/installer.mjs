@@ -131,3 +131,22 @@ export async function makeInstaller({ version, program, files, sign, out, tools 
   fs.rmSync(work, { recursive: true, force: true });
   return out;
 }
+
+// `node scripts/installer.mjs`: an installer of three small files, to see within a minute that the script and the tools work.
+// It is thrown away. The package check begins with it, as the programs of a real one take an hour and more to build.
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { default: os } = await import('node:os');
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-installer-'));
+  const file = (name) => {
+    const at = path.join(folder, name);
+    fs.writeFileSync(at, name);
+    return at;
+  };
+  try {
+    const files = [{ from: file('beside.txt'), to: 'beside.txt' }, { from: file('within.txt'), to: 'locales/within.txt' }];
+    const out = await makeInstaller({ version: '0.0.1', program: file('program.txt'), files, out: path.join(folder, 'made', 'setup.exe') });
+    console.log(`› the installer's script works: ${fs.statSync(out).size} bytes`);
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+}

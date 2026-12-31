@@ -20,11 +20,12 @@ SetCompressor /SOLID "lzma"
 !include MUI2.nsh
 !include FileFunc.nsh
 !include x64.nsh
-!include "${INSTALLERDIR}/utils.nsh"
+; Paths with \ alone: on Windows an !include with a / in it looks in the folder before the / and finds nothing.
+!include "${INSTALLERDIR}\utils.nsh"
 !include "Win\COM.nsh"
 !include "Win\Propkey.nsh"
 
-!include "${INSTALLERDIR}/hooks.nsh"
+!include "${INSTALLERDIR}\hooks.nsh"
 
 !define MANUFACTURER "Mobius"
 !define PRODUCTNAME "Mobius"
@@ -69,10 +70,10 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 
 RequestExecutionLevel user
 
-!define MUI_ICON "${INSTALLERDIR}/../../icons/icon.ico"
-!define MUI_UNICON "${INSTALLERDIR}/../../icons/icon.ico"
+!define MUI_ICON "${INSTALLERDIR}\..\..\icons\icon.ico"
+!define MUI_UNICON "${INSTALLERDIR}\..\..\icons\icon.ico"
 ; The picture beside the first and last page, drawn for each scale of the screen: NSIS makes one fit without smoothing it.
-!define MUI_WELCOMEFINISHPAGE_BITMAP "${INSTALLERDIR}/side-100.bmp"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${INSTALLERDIR}\side-100.bmp"
 
 ; The pages: what this is, where it goes (only the first time), the copying, and Open Mobius.
 !define MUI_WELCOMEPAGE_TITLE "$Title"
@@ -88,11 +89,11 @@ Function Welcome
   ${EndIf}
   System::Call "user32::GetDpiForWindow(p $HWNDPARENT) i .r0"
   ${If} $0 >= 168
-    File "/oname=$PLUGINSDIR\modern-wizard.bmp" "${INSTALLERDIR}/side-200.bmp"
+    File "/oname=$PLUGINSDIR\modern-wizard.bmp" "${INSTALLERDIR}\side-200.bmp"
   ${ElseIf} $0 >= 132
-    File "/oname=$PLUGINSDIR\modern-wizard.bmp" "${INSTALLERDIR}/side-150.bmp"
+    File "/oname=$PLUGINSDIR\modern-wizard.bmp" "${INSTALLERDIR}\side-150.bmp"
   ${ElseIf} $0 >= 108
-    File "/oname=$PLUGINSDIR\modern-wizard.bmp" "${INSTALLERDIR}/side-125.bmp"
+    File "/oname=$PLUGINSDIR\modern-wizard.bmp" "${INSTALLERDIR}\side-125.bmp"
   ${EndIf}
 
   ${If} $Before == ""
