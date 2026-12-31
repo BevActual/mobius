@@ -238,6 +238,11 @@ Your calendars by day, week or month.
   Day, Week, Month, Year and Agenda; the title says the week's number. When Mobius
   is open beside a small window, Today's word, then the views give way; T, N, Q, D, W, M, Y and the arrow keys still work. An hour is taller in the comfortable density, so a working day
   shows whole, and shorter in the compact one.
+- **With the Desk on**, today is the widest day of the week, with who is coming and **Join** on its meetings, and your free
+  time is said in words ("Free from 4:30 PM"). Add an event in the field at the foot, typed or spoken: "Lunch with Sam on
+  Thursday at 1". What Mobius understood stands over it before you press Enter, and **Undo** takes it back. Today, Back,
+  Forward and the views are in the bar; what you can do with an event is on its card, under **⋯**. The small month and
+  your calendars open from the name. A small window shows a day and the next one beside it.
 - **Events** are a soft tint of their calendar's color with a 3px edge in it; today's date is an ink badge, and the red
   current-time line is the only loud color. The all-day row shows two items a day;
   **+N more** shows the rest, and **Fewer** folds them away again. The **Calendar** menu shows each key: Ctrl+N, Q, T, D,

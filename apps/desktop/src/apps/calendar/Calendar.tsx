@@ -12,8 +12,8 @@ import { slideIn } from '../../common/basics/app-motion';
 import { formatWith } from '../../common/time/dates';
 import { settleBy, settleGone } from '../../common/pages/settle';
 import { ContactPanel, useAddressSuggestions } from '../../common/people/ContactPanel';
-import { addDays, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, endAfterStart, isoDay, isoTime, keyOf, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, repeatLabel, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, suggestedId, type CalendarMode } from '../../common/time/calendar-view';
-import { DEFAULT_LIST_NAME, parseWhen, planDay } from '../../common/time/tasks-view';
+import { addDays, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, endAfterStart, isoDay, isoTime, keyOf, localDate, meetingLink, movedByDays, placeDay, repeatLabel, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, suggestedId, type CalendarMode } from '../../common/time/calendar-view';
+import { DEFAULT_LIST_NAME, planDay } from '../../common/time/tasks-view';
 import { marksOf } from '../../common/time/task-days';
 import { sameThing, tasksOn, type DayTask } from './calendar-tasks';
 import type { CalendarState, DueTask } from './useCalendar';
@@ -50,6 +50,10 @@ import { ChangeBar, ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { useCalendarReview, type CalendarReview } from './useCalendarReview';
 import type { Start } from '../../common/library/SideNew';
 import { CalendarBar, CalendarOver } from './CalendarBar';
+import { CalendarFoot } from './CalendarFoot';
+import { QuickEvent, readEvent } from './QuickEvent';
+import { allDayLanes, dayAndNext, dayShares, freeTime, type Lane } from './calendar-desk';
+import { Face } from '../../common/people/Face';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { onPrintKey } from '../../ui/find-box';
@@ -323,7 +327,11 @@ type Editing = ({ event: CalendarEvent } | { start: string; end?: string; allDay
   edit?: boolean;
 };
 /** A new event's place on the grid while its editor is open, so the time it will take is drawn there. */
-type Pending = { start: string; end: string };
+type Pending = { start: string; end: string; /** What it is called so far, when it is being said in the field at the foot. */ title?: string };
+/** With the Desk on (docs/design/calendar.md): the wide today, its free time in words, and the field at the foot. */
+const DeskLook = createContext(false);
+/** A meeting's way in, where it has one: a link in its place or notes, or its team call. */
+type JoinOf = (event: Shown) => (() => void) | null;
 /** What a right-click opens: a menu of what can be done to an event or a stretch of time. */
 type Menu = { x: number; y: number; label: string; items: ContextMenuItem[] };
 
@@ -350,9 +358,11 @@ export type MoveEvent = (event: Shown, to: { start: string; end: string }) => Pr
 let carrying: { event: Shown; from: Date } | null = null;
 
 /** What the grids share with the page: the event picked out, and its right-click menu. */
-type Picking = { selected: string | null; onMenu: (e: Shown, x: number, y: number) => void; /** Ids of events Mobius's last turn added or changed, drawn dashed until kept. */ proposed: ReadonlySet<string> };
+type Picking = { selected: string | null; /** The person's own addresses, to know an invitation they turned down. */ me: readonly string[]; onMenu: (e: Shown, x: number, y: number) => void; /** Ids of events Mobius's last turn added or changed, drawn dashed until kept. */ proposed: ReadonlySet<string> };
 
-function EventBlock({ calendar, event, style, onOpen, compact, from, onPointerDown, onResize, dragging, span, picking }: {
+function EventBlock({ calendar, event, style, onOpen, compact, from, onPointerDown, onResize, dragging, span, picking, faces, joins }: {
+  /** Room for who is coming, on the wide today. */ faces?: boolean;
+  /** Join stands on its right edge, so its words end before it. */ joins?: boolean;
   calendar: CalendarState; event: Shown; style?: React.CSSProperties; onOpen: (e: Shown, at?: DOMRect) => void; compact?: boolean; picking: Picking;
   /** Where this day falls in an event of several days, so the days join into one bar; `quiet` leaves its title to the first part. */
   span?: { from: boolean; to: boolean; quiet: boolean };
@@ -363,6 +373,8 @@ function EventBlock({ calendar, event, style, onOpen, compact, from, onPointerDo
   const color = calendarColor(calendar.calendars, event.calendar);
   const when = event.allDay ? 'All day' : `${clock(event.start)}–${clock(event.end)}`;
   const carry = from !== undefined && movable(calendar, event);
+  const desk = useContext(DeskLook);
+  const coming = faces ? (event.attendees ?? []).map((p) => p.name || p.email) : [];
   const task = taskFor(calendar.due, event);
   // The hover tip goes once the event is opened, so it never sits over the editor, and comes back when the pointer next comes over it.
   const [tip, setTip] = useState(true);
@@ -386,6 +398,7 @@ function EventBlock({ calendar, event, style, onOpen, compact, from, onPointerDo
       data-selected={picking.selected === keyOf(event) || undefined}
       aria-current={picking.selected === keyOf(event) || undefined}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setTip(false); picking.onMenu(event, e.clientX, e.clientY); }}
+      data-joins={joins || undefined}
       data-movable={(carry || onPointerDown !== undefined) || undefined}
       style={{ ...style, ['--event' as string]: color }}
       aria-label={`${event.suggestion ? 'Suggested: ' : picking.proposed.has(event.id) ? 'Added by Mobius: ' : ''}${event.clash !== undefined ? 'Double-booked: ' : ''}${event.title}, ${when}${event.location ? `, ${event.location}` : ''}, ${event.calendar}${task ? `, also a task in ${task.list}` : ''}`}
@@ -398,7 +411,8 @@ function EventBlock({ calendar, event, style, onOpen, compact, from, onPointerDo
       onClick={(e) => { e.stopPropagation(); setTip(false); onOpen(event, e.currentTarget.getBoundingClientRect()); }}
     >
       <b>{task && <svg className="cal-from-tasks" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="m6.8 10.2 2.2 2.2 4.2-4.6" /></svg>}{event.title}</b>
-      {!event.allDay && !compact && <span className="cal-event-when">{clock(event.start)}{event.location && <Place text={event.location} />}</span>}
+      {!event.allDay && !compact && <span className="cal-event-when">{clock(event.start)}{event.location && !(joins && /^https?:\/\/\S+$/.test(event.location.trim())) && <Place text={event.location} between={desk ? ', ' : ' · '} />}</span>}
+      {coming.length > 0 && <span className="cal-event-faces" aria-hidden="true">{coming.slice(0, 5).map((n) => <Face key={n} name={n} size={24} />)}{coming.length > 5 && <em>+{coming.length - 5}</em>}</span>}
       {event.repeats && !compact && <svg className="cal-repeat" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 9a5 5 0 0 1 9-3h-3M16 11a5 5 0 0 1-9 3h3" /></svg>}
       {onResize && <span className="cal-resize" aria-hidden="true" onPointerDown={onResize} />}
     </button>
@@ -409,9 +423,9 @@ function EventBlock({ calendar, event, style, onOpen, compact, from, onPointerDo
  * An event's place after its time: its first word never breaks, so when even that does not fit beside the time the
  * place wraps onto a line that is clipped, and only the time shows, never "8:40 AM · D…".
  */
-function Place({ text }: { text: string }) {
+function Place({ text, between }: { text: string; /** What parts it from the time. */ between: string }) {
   const [first, ...rest] = text.split(' ');
-  return <span className="cal-place"><span>{` · ${first}`}</span>{rest.length > 0 && <span className="cal-place-rest">{` ${rest.join(' ')}`}</span>}</span>;
+  return <span className="cal-place"><span>{`${between}${first}`}</span>{rest.length > 0 && <span className="cal-place-rest">{` ${rest.join(' ')}`}</span>}</span>;
 }
 
 /** A small month at the top of the Calendars panel: the days on screen are marked, and a click goes to that day. */
@@ -528,7 +542,12 @@ const minutesIn = (text: string, from?: string) => {
   return from && m === 0 && !sameDay(t, localDate(from)) ? 24 * 60 : m;
 };
 
-function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onSlotMenu, onEmpty, change = null }: {
+function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onSlotMenu, onEmpty, change = null, small = false, joinOf, reveal = null }: {
+  /** A small window, with the Desk on. */
+  small?: boolean;
+  joinOf: JoinOf;
+  /** An event just added in words, by its key: it is brought into view once it is there. */
+  reveal?: string | null;
   calendar: CalendarState; days: Date[]; onNew: (e: Editing) => void; onOpen: (e: Shown, at?: DOMRect) => void; onMove: MoveEvent; picking: Picking;
   /** A new event whose editor is open, drawn where it will go. */
   pending: Pending | null;
@@ -540,6 +559,7 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
   change?: { id: string; bar: ReactNode } | null;
 }) {
   const all = onScreen(calendar);
+  const desk = useContext(DeskLook);
   const HOUR_PX = useHourPx();
   const scroller = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -578,6 +598,14 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     queueMicrotask(() => grid.current?.animate?.([{ translate: `0 ${by}px` }, { translate: '0 0' }], { duration: GROW_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)' }));
   }, [calendar.made]); // eslint-disable-line react-hooks/exhaustive-deps
+  const revealed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!reveal || revealed.current === reveal) return;
+    const block = grid.current?.querySelector(`.cal-column [data-key="${CSS.escape(reveal)}"]`);
+    if (!block) return;
+    revealed.current = reveal;
+    block.scrollIntoView({ block: 'nearest', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [reveal, calendar.events]);
   // A drag ends in a click on the event; that click must not open it.
   const dragged_ = useRef(false);
   const drop = useDrop(onMove);
@@ -655,8 +683,12 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
   const zone = prefs.zone;
   const gutter = GUTTER + (zone ? ZONE_GUTTER : 0);
   const zoneLabels = zone ? zoneHours(zone, days[0]!) : null;
-  const columns = { gridTemplateColumns: `${gutter}px repeat(${days.length}, minmax(0, 1fr))` };
-  const allDay = days.map((d) => allDayOn(shown, d));
+  const shares = desk ? dayShares(days, now, small) : days.map(() => 1);
+  const columns = { gridTemplateColumns: `${gutter}px ${shares.map((n) => `minmax(0, ${n}fr)`).join(' ')}` };
+  // With the Desk on, an event of several days keeps its row across them and has its name once, as long as the bar.
+  const allDay: Lane<Shown>[][] = desk ? allDayLanes(days.map((d) => allDayOn(shown, d) as Shown[])) : days.map((d) => allDayOn(shown, d));
+  /** How many times this day's width the rest of an event's bar is, from this day on. */
+  const runOf = (e: Shown, from: number) => { let sum = 0; for (let d = from; d < days.length && allDay[d]!.includes(e); d += 1) sum += shares[d]!; return sum / shares[from]!; };
   const [allDayOpen, setAllDayOpen] = useState(false);
   // Tasks with a time sit at their hour; the rest wait in the all-day row.
   const dueAll = days.map((d) => tasksOn(calendar.due, d, eventsOn(all, d)));
@@ -674,6 +706,11 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
     const start = `${t.task.due}T${t.task.time}`;
     return { id, calendar: '', title: t.task.text, start, end: isoTime(new Date(localDate(start).getTime() + 30 * 60000)), allDay: false, location: '', notes: '', repeats: false };
   };
+  // Today's free time, from what is on screen of it: a suggestion is not a plan yet, and an invitation turned down is none.
+  const todayAt = desk && drag === null ? days.findIndex((d) => sameDay(d, now)) : -1;
+  /** The day with the most room: today, or the one asked for in Day. */
+  const isWide = (d: Date, i: number) => desk && (days.length < 3 ? i === 0 : sameDay(d, now));
+  const free = todayAt < 0 ? null : freeTime([...shown.filter((e) => !e.suggestion && myInvite(e, picking.me)?.status !== 'declined' && eventsOn([e], now).length > 0), ...timed[todayAt]!.filter((t) => !t.task.done).map(asSlot)], now);
   const slotAt = (day: Date, y: number) => {
     const minutes = Math.max(0, Math.min(23 * 60 + 30, Math.floor(y / HOUR_PX * 2) * 30));
     return isoTime(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutes));
@@ -685,9 +722,10 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
           {prefs.weekNumbers && <span className="cal-week-no" title="Week number">W{weekNo(days[0]!)}</span>}
           {zone && <span className="cal-zones" aria-label={`Times in ${zone.replace(/_/g, ' ')} and here`}><span title={zone.replace(/_/g, ' ')}>{zoneShort(zone, days[0]!)}</span><span title="This computer's time zone">{zoneShort(undefined, days[0]!)}</span></span>}
         </span>
-        {days.map((d) => (
-          <button key={isoDay(d)} type="button" className="cal-day-head" data-today={sameDay(d, now) || undefined} data-weekend={[0, 6].includes(d.getDay()) || undefined} title="Open this day" onClick={() => { calendar.setAnchor(d); calendar.setMode('day'); }} disabled={days.length === 1}>
-            <span className="cal-wd">{formatWith(d, { weekday: 'short' })}</span><span className="cal-wd-one" aria-hidden="true">{formatWith(d, { weekday: 'narrow' })}</span> <b>{d.getDate()}</b>
+        {days.map((d, i) => (
+          <button key={isoDay(d)} type="button" className="cal-day-head" data-today={sameDay(d, now) || undefined} data-wide={isWide(d, i) || undefined} data-weekend={[0, 6].includes(d.getDay()) || undefined} title="Open this day" onClick={() => { calendar.setAnchor(d); calendar.setMode('day'); }} disabled={days.length === 1}>
+            <span className="cal-wd">{formatWith(d, { weekday: desk && sameDay(d, now) ? 'long' : 'short' })}</span><span className="cal-wd-one" aria-hidden="true">{formatWith(d, { weekday: 'narrow' })}</span> <b>{d.getDate()}</b>
+            {free?.after && sameDay(d, now) && <span className="cal-free-after">{free.after}</span>}
           </button>
         ))}
       </div>
@@ -700,10 +738,14 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
             // Three a day, events first, so the row stays short and each item reads whole; "+N more" opens the rest.
             const events = allDayOpen ? list : list.slice(0, ALL_DAY_ROWS);
             const tasks = allDayOpen ? due[i]! : due[i]!.slice(0, ALL_DAY_ROWS - events.length);
-            const more = list.length + due[i]!.length - events.length - tasks.length;
+            const more = list.filter(Boolean).length + due[i]!.length - events.filter(Boolean).length - tasks.length;
             return (
               <div key={isoDay(days[i]!)} className="cal-all-day-cell" {...drop(days[i]!)} onPointerDown={(e) => { if (e.target === e.currentTarget) onEmpty(); }} onContextMenu={(e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); onSlotMenu({ day: days[i]!, minutes: null, rect: e.currentTarget.getBoundingClientRect() }, e.clientX, e.clientY); }}>
-                {events.map((e) => <EventBlock key={keyOf(e)} calendar={calendar} event={e} onOpen={onOpen} picking={picking} compact from={days[i]!} span={spanOn(e, days[i]!, i === 0)} />)}
+                {events.map((e, lane) => {
+                  if (!e) return <span key={`empty${lane}`} className="cal-lane" aria-hidden="true" />;
+                  const span = spanOn(e, days[i]!, i === 0);
+                  return <EventBlock key={keyOf(e)} calendar={calendar} event={e} onOpen={onOpen} picking={picking} compact from={days[i]!} span={span} {...(desk && span ? { style: { ['--run' as string]: runOf(e, i) } } : {})} />;
+                })}
                 {tasks.map((t) => <TaskChip key={`${t.list}:${t.task.line}`} calendar={calendar} item={t} />)}
                 {more > 0 && <button type="button" className="cal-more" title="Show everything all day" onClick={() => setAllDayOpen(true)}>+{more} more</button>}
                 {doneOn[i]! > 0 && <span className="cal-done-count" title="Done tasks show in Month and in Tasks">{doneOn[i]} done</span>}
@@ -717,12 +759,12 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
         <div className="cal-grid" ref={grid} style={{ ...columns, height: 24 * HOUR_PX }} data-dragging={drag?.moved || sweep?.moved || undefined}>
           <div className="cal-hours">
             {/* The hour the current time sits on gives its place to the time itself, in red, as in Calendar. */}
-            {Array.from({ length: 24 }, (_, h) => <span key={h} className="cal-hour" style={{ top: h * HOUR_PX, visibility: todayShown && Math.abs(nowMinutes - h * 60) < 14 ? 'hidden' : undefined }}>{h === 0 ? '' : hourLabel(h)}</span>)}
+            {Array.from({ length: 24 }, (_, h) => <span key={h} className="cal-hour" style={{ top: h * HOUR_PX, visibility: !desk && todayShown && Math.abs(nowMinutes - h * 60) < 14 ? 'hidden' : undefined }}>{h === 0 ? '' : hourLabel(h)}</span>)}
             {zoneLabels?.map((label, h) => <span key={`z${h}`} className="cal-hour cal-hour-zone" style={{ top: h * HOUR_PX, right: GUTTER - 2 }}>{h === 0 ? '' : label}</span>)}
-            {todayShown && <span className="cal-now-time" style={{ top: nowMinutes / 60 * HOUR_PX }} aria-hidden="true">{clock(isoTime(now))}</span>}
+            {todayShown && !desk && <span className="cal-now-time" style={{ top: nowMinutes / 60 * HOUR_PX }} aria-hidden="true">{clock(isoTime(now))}</span>}
           </div>
           {/* The current time runs faintly across every day on screen, and strongly across today. */}
-          {todayShown && days.length > 1 && <span className="cal-now-across" style={{ left: gutter, top: nowMinutes / 60 * HOUR_PX }} aria-hidden="true" />}
+          {todayShown && !desk && days.length > 1 && <span className="cal-now-across" style={{ left: gutter, top: nowMinutes / 60 * HOUR_PX }} aria-hidden="true" />}
           {days.map((d, i) => (
             <div
               key={isoDay(d)}
@@ -730,6 +772,7 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
               role="group"
               aria-label={formatWith(d, { weekday: 'long', day: 'numeric', month: 'long' })}
               data-today={sameDay(d, now) || undefined}
+              data-wide={isWide(d, i) || undefined}
               data-weekend={[0, 6].includes(d.getDay()) || undefined}
               style={{ ['--hour' as string]: `${HOUR_PX}px` }}
               onPointerDown={(e) => {
@@ -748,6 +791,7 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
             >
               {/* Outside working hours, shaded (a day off all of it), as Fantastical and Outlook show them. */}
               {workShade(d, HOUR_PX).map((b) => <span key={b.top} className="cal-offhours" aria-hidden="true" style={{ top: b.top, height: b.height }} />)}
+              {free && sameDay(d, now) && free.gaps.map((g) => <span key={g.from} className="cal-free" style={{ top: g.from / 60 * HOUR_PX, height: (g.to - g.from) / 60 * HOUR_PX }}><span>{g.text}</span></span>)}
               {placeDay([...shown, ...timed[i]!.map(asSlot)], d, 30).map((p) => {
                 // A timed task takes its place among the events, side by side with any it falls inside.
                 const task = slotTask.get(p.event.id);
@@ -755,6 +799,10 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
                 const can = movable(calendar, p.event);
                 const key = keyOf(p.event);
                 const isDragged = drag?.moved === true && drag.key === key;
+                // On the wide today a meeting has its way in on it, until it is over; and who is coming, where there is room.
+                const height = p.height / 60 * HOUR_PX - 2;
+                const wide = desk && p.columns === 1 && !isDragged && isWide(d, i);
+                const join = wide && height >= 40 && localDate(p.event.end) > now && !(p.event as Shown).suggestion ? joinOf(p.event) : null;
                 return (
                   <Fragment key={key}>
                   <EventBlock
@@ -764,9 +812,12 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
                     picking={picking}
                     compact={p.height < 36}
                     dragging={isDragged}
+                    faces={wide && height >= 84}
+                    joins={join !== null}
                     {...(can ? { onPointerDown: (e: React.PointerEvent) => begin(e, p.event, i, false), onResize: (e: React.PointerEvent) => begin(e, p.event, i, true) } : {})}
-                    style={{ top: p.top / 60 * HOUR_PX + 1, height: p.height / 60 * HOUR_PX - 2, left: `calc(${p.column / p.columns * 100}% + 2px)`, width: `calc(${100 / p.columns}% - 4px)` }}
+                    style={{ top: p.top / 60 * HOUR_PX + 1, height, left: `calc(${p.column / p.columns * 100}% + 2px)`, width: `calc(${100 / p.columns}% - 4px)` }}
                   />
+                  {join && <button type="button" className="cal-event-join" aria-label={`Join ${p.event.title}`} title="Join the meeting" style={{ top: (p.top + p.height) / 60 * HOUR_PX - 1 }} onClick={join}>Join</button>}
                   {change && change.id === p.event.id && !isDragged && (
                     <div className="cal-change-float" data-edge={i === 0 && days.length > 1 ? 'start' : i === days.length - 1 && days.length > 1 ? 'end' : undefined} style={{ top: (p.top + p.height) / 60 * HOUR_PX + 6 }}>{change.bar}</div>
                   )}
@@ -775,7 +826,7 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
               })}
               {!sweep?.moved && pending && sameDay(localDate(pending.start), d) && (
                 <span className="cal-sweep" data-pending aria-hidden="true" style={{ top: minutesIn(pending.start) / 60 * HOUR_PX + 1, height: Math.max(15, minutesIn(pending.end, pending.start) - minutesIn(pending.start)) / 60 * HOUR_PX - 2 }}>
-                  New event · {clock(pending.start)}
+                  {pending.title ?? 'New event'} · {clock(pending.start)}
                 </span>
               )}
               {sweep?.moved && sweep.day === i && sweep.to !== sweep.from && (
@@ -1013,7 +1064,7 @@ function RepeatScopeDialog({ asking, onDone }: { asking: Asking | null; onDone: 
   );
 }
 
-function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced, onMeeting, onDock, onPerson, askScope, me = [], rooms = [], onJoinCall, onOpen }: { /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Team conversations an event's call can be in. */ rooms?: readonly TeamRoom[]; /** Joins an event's team call (opens Messages). */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; editing: Editing; /** The person's own addresses, to answer an invitation they are on. */ me?: readonly string[]; onClose: () => void; onDeleted?: (event: CalendarEvent, scope: RepeatScope) => void; /** A new event is in the calendar, starting then. */ onAdded?: (start: string) => void; /** A new event's hours as its fields have them now; null while it lasts all day. */ onPlaced?: (at: Pending | null) => void; /** Which times of a repeating event a change or a deletion is for. */ askScope?: AskScope; onMeeting?: (event: CalendarEvent) => void; /** Moves the editor to the Event panel, keeping what was typed. */ onDock?: () => void; /** Shows someone on the event in the Person panel. */ onPerson?: (person: CalendarPerson) => void }) {
+function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced, onMeeting, onMore, onDock, onPerson, askScope, me = [], rooms = [], onJoinCall, onOpen }: { /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Team conversations an event's call can be in. */ rooms?: readonly TeamRoom[]; /** Joins an event's team call (opens Messages). */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; editing: Editing; /** The person's own addresses, to answer an invitation they are on. */ me?: readonly string[]; onClose: () => void; onDeleted?: (event: CalendarEvent, scope: RepeatScope) => void; /** A new event is in the calendar, starting then. */ onAdded?: (start: string) => void; /** A new event's hours as its fields have them now; null while it lasts all day. */ onPlaced?: (at: Pending | null) => void; /** Which times of a repeating event a change or a deletion is for. */ askScope?: AskScope; onMeeting?: (event: CalendarEvent) => void; /** Everything else that can be done to the event, as its menu, at a place: with the Desk on the bar has none of it. */ onMore?: (x: number, y: number) => void; /** Moves the editor to the Event panel, keeping what was typed. */ onDock?: () => void; /** Shows someone on the event in the Person panel. */ onPerson?: (person: CalendarPerson) => void }) {
   const original = 'event' in editing ? editing.event : null;
   const startText = 'event' in editing ? editing.event.start : editing.start;
   const initialAllDay = 'event' in editing ? editing.event.allDay : editing.allDay;
@@ -1031,7 +1082,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
   // while it is typed, and it is kept without those words. The chip under it leaves the words in the title instead.
   const [asWords, setAsWords] = useState(editing.title !== undefined);
   // Words that only name a day keep the box's own time; words that only name a time keep its day.
-  const said = original || asWords ? null : parseEventWithPlace(title, new Date(), parseWhen, startText.slice(0, 10));
+  const said = original || asWords ? null : readEvent(title, new Date(), startText.slice(0, 10));
   const saidKey = said ? [said.start, said.end, said.allDay, said.repeat ?? '', said.location ?? ''].join('|') : '';
   const saidBefore = useRef('');
   // Who is invited: names from the address book as one is typed, as in Mail's To.
@@ -1368,6 +1419,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
           {original && !locked && <button type="button" className="cal-pop-delete" disabled={busy} onClick={() => void removeIt()}>Delete event</button>}
           <span className="spacer" />
           {meeting && <button type="button" className="btn cal-meeting" title="Open a note for this meeting and write down what is said" onClick={() => { onClose(); onMeeting?.(original!); }}>Record meeting</button>}
+          {reading && onMore && <button type="button" className="strip-btn cal-more-to" aria-label="More for this event" aria-haspopup="menu" title="Duplicate, move, use in another app" onClick={(e) => { const at = e.currentTarget.getBoundingClientRect(); onMore(at.left, at.bottom + 4); }}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h.01M10 10h.01M15 10h.01" /></svg></button>}
           {reading && !locked && <button type="button" className="btn cal-edit" title="Change this event (Enter)" onClick={() => edit()}>Edit</button>}
           {reading && !at && <button type="button" className="btn" onClick={onClose}>Close</button>}
           {!reading && onDock && <button type="button" className="cal-dock" title="Edit this event in the Event panel, with more room" onClick={onDock}>More options<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg></button>}
@@ -1410,7 +1462,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
       }} />
   ) : null;
   if (at) return <>{createPortal(<div className="cal-pop-layer">{form}</div>, document.body)}{finder}</>;
-  if (docked) return <PanelTab id="event" name="Event" shown>{form}{finder}</PanelTab>;
+  if (docked) return <PanelTab id="event" name="Event" shown beside={title.trim() || 'New event'}>{form}{finder}</PanelTab>;
   return (
     <div className="cal-editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       {form}
@@ -1517,74 +1569,6 @@ function SuggestionPopover({ calendar, id, at, edit, onClose }: { calendar: Cale
   );
 }
 
-/** "Fri 13 Nov, 13:00–14:00", or "Fri 13 Nov, all day", for the quick add's preview. */
-function whenSaid(p: { start: string; end: string; allDay: boolean }): string {
-  const say = (iso: string) => formatWith(localDate(iso), { weekday: 'short', day: 'numeric', month: 'short' });
-  const [day, last] = [say(p.start), say(p.end)];
-  if (p.allDay) return day === last ? `${day}, all day` : `${day} – ${last}`;
-  return `${day}, ${clock(p.start)}–${day === last || p.end.endsWith('T00:00') ? '' : `${last}, `}${clock(p.end)}`;
-}
-
-/**
- * Quick event: an event said in words ("Lunch fri 1pm"), typed in a field that opens under the toolbar, from Q or
- * Calendar › Quick event. A press elsewhere closes it.
- */
-function QuickEvent({ calendar, into, choices, onAdded, onClose, onDetails }: { calendar: CalendarState; into: string; choices: readonly string[]; onAdded: (start: string) => void; onClose: () => void; /** On the one-row bar, a pop-up that grows out of New event: the whole form instead. */ onDetails?: (said: { title: string; into: string }) => void }) {
-  const self = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const node = self.current;
-    if (!node || !onDetails) return;
-    const from = document.querySelector('[aria-label="Add an event"]')?.getBoundingClientRect();
-    const over = node.offsetParent?.getBoundingClientRect();
-    if (from && over) node.style.left = `${Math.max(8, Math.min(from.left - over.left, over.width - node.offsetWidth - 8))}px`;
-    growFrom(node, 'left');
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    // The calendar pill's menu opens in a layer of its own: a press there is still inside.
-    const away = (e: PointerEvent) => { if (!self.current?.contains(e.target as Node) && !(e.target as Element | null)?.closest?.('.ui-menu-positioner')) onClose(); };
-    window.addEventListener('pointerdown', away, true);
-    return () => window.removeEventListener('pointerdown', away, true);
-  }, [onClose]);
-  return <div ref={self} className={onDetails ? 'cal-quick-at ui-popover glass' : 'cal-quick-at'}><QuickAdd calendar={calendar} into={into} choices={choices} onAdded={onAdded} onClose={onClose} {...(onDetails ? { onDetails } : {})} /></div>;
-}
-
-function QuickAdd({ calendar, into: first, choices, onAdded, onClose, onDetails }: { onDetails?: (said: { title: string; into: string }) => void; calendar: CalendarState; into: string; /** The calendars it can go into, for the calendar pill's menu. */ choices: readonly string[]; onAdded: (start: string) => void; onClose: () => void }) {
-  const [text, setText] = useState('');
-  const [into, setInto] = useState(first);
-  const [busy, setBusy] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
-  const parsed = text.trim() ? parseEventWithPlace(text, new Date(), parseWhen) : null;
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!parsed || busy) return;
-    setBusy(true);
-    const ok = await calendar.add(into, { title: parsed.title, start: parsed.start, end: parsed.end, ...(parsed.location ? { location: parsed.location } : {}), ...(parsed.repeat ? { repeat: parsed.repeat } : {}) });
-    setBusy(false);
-    if (ok) { setText(''); onAdded(parsed.start); }
-  };
-  return (
-    <form className="cal-quick" role="search" aria-label="Quick add" onSubmit={(e) => void submit(e)}>
-      <input ref={field} autoFocus aria-label="Quick add an event" aria-describedby="cal-quick-hint" placeholder="Lunch fri 1pm at Dock 2" value={text} maxLength={200} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setText(''); onClose(); } }} />
-      {(text.trim() || onDetails) && (
-        <p id="cal-quick-hint" className="cal-quick-hint" role="status" data-ok={parsed ? true : undefined}>
-          {parsed
-            ? <><b>{parsed.title}</b><span className="cal-pill" data-kind="when">{whenSaid(parsed)}</span>{parsed.repeat && <span className="cal-pill" data-kind="repeat">{repeatLabel(parsed.repeat)}</span>}{parsed.location && <span className="cal-pill" data-kind="place">{parsed.location}</span>}{choices.length > 1
-                ? <Menu label="Calendar" entries={choices.map((c) => ({ label: c, checked: c === into, run: () => { setInto(c); field.current?.focus(); } }))}
-                    trigger={<button type="button" className="cal-pill" data-kind="calendar" aria-label={`Calendar: ${into}`} title="Choose the calendar">{into}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 4.75 6 7.25l2.5-2.5" /></svg></button>} />
-                : <span className="cal-pill" data-kind="calendar">{into}</span>}{!onDetails && <kbd>↵</kbd>}</>
-            : text.trim() || !onDetails ? 'Add a day or a time, such as “tomorrow 9am” or “fri 2-3pm”.' : 'Say what and when.'}
-        </p>
-      )}
-      {onDetails && (
-        <div className="cal-quick-foot">
-          <button type="button" className="btn" onClick={() => onDetails({ title: text.trim(), into })}>Details…</button>
-          <button type="submit" className="btn primary" disabled={!parsed || busy}>Add</button>
-        </div>
-      )}
-    </form>
-  );
-}
-
 /** A change just made that can be taken back, for a moment. */
 type Undoable = { text: string; undo: () => Promise<unknown> };
 
@@ -1614,7 +1598,8 @@ let madeFor = 0;
 export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, working = false, onMeeting, show = null, me = [], onJoinCall, onOpen, onEmail }: { /** A new event asked for elsewhere: someone to invite, from Contacts, or time for a task. */ meetWith?: EventFor; /** Starts an email to these addresses. */ onEmail?: (to: string) => void; /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Joins an event's team call: opens Messages there. */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; newToken?: number; /** An event to open, by its id and day (from the Inbox's Answer); n changes to open it again. */ show?: { id: string; date: string; n: number } | null; /** The person's own addresses, to answer invitations they are on. */ me?: readonly string[]; /** Record an event's meeting: a note for it, listening. */ onMeeting?: (event: CalendarEvent) => void; /** Mobius's last turn changed these calendars, and it waits to be kept. */ review?: CalendarReview | null; /** Mobius's turn is still running: its changes are drawn as they come, and Keep waits for the end. */ working?: boolean }) {
   const one = useOneBar();
   // With no side bar (docs/design/desk.md) where you are in time and the views stand in the bar, where there is room.
-  const viewsInBar = useWideWindow(1000) && useNoSide() && one;
+  const wide = useWideWindow(1000), roomForSteps = useWideWindow(780);
+  const desk = useNoSide() && one;
   const rooms = useTeamRooms();
   const [editing, setEditing] = useState<Editing | null>(null);
   // Person (right, hidden until someone on an event is picked): who they are, and their coming meetings.
@@ -1658,7 +1643,8 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     if (event.suggestion) setAsking({ id: event.suggestion.id, at: at ?? new DOMRect(window.innerWidth / 2, 120, 0, 0), ...(edit ? { edit } : {}) });
     else setEditing({ event, ...(at ? { at } : {}), ...(edit ? { edit } : {}) });
   };
-  const days = daysFor(calendar.mode, calendar.anchor);
+  // A small window with the Desk on shows a day with the next one beside it.
+  const days = desk && !wide && calendar.mode === 'day' ? dayAndNext(calendar.anchor) : daysFor(calendar.mode, calendar.anchor);
   const writable = calendar.calendars.filter((c) => !calendar.readOnly(c));
   const into = writable.find((c) => !calendar.hidden.has(c)) ?? writable[0] ?? 'Calendar';
   // Moving through time slides the view the way you went; switching views crossfades.
@@ -1700,7 +1686,9 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
   // A new event being made is drawn on the grid where it will go, until it is added or let go: as its box has it now, so
   // the block moves as the day and time are changed or typed.
   const [placed, setPlaced] = useState<Pending | null>(null);
-  const pending = editing && !('event' in editing) ? placed : null;
+  // Or as it is said in the field at the foot.
+  const [saying, setSaying] = useState<Pending | null>(null);
+  const pending = editing && !('event' in editing) ? placed : desk && !editing ? saying : null;
 
   /** What is on screen for a picked-out key, and where it is drawn, for the editor to open beside. */
   const find = (key: string | null) => (key ? onScreen(calendar).find((e) => keyOf(e) === key) : undefined);
@@ -1800,7 +1788,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     shownChange.current = mark;
     if (!days.some((d) => sameDay(d, localDate(firstChange.start)))) calendar.setAnchor(localDate(firstChange.start));
   }, [firstChange, review]); // eslint-disable-line react-hooks/exhaustive-deps
-  const picking: Picking = { selected, onMenu: eventMenu, proposed };
+  const picking: Picking = { selected, me, onMenu: eventMenu, proposed };
   // In Day and Week, Mobius's change answers from a bar floating under the event itself; elsewhere, from the bar on top.
   const changeOnGrid = !!firstChange && !firstChange.allDay && (calendar.mode === 'day' || calendar.mode === 'week') && days.some((d) => sameDay(d, localDate(firstChange.start)));
 
@@ -1856,31 +1844,47 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
   }, []);
 
   const pickedEvent = editing ? undefined : find(selected);
-  const steps = (
-    <div className="cal-step" role="group" aria-label="Go to">
-      <button type="button" className="btn cal-today" title="Today (T)" onClick={() => calendar.setAnchor(new Date())}>Today</button>
-      <button type="button" className="strip-btn" aria-label={`Previous ${calendar.mode}`} title="Back (←)" onClick={() => calendar.setAnchor(step(calendar.mode, calendar.anchor, -1))}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
-      </button>
-      <button type="button" className="strip-btn" aria-label={`Next ${calendar.mode}`} title="Forward (→)" onClick={() => calendar.setAnchor(step(calendar.mode, calendar.anchor, 1))}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
-      </button>
-    </div>
+  const today = <button type="button" className="btn cal-today" title="Today (T)" onClick={() => calendar.setAnchor(new Date())}>Today</button>;
+  const by = (to: -1 | 1) => (
+    <button type="button" className="strip-btn" aria-label={`${to < 0 ? 'Previous' : 'Next'} ${calendar.mode}`} title={to < 0 ? 'Back (←)' : 'Forward (→)'} onClick={() => calendar.setAnchor(step(calendar.mode, calendar.anchor, to))}>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d={to < 0 ? 'm12 5-5 5 5 5' : 'm8 5 5 5-5 5'} /></svg>
+    </button>
   );
-  const views = <ViewSwitch label="View" views={MODES} value={calendar.mode} onChange={calendar.setMode} />;
-  const quickEntry = quick && <QuickEvent calendar={calendar} into={into} choices={writable} onAdded={(start) => { setQuick(false); calendar.setAnchor(localDate(start)); }} onClose={closeQuick} {...(one ? { onDetails: (said: { title: string; into: string }) => { setQuick(false); setEditing({ start: newStart(calendar.anchor), allDay: false, said }); } } : {})} />;
+  // In the bar, Today stands between back and forward; the smallest window has it alone, with the days under the name.
+  const steps = <div className="cal-step" role="group" aria-label="Go to">{desk ? roomForSteps ? <>{by(-1)}{today}{by(1)}</> : today : <>{today}{by(-1)}{by(1)}</>}</div>;
+  // A small window names the view it shows, and a press lists them all.
+  const shows = MODES.find((m) => m.id === calendar.mode)!.name;
+  const views = desk && !wide
+    ? <Menu label="View" entries={MODES.map((m) => ({ label: m.name, keys: m.keys, checked: m.id === calendar.mode, run: () => calendar.setMode(m.id) }))}
+        trigger={<button type="button" className="btn cal-view-pick" aria-label={`View: ${shows}`} title="Choose the view">{shows}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 4.75 6 7.25l2.5-2.5" /></svg></button>} />
+    : <ViewSwitch label="View" views={MODES} value={calendar.mode} onChange={calendar.setMode} />;
+  // Said in words at the foot: the calendar goes to it, and it can be taken back.
+  const [reveal, setReveal] = useState<string | null>(null);
+  const [asked, setAsked] = useState(0);
+  useEffect(() => { if (quick && desk) { setQuick(false); setAsked((n) => n + 1); } }, [quick, desk]);
+  const added = (made: CalendarEvent) => {
+    if (!days.some((d) => sameDay(d, localDate(made.start)))) calendar.setAnchor(localDate(made.start));
+    setSelected(keyOf(made));
+    setReveal(keyOf(made));
+    setUndoable({ text: `Added “${made.title}”.`, undo: () => calendar.remove(made) });
+  };
+  const joinOf: JoinOf = (event) => {
+    const link = meetingLink(`${event.location}\n${event.notes}`), call = event.meeting;
+    return link ? () => void window.mobius.browser.open(link) : call && onJoinCall ? () => onJoinCall(call, roomName(rooms, call)) : null;
+  };
+  const quickEntry = quick && !desk && <QuickEvent calendar={calendar} into={into} choices={writable} onAdded={(start) => { setQuick(false); calendar.setAnchor(localDate(start)); }} onClose={closeQuick} {...(one ? { onDetails: (said: { title: string; into: string }) => { setQuick(false); setEditing({ start: newStart(calendar.anchor), allDay: false, said }); } } : {})} />;
   return (
-    <LightTasks><section className="calendar-page" aria-label="Calendar" ref={page}>
+    <LightTasks><DeskLook.Provider value={desk}><section className="calendar-page" aria-label="Calendar" ref={page} data-desk={desk || undefined}>
       {one ? (
         <>
-          <CalendarBar onAdd={() => setQuick(true)} onAddDetails={create} picked={pickedEvent && !pickedEvent.suggestion ? {
+          <CalendarBar atFoot={desk} onAdd={() => setQuick(true)} onAddDetails={create} picked={pickedEvent && !pickedEvent.suggestion ? {
             readOnly: !movable(calendar, pickedEvent), onOpen: () => open(pickedEvent, rectOf(keyOf(pickedEvent)), movable(calendar, pickedEvent)), onDuplicate: () => void duplicate(pickedEvent), onUse: () => useIn([eventParcel(pickedEvent)]),
             calendars: movable(calendar, pickedEvent) && !pickedEvent.repeats ? writable.filter((c) => c !== pickedEvent.calendar) : [], onMove: (to) => void moveTo(pickedEvent, to),
             onRecord: onMeeting ? () => onMeeting(pickedEvent) : null, onDelete: () => void removeEvent(pickedEvent),
             call: pickedEvent.meeting && onJoinCall ? { room: roomLabel(rooms, pickedEvent.meeting), run: () => onJoinCall(pickedEvent.meeting!, roomName(rooms, pickedEvent.meeting!)) } : null,
           } : null} />
-          {viewsInBar && <ToolbarControls label="Calendar view" tab={ONE_BAR}><div className="one-bar-field cal-bar" data-least="520">{steps}{views}</div></ToolbarControls>}
-          {(!viewsInBar || quickEntry) && <CalendarOver bare={viewsInBar}>{!viewsInBar && steps}{!viewsInBar && views}{quickEntry}</CalendarOver>}
+          {desk && <ToolbarControls label="Calendar view" tab={ONE_BAR}><div className="one-bar-field cal-bar" data-least={wide ? 520 : 240}>{steps}{views}</div></ToolbarControls>}
+          {!desk && <CalendarOver>{steps}{views}{quickEntry}</CalendarOver>}
         </>
       ) : (
         <>
@@ -1926,6 +1930,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
         : calendar.mode === 'month'
         ? <MonthGrid calendar={calendar} days={days} onNew={setEditing} onOpen={open} onMove={move} picking={picking} onSlotMenu={slotMenu} onEmpty={() => setSelected(null)} />
         : <TimeGrid calendar={calendar} days={days} onNew={setEditing} onOpen={open} onMove={move} picking={picking} pending={pending} onSlotMenu={slotMenu} onEmpty={() => setSelected(null)}
+            small={!wide} joinOf={joinOf} reveal={reveal}
             change={changeOnGrid && firstChange && review ? { id: firstChange.id, bar: (
               <ChangeBar floating who={changeSaid(proposal.changed, firstChange)} why={<WhyThis conversation={review.conversation} />} problem={proposal.problem}
                 onKeep={proposal.keep} onDiscard={proposal.discard} keepTitle="Keep what Mobius changed in your calendar in that turn" discardTitle="Put your calendar back as it was before that turn" />
@@ -1936,10 +1941,11 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
       {/* Closing one suggestion never closes the next: its answer can finish after another was opened. */}
       {asking && <SuggestionPopover key={asking.id} calendar={calendar} id={asking.id} at={asking.at} edit={asking.edit} onClose={() => { const id = asking.id; setAsking((a) => (a?.id === id ? null : a)); }} />}
       {scopeDialog}
-      {editing && <EventEditor key={'event' in editing ? editing.event.id + editing.event.start : editing.start} calendar={calendar} me={me} editing={editing} onClose={() => setEditing(null)} onDeleted={deleted} onAdded={(start) => { if (!days.some((d) => sameDay(d, localDate(start)))) calendar.setAnchor(localDate(start)); }} onPlaced={setPlaced} askScope={askScope} onMeeting={onMeeting} rooms={rooms} {...(onJoinCall ? { onJoinCall } : {})} {...(onOpen ? { onOpen } : {})} onDock={() => setEditing((e) => (e ? { ...e, docked: true } : e))} onPerson={setPerson} />}
+      {editing && <EventEditor key={'event' in editing ? editing.event.id + editing.event.start : editing.start} calendar={calendar} me={me} editing={editing} onClose={() => setEditing(null)} onDeleted={deleted} onAdded={(start) => { if (!days.some((d) => sameDay(d, localDate(start)))) calendar.setAnchor(localDate(start)); }} onPlaced={setPlaced} askScope={askScope} onMeeting={onMeeting} {...(desk && 'event' in editing ? { onMore: (x: number, y: number) => { const event = editing.event; setEditing(null); eventMenu(event, x, y); } } : {})} rooms={rooms} {...(onJoinCall ? { onJoinCall } : {})} {...(onOpen ? { onOpen } : {})} onDock={() => setEditing((e) => (e ? { ...e, docked: true } : e))} onPerson={setPerson} />}
       {/* Person: only once someone invited is picked (from their name on the event), so an event's page stands alone. */}
       {person && <PanelTab id="person" name="Person" shown><ContactPanel person={person} empty="Pick someone invited to an event to see who they are." onOpenEvent={(event) => setEditing({ event })} /></PanelTab>}
-    </section></LightTasks>
+      {desk && <CalendarFoot calendar={calendar} into={into} choices={writable} focus={asked} onSaid={setSaying} onAdded={added} onDetails={(said) => setEditing({ start: newStart(calendar.anchor), allDay: false, said })} />}
+    </section></DeskLook.Provider></LightTasks>
   );
 }
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { marksOf } from '../../common/time/task-days';
 import { isNotesFailure, type Contact, type CalendarAccount, type CalendarDraft, type CalendarEvent, type CalendarSource, type CalendarSuggestion, type NotesFailure, type RepeatScope, type TaskItem } from '@mobius/shared';
 import { BIRTHDAYS, birthdayAlert, birthdayEvents, setBirthdayAlert } from './birthday-events';
-import { CALENDAR_ACCOUNTS_EVENT, daysFor, hiddenCalendars, isoDay, keepHidden, keyOf, onCalendarColors, onCalendarPrefs, setCalendarColor, suggestedId, type CalendarMode } from '../../common/time/calendar-view';
+import { addDays, CALENDAR_ACCOUNTS_EVENT, daysFor, hiddenCalendars, isoDay, keepHidden, keyOf, onCalendarColors, onCalendarPrefs, setCalendarColor, suggestedId, type CalendarMode } from '../../common/time/calendar-view';
 
 const MODE_KEY = 'mobius.calendar.mode';
 /** Whether tasks with a day are shown on their days, per device; shown unless turned off. */
@@ -70,7 +70,9 @@ export function useCalendar() {
     if (!api) return [];
     const mine = ++reads.current;
     const days = daysFor(live.current.mode, live.current.anchor, true);
-    const [names, got, where, kept, waiting] = await Promise.all([api.calendars(), api.events(isoDay(days[0]!), isoDay(days[days.length - 1]!)), api.sources(), api.accounts(), api.suggestions()]);
+    // Day has the next one too: a small window shows it beside (calendar-desk.ts).
+    const last = live.current.mode === 'day' ? addDays(days[0]!, 1) : days[days.length - 1]!;
+    const [names, got, where, kept, waiting] = await Promise.all([api.calendars(), api.events(isoDay(days[0]!), isoDay(last)), api.sources(), api.accounts(), api.suggestions()]);
     // Contacts read again with the events: at start the address book may not have been read yet.
     void loadPeople();
     if (!isNotesFailure(waiting)) setSuggestions(waiting);

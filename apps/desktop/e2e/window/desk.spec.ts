@@ -466,7 +466,7 @@ test('Mail, Calendar and Photo have no side bar either: folders, calendars and a
 
   await go('Calendar');
   await expect(side).toHaveCount(0);
-  // Where you are in time and the views are in the bar; a small window has them over the calendar.
+  // Where you are in time and the views are in the bar; a small window names its view there, and a press lists them all.
   const views = shell().getByRole('radiogroup', { name: 'View' });
   await expect(shell().locator('.one-bar').getByRole('radiogroup', { name: 'View' })).toBeVisible();
   await views.getByRole('radio', { name: 'Month' }).click();
@@ -479,7 +479,7 @@ test('Mail, Calendar and Photo have no side bar either: folders, calendars and a
   await shot('calendar-list');
   await shell().keyboard.press('Escape');
   await resizeWindow(mobius!.app, 940, 700);
-  await expect(shell().locator('.cal-over').getByRole('radiogroup', { name: 'View' })).toBeVisible();
+  await expect(shell().locator('.one-bar').getByRole('button', { name: 'View: Week' })).toBeVisible();
   await resizeWindow(mobius!.app, 1440, 900);
 
   await go('Photo');
