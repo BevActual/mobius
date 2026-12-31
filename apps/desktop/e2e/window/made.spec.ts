@@ -400,7 +400,7 @@ test('Style stays open at the side in Docs and in Sheets: choice after choice, t
   await shell().getByRole('button', { name: 'Keep open at the side' }).click();
   await side.getByRole('button', { name: 'Bold', exact: true }).click();
   await side.getByRole('button', { name: 'Center' }).click();
-  await side.getByRole('radio', { name: /^Currency/ }).click();
+  await side.getByRole('radio', { name: 'Money', exact: true }).click();
   await expect(cell('B2')).toContainText('$1,200.00');
   await shell().keyboard.press('ArrowDown');
   await expect(side.getByRole('button', { name: 'Bold', exact: true })).toHaveAttribute('aria-pressed', 'false');
