@@ -1,5 +1,5 @@
 import type { MobiusBridge } from '@mobius/shared';
-import { chromiumDraws } from './transport';
+import { inMobius } from './transport';
 import { shellCalls } from './tauri/shell';
 import { browserCalls } from './tauri/browser';
 import { voiceCalls } from './tauri/voice';
@@ -56,10 +56,10 @@ export function createTauriBridge(): MobiusBridge {
   };
 }
 
-/** Installs the bridge when the page runs inside the Tauri shell and nothing else has provided one. */
+/** Installs the bridge when the page runs in a Mobius window and nothing else has provided one. */
 export function installTauriBridge(): boolean {
-  const w = window as unknown as { __TAURI_INTERNALS__?: unknown; mobius?: MobiusBridge };
-  if (w.mobius || (!w.__TAURI_INTERNALS__ && !chromiumDraws())) return false;
+  const w = window as unknown as { mobius?: MobiusBridge };
+  if (w.mobius || !inMobius()) return false;
   w.mobius = createTauriBridge();
   return true;
 }

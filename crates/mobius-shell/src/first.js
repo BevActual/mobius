@@ -1,10 +1,11 @@
-// Runs first in a Mobius window's page when Chromium draws it: leaves the window's key for src/bridge/transport.ts (its
-// calls into Rust are refused without it), says which window this is as Tauri does, and makes the title row drag the
-// window. The shell calls it with the window's label and key.
-(function (label, key) {
+// Runs first in a Mobius window's page: leaves the window's key and name for src/bridge/transport.ts (its calls into Rust
+// are refused without the key), and makes the title row drag the window. The shell calls it with the window's label and
+// key, and whether the title row is its own to do: in the system's web view Tauri's script does that still.
+(function (label, key, titleRow) {
   'use strict';
-  window.__MOBIUS_CEF__ = key;
-  window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label }, currentWebview: { label, windowLabel: label } } };
+  window.__MOBIUS_DOOR__ = key;
+  window.__MOBIUS_WINDOW__ = label;
+  if (!titleRow) return;
   const ask = (command) => fetch(`/__ipc/${command}`, { method: 'POST', body: '{}', headers: { 'mobius-door': key } });
 
   // The title row drags the window, and a double click maximises it: the same rules as Tauri's own script.

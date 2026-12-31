@@ -1,8 +1,9 @@
 //! Software Update: checks on start and every few hours, downloads quietly, then the window says "restart to install".
-//! The rules are in `mobius_host::updates`; this does the checking, downloading and installing with Tauri's updater,
-//! which only accepts a download signed with the key whose public half is in tauri.conf.json.
+//! The rules are in `mobius_host::updates`, and looking, bringing it here and checking its signature in
+//! `crate::update_feed`; this says when, and tells the window.
 //!
-//! Off in development builds, in tests and when MOBIUS_NO_UPDATES is set: the Settings page says so.
+//! Off in development builds, in tests and when MOBIUS_NO_UPDATES is set: the Settings page says so. A test that names a
+//! feed of its own (MOBIUS_UPDATE_FEED) has them on, all but starting the installer.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -10,12 +11,15 @@ use std::time::Duration;
 use mobius_host::updates::{CHECK_EVERY_SECS, Event, State};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
-use tauri_plugin_updater::{Update, UpdaterExt};
+
+#[cfg(windows)]
+use crate::update_feed::Newer;
+use crate::{background, update_feed};
 
 pub struct Updates {
     state: Mutex<State>,
     /// The downloaded version, checked against the signature, kept until it is installed.
-    ready: Mutex<Option<(Update, Vec<u8>)>>,
+    ready: Mutex<Option<update_feed::Installer>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -24,7 +28,9 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 /// Why updates are off in this build, if they are.
 fn off_because(test_mode: bool) -> Option<&'static str> {
-    if cfg!(debug_assertions) {
+    if test_mode && update_feed::address(test_mode) != update_feed::FEED {
+        None
+    } else if cfg!(debug_assertions) {
         Some("Updates are off in development builds.")
     } else if test_mode {
         Some("Updates are off while Mobius is being tested.")
@@ -33,6 +39,13 @@ fn off_because(test_mode: bool) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// How long the feed may take to answer. The download then takes as long as it takes.
+const ANSWER_WITHIN: Duration = Duration::from_secs(30);
+
+fn test_mode() -> bool {
+    std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")
 }
 
 fn now_ms() -> u64 {
@@ -71,55 +84,62 @@ impl Updates {
             return;
         }
         self.apply(app, &Event::CheckStarted);
-        let found = match app.updater() {
-            Ok(updater) => updater.check().await,
-            Err(e) => Err(e),
-        };
-        let update = match found {
-            Ok(Some(update)) => update,
-            Ok(None) => return self.apply(app, &Event::NothingNew { at_ms: now_ms() }),
-            Err(e) => return self.apply(app, &Event::Failed { error: e.to_string() }),
-        };
-        self.apply(app, &Event::Found { version: update.version.clone() });
-        let mut downloaded: u64 = 0;
-        let bytes = update
-            .download(
-                |chunk, total| {
-                    downloaded += chunk as u64;
-                    self.apply(app, &Event::Progress { downloaded, total });
-                },
-                || {},
-            )
-            .await;
-        match bytes {
-            Ok(bytes) => {
-                *lock(&self.ready) = Some((update, bytes));
-                self.apply(app, &Event::Downloaded);
+        let (this, current) = (app.clone(), app.package_info().version.to_string());
+        // It asks and waits for the network, and then the disk, all the way: on a thread of its own.
+        let _ = background::spawn_blocking(move || {
+            let Some(updates) = this.try_state::<Updates>() else { return };
+            let newer = match update_feed::look(&update_feed::address(test_mode()), &current, ANSWER_WITHIN) {
+                Ok(Some(newer)) => newer,
+                Ok(None) => return updates.apply(&this, &Event::NothingNew { at_ms: now_ms() }),
+                Err(error) => return updates.apply(&this, &Event::Failed { error }),
+            };
+            updates.apply(&this, &Event::Found { version: newer.version.clone() });
+            let mut told = 0;
+            let here = newer.download(&update_feed::waiting_place(test_mode()), update_feed::KEY, |downloaded, total| {
+                // Once for each hundredth, or each megabyte when nobody knows how many there are.
+                let step = total.map_or(downloaded >> 20, |total| downloaded.saturating_mul(100) / total.max(1));
+                if step != told {
+                    told = step;
+                    updates.apply(&this, &Event::Progress { downloaded, total });
+                }
+            });
+            match here {
+                Ok(installer) => {
+                    *lock(&updates.ready) = Some(installer);
+                    updates.apply(&this, &Event::Downloaded);
+                }
+                Err(error) => updates.apply(&this, &Event::Failed { error }),
             }
-            Err(e) => self.apply(app, &Event::Failed { error: e.to_string() }),
-        }
+        })
+        .await;
     }
 
-    /// Install the downloaded version and start it. On Windows the installer closes Mobius itself.
-    pub fn install_and_restart<R: Runtime>(&self, app: &AppHandle<R>) -> Value {
-        let Some((update, bytes)) = lock(&self.ready).take() else {
+    /// Installs the downloaded version, which ends this Mobius and starts the new one. An answer means it did not.
+    pub fn install_and_restart(&self) -> Value {
+        let mut ready = lock(&self.ready);
+        let Some(installer) = ready.take() else {
             return serde_json::json!({ "ok": false, "error": "No update is waiting." });
         };
-        match update.install(bytes) {
-            Ok(()) => {
-                app.restart();
+        match installer.start(update_feed::KEY) {
+            Ok(()) => std::process::exit(0),
+            Err(error) => {
+                // Still there to be tried again.
+                *ready = Some(installer);
+                serde_json::json!({ "ok": false, "error": error })
             }
-            Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
         }
     }
 
-    /// At quit: install the downloaded version if the person chose to have updates installed by themselves.
+    /// At quit: installs the downloaded version, if the person chose to have updates installed by themselves. The rest
+    /// of quitting goes on; the installer waits for it.
     pub fn install_on_quit(&self, auto_install: bool) {
         if !lock(&self.state).install_on_quit(auto_install) {
             return;
         }
-        if let Some((update, bytes)) = lock(&self.ready).take() {
-            let _ = update.install(bytes);
+        if let Some(installer) = lock(&self.ready).take()
+            && let Err(e) = installer.start(update_feed::KEY)
+        {
+            eprintln!("[updates] {} not installed: {e}", installer.version());
         }
     }
 }
@@ -127,38 +147,28 @@ impl Updates {
 /// A newer version, looked for now, for when Mobius can't open its window (`chromium_start`). None when updates are off,
 /// when there is none, and when the answer takes too long: the person is waiting for the message.
 #[cfg(windows)]
-pub async fn newer(app: &AppHandle) -> Option<Update> {
-    if off_because(std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")).is_some() {
+pub fn newer(current: &str) -> Option<Newer> {
+    if off_because(test_mode()).is_some() {
         return None;
     }
-    let updater = app.updater_builder().timeout(Duration::from_secs(10)).build().ok()?;
-    // The ten seconds are for the answer alone: the download takes as long as it takes.
-    updater.check().await.inspect_err(|e| eprintln!("[updates] could not check: {e}")).ok().flatten()
+    update_feed::look(&update_feed::address(test_mode()), current, Duration::from_secs(10)).inspect_err(|e| eprintln!("[updates] could not check: {e}")).ok().flatten()
 }
 
 /// Start checking: now, and every few hours while Mobius is open.
 pub fn start(app: &AppHandle) {
+    // An installer that has done its work, or that was never used.
+    let _ = std::fs::remove_dir_all(update_feed::waiting_place(test_mode()));
     let handle = app.clone();
-    tauri::async_runtime::spawn(async move {
+    background::spawn(async move {
         // A moment after start, so the first check does not slow the window coming up.
-        tokio_sleep(Duration::from_secs(20)).await;
+        tokio::time::sleep(Duration::from_secs(20)).await;
         loop {
             if let Some(updates) = handle.try_state::<Updates>() {
                 updates.check(&handle).await;
             }
-            tokio_sleep(Duration::from_secs(CHECK_EVERY_SECS)).await;
+            tokio::time::sleep(Duration::from_secs(CHECK_EVERY_SECS)).await;
         }
     });
-}
-
-async fn tokio_sleep(d: Duration) {
-    let (tx, rx) = tauri::async_runtime::channel::<()>(1);
-    std::thread::spawn(move || {
-        std::thread::sleep(d);
-        let _ = tx.blocking_send(());
-    });
-    let mut rx = rx;
-    let _ = rx.recv().await;
 }
 
 /// The window's Software Update calls.
@@ -172,7 +182,7 @@ pub async fn call(app: &AppHandle, method: &str) -> Result<Value, Value> {
             updates.check(app).await;
             Ok(updates.snapshot(app))
         }
-        "restart" => Ok(updates.install_and_restart(app)),
+        "restart" => Ok(updates.install_and_restart()),
         _ => Err(serde_json::json!({ "kind": "not_available", "message": "Not an updates call." })),
     }
 }

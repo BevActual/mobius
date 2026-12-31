@@ -8,10 +8,9 @@
 use tauri::Manager as _;
 
 use super::*;
-use crate::ui_ipc::{IPC_PREFIX, Reply, UiIpc, random_key};
+use crate::ui_ipc::{Asked, HEADERS, IPC_PREFIX, Reply, UiIpc, asset, first_script, random_key};
 
 const ORIGIN: &str = "http://tauri.localhost";
-const FIRST: &str = include_str!("interface.js");
 /// How often a window's page is loaded again after its process ended, within `DEATHS_WITHIN`, before it is left alone.
 const MAX_DEATHS: usize = 3;
 const DEATHS_WITHIN: Duration = Duration::from_secs(60);
@@ -495,64 +494,31 @@ wrap_context_menu_handler! {
 /// An answer on its way to the page, and how much of it has gone.
 #[derive(Default)]
 struct Answer {
-    status: u16,
-    headers: Vec<(String, String)>,
-    body: Vec<u8>,
+    reply: Reply,
     sent: usize,
 }
 
-impl Answer {
-    fn new(status: u16, kind: &str, body: Vec<u8>) -> Answer {
-        Answer { status, headers: vec![("Content-Type".into(), kind.into())], body, sent: 0 }
-    }
-    fn empty(status: u16) -> Answer {
-        Answer::new(status, "text/plain", Vec::new())
-    }
-}
-
-impl From<Reply> for Answer {
-    fn from(reply: Reply) -> Answer {
-        let mut answer = Answer::new(reply.status, &reply.mime, reply.body);
-        answer.headers.extend(reply.policy.map(|p| ("Content-Security-Policy".to_owned(), p)));
-        answer
-    }
-}
-
-/// What the page asked for, taken out of CEF's request so that another thread can answer.
-struct Asked {
-    url: String,
-    method: String,
-    headers: HashMap<String, String>,
-    body: Vec<u8>,
-    main_page: bool,
-}
-
-impl Asked {
-    fn of(request: &Request) -> Asked {
-        let header = |name: &str| CefString::from(&request.header_by_name(Some(&CefString::from(name)))).to_string();
-        let names = ["range", "origin", "mobius-door", "mobius-job", "mobius-kind", "mobius-at", "mobius-key"];
-        let mut body = Vec::new();
-        if let Some(data) = request.post_data() {
-            let mut parts = vec![None; data.element_count()];
-            data.elements(Some(&mut parts));
-            for part in parts.into_iter().flatten() {
-                let (from, count) = (body.len(), part.bytes_count());
-                body.resize(from + count, 0);
-                let got = part.bytes(count, body[from..].as_mut_ptr());
-                body.truncate(from + got);
-            }
-        }
-        Asked {
-            url: CefString::from(&request.url()).to_string(),
-            method: CefString::from(&request.method()).to_string(),
-            headers: names.into_iter().map(|n| (n.to_owned(), header(n))).filter(|(_, v)| !v.is_empty()).collect(),
-            body,
-            main_page: request.resource_type() == sys::cef_resource_type_t::RT_MAIN_FRAME.into(),
+/// What the page asked for, and whether that is a window's own page.
+fn asked(request: &Request) -> (Asked, bool) {
+    let header = |name: &str| CefString::from(&request.header_by_name(Some(&CefString::from(name)))).to_string();
+    let mut body = Vec::new();
+    if let Some(data) = request.post_data() {
+        let mut parts = vec![None; data.element_count()];
+        data.elements(Some(&mut parts));
+        for part in parts.into_iter().flatten() {
+            let (from, count) = (body.len(), part.bytes_count());
+            body.resize(from + count, 0);
+            let got = part.bytes(count, body[from..].as_mut_ptr());
+            body.truncate(from + got);
         }
     }
-    fn header(&self, name: &str) -> Option<String> {
-        self.headers.get(name).cloned()
-    }
+    let asked = Asked {
+        url: CefString::from(&request.url()).to_string(),
+        method: CefString::from(&request.method()).to_string(),
+        headers: HEADERS.into_iter().map(|n| (n.to_owned(), header(n))).filter(|(_, v)| !v.is_empty()).collect(),
+        body,
+    };
+    (asked, request.resource_type() == sys::cef_resource_type_t::RT_MAIN_FRAME.into())
 }
 
 wrap_scheme_handler_factory! {
@@ -577,8 +543,9 @@ wrap_resource_handler! {
             let (Some(request), Some(handle), Some(callback)) = (request, handle_request, callback.cloned()) else { return 0 };
             *handle = 0;
             let kept = self.answer.clone();
-            answer(&self.shared, self.browser, Asked::of(request), move |answer| {
-                *lock(&kept) = answer;
+            let (asked, main_page) = asked(request);
+            answer(&self.shared, self.browser, asked, main_page, move |reply| {
+                *lock(&kept) = Answer { reply, sent: 0 };
                 callback.cont();
             });
             1
@@ -586,8 +553,8 @@ wrap_resource_handler! {
         fn response_headers(&self, response: Option<&mut Response>, response_length: Option<&mut i64>, _redirect_url: Option<&mut CefString>) {
             let answer = lock(&self.answer);
             if let Some(response) = response {
-                response.set_status(i32::from(answer.status));
-                for (name, value) in &answer.headers {
+                response.set_status(i32::from(answer.reply.status));
+                for (name, value) in &answer.reply.headers {
                     if name.eq_ignore_ascii_case("content-type") {
                         let kind = value.split(';').next().unwrap_or(value).trim();
                         response.set_mime_type(Some(&CefString::from(kind)));
@@ -600,14 +567,14 @@ wrap_resource_handler! {
                 }
             }
             if let Some(length) = response_length {
-                *length = i64::try_from(answer.body.len()).unwrap_or(-1);
+                *length = i64::try_from(answer.reply.body.len()).unwrap_or(-1);
             }
         }
         // A part of a clip is answered as that part already, so there is nothing to pass over.
         fn skip(&self, bytes_to_skip: i64, bytes_skipped: Option<&mut i64>, _callback: Option<&mut ResourceSkipCallback>) -> i32 {
             let mut answer = lock(&self.answer);
-            if answer.status != 206 {
-                answer.sent = usize::try_from(bytes_to_skip).unwrap_or(0).min(answer.body.len());
+            if answer.reply.status != 206 {
+                answer.sent = usize::try_from(bytes_to_skip).unwrap_or(0).min(answer.reply.body.len());
             }
             if let Some(skipped) = bytes_skipped {
                 *skipped = bytes_to_skip;
@@ -616,7 +583,7 @@ wrap_resource_handler! {
         }
         fn read(&self, data_out: *mut u8, bytes_to_read: i32, bytes_read: Option<&mut i32>, _callback: Option<&mut ResourceReadCallback>) -> i32 {
             let mut answer = lock(&self.answer);
-            let count = usize::try_from(bytes_to_read).unwrap_or(0).min(answer.body.len() - answer.sent);
+            let count = usize::try_from(bytes_to_read).unwrap_or(0).min(answer.reply.body.len() - answer.sent);
             if let Some(read) = bytes_read {
                 *read = i32::try_from(count).unwrap_or(0);
             }
@@ -624,17 +591,17 @@ wrap_resource_handler! {
                 return 0;
             }
             // SAFETY: CEF gives a buffer of `bytes_to_read` bytes, and `count` is no more than that or than what is left.
-            unsafe { std::ptr::copy_nonoverlapping(answer.body[answer.sent..].as_ptr(), data_out, count) };
+            unsafe { std::ptr::copy_nonoverlapping(answer.reply.body[answer.sent..].as_ptr(), data_out, count) };
             answer.sent += count;
             1
         }
     }
 }
 
-/// Answers a request of the interface, on another thread when it takes time.
-fn answer(shared: &Arc<Shared>, browser: Option<i32>, asked: Asked, give: impl FnOnce(Answer) + Send + 'static) {
-    let Some(app) = shared.interface.app.get().cloned() else { return give(Answer::empty(503)) };
-    let Ok(url) = url::Url::parse(&asked.url) else { return give(Answer::empty(400)) };
+/// Answers a request of the interface, on another thread when it takes time. `main_page`: it is a window's own page.
+fn answer(shared: &Arc<Shared>, browser: Option<i32>, asked: Asked, main_page: bool, give: impl FnOnce(Reply) + Send + 'static) {
+    let Some(app) = shared.interface.app.get().cloned() else { return give(Reply::empty(503)) };
+    let Ok(url) = url::Url::parse(&asked.url) else { return give(Reply::empty(400)) };
     if url.host_str() == Some("media.localhost") {
         std::thread::spawn(move || give(clip(&app, &asked)));
         return;
@@ -643,65 +610,36 @@ fn answer(shared: &Arc<Shared>, browser: Option<i32>, asked: Asked, give: impl F
         // Which window is calling: the one whose key it is.
         let key = asked.header("mobius-door").unwrap_or_default();
         let ipc = lock(&shared.interface.pages).values().find(|p| p.key == key).map(|p| p.ipc.clone());
-        let Some(ipc) = ipc.filter(|_| asked.method == "POST") else { return give(Answer::empty(403)) };
+        let Some(ipc) = ipc.filter(|_| asked.method == "POST") else { return give(Reply::empty(403)) };
         let command = command.to_owned();
-        tauri::async_runtime::spawn(async move { give(called(&ipc, &command, asked).await) });
+        crate::background::spawn(async move { give(ipc.answer(&command, asked).await) });
         return;
     }
     // The interface's files are the same for every window; a window's own page also gets what it runs first.
-    let (ipc, script) = {
-        let pages = lock(&shared.interface.pages);
-        let own = pages.iter().find(|(_, p)| browser.is_some() && p.browser.as_ref().map(|b| b.identifier()) == browser);
-        let script = own.filter(|_| asked.main_page).map(|(label, p)| first_script(label, p));
-        (own.map(|(_, p)| p).or_else(|| pages.values().next()).map(|p| p.ipc.clone()), script)
-    };
-    let Some(ipc) = ipc else { return give(Answer::empty(503)) };
+    let script = main_page
+        .then(|| {
+            let pages = lock(&shared.interface.pages);
+            let own = pages.iter().find(|(_, p)| browser.is_some() && p.browser.as_ref().map(|b| b.identifier()) == browser);
+            own.map(|(label, p)| first_script(label, &p.key, true, &p.script))
+        })
+        .flatten();
     let path = url.path().to_owned();
-    std::thread::spawn(move || give(ipc.asset(&path, script.as_deref()).into()));
+    std::thread::spawn(move || give(asset(&app, &path, script.as_deref())));
 }
 
-fn first_script(label: &str, page: &Page) -> String {
-    let text = |s: &str| serde_json::to_string(s).unwrap_or_default();
-    format!("{}({}, {});\n{}", FIRST.trim_end(), text(label), text(&page.key), page.script)
-}
-
-fn clip(app: &tauri::AppHandle, asked: &Asked) -> Answer {
+fn clip(app: &tauri::AppHandle, asked: &Asked) -> Reply {
     let mut request = tauri::http::Request::builder().uri(&asked.url);
     for name in ["range", "origin"] {
         if let Some(value) = asked.header(name) {
             request = request.header(name, value);
         }
     }
-    let Ok(request) = request.body(Vec::new()) else { return Answer::empty(400) };
+    let Ok(request) = request.body(Vec::new()) else { return Reply::empty(400) };
     let bridge = app.try_state::<crate::Shell>().map(|s| s.bridge.clone());
     let response = crate::media_response(bridge.as_deref(), &request);
-    Answer {
+    Reply {
         status: response.status().as_u16(),
         headers: response.headers().iter().filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned()))).collect(),
         body: response.into_body(),
-        sent: 0,
-    }
-}
-
-/// A call from a window's page. Dragging and maximising are the window's own; `ui_ipc` answers the rest.
-async fn called(ipc: &Arc<UiIpc>, command: &str, asked: Asked) -> Answer {
-    let window = ipc.window();
-    match command {
-        "drag" => {
-            crate::front::title_row_pressed(window, true);
-            let _ = window.start_dragging();
-            Answer::empty(204)
-        }
-        "maximize" => {
-            crate::front::title_row_pressed(window, false);
-            let _ = if window.is_maximized().unwrap_or(false) { window.unmaximize() } else { window.maximize() };
-            Answer::empty(204)
-        }
-        _ => {
-            let headers = asked.headers;
-            let mut answer: Answer = ipc.handle(command, |name| headers.get(name).cloned(), asked.body).await.into();
-            answer.headers.push(("mobius-events".into(), ipc.sent().to_string()));
-            answer
-        }
     }
 }

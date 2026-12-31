@@ -36,6 +36,7 @@ import { SpeakerMenu } from './SpeakerMenu';
 import { speakWords, speakWordsDone } from '../mobius/speak-when';
 import { RunOnServerItem, sendJob } from '../mobius/server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../apps/docs/research/research-format';
+import { windowName } from '../bridge/transport';
 import { appName, type AppId } from '../apps';
 import { APPLY_EVENT, BEST_FIT_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, runsEverything, setRunsEverything, useChatMode, type PermissionInfo } from '../mobius/chat-mode';
 
@@ -151,8 +152,7 @@ const total = (items: ContextItem[]) => items.reduce((sum, item) => sum + item.t
 
 /** The main window, where Live listens (not the floating Mobius or the Live bar's own window). */
 function inMainWindow(): boolean {
-  const label = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata?.currentWindow?.label;
-  return label === undefined || label === 'main';
+  return (windowName() ?? 'main') === 'main';
 }
 
 /** The last pictures dropped on the window that a composer took. */

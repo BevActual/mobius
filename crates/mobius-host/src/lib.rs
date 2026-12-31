@@ -12,6 +12,7 @@ pub mod updates;
 pub mod awake;
 pub mod bridge;
 pub mod notify;
+pub mod open_elsewhere;
 pub mod quick_entry;
 pub mod start;
 #[cfg(feature = "dev-bridge")]

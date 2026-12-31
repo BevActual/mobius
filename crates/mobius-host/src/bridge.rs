@@ -1371,7 +1371,7 @@ impl Bridge {
             ("paint", _) => Ok(self.paint_call(method, args)),
             ("skills", _) => Ok(self.skills_call(method, args)),
             // A clip this window cannot play, opened in the computer's own player (same files the `media` address serves).
-            ("video", "openElsewhere") => Ok(match self.media_file(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or("")).and_then(|f| crate::apps::browser::open_elsewhere::open_media(&f)) {
+            ("video", "openElsewhere") => Ok(match self.media_file(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or("")).and_then(|f| crate::open_elsewhere::open_media(&f)) {
                 Ok(()) => json!({ "ok": true }),
                 Err(message) => json!({ "ok": false, "message": message }),
             }),
@@ -1387,7 +1387,7 @@ impl Bridge {
             ("tasks", _) => Ok(self.task_lists_call(method, args)),
             ("follow", _) => Ok(self.follow_call(method, args)),
             // A call to someone, started in the computer's own app for calls.
-            ("contacts", "call") => Ok(match crate::apps::browser::open_elsewhere::call(arg(0).as_str().unwrap_or("")) {
+            ("contacts", "call") => Ok(match crate::open_elsewhere::call(arg(0).as_str().unwrap_or("")) {
                 Ok(()) => json!({ "ok": true }),
                 Err(message) => json!({ "ok": false, "message": message }),
             }),

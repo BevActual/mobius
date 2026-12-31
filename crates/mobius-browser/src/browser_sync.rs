@@ -24,7 +24,7 @@ const MAX_URL: usize = 2048;
 /// One page as it is kept in the synced file: its title, its time (added or last visited), and for a bookmark its
 /// folder and place there.
 #[derive(Debug, Clone, PartialEq, Default)]
-struct Page {
+pub struct Page {
     title: String,
     at: i64,
     folder: String,
