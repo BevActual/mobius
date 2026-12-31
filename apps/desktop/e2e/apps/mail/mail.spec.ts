@@ -244,7 +244,7 @@ test('Reply goes on with the reply already begun, its quoted text folded; anothe
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });
   await list.getByRole('option').first().click();
-  await expect(page().locator('.mail-reader')).toBeVisible();
+  await expect(page().locator('.mail-reader')).toBeFocused();
   const compose = page().getByRole('form', { name: 'Reply' });
   const body = compose.getByRole('textbox', { name: 'Message' });
   const drafts = () => shell().evaluate(async () => ((await window.mobius.mail!.drafts()) as { body: string; cc: string }[]).map((d) => d.body.split('\n')[0]));
