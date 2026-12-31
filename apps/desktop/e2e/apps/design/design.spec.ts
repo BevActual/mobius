@@ -1199,6 +1199,7 @@ test('stars and polygons, corners one by one, a layer’s look copied, comments 
   await expect.poll(() => (saved() as Saved).comments).toEqual([expect.objectContaining({ frame: 'f1', text: 'Bigger title?' })]);
   const pin = canvas().getByRole('button', { name: 'Comment 1: Bigger title?' });
   await expect(pin).toBeVisible();
+  await shell().locator('.one-bar').getByRole('button', { name: /^Comments/ }).click();
   await expect(inspector().getByRole('list', { name: 'Comments' })).toContainText('Bigger title?');
   await pin.click();
   await shot('comment');
@@ -1336,7 +1337,7 @@ test('All designs shows every design by its picture: a click opens one, and the 
   const other = { ...HOME, frames: [{ ...HOME.frames[0]!, name: 'Poster', fill: '#ff3b30' }] };
   fs.writeFileSync(path.join(path.dirname(file()), 'Poster.json'), JSON.stringify(other));
   await start();
-  await runTool(shell(), 'All designs');
+  await runTool(shell(), 'Designs as pictures');
   const wall = shell().getByRole('group', { name: 'Your designs' });
   await expect(wall.getByRole('button')).toHaveCount(3);
   await expect(canvas()).toHaveCount(0);
@@ -1355,11 +1356,11 @@ test('All designs shows every design by its picture: a click opens one, and the 
   expect(red[2]).toBeLessThan(100);
   await wall.getByRole('button', { name: /^Home/ }).click();
   await expect(canvas().getByLabel('Frame Home')).toBeVisible();
-  await runTool(shell(), 'All designs');
+  await runTool(shell(), 'Designs as pictures');
   await wall.getByRole('button', { name: /^Poster/ }).click();
   await expect(canvas().getByLabel('Frame Poster')).toBeVisible();
   // The open one, chosen in the list, comes back to it too.
-  await runTool(shell(), 'All designs');
+  await runTool(shell(), 'Designs as pictures');
   await expect(wall).toBeVisible();
   await shell().locator('.side .list-row[aria-current="page"]').click();
   await expect(canvas().getByLabel('Frame Poster')).toBeVisible();
