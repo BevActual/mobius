@@ -86,3 +86,4 @@ the settings in their column, as before.
 | Mail | On its list | Mail to answer | As before |
 | Rooms | On its last home | The home itself | Tools and furniture at the foot, settings beside the piece |
 | Calendar | On its days | A day, the next seven days | As before |
+| Video | On its last film | None yet | Cut, words, voice and Add over the timeline, the shot's settings beside it, words to cross out once what was said is known |

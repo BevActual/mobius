@@ -4,7 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { barTools, graphicsCardEncoder, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { barTools, deskFrom, graphicsCardEncoder, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 import { webmSeconds } from '../../../src/common/media/webm-length';
 
@@ -330,6 +330,97 @@ test('Cut, Look, Titles and Sound each bring their own tools and their part of t
   await runTool(shell(), 'Edit title');
   await expect(panel.getByRole('textbox', { name: 'Title' })).toBeFocused();
   await expect(shell().getByRole('button', { name: 'Export', exact: true })).toBeVisible();
+});
+
+/** Opens the film with the Desk on: Video has no side bar then, and its tools stand over the timeline. */
+async function onTheDesk(cut: unknown, options: Parameters<typeof startModel>[1] = {}): Promise<void> {
+  fs.writeFileSync(cutFile(), JSON.stringify(cut));
+  deskFrom(userData);
+  model = await startModel([], options);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Video');
+  await shell().getByRole('option', { name: 'Video', exact: true }).first().click();
+  await expect(timeline()).toBeVisible();
+}
+const card = () => shell().getByRole('complementary', { name: 'Inspector' });
+const filmTools = () => shell().getByRole('toolbar', { name: 'Edit the film' });
+
+test('with the Desk on, the chosen shot has its settings beside the film, a page for each part, and the tools stand over the timeline', async () => {
+  await onTheDesk(ROUGH);
+  // Nothing chosen: only the film, play and the tools.
+  await expect(card()).toBeHidden();
+  await expect(shell().getByRole('radiogroup', { name: 'Edit' })).toHaveCount(0);
+  await timeline().getByRole('option', { name: /^Shot 1: sunset\.webm/ }).click();
+  await expect(card().getByRole('heading', { name: 'Shot 1' })).toBeVisible();
+  await expect(card().getByText('2 seconds, sunset')).toBeVisible();
+  const slide = async (name: string, value: string) => { await card().getByRole('slider', { name, exact: true }).fill(value); };
+  await slide('Speed', '3'); await slide('Volume', '20'); await slide('Warmth', '10');
+  await card().getByRole('combobox', { name: 'Into the next shot' }).selectOption('Wipe');
+  await expect.poll(() => saved().shots).toMatchObject([{ speed: 1.5, volume: 0.2, grade: { temp: 10 } }, { dissolve: 1, between: 'wipe' }]);
+  await card().getByRole('combobox', { name: 'Into the next shot' }).selectOption('Cut');
+  await expect.poll(() => 'dissolve' in saved().shots[1]!).toBe(false);
+  // Everything else a shot has is a page of the same card.
+  const panel = shell().getByRole('region', { name: 'Shot' });
+  for (const [part, holds] of [['Cut', panel.getByRole('region', { name: 'Trim' })], ['Look', panel.getByRole('radiogroup', { name: 'Look' })], ['Titles', panel.getByRole('textbox', { name: 'Title' })], ['Sound', panel.getByRole('combobox', { name: 'Music' })]] as const) {
+    await card().getByRole('group', { name: 'More for this shot' }).getByRole('button', { name: part }).click();
+    await expect(holds).toBeVisible();
+    await card().getByRole('button', { name: 'Back to the shot' }).click();
+  }
+  // It goes with the choice; the film's own settings are under its name.
+  await shell().keyboard.press('Escape');
+  await expect(card()).toBeHidden();
+  await runTool(shell(), 'Film settings');
+  await expect(card().getByRole('radiogroup', { name: 'Shape' })).toBeVisible();
+  await expect(card().getByRole('radiogroup', { name: 'Export size' })).toBeVisible();
+  await card().getByRole('button', { name: 'Hide the inspector' }).click();
+  // Words: a title card, ready to type.
+  await filmTools().getByRole('button', { name: 'Words' }).click();
+  await shell().getByRole('menuitem', { name: 'Title card' }).click();
+  await expect(panel.getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await expect(timeline().getByRole('option')).toHaveCount(3);
+  // Add: the project's own clips.
+  await filmTools().getByRole('button', { name: 'Add to the film' }).click();
+  await shell().getByRole('menuitem', { name: 'terrace.webm', exact: true }).click();
+  await expect(timeline().getByRole('option')).toHaveCount(4);
+});
+
+test('with the Desk on, a voice is spoken over the film from the playhead and kept as a sound under it', async () => {
+  await onTheDesk({ version: 1, shots: [{ id: 's1', clip: '', in: 0, out: 6, title: 'Lisbon', card: '#1d2b53' }] });
+  await filmTools().getByRole('button', { name: 'Speak over the film' }).click();
+  await expect(shell().getByRole('status', { name: 'Recording your voice' })).toBeVisible();
+  // The film plays meanwhile, to speak along with.
+  await expect(shell().getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect(shell().getByRole('status', { name: 'Recording your voice' })).toHaveText(/^[1-9]\.\d s$/);
+  await filmTools().getByRole('button', { name: 'Stop recording' }).click();
+  await expect(shell().getByRole('listbox', { name: 'Sounds' }).getByRole('option')).toHaveCount(1);
+  await expect(card().getByRole('heading', { name: 'Sound', exact: true })).toBeVisible();
+  await expect.poll(() => (saved() as { sounds?: { clip: string; at: number; out: number }[] }).sounds?.[0]).toMatchObject({ clip: 'Voice.wav', at: 0 });
+  expect((saved() as unknown as { sounds: { out: number }[] }).sounds[0]!.out).toBeGreaterThan(0.8);
+  expect(fs.statSync(path.join(project(), 'Voice.wav')).size).toBeGreaterThan(50_000);
+  await shell().keyboard.press('Control+z');
+  await expect(shell().getByRole('listbox', { name: 'Sounds' })).toHaveCount(0);
+});
+
+test('with the Desk on, Words is beside the film once what was said is known', async () => {
+  fs.writeFileSync(path.join(project(), 'voice.wav'), wav(4));
+  const cut = { version: 1, shots: [{ id: 's1', clip: 'voice.wav', in: 0, out: 4, title: 'Ana' }] };
+  await onTheDesk(cut, { transcript: ['We opened in the spring.'] });
+  await timeline().getByRole('option').click();
+  await expect(card().getByRole('tab')).toHaveCount(0);
+  await filmTools().getByRole('button', { name: 'Words' }).click();
+  await shell().getByRole('menuitem', { name: 'Cut by its words' }).click();
+  const words = card().getByRole('region', { name: 'Words', exact: true });
+  await words.getByRole('button', { name: 'Write down what is said' }).click();
+  await expect(words.getByRole('option', { name: 'We opened in the spring.' })).toBeVisible({ timeout: 15_000 });
+  await expect(words.getByText('Cross out words to cut them')).toBeVisible();
+  // Put away and back: it stays one of the card's two pages.
+  await card().getByRole('button', { name: 'Hide the inspector' }).click();
+  await shell().keyboard.press('Escape');
+  await timeline().getByRole('option').click();
+  await expect(card().getByRole('tab')).toHaveText(['Shot', 'Words']);
 });
 
 test('a shot gets a speed, a volume, a look, fades and a placed title; the film gets music and a shape', async () => {
