@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { APPS, appName, isAvailable, isListed, recentItems, wordsOf, type AppId } from '../../apps';
 import { Launcher, withWaiting } from '../../launcher/Launcher';
+import { UNASKED } from '../../launcher/unasked';
 import { LivingTrefoil } from '../../ui';
 import { canMove, leaveBehind } from './desk-glide';
 import { DeskIcon } from './DeskParts';
@@ -118,7 +119,7 @@ export function DeskBar({ w, name, field, open: openThing, onAsk, onBack }: { w:
               onClose={() => { if (leave.current) { leave.current = false; if (onBack()) return; } setTyping(false); (document.activeElement as HTMLElement | null)?.blur(); }}
               onActivateTab={launch.activateTab} onOpenApp={launch.openApp} pinned={appearance.value.sidebarApps} waiting={waiting}
               onStartTask={w.onStartTask} onOpenUrl={w.showPage} clipboard={w.clipboardHistory} system={w.systemSearch} recent={typing ? recentItems() : []} onOpenRecent={launch.openRecent}
-              find={launch.find} onOpenSetting={w.openSettingHit} onOpenMobius={() => undefined} onAsk={onAsk} onAskAbout={launch.askAbout} onAllApps={allApps} commands={w.allCommands}
+              find={launch.find} onOpenSetting={w.openSettingHit} onOpenMobius={() => undefined} onAsk={onAsk} unasked={UNASKED} onAskAbout={launch.askAbout} onAllApps={allApps} commands={w.allCommands}
               places={{ activity: launch.places.activity, changes: launch.places.changes, abilities: launch.places.abilities, settings: launch.places.settings }} />
           )}
         </div>

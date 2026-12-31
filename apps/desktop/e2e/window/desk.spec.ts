@@ -58,6 +58,39 @@ test('the first morning is a greeting, the field and the apps; what is asked is 
   await expect(field()).toBeFocused();
 });
 
+test('what is asked before an AI is chosen stays in the field through setup, and is asked once there is one', async () => {
+  mobius = await launch(fixture.origin + '/', { userData, desk: true });
+  await toDesk(shell());
+  const setup = shell().locator('.setup'), close = setup.getByRole('button', { name: 'Close setup' });
+  await field().fill('What is due first?');
+  await shell().keyboard.press('Enter');
+  await close.click();
+  await expect(setup).toHaveCount(0);
+  await expect(field()).toHaveValue('What is due first?');
+  // The button beside it is the same, and going to an app and back leaves the words where they were.
+  await desk().getByRole('button', { name: 'Ask Mobius' }).click();
+  await close.click();
+  await expect(field()).toHaveValue('What is due first?');
+  await field().press('Escape');
+  await expect(field()).toHaveValue('');
+  await field().fill('What is due first?');
+  await shell().keyboard.press('Enter');
+  await close.click();
+  await launchApp('Calendar');
+  await toDesk(shell());
+  await expect(field()).toHaveValue('What is due first?');
+  // Also after Mobius is opened again.
+  await shell().reload();
+  await expect(field()).toHaveValue('What is due first?', { timeout: 15_000 });
+  // An AI is chosen: one press asks it.
+  await shell().evaluate(async (baseUrl) => { await window.mobius.agent.configure({ baseUrl, model: 'fake-model' }); }, model.url);
+  await field().focus();
+  await shell().keyboard.press('Enter');
+  await expect(desk().getByRole('region', { name: 'Your answer' }).getByText('The deposit, by Friday.')).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await expect(field()).toHaveValue('');
+});
+
 test('a document opened from All apps is on Open and under Carry on, and closes from its card', async () => {
   put('docs/Documents/Build brief.md', '# Build brief\n\nDeposit due by the 14th.\n');
   await start();
@@ -442,6 +475,12 @@ test('the same question asks again, Ctrl+K in an app is answered in the thread b
   await expect(shell().getByRole('combobox', { name: 'Find apps, pages and commands' })).toHaveCount(0);
   await expect(shell().locator('.chat')).toContainText('Eight packs.');
   await shot('asked-in-app');
+  // Asked again, Enter asks: the thread of those words is in the list, and is not what Enter opens.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('How many packs are in the brief?');
+  await expect(shell().getByRole('option', { name: /^How many packs/ }).first()).toBeVisible();
+  await expect(shell().getByRole('option', { name: /^Ask Mobius/ })).toHaveAttribute('aria-selected', 'true');
+  await shell().keyboard.press('Escape');
   await shell().evaluate(() => window.mobius.projects!.create('Kestrel'));
   await shell().keyboard.press('Alt+Home');
   await desk().getByRole('button', { name: 'Space: Desk' }).click();

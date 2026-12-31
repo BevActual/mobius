@@ -72,6 +72,8 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   question typed again is asked again; its old thread is in the list above. In an app, Ctrl+K answers in the thread beside
   it. Typing anywhere
   on the Desk goes to it, and so does Ctrl+K.
+  With no AI chosen yet, asking opens setup, and the words stay in the field until they are asked, changed or put away with
+  Esc, also after Mobius was opened again (`launcher/unasked.ts`).
 - **All apps**, the one button beside the field (Andrew, 30 December 2026: "just one button would do"; there was a row of
   the person's apps before): every app by name, with the field finding among them, and Activity,
   Changes, the Store and Settings at its foot. An app opened from a space opens in that space. New, at its top, starts a
