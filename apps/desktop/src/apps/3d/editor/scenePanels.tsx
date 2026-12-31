@@ -16,7 +16,7 @@ import type { WithWhatIsChosen } from './whatIsChosen';
 export function scenePanels(had: WithWhatIsChosen) {
   const {
     size, rayFor, viewCam, modal, viewFov, sculpting, sculptObj, brush, brushSize, strength, editing, topo, editMode,
-    picked, pickedSet, world, one, look, doc, setEditing, setPicked, setChosen, edit, chosen, active, frame, sel,
+    picked, pickedSet, world, one, desk, look, person, place, ruled, group, addEntries, doc, setEditing, setPicked, setChosen, edit, chosen, active, frame, sel,
     savePicture, taking, saveRendered, filming, makeFilm, setToVideo, openFinish, exportGlb, editMore, setPart,
     toggleEdit, toggleSculpt, path, scene, saved, frameNo,
   } = had;
@@ -34,10 +34,12 @@ export function scenePanels(had: WithWhatIsChosen) {
   const stage = one ? stageOf(look === 'solid' ? null : { colour: doc.world.colour, strength: doc.world.strength }) : null;
   const choose = (id: string, more: boolean) => { if (editing && editing !== id) { setEditing(null); setPicked([]); } setChosen((c) => (more ? (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]) : [id])); };
   const hide = (id: string) => edit([id], (x) => { if (x.hidden) delete x.hidden; else x.hidden = true; });
-  const objects = <SceneObjects doc={doc} chosen={chosen} active={active?.id ?? null} search={one} icon={(o) => <Icon>{KIND_ICON[o.kind]}</Icon>} onChoose={choose} onHide={hide}
+  const objects = <SceneObjects doc={doc} chosen={chosen} active={active?.id ?? null} search={one} icon={(o) => (desk && (o.material ?? o.light) ? <i className="scene-dot" aria-hidden="true" style={{ background: (o.material ?? o.light)!.colour }} /> : <Icon>{KIND_ICON[o.kind]}</Icon>)} {...(desk ? { add: addEntries } : {})} onChoose={choose} onHide={hide}
     onGroup={(name, more) => { if (editing) { setEditing(null); setPicked([]); } const all = doc.objects.filter((o) => o.group === name).map((o) => o.id); setChosen((c) => (more ? [...c.filter((x) => !all.includes(x)), ...all] : all)); }}
     onFrame={(id) => { setChosen([id]); window.setTimeout(() => frame(), 0); }} />;
-  const objectsPanel: PanelSpec = { id: 'objects', name: 'Objects', dock: 'left', group: 'side', shown: true, render: () => objects };
+  const objectsPanel: PanelSpec = { id: 'objects', name: 'Objects', dock: 'left', group: 'side', ...(desk ? { over: '' } : { shown: true }), render: () => objects };
+  /** Whose settings stand beside the view. */
+  const beside = person?.name ?? ruled?.name ?? place?.name ?? group ?? (sel.length > 1 ? `${sel.length} chosen` : active?.name ?? null);
   const material = sel.some((o) => o.material);
   const allSmooth = material && sel.every((o) => !o.material || o.smooth);
   const exports: MenuEntry[] = [
@@ -62,7 +64,7 @@ export function scenePanels(had: WithWhatIsChosen) {
     if (next !== 'build') { if (editing) toggleEdit(); if (sculpting) toggleSculpt(); }
   };
   return {
-    w, h, onFacing, status, lines, sculptWords, editWords, stage, objects, objectsPanel, material, allSmooth, exports,
+    w, h, onFacing, status, lines, sculptWords, editWords, stage, objects, objectsPanel, beside, material, allSmooth, exports,
     own, toPart,
   };
 }

@@ -1,9 +1,10 @@
 /** Looking around: framing, turning to a side, and what is under the pointer. */
 import { useRef, useEffect } from 'react';
 import { opensAsExample } from '../../../common/library/examples';
-import { type SceneObject, type Vec3, worldBox, type SceneDoc } from '../scene-format';
+import { type SceneObject, type Vec3, worldBox, type SceneDoc, lookOf, pickObject, hitObject } from '../scene-format';
+import { cameraFrame, throughCamera } from '../scene-view';
 import type { Near } from '../scene-lineup';
-import { type ViewName, VIEWS, framing, rayAt } from '../../cad/cad-view';
+import { type ViewName, VIEWS, framing, rayAt, FOV } from '../../cad/cad-view';
 import { patterns } from '../scene-places';
 import type { WithShownScene } from './useShownScene';
 import type { Later } from './later';
@@ -11,7 +12,7 @@ import type { Later } from './later';
 export function useSceneView(had: WithShownScene, later: Later) {
   const {
     geometry, doc, size, chosen, editing, picked, world, viewCam, setThrough, setCam, setNote, canvas, path, setLook,
-    viewFov,
+    viewFov, desk,
   } = had;
   const boxOf = (objects: readonly SceneObject[]): { min: Vec3; max: Vec3 } | null => {
     if (!objects.length) return null;
@@ -59,6 +60,12 @@ export function useSceneView(had: WithShownScene, later: Later) {
     framed.current = path;
     frame('3d', true);
     following.current = true;
+    // With the Desk on a scene opens as the picture its camera takes, filling the window; a drag turns it from there.
+    const own = desk && doc.objects.find((o) => o.kind === 'camera' && (!doc.camera || o.id === doc.camera));
+    if (own) {
+      const ray = { o: own.at, d: lookOf(own) }, hit = pickObject(doc.objects.filter((o) => o.kind !== 'light' && o.kind !== 'camera' && !o.hidden), geometry, ray), far = hit && hitObject(hit, geometry(hit), ray);
+      if (far) { following.current = false; const { fov } = cameraFrame(own.camera?.lens ?? 50, el.clientWidth, el.clientHeight), from = throughCamera(own, Math.max(0.2, far)); setCam({ ...from, dist: (from.dist * Math.tan(fov / 2)) / Math.tan(FOV / 2) }); }
+    }
     // The example opens as the picture it was made for; a drag turns it from there.
     if (doc.camera && opensAsExample('camera')) { following.current = false; setThrough(doc.camera); setLook('rendered'); }
   }); // eslint-disable-line react-hooks/exhaustive-deps
