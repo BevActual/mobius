@@ -373,6 +373,9 @@ impl Bridge {
         if mobius_workspace::contacts::is_contact_tool(tool) {
             return Some(apps::contacts::tool(&self.contacts, emit, tool, args));
         }
+        if mobius_workspace::health::is_health_tool(tool) {
+            return Some(apps::health::tool(&self.health, emit, tool, args));
+        }
         if apps::files::drives::is_drive_tool(tool) {
             return Some(apps::files::drives_tool(&self.drives, &self.workspace, emit, tool, args));
         }

@@ -185,6 +185,7 @@ export function usePanes(w: WithAppData) {
   const inCircuits = app === 'circuits';
   const inNotebook = app === 'notebook';
   const inMoney = app === 'money';
+  const inHealth = app === 'health';
   const inForms = app === 'forms';
   const inCards = app === 'cards';
   const inType = app === 'type';

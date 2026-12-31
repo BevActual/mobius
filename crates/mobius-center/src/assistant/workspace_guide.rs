@@ -4,7 +4,7 @@
 pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made as needed):
 - Notes: notes/<notebook>/<page>.md (notes/Notes/ if none is named) · Docs: docs/<folder>/<doc>.md (==highlight== ++underline++ x^2^ H~2~O [^1]+[^1]: at end, [@key]=papers.add; <!-- page break --> alone on a line) · Slides: slides/<folder>/<deck>.md, slides split by ---; a slide's first line <!-- style: accent|dark|warm|light --> sets its look (accent opens, dark for sections). skills.read app:slides before text boxes or shapes.
 - Knowledge: wiki/Pages/<page>.md; front matter kind: person|organisation|project|place|topic|thing and facts: (indented `Key: value`, its info box); keep it. Cite each fact you add as [^n], with `[^n]: <source>` lines at the end.
-- Research: research/<folder>/<report>.md · Reader: reading/<list>/<article>.md · Notebooks: notebooks/<folder>/<name>.ipynb · Money: money/<folder>/<book>.json + <book> files/<year>.csv · Media: media/library.json (read skills.read app:notebook|money|media).
+- Research: research/<folder>/<report>.md · Reader: reading/<list>/<article>.md · Notebooks: notebooks/<folder>/<name>.ipynb · Money: money/<folder>/<book>.json + <book> files/<year>.csv · Health: health/ · Media: media/library.json (read skills.read app:notebook|money|health|media).
 - Sheets, Tasks, Calendar, Mail, databases: their own tools.
 - Code projects: code/<project>/ · Skills: skills/<name>/SKILL.md.
 - Read skills.read app:<app> before writing these, each <folder>/<name>.json: Design designs/ (frames) · Page layout publish/ (pages, mm) · Motion motion/ (keyframes) · CAD cad/ (mm) · 3D scene/ (metres) · Rooms rooms/ (metres) · Circuits circuits/ · Forms forms/ · Cards cards/ · Type type/ · Music studio/.
@@ -48,6 +48,7 @@ mod tests {
         assert!(super::app_guide("app:media").is_some_and(|t| t.contains("\"playlists\"")));
         assert!(super::app_guide("app:forms").is_some_and(|t| t.contains("\"questions\"")));
         assert!(super::app_guide("app:money").is_some_and(|t| t.contains("\"categories\"")));
+        assert!(super::app_guide("app:health").is_some_and(|t| t.contains("\"routines\"")));
         assert!(super::app_guide("app:circuits").is_some_and(|t| t.contains("\"wires\"")));
         assert!(super::app_guide("app:rooms").is_some_and(|t| t.contains("\"walls\"")));
         assert!(super::app_guide("music").is_none(), "a skill of that name is the person's own");

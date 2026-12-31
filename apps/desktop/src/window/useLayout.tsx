@@ -22,7 +22,7 @@ import type { WithWorkTabs } from './useWorkTabs';
 export function useLayout(w: WithWorkTabs) {
   const {
     inTasks, tasks, notes, calendar, activity, needsYou, conversation, browser, docs, sheets, slides, code, video,
-    skills, songs, photos, recorder, paint, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, formsList,
+    skills, songs, photos, recorder, paint, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, health, formsList,
     decks, faces, pdfs, views, databases, terminal, research, reading, mail, chatOpen, app, setChatOpen, panes,
     turnMarks, sideMode, appearance, newLook, split, inBrowser, inMail, inMessages, inCode, inDesign, inWhiteboard,
     inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits, inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch,
@@ -63,6 +63,7 @@ export function useLayout(w: WithWorkTabs) {
     circuits: some(circuits.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'circuit'),
     rooms: some(homes.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'home'),
     notebook: some(nbooks.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'notebook'),
+    health: some(health.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'record'),
     money: some(books.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'book'),
     forms: some(formsList.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'form'),
     cards: some(decks.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'deck'),

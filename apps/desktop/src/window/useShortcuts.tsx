@@ -35,7 +35,7 @@ export function useShortcuts(w: WithOpening) {
     miniOpen, setChatOpen, openLauncher, active, openSettings, openFind, setLauncherOpen, setFocusToken, setTalkToken,
     preferences, appearance, openApp, workKeys, bindings, app, setEventToken, conversation, addressDraft, inReader, settings,
     setNotice, setAddressDraft, sheets, setToast, slides, notes, tasks, setTaskFocus, docs, mail, designs, views, boards,
-    publish, motion, cad, scenes, homes, circuits, nbooks, faces, decks, formsList, books, setTerminalFocus, setAskingResearch,
+    publish, motion, cad, scenes, homes, circuits, nbooks, faces, decks, formsList, books, health, setTerminalFocus, setAskingResearch,
     songs, setExtPlace, skills, cardsDue, pdfs,
   } = w;
  // eslint-disable-line react-hooks/exhaustive-deps
@@ -248,7 +248,8 @@ export function useShortcuts(w: WithOpening) {
     { id: 'face-type', label: 'New typeface', app: 'type', run: () => { closeSettings(); makeIn('type', faces, 'Fonts', 'Untitled typeface'); } },
     { id: 'deck-cards', label: 'New deck of cards', app: 'cards', run: () => { closeSettings(); makeIn('cards', decks, 'Cards', 'Untitled deck'); } },
     { id: 'form', label: 'New form', app: 'forms', run: () => { closeSettings(); makeIn('forms', formsList, 'Forms', 'Untitled form'); } },
-    { id: 'money-book', label: 'New money book', app: 'money', run: () => { closeSettings(); makeIn('money', books, 'Money', 'Household'); } },
+    { id: 'health-record', label: 'New health record', app: 'health', run: () => { closeSettings(); makeIn('health', health, 'Health', 'My health'); } },
+    { id: 'money-book', label: 'New money book', app: 'money', 'health', run: () => { closeSettings(); makeIn('money', books, 'Money', 'Household'); } },
     { id: 'command', label: 'New command', app: 'terminal', run: () => { closeSettings(); openApp('terminal'); setTerminalFocus((n) => n + 1); } },
     { id: 'database', label: 'New database', app: 'database', run: () => { closeSettings(); openApp('database'); window.setTimeout(() => sendCommand('new-database'), 0); } },
     { id: 'article', label: 'Save a link', app: 'reader', run: () => { closeSettings(); openApp('reader'); window.setTimeout(() => sendCommand('save-link'), 0); } },
