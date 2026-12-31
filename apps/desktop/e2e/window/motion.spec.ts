@@ -90,7 +90,7 @@ const dockMotion = (shell: Page) => shell.evaluate(() => document.querySelector(
   return { props: Object.keys(effect.getKeyframes()[0] ?? {}).filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)).sort(), duration: effect.getTiming().duration };
 }) ?? null);
 
-test('a dock of panels slides back into its edge as it closes and out again as it opens', async () => {
+test('a dock of panels slides back into its edge as it closes, and is kept at the side again', async () => {
   const shell = mobius!.shell;
   await openNamed(shell, 'Ledger');
   const dock = shell.locator('.ui-dock[data-dock="left"]');
@@ -103,8 +103,9 @@ test('a dock of panels slides back into its edge as it closes and out again as i
   // Still drawn for a moment, narrowing to nothing (its gap to the page too) and out of reach meanwhile.
   expect(await dockMotion(shell)).toEqual([{ props: ['marginRight', 'opacity', 'width'], duration: 150 }]);
   await expect(dock).toHaveCount(0);
+  // Called again it lies over the page, and can be kept at the side.
   await shell.keyboard.press('Control+\\');
-  expect(await dockMotion(shell)).toEqual([{ props: ['marginRight', 'opacity', 'width'], duration: 200 }]);
+  await shell.getByRole('button', { name: 'Keep it open at the side' }).click();
   // Going to Settings and back changes place: the dock goes and comes back with Sheets, without sliding.
   await expect.poll(() => dockMotion(shell)).toEqual([]);
   const sheetsDock = '.ui-panels[data-app="sheets"] .ui-dock[data-dock="left"]';

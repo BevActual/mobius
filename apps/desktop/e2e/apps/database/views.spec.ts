@@ -144,6 +144,7 @@ test('views are listed in Database, and one shown on the Desk has its live tiles
   const widgets = shell().getByRole('region', { name: 'The Desk' });
   await expect(widgets).toContainText('Buy tulip bulbs');
   await goTo(shell(), 'Database');
+  await side.getByRole('list', { name: 'Dashboards' }).getByRole('button', { name: 'Today' }).click();
   await expect(tile(/^Tasks · Anytime: 2 to do$/)).toBeVisible();
   // Taken off, the widgets that were there are back.
   await pin.click();

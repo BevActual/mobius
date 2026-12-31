@@ -108,7 +108,8 @@ export function PanelTabsProvider({ children, app = '', open: openMobius, mobius
   }, [mobiusAsked]);
   const setOpen = useCallback((next: boolean) => {
     if (key === '') return;
-    if (standing) { setAsked(next ? key : null); setAway(next ? null : chosenNow); if (!next && kept) { setKeptNow((all) => ({ ...all, [keptAs]: false })); write(KEPT_KEY + keptAs, '0'); } setFront(next ? 'inspector' : 'mobius'); return; }
+    // Asked for with something chosen, it goes when nothing is any more.
+    if (standing) { setAsked(next && chosenNow === null ? key : null); setAway(next ? null : chosenNow); if (!next && kept) { setKeptNow((all) => ({ ...all, [keptAs]: false })); write(KEPT_KEY + keptAs, '0'); } setFront(next ? 'inspector' : 'mobius'); return; }
     setOpenNow((all) => ({ ...all, [key]: next }));
     setFront(next ? 'inspector' : 'mobius');
     write(OPEN_KEY + key, next ? 'open' : 'closed');
