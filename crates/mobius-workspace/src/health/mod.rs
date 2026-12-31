@@ -59,6 +59,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "time": { "type": "string", "description": "HH:MM. Left out: now." },
                 "photo": { "type": "string", "description": "The name of the photo it was read from, when the person's message gives one." },
                 "note": { "type": "string", "description": "What isn't known, in one short sentence." },
+                "instead_of": { "type": "string", "description": "The id of a meal this one takes the place of, when the person's message gives one. Give the whole meal as it should be." },
                 "foods": { "type": "array", "items": { "type": "object", "properties": {
                     "id": { "type": "string", "description": "From health.foods." },
                     "grams": { "type": "number" },
@@ -121,7 +122,19 @@ fn log(notes: &Notes, path: &str, args: &Value, now: chrono::NaiveDateTime) -> R
     if rows.is_empty() { rows.push(columns.iter().map(|c| (*c).to_owned()).collect()); }
     for c in &columns { if !rows[0].iter().any(|h| h == c) { rows[0].push((*c).to_owned()); } }
     let head = rows[0].clone();
-    let group = format!("m{}", now.and_utc().timestamp_millis());
+    // A meal put right has the id of the one it replaces and a ~: what was kept stays until the person keeps the new one.
+    let group = match args["instead_of"].as_str().map(|m| m.trim().trim_end_matches('~')).filter(|m| !m.is_empty()) {
+        Some(was) => {
+            let column = |name: &str| head.iter().position(|h| h == name);
+            let (id, waits) = (column("id"), column("waiting"));
+            let of = |row: &[String]| id.and_then(|i| row.get(i)).and_then(|v| v.rsplit_once('-')).is_some_and(|(m, _)| m.trim_end_matches('~') == was);
+            if !rows.iter().skip(1).any(|r| of(r)) { return Err(format!("There is no meal {was} to put right that year. Leave instead_of out to add one.")); }
+            let mut at = 0;
+            rows.retain(|r| { at += 1; at == 1 || !of(r) || waits.and_then(|i| r.get(i)).is_none_or(|w| w.is_empty()) });
+            format!("{was}~")
+        }
+        None => format!("m{}", now.and_utc().timestamp_millis()),
+    };
     let photo = args["photo"].as_str().map(str::trim).filter(|p| !p.contains(['/', '\\'])).unwrap_or_default();
     // What a photo or a guess can't show is said where the person decides, on the first row of the meal.
     let note: String = args["note"].as_str().unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect();
@@ -198,6 +211,8 @@ mod tests {
     }
     fn at() -> chrono::NaiveDateTime { chrono::NaiveDate::from_ymd_opt(2026, 12, 30).unwrap().and_hms_opt(12, 40, 0).unwrap() }
 
+    fn said_rows(dir: &std::path::Path) -> Vec<String> { std::fs::read_to_string(dir.join("workspace/health/Health/My health files/food-2026.csv")).unwrap().lines().map(str::to_owned).collect() }
+
     #[test]
     fn a_meal_waits_and_its_numbers_are_the_tables() {
         let (notes, dir) = kept("log");
@@ -211,6 +226,12 @@ mod tests {
         assert_eq!(rows[1][1..11].iter().map(String::as_str).collect::<Vec<_>>(), ["2026-12-30", "12:40", "Lunch", "Chicken breast", "05064", "150", "", "yes", "yes: Oil doesn't show in a photo.", "lunch.png"]);
         assert_eq!(rows[1][11], "247.5");
         assert_eq!((rows[2][4].as_str(), rows[2][9].as_str()), ("Rice", "yes"));
+        // Put right before it was kept: the first one goes. After: it stays until the new one is kept.
+        let id = said_rows(&dir)[1].split('-').next().unwrap().to_owned();
+        run(&notes, LOG, &json!({ "meal": "Lunch", "instead_of": id, "foods": [{ "id": "05064", "grams": 100 }] }), at()).unwrap();
+        assert_eq!(said_rows(&dir).len(), 2);
+        assert!(said_rows(&dir)[1].starts_with(&format!("{id}~-0,")));
+        assert!(run(&notes, LOG, &json!({ "meal": "Lunch", "instead_of": "nope", "foods": [{ "id": "05064", "grams": 100 }] }), at()).is_err());
         // What waits is not counted.
         assert!(run(&notes, DAYS, &json!({ "from": "2026-12-01", "to": "2026-12-31" }), at()).unwrap().0.contains("\"days\":{}"));
         std::fs::write(dir.join("workspace/health/Health/My health files/food-2026.csv"), year.replace("yes: Oil doesn't show in a photo.", "").replace(",yes,yes,", ",yes,,")).unwrap();

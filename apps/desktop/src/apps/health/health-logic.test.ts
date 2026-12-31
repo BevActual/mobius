@@ -4,10 +4,10 @@ import type { HealthFood } from '@mobius/shared';
 import { changedYears, FOOD_COLUMNS, NOTHING, parseRecord, readFood, readNumbers, readSets, readYears, starterRecord, writeFood, writeRecord, type FoodRow, type HealthRecord, type SetRow } from './health-format';
 import { EXERCISES, exerciseName, exerciseOf } from './health-exercises';
 import { NUTRIENT_IDS } from './health-nutrients';
-import { again, averaged, begin, bests, currentOf, finish, history, levels, mealsOf, musclesLast, platesFor, readNumber, readSet, reweigh, routineMinutes, rowOf, sources, sum, weekOf, workoutsOf } from './health-logic';
+import { again, averaged, begin, bests, currentOf, finish, history, inWords, levels, mealsOf, musclesLast, platesFor, readNumber, readSet, reweigh, routineMinutes, rowOf, sources, sum, weekOf, workoutsOf } from './health-logic';
 
 const RUST = new URL('../../../../../crates/mobius-workspace/src/health/', import.meta.url);
-const EGG: HealthFood = { id: '01123', name: 'Egg', usda: '01123', grams: 50, one: 'egg', weights: [], per100: { kcal: 143, protein: 12.56, vitd: 2 } };
+const EGG: HealthFood = { id: '01123', name: 'Egg', usda: 'Egg, whole, raw, fresh', grams: 50, one: 'egg', weights: [], per100: { kcal: 143, protein: 12.56, vitd: 2 } };
 const at = { id: 'm1-0', date: '2026-12-30', time: '07:50', meal: 'Breakfast' };
 const set = (date: string, exercise: string, n: string, weight: number, reps: number): SetRow => ({ date, start: '18:00', minutes: 50, workout: 'Upper body', exercise, set: n, weight, unit: 'lb', reps, far: '', note: '' });
 
@@ -117,5 +117,8 @@ describe('workouts', () => {
   });
   it('draws an average a week long', () => {
     expect(averaged([{ date: '2026-12-01', value: 180 }, { date: '2026-12-03', value: 182 }, { date: '2026-12-20', value: 178 }]).map((p) => p.value)).toEqual([180, 181, 178]);
+  });
+  it('writes a name in the middle of a line, and leaves a place its capital', () => {
+    expect(['Bent-over row', 'Romanian deadlift', 'Greek yogurt'].map(inWords)).toEqual(['bent-over row', 'Romanian deadlift', 'Greek yogurt']);
   });
 });

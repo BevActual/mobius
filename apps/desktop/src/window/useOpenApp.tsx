@@ -10,7 +10,7 @@ import type { WithPanes } from './usePanes';
 
 export function useOpenApp(w: WithPanes) {
   const {
-    notes, docs, slides, calendar, sheets, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books,
+    notes, docs, slides, calendar, sheets, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, health,
     formsList, decks, faces, views, research, reading, databases, tasks, here, setChanged, setMobiusChanged, showBeside, setApp,
     setSettingsOpen, setExtPlace, chat, code, app,
   } = w;

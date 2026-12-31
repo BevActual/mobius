@@ -32,6 +32,7 @@ const APP_USES: Record<string, string> = {
   circuits: 'design',
   database: 'money',
   docs: 'notes',
+  health: 'money',
   home: 'mail messages money store',
   mail: 'files sheets tasks',
   messages: 'browser mail',

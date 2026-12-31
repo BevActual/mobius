@@ -249,7 +249,7 @@ export function useShortcuts(w: WithOpening) {
     { id: 'deck-cards', label: 'New deck of cards', app: 'cards', run: () => { closeSettings(); makeIn('cards', decks, 'Cards', 'Untitled deck'); } },
     { id: 'form', label: 'New form', app: 'forms', run: () => { closeSettings(); makeIn('forms', formsList, 'Forms', 'Untitled form'); } },
     { id: 'health-record', label: 'New health record', app: 'health', run: () => { closeSettings(); makeIn('health', health, 'Health', 'My health'); } },
-    { id: 'money-book', label: 'New money book', app: 'money', 'health', run: () => { closeSettings(); makeIn('money', books, 'Money', 'Household'); } },
+    { id: 'money-book', label: 'New money book', app: 'money', run: () => { closeSettings(); makeIn('money', books, 'Money', 'Household'); } },
     { id: 'command', label: 'New command', app: 'terminal', run: () => { closeSettings(); openApp('terminal'); setTerminalFocus((n) => n + 1); } },
     { id: 'database', label: 'New database', app: 'database', run: () => { closeSettings(); openApp('database'); window.setTimeout(() => sendCommand('new-database'), 0); } },
     { id: 'article', label: 'Save a link', app: 'reader', run: () => { closeSettings(); openApp('reader'); window.setTimeout(() => sendCommand('save-link'), 0); } },
@@ -281,7 +281,7 @@ export function useShortcuts(w: WithOpening) {
   const createFor = (id: AppId): HubAction | undefined => createActions.find((a) => a.app === id);
   newIn.current = createFor;
   // These apps' own sidebar lists start with their New row, so the head's New is left out.
-  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
+  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'health', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
   // Study cards in Notes' list, PDFs and page layouts in Docs' (guest-pages.ts): each keeps its own screen and tools.
   const guest = (id: AppId, state: typeof decks, words: Guest['words'], more: Partial<Guest> = {}): Guest => ({ app: id, state, words, icon: sideIcon(id), showing: app === id, enter: () => openApp(id), ...more });
   const inNotesList = [guest('cards', decks, CARDS_WORDS, { count: (path) => cardsDue?.of.get(path) })];

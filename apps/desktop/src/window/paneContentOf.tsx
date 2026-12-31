@@ -16,7 +16,7 @@ import { MailPage } from '../apps/mail/Mail';
 import { MessagesPage } from '../apps/messages/Messages';
 import { SlidesEditor } from '../apps/slides/Slides';
 import { CodeEditor, CodeGlance } from '../apps/code/Code';
-import { VideoEditor, MusicEditor, PhotoEditor, PaintEditor, DesignEditor, CadView, ThreeDView, CircuitsView, RoomsView, NotebookView, PasswordsView, MediaView, RecorderView, CardsView, PdfView, TypeView, FormsView, MoneyView, MotionView, PublishView, WhiteboardEditor } from '../lazy-apps';
+import { VideoEditor, MusicEditor, PhotoEditor, PaintEditor, DesignEditor, CadView, ThreeDView, CircuitsView, RoomsView, NotebookView, PasswordsView, MediaView, RecorderView, CardsView, PdfView, TypeView, FormsView, HealthView, MoneyView, MotionView, PublishView, WhiteboardEditor } from '../lazy-apps';
 import { ViewPage, PinnedView } from '../apps/database/views/Views';
 import { ResearchPage } from '../apps/docs/research/Research';
 import { researchSteps } from '../apps/docs/research/research-format';

@@ -135,7 +135,7 @@ export interface SheetsBridge {
     foods(words: string): Promise<HealthFood[]>;
     food(id: string): Promise<HealthFood | null>;
     /** Foods with a lot of a nutrient, for an ordinary portion. */
-    richIn(nutrient: string): Promise<HealthFood[]>;
+    richIn(nutrient: string): Promise<{ name: string; one: string; amount: number }[]>;
   };
   /** The Money app: books kept like notes, as JSON in `money/<folder>/<book>.json` (accounts, categories, budgets, rules), each year's transactions beside it as CSV. Only the Tauri shell has it. */
   money?: NonNullable<MobiusBridge['notes']> & {

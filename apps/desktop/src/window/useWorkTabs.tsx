@@ -26,7 +26,7 @@ import { deskOn } from './desk/desk-on';
 
 export function useWorkTabs(w: WithMobiusState, later: Later) {
   const {
-    publish, motion, cad, scenes, homes, circuits, nbooks, books, formsList, decks, faces, pdfs, app, settingsOpen, inBrowser,
+    publish, motion, cad, scenes, homes, circuits, nbooks, books, health, formsList, decks, faces, pdfs, app, settingsOpen, inBrowser,
     active, inActivity, inChanges, inAgents, agentView, shownAgent, inAgent, conversation, projects, inNotes, inDocs,
     inSlides, slides, inSheets, sheets, inSkills, skills, extPlace, storeItemOpen, inVideo, video, inMusic, songs,
     inPhoto, photos, inPaint, paint, inDesign, designs, inWhiteboard, boards, inViews, views, inResearch, research,

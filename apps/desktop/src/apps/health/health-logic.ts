@@ -49,7 +49,7 @@ export const mealAt = (time: string): string => { const h = Number(time.slice(0,
 export function rowOf(food: HealthFood, grams: number, at: { id: string; date: string; time: string; meal: string }): FoodRow {
   const has: FoodRow['has'] = {};
   for (const id of NUTRIENT_IDS) { const v = food.per100[id]; if (v !== undefined) has[id] = Number(((v * grams) / 100).toFixed(3)); }
-  return { ...at, food: food.name, usda: food.usda || food.id, grams, amount: '', about: false, waiting: null, photo: '', has };
+  return { ...at, food: food.name, usda: food.id, grams, amount: '', about: false, waiting: null, photo: '', has };
 }
 /** The same food, another amount of it. A row from another app has only its own numbers to go by, which scale the same. */
 export function reweigh(r: FoodRow, grams: number): FoodRow {
@@ -245,3 +245,7 @@ export function platesFor(weight: number, unit: 'lb' | 'kg'): { bar: number; eac
   for (const s of sizes) while (left >= s - 1e-6 && each.length < 12) { each.push(s); left -= s; }
   return Math.abs(left) < 0.01 ? { bar, each } : null;
 }
+
+const NAMES = /^(greek|romanian|bulgarian|russian|nordic|arnold|pallof|swiss|french|italian|mexican|indian|chinese|thai|caesar|brie|v-|t-)/i;
+/** A food or an exercise in the middle of a line: small letters, except where it starts with a name. */
+export const inWords = (name: string): string => (NAMES.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1));
