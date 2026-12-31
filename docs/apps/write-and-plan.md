@@ -138,6 +138,10 @@ unless it is overdue.
 
 ![The Tasks app in Mobius](../readme/apps/tasks.png)
 
+- **With the Desk on**, Tasks opens on your day: today's tasks between your events, with the free time between them. What
+  comes next and tasks with no date are at the right, and the field at the foot takes a task in words, such as "Call the
+  bank tomorrow at 9". Your lists and the search are under the name at the top left. The order between events is only
+  how they are shown: no date changes.
 - **With no tasks yet**, Tasks offers three lists to start from: this week, a project and moving home.
 - **When and Deadline**, as in Things: **When** is the day you plan to do a task, or **Someday**; **Deadline** is the
   day it is due. A date typed at the end of a new task sets the deadline.
@@ -163,6 +167,9 @@ unless it is overdue.
   Ctrl+↑ and Ctrl+↓ move it within its list.
 - **Tasks that wait for others**: in Details, **Waits for** picks the tasks in the same list that must be done first. The
   row says what it waits for, Anytime leaves it out until it can start, and ticking off the last one tells you it can.
+- **A list as a timeline**: **Timeline** beside a list's name shows each task as a bar from When to Deadline, with lines to
+  what waits for it and the space's milestones on top. Drag a bar to other days, or an end to make it longer or shorter; if
+  tasks that wait would then start too early, Tasks asks whether to move them too. Undo puts it all back.
 - **Several lines at once**: paste them into the add row and each becomes a task, with its day read and list marks left
   out. **Undo** takes them all back.
 - **Where a task came from**: one made from a note, an email or a web page shows it in Details; click it to go back there.

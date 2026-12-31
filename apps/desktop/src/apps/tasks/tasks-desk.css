@@ -1,0 +1,81 @@
+/*
+ * Tasks with no side bar (docs/design/tasks.md, With the Desk on; drawing 123): one quiet page of words. The name leads
+ * it, a row says where its task is from on a second line, one field stands at the foot, and today has the days to come
+ * beside it.
+ */
+.app[data-one] .stage .tasks-page[data-desk], .app[data-one] .pane-body .tasks-page[data-desk] { --check: 20px; --check-gap: 14px; container: tasks-desk / inline-size; }
+.tasks-page[data-desk] > .tasks-main { padding: calc(30px - var(--sp-5)) var(--sp-8) var(--foot-room); }
+.tasks-page[data-desk]:not([data-as="timeline"]) > .tasks-main > * { max-width: 760px; }
+.tasks-page[data-desk] .tasks-head { align-items: baseline; margin-bottom: var(--sp-1); }
+.tasks-page[data-desk] .tasks-title { align-items: baseline; gap: 14px; padding-inline: 0; font-size: 36px; line-height: 44px; font-weight: var(--fw-semibold); }
+.tasks-page[data-desk] .tasks-title :is(.tasks-ring, .smart-icon) { display: none; }
+.tasks-page[data-desk] .tasks-title .tasks-title-count { padding: 0; font-size: 16px; }
+.tasks-page[data-desk] > .ui-undo { bottom: calc(var(--foot-room) - var(--sp-2)); }
+
+/* Rows: the words, and under them where the task is from. */
+.tasks-page[data-desk] .task-line { height: auto; min-height: 47px; padding: 12px var(--sp-2) 12px 0; box-sizing: border-box; align-items: flex-start; }
+.tasks-page[data-desk] .task-line > :is(.task-check, .task-meta) { margin-top: 2px; }
+/* One quiet page: the list is said in words, so its color is not on every circle. */
+.tasks-page[data-desk][data-desk] .task-items .task-check:not([aria-checked="true"]) { border-color: var(--muted); }
+.tasks-page[data-desk][data-desk] .task-items .task-check[aria-checked="true"] { background: var(--faint); color: var(--paper); }
+.tasks-page[data-desk] .task-items .task-text { font-size: 16.5px; line-height: 23px; }
+.tasks-page[data-desk] .task-items .task-edit { font-size: 16.5px; line-height: 23px; }
+.tasks-page[data-desk] .task-note { display: block; margin: 0; font-size: 13.5px; line-height: 19px; color: var(--muted); }
+.tasks-page[data-desk] .task-meta { font-size: 13.5px; }
+.tasks-page[data-desk] .task-subtasks { margin-left: calc(var(--check) + var(--check-gap)); }
+.tasks-page[data-desk] .task-subtasks .task-line { min-height: 38px; padding-block: 6px; }
+.tasks-page[data-desk] .task-subtasks .task-text { font-size: var(--fs-lg); }
+.tasks-page[data-desk] .tasks-group { margin-top: 26px; }
+.tasks-page[data-desk] .tasks-group-head { padding-left: 0; padding-bottom: 0; border-bottom: 0; font-size: 16px; font-weight: var(--fw-semibold); }
+.tasks-page[data-desk] .tasks-done { margin-top: 26px; }
+
+/* How far a space's list is, under the line that says it. */
+.tasks-page[data-desk] .tasks-goal { margin-top: 0; padding: 0; }
+.tasks-goal-bar { display: block; height: 6px; margin: var(--sp-3) 0 var(--sp-2); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
+.tasks-goal-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ink); transition: width var(--dur-slow) var(--ease); }
+
+/* Today: its tasks between its events. */
+.tasks-page[data-desk] > .tasks-main > .tasks-day-page { display: grid; grid-template-columns: minmax(0, 620px) minmax(0, 350px); justify-content: space-between; gap: 72px; max-width: 1060px; }
+.day-part { margin: 0; }
+.day-part-name { display: flex; align-items: center; margin: 28px 0 5px; font-size: 16px; line-height: 22px; font-weight: var(--fw-semibold); }
+.day-part-name[data-free] { margin-block: var(--sp-2); color: var(--muted); font-size: 14.5px; font-weight: var(--fw-regular); }
+.day-part-name button, .tasks-next h2 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.day-part-name button:hover, .tasks-next :is(h2 button, .next-more):hover { text-decoration: underline; }
+:is(.day-part-name, .tasks-next h2) span { margin-left: 7px; white-space: pre; color: var(--muted); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
+.day-event { display: flex; align-items: center; gap: 12px; width: 100%; height: 32px; padding: 0 var(--sp-2) 0 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font-size: 14.5px; text-align: left; }
+.day-event::before { content: ""; flex: none; width: 3px; height: 18px; border-radius: 2px; background: var(--event); }
+.day-event:hover { background: color-mix(in srgb, var(--sel) 55%, transparent); color: var(--ink); }
+.day-event time { flex: none; font-variant-numeric: tabular-nums; }
+.day-event > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day-part + .day-event { margin-top: var(--sp-3); }
+.tasks-page[data-day] .tasks-empty { padding: var(--sp-6) 0; text-align: left; }
+
+/* Beside today: what is next, and what has no day. */
+.tasks-next { min-width: 0; padding-top: 12px; }
+.tasks-next section + section { margin-top: 34px; }
+.tasks-next h2 { margin: 0 0 10px; font-size: 16px; line-height: 22px; font-weight: var(--fw-semibold); }
+.tasks-next dl { margin: 0; }
+.tasks-next dl > div { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: baseline; padding: 6px 0; border-top: var(--hairline-w) solid var(--hairline); }
+.tasks-next dt { color: var(--ink); font-size: 13.5px; font-weight: var(--fw-medium); }
+.tasks-next dd { min-width: 0; margin: 0; }
+.next-task { display: block; width: 100%; padding: 3px 0; overflow: hidden; border: 0; border-radius: var(--radius-small); background: none; color: var(--ink); font-size: 14.5px; line-height: 21px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.next-task:is(:hover, [aria-pressed="true"]):not(:disabled) { background: color-mix(in srgb, var(--sel) 55%, transparent); }
+.next-due { font-weight: var(--fw-semibold); opacity: 1; }
+.next-free .next-task { color: var(--muted); }
+.next-more { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 13.5px; }
+
+/* The field, as wide as the drawing has it, and what its words were understood as. */
+.task-foot > .ui-foot-field.ui-foot-field { width: min(560px, calc(100% - var(--sp-8))); }
+.task-foot-said { display: flex; align-items: center; gap: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
+.task-foot-said .task-date { width: auto; }
+
+/* No room beside: what is next follows the day. */
+@container tasks-desk (max-width: 980px) {
+  .tasks-page[data-desk] > .tasks-main > .tasks-day-page { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); max-width: 620px; }
+  .tasks-next { padding-top: var(--sp-5); }
+}
+/* The chosen task's details stand over the page at its right: where they would lie on the tasks, those make room. */
+@container tasks-desk (max-width: 1340px) and (min-width: 640px) { .app:has(.dock.inspector[data-beside]:not([hidden])) .tasks-page[data-desk]:not([data-day]) > .tasks-main { padding-right: calc(268px + var(--sp-8)); } }
+@container tasks-desk (max-width: 980px) and (min-width: 640px) { .app:has(.dock.inspector[data-beside]:not([hidden])) .tasks-page[data-desk] > .tasks-main { padding-right: calc(268px + var(--sp-8)); } }
+@container tasks-desk (max-width: 560px) { .tasks-page[data-desk] > .tasks-main { padding-inline: var(--sp-5); } }
+@media (prefers-reduced-motion: reduce) { .tasks-goal-bar i { transition: none; } }

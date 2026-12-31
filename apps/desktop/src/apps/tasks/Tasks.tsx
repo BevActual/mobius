@@ -2,10 +2,10 @@ import { PagePreview, Starts } from '../../common/library/StartChoices';
 import { TASK_STARTS } from '../../common/library/starts';
 import { assignEntries, taskAssignment } from '../../common/people/assign';
 import { startBranch } from '../code/code-branch';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { onCommand } from '../../common/basics/commands';
-import type { TaskAt, TaskHeading, TaskItem, TaskRepeat } from '@mobius/shared';
-import { canWaitFor, isWaiting, waitsWords, arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, parseWhenAndTime, REPEATS, repeatName, searchTasks, SMART_VIEWS, tagSearched, tasksTagged, withTags, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from '../../common/time/tasks-view';
+import type { ProjectMilestone, TaskAt, TaskHeading, TaskItem, TaskRepeat } from '@mobius/shared';
+import { canWaitFor, isWaiting, waitsWords, arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, REPEATS, repeatName, searchTasks, SMART_VIEWS, tagSearched, tasksTagged, withTags, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from '../../common/time/tasks-view';
 import { taskKey, type Chosen, type TasksState } from './useTasks';
 import { useArrivals } from '../../common/basics/arrive';
 import { ChangeBar, ReviewActions, WhyThis } from '../../review/ReviewBar';
@@ -14,14 +14,19 @@ import { useTurnFileChanged } from '../../common/work/liveMarks';
 import { tasksIn } from '../../common/time/tasks-view';
 import { FromRow } from '../../common/between/GoesWith';
 import type { HubTarget } from '../../common/work/search-hub';
-import { tasksSaid } from '../../common/time/said-tasks';
-import { makeTasks, offerUndo } from '../../common/time/make-tasks';
+import { NewTask, NewTaskFoot } from './NewTask';
+import { TasksNext, TasksToday, useEventsToday, useMinute } from './TasksToday';
+import { doneToday } from './tasks-day';
 import { SideNew, type Start } from '../../common/library/SideNew';
 import { FromMobius } from '../../common/between/FromMobius';
-import { AppSidebar, DateField, Menu, PointMenu, Select, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, PanelLayout, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from '../../ui';
-import { TasksBar, TasksOver, type TasksLook } from './TasksBar';
+import { AppSidebar, DateField, Menu, PointMenu, Select, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, PanelLayout, PanelTab, useInspector, useNoSide, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from '../../ui';
+import { TasksAs, TasksBar, TasksOver, type ListAs, type TasksLook } from './TasksBar';
+import { TasksTimeline } from './TasksTimeline';
+import { daysOf } from '../../common/time/task-days';
+import { spanWords } from './tasks-timeline';
 import './tasks.css';
 import './tasks-one.css';
+import './tasks-desk.css';
 import { showPiece } from '../../common/between/pieces';
 import { foldWhile } from '../../common/basics/app-motion';
 import { FADE_MS, GROW_MS } from '../../common/basics/motion';
@@ -56,6 +61,9 @@ const findTask = (tasks: TasksState, d: Dragged) => (tasks.all[d.list] ?? []).fi
 const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 const DEADLINE_KEYS = MOD === '⌘' ? '⌘⇧D' : 'Ctrl+Shift+D';
 
+/** The field a new task is typed in: at the top of the page, or at its foot. */
+const addField = (page: Element | null) => (page?.closest('.tasks-page') ?? page)?.querySelector<HTMLInputElement>('input[aria-label="New task"]') ?? null;
+
 /** Moves the keyboard to the task row before or after this one on the page (or back to the add field from the first). */
 function stepRow(from: HTMLElement, by: 1 | -1): HTMLElement | null {
   const page = from.closest('.tasks-main');
@@ -64,7 +72,7 @@ function stepRow(from: HTMLElement, by: 1 | -1): HTMLElement | null {
   const at = rows.indexOf(from);
   const next = rows[at + by];
   if (next) { next.focus(); next.scrollIntoView({ block: 'nearest' }); }
-  else if (by === -1) page.querySelector<HTMLInputElement>('.task-new input[aria-label="New task"]')?.focus();
+  else if (by === -1) addField(page)?.focus();
   return next ?? null;
 }
 
@@ -95,14 +103,14 @@ function stepAway(from: HTMLElement | null, saved: () => Promise<unknown>) {
   const rows = page ? [...page.querySelectorAll<HTMLElement>('.task-line[tabindex]')] : [];
   const at = rows.indexOf(from);
   const to = rows.slice(at + 1).find((r) => !leaving.contains(r)) ?? rows.slice(0, Math.max(at, 0)).reverse().find((r) => !leaving.contains(r))
-    ?? page?.querySelector<HTMLInputElement>('.task-new input[aria-label="New task"]') ?? null;
+    ?? addField(page) ?? null;
   to?.focus();
   to?.scrollIntoView({ block: 'nearest' });
   const label = to?.getAttribute('aria-label');
   // After the save's render, which lands a frame after it settles.
   return saved().finally(() => window.requestAnimationFrame(() => {
     if (!page || !label || (document.activeElement && document.activeElement !== document.body)) return;
-    [...page.querySelectorAll<HTMLElement>('.task-line[tabindex], .task-new input')].find((el) => el.getAttribute('aria-label') === label)?.focus();
+    ([...page.querySelectorAll<HTMLElement>('.task-line[tabindex]')].find((el) => el.getAttribute('aria-label') === label) ?? (label === 'New task' ? addField(page) : null))?.focus();
   }));
 }
 
@@ -342,6 +350,10 @@ function TaskNote({ text }: { text: string }) {
   return <span className="task-note" title={text}>{text}</span>;
 }
 
+/** Where a task was made, in its row. */
+const FROM = { mail: 'from your mail', note: 'from a note', doc: 'from a document', page: 'from a web page', message: 'from a message', board: 'from a whiteboard', event: 'from an event' } as const;
+const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 /** The task the keyboard just moved (Ctrl+↑/↓): its row takes focus back once it is drawn in its new place. */
 let refocus: { list: string; text: string } | null = null;
 
@@ -455,6 +467,9 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
   const waiting = isWaiting(task) ? task.waiting! : null;
   const note = (task.notes ?? '').split('\n')[0] ?? '';
   const subsDone = subtasks.filter((s) => s.done).length;
+  // With no side bar a row says where it is from under its words, and only its day, count and flag at the right.
+  const noSide = useNoSide();
+  const under = noSide ? upperFirst([showList && list, task.from && task.parent == null && FROM[task.from.kind], note].filter(Boolean).join(', ')) : note;
   return (
     <li ref={completing.row} className="task" data-chosen={chosen || undefined} data-done={task.done || completing.on || undefined} data-task={taskKey(list, task.text)} data-proposed={proposed || undefined} data-picked={isPicked || undefined} data-waiting={waiting ? true : undefined}
       data-color={listColor(list)} data-sub={task.parent != null || undefined} data-drop={dropBefore || undefined}
@@ -482,18 +497,18 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
           ) : (
             <button type="button" className="task-text" title="Click to change" onClick={() => { setWords(task.text); setEditing(true); }}>{withTags(task.text).map((part, i) => (part.tag ? <span key={i} className="task-tag">{part.text}</span> : part.text))}</button>
           )}
-          {note && <TaskNote text={note} />}
+          {under && <TaskNote text={under} />}
         </div>
         {/* The trailing edge, as in Linear: the subtask count, the list (in views across lists), the flag, then the
             due date in tabular figures, grey unless overdue. */}
-        {((task.due && (!hideDue || task.time || task.repeat)) || task.repeat || showList || subtasks.length > 0 || task.flagged || waiting || (task.when && !hideWhen)) && (
+        {((task.due && (!hideDue || task.time || task.repeat)) || task.repeat || (showList && !noSide) || subtasks.length > 0 || task.flagged || waiting || (task.when && !hideWhen)) && (
           <span className="task-meta">
             {waiting && <span className="task-waits" title={`Waits for ${waiting.join(', ')}`}>{waitsWords(waiting)}</span>}
             {subtasks.length > 0 && <span className="task-subcount" title={`${subsDone} of ${subtasks.length} subtasks done`}>{subsDone}/{subtasks.length}</span>}
-            {showList && <span className="task-list"><span className="list-dot" data-color={listColor(list)} aria-hidden="true" />{list}</span>}
+            {showList && !noSide && <span className="task-list"><span className="list-dot" data-color={listColor(list)} aria-hidden="true" />{list}</span>}
             {task.flagged && <span className="task-flagged" role="img" aria-label="Flagged" title="Flagged"><FlagGlyph /></span>}
             {task.when && !hideWhen && <span className="task-plan" title={task.when === SOMEDAY ? 'Put off to Someday' : `Planned for ${whenLabel(task.when, now)}`}>{whenLabel(task.when, now)}</span>}
-            {task.due ? <Due due={task.due} time={task.time} repeat={task.repeat} now={now} dayShown={!hideDue} deadline /> : task.repeat && <Due due="" repeat={task.repeat} now={now} dayShown={false} />}
+            {task.due ? <Due due={task.due} time={task.time} repeat={task.repeat} now={now} dayShown={!hideDue} deadline={!noSide || task.due >= isoDay(now)} /> : task.repeat && <Due due="" repeat={task.repeat} now={now} dayShown={false} />}
           </span>
         )}
         <span className="task-tools">
@@ -578,8 +593,9 @@ function quickDays(now: Date): { label: string; day: string }[] {
 /** A task's details beside the list: words, notes, when, the flag, which list, its subtasks, and Mobius's starts. */
 function TaskInspector({ tasks, list, task, onAsk, onOpen }: { onOpen?: ((target: HubTarget) => void) | undefined; tasks: TasksState; list: string; task: TaskItem; onAsk?: ((prompt: string) => void) | undefined }) {
   const now = new Date();
-  // The one-row bar has the picked task's day, flag, list and Delete, so they are not here a second time.
-  const one = useOneBar();
+  // The one-row bar has the picked task's day, flag, list and Delete, so they are not here a second time. With no side
+  // bar they are here, beside the task, and not in the bar.
+  const one = useOneBar(), noSide = useNoSide(), inBar = one && !noSide;
   const [title, setTitle] = useState(task.text);
   const [notes, setNotes] = useState(task.notes ?? '');
   const [sub, setSub] = useState('');
@@ -628,7 +644,7 @@ function TaskInspector({ tasks, list, task, onAsk, onOpen }: { onOpen?: ((target
             : <span className="inspector-date"><DateField label="When" hideLabel placeholder="Anytime" value={task.when ? dayOf(task.when) : null}
                 onChange={(day) => void tasks.change(list, task, { when: day ? isoDay(day) : null })} /></span>}
         </div>
-        {!one && <div className="inspector-chips" role="group" aria-label="When">
+        {!inBar && <div className="inspector-chips" role="group" aria-label="When">
             {quickDays(now).map((q) => <button key={q.label} type="button" className="chip" aria-pressed={task.when === q.day} onClick={() => void tasks.change(list, task, { when: q.day })}>{q.label}</button>)}
             <button type="button" className="chip" aria-pressed={task.when === SOMEDAY} onClick={() => void tasks.change(list, task, { when: SOMEDAY })}>Someday</button>
             <button type="button" className="chip" aria-pressed={!task.when} onClick={() => void tasks.change(list, task, { when: null })}>Anytime</button>
@@ -659,7 +675,7 @@ function TaskInspector({ tasks, list, task, onAsk, onOpen }: { onOpen?: ((target
         </div>
         {customRepeat && <TaskRepeatDialog open repeat={task.repeat} onClose={() => setCustomRepeat(false)} onSet={(r) => void tasks.change(list, task, { repeat: r })} />}
         {task.repeat && <p className="inspector-hint">{!task.due && planDay(task) ? 'Ticking it off moves When to its next day.' : 'Ticking it off moves it to its next day.'}</p>}
-        {!one && task.due && <div className="inspector-chips"><button type="button" className="chip" onClick={() => void tasks.change(list, task, { due: null })}>No deadline</button></div>}
+        {!inBar && task.due && <div className="inspector-chips"><button type="button" className="chip" onClick={() => void tasks.change(list, task, { due: null })}>No deadline</button></div>}
       </section>
       {(after.length > 0 || could.length > 0) && (
         <section className="inspector-group inspector-waits" aria-label="Waits for">
@@ -683,7 +699,7 @@ function TaskInspector({ tasks, list, task, onAsk, onOpen }: { onOpen?: ((target
           )}
         </section>
       )}
-      {!one && <section className="inspector-group">
+      {!inBar && <section className="inspector-group">
         <div className="inspector-row inspector-switch">
           <span className="inspector-label"><span className="task-flagged"><FlagGlyph /></span>Flagged</span>
           <Switch label="Flagged" hideLabel checked={task.flagged ?? false} onChange={(on) => void tasks.change(list, task, { flagged: on })} />
@@ -720,91 +736,39 @@ function TaskInspector({ tasks, list, task, onAsk, onOpen }: { onOpen?: ((target
           <button type="button" className="side-start" onClick={() => ask(`Help me get “${task.text}” done${task.due ? ` by ${task.due}` : ''}: what do I need, and what should I do first?`)}>Help me do it</button>
         </section>
       )}
-      {!one && <footer className="task-inspector-foot">
+      {!inBar && <footer className="task-inspector-foot">
+        {noSide && <button type="button" className="btn" onClick={() => { if (!task.done) tasks.pick(null); void (task.done ? tasks.change(list, task, { done: false }) : tasks.complete(list, task)); }}>{task.done ? 'Mark not done' : 'Mark done'}</button>}
         <button type="button" className="btn danger" onClick={() => void tasks.remove(list, task)}>Delete task</button>
       </footer>}
     </aside>
   );
 }
 
-const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-const saidWords = (said: { due: string; time?: string; repeat?: string }, now: Date) => [dueLabel(said.due, now).text, said.time ? timeWords(said.time, now) : '', said.repeat ? lowerFirst(repeatName(said.repeat)) : ''].filter(Boolean).join(', ');
-
-/** The add field: a date said at the end ("tomorrow", "by fri") becomes the deadline, shown as a chip to take back.
- *  `defaultWhen`: what a task typed here is planned for (today in Today, the day under a day in Upcoming, Someday). */
-function NewTask({ tasks, placeholder, target, defaultWhen, focusToken, heading }: { tasks: TasksState; placeholder: string; target: string; defaultWhen: string | null; focusToken: number; heading?: TaskAt }) {
-  const [text, setText] = useState('');
-  const [due, setDue] = useState('');
-  const [literal, setLiteral] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const typing = useRef(text);
-  typing.current = text;
-  useEffect(() => { if (focusToken) input.current?.focus(); }, [focusToken]);
-  const now = new Date();
-  const said = literal || due ? null : parseWhenAndTime(text, now);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const words = (said ? said.text : text).trim();
-    if (!words) return;
-    const date = due || said?.due || null;
-    // "Buy potatoes tomorrow" typed in Today is for tomorrow, not today; "Pay rent by Friday" is still for today.
-    const elsewhere = !due && !!said && said.due !== defaultWhen && !/^(by|due)\b/i.test(said.phrase);
-    // Cleared at once, so the next task can be typed while this one is written; put back only if it was refused and nothing new was typed.
-    const typed = { text, due, literal };
-    setText(''); setDue(''); setLiteral(false);
-    input.current?.focus();
-    const options = { ...(said?.time && date === said.due ? { time: said.time } : {}), ...(said?.repeat ? { repeat: said.repeat } : {}), ...(defaultWhen && !elsewhere ? { when: defaultWhen } : {}), ...(heading ? { heading } : {}) };
-    const added = await tasks.add(target, words, date, Object.keys(options).length ? options : undefined);
-    if (!added && typing.current === '') { setText(typed.text); setDue(typed.due); setLiteral(typed.literal); }
-  };
-  // Several lines pasted into the empty field are a task each, as in Things.
-  const paste = (event: ClipboardEvent<HTMLInputElement>) => {
-    const field = event.currentTarget;
-    if (field.selectionStart !== 0 || field.selectionEnd !== field.value.length) return;
-    const lines = tasksSaid(event.clipboardData.getData('text/plain'), new Date());
-    if (lines.length < 2) return;
-    event.preventDefault();
-    const day = due || null;
-    setText(''); setDue(''); setLiteral(false);
-    void makeTasks(lines.map((t) => (t.due || !day ? t : { ...t, due: day })), { list: target, ...(defaultWhen ? { when: defaultWhen } : {}), ...(heading ? { heading } : {}) }).then(async (made) => { await tasks.refresh(); offerUndo({ ...made, undo: async () => { const ok = await made.undo(); await tasks.refresh(); return ok; } }); });
-  };
-  return (
-    <form className="task-new" data-typing={text !== '' || due !== '' || undefined} onSubmit={(e) => void submit(e)}>
-      <svg className="task-plus" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
-      <input ref={input} data-bare aria-label="New task" placeholder={placeholder} value={text} maxLength={500} onPaste={paste} onChange={(e) => { setText(e.target.value); if (!e.target.value) setLiteral(false); }}
-        onKeyDown={(e) => { if (e.key === 'ArrowDown') { const first = e.currentTarget.closest('.tasks-main')?.querySelector<HTMLElement>('.task-line[tabindex]'); if (first) { e.preventDefault(); first.focus(); } } }} />
-      {said && (
-        <button type="button" className="chip task-when" title={`“${said.phrase}” sets its deadline${said.repeat ? ' and how it repeats' : ''}.${said.odd ? ` ${said.odd}.` : ''} Click to keep it as words.`} aria-label={`Deadline ${saidWords(said, now)}. Keep “${said.phrase}” as words instead`} onClick={() => { setLiteral(true); input.current?.focus(); }}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="12" rx="1.5" /><path d="M3.5 8h13" /></svg>
-          {saidWords(said, now)}
-          <span aria-hidden="true" className="chip-x">×</span>
-        </button>
-      )}
-      <input type="date" className="task-date" aria-label="Deadline for the new task" value={due} onChange={(e) => setDue(e.target.value)} />
-    </form>
-  );
-}
-
 /** The open list or view: a field to add to it at the top, the open tasks, and the completed ones folded away. */
 const SORT_KEY = 'mobius.tasks.sort';
 const FILTER_KEY = 'mobius.tasks.filter';
+const AS_KEY = 'mobius.tasks.as';
 function remembered<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try { const v = window.localStorage.getItem(key); if (v && (allowed as readonly string[]).includes(v)) return v as T; } catch { /* Nothing kept. */ }
   return fallback;
 }
 
-export function TasksPage({ tasks, focusToken = 0, review = null, working = false, onAsk, onOpen, listPanels = [], goal }: { /** Opens what a task was made from. */ onOpen?: (target: HubTarget) => void; /** The goal of the space a list belongs to, shown at the list's head (tasks-goal.tsx); nothing for a list that is no space's. */ goal?: (list: string, done: number, total: number) => ReactNode; tasks: TasksState; focusToken?: number; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Mobius's last turn changed the open list, and it waits to be kept. */ review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; onAsk?: (prompt: string) => void }) {
-  const one = useOneBar();
+export function TasksPage({ tasks, focusToken = 0, review = null, working = false, onAsk, onOpen, listPanels = [], goal, milestones }: { /** The milestones of the space a list belongs to, for its timeline. */ milestones?: (list: string) => readonly ProjectMilestone[]; /** Opens what a task was made from. */ onOpen?: (target: HubTarget) => void; /** The goal of the space a list belongs to, shown at the list's head (tasks-goal.tsx); nothing for a list that is no space's. */ goal?: (list: string, done: number, total: number) => ReactNode; tasks: TasksState; focusToken?: number; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Mobius's last turn changed the open list, and it waits to be kept. */ review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; onAsk?: (prompt: string) => void }) {
+  const one = useOneBar(), noSide = useNoSide();
   const [showDone, setShowDone] = useState(false);
   const [dropEnd, setDropEnd] = useState(false);
   // The tool row's Sort and Filter, kept on this device.
   const [sort, setSort] = useState<TaskSort>(() => remembered(SORT_KEY, TASK_SORTS.map((x) => x.id), 'manual'));
   const [filter, setFilter] = useState<TaskFilter>(() => remembered(FILTER_KEY, TASK_FILTERS.map((x) => x.id), 'all'));
+  const [as, setAs] = useState<ListAs>(() => remembered(AS_KEY, ['list', 'timeline'], 'list'));
   const choose = <T extends string>(key: string, set: (v: T) => void) => (v: T) => { set(v); try { window.localStorage.setItem(key, v); } catch { /* Not kept. */ } };
   // New task (N, or the tool row's +): the add row takes the keys.
   const [newToken, setNewToken] = useState(0);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // With no side bar Ctrl+N is for a task as well: the field is all there is to press.
+      const make = noSide && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n' && !e.defaultPrevented;
+      if (make) { e.preventDefault(); setNewToken((n) => n + 1); return; }
       if (e.key !== 'n' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
       if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]')) return;
       e.preventDefault();
@@ -812,16 +776,25 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
-  const now = new Date();
+  }, [noSide]);
   const view = tasks.view;
   const query = tasks.query.trim();
+  // Today with no side bar is the day itself: tasks between the events, what comes next beside them, what is done last.
+  const day = noSide && !query && view.kind === 'smart' && view.id === 'today';
+  useMinute(day);
+  const now = new Date();
+  const { events, calendars } = useEventsToday(day, isoDay(now));
+  // The timeline has no field to add a task until one is asked for (N, or the bar's +).
+  const [quiet, setQuiet] = useState(focusToken);
+  const asked = focusToken + newToken;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only on arriving: a later ask is what shows the field.
+  useEffect(() => { setQuiet(asked); }, [as, view]);
   const main = useRef<HTMLDivElement>(null);
   useArrivals(main, `${JSON.stringify(view)} ${query}`, tasks.made, 'row', (root, key) => [...root.querySelectorAll<HTMLElement>('.task')].find((el) => el.dataset.task === key) ?? null);
   // Undo, from the menus or Ctrl+Z outside a text field, puts back the task just deleted or ticked off.
   useEffect(() => onCommand('undo', () => void tasks.undoLast()), [tasks]);
   useEffect(() => {
-    if (!tasks.deleted && !tasks.finished) return undefined;
+    if (!tasks.deleted && !tasks.finished && !tasks.moved) return undefined;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.defaultPrevented || e.key.toLowerCase() !== 'z') return;
@@ -875,8 +848,11 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     .filter((r) => r.task.parent == null || !rows.some((p) => p.list === r.list && p.task.line === r.task.parent))
     .map((at) => ({ at, subtasks: rows.filter((r) => r.list === at.list && r.task.parent === at.task.line).map((r) => r.task) }));
 
+  const timeline = view.kind === 'list' && !query && as === 'timeline';
   let body: ReactNode;
   let changeShown = false;
+  /** How many are left today, beside the page's name. */
+  let left = 0;
   let empty = '';
   if (query) {
     // A tag (from Tags) lists its open tasks, as its count says; a search in words finds done ones too.
@@ -900,7 +876,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     // answers, as under a change anywhere in the panel look.
     const changed = review ? open.filter((task) => proposal.isNew(task.text)) : [];
     const lastNew = changed[changed.length - 1];
-    changeShown = lastNew !== undefined;
+    changeShown = lastNew !== undefined && !timeline;
     const listName = view.name;
     const heads = tasks.headings[listName] ?? [];
     const rowsOf = (items: TaskItem[]) => items.map((task) => [
@@ -923,7 +899,17 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
         if (d && t && d.list === listName) { e.preventDefault(); void tasks.moveInto(listName, t, h); }
       },
     });
-    body = (
+    const nameHeading = naming && (
+      <form className="task-heading-name" onSubmit={(e) => { e.preventDefault(); const name = String(new FormData(e.currentTarget).get('name') ?? '').trim(); setNaming(false); if (name) void tasks.addHeading(listName, name); }}>
+        <input autoFocus name="name" data-bare aria-label="Heading name" placeholder="Heading name" maxLength={120}
+          onBlur={(e) => e.currentTarget.form?.requestSubmit()} onKeyDown={(e) => { if (e.key === 'Escape') setNaming(false); }} />
+      </form>
+    );
+    // The timeline takes the same tasks, done ones and subtasks too, by the same Show and Sort.
+    const tops = timeline ? arrange(nest(list).map((n) => ({ task: n.task })), sort, filter, now).map((r) => r.task) : [];
+    body = timeline ? (
+      <TasksTimeline tasks={tasks} list={listName} shown={tops.flatMap((t) => [t, ...subsOf(t)])} headings={filter === 'all' ? heads : heads.filter((h) => tops.some((t) => t.heading === h.line))} milestones={milestones?.(listName) ?? []} now={now} naming={nameHeading} />
+    ) : (
       <>
         <ul className="task-items" role="list" aria-label="To do">{rowsOf(open.filter((t) => t.heading == null))}</ul>
         {heads.map((h) => {
@@ -958,12 +944,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
             </section>
           );
         })}
-        {naming && (
-          <form className="task-heading-name" onSubmit={(e) => { e.preventDefault(); const name = String(new FormData(e.currentTarget).get('name') ?? '').trim(); setNaming(false); if (name) void tasks.addHeading(listName, name); }}>
-            <input autoFocus name="name" data-bare aria-label="Heading name" placeholder="Heading name" maxLength={120}
-              onBlur={(e) => e.currentTarget.form?.requestSubmit()} onKeyDown={(e) => { if (e.key === 'Escape') setNaming(false); }} />
-          </form>
-        )}
+        {nameHeading}
         <div className="task-drop-end" data-drop={dropEnd || undefined}
           onDragOver={(e) => { if (isTaskDrag(e)) { e.preventDefault(); setDropEnd(true); } }} onDragLeave={() => setDropEnd(false)}
           onDrop={(e) => { setDropEnd(false); const d = dragged(e); const t = d && findTask(tasks, d); if (d && t) { e.preventDefault(); void tasks.move(d.list, t, view.name); } }} />
@@ -972,7 +953,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
             <div className="tasks-done-head">
               <button type="button" className="notebook-toggle" aria-expanded={showDone} onClick={() => setShowDone((v) => !v)}>
                 <svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3 7.5 6 4.5 9" /></svg>
-                <span>Completed · {done.length}</span>
+                <span>{noSide ? `Done ${done.length}` : `Completed · ${done.length}`}</span>
               </button>
               <Menu label="Completed" align="end" entries={[{ label: `Clear ${done.length} completed`, run: () => void tasks.clearDone(view.name) }]}
                 trigger={<button type="button" className="strip-btn tasks-done-more" aria-label="More for Completed" title="More"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.2" /><circle cx="10" cy="10" r="1.2" /><circle cx="15" cy="10" r="1.2" /></svg></button>} />
@@ -989,6 +970,26 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     if (open.length === 0 && split.open.length > 0) empty = 'No tasks match this filter.';
     else if (open.length === 0 && done.length === 0 && heads.length === 0) empty = 'Type above to add a task, or ask Mobius to plan it with you.';
     else if (open.length === 0 && heads.length === 0) empty = 'All done.';
+  } else if (day) {
+    const rows = smartView('today', tasks.all, now);
+    const shown = withSubtasks(arrange(rows, sort, filter, now));
+    const done = withSubtasks(doneToday(tasks.all, now));
+    const today = isoDay(now);
+    left = withSubtasks(rows).length;
+    const dayRow = ({ at, subtasks }: (typeof shown)[number]) => row(at, { showList: true, subtasks, hideDue: at.task.due === today });
+    body = (
+      <>
+        <TasksToday rows={shown} events={events} calendars={calendars} now={now} row={dayRow} onEvent={onOpen && ((e) => onOpen({ app: 'calendar', date: e.start.slice(0, 10), event: e.id }))} />
+        {rows.length === 0 && <p className="tasks-empty">{done.length > 0 ? 'All done for today.' : 'Nothing planned or due today.'}</p>}
+        {rows.length > 0 && shown.length === 0 && <p className="tasks-empty">No tasks match this filter.</p>}
+        {done.length > 0 && (
+          <section className="day-part day-done" aria-label="Done today">
+            <h2 className="day-part-name"><button type="button" title="Everything done" onClick={() => tasks.setView({ kind: 'smart', id: 'completed' })}>Done<span> {done.length}</span></button></h2>
+            <ul className="task-items" role="list" aria-label="Done today">{done.map(({ at, subtasks }) => row(at, { showList: false, subtasks, hideDue: true }))}</ul>
+          </section>
+        )}
+      </>
+    );
   } else {
     const rows = smartView(view.id, tasks.all, now);
     if (view.id === 'all' || view.id === 'someday') {
@@ -1032,19 +1033,31 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
   }
   const title = view.kind === 'list' ? view.name : smartName(view.id);
   // Details (right dock): there while a task is picked. Hiding it puts the task down, so the next one opens it again.
-  const panels: readonly PanelSpec[] = picked ? [...listPanels, { id: 'details', name: 'Details', dock: 'right', shown: true, onHide: () => tasks.pick(null), render: () => (
+  // With no side bar they stand beside the task instead (`PanelTab`), and hiding them there puts the task down as well.
+  const inspector = useInspector();
+  const besideOpen = noSide && inspector.open;
+  const wasBeside = useRef(false);
+  const { pick } = tasks;
+  useEffect(() => { if (wasBeside.current && !besideOpen && noSide) pick(null); wasBeside.current = besideOpen; }, [besideOpen, noSide, pick]);
+  const panels: readonly PanelSpec[] = picked && !noSide ? [...listPanels, { id: 'details', name: 'Details', dock: 'right', shown: true, onHide: () => tasks.pick(null), render: () => (
     <TaskInspector key={`${picked.list}:${picked.task.text}`} tasks={tasks} list={picked.list} task={picked.task} onAsk={ask} onOpen={onOpen} />
   ) }] : listPanels;
+  const adding = {
+    tasks, target: addTo?.list ?? target, heading: addTo?.heading, focusToken: focusToken + newToken + (addTo?.token ?? 0),
+    defaultWhen: addTo?.when ?? (view.kind === 'smart' ? (view.id === 'today' ? isoDay(now) : view.id === 'someday' ? SOMEDAY : null) : null),
+    placeholder: addTo ? `Add a task ${addTo.label}` : noSide ? 'Call the bank tomorrow at 9' : view.kind === 'list' ? `Add to ${view.name}` : view.id === 'today' ? 'Add something for today' : view.id === 'someday' ? 'Add something for someday' : `Add to ${DEFAULT_LIST_NAME}`,
+  };
   const filters: MenuEntry[] = TASK_FILTERS.map((f) => ({ label: f.name, checked: filter === f.id, run: () => choose<TaskFilter>(FILTER_KEY, setFilter)(f.id) }));
   const sorts: MenuEntry[] = TASK_SORTS.map((o) => ({ label: o.name, checked: sort === o.id, run: () => choose<TaskSort>(SORT_KEY, setSort)(o.id) }));
   const many = tasks.chosen.length > 0;
   const look: TasksLook = {
     onHeading: view.kind === 'list' && !query ? () => setNaming(true) : null,
     filter: filters, filtered: filter === 'all' ? null : TASK_FILTERS.find((f) => f.id === filter)?.name ?? null,
+    as: view.kind === 'list' && !query ? { now: as, set: choose<ListAs>(AS_KEY, setAs) } : null,
     sort: sorts, sorted: sort === 'manual' ? null : TASK_SORTS.find((o) => o.id === sort)?.name ?? null,
   };
   const bar = one ? (
-    <TasksBar onAdd={() => setNewToken((n) => n + 1)} look={look}
+    <TasksBar onAdd={() => setNewToken((n) => n + 1)} look={look} looks={!query && (view.kind === 'list' || view.id === 'today')}
       days={[...quickDays(now), { label: 'Someday', day: SOMEDAY }, { label: 'Anytime', day: null }]}
       lists={tasks.lists.map((l) => l.name).filter((l) => many || l !== picked?.list)}
       picked={many ? {
@@ -1102,45 +1115,57 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
       )}
     </>
   );
+  const work = (
+    <>
+      {/* The list's name leads the page, as in Things, with how many are left beside it (subtasks not counted on their own, as in the top bar). */}
+      {(() => {
+        const name = !query && (
+        <h1 className="tasks-title" data-view={view.kind === 'smart' ? view.id : undefined}>{view.kind === 'list' ? <ListRing done={(tasks.all[view.name] ?? []).filter((t) => t.done).length} total={(tasks.all[view.name] ?? []).length} /> : <SmartIcon id={view.id} />}<span>{title}</span>{view.kind === 'list' && (() => { const left = nest(tasks.all[view.name] ?? []).filter((n) => !n.task.done).length; return <span className="tasks-title-count">{left === 0 ? 'All done' : `${left} to do`}</span>; })()}{day && left > 0 && <span className="tasks-title-count">{left} left</span>}</h1>
+        );
+        // With no side bar Show and Sort are under the page's name, and stand here only while they are on.
+        const over = !noSide || look.filtered !== null || look.sorted !== null;
+        if (one && over) return <div className="tasks-head">{name}<TasksOver {...look} onHeading={noSide ? null : look.onHeading} /></div>;
+        return one || look.as ? <div className="tasks-head">{name}{look.as && <TasksAs as={look.as} />}</div> : name;
+      })()}
+      {!query && view.kind === 'list' && goal?.(view.name, (tasks.all[view.name] ?? []).filter((t) => t.done).length, (tasks.all[view.name] ?? []).length)}
+      {review && !working && view.kind === 'list' && !changeShown && (
+        <div className="note-review" role="status">
+          <span className="review-dot" aria-hidden="true" />
+          <span className="note-review-text">Mobius changed this list in its last turn.<WhyThis conversation={review.conversation} /></span>
+          <ReviewActions onKeep={proposal.keep} onDiscard={proposal.discard} discardTitle="Put this list back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
+          {proposal.problem && <span className="review-problem" role="alert">{proposal.problem}</span>}
+        </div>
+      )}
+      {query && <p className="tasks-searching">{tagSearched(query) ? `Tagged #${tagSearched(query)}` : `Results for “${query}”`} <button type="button" className="btn" onClick={() => tasks.setQuery('')}>Clear</button></p>}
+      {!noSide && !query && !(view.kind === 'smart' && view.id === 'completed') && !(timeline && asked === quiet) && <NewTask {...adding} />}
+      {tasks.message && <p className="tasks-message" role="alert">{tasks.message}</p>}
+      {body}
+      {empty && <p className="tasks-empty">{empty}</p>}
+      {/* Nothing in any list yet: a list to start from. */}
+      {!query && tasks.loaded && tasks.canStart && Object.values(tasks.all).every((l) => l.length === 0) && (
+        <Starts label="Start a list from" starts={TASK_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview title={s.name} markdown={s.text} />, run: () => void tasks.startList(s) }))} />
+      )}
+    </>
+  );
   return (
     <PanelLayout app="tasks" panels={panels}>
       {bar}
-      <ToolbarUndoFrom canUndo={!!(tasks.deleted || tasks.finished)} canRedo={false} />
-      <section className="tasks-page" aria-label={query ? 'Search results' : title} data-inspecting={picked ? true : undefined}>
+      <ToolbarUndoFrom canUndo={!!(tasks.deleted || tasks.finished || tasks.moved)} canRedo={false} />
+      <section className="tasks-page" aria-label={query ? 'Search results' : title} data-inspecting={picked ? true : undefined} data-desk={noSide || undefined} data-day={day || undefined} data-as={timeline ? 'timeline' : undefined}>
         <div ref={main} className="tasks-main" data-color={view.kind === 'list' && !query ? listColor(view.name) : undefined}>
-          {/* The list's name leads the page, as in Things, with how many are left beside it (subtasks not counted on their own, as in the top bar). */}
-          {(() => {
-            const name = !query && (
-            <h1 className="tasks-title" data-view={view.kind === 'smart' ? view.id : undefined}>{view.kind === 'list' ? <ListRing done={(tasks.all[view.name] ?? []).filter((t) => t.done).length} total={(tasks.all[view.name] ?? []).length} /> : <SmartIcon id={view.id} />}<span>{title}</span>{view.kind === 'list' && (() => { const left = nest(tasks.all[view.name] ?? []).filter((n) => !n.task.done).length; return <span className="tasks-title-count">{left === 0 ? 'All done' : `${left} to do`}</span>; })()}</h1>
-            );
-            return one ? <div className="tasks-head">{name}<TasksOver {...look} /></div> : name;
-          })()}
-          {!query && view.kind === 'list' && goal?.(view.name, (tasks.all[view.name] ?? []).filter((t) => t.done).length, (tasks.all[view.name] ?? []).length)}
-          {review && !working && view.kind === 'list' && !changeShown && (
-            <div className="note-review" role="status">
-              <span className="review-dot" aria-hidden="true" />
-              <span className="note-review-text">Mobius changed this list in its last turn.<WhyThis conversation={review.conversation} /></span>
-              <ReviewActions onKeep={proposal.keep} onDiscard={proposal.discard} discardTitle="Put this list back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
-              {proposal.problem && <span className="review-problem" role="alert">{proposal.problem}</span>}
-            </div>
-          )}
-          {query && <p className="tasks-searching">{tagSearched(query) ? `Tagged #${tagSearched(query)}` : `Results for “${query}”`} <button type="button" className="btn" onClick={() => tasks.setQuery('')}>Clear</button></p>}
-          {!query && view.kind === 'smart' && view.id === 'completed' ? null : !query && (
-            <NewTask tasks={tasks} target={addTo?.list ?? target} heading={addTo?.heading} focusToken={focusToken + newToken + (addTo?.token ?? 0)}
-              defaultWhen={addTo?.when ?? (view.kind === 'smart' ? (view.id === 'today' ? isoDay(now) : view.id === 'someday' ? SOMEDAY : null) : null)}
-              placeholder={addTo ? `Add a task ${addTo.label}` : view.kind === 'list' ? `Add to ${view.name}` : view.id === 'today' ? 'Add something for today' : view.id === 'someday' ? 'Add something for someday' : `Add to ${DEFAULT_LIST_NAME}`} />
-          )}
-          {tasks.message && <p className="tasks-message" role="alert">{tasks.message}</p>}
-          {body}
-          {empty && <p className="tasks-empty">{empty}</p>}
-          {/* Nothing in any list yet: a list to start from. */}
-          {!query && tasks.loaded && tasks.canStart && Object.values(tasks.all).every((l) => l.length === 0) && (
-            <Starts label="Start a list from" starts={TASK_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview title={s.name} markdown={s.text} />, run: () => void tasks.startList(s) }))} />
-          )}
+          {day ? <div className="tasks-day-page"><div className="tasks-day-work">{work}</div><TasksNext tasks={tasks} now={now} /></div> : work}
         </div>
+        {noSide && <NewTaskFoot {...adding} onEscape={() => setAddTo(null)} />}
+        {noSide && <PanelTab id="details" name="Details" shown beside={picked?.task.text ?? null}>{picked
+          ? <TaskInspector key={`${picked.list}:${picked.task.text}`} tasks={tasks} list={picked.list} task={picked.task} onAsk={ask} onOpen={onOpen} />
+          : <p className="tasks-empty">Choose a task to see its details.</p>}</PanelTab>}
         {tasks.finished && !tasks.deleted && (
           <UndoToast text={`Completed “${tasks.finished.text}”.${tasks.finished.freed.length === 1 ? ` “${tasks.finished.freed[0]}” can start` : tasks.finished.freed.length > 1 ? ` ${tasks.finished.freed.length} tasks can start` : ''}`.replace(/\.$/, '')} onUndo={() => void tasks.undoComplete()} onDismiss={tasks.dismissFinished} />
         )}
+        {tasks.moved && !tasks.deleted && !tasks.finished && (() => {
+          const to = tasks.moved.to && daysOf(tasks.moved.to);
+          return <UndoToast text={tasks.moved.back.length === 1 ? `Moved “${tasks.moved.back[0]!.text}”${to ? ` to ${to.tooLate ? spanWords(to.planned!, to.planned!) : spanWords(to.start, to.end)}` : ''}` : `Moved ${tasks.moved.back.length} tasks`} onUndo={() => void tasks.undoMoved()} onDismiss={tasks.dismissMoved} />;
+        })()}
         {tasks.deleted && (
           <UndoToast text={tasks.deleted.kind === 'tasks' ? `Deleted ${tasks.deleted.count} ${tasks.deleted.count === 1 ? 'task' : 'tasks'}` : `${tasks.deleted.kind === 'list' ? 'Deleted the list' : 'Deleted'} “${tasks.deleted.kind === 'list' ? tasks.deleted.list : tasks.deleted.text}”`} onUndo={() => void tasks.undoDelete()} onDismiss={tasks.dismissDeleted} />
         )}
