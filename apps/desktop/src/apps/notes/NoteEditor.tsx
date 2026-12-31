@@ -59,7 +59,7 @@ import { useDictation } from '../../composer/useDictation';
 import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, whyLine } from '../../review/ReviewBar';
 import { changeBlocks, useTallChanges, type ChangeView } from '../../editor/change-blocks';
 import { usePublishSuggestions } from '../../common/pages/Comments';
-import { isTemplate, acceptGroup } from '../../common/pages/docs-view';
+import { folderForNew, isTemplate, acceptGroup } from '../../common/pages/docs-view';
 import { showTag, tagRanges, tagsIn } from '../../common/pages/note-tags';
 import { citedLines, takeCite } from './note-sources';
 import { countWords } from '../docs/Docs';
@@ -1357,7 +1357,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
       {history === 'list' && path && <NoteHistory path={path} text={notes.text} onRestore={restore} onClose={() => setHistory(false)} />}
       {one && diff === null && !history && <>
         {filePicker}
-        <NotesBar editor={source ? null : editor} mod={MOD()} foot={wall ? { all: () => void toWall(notes, section.current), make: () => newItemIn(notes, path?.split('/')[0], 'Notes'), dictate: listening ? null : dictate, meeting: listening ? null : startMeeting } : null} add={adds} share={shares} onChecklist={checklist} onUseTable={tableOut} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
+        <NotesBar editor={source ? null : editor} mod={MOD()} foot={wall ? { all: () => void toWall(notes, section.current), make: () => newItemIn(notes, folderForNew(path ?? undefined, notes.notebooks), 'Notes'), dictate: listening ? null : dictate, meeting: listening ? null : startMeeting } : null} add={adds} share={shares} onChecklist={checklist} onUseTable={tableOut} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
           comments={commentState.available && !source ? { count: openComments, open: inspector.open && inspector.active === 'comments', toggle: () => (inspector.open && inspector.active === 'comments' ? inspector.setOpen(false) : inspector.show('comments')) } : null}
           stops={<>{stops}{reading && <ListenButton id={`note:${path ?? ''}`} className="one-tool one-listen" startNow text={() => notes.text} />}</>} />
       </>}

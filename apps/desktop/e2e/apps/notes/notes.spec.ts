@@ -1000,7 +1000,20 @@ test('a new note starts from a kept template, dated today, and a note saved as a
   await side().getByRole('button', { name: 'Standup', exact: true }).click();
   await notesMenu('Save as template');
   await expect.poll(() => fs.existsSync(file('Templates', 'Standup.md'))).toBe(true);
+  // The note stays open, so a new one goes beside it and not among the templates.
+  await expect(shell().getByText(/^Saved as a template/)).toBeVisible();
+  await expect(text()).toContainText('Yesterday');
+  await shell().keyboard.press('Control+n');
+  await expect.poll(() => fs.existsSync(file('Work', 'Untitled.md'))).toBe(true);
+  // Nor does one started while a template is open.
   await side().getByRole('button', { name: 'Standup', exact: true }).first().click();
+  await notesMenu('Edit templates…');
+  await expect.poll(() => fs.existsSync(file('Templates', 'Project.md'))).toBe(true);
+  await expect(shell().locator('.toolbar-sub')).toContainText('Templates');
+  await expect(text()).toContainText('Yesterday');
+  await shell().keyboard.press('Control+n');
+  await expect.poll(() => fs.readdirSync(file('Work')).filter((f) => f.startsWith('Untitled')).length).toBe(2);
+  expect(fs.readdirSync(file('Templates')).filter((f) => f.startsWith('Untitled'))).toEqual([]);
   await notesMenu('New from Standup');
   await expect.poll(() => fs.readdirSync(file('Work')).filter((f) => f.startsWith('Standup')).length).toBe(2);
 });

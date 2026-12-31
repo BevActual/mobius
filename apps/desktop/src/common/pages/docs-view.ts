@@ -6,6 +6,10 @@ export const TEMPLATES_FOLDER = 'Templates';
 
 export const isTemplate = (path: string | undefined): boolean => !!path && path.split('/')[0]?.toLowerCase() === TEMPLATES_FOLDER.toLowerCase();
 
+/** Where a new page goes: the open page's folder, else the first one. Never Templates, where it would be a new template. */
+export const folderForNew = (open: string | undefined, notebooks: readonly Notebook[]): string | undefined =>
+  open && !isTemplate(open) ? open.split('/')[0] : notebooks.find((n) => !isTemplate(`${n.name}/`))?.name;
+
 /** The templates kept, by name. */
 export function templatesIn(notebooks: readonly Notebook[]): NotePage[] {
   const folder = notebooks.find((n) => n.name.toLowerCase() === TEMPLATES_FOLDER.toLowerCase());
