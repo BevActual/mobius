@@ -46,7 +46,7 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
 - **Overview and Open**, top right: two views of the same space. The Desk starts on Overview and a space on Open, and
   each remembers the one it was left in. Going between them, a card that is in both goes from one place to the other.
 - **Overview**: Needs you (with the one button that answers each row, and the rest behind its menu), Today, or Coming
-  up in a space, what Mobius is working on, or does next, the space's widgets, Carry on, and Made for you (the morning brief, and a card Mobius made:
+  up in a space, what Mobius is working on, or does next, the space's widgets, Carry on, and Made for you ([while you were away](#while-you-were-away), else the morning brief, and a card Mobius made:
   [Made for you](made-for-you.md)). Three rows show, and the rest on
   asking. What Mobius has got ready before being asked is a row of Needs you: it opens
   to be read and changed, then kept or discarded. Carry on starts with what was used last. Mail's card says what is new
@@ -81,6 +81,20 @@ The first two are the calm rules that hold for [all of Mobius](guide.md#keeping-
   left to set up.
 
 In a window under about 1,100 px the Overview has two columns, and under about 760 px the field takes the whole width.
+
+## While you were away
+
+Back after two hours or more without a key or the pointer in any window of Mobius (`window/desk/away.ts`), the person
+finds one card in Made for you, on the Desk itself and not in a space, if anything happened in that time.
+
+- **Only their own things:** what Mobius finished, what it changed or has ready, what waits for a yes, and mail to answer.
+  Plain code gathers it from what the Desk has; no model writes it. No news, tips or suggestions, and no card on a quiet day.
+- **What needs a yes comes first**, four rows at most. What only finished folds into one line. One that needs a yes and doesn't
+  fit stays under Needs you, so nothing that waits is hidden, and nothing is in both places.
+- **Seen before said yes to:** Send, Keep all and Allow are there only once the reply, the changed files or the request is open in
+  its row. Send waits as Mail's own does, with Undo.
+- It has the morning brief's place, with the brief a press away.
+- **Done** puts what is left under Needs you. It is also gone once everything on it is dealt with, or by the next time away.
 
 ## Stepping back and forward
 

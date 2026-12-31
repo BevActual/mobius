@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAIN_BOT_ID, botOfConversation, type AgentWaiting, type ConversationInfo } from '@mobius/shared';
 import type { AppId } from '../../apps';
 import { appName } from '../../apps';
@@ -9,6 +9,7 @@ import { FORESIGHT, KIND_APP, changeForesight, discard, kept as keptReady, leave
 import { keepWork } from '../../apps/home/foresight-keep';
 import { useFirstApprovals, useInboxKept } from '../../apps/home/home-state';
 import { LATER, inboxItems, laterUntil, sortInbox, type InboxItem } from '../../apps/home/inbox';
+import { undoSendMs } from '../../apps/mail/mail-prefs';
 import { useFollowUps, waitingOn } from '../../apps/mail/mail-follow-ups';
 import { doneText, type BackgroundDone } from '../../mobius/background';
 import { jobLine, jobWaits, useServerJobs } from '../../mobius/server-jobs';
@@ -17,6 +18,7 @@ import { codeTaskOf } from '../../apps/code/code-task';
 import { ABILITY_MIN_STEPS } from '../../apps/store/ability-offer';
 import { abilityKept, saveAsAbility } from './save-ability';
 import type { MenuEntry } from '../../ui';
+import { splitAway, useAway } from './away';
 import type { DeskWindow } from './DeskLayer';
 
 /** One thing that waits for the person: what it is, the one button that answers it, and the rest behind its menu. */
@@ -38,6 +40,14 @@ export interface Need {
   here?: boolean;
   /** Setting Mobius up: not work that waits, so it doesn't fill an empty Desk. */
   setup?: boolean;
+  /** When it came about, for the card of what happened while the person was away; `yes` waits for theirs, `finished` for nothing. */
+  at?: number;
+  yes?: boolean;
+  finished?: boolean;
+  /** The button's word on that card, where it opens the thing and not what it does here. */
+  away?: string;
+  /** What is opened there before it is sent, kept or allowed. One that `stays` is no answer yet. */
+  look?: { words?: string; files?: readonly string[]; acts: { label: string; run: () => void | Promise<unknown>; stays?: boolean }[] };
 }
 
 /** Whether an account's problem is one only the person can put right: its password or its sign-in, not the connection. */
@@ -47,7 +57,7 @@ const WEEK = 7 * 86_400_000;
 const failedKey = (c: ConversationInfo) => `failed:${c.id}:${c.updated_ms}`;
 
 /** Taken back for a while after it is discarded or kept. */
-export interface DeskUndo { text: string; undo: () => void | Promise<void>; open?: () => void }
+export interface DeskUndo { text: string; undo: () => void | Promise<void>; open?: () => void; /** How long it can be. */ ms?: number }
 
 const UNDO_MS = 10_000;
 
@@ -60,7 +70,10 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const follow = useFollowUps();
   const jobs = useServerJobs();
   const [undo, setUndo] = useState<DeskUndo | null>(null);
-  useEffect(() => { if (!undo) return undefined; const t = window.setTimeout(() => setUndo(null), UNDO_MS); return () => window.clearTimeout(t); }, [undo]);
+  useEffect(() => { if (!undo) return undefined; const t = window.setTimeout(() => setUndo(null), undo.ms ?? UNDO_MS); return () => window.clearTimeout(t); }, [undo]);
+  const away = useAway();
+  const mailUndo = useRef(mail.undo);
+  mailUndo.current = mail.undo;
   const [reading, setReading] = useState<string | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const hold = async (key: string, run: () => Promise<unknown>) => {
@@ -79,7 +92,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const failed = conversation.list.filter((c) => c.activity === 'failed' && c.retry && c.waiting === 0 && now.getTime() - c.updated_ms < WEEK && !kept.kept.done.includes(failedKey(c)) && !handoffs.done.some((r) => r.conversation === c.id));
   const failedNeed = (c: ConversationInfo): Need => {
     const again = () => window.mobius.agent.send(c.id, c.retry!).then((r) => { if (!r.ok) setToast(r.error); }).finally(() => conversation.refresh());
-    return { key: failedKey(c), app: 'agent', title: c.title.trim() || 'New thread', line: `Stopped${c.why ? `: ${c.why}` : ' before it was finished'}`, space: nameOf(threadIn(c.id)), verb: 'Try again', here: true, open: () => conversation.select(c.id), act: again,
+    return { key: failedKey(c), at: c.updated_ms, app: 'agent', title: c.title.trim() || 'New thread', line: `Stopped${c.why ? `: ${c.why}` : ' before it was finished'}`, space: nameOf(threadIn(c.id)), verb: 'Try again', here: true, open: () => conversation.select(c.id), act: again,
       more: [{ label: 'Open the thread', run: () => conversation.select(c.id) }, { label: 'Put away', run: () => kept.done(failedKey(c)) }] };
   };
 
@@ -102,7 +115,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   };
   const aside = (item: InboxItem): MenuEntry[] => LATER.map((l, i) => ({ label: i === 0 ? 'Later today' : l.label, separated: i === 0, run: () => kept.later(item.key, laterUntil(l.id, new Date())) }));
   const inboxNeed = (item: InboxItem): Need => ({
-    key: item.key, app: item.app, title: item.name, line: item.text, space: nameOf(spaceOf(item)), late: item.text.startsWith('Overdue'), verb: item.task ? 'Done' : item.go, here: !!item.task,
+    key: item.key, ...(item.kind === 'reply' ? { at: item.at } : {}), app: item.app, title: item.name, line: item.text, space: nameOf(spaceOf(item)), late: item.text.startsWith('Overdue'), verb: item.task ? 'Done' : item.go, here: !!item.task,
     open: () => openItem(item), act: item.task ? () => finish(item) : () => openItem(item),
     more: [...(item.task ? [{ label: 'Open', run: () => openItem(item) }] : [{ label: 'Done', run: () => void finish(item) }]), ...aside(item)],
   });
@@ -129,8 +142,23 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
     setUndo({ text: `${r.title}: ${result.said}`, open: () => { if (result.open === 'drafts') { openApp('mail'); mail.setView({ kind: 'drafts' }); } else openTarget(result.open); },
       undo: async () => { await result.undo(); moved(); changeForesight((s) => putBack(s, r, at, null)); } });
   });
+  /** Sends a reply that is ready, as Mail's own Send does: it waits a few seconds, and Undo opens it again. */
+  const doSend = async (r: Ready) => {
+    const now = foresightState().ready.find((x) => x.id === r.id);
+    if (now?.work.type !== 'mail') return;
+    const { to, cc, subject, replyTo, body } = now.work;
+    const problem = await mail.send({ id: '', account: '', to, cc, subject, body, replyTo, by: 'you', why: '', updatedMs: 0 });
+    if (problem) { setToast(problem); return; }
+    changeForesight((s) => keptReady(s, now, Date.now()));
+    setUndo({ text: `Sending “${now.title}”`, ms: undoSendMs(), undo: () => mailUndo.current?.run() });
+  };
+  const lookAt = (r: Ready): Need['look'] => {
+    if (r.work.type === 'doc') return undefined;
+    const edit = { label: 'Edit', run: () => setReading(r.id), stays: true };
+    return { words: r.work.body.trim(), acts: [r.work.type === 'mail' && (r.work.to || r.work.replyTo) ? { label: 'Send', run: () => doSend(r) } : { label: 'Keep', run: () => doKeep(r.id) }, edit] };
+  };
   const readyNeed = (r: Ready): Need => ({
-    key: `ready:${r.id}`, app: r.work.type === 'doc' ? 'docs' : KIND_APP[r.kind], title: r.title, line: r.why, verb: 'Read', open: () => setReading(r.id), act: () => setReading(r.id),
+    key: `ready:${r.id}`, at: r.at, yes: true, ...(lookAt(r) ? { look: lookAt(r)! } : {}), app: r.work.type === 'doc' ? 'docs' : KIND_APP[r.kind], title: r.title, line: r.why, verb: 'Read', open: () => setReading(r.id), act: () => setReading(r.id),
     more: [{ label: 'Edit', run: () => setReading(r.id) }, { label: 'Keep', disabled: !r.work.body.trim(), run: () => void doKeep(r.id) }, { label: 'Discard', separated: true, run: () => doDiscard(r) },
       ...reasons(r, Date.now()).map((l) => ({ label: `Discard, and leave out ${l.label}`, run: () => doDiscard(r, l) }))],
   });
@@ -145,7 +173,9 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const onlyDone = (run: BackgroundDone) => run.files.length === 0 && !run.failed && !codeReview(run);
   const runNeed = (run: BackgroundDone): Need => {
     const review = codeReview(run), keeps = !review && run.files.length > 0, look = !!review || (!!run.failed && !keeps);
+    const at = conversation.list.find((c) => c.id === run.conversation)?.updated_ms;
     return {
+      ...(at !== undefined ? { at } : {}), ...(keeps ? { yes: true, away: 'See', look: { files: run.files, acts: [{ label: 'Keep all', run: () => { abilityKept(run); handoffs.keep(run); } }, { label: 'Open', run: () => openRun(run), stays: true }] } } : { away: 'Open', finished: onlyDone(run) }),
       key: `run:${run.conversation}`, app: review ? 'code' : 'agent', title: run.ask, line: review?.text ?? doneText(run.files, run, agentOf(run)), space: nameOf(threadIn(run.conversation)),
       verb: look ? 'Open' : keeps ? 'Keep all' : 'Put away', here: !look, open: () => openRun(run),
       act: () => { if (look) openRun(run); else if (keeps) { abilityKept(run); handoffs.keep(run); } else handoffs.drop(run.conversation); },
@@ -174,16 +204,17 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const needs: Need[] = [
     ...waiting.map((c): Need => {
       const ask = approvals[c.id], open = () => conversation.select(c.id);
-      return { key: `chat:${c.id}`, app: 'agent', title: c.title.trim() || 'New thread', line: ask ? `Wants to ${describeAction(ask.tool, ask.arguments) ?? `use ${ask.tool}`}` : 'Mobius has a question', space: nameOf(threadIn(c.id)),
+      const no = () => hold(`chat:${c.id}`, () => window.mobius.agent.resolve(ask!.requestId, false, 'once'));
+      return { key: `chat:${c.id}`, at: c.updated_ms, yes: true, ...(ask ? { away: 'See', look: { words: `Mobius wants to ${describeAction(ask.tool, ask.arguments) ?? `use ${ask.tool}`}.`, acts: [{ label: 'Allow', run: () => window.mobius.agent.resolve(ask.requestId, true, 'once') }, { label: 'Don’t allow', run: no }, { label: 'Open', run: open, stays: true }] } } : {}), app: 'agent', title: c.title.trim() || 'New thread', line: ask ? `Wants to ${describeAction(ask.tool, ask.arguments) ?? `use ${ask.tool}`}` : 'Mobius has a question', space: nameOf(threadIn(c.id)),
         verb: ask ? 'Allow' : 'Answer', here: !!ask, open, act: ask ? () => window.mobius.agent.resolve(ask.requestId, true, 'once') : open,
-        more: ask ? [{ label: 'Open the thread', run: open }, { label: 'Don’t allow', run: () => void hold(`chat:${c.id}`, () => window.mobius.agent.resolve(ask.requestId, false, 'once')) }] : [] };
+        more: ask ? [{ label: 'Open the thread', run: open }, { label: 'Don’t allow', run: () => void no() }] : [] };
     }),
     ...lockedOut,
     ...failed.filter((c) => ours(threadIn(c.id))).map(failedNeed),
     ...(foresight ? ready.map(readyNeed) : []),
     ...runs.filter((r) => r !== brief && !onlyDone(r)).sort((a, b) => b.at - a.at).map(runNeed),
     ...(space ? [] : jobs.jobs.filter(jobWaits)).map((job): Need => ({
-      key: `job:${job.id}`, app: job.app && job.app in APP_ICONS ? job.app as AppId : 'agent', title: job.ask, line: jobLine(job), verb: 'Keep', here: true, open: () => launch.places.activity?.(), act: () => jobs.keep(job),
+      key: `job:${job.id}`, at: job.updated, yes: true, away: 'See', look: { files: job.changed ?? [], ...(job.result ? { words: job.result } : {}), acts: [{ label: 'Keep', run: () => jobs.keep(job) }, { label: 'Discard', run: () => jobs.discard(job) }] }, app: job.app && job.app in APP_ICONS ? job.app as AppId : 'agent', title: job.ask, line: jobLine(job), verb: 'Keep', here: true, open: () => launch.places.activity?.(), act: () => jobs.keep(job),
       more: [{ label: 'Discard', run: () => void hold(`job:${job.id}`, () => jobs.discard(job)) }],
     })),
     ...(space ? [] : [...mobiusChanged]).map((app): Need => ({ key: `changed:${app}`, app, title: appName(app), line: 'Changed by Mobius while you were away', verb: 'Look', open: () => openApp(app), act: () => openApp(app), more: [] })),
@@ -206,6 +237,9 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const count = (id: string) => (id ? conversation.list.filter((c) => c.waiting > 0 && threadIn(c.id) === id).length + failed.filter((c) => threadIn(c.id) === id).length + all.filter((i) => spaceOf(i) === id).length + done.filter((r) => threadIn(r.conversation) === id).length
     : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...mobiusChanged].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + lockedOut.length + all.length);
 
-  return { needs, due, aways, brief, count, busy, hold, undo, setUndo, doKeep, doDiscard, reading: ready.find((r) => r.id === reading) ?? null, setReading, openRun, invited: new Set(shown.filter((i) => i.kind === 'invite').map((i) => i.key)) };
+  // What happened while the person was away is on its own card on the Desk, and not said twice.
+  const { rest, ...gone } = splitAway(needs, space ? null : away);
+
+  return { needs: rest, away: gone, due, aways, brief, count, busy, hold, undo, setUndo, doKeep, doDiscard, reading: ready.find((r) => r.id === reading) ?? null, setReading, openRun, invited: new Set(shown.filter((i) => i.kind === 'invite').map((i) => i.key)) };
 }
 export type DeskNeeds = ReturnType<typeof useDeskNeeds>;

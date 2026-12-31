@@ -175,7 +175,17 @@ div.dk-doing { position: relative; min-width: 0; }
 .dk-made h3 button { padding: 0; border: 0; background: none; }
 .dk-made .dk-panel > ul > li { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding: 3px 0; line-height: 20px; }
 .dk-made-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-.dk-panel + .dk-made-card { margin-top: 14px; }
+.dk-made > .dk-panel + :is(.dk-made-card, .dk-panel) { margin-top: 14px; }
+.dk-away h3 { margin: 0; }
+.dk-away > p { margin: 0 0 8px; color: var(--muted); line-height: 20px; }
+.dk-made .dk-away > ul > li { display: block; padding: 0; }
+.dk .dk-away .dk-need-open { min-height: 50px; gap: 12px; background: none; }
+.dk-away .dk-pill { min-width: 0; }
+.dk-away-look { padding: 6px 0 12px; }
+.dk-away-look > p { max-height: 180px; margin: 0; overflow-y: auto; white-space: pre-line; line-height: 20px; }
+.dk-away-look > ul > li { overflow: hidden; padding: 2px 0; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.dk-away > .dk-made-foot { flex-wrap: wrap; gap: 8px 16px; }
+.dk-away > .dk-made-foot > .dk-pill { margin-left: auto; }
 .dk .dk-pill[data-keep] { background: var(--ink); color: var(--on-ink); }
 .dk .dk-pill[data-keep]:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 86%, var(--paper)); }
 .dk-made-foot .desk-act { height: 32px; padding: 0 16px; border: 0; border-radius: 16px; }

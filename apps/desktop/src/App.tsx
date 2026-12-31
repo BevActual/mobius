@@ -75,6 +75,7 @@ import { TRY_ANOTHER_ASK, TryAnotherContext, TurnRunningContext } from './review
 import { ShortcutSheet } from './window/ShortcutSheet';
 import { shortcutSheet } from './window/shortcut-sheet';
 
+import { useWatchHere } from './window/desk/away';
 import { moreEntries, WORK_WINDOW, ALONE, KIND_NAME, CORE_LABEL, ViewTools, withAppMenu, entryItems, MobiusButton, NO_PANELS } from './window/parts';
 import { waysChoice } from './window/spaces/useWays';
 import { useAppData } from './window/useAppData';
@@ -292,6 +293,7 @@ export function App() {
 
   // What the cards Mobius makes read and press, wherever one shows.
   const kept = useKeepOnDesk(space, spaceInfo?.name, app === 'agent' && !settingsOpen ? undefined : stepDesk);
+  useWatchHere();
   const madeWorld: MadeWorld = { parts: APP_PARTS, keep: deskOn() && !WORK_WINDOW ? kept.keep : undefined, tasks: tasks.all, events: calendar.events, tick: (list, task, done) => tasks.change(list, task, { done }), open: openTarget, say: (words, card) => { if (!shows('agent')) setChatOpen(true); sendAsked(words, [madeItem(card)]); } };
 
   return (

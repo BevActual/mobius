@@ -9,6 +9,7 @@ import { useSchedules } from '../../apps/home/home-state';
 import { BRIEF_TITLE, briefLines } from '../../apps/home/brief';
 import { DeskWidgets, useWidgets } from './DeskWidgets';
 import type { useMadeSpot } from '../../common/made/useMadeSpot';
+import { DeskAway } from './DeskAway';
 import { DeskMade } from './DeskMade';
 import { BriefPlay } from '../../apps/home/Home';
 import { comingUp } from '../../common/work/projects-view';
@@ -146,7 +147,9 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, add, open,
   ));
   const mobius = jobs.length > 0 || later.length > 0;
   const { brief } = needs;
-  const spot = !!brief || !!made.spot;
+  // What happened while they were away has the brief's place, with the brief a press away.
+  const away = needs.away.shown.length > 0, [briefToo, setBriefToo] = useState(false);
+  const spot = away || !!brief || !!made.spot;
   // With widgets, what to go on with is one line of small pictures under them. While a space's own are first read there is
   // the line already; the first one kept in a space brings it once it is there.
   const kept = useWidgets(widgets), had = useRef({ space, some: widgets !== null });
@@ -162,7 +165,8 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, add, open,
   const madeHere = spot && (
     <section key="made" className="dk-made" data-fades aria-label="Made for you">
         <h2 data-glide="made-head">Made for you</h2>
-        {brief && <div className="dk-panel" data-glide="brief">
+        {away && <DeskAway needs={needs} brief={brief && { name: BRIEF_TITLE, shown: briefToo, show: () => setBriefToo(true) }} />}
+        {brief && (!away || briefToo) && <div className="dk-panel" data-glide="brief">
           <h3><button type="button" onClick={() => needs.openRun(brief)}>{BRIEF_TITLE}</button></h3>
           <ul>{briefLines(brief.text!, 5).map((line, i) => <li key={i}>{line}</li>)}</ul>
           <div className="dk-made-foot"><BriefPlay id={`brief:${brief.conversation}`} text={brief.text!} /><button type="button" className="dk-pill" aria-label={`Done with ${BRIEF_TITLE}`} onClick={() => w.handoffs.drop(brief.conversation)}>Done</button></div>
