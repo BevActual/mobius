@@ -1,4 +1,6 @@
 import { Marked } from 'marked';
+import { mathMarkup } from '../../../common/pages/math';
+import { piecesOf, setAside } from './math-text';
 import { chartData, chartOf, notebookLang, shownText, sqlOf, type NbChart, type Notebook } from '../code-notebook';
 import { chartLabels, chartNumber, chartTicks } from '../../../ui/Chart';
 
@@ -43,7 +45,7 @@ pre,code{font:13px/1.5 "JetBrains Mono",ui-monospace,Consolas,monospace}
 .out pre{margin:4px 0;white-space:pre-wrap}
 .err{color:#b42318}
 table{border-collapse:collapse;margin:8px 0;font-size:13px}th,td{border-bottom:1px solid #e5e5ea;padding:4px 10px;text-align:left}td.n{text-align:right;font-variant-numeric:tabular-nums}
-img{max-width:100%}.more{color:#86868b;font-size:12px}
+img{max-width:100%}.math{margin:12px 0;overflow-x:auto}.more{color:#86868b;font-size:12px}
 .chart{margin:8px 0}.chart svg{width:100%;height:auto;font:11px -apple-system,system-ui,sans-serif;fill:#86868b}.legend{display:flex;gap:14px;font-size:12px;margin-bottom:4px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
 @media (prefers-color-scheme:dark){body{background:#161617;color:#f5f5f7}.code{background:#232325}th,td{border-color:#38383a}}`;
 
@@ -98,11 +100,27 @@ export function chartSvg(categories: readonly string[], series: readonly { name:
   return `<figure class="chart">${legend}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(label)}">${out.join('')}</svg></figure>`;
 }
 
+/** A notebook's equations as MathML, for `notebookHtml` to put in the page. */
+export async function mathOf(nb: Notebook): Promise<Map<string, string>> {
+  const all = new Map<string, string>();
+  for (const c of nb.cells) for (const p of c.type === 'markdown' ? piecesOf(c.source) : []) {
+    if ('tex' in p) all.set(`block:${p.tex}`, await mathMarkup(p.tex, true));
+    else for (const tex of setAside(p.text).aside) all.set(`line:${tex}`, await mathMarkup(tex, false));
+  }
+  return all;
+}
+
 /** The notebook as one web page: text, code and what it gave (text, tables, figures, errors). Scripts never run in it. */
-export function notebookHtml(nb: Notebook, title: string): string {
+export function notebookHtml(nb: Notebook, title: string, math: ReadonlyMap<string, string> = new Map()): string {
+  const drawn = (tex: string, display: boolean) => math.get(`${display ? 'block' : 'line'}:${tex}`) ?? escapeHtml(tex);
+  const written = (source: string) => piecesOf(source).map((p) => {
+    if ('tex' in p) return `<div class="math">${drawn(p.tex, true)}</div>`;
+    const { text, aside } = setAside(p.text);
+    return (md.parse(text, { async: false }) as string).replace(/\uE000(\d+)\uE001/g, (_, i: string) => drawn(aside[Number(i)] ?? '', false));
+  }).join('');
   const body: string[] = [];
   for (const c of nb.cells) {
-    if (c.type === 'markdown') { body.push(`<section>${md.parse(c.source, { async: false }) as string}</section>`); continue; }
+    if (c.type === 'markdown') { body.push(`<section>${written(c.source)}</section>`); continue; }
     if (c.type === 'raw') { body.push(`<pre>${escapeHtml(c.source)}</pre>`); continue; }
     body.push(`${c.count !== null ? `<div class="count">[${c.count}]</div>` : ''}<pre class="code"><code>${escapeHtml(c.source.replace(/\s+$/, ''))}</code></pre>`);
     const out = c.outputs.map((o) => {

@@ -3,7 +3,8 @@ import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { MarkdownManager } from '@tiptap/markdown';
 import { ownMarked } from '../../common/library/note-files';
-import { BLOCK_MATH, INLINE_MATH, MathBlock, MathInline, mathMarkup } from './doc-math';
+import { BLOCK_MATH, INLINE_MATH, mathMarkup } from '../../common/pages/math';
+import { MathBlock, MathInline } from './doc-math';
 
 const extensions = [StarterKit, MathInline, MathBlock];
 getSchema(extensions);

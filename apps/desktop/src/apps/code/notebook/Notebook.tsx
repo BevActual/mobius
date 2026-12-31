@@ -3,10 +3,10 @@ import { isNotesFailure, type CodeCellFailure, type CodeCellResult, type DbResul
 import { colourLines } from '../code-view';
 import { IS_MAC } from '../code-edit';
 import {
-  EMPTY_NOTEBOOK, TABLE_ROWS, cellAs, cellSourceHidden, chartData, chartOf, copyOfCell, guessChart, newCell, tookWords, notebookLang, numberColumns, outputsOf, parseNotebook, serializeNotebook, shownText, sqlOf, tableText, withChart, withLang, withSourceHidden,
+  EMPTY_NOTEBOOK, TABLE_ROWS, cellAs, cellSourceHidden, chartData, chartOf, copyOfCell, givenOf, guessChart, newCell, withGiven, tookWords, notebookLang, numberColumns, outputsOf, parseNotebook, serializeNotebook, shownText, sqlOf, tableText, withChart, withLang, withSourceHidden,
   type NbCell, type NbChart, type NbLang, type NbOutput, type NbTable, type Notebook,
 } from '../code-notebook';
-import { RichText } from '../../../mobius/RichText';
+import { NotebookText } from './NotebookText';
 import { cellsAfter, numberText, numbersOf, withNumber, type NbNumber } from './notebook-numbers';
 import { CHART_ORDER, Chart } from '../../../ui/Chart';
 import { Button } from '../../../ui/Button';
@@ -383,7 +383,7 @@ export function NotebookCells({ text, path, file, onText, onSave, onRaw, runner,
               </div>
               <div className="nb-body">
                 {cell.type === 'markdown' && editing !== cell.id
-                  ? <div className="nb-md" title="Double-click (or Enter) to edit" onDoubleClick={() => edit(cell)}>{cell.source.trim() ? <RichText text={cell.source} /> : <span className="nb-md-empty">Empty text: double-click to write</span>}</div>
+                  ? <div className="nb-md" title="Double-click (or Enter) to edit" onDoubleClick={() => edit(cell)}>{cell.source.trim() ? <NotebookText source={cell.source} given={givenOf(cell)} onGiven={(line) => change(cell.id, (c) => withGiven(c, line))} onEdit={() => edit(cell)} /> : <span className="nb-md-empty">Empty text: double-click to write</span>}</div>
                   : hidden ? <button type="button" className="nb-hidden" onClick={() => change(cell.id, (c) => withSourceHidden(c, false))}>Show the code</button>
                   : <CellEditor cell={cell} lang={isSql ? 'sql' : lang} focus={focus?.id === cell.id ? focus.n : 0} onChange={(t) => typing(cell.id, t)} onKeyDown={(e) => keys(e, cell)} />}
                 {numbers.length > 0 && <CellNumbers key={numbers.map((n) => n.name).join()} numbers={numbers} follows={Object.keys(took).length > 0} onChange={(name, v) => setNumber(cell, name, v)} />}

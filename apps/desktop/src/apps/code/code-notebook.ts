@@ -174,6 +174,12 @@ export function withChart(cell: NbCell, chart: NbChart | null): NbCell {
   if (Object.keys(mobius).length) meta.mobius = mobius; else delete meta.mobius;
   return { ...cell, raw: { ...cell.raw, metadata: meta } };
 }
+/** Lines of a text cell's math the person said are facts of their own, not steps (math-steps.ts). */
+export const givenOf = (cell: NbCell): readonly string[] => { const g = ((cell.raw.metadata ?? {}) as { mobius?: { given?: unknown } }).mobius?.given; return Array.isArray(g) ? g.filter((x): x is string => typeof x === 'string') : []; };
+export function withGiven(cell: NbCell, line: string): NbCell {
+  const meta = (cell.raw.metadata ?? {}) as Record<string, unknown>;
+  return { ...cell, raw: { ...cell.raw, metadata: { ...meta, mobius: { ...((meta.mobius ?? {}) as Record<string, unknown>), given: [...givenOf(cell), line] } } } };
+}
 /** Whether a cell's code is folded away and only what it gives is shown (JupyterLab's `jupyter.source_hidden`). */
 export const cellSourceHidden = (cell: NbCell): boolean => ((cell.raw.metadata ?? {}) as { jupyter?: { source_hidden?: unknown } }).jupyter?.source_hidden === true;
 export function withSourceHidden(cell: NbCell, hidden: boolean): NbCell {

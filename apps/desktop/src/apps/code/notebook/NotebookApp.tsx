@@ -17,7 +17,7 @@ import type { NotesState } from '../../../common/library/useNotes';
 import { AppMenu, BAR_ICONS, barIcon, Button, Dialog, OneBarEnd, OneBarTools, OneTool, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, type MenuEntry } from '../../../ui';
 import { LANG_NAMES, NotebookCells, type NotebookControls, type NotebookRunner, type NotebookSql, SHEET_SQL } from './Notebook';
 import { notebookFind, notebookHeadings, notebookOutline, notebookReplace, parseNotebook, serializeNotebook, withoutOutputs, type NbLang } from '../code-notebook';
-import { exportName, notebookHtml, notebookScript } from './notebook-export';
+import { exportName, mathOf, notebookHtml, notebookScript } from './notebook-export';
 import { FindReplaceDialog } from '../../../common/pages/FindReplace';
 import { onFindKey } from '../../../ui/find-box';
 import '../code.css';
@@ -139,7 +139,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
       { label: showVars ? 'Hide variables' : 'Show variables', run: toggleVars },
       { label: showContents ? 'Hide contents' : 'Show contents', run: toggleContents },
       { label: `Export as ${c.lang === 'javascript' ? 'JavaScript (.js)' : 'Python (.py)'}`, separated: true, disabled: !parsed, run: () => { if (!parsed) return; const out = notebookScript(parsed, title); download(exportName(title, out.ext), out.text, 'text/plain'); } },
-      { label: 'Export as web page (.html)', disabled: !parsed, run: () => { if (parsed) download(exportName(title, 'html'), notebookHtml(parsed, title), 'text/html'); } },
+      { label: 'Export as web page (.html)', disabled: !parsed, run: () => { if (parsed) void mathOf(parsed).then((math) => download(exportName(title, 'html'), notebookHtml(parsed, title, math), 'text/html')); } },
     ];
     const exports = menu.filter((m) => m.label.startsWith('Export'));
     return (
