@@ -14,7 +14,7 @@ import type { DeskThreadState } from './useDeskThread';
 /** The bar of a thread opened as a page: back to the space, the thread's name with every other under it, a new one, and the space it is in: that space's rules count in it. */
 export function ThreadBar({ w, thread, back }: { w: DeskWindow; thread: DeskThreadState; back: { waiting: number; menu: readonly MenuEntry[]; keys?: string; findKeys?: string } }) {
   const { conversation, homeTab, workProjects, projects } = w;
-  const inside = workProjects.find((p) => p.threads.includes(conversation.id));
+  const inside = workProjects.find((p) => p.threads?.includes(conversation.id));
   const moves: MenuEntry[] = conversation.state.items.length === 0 ? [] : [
     ...workProjects.filter((p) => p !== inside).map((p) => ({ label: `Put in ${p.name}`, run: () => void projects.addThread(p.id, conversation.id) })),
     ...(inside ? [{ label: `Take out of ${inside.name}`, separated: workProjects.length > 1, run: () => void projects.removeThread(inside.id, conversation.id) }] : []),
