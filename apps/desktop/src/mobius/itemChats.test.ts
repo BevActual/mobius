@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatForPlace, itemOfChat, type ItemChats } from './itemChats';
+import { chatForPlace, chatsAfter, itemOfChat, type ItemChats } from './itemChats';
 
 let n = 0;
 const fresh = () => `main-${++n}`;
@@ -35,5 +35,12 @@ describe('chats that live on items', () => {
     const next = chatForPlace(chats, { key: trip.key, label: 'Trip to Hydra' }, { id: 'x', empty: false }, fresh);
     expect(next.id).toBe('t');
     expect(itemOfChat(next.chats, 't')).toBe('Trip to Hydra');
+  });
+  it('a file’s chat goes with it to its new name or folder, over one begun there meanwhile', () => {
+    const chats: ItemChats = { general: 'g', items: { 'note:docs/Work/Plan.md': { id: 'p', label: 'Plan' }, 'sheet:sheets/Costs/Sheet1.csv': { id: 's', label: 'Costs' }, 'note:docs/Work/Better plan.md': { id: 'new', label: 'Better plan' } } };
+    const after = chatsAfter(chats, [{ from: 'docs/Work/Plan.md', to: 'docs/Work/Better plan.md' }, { from: 'sheets/Costs', to: 'sheets/Budget' }]);
+    expect(Object.fromEntries(Object.entries(after.items).map(([k, c]) => [k, c.id]))).toEqual({ 'note:docs/Work/Better plan.md': 'p', 'sheet:sheets/Budget/Sheet1.csv': 's' });
+    expect(after.general).toBe('g');
+    expect(chatsAfter(chats, [{ from: 'docs/Other.md', to: 'docs/Else.md' }])).toBe(chats);
   });
 });

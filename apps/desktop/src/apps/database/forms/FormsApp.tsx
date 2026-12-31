@@ -13,7 +13,7 @@ import { FormPreview } from '../../../common/library/StartChoices';
 import type { NotesState } from '../../../common/library/useNotes';
 import { useUndo } from '../../../common/basics/useUndo';
 import { useUndoKeys } from '../../../common/basics/undo-keys';
-import { AppMenu, BAR_ICONS, Button, Dialog, FootTools, Menu, OneBarEnd, OneBarTools, OneTool, OverViews, Segmented, ToolbarControls, useNoSide, useOneBar, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../../ui';
+import { AppMenu, BAR_ICONS, Button, Dialog, FootTools, Menu, OneBarAct, OneBarEnd, OneBarTools, OneTool, OverViews, Segmented, ToolbarControls, useNoSide, useOneBar, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../../ui';
 import { FORM_TEMPLATES, KIND_WORDS, KINDS, addAnswers, blankQuestion, pollStarter, timeOf, timeWords, columnsOf, keptName, optionsOf, parseForm, pathOf, readAnswerFile, readAnswers, rowOf, stamp, writeCsv, writeForm, type Answers, type Form, type Kind, type Question, type Send, type Table } from './forms-format';
 import { AnswersView, Present } from './FormAnswers';
 import { Editor } from './FormEdit';
@@ -251,9 +251,8 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
           ...(desk ? [] : polls.map((t) => ({ label: `New poll: ${t.label}`, run: t.run }))),
           ...(onAsk ? [{ label: 'Forms with Mobius…', run: () => setAsking(true), separated: true }] : []),
         ]} tools={[...(desk ? [{ label: 'Add a question', entries: kinds }] : []), { label: 'Share', entries: shares }]} />
-        <OneBarEnd last>{desk
-          ? <Menu label="Share" align="end" entries={shares} trigger={<button type="button" className="one-pill forms-share" data-main title="Share: a page to fill in, and where answers go">Share</button>} />
-          : <OneTool align="end" tool={{ label: 'Share', title: 'Share: a page to fill in, and where answers go', icon: BAR_ICONS.share, menu: shares }} />}</OneBarEnd>
+        {desk ? <OneBarAct label="Share" title="Share: a page to fill in, and where answers go" menu={shares} />
+          : <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: a page to fill in, and where answers go', icon: BAR_ICONS.share, menu: shares }} /></OneBarEnd>}
       </>}
       {!one && <>
       <ToolbarControls label="Add">

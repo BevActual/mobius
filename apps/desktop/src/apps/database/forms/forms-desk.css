@@ -73,7 +73,6 @@
 .forms-view[data-desk] .forms-where-pick { max-width: 200px; }
 .forms-view[data-desk] :is(.forms-table-wrap, .forms-table th, .forms-sum) { background: var(--raised); }
 .forms-view[data-desk] .forms-fill-q { padding: var(--sp-5) var(--sp-6); border-radius: 18px; background: var(--raised); }
-.forms-share { border-radius: var(--radius-pill); }
 
 /* A small window has the form; its answers are a press away. */
 @container (max-width: 819px) {

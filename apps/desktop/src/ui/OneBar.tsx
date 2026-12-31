@@ -71,9 +71,10 @@ export function OneBarEnd({ children, last = false }: { children: ReactNode; /**
   return <ToolbarMode><span className="one-own" data-last={last || undefined}>{children}</span></ToolbarMode>;
 }
 
-/** The one filled button of an app that has one (Slides' Play, Design's Try it), apart from the capsule at the bar's end. */
-export function OneBarAct({ label, title, icon, disabled, run }: { label: string; title: string; icon?: ReactNode; disabled?: boolean; run: () => void }) {
-  return <ToolbarMode act><button type="button" className="one-pill" data-main title={title} disabled={disabled} onClick={run}>{icon}{label}</button></ToolbarMode>;
+/** The one filled button of an app that has one (Slides' Play, Forms' Share), apart from the capsule at the bar's end. With `menu` it opens choices. */
+export function OneBarAct({ label, title, icon, disabled, run, menu }: { label: string; title: string; icon?: ReactNode; disabled?: boolean; run?: () => void; menu?: readonly MenuEntry[] }) {
+  const button = <button type="button" className="one-pill" data-main title={title} disabled={disabled} onClick={run}>{icon}{label}</button>;
+  return <ToolbarMode act>{menu ? <Menu label={label} align="end" entries={menu} trigger={button} /> : button}</ToolbarMode>;
 }
 
 /**

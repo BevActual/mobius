@@ -570,7 +570,6 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 .cal-event-join:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* The field at the foot: what was understood stands over it. */
-.calendar-page[data-desk] .ui-foot-field { width: min(560px, calc(100% - var(--sp-8))); }
 .calendar-page .ui-foot-field input:focus-visible { box-shadow: none; }
 .cal-foot-said { display: flex; align-items: center; gap: var(--sp-2); }
 .cal-foot-said > p { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; color: var(--muted); font-size: var(--fs-sm); }

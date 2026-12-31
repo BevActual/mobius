@@ -42,7 +42,7 @@ export function useMenus(w: WithAsking) {
     browser, newTab, setSelectionMenu, reading, setToast, terminal, databases, setCheckedLastOn, setNotesSort, mail,
     slides, exportDeck, video, recorder, paint, songs, photos, code, sheets, exportWorkbook, setSideMode, opener, openTarget, openChangedFile, files,
     chat, wiki, setWikiPlace, openRemembered, used, openLauncherIn, launcherOpen, launcherSources, ownApp, hasRight,
-    openRight, setFocusToken, setIncoming, settings, setChatOpen, setTalkToken, homeTab, startTaskNow, widgetsForWindow,
+    openRight, setFocusToken, setIncoming, settings, setChatOpen, setTalkToken, homeTab, startTaskNow, widgetsForWindow, sendAsked,
   } = w;
   const menuContext: MenuContext = {
     app,
@@ -388,7 +388,7 @@ export function useMenus(w: WithAsking) {
       setChatOpen(true); setFocusToken((n) => n + 1);
       // With the Desk on, what is open goes along, as it does from the thread's own message box.
       const here = deskOn() && app !== 'agent' ? hereOf(w.surface) : null;
-      void conversation.send(question, here ? [here.item] : []);
+      sendAsked(question, here ? [here.item] : []);
     } : undefined,
   };
   // Plain commands typed or said to Mobius run these at once, without the model (app-reflex.ts).

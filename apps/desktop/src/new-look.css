@@ -107,6 +107,7 @@
 /* The end: Comments, Ask, Share, then the window's buttons, on the same line and in the same style as the tools. */
 .one-act:empty { display: none; }
 .one-act { display: flex; margin-right: var(--sp-2); }
+.one-act .one-pill svg:not(.mobius-mark) { fill: currentColor; }
 .one-act .one-pill { height: 36px; padding: 0 var(--sp-4); border-radius: 18px; }
 .one-tray > .bar-mode { display: contents; }
 .one-own { order: 3; display: contents; }

@@ -13,7 +13,7 @@ import { WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
 import { useUndo } from '../../common/basics/useUndo';
 import type { NotesState } from '../../common/library/useNotes';
 import type { SheetStart } from '../../common/library/starts';
-import { AppMenu, BAR_ICONS, Button, Dialog, FootTools, Menu, OneBarEnd, OneBarTools, OneTool, PanelLayout, PanelTab, PointMenu, Segmented, ToolbarControls, ToolbarUndoFrom, barIcon, useInspector, useListAside, useNoSide, useOneBar, useShowPanelTab, useStepBack, useToolbarTabs, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
+import { AppMenu, BAR_ICONS, Button, Dialog, FootTools, Menu, OneBarAct, OneBarEnd, OneBarTools, OneTool, PanelLayout, PanelTab, PointMenu, Segmented, ToolbarControls, ToolbarUndoFrom, barIcon, useInspector, useListAside, useNoSide, useOneBar, useShowPanelTab, useStepBack, useToolbarTabs, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
 import { GROUPS, KINDS, boundsOf, endAt, freshId, inWords, kindOf, parseCircuit, pinAt, pinsOf, placed, bodyOf, same, settingOf, valueWords, writeCircuit, type Circuit, type Part, type Turn, type Vec2 } from './circuit-format';
 import { addWire, dots, fromLine, joinOnto, moveParts, remove, rename, routes, tidy, touch } from './circuit-route';
 import { KindIcon, Leads, PartDrawing, PartMarks, type Working } from './CircuitSymbol';
@@ -756,7 +756,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
         {one ? <>
           {foot ? <OneBarTools app="circuits" name={menu} tools={[{ label: 'Run', entries: [{ label: running ? 'Stop' : 'Run', keys: running ? '1' : '2', disabled: !canRun || !listed.length, run: runOrStop }, ...asRows(running || onBoard ? groups.flat() : [])] }, { label: 'Add', entries: [wire, ...partRows] }, ...(onBoard ? [] : [{ label: 'Part', entries: partMenu }])]} />
             : <OneBarTools app="circuits" add={partRows} name={menu} modes={{ label: 'Work on', now: mode, items: MODES, choose: (id) => chooseMode(id as Mode) }} groups={groups} tools={onBoard ? [] : [{ label: 'Part', entries: partMenu }]} />}
-          {foot && <OneBarEnd><Button kind="primary" className="circ-go" icon={running ? ICONS.stop : ICONS.play} title={running ? 'Stop, and change it (1)' : 'Run: see what it does (2)'} disabled={!canRun || !listed.length} onClick={runOrStop}>{running ? 'Stop' : 'Run'}</Button></OneBarEnd>}
+          {foot && <OneBarAct label={running ? 'Stop' : 'Run'} icon={running ? ICONS.stop : ICONS.play} title={running ? 'Stop, and change it (1)' : 'Run: see what it does (2)'} disabled={!canRun || !listed.length} run={runOrStop} />}
           <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: a picture of it, its parts list, or files for KiCad', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>
         </> : <>
           <CircuitTabs />

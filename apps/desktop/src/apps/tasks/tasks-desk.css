@@ -65,7 +65,6 @@
 .next-more { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 13.5px; }
 
 /* The field, as wide as the drawing has it, and what its words were understood as. */
-.task-foot > .ui-foot-field.ui-foot-field { width: min(560px, calc(100% - var(--sp-8))); }
 .task-foot-said { display: flex; align-items: center; gap: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
 .task-foot-said .task-date { width: auto; }
 
