@@ -56,7 +56,7 @@ npm run e2e:local -- e2e/apps/notes/notes.spec.ts --trace off
 
 It builds the programs (all but the shell) and `mobius-dev-bridge`, builds the interface and serves it on 127.0.0.1:5199, and for each test
 starts the **real** host (`crates/mobius-host`, with its core) behind the dev bridge, then drives the interface in
-Chromium. The page gets a stand-in for Tauri's internals (`e2e/dev-bridge.ts`), so the interface runs its real Tauri
+Chromium. The page gets a stand-in for the shell's door (`e2e/dev-bridge.ts`), so the interface runs its real
 bridge against the real host: files, Notes, the agent and its fixture model servers all work as in the shell. What only
 the shell does (the browser's own pages and tabs, the window, profiles, Software Update, keys registered with the system,
 the media address) is not there. A test that needs it is tagged `@shell`, with the reason as an annotation

@@ -19,13 +19,13 @@ pub fn is_process_tool(name: &str) -> bool {
 
 pub fn tool_descriptions() -> Vec<Value> {
     vec![
-        json!({ "name": "code.start", "capability": "process.exec", "resource_arg": "command",
+        json!({ "name": "code.start", "capability": "process.exec", "resource_arg": "command", "names": [["project", "code/"]],
             "description": "Start a command that keeps running in a Code project's folder, such as a development server or a watcher, and get its id. The person is asked every time. Read what it prints with code.output; stop it with code.stop.",
             "input_schema": { "type": "object", "properties": { "project": { "type": "string" }, "command": { "type": "string" } }, "required": ["project", "command"] } }),
-        json!({ "name": "code.output", "capability": "code.output", "resource_arg": "id",
+        json!({ "name": "code.output", "names": [], "capability": "code.output", "resource_arg": "id",
             "description": "What a command started with code.start has printed so far (the last part), and whether it is still running.",
             "input_schema": { "type": "object", "properties": { "id": { "type": "integer" } }, "required": ["id"] } }),
-        json!({ "name": "code.stop", "capability": "code.output", "resource_arg": "id",
+        json!({ "name": "code.stop", "names": [], "capability": "code.output", "resource_arg": "id",
             "description": "Stop a command started with code.start.",
             "input_schema": { "type": "object", "properties": { "id": { "type": "integer" } }, "required": ["id"] } }),
     ]

@@ -5,7 +5,6 @@
 //! interface's addresses: `http://tauri.localhost` (the built files and, under `/__ipc/`, the door into Rust: `ui_ipc.rs`) and
 //! `http://media.localhost` (Video's clips). A web page asking for them gets nothing. Inside the window, the door opens
 //! only with the key put in the page itself, so a framed page cannot use it either.
-use tauri::Manager as _;
 
 use super::*;
 use crate::ui_ipc::{Asked, HEADERS, IPC_PREFIX, Reply, UiIpc, asset, first_script, random_key};
@@ -36,7 +35,7 @@ struct Page {
 
 #[derive(Default)]
 pub struct Pages {
-    app: OnceLock<tauri::AppHandle>,
+    app: OnceLock<crate::native::App>,
     pages: Mutex<HashMap<String, Page>>,
     /// The interface's own profile, made with the first window.
     context: Mutex<Option<RequestContext>>,
@@ -62,8 +61,8 @@ impl Pages {
 }
 
 /// Draws the interface in `window`. `script` runs before the page's own.
-pub fn show(shared: &Arc<Shared>, app: &tauri::AppHandle, window: isize, label: &str, script: &str, dark: Option<bool>) -> bool {
-    let (Some(key), Some(made)) = (random_key(), app.get_window(label)) else { return false };
+pub fn show(shared: &Arc<Shared>, app: &crate::native::App, window: isize, label: &str, script: &str, dark: Option<bool>) -> bool {
+    let (Some(key), Some(made)) = (random_key(), app.window(label)) else { return false };
     let (to, name) = (Arc::downgrade(shared), label.to_owned());
     let ipc = UiIpc::new(app.clone(), made, label, Arc::new(move |code| {
         if let Some(shared) = to.upgrade() {
@@ -620,23 +619,22 @@ fn answer(shared: &Arc<Shared>, browser: Option<i32>, asked: Asked, main_page: b
         .then(|| {
             let pages = lock(&shared.interface.pages);
             let own = pages.iter().find(|(_, p)| browser.is_some() && p.browser.as_ref().map(|b| b.identifier()) == browser);
-            own.map(|(label, p)| first_script(label, &p.key, true, &p.script))
+            own.map(|(label, p)| first_script(label, &p.key, &p.script))
         })
         .flatten();
     let path = url.path().to_owned();
-    std::thread::spawn(move || give(asset(&app, &path, script.as_deref())));
+    std::thread::spawn(move || give(asset(&path, script.as_deref())));
 }
 
-fn clip(app: &tauri::AppHandle, asked: &Asked) -> Reply {
-    let mut request = tauri::http::Request::builder().uri(&asked.url);
+fn clip(app: &crate::native::App, asked: &Asked) -> Reply {
+    let mut request = http::Request::builder().uri(&asked.url);
     for name in ["range", "origin"] {
         if let Some(value) = asked.header(name) {
             request = request.header(name, value);
         }
     }
     let Ok(request) = request.body(Vec::new()) else { return Reply::empty(400) };
-    let bridge = app.try_state::<crate::Shell>().map(|s| s.bridge.clone());
-    let response = crate::media_response(bridge.as_deref(), &request);
+    let response = crate::clip_response(app, &request);
     Reply {
         status: response.status().as_u16(),
         headers: response.headers().iter().filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned()))).collect(),

@@ -5,8 +5,9 @@
 //! paste work in whatever has the keyboard, web pages included. The first menu is the app's: About, Settings, Hide, Quit.
 
 use serde_json::{Value, json};
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, Runtime};
+use muda::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu, accelerator::Accelerator};
+
+use crate::native::App;
 
 const MAX_MENUS: usize = 12;
 const MAX_ITEMS: usize = 40;
@@ -102,41 +103,34 @@ pub fn parse(v: &Value) -> Option<Vec<Spec>> {
 }
 
 /// The Edit commands the system answers itself.
-fn system_edit<R: Runtime>(app: &AppHandle<R>, id: &str) -> Option<tauri::Result<PredefinedMenuItem<R>>> {
+fn system_edit(id: &str) -> Option<PredefinedMenuItem> {
     Some(match id {
-        "undo" => PredefinedMenuItem::undo(app, None),
-        "redo" => PredefinedMenuItem::redo(app, None),
-        "cut" => PredefinedMenuItem::cut(app, None),
-        "copy" => PredefinedMenuItem::copy(app, None),
-        "paste" => PredefinedMenuItem::paste(app, None),
-        "select-all" => PredefinedMenuItem::select_all(app, None),
+        "undo" => PredefinedMenuItem::undo(None),
+        "redo" => PredefinedMenuItem::redo(None),
+        "cut" => PredefinedMenuItem::cut(None),
+        "copy" => PredefinedMenuItem::copy(None),
+        "paste" => PredefinedMenuItem::paste(None),
+        "select-all" => PredefinedMenuItem::select_all(None),
         _ => return None,
     })
 }
 
-fn submenu<R: Runtime>(app: &AppHandle<R>, spec: &Spec) -> tauri::Result<Submenu<R>> {
-    let sub = Submenu::with_id(app, format!("{PREFIX}menu-{}", spec.id), &spec.label, true)?;
+fn submenu(spec: &Spec) -> muda::Result<Submenu> {
+    let sub = Submenu::with_id(format!("{PREFIX}menu-{}", spec.id), &spec.label, true);
     for entry in &spec.items {
         match entry {
-            Entry::Separator => sub.append(&PredefinedMenuItem::separator(app)?)?,
+            Entry::Separator => sub.append(&PredefinedMenuItem::separator())?,
             Entry::Item { id, label, keys, disabled, checked } => {
-                if spec.id == "edit" && let Some(item) = system_edit(app, id) {
-                    sub.append(&item?)?;
+                if spec.id == "edit" && let Some(item) = system_edit(id) {
+                    sub.append(&item)?;
                     continue;
                 }
-                let accel = keys.as_deref().and_then(accelerator);
-                let full_id = format!("{PREFIX}{id}");
-                // An accelerator the system will not take is left off rather than losing the item.
+                // Keys the system will not take are left off rather than losing the item.
+                let keys: Option<Accelerator> = keys.as_deref().and_then(accelerator).and_then(|k| k.parse().ok());
+                let id = format!("{PREFIX}{id}");
                 match checked {
-                    Some(on) => {
-                        let item = CheckMenuItem::with_id(app, &full_id, label, !disabled, *on, accel.as_deref())
-                            .or_else(|_| CheckMenuItem::with_id(app, &full_id, label, !disabled, *on, None::<&str>))?;
-                        sub.append(&item)?;
-                    }
-                    None => {
-                        let item = MenuItem::with_id(app, &full_id, label, !disabled, accel.as_deref()).or_else(|_| MenuItem::with_id(app, &full_id, label, !disabled, None::<&str>))?;
-                        sub.append(&item)?;
-                    }
+                    Some(on) => sub.append(&CheckMenuItem::with_id(id, label, !disabled, *on, keys))?,
+                    None => sub.append(&MenuItem::with_id(id, label, !disabled, keys))?,
                 }
             }
         }
@@ -144,18 +138,22 @@ fn submenu<R: Runtime>(app: &AppHandle<R>, spec: &Spec) -> tauri::Result<Submenu
     Ok(sub)
 }
 
-fn build<R: Runtime>(app: &AppHandle<R>, specs: &[Spec]) -> tauri::Result<Menu<R>> {
-    let menu = Menu::new(app)?;
-    let own = Submenu::with_id(app, format!("{PREFIX}menu-mobius"), "Mobius", true)?;
-    own.append(&MenuItem::with_id(app, format!("{PREFIX}about"), "About Mobius", true, None::<&str>)?)?;
-    own.append(&PredefinedMenuItem::separator(app)?)?;
-    own.append(&MenuItem::with_id(app, format!("{PREFIX}settings"), "Settings…", true, Some("CmdOrCtrl+Comma"))?)?;
-    own.append(&PredefinedMenuItem::separator(app)?)?;
-    own.append(&PredefinedMenuItem::hide(app, None)?)?;
-    own.append(&PredefinedMenuItem::hide_others(app, None)?)?;
-    own.append(&PredefinedMenuItem::show_all(app, None)?)?;
-    own.append(&PredefinedMenuItem::separator(app)?)?;
-    own.append(&PredefinedMenuItem::quit(app, None)?)?;
+/// The whole menu bar. With no menus from the interface it is the app's own menu alone, which can always quit.
+fn build(specs: &[Spec]) -> muda::Result<Menu> {
+    let menu = Menu::new();
+    let own = Submenu::with_id(format!("{PREFIX}menu-mobius"), "Mobius", true);
+    own.append_items(&[
+        &MenuItem::with_id(format!("{PREFIX}about"), "About Mobius", true, None),
+        &PredefinedMenuItem::separator(),
+        &MenuItem::with_id(format!("{PREFIX}settings"), "Settings…", true, "CmdOrCtrl+Comma".parse().ok()),
+        &PredefinedMenuItem::separator(),
+        &PredefinedMenuItem::hide(None),
+        &PredefinedMenuItem::hide_others(None),
+        &PredefinedMenuItem::show_all(None),
+        &PredefinedMenuItem::separator(),
+        // As the tray's Quit: asks while Mobius works, and what is being typed is saved first.
+        &MenuItem::with_id("quit", "Quit Mobius", true, "CmdOrCtrl+Q".parse().ok()),
+    ])?;
     menu.append(&own)?;
     for spec in specs {
         // Settings and About live in the app's menu on macOS.
@@ -163,21 +161,48 @@ fn build<R: Runtime>(app: &AppHandle<R>, specs: &[Spec]) -> tauri::Result<Menu<R
         if trimmed.items.is_empty() {
             continue;
         }
-        let sub = submenu(app, &trimmed)?;
+        let sub = submenu(&trimmed)?;
         if spec.id == "window" {
-            sub.append(&PredefinedMenuItem::separator(app)?)?;
-            sub.append(&PredefinedMenuItem::minimize(app, None)?)?;
-            sub.append(&PredefinedMenuItem::maximize(app, Some("Zoom"))?)?;
+            sub.append_items(&[&PredefinedMenuItem::separator(), &PredefinedMenuItem::minimize(None), &PredefinedMenuItem::maximize(Some("Zoom"))])?;
             #[cfg(target_os = "macos")]
-            let _ = sub.set_as_windows_menu_for_nsapp();
+            sub.set_as_windows_menu_for_nsapp();
         }
         #[cfg(target_os = "macos")]
         if spec.id == "help" {
-            let _ = sub.set_as_help_menu_for_nsapp();
+            sub.set_as_help_menu_for_nsapp();
         }
         menu.append(&sub)?;
     }
     Ok(menu)
+}
+
+/// Puts the menus in macOS's menu bar.
+#[cfg(target_os = "macos")]
+fn show(app: &App, specs: Vec<Spec>) -> Result<(), String> {
+    thread_local! {
+        /// The menu bar there now: the system does not keep it.
+        static BAR: std::cell::RefCell<Option<Menu>> = const { std::cell::RefCell::new(None) };
+    }
+    app.answer_from_main_thread(move || {
+        let menu = build(&specs).map_err(|e| e.to_string())?;
+        menu.init_for_nsapp();
+        BAR.with(|bar| *bar.borrow_mut() = Some(menu));
+        Ok(())
+    })
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(not(target_os = "macos"))]
+fn show(_app: &App, specs: Vec<Spec>) -> Result<(), String> {
+    build(&specs).map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// The menu bar before the interface has sent its menus, so Mobius can be quit from the first moment.
+#[cfg(target_os = "macos")]
+pub fn start(app: &App) {
+    if let Err(error) = show(app, Vec::new()) {
+        eprintln!("[menu] the menu bar could not be set: {error}");
+    }
 }
 
 /// No separator first, last, or next to another.
@@ -196,7 +221,7 @@ fn tidy(items: Vec<Entry>) -> Vec<Entry> {
 }
 
 /// Show the menus the interface sent. Only macOS has a menu bar for them; elsewhere they stay in the toolbar.
-pub fn set<R: Runtime>(app: &AppHandle<R>, before: &mut Option<Vec<Spec>>, args: &[Value]) -> Result<Value, Value> {
+pub fn set(app: &App, before: &mut Option<Vec<Spec>>, args: &[Value]) -> Result<Value, Value> {
     let Some(specs) = args.first().and_then(parse) else {
         return Err(json!({ "kind": "invalid", "message": "Those are not menus Mobius can show." }));
     };
@@ -206,8 +231,8 @@ pub fn set<R: Runtime>(app: &AppHandle<R>, before: &mut Option<Vec<Spec>>, args:
     if before.as_ref() == Some(&specs) {
         return Ok(json!({ "shown": true }));
     }
-    match build(app, &specs).and_then(|menu| app.set_menu(menu)) {
-        Ok(_) => {
+    match show(app, specs.clone()) {
+        Ok(()) => {
             *before = Some(specs);
             Ok(json!({ "shown": true }))
         }
@@ -215,10 +240,13 @@ pub fn set<R: Runtime>(app: &AppHandle<R>, before: &mut Option<Vec<Spec>>, args:
     }
 }
 
-/// Passes a chosen menu item on to the interface.
-pub fn on_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
-    if let Some(item) = id.strip_prefix(PREFIX) {
-        let _ = app.emit("mobius:menu", json!(item));
+/// A choice in the menu bar goes to the interface, which runs it; one in the tray's menu to the tray.
+pub fn on_event(app: &App, id: &str) {
+    match id.strip_prefix(PREFIX) {
+        Some(item) => {
+            let _ = app.emit("mobius:menu", json!(item));
+        }
+        None => crate::tray::chosen(app, id),
     }
 }
 

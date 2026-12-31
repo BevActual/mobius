@@ -19,14 +19,16 @@ export const sameAgain = (before: Press | null, now: Press): boolean =>
  * stays where they were and Ctrl+Z there still works. Undo and × are ordinary buttons, reachable with Tab. Screen readers
  * hear the line once, as a status.
  */
-export function UndoToast({ text, onOpen, onUndo, onDismiss, undoLabel = 'Undo', progress }: {
+export function UndoToast({ text, onOpen, openLabel = 'Open', onUndo, onDismiss, undoLabel = 'Undo', progress }: {
   /** One line on what changed, such as `Deleted “Groceries”`. Long lines are cut with an ellipsis. */
   text: string;
   /** Goes to what was just made somewhere else (“3 tasks added to Inbox”): a quiet Open before Undo. */
   onOpen?: (() => void) | undefined;
+  openLabel?: string;
   /** Leave out for a line with no action (a finished or failed job): it shows only the text and ×. */
   onUndo?: () => void;
-  onDismiss: () => void;
+  /** Left out for a question that has to be answered. */
+  onDismiss?: () => void;
   /** The button's word, when "Undo" is not the right one (such as "Restore", "Cancel" or "Show in folder"). */
   undoLabel?: string;
   /** While something runs, 0 to 1: a mono percentage beside the text and a thin bar along the bottom edge. */
@@ -45,11 +47,11 @@ export function UndoToast({ text, onOpen, onUndo, onDismiss, undoLabel = 'Undo',
           <span className="ui-undo-bar" role="progressbar" aria-label={text} aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} style={{ '--p': share / 100 } as CSSProperties} />
         </>
       )}
-      {onOpen && <button type="button" className="ui-undo-btn ui-undo-open" onClick={meant(onOpen)}>Open</button>}
+      {onOpen && <button type="button" className="ui-undo-btn ui-undo-open" onClick={meant(onOpen)}>{openLabel}</button>}
       {onUndo && <button type="button" className="ui-undo-btn" onClick={meant(onUndo)}>{undoLabel}</button>}
-      <button type="button" className="ui-undo-x" aria-label="Dismiss" onClick={meant(onDismiss)}>
+      {onDismiss && <button type="button" className="ui-undo-x" aria-label="Dismiss" onClick={meant(onDismiss)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
-      </button>
+      </button>}
     </div>
   );
 }

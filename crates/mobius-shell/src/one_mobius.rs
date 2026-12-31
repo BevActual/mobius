@@ -1,7 +1,7 @@
 //! One Mobius at a time. Started again, Mobius hands what it was started with (a link, a file, `--quit` from the
 //! installer) to the one that is running, and leaves.
 //!
-//! On Windows the names and the message are those Tauri's single-instance plugin uses, which Mobius up to 0.1.55 has:
+//! On Windows the names and the message are those of Tauri's single-instance plugin, which Mobius up to 0.1.55 has:
 //! an installer's `--quit` must reach a running Mobius whichever of the two it is.
 
 /// What another start was given: its arguments, the program itself first.
@@ -11,7 +11,7 @@ pub type OnStart = Box<dyn Fn(Vec<String>) + Send>;
 pub use on_windows::{first, let_go};
 
 #[cfg(unix)]
-pub use on_unix::{first, let_go};
+pub use on_unix::{first, let_go, told};
 
 /// The message's text: where the start was made from, then its arguments, parted by `|`. A `|` in a link is written as
 /// links may write it, so the link arrives whole.
@@ -161,12 +161,16 @@ mod on_unix {
 
     /// Whether this is the only Mobius on `data`; from then on `on_start` hears of every other start, on a thread of its
     /// own. When there is one already it has been told, and this one should leave.
+    /// Whether a Mobius runs already, and has been told what this one was started with.
+    pub fn told(identifier: &str, data: &Path) -> bool {
+        tell(&place(identifier, data), &std::env::args().collect::<Vec<_>>())
+    }
+
     pub fn first(identifier: &str, data: &Path, on_start: OnStart) -> bool {
-        let socket = place(identifier, data);
-        let args: Vec<String> = std::env::args().collect();
-        if tell(&socket, &args) {
+        if told(identifier, data) {
             return false;
         }
+        let socket = place(identifier, data);
         // Nobody answers there: what is left is from one that ended without letting go.
         let _ = std::fs::remove_file(&socket);
         let _ = std::fs::create_dir_all(data);
@@ -241,7 +245,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_a_start_was_given_arrives_as_tauris_plugin_writes_it() {
+    fn what_a_start_was_given_arrives_as_every_mobius_writes_it() {
         let args: Vec<String> = ["C:\\Mobius\\mobius-shell.exe", "--quit"].map(str::to_owned).into();
         assert_eq!(message("C:\\", &args), "C:\\|C:\\Mobius\\mobius-shell.exe|--quit");
         assert_eq!(arguments("C:\\|C:\\Mobius\\mobius-shell.exe|--quit"), args);

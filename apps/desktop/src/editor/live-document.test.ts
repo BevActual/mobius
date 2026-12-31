@@ -50,6 +50,21 @@ describe('the live copy of a document', () => {
     expect(main.text()).toBe('A One thing. Two. Three.');
   });
 
+  it('keeps what is typed before the copy has come', async () => {
+    const { api, flush } = host();
+    const main = window_(api, 'notes/Work/Plan.md', 'One thing.');
+    await main.live.start();
+    main.type(11, ' Two.');
+    await flush();
+    const second = window_(api, 'notes/Work/Plan.md', 'One thing.');
+    const joining = second.live.start();
+    second.type(1, 'Mine: ');
+    await joining;
+    await flush();
+    expect(second.text()).toBe('Mine: One thing. Two.');
+    expect(main.text()).toBe('Mine: One thing. Two.');
+  });
+
   it("undo in a window takes back only what was typed there, with the other window's typing kept", async () => {
     const { api, flush } = host();
     const main = window_(api, 'docs/Brief.md', 'Hello');

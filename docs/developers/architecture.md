@@ -5,12 +5,12 @@ storage, the agent, model providers and each app's logic. The React interface dr
 logic and is treated as untrusted.
 
 The reasons are recorded in the [architecture decisions](../adr/README.md), especially
-[ADR 0007](../adr/0007-tauri-shell-and-rust-apps.md) (Tauri shell, Rust apps, CEF for the browser).
+[ADR 0007](../adr/0007-tauri-shell-and-rust-apps.md) (Rust apps, CEF for the browser; its Tauri shell has since become one of our own).
 
 ## Processes
 
 ```
-┌───────────────────────────── mobius-shell (Tauri, Rust) ─────────────────────────────┐
+┌───────────────────────────────── mobius-shell (Rust) ────────────────────────────────┐
 │                                                                                     │
 │  Web view: the React interface (apps/desktop)      Browser pages: Chromium (CEF)     │
 │        │  window.mobius bridge                     or the system web view            │
@@ -24,8 +24,8 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
                                  + mobius-agent (the turn engine and model providers)
 ```
 
-- **The shell** (`crates/mobius-shell`) is the Tauri app. It opens the window, hosts browser pages, draws the tray and
-  menus, and runs the updater.
+- **The shell** (`crates/mobius-shell`) is the program that starts. It opens the windows (`src/native`, on `tao`), hosts browser
+  pages, draws the tray and menus, and runs the updater.
 - **The interface** (`apps/desktop`) is React 19 + TypeScript + Vite. It calls the shell through one bridge,
   `window.mobius`, whose types come from `packages/shared`.
   `App.tsx` draws the window; what it holds is in `src/window/`, one file for each part (panes, work tabs, side panels,
@@ -91,7 +91,7 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `crates/mobius-workspace` | The apps' files (notes, docs, tasks, calendars, sheets and formulas, photos, comments) and checkpoints |
 | `crates/mobius-browser` | Browser: tabs, addresses, downloads, find, page tools, blocking, what sites may do, and bringing things over from other browsers, behind an `Engine` trait. The host calls it as `apps::browser` |
 | `crates/mobius-mcp` | The MCP client for connectors in `mcp.json`: programs over stdio, and servers at an address over Streamable HTTP |
-| `crates/mobius-shell` | The Tauri shell; the web view or Chromium (CEF) page engine, tray, menus, updater |
+| `crates/mobius-shell` | The shell: windows, the web view or Chromium (CEF) page engine, tray, menus, updater |
 | `apps/desktop` | The React interface, its unit tests, the end-to-end tests and dev scripts |
 | `apps/desktop/src/apps/<app>` | One app: its page, sidebar, styles, logic and unit tests. What is folded into a bigger app is a folder inside it (`docs/pdf`, `notes/cards`). `home` and `store` are Mobius's own |
 | `apps/desktop/src/mobius`, `live`, `launcher`, `review` | The Mobius panel and its chats, Mobius Live, the launcher, and keeping or discarding what Mobius changed |

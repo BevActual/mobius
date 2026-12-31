@@ -9,9 +9,7 @@ use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
 pub fn place_of(app: &str, reference: &str) -> Option<String> {
     let r: Value = serde_json::from_str(reference).ok()?;
     let t = mobius_apps::card(app)?.things.first()?;
-    let name = r[t.tells.as_str()].as_str().filter(|w| !w.is_empty())?;
-    let end = if t.is_folder || t.tells == "path" { "" } else { t.ends.first().map_or("", String::as_str) };
-    Some(format!("{}/{name}{end}", t.folder))
+    Some(t.place(r[t.tells.as_str()].as_str().filter(|w| !w.is_empty())?))
 }
 
 /// The same for all that is one thing: small and capital letters alike, a file of a workbook, a code project or a film is
@@ -29,7 +27,7 @@ pub fn key_of(path: &str) -> String {
 /// Everything a space has in the workspace: what it holds, its Tasks list, its folder and its memory page.
 fn places(p: &Project) -> Vec<String> {
     let folder = folder_of(&p.name);
-    p.items.iter().filter_map(|i| place_of(&i.app, &i.reference)).chain(p.list.iter().map(|l| format!("tasks/{l}.md")))
+    p.items.iter().filter_map(|i| place_of(&i.app, &i.reference)).chain(p.list.iter().filter_map(|l| Some(mobius_apps::things().find(|t| t.tells == "list")?.place(l))))
         .chain([format!("projects/{folder}"), format!("wiki/Projects/{folder}.md")])
         .map(|path| key_of(&path)).collect()
 }
@@ -44,31 +42,23 @@ pub fn elsewhere(spaces: &[Project], here: &str, brought: &[String]) -> BTreeMap
     out
 }
 
-/// Which arguments of a tool name a thing, each with what goes before it in its path.
+/// Which arguments of a tool name a thing, each with what goes before it in its path: the one its permission is asked for,
+/// in the folder it works in. A tool that names more, or another, says which itself in `names`; an empty list is one that
+/// tells Mobius nothing of what is there, as adding to a list does.
 pub fn named_by(tool: &Value) -> Vec<(String, String)> {
-    let name = tool["name"].as_str().unwrap_or_default();
-    let more: &[(&str, &str)] = match name {
-        // These show the person their own page, or add to a list: they tell Mobius nothing of what is in it.
-        "show.doc" | "tasks.add" => return Vec::new(),
-        "tasks.list" => &[("list", "tasks/")],
-        "circuit.case" => &[("path", "circuits/")],
-        "look.picture" => &[("also", "")],
-        "drives.write" => &[("from", "")],
-        crate::sound::hearing::LISTEN => &[("path", "")],
-        crate::sound::hearing::COMPARE => &[("folder", "")],
-        _ if name.starts_with("code.") && !tool["input_schema"]["properties"]["project"].is_null() => &[("project", "code/")],
-        _ => &[],
-    };
+    if let Some(names) = tool[NAMES].as_array() {
+        return names.iter().filter_map(|n| Some((n[0].as_str()?.to_owned(), n[1].as_str()?.to_owned()))).collect();
+    }
     let before = match tool["capability"].as_str().and_then(|c| c.split('.').next()) {
-        Some("files") => Some(tool["resource_folder"].as_str().unwrap_or_default()),
-        Some("sheets") => Some("sheets/"),
-        Some("tasks") => Some("tasks/"),
-        Some("db") => Some("databases/"),
-        _ => None,
+        Some("files") => Some(tool["resource_folder"].as_str().unwrap_or_default().to_owned()),
+        Some(kind) => mobius_apps::folder_of(kind).map(|folder| format!("{folder}/")),
+        None => None,
     };
-    let own = before.and_then(|b| Some((tool["resource_arg"].as_str()?, b)));
-    own.into_iter().chain(more.iter().copied()).map(|(arg, before)| (arg.to_owned(), before.to_owned())).collect()
+    before.and_then(|before| Some((tool["resource_arg"].as_str()?.to_owned(), before))).into_iter().collect()
 }
+
+/// Kept from the core, which is told only what it asks permission with.
+pub const NAMES: &str = "names";
 
 /// The space that has what an argument names, with the path it is at. A name can come without its folder or its ending.
 pub fn space_of<'a>(closed: &'a mobius_workspace::files::Closed, before: &str, name: &str) -> Option<(&'a str, String)> {
@@ -81,8 +71,10 @@ pub fn space_of<'a>(closed: &'a mobius_workspace::files::Closed, before: &str, n
 /// The workspace file or thing a message brought with it, from where the window says an attachment is from.
 fn brought_by(item: &Value) -> Option<String> {
     let source = item["source"].as_str()?;
-    if source == "tasks" {
-        return Some(key_of(&format!("tasks/{}.md", item["title"].as_str()?.strip_prefix("Tasks: ")?)));
+    // A whole task list says only that it is one, and its name in the title: "Tasks: Launch".
+    if let Some(card) = mobius_apps::card(source) {
+        let name = item["title"].as_str()?.strip_prefix(card.name.as_str())?.strip_prefix(": ")?;
+        return Some(key_of(&card.things.first().filter(|t| t.is_named())?.place(name)));
     }
     (source.contains('/') && !source.contains("://")).then(|| key_of(source))
 }

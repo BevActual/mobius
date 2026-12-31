@@ -56,6 +56,7 @@ import { QuickEvent } from './QuickEvent';
 import { allDayLanes, dayAndNext, dayShares, freeTime, type Lane } from './calendar-desk';
 import { Face } from '../../common/people/Face';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
+import { useUndoKeys } from '../../common/basics/undo-keys';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { onPrintKey } from '../../ui/find-box';
 import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, ONE_BAR, UndoToast, useNoSide, useOneBar, useToolbarTabs, ViewSwitch, ToolbarUndoFrom } from '../../ui';
@@ -1067,7 +1068,7 @@ function RepeatScopeDialog({ asking, onDone }: { asking: Asking | null; onDone: 
   );
 }
 
-function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced, onMeeting, onMore, onDock, onPerson, askScope, me = [], rooms = [], onJoinCall, onOpen }: { /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Team conversations an event's call can be in. */ rooms?: readonly TeamRoom[]; /** Joins an event's team call (opens Messages). */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; editing: Editing; /** The person's own addresses, to answer an invitation they are on. */ me?: readonly string[]; onClose: () => void; onDeleted?: (event: CalendarEvent, scope: RepeatScope) => void; /** A new event is in the calendar, starting then. */ onAdded?: (start: string) => void; /** A new event's hours as its fields have them now; null while it lasts all day. */ onPlaced?: (at: Pending | null) => void; /** Which times of a repeating event a change or a deletion is for. */ askScope?: AskScope; onMeeting?: (event: CalendarEvent) => void; /** Everything else that can be done to the event, as its menu, at a place: with the Desk on the bar has none of it. */ onMore?: (x: number, y: number) => void; /** Moves the editor to the Event panel, keeping what was typed. */ onDock?: () => void; /** Shows someone on the event in the Person panel. */ onPerson?: (person: CalendarPerson) => void }) {
+function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onChanged, onPlaced, onMeeting, onMore, onDock, onPerson, askScope, me = [], rooms = [], onJoinCall, onOpen }: { /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Team conversations an event's call can be in. */ rooms?: readonly TeamRoom[]; /** Joins an event's team call (opens Messages). */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; editing: Editing; /** The person's own addresses, to answer an invitation they are on. */ me?: readonly string[]; onClose: () => void; onDeleted?: (event: CalendarEvent, scope: RepeatScope) => void; /** A new event is in the calendar, starting then. */ onAdded?: (made: CalendarEvent) => void; /** Changes to an event were kept. */ onChanged?: () => void; /** A new event's hours as its fields have them now; null while it lasts all day. */ onPlaced?: (at: Pending | null) => void; /** Which times of a repeating event a change or a deletion is for. */ askScope?: AskScope; onMeeting?: (event: CalendarEvent) => void; /** Everything else that can be done to the event, as its menu, at a place: with the Desk on the bar has none of it. */ onMore?: (x: number, y: number) => void; /** Moves the editor to the Event panel, keeping what was typed. */ onDock?: () => void; /** Shows someone on the event in the Person panel. */ onPerson?: (person: CalendarPerson) => void }) {
   const original = 'event' in editing ? editing.event : null;
   const startText = 'event' in editing ? editing.event.start : editing.start;
   const initialAllDay = 'event' in editing ? editing.event.allDay : editing.allDay;
@@ -1167,6 +1168,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
     const invited = parseInvitees(invite, base.current.attendees);
     if (!sameInvitees(invited, base.current.attendees)) draft.attendees = invited;
     let done: unknown;
+    let made: CalendarEvent | null | undefined;
     if (original) {
       // Only what changed is sent; moving one time of a repeating event moves every time by as much.
       const b = base.current;
@@ -1186,11 +1188,11 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
       done = Object.keys(change).length === 0 ? true : await calendar.update(original, change);
     } else {
       setBusy(true);
-      done = await calendar.add(into, editing.goesWith?.length ? { ...draft, with: editing.goesWith } : draft);
+      done = made = await calendar.add(into, editing.goesWith?.length ? { ...draft, with: editing.goesWith } : draft);
     }
     setBusy(false);
     if (!done) return;
-    if (!original) onAdded?.(draft.start!);
+    if (made) onAdded?.(made); else if (done !== true) onChanged?.();
     if (!stay) { onClose(); return; }
     base.current = { title, where, notes, allDay, repeat, alert, call: teamCall, invite, start: allDay ? startDay : `${startDay}T${startTime}`, end: allDay ? endDay : `${endDay}T${endTime}`, attendees: invited as typeof base.current.attendees };
     setKept(true);
@@ -1615,12 +1617,16 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
   useEffect(() => { if (!editing) setPerson(null); }, [editing]);
   const [undoable, setUndoable] = useState<Undoable | null>(null);
   const [problem, setProblem] = useState('');
-  useEffect(() => { if (!undoable) return undefined; const t = window.setTimeout(() => setUndoable(null), 10_000); return () => window.clearTimeout(t); }, [undoable]);
+  // Its line goes after a moment; Undo in the bar and Ctrl+Z have it until the next change.
+  const [untold, setUntold] = useState<Undoable | null>(null);
+  useEffect(() => { if (!undoable) return undefined; const t = window.setTimeout(() => setUntold(undoable), 10_000); return () => window.clearTimeout(t); }, [undoable]);
   const takeBack = async () => { const u = undoable; setUndoable(null); await u?.undo(); };
+  // From the Edit menu it is only for the calendar in sight.
+  useUndoKeys('.calendar-page', () => { if (page.current?.getClientRects().length) void takeBack(); }, () => undefined);
   const [askScope, scopeDialog] = useScopeAsk();
   const deleted = (e: CalendarEvent, scope: RepeatScope = 'all') => {
     // One time of a series, or the times after it, can't be put back by adding an event: no undo is offered.
-    if (e.repeats && scope !== 'all') return;
+    if (e.repeats && scope !== 'all') { setUndoable(null); return; }
     const { calendar: into, title, start, location, notes } = e;
     setUndoable({ text: `Deleted “${title}”.`, undo: () => calendar.add(into, { title, start, end: draftEnd(e), location, notes, ...(e.repeat && e.repeat !== 'custom' ? { repeat: e.repeat } : e.repeat === 'custom' && isRule(e.rule) ? { repeat: e.rule } : {}) }) });
   };
@@ -1628,7 +1634,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     const scope = event.repeats ? await askScope('change', true, event.start) : 'all';
     if (!scope) return false;
     const ok = await calendar.update(event, scoped(event, to, scope));
-    if (ok && scope === 'following') return ok;
+    if (ok && scope === 'following') { setUndoable(null); return ok; }
     if (ok && scope === 'one') {
       setUndoable({ text: `Moved “${event.title}”.`, undo: () => calendar.update(event, scoped(event, { start: event.start, end: draftEnd(event) }, 'one')) });
     } else if (ok) {
@@ -1867,17 +1873,20 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
   const [reveal, setReveal] = useState<string | null>(null);
   const [asked, setAsked] = useState(0);
   useEffect(() => { if (quick && desk) { setQuick(false); setAsked((n) => n + 1); } }, [quick, desk]);
-  const added = (made: CalendarEvent) => {
+  const canTakeBack = (made: CalendarEvent) => {
     if (!days.some((d) => sameDay(d, localDate(made.start)))) calendar.setAnchor(localDate(made.start));
+    setUndoable({ text: `Added “${made.title}”.`, undo: () => calendar.remove(made) });
+  };
+  const added = (made: CalendarEvent) => {
+    canTakeBack(made);
     setSelected(keyOf(made));
     setReveal(keyOf(made));
-    setUndoable({ text: `Added “${made.title}”.`, undo: () => calendar.remove(made) });
   };
   const joinOf: JoinOf = (event) => {
     const link = meetingLink(`${event.location}\n${event.notes}`), call = event.meeting;
     return link ? () => void window.mobius.browser.open(link) : call && onJoinCall ? () => onJoinCall(call, roomName(rooms, call)) : null;
   };
-  const quickEntry = quick && !desk && <QuickEvent calendar={calendar} into={into} choices={writable} onAdded={(start) => { setQuick(false); calendar.setAnchor(localDate(start)); }} onClose={closeQuick} {...(one ? { onDetails: (said: { title: string; into: string }) => { setQuick(false); setEditing({ start: newStart(calendar.anchor), allDay: false, said }); } } : {})} />;
+  const quickEntry = quick && !desk && <QuickEvent calendar={calendar} into={into} choices={writable} onAdded={(made) => { setQuick(false); canTakeBack(made); }} onClose={closeQuick} {...(one ? { onDetails: (said: { title: string; into: string }) => { setQuick(false); setEditing({ start: newStart(calendar.anchor), allDay: false, said }); } } : {})} />;
   return (
     <LightTasks><DeskLook.Provider value={desk}><section className="calendar-page" aria-label="Calendar" ref={page} data-desk={desk || undefined}>
       {one ? (
@@ -1942,14 +1951,14 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
             ) } : null} />}
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={menu.label} items={menu.items} onClose={() => setMenu(null)} />, document.body)}
       {undoable && <ToolbarUndoFrom undo={() => void takeBack()} canRedo={false} />}
-      {undoable && <UndoToast text={undoable.text} onUndo={() => void takeBack()} onDismiss={() => setUndoable(null)} />}
+      {undoable && undoable !== untold && <UndoToast text={undoable.text} onUndo={() => void takeBack()} onDismiss={() => setUntold(undoable)} />}
       {/* Closing one suggestion never closes the next: its answer can finish after another was opened. */}
       {asking && <SuggestionPopover key={asking.id} calendar={calendar} id={asking.id} at={asking.at} edit={asking.edit} onClose={() => { const id = asking.id; setAsking((a) => (a?.id === id ? null : a)); }} />}
       {scopeDialog}
-      {editing && <EventEditor key={'event' in editing ? editing.event.id + editing.event.start : editing.start} calendar={calendar} me={me} editing={editing} onClose={() => setEditing(null)} onDeleted={deleted} onAdded={(start) => { if (!days.some((d) => sameDay(d, localDate(start)))) calendar.setAnchor(localDate(start)); }} onPlaced={setPlaced} askScope={askScope} onMeeting={onMeeting} {...(desk && 'event' in editing ? { onMore: (x: number, y: number) => { const event = editing.event; setEditing(null); eventMenu(event, x, y); } } : {})} rooms={rooms} {...(onJoinCall ? { onJoinCall } : {})} {...(onOpen ? { onOpen } : {})} onDock={() => setEditing((e) => (e ? { ...e, docked: true } : e))} onPerson={setPerson} />}
+      {editing && <EventEditor key={'event' in editing ? editing.event.id + editing.event.start : editing.start} calendar={calendar} me={me} editing={editing} onClose={() => setEditing(null)} onDeleted={deleted} onAdded={canTakeBack} onChanged={() => setUndoable(null)} onPlaced={setPlaced} askScope={askScope} onMeeting={onMeeting} {...(desk && 'event' in editing ? { onMore: (x: number, y: number) => { const event = editing.event; setEditing(null); eventMenu(event, x, y); } } : {})} rooms={rooms} {...(onJoinCall ? { onJoinCall } : {})} {...(onOpen ? { onOpen } : {})} onDock={() => setEditing((e) => (e ? { ...e, docked: true } : e))} onPerson={setPerson} />}
       {/* Person: only once someone invited is picked (from their name on the event), so an event's page stands alone. */}
       {person && <PanelTab id="person" name="Person" shown><ContactPanel person={person} empty="Pick someone invited to an event to see who they are." onOpenEvent={(event) => setEditing({ event })} /></PanelTab>}
-      {desk && <CalendarFoot calendar={calendar} into={into} choices={writable} focus={asked} onSaid={setSaying} onAdded={added} onDetails={(said) => setEditing({ start: newStart(calendar.anchor), allDay: false, said })} />}
+      {desk && <CalendarFoot calendar={calendar} into={into} choices={writable} focus={asked} onSaid={setSaying} onAdded={added} onTakeBack={() => void takeBack()} onDetails={(said) => setEditing({ start: newStart(calendar.anchor), allDay: false, said })} />}
     </section></DeskLook.Provider></LightTasks>
   );
 }

@@ -304,6 +304,17 @@
 .paint-now .paint-slider { width: 190px; grid-template-columns: max-content minmax(56px, 1fr) 46px; }
 .paint-now .paint-slider .ui-slider-name { color: var(--muted); }
 
+/* In a smaller window the open thread slides over the page (new-look.css), and so would the layers' own column. Paint keeps
+   to the room the thread leaves, and the column stands beside the picture while there is room for both, so nothing of
+   the picture's lies under either. */
+@media (max-width: 1100px) {
+  .app[data-one] .ui-panels[data-app="canvas"] { margin-right: var(--covered, 0px); container: paint-room / inline-size; }
+  .ui-panels[data-app="canvas"] > * { --covered: 0px; }
+}
+@container paint-room (min-width: 640px) {
+  :root .app.app.app[data-one] .ui-panels[data-app="canvas"] > .ui-dock[data-dock="right"] { position: relative; z-index: auto; box-shadow: none; }
+}
+
 /* The layers: names and small pictures. What else a row has comes when it is pointed at. */
 .paint-layer-card { position: absolute; z-index: 5; right: var(--sp-3); bottom: var(--sp-3); box-sizing: border-box; display: flex; width: 224px; max-height: min(440px, calc(100% - var(--bar-h) - var(--sp-6))); border-radius: var(--radius-float); background: var(--page); color: var(--ink); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 14px 40px -16px rgb(0 0 0 / 0.45); overflow: hidden; }
 .paint-layers[data-card] { flex: 1; min-width: 0; height: auto; }

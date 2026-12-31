@@ -12,9 +12,10 @@ npm run package -- --version 0.2.0    # the same, as that version
 
 This builds the interface, the core and the shell, then the installer: on Windows with Mobius's own script
 (`crates/mobius-shell/windows/installer/mobius.nsi`, run by `scripts/installer.mjs`, which writes the list of files and
-downloads NSIS at a fixed version, checked by its hash), on macOS and Linux with Tauri's bundler. On Windows the result is
+downloads NSIS at a fixed version, checked by its hash), on macOS an app in a disk image and on Linux a `.deb` and a `.tar.gz`
+(`scripts/pack.mjs`). On Windows the result is
 `Mobius_<version>_x64-setup.exe`: a per-user NSIS installer of about 190 MB (most of it Chromium), with the core (`mobius-cored.exe`) and
-`mobius-inert-mcp.exe` (which the Claude Code and Copilot connections start) installed beside the app. Release-only settings are in `crates/mobius-shell/tauri.release.conf.json`.
+`mobius-inert-mcp.exe` (which the Claude Code and Copilot connections start) installed beside the app. The product's name, its identifier, what runs beside the shell and the licences are in `crates/mobius-shell/product.json`.
 
 Mobius's window and the Browser's tabs run on Chromium (CEF), about 330 MB installed: `scripts/package.mjs` stages CEF's
 files in `target/cef-bundle`, the release workflow signs the DLLs among them that are not already signed, and the installer
@@ -70,7 +71,7 @@ The workflow needs the repository variables `AZURE_SIGNING_ENDPOINT`, `AZURE_SIG
 
 ## The updater
 
-Mobius uses `tauri-plugin-updater`, reading `releases/latest/download/latest.json` from this repository.
+The shell's own updater (`crates/mobius-shell/src/update_feed.rs`, `updater.rs`) reads `releases/latest/download/latest.json` from this repository.
 
 - The shell checks 20 seconds after start and then every four hours. When an update is ready, the toolbar shows
   **Update available · Restart to install**.
@@ -82,10 +83,12 @@ Mobius uses `tauri-plugin-updater`, reading `releases/latest/download/latest.jso
 
 ### Updater signatures
 
-Every update is signed with a key whose public half is in `crates/mobius-shell/tauri.conf.json`
-(`plugins.updater.pubkey`). The Release workflow needs the secrets `TAURI_SIGNING_PRIVATE_KEY` and
+Every update is signed with a key whose public half is `KEY` in `crates/mobius-shell/src/update_feed.rs`. The Release workflow needs the secrets `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (empty if the key has none). The updater signature is made **after** Authenticode
 signing, because signing changes the file.
 
-Locally, set the same two variables before `npm run package` to also build the updater files. Without them the
+`crates/mobius-sign` signs, for the very version, and refuses a key that is not the one every Mobius checks with. It reads
+the key from `MOBIUS_UPDATE_KEY` and `MOBIUS_UPDATE_KEY_PASSWORD` alone, never from its arguments.
+
+Locally, set those two before `npm run package` to also sign for the updater. Without them the
 installer is still built.
