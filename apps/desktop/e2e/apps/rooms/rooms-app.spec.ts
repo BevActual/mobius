@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, barShare, barTools, runTool } from '../../harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, barShare, barTools, runTool, deskFrom } from '../../harness';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
 type Home = { walls: { id: string; a: number[]; b: number[] }[]; openings: { id: string; wall: string; kind: string; at: number }[]; rooms: { id: string; name: string; at: number[]; floor?: string }[] };
@@ -360,4 +360,42 @@ test('stairs join two floors, a roof goes over them, and the doors and windows o
   await shot('37-list.png');
   const books = path.join(userData, 'workspace', 'sheets');
   await expect.poll(() => fs.existsSync(books) && fs.readdirSync(books).some((f) => f.startsWith('Flat doors and windows'))).toBe(true);
+});
+
+test('with the Desk on, the tools and the furniture are at the foot, and what is chosen has its settings beside it', async () => {
+  deskFrom(userData);
+  mobius = await launch(fixture.origin + '/', { userData });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Flat');
+  await shell().getByRole('option', { name: /^Flat/ }).first().click();
+  await expect(plan()).toBeVisible();
+  const foot = shell().getByRole('toolbar', { name: 'Draw and furnish' }), beside = shell().getByRole('complementary', { name: 'Inspector' });
+  // Nothing chosen: nothing beside the plan.
+  await expect(beside).toBeHidden();
+  await foot.getByRole('button', { name: 'Sofa', exact: true }).click();
+  await expect(foot.getByRole('button', { name: 'Sofa', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await at(3, 3.4);
+  await shell().keyboard.press('Escape');
+  await at(3, 3.4);
+  await expect(beside.getByRole('heading', { name: 'Sofa' })).toBeVisible();
+  await shot('rooms-beside.png');
+  // Put away for this one, it comes with the next, and goes with the choice.
+  await beside.getByRole('button', { name: 'Hide the inspector' }).click();
+  await expect(beside).toBeHidden();
+  await at(0, 2);
+  await expect(beside.getByRole('heading', { name: 'Wall' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await expect(beside).toBeHidden();
+  // Kept at the side, it stays, with the home itself in it while nothing is chosen.
+  await at(3, 3.4);
+  await beside.getByRole('button', { name: 'Keep open at the side' }).click();
+  await shell().keyboard.press('Escape');
+  await expect(beside).toBeVisible();
+  await shot('rooms-kept.png');
+  await beside.getByRole('button', { name: 'Hide the inspector' }).click();
+  await expect(beside).toBeHidden();
+  // All the furniture is behind Find.
+  await foot.getByRole('button', { name: 'Furniture' }).click();
+  await shell().getByRole('menuitem', { name: /^Bath/ }).first().click();
+  await expect(shell().getByText('Click where the bath goes')).toBeVisible();
 });

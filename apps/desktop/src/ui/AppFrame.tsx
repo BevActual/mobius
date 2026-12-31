@@ -1,4 +1,5 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { NoSideContext } from './no-side';
 import { PanelRegistryContext, WorkSideContext, type PanelsOfApp, type ShellPanel } from './PanelLayout';
 import { PanelTabsProvider } from './PanelTabs';
 import { AppMenuProvider, useAppMenuHost, type AppMenuState } from './AppMenu';
@@ -344,7 +345,6 @@ export const useListPlace = (): string => {
 };
 // On its own, not in OneBarShell: that is new on every drawing of the frame, and an app that hears it would be drawn
 // again each time, tell the bar its tools again, and so draw the frame again without end.
-const NoSideContext = createContext(false);
 /** Whether the frame draws the one-row bar now, so an app gives it `OneBarTools` instead of tabs of tools. */
 export const useOneBar = (): boolean => useContext(BarContext)?.active === ONE;
 

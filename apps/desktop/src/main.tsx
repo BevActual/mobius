@@ -26,6 +26,7 @@ import './styles.css';
 import './app-tiles.css';
 import './live/live.css';
 import './new-look.css';
+import './foot.css';
 
 declare global {
   interface Window {

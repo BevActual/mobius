@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { InspectorDock, PanelTab, PanelTabsProvider, frontTab, inspectorStartsOpen, mobiusSteppedAside, useShowPanelTab } from './PanelTabs';
+import { besideShows, InspectorDock, PanelTab, PanelTabsProvider, frontTab, inspectorStartsOpen, mobiusSteppedAside, useShowPanelTab } from './PanelTabs';
 
 const tab = (id: string, shown = false) => ({ id, name: id, shown });
 
@@ -42,5 +42,16 @@ describe('the inspector', () => {
     expect(mobiusSteppedAside(false, true, 'inspector')).toBe(false);
     expect(mobiusSteppedAside(true, false, 'inspector')).toBe(false);
     expect(mobiusSteppedAside(true, true, 'mobius')).toBe(false);
+  });
+});
+
+describe('settings that stand beside what is chosen', () => {
+  it('come with the choice, stay away from the one they were put away for, and stay when kept or asked for', () => {
+    expect(besideShows(false, false, null, null)).toBe(false);
+    expect(besideShows(false, false, 'Sofa', null)).toBe(true);
+    expect(besideShows(false, false, 'Sofa', 'Sofa')).toBe(false);
+    expect(besideShows(false, false, 'Wall', 'Sofa')).toBe(true);
+    expect(besideShows(true, false, null, null)).toBe(true);
+    expect(besideShows(false, true, null, null)).toBe(true);
   });
 });

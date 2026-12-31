@@ -57,6 +57,21 @@ the same space, with Undo.
   puts it away.
 - **What is done to the whole thing is under its name**: other things of the kind, earlier versions, page, other formats.
 
+### The parts
+
+Shared by every app (`src/ui`), so none makes its own:
+
+- **Settings beside what is chosen** (`beside` on `PanelTab`): a card over the work at its right that comes with the choice,
+  has the thing's name on it and goes when nothing is chosen. Put away, it comes again with the next thing. Its first
+  button keeps it in a column at the side, where it stays and shows what the whole file has while nothing is chosen.
+- **Tools at the foot** (`FootTools`) on a canvas: what makes things. People look for these there, and the bar keeps what
+  is for the whole file. With `words`, names stand under things few know by their picture (a resistor, a shelf).
+- **One field at the foot** (`FootField`) where an app takes words: to add in Tasks and Calendar, to find in Files and
+  Database. In it stands an example of what can be said. The last row ends above it (`--foot-room`).
+
+A tool that moves to the foot stays in the list Ctrl+K finds tools in. With the Desk off (`useNoSide()` is false) the tools are in the bar and
+the settings in their column, as before.
+
 ## Where each app is
 
 | App | Opening | Cards | Tools |
@@ -65,4 +80,5 @@ the same space, with Undo.
 | Sheets | Shelf | Chosen cells | Style can stay open at the side |
 | Slides | Shelf | The deck itself | Format can stay open at the side |
 | Mail | On its list | Mail to answer | As before |
+| Rooms | On its last home | The home itself | Tools and furniture at the foot, settings beside the piece |
 | Calendar | On its days | A day, the next seven days | As before |
