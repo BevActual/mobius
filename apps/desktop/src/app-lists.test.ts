@@ -45,7 +45,7 @@ const NO_LEVEL: Partial<Record<AppId, string>> = {
   wiki: 'is what Mobius keeps for the person: turned off with memory',
   views: 'a dashboard shows other apps’ things, each under that app’s level',
 };
-const NO_SYNC: Record<string, string> = { code: 'projects sync through their own repositories' };
+const NO_SYNC: Record<string, string> = { code: 'projects sync through their own repositories', health: 'what someone eats and weighs stays on their own computer unless they ask' };
 
 describe('no app is missing from a list', () => {
   it('what each app keeps (things.ts)', () => {

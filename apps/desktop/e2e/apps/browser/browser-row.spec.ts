@@ -8,11 +8,6 @@ test.beforeEach(async () => {
   fixture = await startFixture();
   mobius = await launch(fixture.origin + '/', { desk: true });
   await resizeWindow(mobius.app, 1440, 900);
-  await expect(shell().locator('html')).toHaveAttribute('data-keys-ready', /.*/, { timeout: 20_000 });
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Browser');
-  await expect(shell().getByRole('option', { name: /^Browser/ }).first()).toBeVisible();
-  await shell().keyboard.press('Enter');
   await expect(row()).toBeVisible({ timeout: 15_000 });
 });
 test.afterEach(async () => {

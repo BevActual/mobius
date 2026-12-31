@@ -17,7 +17,7 @@ const APPS: Array<[string, string]> = [
   ['Reader', 'reader'], ['Design', 'design'], ['Photo', 'photo'], ['Music', 'studio'],
   ['Video', 'video'], ['Code', 'code'], ['Terminal', 'terminal'], ['Whiteboard', 'board'], ['Files', 'files'], ['Dashboards', 'views'],
   // The newer apps, opened on the dev preview's sample content (e2e/samples.ts).
-  ['Contacts', 'contacts'], ['Finance', 'money'], ['Forms', 'forms'], ['Cards', 'cards'], ['Type', 'type'], ['PDF', 'pdf'],
+  ['Contacts', 'contacts'], ['Finance', 'money'], ['Health', 'health'], ['Forms', 'forms'], ['Cards', 'cards'], ['Type', 'type'], ['PDF', 'pdf'],
   ['Notebook', 'notebook'], ['Page layout', 'publish'], ['Rooms', 'rooms'], ['Motion', 'motion'], ['3D', 'scene'], ['CAD', 'cad'], ['Circuits', 'circuits'],
 ];
 

@@ -515,14 +515,3 @@ test('a receipt finds its payment, is kept and filed with it, and Undo puts it b
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect.poll(() => rows('2026').find((r) => r.includes('Corner Bakery'))).toMatch(/,2026-04-20,a1,Corner Bakery,-4\.20,.*,Receipt 2026-04-20 Corner Bakery\.pdf$/);
 });
-
-test('with the old Home it opens on the list, with every view in one row and no month of its own', async () => {
-  await start(true);
-  const dialog = await bringIn('statement.csv');
-  await dialog.getByRole('button', { name: 'Bring in 15' }).click();
-  await expect(view().getByRole('table', { name: 'Transactions' })).toContainText('TESCO STORES');
-  await expect(view().getByRole('complementary', { name: 'Accounts' })).toBeVisible();
-  for (const name of ['Budget', 'Goals', 'Subscriptions', 'Reports', 'Transactions'] as const) await show(name);
-  await expect(shell().getByRole('radio', { name: 'Month', exact: true })).toHaveCount(0);
-  await expect(shell().getByRole('button', { name: 'Find transactions' })).toHaveCount(0);
-});

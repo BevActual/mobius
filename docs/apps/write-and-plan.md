@@ -7,7 +7,7 @@ Quick pages, saved as you type.
 ![The Notes app in Mobius](../readme/apps/notes.png)
 
 - **With no notes yet**, Notes offers a meeting, a trip and a recipe to start from, each shown as the page it makes.
-- **With the Desk on**, Notes opens on all your notes as cards, last edited first: how each one starts, a list you can tick
+- Notes opens on all your notes as cards, last edited first: how each one starts, a list you can tick
   on the card, its picture, a deck with how many cards are due, a page of Knowledge. A locked note shows no words. Write on the
   first card and it is a note when you go on to something else (or press Ctrl+Enter); say it, add a picture or make it a
   list there too. Click a card to open it; **Notes** at the top left goes back to where it was. The notebooks are under the name,
@@ -77,7 +77,7 @@ Longer documents, with an outline and comments.
 - **Comments** stand beside the words they are about, and the page makes room for them only while there are some. The
   button at the top right says how many wait. **Ask Mobius** on a comment and its answer comes back in the thread; open
   comments are sent along with the document when you ask Mobius about it.
-- **With the Desk on**, short lines at the page's left edge stand for its title and headings, the one you are reading
+- Short lines at the page's left edge stand for its title and headings, the one you are reading
   darker: point at them for their names, and click one to go there. A comment stands in the margin, and the page stays
   where it is when there is room for both.
 - **Mobius's writing tools** work on the selection or the whole document. Each change Mobius makes has a colored edge
@@ -138,7 +138,7 @@ unless it is overdue.
 
 ![The Tasks app in Mobius](../readme/apps/tasks.png)
 
-- **With the Desk on**, Tasks opens on your day: today's tasks between your events, with the free time between them. What
+- Tasks opens on your day: today's tasks between your events, with the free time between them. What
   comes next and tasks with no date are at the right, and the field at the foot takes a task in words, such as "Call the
   bank tomorrow at 9". Your lists and the search are under the name at the top left. The order between events is only
   how they are shown: no date changes.
@@ -253,7 +253,7 @@ Your calendars by day, week or month.
   Day, Week, Month, Year and Agenda; the title says the week's number. When Mobius
   is open beside a small window, Today's word, then the views give way; T, N, Q, D, W, M, Y and the arrow keys still work. An hour is taller in the comfortable density, so a working day
   shows whole, and shorter in the compact one.
-- **With the Desk on**, today is the widest day of the week, with who is coming and **Join** on its meetings, and your free
+- Today is the widest day of the week, with who is coming and **Join** on its meetings, and your free
   time is said in words ("Free from 4:30 PM"). Add an event in the field at the foot, typed or spoken: "Lunch with Sam on
   Thursday at 1". What Mobius understood stands over it before you press Enter, and **Undo** takes it back. Today, Back,
   Forward and the views are in the bar; what you can do with an event is on its card, under **⋯**. The small month and
@@ -352,7 +352,7 @@ chosen over the table, beside the filter and the saved views. Its columns, a for
 table's name, and **Done** goes back. **Add** in the bar makes a row, a column or a table, or
 imports a CSV file, and **Share** saves the table as Excel or CSV.
 
-With the Desk on, the page is the table alone:
+The page is the table alone:
 
 - **Table**, **Board**, **Pictures** and **Calendar** are in the bar. The row you press has a card beside the table, with
   where it stands and its fields: press a value to change it. Under them is what can be done next: **Mark as received**
@@ -483,8 +483,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   rules or like payees give one (the tick files it), what is **coming up** in the next two weeks, and the latest
   payments. A book without budgets, or one account chosen, shows what was spent so far against the month before instead.
   **Investing**, **Goals** and **Reports** are in the bar; the accounts, **All transactions**, **Budget** and **Subscriptions** are under the
-  book's name, and the button at the top left goes back to the month. With the Desk off, a book opens on its
-  transactions, with every view in one row.
+  book's name, and the button at the top left goes back to the month.
 - **Bring in** (toolbar): a bank's export as CSV, OFX or QFX. A CSV's columns, its date order (day or month first) and
   its decimal mark are worked out, and the dialog shows the rows as they will come in; then **Bring in**. When
   something could not be told for sure (dates that read either way round, a row left out), the choices are open under it;
@@ -553,6 +552,40 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
 transactions and the receipts beside it in `<book> files/` (`<year>.csv`), which opens in Sheets or any spreadsheet. See the agent guide,
 [docs/agent/money.md](../agent/money.md), and the plan, [new-apps.md](../design/new-apps.md).
 
+## Health
+
+What you eat, how you train and the numbers you keep an eye on, in plain files on your own computer. It does the everyday part of what
+Apple Health, Cronometer and Strong do, in one place, and reads what they have already.
+
+- **Today**: calories left of a goal you chose, or what you ate when you have none; protein, carbs and fat; steps, sleep and
+  weight; the three vitamins or minerals that were lowest this week; what you ate and how you moved. ‹ › goes to another day.
+- **Type what you ate** in the field at the foot ("two eggs and toast"). Mobius finds it in a table of 8,789 foods on this computer, with no
+  AI, shows what it understood, and Enter puts it in; the card beside it has a slider for each amount. The same field takes "weight 181.2",
+  "slept 7h 20m", "6,412 steps" and "walked 28 min". What isn't in the table can be asked of Mobius. **Find** looks a food up.
+- **A photo of a meal** (the camera, or drop one on the page): Mobius says what is on it and guesses the amounts, the numbers come from
+  the table, and it waits for you to press **Keep**. It needs a model that sees pictures.
+- **Same as yesterday** puts yesterday's meals in again, and **Save as a meal** keeps one under Add.
+- **Vitamins and minerals**: eleven vitamins, eight minerals and fiber on a day, or an average day of the week or month,
+  against the amounts on US food labels or your own. Press one for where it came from and which foods have a lot. Where a food has no
+  number for something, Health says so.
+- **Workouts**: your week, your routines and the sets each muscle got in 7 days. In a workout each set has what you did last time
+  beside it and starts with those numbers; press the check and the rest timer starts. The card beside it has the plates for each side of
+  the bar, how the heaviest set has gone, and **How to do it**. "Did 8 at 135" in the field checks a set too. Ask there for a routine
+  ("a 30 minute upper body day") or for a swap.
+- **Trends**: any number over a month, three months or a year, with a line through its average; calories and sleep a day; the lift you do most.
+  **Track any number** adds blood pressure, your waist, or anything else. The field asks Mobius about them.
+- **Bring in a file** (under the record's name, or drop it on the page): Apple Health's export (your picture in Health, **Export All Health
+  Data**), and the CSV files of Cronometer (servings, biometrics, exercises), Strong and Hevy. You see what is in it first, and nothing comes in twice.
+- **Yours to turn off**: calories can be hidden everywhere (**Show calories**, under the record's name). There are no streaks, and no
+  goal unless you set one. A goal under 1,200 calories a day can't be set here.
+
+Health is not medical advice. Food facts are the US Department of Agriculture's (SR28), for foods in general, not brands; recipes, cooking and
+what a photo can't show make any count a rough one. Calories burned are not worked out.
+
+**Kept in:** `workspace/health/<folder>/<record>.json` (goals, meals, routines), with each year's food, sets and numbers beside it in
+`<record> files/` (`food-2026.csv`, `sets-2026.csv`, `numbers-2026.csv`) and your meal photos. It does not sync with a server. See the agent guide,
+[docs/agent/health.md](../agent/health.md).
+
 ## Cards
 
 Flashcards that come back just before you would forget them. Each card's next review is worked out by FSRS, the open
@@ -586,7 +619,7 @@ never lost when cards change) and pictures in the same folder. See the agent gui
 Surveys, sign-ups, quizzes, checklists and inspections: build a form, fill it in here or send it as a web page, and
 read every answer in one place. Nothing is collected over the internet by itself. Forms are in Database's Tables list.
 
-With the Desk on, the form stands in the middle as people see it, with what they answered beside each question: how
+The form stands in the middle as people see it, with what they answered beside each question: how
 many chose what, an average, or the latest words. All of it is counted from the answers. Press a question to change it
 where it stands, and Esc to put it back. **Add a question** is at the foot, and **Share** is the filled button. **Fill it
 in yourself**, **All answers as a table** and **Bring in answers…** are under the form's name, and new forms, templates

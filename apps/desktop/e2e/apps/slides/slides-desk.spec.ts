@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { says, startModel, type ModelFixture } from '../../model-fixture';
-import { barTools, launch, removeTestData, resizeWindow, runTool, startFixture, type Fixture, type Launched } from '../../harness';
+import { barTools, launch, removeTestData, resizeWindow, runTool, startFixture, toDesk, type Fixture, type Launched } from '../../harness';
 
 /** Slides with the Desk on, where it has no side bar: the picked box's tools beside it, and the time while presenting. */
 let fixture: Fixture;
@@ -49,13 +49,9 @@ test.beforeEach(async () => {
   fs.mkdirSync(path.dirname(file()), { recursive: true });
   fs.writeFileSync(file(), DECK);
   model = await startModel([says(['Shorter now.'])]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
-  await expect(shell().locator('.one-bar').first()).toBeVisible({ timeout: 15_000 });
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Back to the Desk');
-  await expect(shell().getByRole('option').first()).toHaveAccessibleName(/^Back to the Desk/);
-  await shell().keyboard.press('Enter');
+  await toDesk(shell());
   const desk = shell().getByRole('region', { name: 'The Desk' });
   await desk.getByRole('button', { name: 'All apps' }).click();
   await desk.getByRole('dialog', { name: 'All apps' }).getByRole('button', { name: 'Slides', exact: true }).click();

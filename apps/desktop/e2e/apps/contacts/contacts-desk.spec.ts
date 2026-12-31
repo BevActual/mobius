@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../../harness';
+import { launch, removeTestData, resizeWindow, startFixture, toDesk, type Fixture, type Launched } from '../../harness';
 import { startMailServers } from '../../mail-fixture';
 import { startModel, type ModelFixture } from '../../model-fixture';
 
@@ -63,13 +63,9 @@ const chats = () => shell().evaluate(() => {
   } as unknown as typeof window.mobius.messages;
 });
 async function start(): Promise<void> {
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Back to the Desk');
-  await expect(shell().getByRole('option').first()).toHaveAccessibleName(/^Back to the Desk/);
-  await shell().keyboard.press('Enter');
+  await toDesk(shell());
   await expect(desk()).toBeVisible();
 }
 

@@ -1,3 +1,6 @@
+/** A food from the table (USDA). `per100` holds only what is known, by nutrient id; `grams` is one ordinary portion, `one` its words. */
+export interface HealthFood { id: string; name: string; usda: string; grams: number; one: string; weights: { grams: number; word: string }[]; per100: Record<string, number> }
+
 /** Sheets and databases. */
 import type { MobiusBridge } from '../ipc';
 import type { NotesFailure } from './notes';
@@ -147,6 +150,17 @@ export interface SheetsBridge {
     /** The whole of how a sheet is shown (number formats, widths, header row, frozen column), kept with the workbook. */
     view?(workbook: string, sheet: string, view: SheetView): Promise<{ workbook: string; sheet: string; view: SheetView } | NotesFailure>;
     onChanged(listener: (change: SheetsChanged) => void): () => void;
+  };
+  /** The Health app: records kept like notes, as JSON in `health/<folder>/<record>.json` (goals, saved meals, routines), what happened beside each as CSV, one file a year of each kind (`food-2026`, `sets-2026`, `numbers-2026`). Only the Tauri shell has it. */
+  health?: NonNullable<MobiusBridge['notes']> & {
+    years(path: string): Promise<{ name: string; text: string }[] | { ok: false; message: string }>;
+    setYear(path: string, name: string, text: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    /** What was said to have been eaten, taken from the food table on this computer. A null food is one it doesn't have. */
+    readMeal(words: string): Promise<{ meal?: string | null; foods: { words: string; food: HealthFood | null; grams: number; sure: boolean }[] }>;
+    foods(words: string): Promise<HealthFood[]>;
+    food(id: string): Promise<HealthFood | null>;
+    /** Foods with a lot of a nutrient, for an ordinary portion. */
+    richIn(nutrient: string): Promise<{ name: string; one: string; amount: number }[]>;
   };
   /** The Money app: books kept like notes, as JSON in `money/<folder>/<book>.json` (accounts, categories, budgets, rules), each year's transactions beside it as CSV. Only the Tauri shell has it. */
   money?: NonNullable<MobiusBridge['notes']> & {
