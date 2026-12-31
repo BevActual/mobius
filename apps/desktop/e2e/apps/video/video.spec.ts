@@ -1257,7 +1257,8 @@ async function makeShots(join: boolean): Promise<void> {
     await takes.getByRole('button', { name: 'Discard' }).click();
     await expect.poll(() => fs.existsSync(path.join(project(), 'Discarded', second))).toBe(true);
     await expect(timeline().getByRole('option')).toHaveCount(2);
-    await timeline().getByRole('option').first().click();
+    await timeline().getByRole('option').first().click({ button: 'right' });
+    await shell().getByRole('menuitem', { name: join ? 'Make a shot to the next…' : 'Make a shot after this…' }).click();
     await shell().getByRole('button', { name: `Try ${first} in the film` }).click();
     await expect(takes).toContainText('Cost $0.40, with Veo 3.1 Fast.');
     await takes.getByRole('button', { name: 'Keep in the film' }).click();
