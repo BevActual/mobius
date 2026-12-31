@@ -1113,6 +1113,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
     ];
     // The same choice as in a folder; columns are for folders inside folders, so here they are a list.
     const across = () => (pictures && listRef.current ? Math.max(1, getComputedStyle(listRef.current).gridTemplateColumns.split(' ').filter(Boolean).length) : 1);
+    const chosenFound = list.find((e) => e.path === selected);
     const step = (by: number) => {
       const at = list.findIndex((e) => e.path === selected);
       const next = list[Math.max(0, Math.min(list.length - 1, at < 0 ? 0 : at + by))];
@@ -1166,6 +1167,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
         )}
         {peekView}
         {foundAt && <PointMenu x={foundAt.x} y={foundAt.y} label={called(foundAt.entry)} entries={foundMenu(foundAt.entry)} onClose={() => setFoundAt(null)} />}
+        {chosenFound && <PanelTab id="info" name="Info"><FileInfo entry={chosenFound} here="" count={0} onOpen={() => open(chosenFound.path, chosenFound.type)} onCopyPath={copyPath} /></PanelTab>}
       </section>
     );
   }
