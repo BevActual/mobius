@@ -134,3 +134,39 @@
 .circ-words textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--bg); color: inherit; font: inherit; resize: vertical; }
 .circ-ideas { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .circ-brought { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; line-height: 1.45; }
+
+/* With the Desk on: parts at the foot, Run as the bar's one filled button, a card beside the circuit while it runs. */
+.circ-go.circ-go { height: 30px; margin: 0 4px; padding: 0 14px 0 9px; border-radius: var(--radius-pill); }
+.circ-go svg { fill: currentColor; }
+.circ-stage[data-foot] .circ-word { bottom: calc(var(--foot-room) + 6px); }
+.circ-stage[data-foot] .circ-scope { bottom: calc(var(--foot-room) + 4px); }
+.circ-stage[data-foot]:has(.circ-scope) .circ-word { bottom: calc(var(--foot-room) + clamp(150px, 34%, 230px) + 14px); }
+.circ-say { border: 0; font: inherit; font-size: var(--fs-md); font-weight: var(--fw-semibold); pointer-events: auto; }
+.circ-stage[data-foot] ~ .circ-note { bottom: calc(var(--foot-room) + 8px); }
+/* The names here are longer than most, and the symbols wide and flat. */
+.circ-stage .ui-foot-tools button { min-width: 62px; }
+.circ-stage .ui-foot-tools .circ-icon { width: 30px; height: 30px; margin: -6px 0; }
+.circ-stage .ui-foot-tools .circ-icon :is(.circ-line, .circ-body, .circ-node) { stroke-width: 1.3px; }
+.circ-find.circ-find { display: grid; gap: 8px; width: 260px; padding: 10px; }
+.circ-found-parts { display: grid; align-content: start; gap: 10px; height: min(380px, 50vh); overflow-y: auto; font-size: var(--fs-md); }
+.circ-found-parts ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.circ-found-parts h3 { margin: 0; padding: 0 8px 3px; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.circ-found-parts p { margin: 0; padding: 0 8px; }
+.circ-does { display: grid; gap: 2px; }
+.circ-does strong { font-size: var(--fs-lg, 16px); font-weight: var(--fw-semibold); line-height: 1.3; text-wrap: balance; }
+.circ-wave { display: block; width: 100%; height: 84px; border: 0 solid var(--hairline); border-radius: var(--radius-panel, 12px); background: var(--soft); color: var(--muted); }
+.circ-run-tools { display: flex; align-items: center; gap: 2px; margin: -8px -6px; }
+.circ-speed, .circ-more { display: inline-flex; align-items: center; gap: 2px; min-height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.circ-speed { order: 1; margin-left: auto; white-space: nowrap; }
+.circ-more { justify-self: start; margin: -6px -8px; flex-direction: row-reverse; }
+.circ-speed:hover, .circ-more:hover { background: var(--soft); color: var(--ink); }
+.circ-down { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.circ-more:not([aria-expanded="true"]) .circ-down { transform: rotate(-90deg); }
+.circ-line-of { display: flex; align-items: center; gap: 8px; }
+.circ-line-of svg { flex: none; width: 16px; height: 16px; fill: none; stroke: color-mix(in srgb, var(--app-circuits) 80%, var(--ink)); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.circ-line-of[data-quiet] svg { stroke: var(--muted); }
+.circ-line-of + .circ-line-of { margin-top: -6px; }
+.circ-does .muted { color: var(--muted); }
+/* A name and its value over the whole width of its line, as there is room for in a card. */
+.circ-card .ui-slider { grid-template-columns: minmax(0, 1fr) auto; min-height: 0; gap: 0 8px; }
+.circ-card .ui-slider > :not(.ui-slider-name, .ui-slider-value) { grid-column: 1 / -1; grid-row: 2; }

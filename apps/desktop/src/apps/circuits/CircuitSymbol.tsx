@@ -83,7 +83,7 @@ const LIGHT: Record<string, string> = { red: '#ff5a3c', orange: '#ff8a1f', yello
 export const lightOf = (p: Part): string => (p.kind === 'lamp' ? '#ffb636' : LIGHT[String(settingOf(p, 'color'))] ?? LIGHT.red!);
 
 /** A part on the drawing, with its name and value beside it, upright however it is turned. */
-export function PartDrawing({ part: p, chosen, working, wrong, ghost = false }: { part: Part; chosen?: boolean | undefined; working?: Working | undefined; /** A check says it cannot work. */ wrong?: boolean; ghost?: boolean }) {
+export function PartDrawing({ part: p, chosen, working, wrong, ghost = false, valueFirst = false }: { part: Part; chosen?: boolean | undefined; working?: Working | undefined; /** A check says it cannot work. */ wrong?: boolean; ghost?: boolean; /** What it is worth stands first, and its name under it. */ valueFirst?: boolean }) {
   const k = kindOf(p.kind)!;
   const boxed = !!k.box || !!k.named;
   const lit = working?.lit ?? 0;
@@ -92,6 +92,8 @@ export function PartDrawing({ part: p, chosen, working, wrong, ghost = false }: 
   const upright = p.turn % 180 !== 0;
   const words = valueWords(p);
   const title = boxed ? String(k.named ? settingOf(p, 'label') : words) : words;
+  // "47 kΩ" over "R1"; a part that was given a name, by that.
+  const [first, second] = !valueFirst ? [p.id, title] : p.name ? [p.name, title || p.id] : title ? [title, p.id] : [p.id, ''];
   // Beside it when it stands up, over it when it lies down, inside it when it is a box.
   const tall = p.kind === 'supply' || p.kind === 'signal' ? !upright : upright;
   const right = p.kind === 'npn' || p.kind === 'pnp' || p.kind === 'nmos' || p.kind === 'pmos';
@@ -121,7 +123,7 @@ export function PartDrawing({ part: p, chosen, working, wrong, ghost = false }: 
       })}
       {p.kind === 'label' ? <text x={at[0]} y={at[1]} className="circ-net" textAnchor="middle">{String(settingOf(p, 'net'))}</text>
         : p.kind === 'ground' ? null
-        : <text x={at[0]} y={at[1]} className="circ-name" textAnchor={middle ? 'middle' : 'start'}>{p.id}{title && <tspan x={at[0]} dy={0.95} className="circ-value">{title}</tspan>}</text>}
+        : <text x={at[0]} y={at[1]} className="circ-name" textAnchor={middle ? 'middle' : 'start'}>{first}{second && <tspan x={at[0]} dy={0.95} className="circ-value">{second}</tspan>}</text>}
     </g>
   );
 }

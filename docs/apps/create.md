@@ -1606,6 +1606,12 @@ board you can have made.
 - **Try it** (**2**) runs the circuit. Lights glow, and a press on a wire shows its voltage and puts it on the graph. Press buttons and
   switches on the page, make it darker for a light sensor, slide a resistor's value, and see what changes. Fast
   circuits are slowed down so you can follow them; the bar's **Speed** changes that. **Space** pauses.
+- **With the Desk on**, the parts are at the foot of the page, and **Find** there searches all of them ("knob", "555"). **Run** at the top right
+  starts the circuit and **Stop** ends it. A card says what it does ("It blinks twice a second"), shows the voltage at the
+  light, and has sliders for the values that make it so; press a part or a wire to see that one instead. Drawing, Board
+  and Shopping list are under the circuit's name. In a small window, press the sentence to open the card.
+- **How long a battery lasts:** choose the supply and fill in **If a battery, it holds**, such as 500 mAh. While the circuit runs with
+  the Desk on, the card says about how long that is.
 - **Board** (**3**) puts the parts on a circuit board at their real sizes and lays the copper between them. Drag a part
   and its copper follows; **R** turns it, **B** shows the other side. At the right are the board's size, screw holes,
   words to print on it, and whether parts lie flat or have legs to solder by hand.

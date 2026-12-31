@@ -10,7 +10,7 @@ import { apartId } from '../../common/basics/apart-id';
 export type Vec2 = [number, number];
 export type Turn = 0 | 90 | 180 | 270;
 export interface PinSpec { id: string; at: Vec2; loose?: boolean }
-export interface Setting { key: string; label: string; unit?: string; default: number | string | boolean; min?: number; max?: number; options?: string[]; /** Turned while it runs: a knob, a switch. */ live?: boolean; text?: boolean }
+export interface Setting { key: string; label: string; unit?: string; default: number | string | boolean; min?: number; max?: number; options?: string[]; /** Turned while it runs: a knob, a switch. */ live?: boolean; text?: boolean; /** Nothing means it is not known, and this stands in the empty field. */ none?: string }
 export interface Kind { kind: string; name: string; letter: string; group: string; about: string; pins: PinSpec[]; settings: Setting[]; /** Its pins are the file's own. */ named?: boolean; /** Not one of the circuit's parts to buy: a ground, a name. */ quiet?: boolean; numbers?: number[]; box?: Vec2; value?: string }
 
 export const KINDS: readonly Kind[] = (table.parts as unknown as Kind[]);
