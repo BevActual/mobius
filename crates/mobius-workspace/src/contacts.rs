@@ -543,7 +543,7 @@ pub fn tool_descriptions() -> Vec<Value> {
     vec![
         json!({ "name": "contacts.search", "description": "Find people in the person's address book by name, email address, company or phone number, for addressing an email or an invite. Leave out the query to list everyone (up to the limit).", "capability": "contacts.read",
             "input_schema": { "type": "object", "properties": { "query": { "type": "string", "description": "Words to look for, such as Priya or northway.example." }, "limit": { "type": "integer", "minimum": 1, "maximum": MAX_RESULTS } } } }),
-        json!({ "name": "contacts.save", "description": "Add a person to the address book, or change one: give the id from contacts.search to change it, with only the fields that change. Emails and phones replace the ones there.", "capability": "contacts.write", "resource_arg": "book",
+        json!({ "name": "contacts.save", "names": [], "description": "Add a person to the address book, or change one: give the id from contacts.search to change it, with only the fields that change. Emails and phones replace the ones there.", "capability": "contacts.write", "resource_arg": "book",
             "input_schema": { "type": "object", "properties": {
                 "book": { "type": "string", "description": "The address book: Contacts, unless the person names another or contacts.search says another for this person." },
                 "id": { "type": "string", "description": "The contact to change. Leave out to add a new one." },

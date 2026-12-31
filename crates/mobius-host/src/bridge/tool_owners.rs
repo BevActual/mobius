@@ -64,3 +64,52 @@ fn a_tool_that_is_offered_can_be_run() {
     assert!(refused.is_empty(), "offered to the model, and unknown when it calls them: {refused:?}");
     assert!(super::is_host_tool("computer.look") && !super::is_host_tool("computer.nothing"));
 }
+
+/// Every tool that names a thing, by the arguments that do, each with the folder that goes before it. Taken down before
+/// the tools said it themselves: what a chat may read of another space hangs on it (spaces/apart.rs), so one that falls
+/// out would read there unasked. A new tool that reads or changes one thing gets a place here.
+const NAMES_A_THING: &[(&str, &str)] = &[
+    ("path:", "files.read search.similar files.write files.edit look.check facts.check files.read_document audio.analyze audio.picture audio.listen"),
+    ("folder:", "files.rename files.move audio.compare"),
+    ("list:tasks/", "tasks.list tasks.update"),
+    ("album:photos/", "photos.edit"),
+    ("picture:canvas/", "canvas.read canvas.add_layers"),
+    ("design:designs/", "design.edit"),
+    ("path: also:", "look.picture"),
+    ("workbook:sheets/", "sheets.read sheets.write sheets.analyze sheets.chart"),
+    ("project:code/", "code.test code.run code.preview code.search code.find code.commit code.push code.start"),
+    ("database:databases/", "db.query db.column db.execute db.analyze db.chart"),
+    ("page:", "comments.list comments.reply comments.resolve"),
+    ("project:video/", "video.plan_film video.clips"),
+    ("to:", "drives.fetch"),
+    ("from:", "drives.write"),
+    ("path:studio/", "studio.bass_and_pad"),
+    ("path:cad/", "cad.check cad.export"),
+    ("path:circuits/", "circuit.check circuit.run circuit.board"),
+    ("to:cad/ path:circuits/", "circuit.case"),
+    ("path:scene/", "scene.check scene.look"),
+    ("path:pdf/", "pdf.fill"),
+    ("path:publish/", "publish.check"),
+    ("path:motion/", "motion.check"),
+];
+
+#[test]
+fn what_a_tool_names_is_looked_up_before_it_reads_another_space() {
+    let mut now: Vec<(String, String)> = super::host_tools()
+        .map(|t| (t["name"].as_str().unwrap().to_owned(), crate::spaces::apart::named_by(&t).iter().map(|(arg, before)| format!("{arg}:{before}")).collect::<Vec<_>>().join(" ")))
+        .filter(|(_, by)| !by.is_empty()).collect();
+    let mut then: Vec<(String, String)> = NAMES_A_THING.iter().flat_map(|(by, tools)| tools.split(' ').map(|t| (t.to_owned(), (*by).to_owned()))).collect();
+    now.sort();
+    then.sort();
+    assert_eq!(now, then);
+}
+
+/// The core refuses a tool with a field it does not know, and that tool would be gone without a word.
+#[test]
+fn the_core_is_told_only_what_it_knows_of_a_tool() {
+    for tool in super::host_tools() {
+        let told = super::tools::for_the_core(tool);
+        let more: Vec<&String> = told.as_object().unwrap().keys().filter(|k| !["name", "description", "capability", "resource_arg", "resource_origin", "resource_folder", "input_schema"].contains(&k.as_str())).collect();
+        assert!(more.is_empty(), "{}: {more:?}", told["name"]);
+    }
+}

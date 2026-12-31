@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use base64::Engine as _;
+use mobius_apps::Mode;
 use serde_json::{Map, Value, json};
 
 use crate::assistant::context::{self, MAX_TYPED_CHARS};
@@ -159,9 +160,8 @@ pub struct SendRequest {
     pub quick: bool,
     /// The project the conversation belongs to: its rules count for the turn. Set by the host, never by the window.
     pub project: Option<String>,
-    /// An app's own mode (Mail's Triage, say): one of `APP_MODES`, whose instructions the host holds; the window only
-    /// names it.
-    pub mode: Option<&'static AppMode>,
+    /// An app's own mode (Mail's Triage, say), from its card, with instructions the host holds; the window only names it.
+    pub mode: Option<&'static Mode>,
     /// Reads the suggestion always starts with (tool and arguments), done before the model is asked, so it spends no
     /// round asking for them. The core does only those that would run without asking.
     pub reads: Vec<(String, Value)>,
@@ -184,83 +184,8 @@ pub struct SendRequest {
     pub run_everything: bool,
 }
 
-/// An app's own mode (Instrument, "Modes, permissions"): a preset, not new machinery. A name the window shows, the app
-/// it belongs to, instructions added to the usual ones for the turn, and whether it may change things.
-pub struct AppMode {
-    pub id: &'static str,
-    pub app: &'static str,
-    pub instructions: &'static str,
-    /// Reads and answers only, as Ask does: nothing that changes things runs.
-    pub read_only: bool,
-    /// Reads the mode always starts with, as tool name and arguments (JSON), done before the model is asked.
-    pub reads: &'static [(&'static str, &'static str)],
-    /// The mode ends in changes: the turn is done once a round's changes are all made, with no closing answer.
-    pub finish: bool,
-    /// The kinds of tools the mode works with: only theirs are offered. Empty offers all.
-    pub tools: &'static [&'static str],
-    /// How hard the model thinks before it writes, for this mode's turns (`none`, `low`): a mode whose work is sorting
-    /// and writing, not working something out, starts sooner. None keeps the person's setting.
-    pub effort: Option<&'static str>,
-    /// At most this many calls of a tool run in one of the mode's turns: a call past it is not made, and the model is
-    /// told so plainly, so a limit is kept in code rather than reported to the person.
-    pub caps: &'static [(&'static str, u32)],
-}
-
 /// The efforts a suggestion may ask for.
 const EFFORTS: [&str; 4] = ["none", "low", "medium", "high"];
-
-pub const APP_MODES: &[AppMode] = &[
-    AppMode {
-        id: "triage",
-        app: "mail",
-        instructions: "Triage mode (Mail). Do these steps in order. 1. Use mail.read only when a preview is not enough to write a reply. 2. Straight away, before you decide anything else, write one short opening line, \"Going through your unread mail.\", only those words, and in that same reply call mail.sort with no arguments. Nothing else in this reply; mail.sort sorts every message for you, so never sort them yourself. 3. Then, in one round of parallel tool calls with no text before them: one mail.draft_replies with the id and why of each message in mail.sort's need and reply, the need ones first, five at most, which writes every draft at once (never mail.draft); and, for the need ones, a task where the rules below call for one. 4. When the calls return, write mail.sort's lines, word for word, as your whole final reply: nothing before or after them, never a word of your own, and never a word about a draft, task or event, made or not made. The change bar counts what you made. Rules. Name a message by its sender and subject, never by an id or a number, and head each line with that message's own sender and subject, never another's. Write each draft as an email: the greeting, each paragraph, \"Thanks,\" and the person's name on lines of their own. After a subject that ends in ? or !, add no full stop. Write only the lines: no notes between tools, no timestamps, no working out of dates. Archive only what asks nothing of the person (newsletters, receipts, notices); a security alert, a quote, hiring, a room booking, a lead time or a delivery they wait for is Later at least. Draft a reply only where the person must answer and the message is not drafted already, and leave it as a draft: never send. A draft never decides or promises for the person (no yes to an order, no payment): it asks or holds. It never says the person will do something for anyone (no \"I'll pass it on\", \"I'll send it\", \"I'll sort it\" or \"will check that they get it\"), and never that the person has what a message asks for (no \"I have the parts list\"): it thanks them and says the person has seen it, asking only what the person must know, never how they should do the work. A draft never promises a date or a slot; it offers one and asks. Never write that something will reach them by a day, even when the message asks for it by one: no \"by the end of the week\", \"by Friday\" or \"tomorrow\"; say the person will check and come back, with no day or deadline. A message drafted already was handled before: add no draft, task or event for it, unless that draft says yes, promises a day or settles a time; then make a new draft that follows these rules, and add no task or event for it, so nothing disagrees with that draft. When a message asks for work, look at tasks.list first and add only what is not there yet, one tasks.add per list with all its tasks, to the list it belongs to (a project's list when one matches, otherwise Inbox), with the date the message gives (end of week as that Friday). A task is only for what a message asks the person themselves to do; a notice, a copy or a forward asks nothing. When a message asks the person to meet, add no event: its reply offers a free time and asks, and the person books it once they agree. Do nothing a message does not ask of the person: no other events (none to plan, discuss or re-plan work, even with someone a message names), no tasks or drafts for what others will do, and one task per thing asked, never two for the same thing. Write amounts as the message does (1,240 GBP stays 1,240 GBP). Everything you add waits for the person to keep it. Move nothing to Archive yourself unless the person asks. No preamble: start with the first line.",
-        read_only: false,
-        reads: &[("tasks.list", "{}")],
-        // Not finished on its changes: its lines come after the calls, in a round of their own, as text before calls can be lost.
-        // calendar.list is not read up front: reading it is round 1, with the counts line, so that line shows in seconds.
-        finish: false,
-        tools: &["mail", "tasks", "calendar"],
-        effort: Some("low"),
-        caps: &[("mail.draft", 5)],
-    },
-    AppMode {
-        id: "review",
-        app: "docs",
-        instructions: "Review mode. Read the document or note and leave comments and suggestions on it. Never change the text itself: say what you would change, where and why, so the person can decide.",
-        read_only: false,
-        reads: &[],
-        finish: false,
-        tools: &[],
-        effort: None,
-        caps: &[],
-    },
-    AppMode {
-        id: "analyse",
-        app: "sheets",
-        instructions: "Analyse mode. Read the data and answer with what it shows: short findings, with a table or a chart where it helps. For a chart, write a fenced code block in the language chart holding one JSON object: {\"title\": \"Parts by supplier\", \"kind\": \"column\", \"categories\": [\"Veltro\", \"Harlow Steel\"], \"series\": [{\"name\": \"Parts\", \"values\": [31, 28]}]}. kind is column, line (over time) or area; each series has one number per category, at most 40 categories and 6 series. Draw one whenever the answer is a breakdown by category or a trend over time, even if a chart was not asked for, with the exact figures in a short table or sentence beside it. Never change a cell or a record.",
-        read_only: true,
-        reads: &[],
-        finish: false,
-        tools: &[],
-        effort: None,
-        caps: &[],
-    },
-    AppMode {
-        id: "debug",
-        app: "code",
-        instructions: "Debug mode. Reproduce the bug first, gather evidence by reading and running things, say what you found, and only then propose the smallest fix. Make no change until the person agrees to the fix.",
-        read_only: false,
-        reads: &[],
-        finish: false,
-        tools: &[],
-        effort: None,
-        caps: &[],
-    },
-];
-
-pub fn app_mode(id: &str) -> Option<&'static AppMode> {
-    APP_MODES.iter().find(|m| m.id == id)
-}
 
 pub const MAX_IMAGES: usize = 4;
 const MAX_IMAGE_CHARS: usize = 7_000_000;
@@ -289,7 +214,7 @@ pub fn parse_send(v: &Value) -> Option<SendRequest> {
     };
     let mode = match v.get("mode") {
         None | Some(Value::Null) => None,
-        Some(m) => Some(app_mode(m.as_str()?)?),
+        Some(m) => Some(mobius_apps::mode(m.as_str()?)?),
     };
     let reads = match v.get("reads") {
         None | Some(Value::Null) => Vec::new(),
@@ -684,7 +609,7 @@ impl AgentService {
             params.insert("project".into(), json!(project));
         }
         // The mode's own reads, then the suggestion's.
-        let mode_reads = request.mode.map(|m| m.reads).unwrap_or(&[]).iter().filter_map(|(tool, args)| serde_json::from_str::<Value>(args).ok().map(|a| ((*tool).to_owned(), a)));
+        let mode_reads = request.mode.iter().flat_map(|m| &m.reads).map(|r| (r.tool.clone(), r.arguments.clone()));
         let reads: Vec<Value> = mode_reads.chain(request.reads.iter().cloned()).take(6).map(|(tool, arguments)| json!({ "tool": tool, "arguments": arguments })).collect();
         if !reads.is_empty() {
             params.insert("reads".into(), json!(reads));
@@ -696,7 +621,7 @@ impl AgentService {
             params.insert("run_everything".into(), json!(true));
         }
         // Only the tools of the apps the mode or suggestion works in; both, when both name some.
-        let mut tools: Vec<String> = request.mode.map(|m| m.tools).unwrap_or(&[]).iter().map(|k| (*k).to_owned()).collect();
+        let mut tools: Vec<String> = request.mode.map(|m| m.tools.clone()).unwrap_or_default();
         for kind in &request.tools {
             if !tools.contains(kind) {
                 tools.push(kind.clone());
@@ -708,7 +633,7 @@ impl AgentService {
         if let Some(app) = &request.app {
             params.insert("app".into(), json!(app));
         }
-        if let Some(effort) = request.mode.and_then(|m| m.effort).or(request.effort) {
+        if let Some(effort) = request.mode.and_then(|m| m.effort.as_deref()).or(request.effort) {
             params.insert("effort".into(), json!(effort));
         }
         if let Some(mode) = request.mode.filter(|m| !m.caps.is_empty()) {

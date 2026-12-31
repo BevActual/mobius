@@ -1,10 +1,14 @@
-//! The Mobius desktop shell on Tauri. It owns the window and the core process and gives the interface one command,
-//! `bridge`, which `mobius_host::Bridge` validates. Nothing else is reachable from the page.
+//! The Mobius desktop shell. It owns the windows (`native`) and the core process and gives the interface one command,
+//! `bridge`, which `mobius_host::Bridge` validates, and what carries a film's bytes. Nothing else is reachable from the
+//! page (`ui_ipc`).
 //!
 //! The shell is a library with two ways in: `src/main.rs`, the plain program (development and the end-to-end tests),
 //! and on Windows `RunWinMain`, which CEF's bootstrap program calls when it is installed as mobius-shell.exe beside
 //! this library as mobius-shell.dll. Only the bootstrap can start Chromium's sandbox, so the installed app runs its
 //! pages sandboxed (docs/design/cef-sandbox.md).
+mod native;
+mod icon;
+mod interface_files;
 mod work_window;
 mod awake;
 mod background;
@@ -50,8 +54,6 @@ mod web_view_engine;
 mod surface;
 #[cfg(target_os = "linux")]
 mod linux_page;
-#[cfg(target_os = "linux")]
-mod linux_views;
 #[cfg(windows)]
 mod cef_engine;
 mod cef_prefs;
@@ -65,6 +67,9 @@ mod mp4_writer;
 mod ui_ipc;
 #[cfg(not(windows))]
 mod web_view_door;
+#[cfg(all(not(windows), debug_assertions))]
+#[doc(hidden)]
+pub mod tried;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -73,18 +78,14 @@ use mobius_host::{Bridge, CoreProcess, Options, Status};
 use serde_json::Value;
 use mobius_browser::tabs::Browser;
 use mobius_host::bridge::Dialogs;
-#[cfg(not(windows))]
-use tauri::webview::WebviewBuilder;
-#[cfg(not(windows))]
-use tauri::{LogicalPosition, WebviewUrl};
-use tauri::{Emitter, Listener, LogicalSize, Manager, WindowBuilder, WindowEvent};
+use native::{App, LogicalSize, Window, WindowBuilder, WindowEvent};
 
 /// Opening and showing files uses the system's own programs, and choosing one its own window.
 struct SystemDialogs {
     keep_hidden: bool,
     engine: Arc<OnceLock<Arc<dyn engine::PageEngine>>>,
-    handle: tauri::AppHandle,
-    window: tauri::Window,
+    handle: App,
+    window: Window,
 }
 impl SystemDialogs {
     /// Asks for a file or folder in the window `open` makes.
@@ -92,6 +93,12 @@ impl SystemDialogs {
     where
         F: Future<Output = Option<rfd::FileHandle>> + Send + 'static,
     {
+        // Over the window the person asked from, which is the one in front.
+        #[cfg(windows)]
+        let open = {
+            let from = self.handle.windows().into_values().find(front::is).and_then(|w| w.hwnd());
+            move |dialog| open(choose_file::over(dialog, from.unwrap_or(0)))
+        };
         choose_file::ask(|work| { let _ = self.handle.run_on_main_thread(work); }, |dialog| Box::pin(open(dialog)))
     }
 }
@@ -127,7 +134,7 @@ impl Dialogs for SystemDialogs {
         front::is(&self.window)
     }
     fn show_notice(&self, notice: &mobius_host::notify::Notice) {
-        toast::show(&self.handle.config().identifier, notice);
+        toast::show(native::IDENTIFIER, notice);
     }
     fn awake_blocker(&self) -> Box<dyn mobius_host::awake::Blocker> {
         Box::new(awake::SystemBlocker::new())
@@ -145,9 +152,7 @@ impl Dialogs for SystemDialogs {
         if self.keep_hidden {
             return;
         }
-        let _ = self.window.unminimize();
-        let _ = self.window.show();
-        let _ = self.window.set_focus();
+        self.window.bring_forward();
     }
     #[cfg(windows)]
     fn window_pdf(&self) -> Option<Vec<u8>> {
@@ -171,8 +176,8 @@ impl Dialogs for SystemDialogs {
 }
 
 /// One answer of the `media` address: `/<project>/<clip>`, with the part of the file the Range header asks for.
-fn media_response(bridge: Option<&Bridge>, request: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
-    use tauri::http::{Response, StatusCode, header};
+fn media_response(bridge: Option<&Bridge>, request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
+    use http::{Response, StatusCode, header};
     let fail = |status: StatusCode| Response::builder().status(status).body(Vec::new()).unwrap_or_default();
     let Some(bridge) = bridge else { return fail(StatusCode::SERVICE_UNAVAILABLE) };
     let path = request.uri().path().trim_start_matches('/');
@@ -199,9 +204,21 @@ fn media_response(bridge: Option<&Bridge>, request: &tauri::http::Request<Vec<u8
     }
 }
 
+/// Answers a request to the `media` address, on another thread.
+#[cfg(not(windows))]
+pub(crate) fn serve_clip(app: &App, request: http::Request<Vec<u8>>, give: Box<dyn FnOnce(http::Response<Vec<u8>>) + Send>) {
+    let app = app.clone();
+    std::thread::spawn(move || give(clip_response(&app, &request)));
+}
+
+/// What the `media` address answers: a clip of a Video project, or the part of it asked for.
+pub(crate) fn clip_response(app: &App, request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
+    media_response(app.kept::<Shell>().map(|shell| shell.bridge.clone()).as_deref(), request)
+}
+
 /// The interface page's own origin, if the request came from it, else nothing another page could use.
-fn own_origin(request: &tauri::http::Request<Vec<u8>>) -> &'static str {
-    match request.headers().get(tauri::http::header::ORIGIN).and_then(|v| v.to_str().ok()) {
+fn own_origin(request: &http::Request<Vec<u8>>) -> &'static str {
+    match request.headers().get(http::header::ORIGIN).and_then(|v| v.to_str().ok()) {
         Some("tauri://localhost") => "tauri://localhost",
         Some("http://tauri.localhost") => "http://tauri.localhost",
         _ => "null",
@@ -252,14 +269,14 @@ pub(crate) fn web_data() -> Option<PathBuf> {
 
 /// Where a window was last put, in logical pixels, if that spot is still on one of the screens. Its size is kept
 /// within `min` and a sensible largest size.
-fn kept_place(app: &tauri::AppHandle, file: &std::path::Path, min: (f64, f64)) -> Option<(f64, f64, f64, f64)> {
+fn kept_place(app: &App, file: &std::path::Path, min: (f64, f64)) -> Option<(f64, f64, f64, f64)> {
     let kept = mobius_save::read_json::<Value>(file)?;
     let get = |k: &str| kept.get(k).and_then(Value::as_f64).filter(|v| v.is_finite());
     let (x, y, w, h) = (get("x")?, get("y")?, get("width")?.clamp(min.0, 8000.0), get("height")?.clamp(min.1, 5000.0));
     // Its top-left corner must be well inside a screen, so a screen since unplugged never hides it.
-    let on_screen = app.available_monitors().ok()?.iter().any(|m| {
-        let scale = m.scale_factor();
-        let area = m.work_area();
+    let on_screen = app.screens().iter().any(|m| {
+        let scale = m.scale;
+        let area = m.work;
         let (left, top) = (f64::from(area.position.x) / scale, f64::from(area.position.y) / scale);
         let (right, bottom) = (left + f64::from(area.size.width) / scale, top + f64::from(area.size.height) / scale);
         x >= left && y >= top && x + 80.0 <= right && y + 40.0 <= bottom
@@ -267,9 +284,9 @@ fn kept_place(app: &tauri::AppHandle, file: &std::path::Path, min: (f64, f64)) -
     on_screen.then_some((x, y, w, h))
 }
 
-fn keep_window_place(window: &tauri::Window, file: &std::path::Path) {
-    let maximized = window.is_maximized().unwrap_or(false);
-    if maximized || window.is_minimized().unwrap_or(false) {
+fn keep_window_place(window: &Window, file: &std::path::Path) {
+    let maximized = window.is_maximized();
+    if maximized || window.is_minimized() {
         let mut kept = mobius_save::read_json(file).unwrap_or_else(|| serde_json::json!({}));
         if !maximized || kept.get("maximized") == Some(&Value::Bool(true)) || !kept.is_object() {
             return;
@@ -278,17 +295,17 @@ fn keep_window_place(window: &tauri::Window, file: &std::path::Path) {
         mobius_save::keep(file, &kept);
         return;
     }
-    let (Ok(scale), Ok(at), Ok(size)) = (window.scale_factor(), window.outer_position(), window.inner_size()) else { return };
+    let (Ok(scale), Ok(at), Ok(size)) = (window.scale(), window.outer_position(), window.inner_size()) else { return };
     let (at, size) = (at.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
     mobius_save::keep(file, &serde_json::json!({ "x": at.x, "y": at.y, "width": size.width, "height": size.height, "maximized": false }));
 }
 
 /// The main window as the title row sees it.
-fn window_state(window: &tauri::Window) -> Value {
+fn window_state(window: &Window) -> Value {
     let platform = if cfg!(windows) { "win32" } else if cfg!(target_os = "macos") { "darwin" } else { "linux" };
     serde_json::json!({
-        "maximized": window.is_maximized().unwrap_or(false),
-        "fullScreen": window.is_fullscreen().unwrap_or(false),
+        "maximized": window.is_maximized(),
+        "fullScreen": window.is_fullscreen(),
         "focused": front::is(window),
         "platform": platform,
     })
@@ -296,20 +313,20 @@ fn window_state(window: &tauri::Window) -> Value {
 
 /// Tells `window`'s own page when it is maximised, restored, comes to the front or goes behind: its title row draws
 /// maximise or restore, and dims when the window is not in front.
-pub(crate) fn tell_window_state(window: &tauri::Window) {
+pub(crate) fn tell_window_state(window: &Window) {
     let (this, last) = (window.clone(), Mutex::new(Value::Null));
     let tell = std::sync::Arc::new(move || {
         let state = window_state(&this);
         let mut last = last.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if *last != state {
-            let _ = this.emit_to(this.label(), "mobius:window-state", state.clone());
+            let _ = this.emit("mobius:window-state", state.clone());
             *last = state;
         }
     });
     let resized = tell.clone();
     front::watch(window, move |_| tell());
-    window.on_window_event(move |event| {
-        if let WindowEvent::Resized(_) = event {
+    window.on_event(move |event| {
+        if let WindowEvent::Resized = event {
             resized();
         }
     });
@@ -317,16 +334,12 @@ pub(crate) fn tell_window_state(window: &tauri::Window) {
 
 /// The title row's window buttons, and the title the taskbar and Alt+Tab show, for the window the call came from (the
 /// main window or a work window). `None` for a call the core answers.
-fn window_call(window: &tauri::Window, method: &str, args: &[Value]) -> Option<Result<Value, Value>> {
+fn window_call(window: &Window, method: &str, args: &[Value]) -> Option<Result<Value, Value>> {
     let window = window.clone();
     let done = match method {
         "minimize" => window.minimize(),
         "toggleMaximize" => {
-            if window.is_maximized().unwrap_or(false) {
-                window.unmaximize()
-            } else {
-                window.maximize()
-            }
+            window.toggle_maximize()
         }
         // As the system's close button: with the tray, it hides the window (see the window's events).
         "close" => window.close(),
@@ -365,8 +378,8 @@ pub(crate) async fn film_finish(job: u64) -> Result<Vec<u8>, String> {
 
 /// The one call from the interface into Rust (beside the film's, which carry bytes), for the window `window` whose
 /// interface is `label`. It comes through `ui_ipc`.
-pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, label: String, namespace: String, method: String, args: Vec<Value>) -> Result<Value, Value> {
-    let shell = app.state::<Shell>();
+pub(crate) async fn bridge_call(app: App, window: Window, label: String, namespace: String, method: String, args: Vec<Value>) -> Result<Value, Value> {
+    let Some(shell) = app.kept::<Shell>() else { return Err(serde_json::json!({ "kind": "not_available", "message": "Mobius is still starting." })) };
     // A pinned screenshot's window has three calls of its own and no others.
     if recorder_pin::is_pin(&label) {
         let bridge = Arc::clone(&shell.bridge);
@@ -413,7 +426,7 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
             Ok(()) => {
                 if method == "switch" {
                     // A different profile is a different set of data: Mobius starts again with it.
-                    app.request_restart();
+                    app.restart();
                 }
                 serde_json::json!({ "ok": true, "profiles": profiles.to_json() })
             }
@@ -547,7 +560,7 @@ fn daemon_path() -> PathBuf {
     std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join(name))).unwrap_or_else(|| PathBuf::from(name))
 }
 
-fn emit_for(handle: &tauri::AppHandle) -> mobius_browser::tabs::Notify {
+fn emit_for(handle: &App) -> mobius_browser::tabs::Notify {
     let handle = handle.clone();
     Arc::new(move |name, payload| {
         let _ = handle.emit(name, payload);
@@ -594,14 +607,14 @@ fn keep_tabs(notify: mobius_browser::tabs::Notify, file: Option<PathBuf>) -> mob
 /// Chromium for this window and the Browser's pages, started when the window's interface is first drawn. None when its
 /// folder in the profile can't be made.
 #[cfg(windows)]
-fn chromium(window: &tauri::Window, data_dir: &std::path::Path) -> Option<Arc<cef_engine::CefEngine>> {
-    let handle = window.hwnd().ok()?.0 as isize;
+fn chromium(window: &Window, data_dir: &std::path::Path) -> Option<Arc<cef_engine::CefEngine>> {
+    let handle = window.hwnd()?;
     // Chromium starts on the main thread.
-    let app = window.app_handle().clone();
+    let app = window.app().clone();
     let on_main = move |work: Box<dyn FnOnce() + Send>| {
         let _ = app.run_on_main_thread(work);
     };
-    // The scale is read on Chromium's own thread. It must not ask the window through Tauri: that waits for the main
+    // The scale is read on Chromium's own thread. It must not ask the window itself: that waits for the main
     // thread, and when the main thread is waiting on Chromium's (a message to a page's window) neither moves again.
     cef_engine::CefEngine::new(handle, &data_dir.join("chromium"), move || cef_engine::window_scale(handle), on_main)
 }
@@ -619,7 +632,7 @@ fn dark_theme(theme: &str) -> Option<bool> {
 struct Engines(Arc<dyn engine::PageEngine>);
 
 /// What the running Mobius does when it is started again.
-fn started_again(app: &tauri::AppHandle) -> one_mobius::OnStart {
+fn started_again(app: &App) -> one_mobius::OnStart {
     let app = app.clone();
     Box::new(move |args| {
         if tray::asks_to_quit(&args) {
@@ -645,400 +658,376 @@ pub fn run() {
     // A delete Windows refuses in the workspace says which program holds the files.
     #[cfg(windows)]
     let _ = mobius_workspace::notes::FILE_HOLDERS.set(file_holders);
-    let builder = tauri::Builder::default();
-    // The interface and its door into Rust. On Windows Chromium serves both.
-    #[cfg(not(windows))]
-    let builder = builder.register_asynchronous_uri_scheme_protocol(web_view_door::SCHEME, |ctx, request, responder| {
-        web_view_door::serve(ctx.app_handle(), request, move |response| responder.respond(response));
-    });
-    let app = builder
-        // Video clips for the window's player, streamed in parts as it asks: only clips in a Video project.
-        .register_asynchronous_uri_scheme_protocol("media", |ctx, request, responder| {
-            let shell = ctx.app_handle().try_state::<Shell>().map(|s| s.bridge.clone());
-            std::thread::spawn(move || responder.respond(media_response(shell.as_deref(), &request)));
-        })
-        .setup(|app| {
-            let test_mode = std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1");
-            let base_dir = match std::env::var("MOBIUS_USER_DATA") {
-                Ok(dir) if test_mode => PathBuf::from(dir),
-                _ => app.path().app_data_dir()?,
-            };
-            // One Mobius: starting it again while it waits in the tray brings its window back, never a second copy on the
-            // same data; started again with --quit (the installer, before it replaces the files), it quits as the tray's
-            // Quit does. Tests start many copies at once, each with its own data.
-            if !test_mode && !one_mobius::first(&app.config().identifier, &base_dir, started_again(app.handle())) {
-                app.handle().cleanup_before_exit();
-                std::process::exit(0);
-            }
-            // Asked to quit with no Mobius running: there is nothing to quit, so start nothing.
-            if tray::asks_to_quit(&std::env::args().collect::<Vec<_>>()) {
-                app.handle().exit(0);
-                return Ok(());
-            }
-            // A link that started Mobius waits until the window asks for it.
-            default_browser::keep_start_links(&std::env::args().collect::<Vec<_>>());
-            std::fs::create_dir_all(&base_dir)?;
-            // The open profile's own folder. Models and the local engine are shared by every profile: they are large,
-            // and the same on one computer.
-            let data_dir = profiles::Profiles::read(&base_dir).folder(&base_dir);
-            std::fs::create_dir_all(&data_dir)?;
-            // In the profile's folder, so Remove all data takes it too.
-            run_log::keep(&data_dir, &app.package_info().version.to_string());
-            // Chromium kept ending Mobius as it started: say so, and start nothing until the person has chosen.
-            #[cfg(windows)]
-            if chromium_start::keeps_failing(&data_dir, &app.package_info().version.to_string()) {
-                chromium_start::say_it_failed(app.handle(), &data_dir);
-                return Ok(());
-            }
-            let version = app.package_info().version.to_string();
-            let updated = mobius_host::start::look_after_update(&data_dir, &version);
-            let handle = app.handle().clone();
-            let slot: Arc<OnceLock<Arc<Bridge>>> = Arc::new(OnceLock::new());
-            let (status_slot, note_slot, request_slot) = (slot.clone(), slot.clone(), slot.clone());
-            let args = mobius_host::start::core_args(&data_dir, &base_dir, test_mode);
-            let core = Arc::new(CoreProcess::start(Options {
-                binary: daemon_path(),
-                args,
-                on_status: Arc::new(move |status: Status| {
-                    if let Some(b) = status_slot.get() {
-                        b.on_core_status(status);
-                    }
-                }),
-                on_notification: Arc::new(move |method, params| {
-                    if let Some(b) = note_slot.get() {
-                        b.on_core_notification(method, params);
-                    }
-                }),
-                on_request: Some(Arc::new(move |method, params| match request_slot.get() {
-                    Some(b) => b.host_request(method, params),
-                    None => Err("not ready".to_owned()),
-                })),
-                log: Arc::new(|line| eprintln!("[core] {line}")),
-            }));
-            let emit_handle = handle.clone();
-            let emit: mobius_host::bridge::Emit = Arc::new(move |name, payload| {
-                let _ = emit_handle.emit(name, payload);
-            });
-            let secret_store: Arc<dyn mobius_host::sign_in::secrets::Secrets> =
-                if std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1") { Arc::new(mobius_host::sign_in::secrets::FileSecrets::new(data_dir.join("test-secrets.json"))) } else { Arc::new(mobius_host::sign_in::secrets::Pieces(secrets::OsSecrets)) };
-            let bridge = Arc::new(Bridge::new(core.clone(), data_dir.clone(), emit, secret_store));
-            let _ = slot.set(bridge.clone());
-            if updated {
-                bridge.after_update(&version);
-            }
-            bridge.share_self();
-            bridge.start_models();
-            bridge.start_schedules();
-            // The core may have become ready before the bridge existed.
-            bridge.on_core_status(core.status());
-            if test_mode {
-                mobius_host::start::ready_for_tests(&bridge, &core);
-            }
-            bridge.resume_shots();
-            let quit_handle = handle.clone();
-            bridge.set_quit(Arc::new(move || quit_handle.exit(0)));
-            // Mobius using other programs (Settings > Safety > Let Mobius use this computer): Windows so far.
-            #[cfg(windows)]
-            bridge.set_computer(Arc::new(computer::SystemComputer));
-            // Mobius borrowing the person's mouse or keyboard: the Live bar says so and offers Not now / Skip this step.
-            #[cfg(windows)]
-            {
-                let borrow_handle = handle.clone();
-                computer_act::on_borrow(Arc::new(move |notice| {
-                    let _ = borrow_handle.emit("mobius:borrow", notice);
-                }));
-            }
-            app.manage(updater::Updates::new(test_mode));
-            app.manage(clipboard::Clipboard::default());
-            updater::start(&handle);
-            // What the system asks of the interface before it draws: no see-through glass when transparency effects are
-            // off (Windows Settings, Personalization, Colors), as prefers-reduced-transparency may not say. And the
-            // regional format, which dates and times follow (the web view knows only the display language).
-            let system_script = format!(
-                "window.__MOBIUS_SYSTEM__ = {{ reducedTransparency: {}, locale: {}, space: {} }};",
-                transparency_off(),
-                serde_json::to_string(&mobius_host::bridge::system_locale()).unwrap_or_else(|_| "null".to_owned()),
-                // Which set of data is open, so the window keeps its view state apart for each profile.
-                serde_json::to_string(&profiles::space_id(&data_dir)).unwrap_or_else(|_| "null".to_owned())
-            );
-            // A hung window leaves a dump to read afterwards (hang_watch.rs). Tests start and kill the app hundreds of times
-            // on busy runners; they go without one unless they ask for it.
-            if !test_mode || std::env::var("MOBIUS_HANG_DUMPS").is_ok_and(|v| v == "1") {
-                let main = app.handle().clone();
-                hang_watch::start(move |work| { let _ = main.run_on_main_thread(work); }, &data_dir);
-            }
-            app.manage(Shell { bridge: bridge.clone(), ui_state: data_dir.join("ui-state.json"), tray: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), profiles_base: base_dir.clone(), system_script: system_script.clone() });
-            // A choice in the macOS menu bar goes to the interface, which runs it.
-            handle.on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()));
-            // The print in the menu bar or notification area; the app keeps it, found again by its id. Tests start and
-            // kill the app hundreds of times, and each kill leaves a dead icon in the notification area: they go
-            // without one unless they ask for it.
-            let has_tray = (!test_mode || std::env::var("MOBIUS_TEST_TRAY").is_ok_and(|v| v == "1")) && tray::create(&handle).is_some();
-            // Started when the person signed in, Mobius waits in the tray; without a tray it opens as usual.
-            let hidden = (test_mode && std::env::var("MOBIUS_HIDE_WINDOW").is_ok_and(|v| v == "1")) || (has_tray && autostart::started_hidden());
-            // The window holds the interface as one web view that fills it, and the browser's pages as more views above it.
-            // Tests need one known size; a person gets a window that fits the screen they have and opens in the middle of it.
-            let (width, height) = if test_mode {
-                (1440.0, 900.0)
-            } else {
-                app.primary_monitor().ok().flatten().map_or((1440.0, 900.0), |monitor| {
-                    let size = monitor.size().to_logical::<f64>(monitor.scale_factor());
-                    ((size.width * 0.9).min(1440.0), (size.height * 0.85).min(900.0))
-                })
-            };
-            // Where the window was last put, its size, and whether it was maximised; tests always get the known size.
-            let window_file = data_dir.join("window.json");
-            let keep_window = !test_mode || std::env::var("MOBIUS_KEEP_WINDOW").is_ok_and(|v| v == "1");
-            let kept = if keep_window { kept_place(app.handle(), &window_file, (720.0, 480.0)) } else { None };
-            let maximised = keep_window && mobius_save::read_json::<Value>(&window_file).is_some_and(|v| v["maximized"] == true);
-            let (width, height) = kept.map_or((width, height), |(_, _, w, h)| (w, h));
-            let mut builder = WindowBuilder::new(app, "main").title("Mobius").inner_size(width, height).min_inner_size(720.0, 480.0).visible(!hidden);
-            // The interface's title row is the window's title bar: no system one on Windows and Linux (the edges still
-            // resize, and Windows keeps its shadow); on macOS the traffic lights sit in the row.
-            #[cfg(target_os = "macos")]
-            {
-                builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
-            }
-            #[cfg(not(target_os = "macos"))]
-            {
-                builder = builder.decorations(false).shadow(true);
-            }
-            builder = match kept {
-                Some((x, y, _, _)) => builder.position(x, y),
-                None => builder.center(),
-            };
-            let window = builder.build()?;
-            if maximised {
-                let _ = window.maximize();
-            }
-            #[cfg(target_os = "linux")]
-            let _ = WEB_DATA.set(data_dir.join("webview"));
-            // Chromium draws the window and the Browser's pages.
-            #[cfg(windows)]
-            let (web, interface) = {
-                let Some(web) = chromium(&window, &data_dir) else {
-                    let _ = window.hide();
-                    chromium_start::say_it_failed(&handle, &data_dir);
-                    return Ok(());
-                };
-                let web: Arc<dyn engine::PageEngine> = web;
-                let Some(interface) = surface::Surface::chromium(&window, &system_script, dark_theme(&bridge.theme())) else {
-                    // Managed, so that what did start of it is shut down as Mobius ends.
-                    app.manage(Engines(web));
-                    let _ = window.hide();
-                    chromium_start::say_it_failed(&handle, &data_dir);
-                    return Ok(());
-                };
-                (web, interface)
-            };
-            #[cfg(not(windows))]
-            let (web, interface) = {
-                let web: Arc<dyn engine::PageEngine> = web_view_engine::WebViewEngine::new(window.clone());
-                let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
-                // Files dragged in from outside go to the page itself.
-                let interface_view = WebviewBuilder::new("main", WebviewUrl::default()).initialization_script(web_view_door::script("main", &system_script)).disable_drag_drop_handler();
-                #[cfg(target_os = "linux")]
-                let interface_view = match web_data() { Some(dir) => interface_view.data_directory(dir), None => interface_view };
-                let interface = window.add_child(interface_view, LogicalPosition::new(0.0, 0.0), size)?;
-                #[cfg(target_os = "linux")]
-                linux_views::place(&interface, 0.0, 0.0, size.width, size.height);
-                (web, surface::Surface::WebView(interface))
-            };
-            bridge.set_engine(web.name());
-            let engine_slot: Arc<OnceLock<Arc<dyn engine::PageEngine>>> = Arc::new(OnceLock::new());
-            let _ = engine_slot.set(web.clone());
-            app.manage(Engines(web.clone()));
-            let visits = bridge.clone();
-            // The open tabs are kept as they change, so the next start opens them again. Tests start from a known tab.
-            let tabs_file = data_dir.join("tabs.json");
-            let restore_tabs = !test_mode || std::env::var("MOBIUS_RESTORE_TABS").is_ok_and(|v| v == "1");
-            let notify = keep_tabs(emit_for(&handle), restore_tabs.then(|| tabs_file.clone()));
-            let browser = Arc::new(Browser::new(web.clone() as Arc<dyn mobius_browser::engine::Engine>, notify, Box::new(move |url, title| visits.record_visit(url, title))));
-            web.attach(&browser);
-            web.attach_downloads(&bridge);
-            let downloads_dir = std::env::var("MOBIUS_DOWNLOADS_DIR").ok().filter(|_| test_mode).map(PathBuf::from).or_else(|| app.path().download_dir().ok());
-            if let Some(dir) = downloads_dir {
-                bridge.set_downloads_dir(dir);
-            }
-            bridge.attach(browser.clone(), Arc::new(SystemDialogs { keep_hidden: hidden, engine: engine_slot, handle: handle.clone(), window: window.clone() }));
-            // Tests start on empty data: the runner's own Desktop, Documents and Downloads are left out.
-            if !test_mode {
-                bridge.seed_places();
-            }
-            bridge.watch_tasks();
-            // The first tab: an address given for tests, or a blank page.
-            let start = std::env::var("MOBIUS_START_URL").ok().filter(|_| test_mode);
-            let reopened = if restore_tabs && start.is_none() {
-                mobius_save::read_json(&tabs_file).map_or(0, |kept| mobius_browser::session::restore(&browser, &kept, &|url| bridge.page_now(url)))
-            } else {
-                0
-            };
-            if reopened == 0 {
-                browser.open_url(start.as_deref());
-            }
-            rest_tabs(&browser, &bridge, std::env::var("MOBIUS_REST_TABS_MS").ok().filter(|_| test_mode).and_then(|v| v.parse().ok()).map(std::time::Duration::from_millis));
-            // The interface follows the window's size.
-            let (resized, resize_window) = (interface.clone(), window.clone());
-            let focus_bridge = bridge.clone();
-            let window_handle = handle.clone();
-            tell_window_state(&window);
-            let (page, shown) = (interface.clone(), window.clone());
-            front::watch(&window, move |front| {
-                if front {
-                    page.window_in_front(&shown);
-                    focus_bridge.window_activated(std::time::Duration::from_secs(120));
-                }
-            });
-            let tray_bridge = bridge.clone();
-            window.on_window_event(move |event| {
-                // Closing the window hides it: Mobius keeps running in the tray, so the launcher's shortcut works from
-                // anywhere and finished work can say so. Quit Mobius in the tray (or the app menu) ends it.
-                if has_tray && let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = resize_window.hide();
-                    return;
-                }
-                // The floating Mobius, which is only ever hidden, goes with the main window: Mobius must not keep running
-                // behind it.
-                if let WindowEvent::Destroyed = event && let Some(floating) = window_handle.get_window(float::LABEL) {
-                    let _ = floating.destroy();
-                }
-                // And so are work windows.
-                if let WindowEvent::Destroyed = event {
-                    for (label, work) in window_handle.windows() {
-                        if work_window::is_work(&label) {
-                            let _ = work.destroy();
-                        }
-                    }
-                }
-                // And Recorder's bar, with its listening to the mouse, and its pinned screenshots.
-                if let WindowEvent::Destroyed = event {
-                    recorder::over(&window_handle);
-                    recorder_pin::over(&window_handle);
-                }
-                // And the Live bar's window.
-                if let WindowEvent::Destroyed = event && let Some(bar) = window_handle.get_window(live_float::LABEL) {
-                    let _ = bar.close();
-                }
-                // Minimise to the tray, if chosen: a minimised window leaves the taskbar, and the tray brings it back.
-                if has_tray
-                    && let WindowEvent::Resized(_) = event
-                    && resize_window.is_minimized().unwrap_or(false)
-                    && tray_bridge.call("preferences", "get", &[]).ok().is_some_and(|p| p["minimizeToTray"].as_bool() == Some(true))
-                {
-                    let _ = resize_window.hide();
-                    return;
-                }
-                // The window's place is kept as it moves and resizes; while maximised only that is noted, so the size
-                // it goes back to is the one it had.
-                if keep_window && matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) {
-                    keep_window_place(&resize_window, &window_file);
-                }
-                if let WindowEvent::Moved(_) = event {
-                    resized.moved();
-                }
-                if let WindowEvent::Resized(_) = event && let (Ok(scale), Ok(size)) = (resize_window.scale_factor(), resize_window.inner_size()) {
-                    let size = size.to_logical::<f64>(scale);
-                    resized.fit(size);
-                }
-            });
-            // Zoom of the interface is applied to it, and page areas are placed in the same units.
-            let zoom_bridge = bridge.clone();
-            let zoom_web = web.clone();
-            let zoomed = interface.clone();
-            handle.listen("mobius:appearance-changed", move |_| {
-                let zoom = zoom_bridge.zoom();
-                zoom_web.set_zoom(zoom);
-                zoomed.zoom(zoom);
-            });
-            // The window follows the theme chosen in settings (or the system's when none is chosen).
-            let theme_bridge = bridge.clone();
-            let theme_window = window.clone();
-            let themed = interface.clone();
-            let apply_theme = move || {
-                let dark = dark_theme(&theme_bridge.theme());
-                let _ = theme_window.set_theme(dark.map(|dark| if dark { tauri::Theme::Dark } else { tauri::Theme::Light }));
-                themed.theme(dark);
-            };
-            apply_theme();
-            let on_theme = apply_theme.clone();
-            handle.listen("mobius:appearance-changed", move |_| on_theme());
-            if test_mode {
-                let probe_window = window.clone();
-                let probe_pages = web.clone();
-                bridge.set_probe(Arc::new(move |name, arg| match name {
-                    "runInPage" => match probe_pages.run_in_page(arg["tab"].as_str().unwrap_or_default(), arg["code"].as_str().unwrap_or_default()) {
-                        Ok(value) => serde_json::json!({ "value": value }),
-                        Err(error) => serde_json::json!({ "error": error }),
-                    },
-                    "pageInput" => match probe_pages.page_input(arg["tab"].as_str().unwrap_or_default(), arg["method"].as_str().unwrap_or_default(), arg["params"].clone()) {
-                        Ok(value) => serde_json::json!({ "value": value }),
-                        Err(error) => serde_json::json!({ "error": error }),
-                    },
-                    "linkBench" => probe_pages.link_bench(arg["tab"].as_str().unwrap_or_default(), arg["rounds"].as_u64().map_or(20, |n| usize::try_from(n.min(200)).unwrap_or(20))),
-                    "clipboard" => serde_json::json!(arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default()),
-                    "theme" => serde_json::json!(probe_window.theme().map(|t| if t == tauri::Theme::Dark { "dark" } else { "light" }).unwrap_or("light")),
-                    // The launcher from anywhere, as its key opens it over another program.
-                    // On the main thread, as the key's news comes: what is asked there must not wait for that thread.
-                    "launcher" => {
-                        let app = probe_window.app_handle().clone();
-                        let _ = probe_window.run_on_main_thread(move || float::toggle(&app));
-                        serde_json::Value::Null
-                    }
-                    // What happens to its window once it has gone unused for a while.
-                    "launcherUnused" => {
-                        float::unload(probe_window.app_handle());
-                        serde_json::Value::Null
-                    }
-                    // Mobius's windows by name: which are on the screen, and which is in front.
-                    "windows" => probe_window.app_handle().windows().iter().map(|(label, w)| (label.clone(), serde_json::json!({ "visible": w.is_visible().unwrap_or(false), "front": front::is(w) }))).collect::<serde_json::Map<_, _>>().into(),
-                    // Where the main window is on the screen, in pixels, as Windows says it.
-                    "windowAt" => probe_window.inner_position().map_or(serde_json::Value::Null, |p| serde_json::json!({ "x": p.x, "y": p.y })),
-                    "moveWindow" => {
-                        let at = |k: &str| arg[k].as_i64().and_then(|n| i32::try_from(n).ok()).unwrap_or(0);
-                        let _ = probe_window.set_position(tauri::PhysicalPosition::new(at("x"), at("y")));
-                        serde_json::Value::Null
-                    }
-                    "setSize" => {
-                        let (w, h) = (arg["width"].as_f64().unwrap_or(1000.0), arg["height"].as_f64().unwrap_or(700.0));
-                        let _ = probe_window.set_size(LogicalSize::new(w, h));
-                        serde_json::Value::Null
-                    }
-                    _ => serde_json::Value::Null,
-                }));
-            }
-            let zoom = bridge.zoom();
-            web.set_zoom(zoom);
-            interface.zoom(zoom);
-            Ok(())
-        })
-        .build(tauri::generate_context!());
-    match app {
-        Ok(app) => app.run(|handle, event| {
-            if matches!(event, tauri::RunEvent::Exit) {
-                one_mobius::let_go();
-                if let Some(engines) = handle.try_state::<Engines>() {
-                    let shut_down = end_anyway(handle, QUIT_WITHIN);
-                    engines.0.shutdown();
-                    drop(shut_down);
-                }
-                finish(handle);
+    // Started again while it runs: said to the Mobius that is there before anything of this one's own is made. (Windows
+    // does it in `begin`, where the window the other speaks through can be made.)
+    #[cfg(unix)]
+    if !std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")
+        && native::data_dir().is_some_and(|data| one_mobius::told(native::IDENTIFIER, &data))
+    {
+        return;
+    }
+    native::run(begin, |app| {
+        one_mobius::let_go();
+        if let Some(engines) = app.kept::<Engines>() {
+            let shut_down = end_anyway(app, QUIT_WITHIN);
+            engines.0.shutdown();
+            drop(shut_down);
+        }
+        finish(app);
+        tray::over();
+    })
+}
+
+/// Everything of a start that needs the event loop: the core, the main window with the interface in it, and what they tell
+/// each other.
+fn begin(app: &App) -> Result<(), Box<dyn std::error::Error>> {
+    let test_mode = std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1");
+    let base_dir = match std::env::var("MOBIUS_USER_DATA") {
+        Ok(dir) if test_mode => PathBuf::from(dir),
+        _ => native::data_dir().ok_or("the system says no place for application data")?,
+    };
+    // One Mobius: starting it again while it waits in the tray brings its window back, never a second copy on the
+    // same data; started again with --quit (the installer, before it replaces the files), it quits as the tray's
+    // Quit does. Tests start many copies at once, each with its own data.
+    if !test_mode && !one_mobius::first(native::IDENTIFIER, &base_dir, started_again(app)) {
+        std::process::exit(0);
+    }
+    // Asked to quit with no Mobius running: there is nothing to quit, so start nothing.
+    if tray::asks_to_quit(&std::env::args().collect::<Vec<_>>()) {
+        app.exit(0);
+        return Ok(());
+    }
+    // A link that started Mobius waits until the window asks for it.
+    default_browser::keep_start_links(&std::env::args().collect::<Vec<_>>());
+    std::fs::create_dir_all(&base_dir)?;
+    // The open profile's own folder. Models and the local engine are shared by every profile: they are large,
+    // and the same on one computer.
+    let data_dir = profiles::Profiles::read(&base_dir).folder(&base_dir);
+    std::fs::create_dir_all(&data_dir)?;
+    // In the profile's folder, so Remove all data takes it too.
+    run_log::keep(&data_dir, native::VERSION);
+    // Chromium kept ending Mobius as it started: say so, and start nothing until the person has chosen.
+    #[cfg(windows)]
+    if chromium_start::keeps_failing(&data_dir, native::VERSION) {
+        chromium_start::say_it_failed(app, &data_dir);
+        return Ok(());
+    }
+    let version = native::VERSION;
+    let updated = mobius_host::start::look_after_update(&data_dir, version);
+    let handle = app.clone();
+    let slot: Arc<OnceLock<Arc<Bridge>>> = Arc::new(OnceLock::new());
+    let (status_slot, note_slot, request_slot) = (slot.clone(), slot.clone(), slot.clone());
+    let args = mobius_host::start::core_args(&data_dir, &base_dir, test_mode);
+    let core = Arc::new(CoreProcess::start(Options {
+        binary: daemon_path(),
+        args,
+        on_status: Arc::new(move |status: Status| {
+            if let Some(b) = status_slot.get() {
+                b.on_core_status(status);
             }
         }),
-        Err(error) => eprintln!("the Mobius shell could not start: {error}"),
+        on_notification: Arc::new(move |method, params| {
+            if let Some(b) = note_slot.get() {
+                b.on_core_notification(method, params);
+            }
+        }),
+        on_request: Some(Arc::new(move |method, params| match request_slot.get() {
+            Some(b) => b.host_request(method, params),
+            None => Err("not ready".to_owned()),
+        })),
+        log: Arc::new(|line| eprintln!("[core] {line}")),
+    }));
+    let emit_handle = handle.clone();
+    let emit: mobius_host::bridge::Emit = Arc::new(move |name, payload| {
+        let _ = emit_handle.emit(name, payload);
+    });
+    let secret_store: Arc<dyn mobius_host::sign_in::secrets::Secrets> =
+        if std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1") { Arc::new(mobius_host::sign_in::secrets::FileSecrets::new(data_dir.join("test-secrets.json"))) } else { Arc::new(mobius_host::sign_in::secrets::Pieces(secrets::OsSecrets)) };
+    let bridge = Arc::new(Bridge::new(core.clone(), data_dir.clone(), emit, secret_store));
+    let _ = slot.set(bridge.clone());
+    if updated {
+        bridge.after_update(version);
     }
+    bridge.share_self();
+    bridge.start_models();
+    bridge.start_schedules();
+    // The core may have become ready before the bridge existed.
+    bridge.on_core_status(core.status());
+    if test_mode {
+        mobius_host::start::ready_for_tests(&bridge, &core);
+    }
+    bridge.resume_shots();
+    let quit_handle = handle.clone();
+    bridge.set_quit(Arc::new(move || quit_handle.exit(0)));
+    // Mobius using other programs (Settings > Safety > Let Mobius use this computer): Windows so far.
+    #[cfg(windows)]
+    bridge.set_computer(Arc::new(computer::SystemComputer));
+    // Mobius borrowing the person's mouse or keyboard: the Live bar says so and offers Not now / Skip this step.
+    #[cfg(windows)]
+    {
+        let borrow_handle = handle.clone();
+        computer_act::on_borrow(Arc::new(move |notice| {
+            let _ = borrow_handle.emit("mobius:borrow", notice);
+        }));
+    }
+    app.keep(updater::Updates::new(test_mode));
+    app.keep(clipboard::Clipboard::default());
+    updater::start(&handle);
+    // What the system asks of the interface before it draws: no see-through glass when transparency effects are
+    // off (Windows Settings, Personalization, Colors), as prefers-reduced-transparency may not say. And the
+    // regional format, which dates and times follow (the web view knows only the display language).
+    let system_script = format!(
+        "window.__MOBIUS_SYSTEM__ = {{ reducedTransparency: {}, locale: {}, space: {} }};",
+        transparency_off(),
+        serde_json::to_string(&mobius_host::bridge::system_locale()).unwrap_or_else(|_| "null".to_owned()),
+        // Which set of data is open, so the window keeps its view state apart for each profile.
+        serde_json::to_string(&profiles::space_id(&data_dir)).unwrap_or_else(|_| "null".to_owned())
+    );
+    // A hung window leaves a dump to read afterwards (hang_watch.rs). Tests start and kill the app hundreds of times
+    // on busy runners; they go without one unless they ask for it.
+    if !test_mode || std::env::var("MOBIUS_HANG_DUMPS").is_ok_and(|v| v == "1") {
+        let main = app.clone();
+        hang_watch::start(move |work| { let _ = main.run_on_main_thread(work); }, &data_dir);
+    }
+    app.keep(Shell { bridge: bridge.clone(), ui_state: data_dir.join("ui-state.json"), tray: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), profiles_base: base_dir.clone(), system_script: system_script.clone() });
+    app.on_menu(menu::on_event, tray::show_main);
+    #[cfg(target_os = "macos")]
+    menu::start(app);
+    // The print in the menu bar or notification area; the app keeps it, found again by its id. Tests start and
+    // kill the app hundreds of times, and each kill leaves a dead icon in the notification area: they go
+    // without one unless they ask for it.
+    let has_tray = (!test_mode || std::env::var("MOBIUS_TEST_TRAY").is_ok_and(|v| v == "1")) && tray::create(app);
+    // Started when the person signed in, Mobius waits in the tray; without a tray it opens as usual.
+    let hidden = (test_mode && std::env::var("MOBIUS_HIDE_WINDOW").is_ok_and(|v| v == "1")) || (has_tray && autostart::started_hidden());
+    // The window holds the interface as one web view that fills it, and the browser's pages as more views above it.
+    // Tests need one known size; a person gets a window that fits the screen they have and opens in the middle of it.
+    let (width, height) = if test_mode {
+        (1440.0, 900.0)
+    } else {
+        app.first_screen().map_or((1440.0, 900.0), |monitor| {
+            let size = monitor.size.to_logical::<f64>(monitor.scale);
+            ((size.width * 0.9).min(1440.0), (size.height * 0.85).min(900.0))
+        })
+    };
+    // Where the window was last put, its size, and whether it was maximised; tests always get the known size.
+    let window_file = data_dir.join("window.json");
+    let keep_window = !test_mode || std::env::var("MOBIUS_KEEP_WINDOW").is_ok_and(|v| v == "1");
+    let kept = if keep_window { kept_place(app, &window_file, (720.0, 480.0)) } else { None };
+    let maximised = keep_window && mobius_save::read_json::<Value>(&window_file).is_some_and(|v| v["maximized"] == true);
+    let (width, height) = kept.map_or((width, height), |(_, _, w, h)| (w, h));
+    let builder = WindowBuilder::new(app, "main").title("Mobius").inner_size(width, height).min_inner_size(720.0, 480.0).own_title_row().visible(!hidden);
+    let builder = match kept {
+        Some((x, y, _, _)) => builder.position(x, y),
+        None => builder.center(),
+    };
+    let window = builder.build()?;
+    if maximised {
+        let _ = window.maximize();
+    }
+    #[cfg(target_os = "linux")]
+    let _ = WEB_DATA.set(data_dir.join("webview"));
+    // Chromium draws the window and the Browser's pages.
+    #[cfg(windows)]
+    let (web, interface) = {
+        let Some(web) = chromium(&window, &data_dir) else {
+            let _ = window.hide();
+            chromium_start::say_it_failed(&handle, &data_dir);
+            return Ok(());
+        };
+        let web: Arc<dyn engine::PageEngine> = web;
+        let Some(interface) = surface::Surface::chromium(&window, &system_script, dark_theme(&bridge.theme())) else {
+            // Managed, so that what did start of it is shut down as Mobius ends.
+            app.keep(Engines(web));
+            let _ = window.hide();
+            chromium_start::say_it_failed(&handle, &data_dir);
+            return Ok(());
+        };
+        (web, interface)
+    };
+    #[cfg(not(windows))]
+    let (web, interface) = {
+        let web: Arc<dyn engine::PageEngine> = web_view_engine::WebViewEngine::new(window.clone());
+        let interface = native::View::interface(&window, web_view_door::script("main", &system_script))?;
+        (web, surface::Surface::WebView(interface))
+    };
+    bridge.set_engine(web.name());
+    let engine_slot: Arc<OnceLock<Arc<dyn engine::PageEngine>>> = Arc::new(OnceLock::new());
+    let _ = engine_slot.set(web.clone());
+    app.keep(Engines(web.clone()));
+    let visits = bridge.clone();
+    // The open tabs are kept as they change, so the next start opens them again. Tests start from a known tab.
+    let tabs_file = data_dir.join("tabs.json");
+    let restore_tabs = !test_mode || std::env::var("MOBIUS_RESTORE_TABS").is_ok_and(|v| v == "1");
+    let notify = keep_tabs(emit_for(&handle), restore_tabs.then(|| tabs_file.clone()));
+    let browser = Arc::new(Browser::new(web.clone() as Arc<dyn mobius_browser::engine::Engine>, notify, Box::new(move |url, title| visits.record_visit(url, title))));
+    web.attach(&browser);
+    web.attach_downloads(&bridge);
+    let downloads_dir = std::env::var("MOBIUS_DOWNLOADS_DIR").ok().filter(|_| test_mode).map(PathBuf::from).or_else(|| dirs::download_dir());
+    if let Some(dir) = downloads_dir {
+        bridge.set_downloads_dir(dir);
+    }
+    bridge.attach(browser.clone(), Arc::new(SystemDialogs { keep_hidden: hidden, engine: engine_slot, handle: handle.clone(), window: window.clone() }));
+    // Tests start on empty data: the runner's own Desktop, Documents and Downloads are left out.
+    if !test_mode {
+        bridge.seed_places();
+    }
+    bridge.watch_tasks();
+    // The first tab: an address given for tests, or a blank page.
+    let start = std::env::var("MOBIUS_START_URL").ok().filter(|_| test_mode);
+    let reopened = if restore_tabs && start.is_none() {
+        mobius_save::read_json(&tabs_file).map_or(0, |kept| mobius_browser::session::restore(&browser, &kept, &|url| bridge.page_now(url)))
+    } else {
+        0
+    };
+    if reopened == 0 {
+        browser.open_url(start.as_deref());
+    }
+    rest_tabs(&browser, &bridge, std::env::var("MOBIUS_REST_TABS_MS").ok().filter(|_| test_mode).and_then(|v| v.parse().ok()).map(std::time::Duration::from_millis));
+    // The interface follows the window's size.
+    let (resized, resize_window) = (interface.clone(), window.clone());
+    let focus_bridge = bridge.clone();
+    let window_handle = handle.clone();
+    tell_window_state(&window);
+    let (page, shown) = (interface.clone(), window.clone());
+    front::watch(&window, move |front| {
+        if front {
+            page.window_in_front(&shown);
+            focus_bridge.window_activated(std::time::Duration::from_secs(120));
+        }
+    });
+    let tray_bridge = bridge.clone();
+    window.on_event(move |event| {
+        // Closing the window hides it: Mobius keeps running in the tray, so the launcher's shortcut works from
+        // anywhere and finished work can say so. Quit Mobius in the tray (or the app menu) ends it.
+        if has_tray && let WindowEvent::CloseRequested(request) = event {
+            request.refuse();
+            let _ = resize_window.hide();
+            return;
+        }
+        // The floating Mobius, which is only ever hidden, goes with the main window: Mobius must not keep running
+        // behind it.
+        if let WindowEvent::Destroyed = event && let Some(floating) = window_handle.window(float::LABEL) {
+            let _ = floating.destroy();
+        }
+        // And so are work windows.
+        if let WindowEvent::Destroyed = event {
+            for (label, work) in window_handle.windows() {
+                if work_window::is_work(&label) {
+                    let _ = work.destroy();
+                }
+            }
+        }
+        // And Recorder's bar, with its listening to the mouse, and its pinned screenshots.
+        if let WindowEvent::Destroyed = event {
+            recorder::over(&window_handle);
+            recorder_pin::over(&window_handle);
+        }
+        // And the Live bar's window.
+        if let WindowEvent::Destroyed = event && let Some(bar) = window_handle.window(live_float::LABEL) {
+            let _ = bar.close();
+        }
+        // Minimise to the tray, if chosen: a minimised window leaves the taskbar, and the tray brings it back.
+        if has_tray
+            && let WindowEvent::Resized = event
+            && resize_window.is_minimized()
+            && tray_bridge.call("preferences", "get", &[]).ok().is_some_and(|p| p["minimizeToTray"].as_bool() == Some(true))
+        {
+            let _ = resize_window.hide();
+            return;
+        }
+        // The window's place is kept as it moves and resizes; while maximised only that is noted, so the size
+        // it goes back to is the one it had.
+        if keep_window && matches!(event, WindowEvent::Moved | WindowEvent::Resized) {
+            keep_window_place(&resize_window, &window_file);
+        }
+        if let WindowEvent::Moved = event {
+            resized.moved();
+        }
+        if let WindowEvent::Resized = event {
+            resized.fit();
+        }
+    });
+    // Zoom of the interface is applied to it, and page areas are placed in the same units.
+    let zoom_bridge = bridge.clone();
+    let zoom_web = web.clone();
+    let zoomed = interface.clone();
+    handle.listen("mobius:appearance-changed", move |_| {
+        let zoom = zoom_bridge.zoom();
+        zoom_web.set_zoom(zoom);
+        zoomed.zoom(zoom);
+    });
+    // The window follows the theme chosen in settings (or the system's when none is chosen).
+    let theme_bridge = bridge.clone();
+    let theme_window = window.clone();
+    let themed = interface.clone();
+    let apply_theme = move || {
+        let dark = dark_theme(&theme_bridge.theme());
+        let _ = theme_window.set_theme(dark.map(|dark| if dark { native::Theme::Dark } else { native::Theme::Light }));
+        themed.theme(dark);
+    };
+    apply_theme();
+    let on_theme = apply_theme.clone();
+    handle.listen("mobius:appearance-changed", move |_| on_theme());
+    if test_mode {
+        let probe_window = window.clone();
+        let probe_pages = web.clone();
+        bridge.set_probe(Arc::new(move |name, arg| match name {
+            "runInPage" => match probe_pages.run_in_page(arg["tab"].as_str().unwrap_or_default(), arg["code"].as_str().unwrap_or_default()) {
+                Ok(value) => serde_json::json!({ "value": value }),
+                Err(error) => serde_json::json!({ "error": error }),
+            },
+            "pageInput" => match probe_pages.page_input(arg["tab"].as_str().unwrap_or_default(), arg["method"].as_str().unwrap_or_default(), arg["params"].clone()) {
+                Ok(value) => serde_json::json!({ "value": value }),
+                Err(error) => serde_json::json!({ "error": error }),
+            },
+            "linkBench" => probe_pages.link_bench(arg["tab"].as_str().unwrap_or_default(), arg["rounds"].as_u64().map_or(20, |n| usize::try_from(n.min(200)).unwrap_or(20))),
+            "clipboard" => serde_json::json!(arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default()),
+            "theme" => serde_json::json!(probe_window.theme().map(|t| if t == native::Theme::Dark { "dark" } else { "light" }).unwrap_or("light")),
+            // The launcher from anywhere, as its key opens it over another program.
+            // On the main thread, as the key's news comes: what is asked there must not wait for that thread.
+            "launcher" => {
+                let app = probe_window.app().clone();
+                let _ = app.clone().run_on_main_thread(move || float::toggle(&app));
+                serde_json::Value::Null
+            }
+            // What happens to its window once it has gone unused for a while.
+            "launcherUnused" => {
+                float::unload(probe_window.app());
+                serde_json::Value::Null
+            }
+            // Mobius's windows by name: which are on the screen, and which is in front.
+            "windows" => probe_window.app().windows().iter().map(|(label, w)| (label.clone(), serde_json::json!({ "visible": w.is_visible(), "front": front::is(w) }))).collect::<serde_json::Map<_, _>>().into(),
+            // Where the main window is on the screen, in pixels, as Windows says it.
+            "windowAt" => probe_window.inner_position().map_or(serde_json::Value::Null, |p| serde_json::json!({ "x": p.x, "y": p.y })),
+            "moveWindow" => {
+                let at = |k: &str| arg[k].as_i64().and_then(|n| i32::try_from(n).ok()).unwrap_or(0);
+                let _ = probe_window.set_position(native::PhysicalPosition::new(at("x"), at("y")));
+                serde_json::Value::Null
+            }
+            "setSize" => {
+                let (w, h) = (arg["width"].as_f64().unwrap_or(1000.0), arg["height"].as_f64().unwrap_or(700.0));
+                let _ = probe_window.set_size(LogicalSize::new(w, h));
+                serde_json::Value::Null
+            }
+            _ => serde_json::Value::Null,
+        }));
+    }
+    let zoom = bridge.zoom();
+    web.set_zoom(zoom);
+    interface.zoom(zoom);
+    Ok(())
 }
 
 /// How long the page engine may take to shut down before Mobius ends without it.
 const QUIT_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// The last things Mobius does, once, whichever thread gets here first; another waits until they are done.
-fn finish(handle: &tauri::AppHandle) {
+fn finish(handle: &App) {
     static LAST: std::sync::Once = std::sync::Once::new();
     LAST.call_once(|| {
-        let Some(shell) = handle.try_state::<Shell>() else { return };
+        let Some(shell) = handle.kept::<Shell>() else { return };
         // A downloaded update is installed as Mobius quits, if the person chose that.
-        if let Some(updates) = handle.try_state::<updater::Updates>() {
+        if let Some(updates) = handle.kept::<updater::Updates>() {
             let auto = shell.bridge.call("preferences", "get", &[]).ok().and_then(|p| p["autoUpdate"].as_bool()).unwrap_or(true);
             updates.install_on_quit(auto);
         }
@@ -1049,7 +1038,7 @@ fn finish(handle: &tauri::AppHandle) {
 /// Quitting always ends: if the page engine has not shut down `within` this long, the last things are done without it
 /// and the process ends. Left running unseen, it would hold the person's files and stop an update. Dropping what this
 /// returns says the engine is down, and the time no longer counts.
-fn end_anyway(handle: &tauri::AppHandle, within: std::time::Duration) -> std::sync::mpsc::Sender<()> {
+fn end_anyway(handle: &App, within: std::time::Duration) -> std::sync::mpsc::Sender<()> {
     let handle = handle.clone();
     let (shut_down, wait) = std::sync::mpsc::channel::<()>();
     std::thread::spawn(move || {

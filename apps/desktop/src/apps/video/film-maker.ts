@@ -158,7 +158,7 @@ async function makeParts(run: Run, means: FilmMeans): Promise<void> {
   lane(of('line'), async (p) => {
     const got = await window.mobius.voice?.speak?.(p.text ?? '');
     if (!got?.ok) throw new Error(got?.error || 'There is no voice to read it with.');
-    // Read as it stands, not fetched: the window's own rules (connect-src in tauri.conf.json) don't allow a data address.
+    // Read as it stands, not fetched: the window's own rules (connect-src in interface_files.rs) don't allow a data address.
     const [kind = '', audio = ''] = got.audio.split(',');
     const clip = await addTo(project, `${p.name.replace(/[^\p{L}\p{N} ]/gu, '').slice(0, 40).trim() || 'Line'}.${/mpeg|mp3/.test(kind) ? 'mp3' : 'wav'}`, audio);
     const long = await lengthAt(await playFrom(project, clip));

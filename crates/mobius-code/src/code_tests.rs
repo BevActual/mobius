@@ -29,7 +29,7 @@ pub fn tool_descriptions() -> Vec<Value> {
         "description": "Run a Code project's tests, with the test command the person chose for it, and get the output, with what failed listed first (Failing: name - file:line - message). Projects are folders in code/ in the workspace; change their files with files.edit. You cannot choose or change the command.",
         "input_schema": { "type": "object", "properties": { "project": { "type": "string", "description": "The project's folder name in code/." }, "only": { "type": "array", "items": { "type": "string" }, "description": "Run only these tests or test files (names and files as the Failing list of the last run gives them), to check a fix quickly; run the whole suite once they pass. When the runner cannot be narrowed, everything runs." } }, "required": ["project"] } }),
         // Running a command is the core's floor capability: the person is asked every time, whatever the settings.
-        json!({ "name": "code.run", "capability": "process.exec", "resource_arg": "command",
+        json!({ "name": "code.run", "capability": "process.exec", "resource_arg": "command", "names": [["project", "code/"]],
         "description": "Run one shell command in a Code project's folder (for example to build it, install what it needs, or look at it with git) and get its output. The person is asked every time and sees the command. It stops after five minutes. Prefer code.test to run the tests.",
         "input_schema": { "type": "object", "properties": { "project": { "type": "string" }, "command": { "type": "string", "description": "One line, as you would type it in a terminal." } }, "required": ["project", "command"] } })]
 }

@@ -15,6 +15,7 @@ export function asUpdateInfo(value: unknown): UpdateInfo | null {
     status: v.status,
     current: typeof v.current === 'string' ? v.current : '',
     ...(typeof v.version === 'string' ? { version: v.version } : {}),
+    ...(typeof v.problem === 'string' ? { problem: v.problem } : {}),
     ...(typeof v.percent === 'number' ? { percent: v.percent } : {}),
     ...(typeof v.checkedMs === 'number' ? { checkedMs: v.checkedMs } : {}),
   };

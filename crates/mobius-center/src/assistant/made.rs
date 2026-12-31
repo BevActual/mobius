@@ -281,10 +281,8 @@ pub fn read(args: &Value) -> Result<Card, String> {
 pub fn led_to(place: &str, moves: &[(String, String)]) -> Option<String> {
     let mut at = place.to_owned();
     for (from, to) in moves {
-        let bare = [("tasks/", ".md"), ("sheets/", ".csv")].into_iter().find_map(|(top, end)| {
-            let name = |path: &str| path.starts_with(top).then(|| path.strip_suffix(end).map(str::to_owned)).flatten();
-            Some((name(from)?, name(to)?))
-        });
+        let bare = mobius_apps::things().filter(|t| t.is_named() && t.holds(from) && t.holds(to))
+            .find_map(|t| t.ends.iter().find_map(|end| Some((from.strip_suffix(end.as_str())?.to_owned(), to.strip_suffix(end.as_str())?.to_owned()))));
         // The capitals are as the model wrote them, which on Windows is the same file.
         let under = |from: &str| at.get(..from.len()).filter(|start| start.eq_ignore_ascii_case(from)).map(|_| &at[from.len()..]).filter(|rest| rest.is_empty() || rest.starts_with('/'));
         let now = under(from).map(|rest| format!("{to}{rest}")).or_else(|| bare.as_ref().and_then(|(from, to)| under(from).map(|rest| format!("{to}{rest}"))));
@@ -305,11 +303,14 @@ pub fn follow(card: &mut Value, moves: &[(String, String)]) -> bool {
         }
     }
     if let Some(at) = card.pointer_mut("/what_if/sheet") { lead(at); }
-    if let Some(shows) = card.get_mut("shows").filter(|s| s["from"] == "tasks/list")
-        && let Some(now) = shows["of"].as_str().and_then(|of| led_to(&format!("tasks/{of}.md"), moves))
-        && let Some(list) = now.strip_prefix("tasks/").and_then(|n| n.strip_suffix(".md"))
+    // A live part of one of an app's things has that one's name alone.
+    if let Some(shows) = card.get_mut("shows")
+        && let Some((app, mobius_apps::Takes::List)) = shows["from"].as_str().and_then(part)
+        && let Some(t) = mobius_apps::card(app).and_then(|c| c.things.first())
+        && let Some(now) = shows["of"].as_str().and_then(|of| led_to(&t.place(of), moves))
+        && let Some(name) = now.strip_prefix(&t.folder).and_then(|n| n.strip_prefix('/')?.strip_suffix(t.ends.first().map_or("", String::as_str)))
     {
-        shows["of"] = json!(list);
+        shows["of"] = json!(name);
         any = true;
     }
     if let Some(shows) = card.get_mut("shows").filter(|s| s["from"].as_str().is_some_and(of_a_place)) {

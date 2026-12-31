@@ -14,7 +14,9 @@ on:
       - .github/workflows/package-check.yml
       - .github/workflows/release.yml
       - crates/mobius-shell/Cargo.toml
-      - crates/mobius-shell/tauri*.json
+      - scripts/pack.mjs
+      - crates/mobius-shell/product.json
+      - crates/mobius-sign/**
       - crates/mobius-shell/windows/installer/**
 
 permissions:
@@ -23,7 +25,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    # Without the caches the programs and the kernel of CAD take over 95 minutes.
+    # Two hours were not enough without the crates' cache and CAD's kernel (31 December 2026).
     timeout-minutes: 200
     steps:
       - uses: actions/checkout@v5

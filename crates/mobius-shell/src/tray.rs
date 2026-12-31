@@ -4,12 +4,17 @@
 //! The interface says what to show (`tray.set`); this only draws it and answers the menu.
 
 use serde_json::{Value, json};
-use tauri::image::Image;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use muda::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
-const ID: &str = "mobius";
+use crate::native::App;
+
+thread_local! {
+    /// The print, on the main thread, which alone may touch it. None where there is nowhere to put it.
+    static PRINT: std::cell::RefCell<Option<TrayIcon>> = const { std::cell::RefCell::new(None) };
+}
+static THERE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 const MAX_ITEMS: usize = 8;
 const MAX_TITLE: usize = 80;
 const MAX_TOOLTIP: usize = 120;
@@ -37,6 +42,15 @@ pub struct Shown {
     pub items: Vec<Item>,
     /// Mobius Live is on: the menu can end it or show its card.
     pub live: bool,
+}
+
+/// Before the interface has said anything.
+const NOTHING: Shown = Shown { state: State::Idle, tooltip: String::new(), items: Vec::new(), live: false };
+
+impl Shown {
+    fn tooltip(&self) -> &str {
+        if self.tooltip.is_empty() { "Mobius" } else { &self.tooltip }
+    }
 }
 
 fn short(text: &str, max: usize) -> String {
@@ -70,7 +84,7 @@ pub fn parse(v: &Value) -> Option<Shown> {
     Some(Shown { state, tooltip, items, live })
 }
 
-fn icon(state: State) -> Option<Image<'static>> {
+fn icon(state: State) -> Option<Icon> {
     let bytes: &'static [u8] = if cfg!(target_os = "macos") {
         match state {
             State::Idle => include_bytes!("../icons/tray/mac-idle.png"),
@@ -84,37 +98,49 @@ fn icon(state: State) -> Option<Image<'static>> {
             State::Done => include_bytes!("../icons/tray/done.png"),
         }
     };
-    Image::from_bytes(bytes).ok()
+    let print = crate::icon::Picture::png(bytes)?;
+    Icon::from_rgba(print.rgba, print.width, print.height).ok()
 }
 
-fn menu<R: Runtime>(app: &AppHandle<R>, shown: &Shown) -> tauri::Result<Menu<R>> {
-    let menu = Menu::new(app)?;
-    menu.append(&MenuItem::with_id(app, "open", "Open Mobius", true, None::<&str>)?)?;
-    menu.append(&MenuItem::with_id(app, "ask", "Ask Mobius…", true, None::<&str>)?)?;
+fn menu(app: &App, shown: &Shown) -> Menu {
+    let menu = Menu::new();
+    let add = |item: &dyn IsMenuItem| {
+        if let Err(error) = menu.append(item) {
+            eprintln!("[tray] an item is missing from the menu: {error}");
+        }
+    };
+    let item = |id: &str, label: &str| add(&MenuItem::with_id(id, plain(label), true, None));
+    item("open", "Open Mobius");
+    item("ask", "Ask Mobius…");
     // Mobius Live from the tray: on or off without bringing Mobius forward, and its card over the program you are in.
-    menu.append(&CheckMenuItem::with_id(app, "live", "Mobius Live", true, shown.live, None::<&str>)?)?;
+    add(&CheckMenuItem::with_id("live", "Mobius Live", true, shown.live, None));
     if shown.live {
-        menu.append(&MenuItem::with_id(app, "live-card", "Show Mobius Live", true, None::<&str>)?)?;
+        item("live-card", "Show Mobius Live");
     }
     if !shown.items.is_empty() {
-        menu.append(&PredefinedMenuItem::separator(app)?)?;
+        add(&PredefinedMenuItem::separator());
         if shown.items.iter().any(|i| i.status == "Working") {
-            menu.append(&MenuItem::with_id(app, "stop-all", "Stop all", true, None::<&str>)?)?;
+            item("stop-all", "Stop all");
         }
-        for item in &shown.items {
-            let label = if item.status.is_empty() { item.title.clone() } else { format!("{} — {}", item.title, item.status) };
-            menu.append(&MenuItem::with_id(app, format!("c:{}", item.id), label, true, None::<&str>)?)?;
+        for one in &shown.items {
+            let label = if one.status.is_empty() { one.title.clone() } else { format!("{} · {}", one.title, one.status) };
+            item(&format!("c:{}", one.id), &label);
         }
     }
-    menu.append(&PredefinedMenuItem::separator(app)?)?;
-    if app.try_state::<crate::updater::Updates>().is_some_and(|u| u.is_ready()) {
-        menu.append(&MenuItem::with_id(app, "update", "Restart to Update", true, None::<&str>)?)?;
+    add(&PredefinedMenuItem::separator());
+    if app.kept::<crate::updater::Updates>().is_some_and(|u| u.is_ready()) {
+        item("update", "Restart to Update");
     }
     if crate::autostart::AVAILABLE {
-        menu.append(&CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, crate::autostart::enabled(), None::<&str>)?)?;
+        add(&CheckMenuItem::with_id("autostart", "Start with Windows", true, crate::autostart::enabled(), None));
     }
-    menu.append(&MenuItem::with_id(app, "quit", "Quit Mobius", true, None::<&str>)?)?;
-    Ok(menu)
+    item("quit", "Quit Mobius");
+    menu
+}
+
+/// A title as it reads: in a menu a single `&` would underline the letter after it and vanish.
+fn plain(title: &str) -> String {
+    title.replace('&', "&&")
 }
 
 /// What the installer passes to ask a running Mobius to quit as the tray's Quit does (drafts saved, the core stopped),
@@ -134,12 +160,12 @@ static SAVED_FOR_QUIT: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 /// Quits Mobius, as the tray's Quit and `--quit` (the installer) do: first the main window is told
 /// (`mobius:quitting`) so it saves any edit still waiting to be written, and Mobius quits once it says it has
 /// ([`saved_for_quit`]) or after [`QUIT_WAIT`], whichever comes first.
-pub fn quit<R: Runtime>(app: &AppHandle<R>) {
+pub fn quit(app: &App) {
     use std::sync::atomic::Ordering;
     if QUITTING.swap(true, Ordering::SeqCst) {
         return;
     }
-    if app.get_window("main").is_none() || app.emit("mobius:quitting", ()).is_err() {
+    if app.window("main").is_none() || app.emit("mobius:quitting", ()).is_err() {
         app.exit(0);
         return;
     }
@@ -171,11 +197,11 @@ fn should_ask(working: usize, asked: Option<std::time::Instant>, now: std::time:
 
 /// The tray's Quit: while Mobius is working the window comes forward and asks (`mobius:quit-ask`), and its answer
 /// quits through `tray.quit`. Otherwise, or on a second Quit, it quits as [`quit`] does.
-pub fn ask_to_quit<R: Runtime>(app: &AppHandle<R>) {
-    let working = app.try_state::<crate::Shell>().map_or(0, |shell| working(shell.tray.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref()));
+pub fn ask_to_quit(app: &App) {
+    let working = app.kept::<crate::Shell>().map_or(0, |shell| working(shell.tray.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref()));
     let now = std::time::Instant::now();
     let mut asked = ASKED_AT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if !should_ask(working, *asked, now) || app.get_window("main").is_none() {
+    if !should_ask(working, *asked, now) || app.window("main").is_none() {
         drop(asked);
         quit(app);
         return;
@@ -193,11 +219,9 @@ pub fn saved_for_quit() {
     SAVED_FOR_QUIT.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
-pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(main) = app.get_window("main") {
-        let _ = main.unminimize();
-        let _ = main.show();
-        let _ = main.set_focus();
+pub fn show_main(app: &App) {
+    if let Some(main) = app.window("main") {
+        main.bring_forward();
     }
 }
 
@@ -214,106 +238,131 @@ fn can_show() -> bool {
     true
 }
 
-/// Puts the print in the menu bar or notification area. None when this computer has nowhere to put it.
-pub fn create<R: Runtime>(app: &AppHandle<R>) -> Option<TrayIcon<R>> {
+/// Puts the print in the menu bar or notification area, on the main thread. False when this computer has nowhere to put
+/// it.
+pub fn create(app: &App) -> bool {
     if !can_show() {
         eprintln!("[tray] no AppIndicator library: Mobius runs without a tray icon");
-        return None;
+        return false;
     }
-    let shown = Shown { state: State::Idle, tooltip: "Mobius".into(), items: Vec::new(), live: false };
-    let built = TrayIconBuilder::with_id(ID)
-        .icon_templated(icon(State::Idle)?)
-        .tooltip(&shown.tooltip)
-        .menu(&menu(app, &shown).ok()?)
-        .show_menu_on_left_click(cfg!(target_os = "macos"))
-        .on_menu_event(|app, event| {
-            let id = event.id().as_ref();
-            match id {
-                "open" => show_main(app),
-                "ask" => {
-                    show_main(app);
-                    let _ = app.emit_to("main", "mobius:shortcut", json!("quick-entry"));
-                }
-                "quit" => ask_to_quit(app),
-                // As the talk-from-anywhere key does: Live starts or ends, and Mobius stays where it is.
-                "live" => {
-                    let _ = app.emit_to("main", "mobius:shortcut", json!("talk"));
-                }
-                // As its key from anywhere does: the card, ready to type in.
-                "live-card" => {
-                    let _ = app.emit_to("main", "mobius:shortcut", json!("live-card"));
-                }
-                "autostart" => {
-                    if let Err(e) = crate::autostart::set(!crate::autostart::enabled()) {
-                        eprintln!("[tray] {e}");
-                    }
-                    // The check mark shows what Windows now has, whatever the click did to it.
-                    refresh(app);
-                }
-                "update" => {
-                    if let Some(updates) = app.try_state::<crate::updater::Updates>() {
-                        let answer = updates.install_and_restart();
-                        eprintln!("[tray] update not installed: {answer}");
-                        refresh(app);
-                    }
-                }
-                "stop-all" => {
-                    let _ = app.emit_to("main", "mobius:tray-stop-all", Value::Null);
-                }
-                _ => {
-                    if let Some(conversation) = id.strip_prefix("c:") {
-                        show_main(app);
-                        let _ = app.emit_to("main", "mobius:tray-conversation", json!(conversation));
-                    }
-                }
-            }
-        })
-        .on_tray_icon_event(|tray, event| {
-            // Windows: a click on the print brings the window back; the menu is on the other button.
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                show_main(tray.app_handle());
-            }
-        })
-        .build(app);
-    match built {
-        Ok(tray) => Some(tray),
+    let shown = NOTHING;
+    let mut print = TrayIconBuilder::new().with_id("mobius").with_tooltip(shown.tooltip()).with_menu(Box::new(menu(app, &shown))).with_menu_on_left_click(cfg!(target_os = "macos"));
+    if let Some(icon) = icon(State::Idle) {
+        // macOS paints it to suit the menu bar.
+        #[cfg(target_os = "macos")]
+        let with_icon = print.with_icon_templated(icon);
+        #[cfg(not(target_os = "macos"))]
+        let with_icon = print.with_icon(icon);
+        print = with_icon;
+    }
+    match print.build() {
+        Ok(print) => {
+            PRINT.with(|p| *p.borrow_mut() = Some(print));
+            THERE.store(true, std::sync::atomic::Ordering::SeqCst);
+            true
+        }
         Err(error) => {
             eprintln!("[tray] could not be shown: {error}");
-            None
+            false
+        }
+    }
+}
+
+/// Takes the print away, on the main thread: Mobius ends. Windows would leave it there until the pointer passes over it.
+pub fn over() {
+    drop(PRINT.with(|p| p.borrow_mut().take()));
+}
+
+/// Someone chose an item of the print's menu.
+pub fn chosen(app: &App, id: &str) {
+    match id {
+        "open" => show_main(app),
+        "ask" => {
+            show_main(app);
+            let _ = app.emit_to("main", "mobius:shortcut", json!("quick-entry"));
+        }
+        "quit" => ask_to_quit(app),
+        // As the talk-from-anywhere key does: Live starts or ends, and Mobius stays where it is.
+        "live" => {
+            let _ = app.emit_to("main", "mobius:shortcut", json!("talk"));
+            // The system ticks it by itself; whether Live is on is the interface's to say, and it may refuse.
+            refresh(app);
+        }
+        // As its key from anywhere does: the card, ready to type in.
+        "live-card" => {
+            let _ = app.emit_to("main", "mobius:shortcut", json!("live-card"));
+        }
+        "autostart" => {
+            if let Err(e) = crate::autostart::set(!crate::autostart::enabled()) {
+                eprintln!("[tray] {e}");
+            }
+            // The check mark shows what Windows now has, whatever the click did to it.
+            refresh(app);
+        }
+        "update" => {
+            if let Some(updates) = app.kept::<crate::updater::Updates>() {
+                let answer = updates.install_and_restart(app);
+                eprintln!("[tray] update not installed: {answer}");
+                refresh(app);
+            }
+        }
+        "stop-all" => {
+            let _ = app.emit_to("main", "mobius:tray-stop-all", Value::Null);
+        }
+        _ => {
+            if let Some(conversation) = id.strip_prefix("c:") {
+                show_main(app);
+                let _ = app.emit_to("main", "mobius:tray-conversation", json!(conversation));
+            }
         }
     }
 }
 
 /// Build the menu again from what it shows now, for a change the interface did not ask for (Start with Windows
 /// ticked, an update downloaded).
-pub fn refresh<R: Runtime>(app: &AppHandle<R>) {
-    if let (Some(tray), Some(shell)) = (app.tray_by_id(ID), app.try_state::<crate::Shell>()) {
-        let now = shell.tray.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        let shown = now.unwrap_or(Shown { state: State::Idle, tooltip: "Mobius".into(), items: Vec::new(), live: false });
-        if let Ok(m) = menu(app, &shown) {
-            let _ = tray.set_menu(Some(m));
-        }
-    }
+pub fn refresh(app: &App) {
+    let Some(shell) = app.kept::<crate::Shell>() else { return };
+    let shown = shell.tray.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone().unwrap_or(NOTHING);
+    let to = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        PRINT.with(|p| {
+            if let Some(print) = &*p.borrow() {
+                print.set_menu(Some(Box::new(menu(&to, &shown))));
+            }
+        });
+    });
 }
 
 /// Show what the interface asked for. Unchanged parts are left alone, so the menu does not flicker.
-pub fn set<R: Runtime>(app: &AppHandle<R>, before: &mut Option<Shown>, args: &[Value]) -> Result<Value, Value> {
+pub fn set(app: &App, before: &mut Option<Shown>, args: &[Value]) -> Result<Value, Value> {
     let Some(shown) = args.first().and_then(parse) else {
         return Err(json!({ "kind": "invalid", "message": "That is not something the tray can show." }));
     };
-    let Some(tray) = app.tray_by_id(ID) else { return Ok(json!({ "shown": false })) };
-    let old = before.as_ref();
-    if old.map(|o| o.state) != Some(shown.state) {
-        let _ = tray.set_icon_templated(icon(shown.state));
+    let old = before.clone();
+    let (to, now) = (app.clone(), shown.clone());
+    if !THERE.load(std::sync::atomic::Ordering::SeqCst) {
+        return Ok(json!({ "shown": false }));
     }
-    if old.map(|o| &o.tooltip) != Some(&shown.tooltip) {
-        let _ = tray.set_tooltip(Some(&shown.tooltip));
-    }
-    if old.map(|o| &o.items) != Some(&shown.items)
-        && let Ok(m) = menu(app, &shown)
-    {
-        let _ = tray.set_menu(Some(m));
-    }
+    // Not waited for: who asks holds what the tray shows, which the main thread may be about to read.
+    let _ = app.run_on_main_thread(move || {
+        PRINT.with(|p| {
+            let print = p.borrow();
+            let Some(print) = &*print else { return };
+            let old = old.as_ref();
+            if old.map(|o| o.state) != Some(now.state) {
+                #[cfg(target_os = "macos")]
+                let _ = print.set_icon_templated(icon(now.state));
+                #[cfg(not(target_os = "macos"))]
+                let _ = print.set_icon(icon(now.state));
+            }
+            if old.map(|o| &o.tooltip) != Some(&now.tooltip) {
+                let _ = print.set_tooltip(Some(now.tooltip()));
+            }
+            if old.map(|o| (&o.items, o.live)) != Some((&now.items, now.live)) {
+                print.set_menu(Some(Box::new(menu(&to, &now))));
+            }
+        });
+    });
     *before = Some(shown);
     Ok(json!({ "shown": true }))
 }
