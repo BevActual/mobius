@@ -287,7 +287,7 @@ function DeskChange({ did, conversation, onKeep, onUndo }: { did: string; conver
   return (
     <TryAnotherContext.Provider value={null}>
       <ChangeBar floating who={did} why={<><WhyThis conversation={conversation} />{again && <button type="button" className="review-btn" title="Put it back and ask Mobius to do it another way" onClick={() => void onUndo().then((wrong) => { if (!wrong) again(); })}>Try another</button>}</>}
-        onKeep={onKeep} onDiscard={onUndo} discardText="Undo" discardTitle="Put this sheet back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
+        onKeep={onKeep} onDiscard={onUndo} discardTitle="Put this sheet back as it was before that turn" keepTitle="Keep what Mobius changed in that turn" />
     </TryAnotherContext.Provider>
   );
 }

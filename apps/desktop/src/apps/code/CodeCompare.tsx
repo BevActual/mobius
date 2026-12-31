@@ -102,7 +102,7 @@ export function Suggestion({ rows, lang, file, endsWithNewline, onWrite, onKeepA
             </div>}
             {bar && (
               <ChangeBar floating who={(groups.length === 1 && said) || changeSaid(rows.slice(groups[g]![0], groups[g]![1] + 1).filter((x) => x.kind === 'add').length, rows.slice(groups[g]![0], groups[g]![1] + 1).filter((x) => x.kind === 'del').length)}
-                {...(conversation ? { why: <WhyThis conversation={conversation} file={file} /> } : {})} discardText="Undo" discardTitle="Put these lines back as they were" keepTitle="Keep these lines" onKeep={() => keepOne(g)} onDiscard={() => undoOne(g)} />
+                {...(conversation ? { why: <WhyThis conversation={conversation} file={file} /> } : {})} discardTitle="Put these lines back as they were" keepTitle="Keep these lines" onKeep={() => keepOne(g)} onDiscard={() => undoOne(g)} />
             )}
             {!placed && g !== undefined && (
               <div className="code-diff-actions" role="group" aria-label={`Change ${g + 1}`}>

@@ -346,7 +346,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
       if (e.defaultPrevented) return;
       const dock = !mac() && pressIs(LIST_KEY, e, false) ? 'left' : DOCKS.find((d) => pressIs(DOCK_KEYS[d], e, mac()));
       // A place that uses the key for itself says so (Music's notes join with Ctrl+J, as in a studio).
-      if (dock && (e.target as Element | null)?.closest?.(`[data-own-keys~="${DOCK_KEYS[dock]}"]`)) return;
+      if (dock && (e.target as Element | null)?.closest?.(`[data-own-keys~="${DOCK_KEYS[dock].replace('\\', '\\\\')}"]`)) return;
       const all = dock ? panels.filter((p) => p.dock === dock) : [];
       if (all.length === 0) return;
       e.preventDefault();

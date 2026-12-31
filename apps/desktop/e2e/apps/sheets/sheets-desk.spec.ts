@@ -73,7 +73,7 @@ test('what Mobius added is marked across its row and answered under it; Undo tak
   // The whole row is marked, the empty cells in it too, and the bar stands right under it.
   await expect(grid().locator('td[data-changed]')).toHaveCount(6);
   await expect.poll(async () => { const row = (await cell('A11').boundingBox())!; return Math.round((await bar.boundingBox())!.y - row.y - row.height); }).toBeLessThan(12);
-  await expect(bar.getByRole('button')).toHaveText(['Why', 'Undo', 'Keep']);
+  await expect(bar.getByRole('button')).toHaveText(['Why', 'Discard', 'Keep']);
   const card = cards().locator('.sheet-chart');
   await expect(card.locator('strong')).toHaveText('About two thirds of Cost is Battery packs');
   await expect(card.locator('figcaption span')).toHaveText('Cost by Item');
@@ -84,7 +84,7 @@ test('what Mobius added is marked across its row and answered under it; Undo tak
   await expect(bar).toContainText('you asked “Add a total row and chart the cost”');
   await expect(bar.getByRole('button', { name: 'Try another' })).toBeVisible();
   await shot('why');
-  await bar.getByRole('button', { name: 'Undo' }).click();
+  await bar.getByRole('button', { name: 'Discard' }).click();
   await expect(cell('A11')).toHaveText('');
   await expect(cards()).toHaveCount(0);
   await expect(bar).toHaveCount(0);
