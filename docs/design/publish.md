@@ -59,6 +59,22 @@ it (as Board keeps its pictures). Lengths are millimetres, so the numbers mean t
 - **Typst** (Apache-2.0) stays an option for a print-ready PDF later (CMYK, crop marks set by the PDF), if Chromium's
   PDF is not enough. It is not needed for part 1.
 
+## With the Desk on
+
+Drawn in looks/123 (page-layout.png), built 2026-12-31. With the Desk off the app is as above.
+
+- **A spread fills the desk**, which runs to the window's edges. It fits by height and width, and stands clear of where
+  the settings come, also while nothing is chosen, so a click never moves the page under the pointer (a double-click
+  has to land on the same picture twice). The next spread is just out of view; the desk settles on one as it scrolls.
+- **The pages are a strip at the foot**, in their spreads, the one in hand outlined in ink. It follows the desk.
+- **The settings of what is chosen stand beside it** (`beside` on `PanelTab`): what is changed most first, place and size
+  folded. They go when the page they are for goes out of view.
+- **The bar has no tools of its own.** What is drawn is in Add, with its keys; the rest is under the name; Ctrl+K has
+  all of it. Drawing says so in a line at the foot, as no button shows what is in the hand.
+- **A small window** (860 px or less) shows a page at a time, with the chosen thing's tools where the strip was.
+- **Not there, though drawn:** Space and Words flow, as words don't run around a picture yet (`publish-flow.ts` fills
+  plain frames).
+
 ## Parts, one PR each
 
 1. **The app.** A list of publications, New publication (paper size, pages, facing pages), the pages in a strip at

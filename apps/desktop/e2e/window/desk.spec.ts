@@ -299,7 +299,7 @@ test('Docs, Sheets and Slides have no side bar: their list opens from the name a
   await expect(list).toHaveCount(0);
   await expect(shell().getByRole('region', { name: 'Document: Build brief' })).toBeVisible();
   const headings = shell().getByRole('navigation', { name: 'On this page' });
-  await expect(headings.getByRole('button')).toHaveText(['Goal', 'Packs'], { useInnerText: false });
+  await expect(headings.getByRole('button')).toHaveText(['Build brief', 'Goal', 'Packs'], { useInnerText: false });
   await shot('docs');
   // From the name; Esc puts it away and changes nothing.
   await shell().getByRole('button', { name: /^File: Build brief/ }).click();
