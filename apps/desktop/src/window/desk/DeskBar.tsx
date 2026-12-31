@@ -60,7 +60,7 @@ export function DeskBar({ w, name, field, open: openThing, onAsk, onBack }: { w:
   const typed = query.trim().toLowerCase();
   const missing = useMemo(() => (typed ? APPS.filter((a) => isListed(a) && a.available && !isAvailable(a.id) && a.name.toLowerCase().startsWith(typed)) : []), [typed, all]);
   const PLACES = [['Activity', launch.places.activity], ['Changes', launch.places.changes], ['Store', launch.places.abilities], ['Settings', launch.places.settings]] as const;
-  const places = typed ? PLACES.filter(([label, run]) => run && label.toLowerCase().startsWith(typed)) : [];
+  const places = typed ? PLACES.filter(([label, run]) => run !== undefined && label.toLowerCase().startsWith(typed)) : [];
   useEffect(() => { if (all) finder.current?.focus(); }, [all, shelf]);
   // Ctrl+K goes on to the field that finds everything.
   const toField = useRef(false);
