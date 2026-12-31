@@ -121,7 +121,7 @@ test('Ctrl+K finds printing first, and only once', async () => {
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('print');
   await expect(rows.and(shell().locator('[aria-selected="true"]'))).toHaveAccessibleName(/^Print/);
-  await expect(rows.filter({ hasText: /^Print/ })).toHaveCount(1);
+  await expect(shell().getByRole('listbox').getByRole('option', { name: /^Print, / })).toHaveCount(1);
 });
 
 test('Ask answers in its box, and a change shows in the page to keep or discard', async () => {
