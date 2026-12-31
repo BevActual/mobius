@@ -56,8 +56,7 @@ async function start(replies: ModelReply[] = [], { old = false } = {}): Promise<
   await shell().keyboard.press('Enter');
   await expect(page()).toBeVisible();
   if (old) return;
-  await bar().getByRole('button', { name: 'Search tasks' }).click();
-  await shell().getByRole('button', { name: 'Keep it open at the side' }).click();
+  // The lists stand at the left.
   await expect(lists()).toBeVisible();
 }
 

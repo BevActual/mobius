@@ -73,7 +73,7 @@ async function pick(what: string, to: string): Promise<void> {
 }
 /** The Inspector, from the board's name in the bar. */
 async function showInspector(): Promise<void> {
-  await shell().locator('.one-file').click();
+  await shell().locator('.one-file, .one-page').first().click();
   await shell().getByRole('menuitemcheckbox', { name: 'Inspector' }).click();
 }
 
@@ -494,7 +494,7 @@ test('the bar, the capsule beside a note and the list: every tool has a place, s
   await shell().getByRole('menuitem', { name: 'More ideas like this' }).click();
   await expect(shell().getByRole('log', { name: 'Conversation' })).toContainText('add three sticky notes beside “Walkable” (s1)');
   // A ready-made layout, from under the board's name.
-  await shell().locator('.one-file').click();
+  await shell().locator('.one-file, .one-page').first().click();
   await shell().getByRole('menuitem', { name: 'Add a layout…' }).click();
   await shell().getByRole('menuitem', { name: /^Kanban/ }).click();
   await expect.poll(() => saved().items.filter((x) => x.type === 'section').length).toBe(5);
