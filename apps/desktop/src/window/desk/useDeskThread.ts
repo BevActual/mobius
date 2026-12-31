@@ -26,7 +26,7 @@ export interface DeskThreadState {
  * work when something is opened from it, until the person puts it away.
  */
 export function useDeskThread(w: WithRequests, on: boolean, newKeys?: string): DeskThreadState {
-  const { inAgent, inActivity, inChanges, inAgents, settingsOpen, split, conversation, homeTab, handoffs, openRight, setChatOpen, workProjects, space, surface, incoming, turnMarks, chatOpen } = w;
+  const { inAgent, inActivity, inChanges, inAgents, settingsOpen, split, conversation, homeTab, handoffs, openRight, setChatOpen, workProjects, space, surface, incoming, turnMarks, chatOpen, archive } = w;
   const { items, busy, conversation: id } = conversation.state;
   const begun = items.length > 0;
   const here = on && inAgent && !settingsOpen && !inActivity && !inChanges && !inAgents && (!begun || !split);
