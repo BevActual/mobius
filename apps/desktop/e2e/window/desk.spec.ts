@@ -196,9 +196,9 @@ test('a thread asked on the Desk opens as a page, comes along beside the work un
   await expect(answer.getByRole('textbox', { name: 'Message Mobius' })).toBeFocused();
   await shot('answer');
   await answer.getByRole('button', { name: 'Open as a page' }).click();
-  await expect(desk().getByRole('region', { name: 'Thread' }).getByText('The deposit, by Friday.')).toBeVisible();
+  await expect(desk().getByRole('region', { name: 'Thread', exact: true }).getByText('The deposit, by Friday.')).toBeVisible();
   // What is typed next goes into the thread, also after a press beside it has taken the keys away.
-  const box = desk().getByRole('region', { name: 'Thread' }).getByRole('textbox', { name: 'Message Mobius' });
+  const box = desk().getByRole('region', { name: 'Thread', exact: true }).getByRole('textbox', { name: 'Message Mobius' });
   await expect(box).toBeFocused();
   await shell().evaluate(() => (document.activeElement as HTMLElement).blur());
   await shell().keyboard.type('hello');
@@ -223,14 +223,14 @@ test('a thread asked on the Desk opens as a page, comes along beside the work un
   await expect(beside.getByText('The deposit, by Friday.')).toBeVisible();
   // A page again, then a new one; the first is under the name.
   await beside.getByRole('button', { name: 'Open as a page' }).click();
-  await expect(desk().getByRole('region', { name: 'Thread' })).toBeVisible();
+  await expect(desk().getByRole('region', { name: 'Thread', exact: true })).toBeVisible();
   await desk().getByRole('button', { name: 'New thread' }).click();
   await field().fill('And after that?');
   await shell().keyboard.press('Enter');
   await answer.getByRole('button', { name: 'Open as a page' }).click();
   await desk().getByRole('button', { name: /: all threads$/ }).click();
   await shell().getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: /^What is due first/ }).click();
-  await expect(desk().getByRole('region', { name: 'Thread' }).getByRole('log').getByText('What is due first?')).toBeVisible();
+  await expect(desk().getByRole('region', { name: 'Thread', exact: true }).getByRole('log').getByText('What is due first?')).toBeVisible();
   // Put away beside an app, it stays away in the next one.
   await open('Docs');
   await beside.getByRole('button', { name: 'Hide' }).click();
@@ -1112,7 +1112,7 @@ test('what is typed and attached in a thread goes with it to an app, back to its
   await answer.getByRole('button', { name: 'Allow once' }).click();
   await expect(answer.getByText('The note is made.')).toBeVisible();
   await answer.getByRole('button', { name: 'Open as a page' }).click();
-  const page = desk().getByRole('region', { name: 'Thread' }), beside = shell().getByRole('complementary', { name: 'Agent' });
+  const page = desk().getByRole('region', { name: 'Thread', exact: true }), beside = shell().getByRole('complementary', { name: 'Agent' });
   const boxIn = (where: typeof page) => where.getByRole('textbox', { name: 'Message Mobius' });
   const picture = { name: 'tent.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
   await expect(boxIn(page)).toBeFocused();
@@ -1146,7 +1146,7 @@ test('what is typed and attached in a thread goes with it to an app, back to its
   mobius = await launch('about:blank', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(desk()).toBeVisible({ timeout: 15_000 });
-  const again = desk().getByRole('region', { name: 'Thread' });
+  const again = desk().getByRole('region', { name: 'Thread', exact: true });
   await expect(boxIn(again)).toHaveValue('zq and pegs', { timeout: 15_000 });
   await desk().getByRole('button', { name: 'Back to Desk' }).click();
   // The thread by its name, chosen in the list: it opens, nothing new is asked. (Enter on the same words asks again.)
