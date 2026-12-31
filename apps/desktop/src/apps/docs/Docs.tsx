@@ -66,7 +66,7 @@ import { linkTo, pageOfLink, pagesMatching } from '../../common/pages/note-links
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from '../notes/knowledge/wiki-links';
 import { isTemplate, acceptGroup, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from '../../common/pages/docs-view';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
-import { AppMenu, BAR_ICONS, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, PointMenu, Segmented, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useNoSide, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from '../../ui';
+import { AppMenu, BAR_ICONS, barHeight, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, PointMenu, Segmented, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useNoSide, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from '../../ui';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { timeLabel } from '../../common/time/dates';
 import { relativeTime } from '../../common/time/relative-time';
@@ -1530,7 +1530,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   // A few spaces are rows of their own; with more, one row opens them all, where typing a name goes to it.
   const movesTo: MenuEntry[] = docs.move && path ? docs.notebooks.filter((nb) => nb.name !== folderNow).map((nb) => ({ label: nb.name, run: () => void docs.move!(path, nb.name) })) : [];
   const moveRows: MenuEntry[] = movesTo.length <= 4 ? movesTo.map((row) => ({ ...row, label: `Move to ${row.label}` }))
-    : [{ label: 'Move to…', run: () => { const at = section.current?.getBoundingClientRect(); setMoving({ x: (at?.left ?? 0) + 12, y: (at?.top ?? 0) + 12 }); } }];
+    : [{ label: 'Move to…', run: () => { const at = section.current?.getBoundingClientRect(); setMoving({ x: (at?.left ?? 0) + 12, y: (at?.top ?? 0) + barHeight(section.current) }); } }];
   const wholeDocument: MenuEntry[] = !oneBar || !path || !editor ? [] : [
     { label: 'Rename', icon: BAR_ICONS.rename, run: () => { const first = editor.state.doc.firstChild; if (first) editor.chain().focus().setTextSelection({ from: 1, to: Math.max(1, first.nodeSize - 1) }).scrollIntoView().run(); } },
     { label: 'Duplicate', icon: BAR_ICONS.duplicate, run: () => void docs.duplicate(path) },
