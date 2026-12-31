@@ -200,7 +200,7 @@
 .cad-dim { position: absolute; display: flex; align-items: center; gap: 3px; transform: translate(-50%, -50%); font-size: var(--fs-sm); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
 /* Up the side, the number stands clear of the shape. */
 .cad-dim[data-run="height"] { transform: translate(-12px, -50%); }
-.cad-dim .cad-sum-value { margin-left: 3px; font-size: inherit; }
+.cad-dim .cad-sum-value { margin-left: 3px; font-size: inherit; white-space: nowrap; }
 .cad-dim.cad-dim { height: 28px; padding: 0 9px; border-radius: 14px; }
 .cad-dim:not(.app[data-one] *) { background: var(--raised); box-shadow: 0 0 0 0.5px var(--hairline), 0 2px 8px -3px rgb(0 0 0 / 0.3); }
 .cad-dim .cad-field { display: flex; align-items: center; gap: 2px; }

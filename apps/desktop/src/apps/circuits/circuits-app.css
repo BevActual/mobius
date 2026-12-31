@@ -165,3 +165,6 @@
 .circ-line-of[data-quiet] svg { stroke: var(--muted); }
 .circ-line-of + .circ-line-of { margin-top: -6px; }
 .circ-does .muted { color: var(--muted); }
+/* Little room beside an open thread: the parts used least are under All parts, which always stays in sight. */
+.circ-view { container-type: inline-size; }
+@container (max-width: 560px) { .circ-stage .ui-foot-tools:has([aria-label="All parts"]) button:nth-of-type(n+5):not(:last-of-type, [aria-pressed="true"]) { display: none; } }

@@ -66,9 +66,9 @@
 .money-sort > header > span { font-size: 14px; color: var(--muted); }
 .money-sort li { display: flex; align-items: center; gap: 6px; min-height: 48px; font-size: 15px; }
 .money-now .money-sort .money-tile { width: 34px; height: 34px; border-radius: 11px; margin-right: 4px; }
-.money-sort .money-link { flex: 1; min-width: 0; display: flex; gap: 6px; }
-.money-sort .money-link b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
-.money-sort .money-link span { color: var(--muted); }
+.money-sort .money-link { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.35; }
+.money-sort .money-link b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 500; white-space: nowrap; }
+.money-sort .money-link span { color: var(--muted); font-size: 13px; }
 .money-sort .money-select { field-sizing: content; appearance: none; flex: none; max-width: 170px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); background: var(--raised); color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; text-overflow: ellipsis; box-shadow: 0 0 0 var(--hairline-w) var(--line); cursor: default; }
 .money-sort .money-select[data-empty] { font-style: normal; font-weight: 400; color: var(--muted); }
 .money-sort .money-select:hover { box-shadow: 0 0 0 1px var(--faint); }
