@@ -14,6 +14,7 @@ import { startKeepingEarlyKeys } from './common/basics/early-keys';
 import { preloadPreferences } from './common/basics/usePreferences';
 import { settleOpenViewState } from './common/basics/viewState';
 import { carryOverViewState, keepViewStateCopy } from './window/view-state-carry';
+import { followKept } from './review/ReviewStrip';
 import { noteEngine } from './common/media/clip-play';
 import { followSync } from './common/basics/apart-id';
 // Inter, bundled so every platform draws the same letters; its optical sizes give the display cut at large sizes.
@@ -25,6 +26,7 @@ import './styles.css';
 import './app-tiles.css';
 import './live/live.css';
 import './new-look.css';
+import './foot.css';
 
 declare global {
   interface Window {
@@ -71,6 +73,8 @@ async function start(): Promise<void> {
 
   // This profile's own view state (hidden calendars, the last sheet), before anything reads it.
   settleOpenViewState();
+  // What was kept of Mobius's changes, so no review is offered twice.
+  await followKept();
   if (mainWindow) keepViewStateCopy();
   // Whether films can show their picture in this window (Chromium without the GPU cannot), before an app asks.
   // Glass is drawn solid when Chromium has no GPU: blurring in software slowed scrolling to about 22 frames a second.

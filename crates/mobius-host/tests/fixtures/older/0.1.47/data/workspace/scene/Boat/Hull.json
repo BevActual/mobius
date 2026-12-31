@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "world": {"colour":"#30343c","strength":1},
+  "camera": "camera",
+  "objects": [
+    {"id":"cube","name":"Cube","kind":"cube","at":[0,0,1],"turn":[0,0,0],"scale":[1,1,1],"material":{"colour":"#c8c8c8","metal":0,"rough":0.5}},
+    {"id":"light","name":"Light","kind":"light","at":[4.1,1,5.9],"turn":[0,0,0],"scale":[1,1,1],"light":{"type":"point","power":1000,"colour":"#ffffff"}},
+    {"id":"camera","name":"Camera","kind":"camera","at":[7.4,-6.9,5],"turn":[68.4,0,47],"scale":[1,1,1],"camera":{"lens":50}}
+  ]
+}

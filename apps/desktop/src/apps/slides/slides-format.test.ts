@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankSlide, changedSlides, newOnSlide, slideBefore, chartTable, defaultTheme, parseDeck, parseTheme, tableChart, writeDeck } from './slides-format';
+import { blankSlide, changedSlides, newOnSlide, slideBefore, chartTable, defaultTheme, parseDeck, parseTheme, tableBox, tableChart, writeDeck } from './slides-format';
 import { inkOn, themeVars } from './slides-theme';
 
 const DECK = `<!-- style: warm -->
@@ -176,6 +176,11 @@ describe('pictures in boxes', () => {
 });
 
 describe('tables', () => {
+  it('from another app are as big as the slide has room for', () => {
+    const of = (rows: number, cols: number) => tableBox({ header: true, rows: Array.from({ length: rows }, () => Array<string>(cols).fill('1,200')) });
+    expect([of(3, 2).size, of(12, 3).size, of(20, 10).size]).toEqual([1.8, 1.04, 0.62]);
+    for (const b of [of(3, 2), of(20, 10)]) expect(b.y + b.h).toBeLessThanOrEqual(94);
+  });
   it('reads a table box safely and writes it back', async () => {
     const { readBox, writeBox, readTable } = await import('./slides-format');
     const box = readBox('{"kind":"table","x":10,"y":20,"w":60,"h":40,"text":"x","table":{"rows":[["Day","Where"],["Mon"]]}}');

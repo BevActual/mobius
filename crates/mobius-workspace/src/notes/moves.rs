@@ -247,7 +247,7 @@ impl Notes {
                 continue;
             };
             if let Some(again) = relinked(&content, &was(&path), &path, moved)
-                && fs::write(&file, again).is_ok()
+                && mobius_save::whole(&file, again).is_ok()
             {
                 changed.push(path);
             }
@@ -377,7 +377,7 @@ impl Notes {
                     files_folder_name(stem).replace(' ', "%20"),
                     files_folder_name(&new_stem).replace(' ', "%20"),
                 );
-                let _ = fs::write(
+                let _ = mobius_save::whole(
                     &moved,
                     content
                         .replace(&format!("]({a}/"), &format!("]({b}/"))
@@ -429,7 +429,7 @@ impl Notes {
 
     /// The filled folder given its own name, so the Trash lists it.
     fn finish_entry(&self, id: &str, dir: &Path, entry: &Value) -> Res<()> {
-        let done = fs::write(dir.join(ENTRY), entry.to_string())
+        let done = mobius_save::whole(dir.join(ENTRY), entry.to_string())
             .map_err(|e| e.to_string())
             .and_then(|()| move_soon(dir, &self.deleted_root().join(id)));
         if done.is_err() {

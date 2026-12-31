@@ -3,7 +3,6 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::file::{read_json, write_json};
 use crate::web::{clean_title, is_web_url, matches};
 
 pub const MAX_BOOKMARKS: usize = 1000;
@@ -252,7 +251,7 @@ impl Bookmarks {
     }
 
     fn load(&mut self) {
-        let Some(Value::Array(rows)) = read_json(&self.file) else { return };
+        let Some(Value::Array(rows)) = mobius_save::read_json(&self.file) else { return };
         for row in rows {
             let (Some(url), Some(title), Some(added)) = (row.get("url").and_then(Value::as_str), row.get("title").and_then(Value::as_str), row.get("added").and_then(Value::as_f64)) else { continue };
             if url.len() > MAX_URL || !is_web_url(url) || !added.is_finite() || self.has(url) {
@@ -268,6 +267,6 @@ impl Bookmarks {
 
     fn save(&self) {
         let rows: Vec<Value> = self.entries.iter().map(Bookmark::to_json).collect();
-        write_json(&self.file, &Value::Array(rows));
+        mobius_save::keep(&self.file, &Value::Array(rows));
     }
 }

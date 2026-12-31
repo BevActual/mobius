@@ -86,6 +86,30 @@ export type TurnSeen = Pick<ConversationState, 'conversation' | 'busy' | 'over'>
 /** Whether a turn was running then, or has come and gone since. Another conversation's turns don't count. */
 export const ranSince = (seen: TurnSeen, now: TurnSeen): boolean => seen.busy || (seen.conversation === now.conversation && (now.over ?? 0) > (seen.over ?? 0));
 
+/**
+ * Which answers to "what chats are there?" still hold. One asked for before a turn ended can arrive, or be acted on,
+ * after the news that it did, still calling that chat working: the chat was busy again for a moment, and the voice reading
+ * its reply stopped before it began. Another is always asked for when a turn ends, so the old one is dropped.
+ */
+export function listOrder(): { ask(): number; ended(): void; mayShow(asked: number): boolean; holds(): boolean } {
+  let last = 0;
+  let old = 0;
+  let holds = true;
+  return {
+    ask: () => ++last,
+    ended: () => { old = last; holds = false; },
+    mayShow: (asked) => {
+      // Asked for before a turn ended, or before the one that is shown.
+      if (asked <= old) return false;
+      old = asked;
+      holds = true;
+      return true;
+    },
+    /** Whether the list shown was asked for after the last turn that ended. */
+    holds: () => holds,
+  };
+}
+
 export const initialConversation = (conversation: string): ConversationState => ({ conversation, items: [], busy: false, turn: null, nextId: 1 });
 
 const withItem = (state: ConversationState, make: (id: string) => Item): ConversationState => ({
@@ -151,12 +175,18 @@ function withUnanswered(state: ConversationState, unanswered: Unanswered | undef
   return { ...withItem(asked, (id) => ({ kind: 'error', id, text: unanswered.why ?? 'No answer came to this.', failed: true })), ended: 'failed' };
 }
 
+/** Says that another model answers in the chat model's place. */
+function withSwitch(state: ConversationState, model: string, why: string): ConversationState {
+  return withItem(state, (id) => ({ kind: 'notice', id, text: `Switched to ${model} because ${why}.` }));
+}
+
 function fromHistory(state: ConversationState, messages: Message[]): ConversationState {
   let next: ConversationState = { ...state, items: [], nextId: 1 };
   for (const message of messages) {
     if (message.role === 'user') {
       const parts = splitContext(splitReads(message.text));
       next = withItem(next, (id) => ({ kind: 'user', id, text: parts.text, ...(parts.items.length > 0 ? { attachments: parts.items } : {}), ...(message.images && message.images.length > 0 ? { images: message.images } : {}), ...(message.at_ms !== undefined ? { at: message.at_ms } : {}) }));
+      if (message.stood_in) next = withSwitch(next, message.stood_in.model, message.stood_in.why);
     }
     else if (message.role === 'assistant') {
       if (message.text) next = withItem(next, (id) => ({ kind: 'assistant', id, text: message.text, streaming: false }));
@@ -244,7 +274,7 @@ export function reduce(state: ConversationState, action: ConversationAction): Co
       const base: ConversationState = state.turn === null ? { ...state, turn, busy: true } : state;
       if (notification.method === 'agent.notice') {
         const { model, why } = notification.params;
-        return withItem(base, (id) => ({ kind: 'notice', id, text: `Switched to ${model} because ${why}.` }));
+        return withSwitch(base, model, why);
       }
       if (notification.method === 'agent.delta') {
         const last = base.items.at(-1);

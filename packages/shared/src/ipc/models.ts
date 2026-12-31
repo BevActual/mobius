@@ -80,6 +80,8 @@ export interface RuntimeInfo {
   model: string;
   /** The smaller model that answers in its place while the computer has too little memory for it. */
   instead?: string | null;
+  /** It runs on the processor: the engine finds no graphics card it can use, or the card was needed for something else. */
+  onProcessor?: boolean;
   baseUrl: string;
   log: string[];
   /** The agent has been pointed at this server. */
@@ -174,15 +176,19 @@ export interface ModelsBridge {
     /** Resolves when the download is finished (or failed, or was cancelled). */
     download(repo: string, file: string): Promise<ModelsResult>;
     cancelDownload(): Promise<void>;
-    /** Starts a model from the local list, and points the agent at it once it is ready. */
-    /** Run a model on this computer. `context` is one of CONTEXT_SIZES; leave it out for the default. */
-    start(id: string, context?: number): Promise<ModelsResult>;
+    /**
+     * Run a model on this computer, and point the agent at it once it is ready. `context` is one of CONTEXT_SIZES; leave it
+     * out for the default. With `standIn`, an online model the chat has stays chosen while Only this computer is on.
+     */
+    start(id: string, context?: number, standIn?: boolean): Promise<ModelsResult>;
     stop(): Promise<ModelsResult>;
     /** The engine models run on, or null when the core cannot be asked. */
     engine(): Promise<EngineStatus | null>;
     /** Install or update Mobius's own llama.cpp. Resolves when done; progress arrives as `engine` events. */
     installEngine(): Promise<{ ok: true; upToDate: boolean } | { ok: false; error: string }>;
     cancelEngine(): Promise<void>;
+    /** Null unless your main model is one run here, running or not. `before` is your own server it took over from, kept under Saved servers. */
+    mainHere(): Promise<{ before: { id: string; model: string } | null } | null>;
     /** Whether the model run last time starts again when Mobius opens. */
     autostart(): Promise<{ enabled: boolean; modelId: string | null }>;
     setAutostart(on: boolean): Promise<ModelsResult>;

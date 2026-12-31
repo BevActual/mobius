@@ -93,19 +93,37 @@ continuous integration. The results are printed and kept as JSON.
 | Workflow | When | What |
 | --- | --- | --- |
 | **Checks** ([`ci.yml`](../../.github/workflows/ci.yml)) | Each pull request (on its merge with `main`) and each commit on `main` | Type checking, TypeScript tests, every Rust test, and a check that the generated types match the Rust ones, on Linux |
-| **Windows end-to-end** ([`windows-e2e.yml`](../../.github/workflows/windows-e2e.yml)) | Pull requests, pushes to `main`, and by hand | The Playwright suite against the real app on Windows, in six shards, with one summary check named `e2e`. Mobius is built once, by [`windows-build.yml`](../../.github/workflows/windows-build.yml), for all six |
+| **Windows end-to-end** ([`windows-e2e.yml`](../../.github/workflows/windows-e2e.yml)) | Pull requests, each night on `main`, `release/` branches, and by hand | The Playwright suite against the real app on Windows, with one summary check named `e2e`. A pull request runs [the tests of the apps it touches](#which-app-tests-a-pull-request-runs) on one to six machines; the other runs are of every test. Mobius is built once, by [`windows-build.yml`](../../.github/workflows/windows-build.yml), for all of them |
 | **macOS build** ([`macos-build.yml`](../../.github/workflows/macos-build.yml)) | Pull requests and pushes to `main` that change something macOS compiles | Compiles the shell on macOS so macOS-only code is checked. Nothing runs the app there yet |
 | **Release** ([`release.yml`](../../.github/workflows/release.yml)) | A `v*` tag | Builds, signs and drafts a release; see [Releases and updates](releasing.md) |
 | **Branch cleanup** ([`branch-cleanup.yml`](../../.github/workflows/branch-cleanup.yml)) | A pull request closes; Mondays, and by hand | On close, deletes the branch (merged or not) and its screenshot branches. The weekly sweep deletes screenshot branches whose pull request is not open, and any branch with no open pull request whose last commit is over a week old, listing each in the run's summary. Keeps `main`, `shell/demo-recording` and `claude/` branches |
 
-A newer push to a pull request cancels that pull request's older runs. On `main` a running Windows run is never
-cancelled, but GitHub keeps only one waiting run per branch, so when several merges land while one runs, the waiting
-ones are replaced by the newest (2026-12-18: 25 of them). The newest commit tests everything before it; if it fails,
-run the suite by hand on the commits it covered to find which merge broke it. Checks and macOS run on every commit. A branch with no pull request isn't checked, so
+A newer push to a pull request cancels that pull request's older runs. The Windows suite runs on `main` each night, for
+all that was merged that day; if it fails, run the failed files by hand on the day's merges to find which one broke
+them. Checks and macOS run on every commit. A branch with no pull request isn't checked, so
 open one, even as a draft.
 
 To run the Windows suite by hand for one branch or a few files: **Actions › Windows end-to-end › Run workflow**, and
 give the spec paths (for example `e2e/window/mobius2.spec.ts`).
+
+### Which app tests a pull request runs
+
+[`scripts/e2e-pick.mjs`](../../scripts/e2e-pick.mjs) works it out from the changed files. A change inside one app runs:
+
+- the app's own tests, and those of apps that use the changed file;
+- every other test that names the app, its files or its tools;
+- a few that every change gets: starting, the screens of every app, accessibility, speed and Mobius answering.
+
+Anything all of Mobius uses runs every test: `App.tsx`, `bridge.rs`, the Mobius panel, the test harness, the workflows, a library that changed its
+version. So does a file the script does not know. When a folder is only ever one app's, add a line to `OWNERS` in the script. Docs and unit tests need no Windows
+machine.
+
+To see what a branch would run: `node scripts/e2e-pick.mjs origin/main HEAD`. To run every test for a pull request all the same,
+run the workflow by hand on its branch. A pull request from a branch named `join/v…` or `release/…` always runs them all.
+
+A run of every test ends with the check **every app test**, and a [release](releasing.md) is only built from a commit that has
+it. What a smaller run missed shows up the next night, so keep changes to one app in a pull request of their own: joined with others, they wait for everything
+again.
 
 ### Screenshots for design review
 
@@ -131,7 +149,7 @@ of `e2e`. A file's name is unique across the folders, because its time goes by i
 
 ### How the app tests are shared out
 
-[`scripts/e2e-share.mjs`](../../scripts/e2e-share.mjs) gives each of the six machines files that take about as long
+[`scripts/e2e-share.mjs`](../../scripts/e2e-share.mjs) gives each machine files that take about as long
 together, by the times in `scripts/e2e-times.json`. A new file counts as 7 seconds a test until it has a time. When one
 machine takes much longer than the others, or a run nears its 45 minutes, write the times anew from the logs of one whole
 run: `node scripts/e2e-share.mjs --times shard1.log … shard6.log`. `node scripts/e2e-share.mjs 1 6 --list` says what the
@@ -168,7 +186,7 @@ before the next batch of merges. Remove a row once its fix has landed and it has
 | `code.spec.ts:386` | Failed once on a pull request, passed on retry | 1 (2026-11-28) | Builder | Watching |
 | `browser-tabs.spec.ts:185` (Air Traffic Control) | The new space's tab stayed "New tab": the address typed into it was lost | 2 (2026-11-28; 2026-11-29 #1018, both tries) | Builder | Fix in this change (test only). The space's tab opens a moment after its name is kept, then takes the address; typed sooner, the address was cleared. The test now waits for the tab and the focused address |
 | `mobius-host` `code_lsp` (a project server answers and reports problems) | Checks: the stand-in language server didn't start (`server` was null) | 1 (2026-11-28, #991) | Builder | Watching. Not reproduced in 3 local runs of the whole lib suite. Likely cause: Linux refusing to run a program just written while another test's new process still holds it open ("Text file busy"); #991 tries such a start again and prints why a start failed |
-| `shell.spec.ts:33` | "Target page closed" while clicking, as the window resized | 2 (2026-11-20 shell/narrow-left-dock, 2026-11-22) | Builder | Watching. One more sighting makes it a blocker |
+| `shell.spec.ts:33` | "Target page closed" while clicking, as the window resized; on 30 December, no page shown at the moment it was asked for | 3 (2026-11-20 shell/narrow-left-dock, 2026-11-22, 2026-12-30 #1936) | Builder | The December one is fixed: the test asks again while no page is shown. "Target page closed" is still watched |
 | `tasks.spec.ts:247` ("Upcoming sorts…", the second ArrowDown) | After a task moved to another list, the next arrow key went nowhere | many (about 1 run in 10 on main to 2026-11-27) | Builder | Fix in #948. Rows are keyed by their line, so the save drew the rows below anew and the one with the keyboard lost it to the page. The new row now takes it, and the test waits for the list to be drawn without the moved task. 40 of 40 runs passed locally |
 | `mobius-cored` `models.rs` (a server left behind is cleaned up by the next daemon) | Checks: the old server was still answering 400 ms after the new daemon started | 1 (2026-11-27, #946) | Builder | Fix in #948 (test only). The kill is sent as the daemon starts; the test now waits up to five seconds for the port to close |
 | `mobius-cored` `models.rs` (starting another model replaces the one running) | Checks: the old server still answered 300 ms after the new one was ready | 1 (2026-12-01, main at 2f8ff04) | Builder | Fixed by fix/models-replace-wait (test only). Same cause as the row above: the test now waits up to five seconds for each stopped server's port to close, through one shared `closes` helper |
@@ -233,9 +251,16 @@ before the next batch of merges. Remove a row once its fix has landed and it has
 | `browser-tabs.spec.ts:104` (Recently closed) | The first tab was not there yet | 1 (2026-12-24) | Builder | Fixed by #1846 (test only) |
 | `front.spec.ts:244`, `live-notes.spec.ts:59` | The bar's empty places; a note open in another window | 1 each (2026-12-24, passed on retry) | Builder | Watching |
 | `recorder.spec.ts:333` (was :208; the real screen of a Windows computer) | The film kept 2.5 and 2.6 s although the bar's clock had reached 4 s; passed on retry | 2 (2026-12-24 #1902, 2026-12-25 #1909) | Recorder thread | Watching. It may be a real loss at the start of a recording, not only the test |
-| `voice.spec.ts:100` (Read replies aloud) | The new reply was never sent to the speech server within 5 s; passed on retry | 2 (2026-12-25, #1890 and #1910) | Agent thread | Watching. A reply that ends before the choice is read from the settings would not be read aloud |
+| `voice.spec.ts:100` (Read replies aloud) | The new reply was never sent to the speech server within 5 s | 5 (2026-12-25, #1890 and #1910; 2026-12-30, #1935, and both tries on #1937 and #1934) | Agent thread | Fixed in 0.1.50, and a fault people could meet: a list of chats asked for during the turn arrived after its end, still saying the chat worked, and that stopped the voice. Seen in 6 of 16 runs on a busy computer before, in 0 of 20 after |
+| `database.spec.ts:883` (Keep in Database) | Keep kept the turn after the one that was shown | 1 (2026-12-29, main 41a64202, both tries) | Builder | Fixed by #1935. It was a real fault in ten apps, not the test |
+| `code.spec.ts:187` (Fix with Mobius) | Two runs of `npm test` and the checkpoints around them took more than the 5 s the test waited | 3 (2026-12-29 to 2026-12-30, twice on both tries) | Builder | Fixed: it waits 20 s. Fewer starts of git at each step follow |
+| `screens.spec.ts:57` | Mobius ended with 0xc0000005 as it was closed, two seconds after its start; passed on retry | 1 (2026-12-30, #1935) | Builder | Watching. One more sighting and it is looked into as a crash |
+| `video.spec.ts:1152`, `motion.spec.ts:86`, `three-d-app.spec.ts:395`, `three-d-app.spec.ts:1672` | Each failed once and passed on retry | 1 each (2026-12-28 to 2026-12-30) | Builder | Watching |
+| `video.spec.ts:1267` (a whole film from one ask) | The film was made without its new shot | 3 (2026-12-30, both tries on #1939) | Builder | Fixed, and a real fault: a plan read before the last choice arrived after it and undid it, so Make it could leave out a shot that was put back, or pay for one that was left out |
 | `design.spec.ts:320` | The Designs button was looked for before the design had opened, and it is there only then. The tests wait for the design first | 2 (2026-12-24 and 2026-12-25, #1916, passed on retry) | Builder | Fixed 2026-12-25 |
-| `front.spec.ts:92`, `:125`, `:246`, `:315` | All four on one machine: a press on the other program's window did not reach it. Not known what lay there; a failing test now says which window took the press | 1 each (2026-12-25, #1916, passed on retry) | Builder | Watching |
+| `front.spec.ts`, all but the first test and the one with no other program | The press on the other program's window landed on Mobius. A list of the windows taken on CI showed that window right behind Mobius's: Windows had not let it go on top | Every full run from 2026-12-25 to 12-29; once both tries (2026-12-29, #1926) | Builder | Fixed in #1930: the test brings that window up before it presses |
+| `front.spec.ts`, the words selected in the program under it | Nothing was seen of the other program: asked for the first time, it did not answer within the 350 ms the field waits. The field is made to open without it then | 2 (2026-12-29, #1926 and #1930, passed on retry) | Builder | The test opens the field once more, as a person would |
+| `files.spec.ts:1164`, `music.spec.ts:4430` | Trying `files` on a PC found nothing wrong; the plug-in had not become the track's instrument within 5 seconds | 1 and 2 (2026-12-25 and 12-29, passed on retry) | Builder | Watching. The plug-in test waits longer and says how long it took: a time near 30 s would mean the pick was lost, not slow |
 | `video.spec.ts:1298` | A film whose new shot is refused: the 3D scene's shot was missing from the film. Video put back the older film it was still reading when the shot came in | 4 (2026-12-25, twice in a row on #1923) | Builder | Fixed in #1923 |
 | `design.spec.ts:540`, `new-look.spec.ts:177`, `shell.spec.ts:58` | Each failed once and passed on retry | 1 each (2026-12-24 to 2026-12-25, #1894 and #1902) | Builder | Watching |
 | `mobius-host` `server_sync` (one switch and a code keep two computers in step) | Checks: "timed out waiting for the laptop to notice" | 2 (2026-12-25: main 42770756, #1900) | Builder | Fixed by #1913: the test asked for a round too often to see "offline", and an edit really could wait a minute after a short absence |

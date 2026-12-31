@@ -260,3 +260,21 @@ test('a picture of a whole scrolled page keeps the width of the text; an ordinar
   await expect.poll(() => height('The page')).toBeGreaterThan(4000);
   await expect.poll(() => height('The door')).toBe(520);
 });
+
+test('a paragraph that starts with a space, after a checklist, keeps every letter however often Mobius is started', async () => {
+  let page = '# Porch\n\n- [ ] Buy seed\n\n Made-up\n';
+  for (const n of [1, 2, 3]) {
+    if (n === 1) await start(page);
+    else { mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top' }); await resizeWindow(mobius.app, 1440, 900); }
+    await openNote();
+    await text().getByText(n === 1 ? 'Made-up' : `R-${n - 1}.`, { exact: true }).click();
+    await shell().keyboard.press('Control+End');
+    await shell().keyboard.press('Enter');
+    await shell().keyboard.type(` R-${n}.`);
+    page += `\n R-${n}.\n`;
+    await expect.poll(() => fs.readFileSync(file('notes', 'Home', 'Porch.md'), 'utf8')).toBe(page);
+    await mobius!.close({ keepUserData: true });
+    mobius = undefined;
+    expect(fs.readFileSync(file('notes', 'Home', 'Porch.md'), 'utf8')).toBe(page);
+  }
+});

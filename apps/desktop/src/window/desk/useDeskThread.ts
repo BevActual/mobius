@@ -1,0 +1,75 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ThreadsLook } from '../../mobius/ConversationMenu';
+import { readItemChats } from '../../mobius/itemChats';
+import { hereOf } from '../../mobius/surface';
+import { besideNow } from './desk-motion';
+import type { WithRequests } from '../useRequests';
+import { firstWords, threadGroups, thingsIn, type ThreadThing } from './desk-threads';
+
+/** How the thread in hand shows on the Desk: not at all, over it as an answer to what was just asked, or as a page. */
+export type ThreadShape = 'none' | 'card' | 'page';
+
+export interface DeskThreadState {
+  shape: ThreadShape;
+  things: ThreadThing[];
+  look: ThreadsLook;
+  /** What is asked next is answered on the Desk. */
+  askHere: () => void;
+  /** The answer on the Desk becomes a page. */
+  open: () => void;
+  /** Back to a clear Desk; a thread still working goes on, and says so under Needs you when it is done. */
+  close: () => void;
+}
+
+/**
+ * The one thread in hand while the Desk is on. It is asked on the Desk, opens as a page, and comes along beside the
+ * work when something is opened from it, until the person puts it away.
+ */
+export function useDeskThread(w: WithRequests, on: boolean, newKeys?: string): DeskThreadState {
+  const { inAgent, inActivity, inChanges, inAgents, settingsOpen, split, conversation, homeTab, handoffs, openRight, setChatOpen, workProjects, space, surface, incoming, turnMarks, chatOpen } = w;
+  const { items, busy, conversation: id } = conversation.state;
+  const begun = items.length > 0;
+  const here = on && inAgent && !settingsOpen && !inActivity && !inChanges && !inAgents && (!begun || !split);
+  const [asked, setAsked] = useState<string | null>(null);
+  const shape: ThreadShape = !here ? 'none' : asked === id ? 'card' : begun ? 'page' : 'none';
+
+  // Something to ask about, handed over from elsewhere: its message box opens on the Desk.
+  const token = useRef(incoming?.token);
+  useLayoutEffect(() => {
+    if (token.current === incoming?.token) return;
+    token.current = incoming?.token;
+    if (here && !begun) setAsked(id);
+  }, [incoming?.token]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Gone from the Desk to a thing: the thread comes along beside it. A Desk with nothing begun has put it away.
+  const had = useRef(false);
+  useEffect(() => {
+    if (here) { had.current = begun; if (!begun) setChatOpen(false); return; }
+    setAsked(null);
+    if (had.current && begun && !inAgent && !settingsOpen) openRight();
+    if (!settingsOpen) had.current = false;
+  }, [here, begun, inAgent, settingsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useLayoutEffect(() => { if (chatOpen && !here) besideNow(); }, [chatOpen, here]);
+
+  const things = useMemo(() => (shape === 'none' ? [] : thingsIn(items, turnMarks.files)), [shape, items, turnMarks.files]);
+  const place = hereOf(surface);
+  const look: ThreadsLook = {
+    groups: (query) => {
+      const own = place && !inAgent ? readItemChats().items[place.key] : undefined;
+      return threadGroups(conversation.list, workProjects, space, query, own && own.id !== id ? own : null);
+    },
+    until: firstWords(items),
+    ...(newKeys ? { newKeys } : {}),
+  };
+  return {
+    shape, things, look,
+    askHere: () => setAsked(id),
+    open: () => setAsked(null),
+    close: () => {
+      if (busy) handoffs.start(id, conversation.list.find((c) => c.id === id)?.title || firstWords(items) || 'Background task');
+      setAsked(null);
+      homeTab.current();
+    },
+  };
+}

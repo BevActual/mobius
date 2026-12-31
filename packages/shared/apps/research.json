@@ -1,0 +1,17 @@
+{
+  "id": "research",
+  "name": "Research",
+  "group": "Business",
+  "modeOf": "docs",
+  "also": "Deep research Reports Sources",
+  "things": [
+    { "kind": "report", "label": "Report", "one": "report", "many": "reports", "folder": "research", "ends": [".md"], "page": true, "calls": "research", "tells": "path", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "research/*" }],
+    "change": [{ "can": "files.write", "in": "research/*" }],
+    "guideNone": "It is plain Markdown, which the file tools say enough about",
+    "tools": { "own": ["papers"], "with": ["web", "browser"] },
+    "checksNone": "The dates and sums in every page Mobius writes are checked, whichever app it is in"
+  }
+}

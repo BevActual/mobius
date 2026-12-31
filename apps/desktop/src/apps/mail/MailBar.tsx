@@ -5,8 +5,10 @@ import type { MailMarks } from './MailBody';
 import { REMIND_AFTER, remindAt, useFollowUps } from './mail-follow-ups';
 import type { RuleDraft } from './MailRules';
 import { printMessage } from './mail-print';
+import { useIn } from '../../common/between/handing';
 import { showPiece } from '../../common/between/pieces';
-import { BAR_ICONS as I, Menu, oneBarNow, whenOneBar, ListenButton, OneBarEnd, OneBarTools, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { mailParcel } from './mail-lines';
+import { BAR_ICONS as I, Menu, oneBarNow, whenOneBar, ListenButton, useNoSide, useOneBarShell, OneBarEnd, OneBarTools, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 import type { MailState } from './useMail';
 
 /**
@@ -17,7 +19,7 @@ import type { MailState } from './useMail';
 type Many = Parameters<MailState['many']>[0];
 type Format = 'bold' | 'italic' | 'link' | 'bullets' | 'numbers';
 
-export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, onLater, onTask, onRules, onAway, rowFor }: {
+export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, onLater, onTask, onEvent, onRules, onAway, rowFor }: {
   mail: MailState;
   /** How many conversations are ticked in the list. */
   chosen: number;
@@ -28,6 +30,7 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
   onLater: (id: string) => void;
   /** Offers a task about the open email. */
   onTask: () => void;
+  onEvent: () => void;
   onRules: (start?: Partial<RuleDraft>) => void;
   onAway: () => void;
   rowFor: (id: string) => HTMLElement | null | undefined;
@@ -39,6 +42,9 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
   // Read aloud, chosen from More: its button stands in the bar while it reads, to stop it.
   const [reading, setReading] = useState<string | null>(null);
   useEffect(() => setReading(null), [open?.id]);
+  // With no side bar (docs/design/desk.md) the search is with the folders, over the page.
+  const shell = useOneBarShell();
+  const look = useNoSide() && shell.panels ? [[{ label: 'Search', name: 'Search mail', title: 'Search mail (Ctrl+F)', icon: I.find, run: () => shell.panels?.toggle('list') } satisfies BarTool]] : [];
   // The message being written has the bar to itself (MailDraftBar).
   if (mail.editing) return null;
 
@@ -59,7 +65,7 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
       { label: 'Flag', name: 'Flag all of them', icon: I.flag, run: () => onMany('flag') },
     ], [{ label: 'Clear', name: 'Clear: choose none', title: 'Choose none (Esc)', icon: I.cross, run: onClear }]]} />
   );
-  if (!open) return <OneBarTools app="mail" first={write} name={place} />;
+  if (!open) return <OneBarTools app="mail" first={write} groups={look} name={place} />;
 
   const id = open.id;
   const flagged = row?.flagged ?? false;
@@ -79,7 +85,7 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
     ...(waiting ? [{ label: 'Stop waiting for a reply', run: () => void follow.set(id, null) }] : []),
   ] : [];
   const groups: BarTool[][] = [[
-    { label: 'Reply', title: 'Reply (R)', icon: I.reply, run: () => mail.reply(open) },
+    { label: 'Reply', title: 'Reply (R)', icon: I.reply, run: () => void mail.reply(open) },
     trashed || archived ? { label: 'Inbox', name: 'Move to Inbox', icon: I.done, run: toInbox } : { label: 'Done', title: 'Done (E)', icon: I.done, run: done },
     ...(!archived && !trashed && !sent ? [{ label: 'Later', title: 'Later (H)', icon: I.later, run: () => onLater(id) }] : []),
     ...(trashed ? [] : [{ label: 'Delete', title: 'Delete (#)', icon: I.trash, run: bin }]),
@@ -87,21 +93,24 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
   // The email's own ⋯, in its head: read from here by EmailMore, and found with Ctrl+K.
   const line = (entries: MenuEntry[]): MenuEntry[] => entries.map((e, i) => (i === 0 ? { ...e, separated: true } : e));
   const email: MenuEntry[] = [
-    { label: 'Reply all', icon: I.replyAll, keys: 'Shift+R', run: () => mail.reply(open, true) },
+    { label: 'Reply all', icon: I.replyAll, keys: 'Shift+R', run: () => void mail.reply(open, true) },
+    // Reply goes on with the one already begun: this starts a second.
+    ...(!mail.editing && mail.drafts.some((d) => d.by === 'you' && d.replyTo === id && !d.sendAtMs) ? [{ label: 'Write another reply', run: () => void mail.reply(open, false, true) }] : []),
     { label: 'Forward', icon: I.forward, keys: 'F', run: () => mail.forward(open) },
     { label: 'Flag', icon: I.flag, keys: 'S', checked: flagged, separated: true, run: flag },
     { label: 'Mark as unread', icon: I.unread, keys: 'U', run: unread },
     { label: 'Print…', keys: 'Ctrl+P', run: () => printMessage(open) },
     { label: 'Read aloud', run: () => setReading(id) },
+    { label: 'Use in…', run: () => useIn([mailParcel(open)]) },
     { label: 'Show beside other apps', run: () => showPiece('mail.thread', id, 'you', open.subject || '(no subject)') },
     ...line(move), ...line(remind),
-    ...line([...(window.mobius.tasks ? [{ label: 'Make a task…', run: onTask }] : []), ...(sent ? [] : assignEntries(() => mailAssignment(open), () => rowFor(id)).map(({ separated: _line, ...e }) => e)),
+    ...line([...(window.mobius.tasks ? [{ label: 'Make a task…', run: onTask }] : []), ...(window.mobius.calendar ? [{ label: 'Make an event…', run: onEvent }] : []), ...(sent ? [] : assignEntries(() => mailAssignment(open), () => rowFor(id)).map(({ separated: _line, ...e }) => e)),
       ...(open.from.email ? [{ label: 'Make a rule for mail like this…', run: () => onRules({ from: open.from.email }) }] : [])]),
   ];
   const tools: ToolList[] = [{ label: THIS_EMAIL, entries: email }, { label: 'Message', entries: groups[0]!.map((t) => ({ label: t.name ?? t.label, icon: t.icon, run: t.run! })) }];
   return <>
     {reading === id && <OneBarEnd><ListenButton id={`mail:${id}`} className="one-tool one-listen" startNow text={() => `${open.subject || ''}.\n\n${open.text}`} /></OneBarEnd>}
-    <OneBarTools app="mail" first={write} groups={groups} name={place} tools={tools} />
+    <OneBarTools app="mail" first={write} groups={[...look, ...groups]} name={place} tools={tools} />
   </>;
 }
 

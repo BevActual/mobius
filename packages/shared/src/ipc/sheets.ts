@@ -63,6 +63,18 @@ export type DbTableRead = Extract<DbResult, { ok: true }> & { count: number; tot
 export interface DbChange { name: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 export interface CellChange { row: number; col: number; text: string }
 
+/** What a sheet's column comes to with some of its numbers tried (Sheets::what_if). */
+export interface SheetWhatIf {
+  workbook: string; sheet: string; version: string; values: string; column: number; format: string | null; money: string | null; protected: boolean;
+  /** `behind`: the typed number a bar comes from, its own cell or one its formula uses; null when it can't be tried. */
+  rows: { row: number; name: string; value: number; behind: { row: number; col: number; name: string; value: number | null; format: string | null } | null }[];
+  /** The bars left out of a long column, as one. */
+  rest: { count: number; value: number } | null;
+  total: { name: string; value: number | null } | null;
+  limit: { name: string; value: number | null } | null;
+  cells: (CellChange & { was: string })[];
+}
+
 /** What the bridge does for this area (a part of `MobiusBridge`). */
 export interface SheetsBridge {
   /** The Sheets app: workbooks of CSV sheets in `sheets/<workbook>/`. Only the Tauri shell has it. */
@@ -82,6 +94,8 @@ export interface SheetsBridge {
     removeSheet(workbook: string, sheet: string): Promise<{ workbook: string; removed: string } | NotesFailure>;
     /** What the cells that differ come to while a filter hides `hidden` (rows, first and last of each run), and the workbook's other sheets have `others` (by sheet, each filtered column with the values it hides): SUBTOTAL and what looks at one. Writes nothing. */
     filtered?(workbook: string, sheet: string, hidden: readonly (readonly [number, number])[], others: Record<string, Record<number, string[]>>): Promise<{ version: string; values: [number, number, string][] } | NotesFailure>;
+    /** A column as bars, worked out by the workbook's own formulas with `moves` tried: `[row, number]`, a bar's row and the number behind it. Writes nothing; `cells` are the changes to write. */
+    whatIf?(workbook: string, sheet: string, asked: { values: string; change?: string; limit?: string }, moves: readonly (readonly [number, number])[]): Promise<SheetWhatIf | NotesFailure>;
     /** Goal Seek: the number for the `changing` cell ("B3") that makes `target`'s formula come to `want`. Writes nothing. */
     goalSeek?(workbook: string, sheet: string, target: string, want: number, changing: string): Promise<{ value: number; text: string } | NotesFailure>;
     /** Copies a sheet and its charts into a new tab just after it ("Budget copy"). */

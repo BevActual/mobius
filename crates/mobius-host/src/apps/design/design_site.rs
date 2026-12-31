@@ -133,7 +133,7 @@ pub fn save(pages: &Path, design: &str, name: &str, files: &[SiteFile]) -> Resul
         if let Some(dir) = at.parent() {
             fs::create_dir_all(dir).map_err(wrong)?;
         }
-        fs::write(&at, &f.bytes).map_err(wrong)?;
+        mobius_save::whole(&at, &f.bytes).map_err(wrong)?;
         mark.files.insert(f.path.clone(), hash(&f.bytes));
     }
     // A page or picture the design no longer has goes, unless the person changed it.
@@ -141,7 +141,7 @@ pub fn save(pages: &Path, design: &str, name: &str, files: &[SiteFile]) -> Resul
         keep(path, None)?;
         let _ = fs::remove_file(folder.join(path));
     }
-    fs::write(folder.join(MARK), serde_json::to_vec_pretty(&mark).unwrap_or_default()).map_err(wrong)?;
+    mobius_save::whole(folder.join(MARK), serde_json::to_vec_pretty(&mark).unwrap_or_default()).map_err(wrong)?;
     Ok(answer(&folder, files.len(), &kept))
 }
 

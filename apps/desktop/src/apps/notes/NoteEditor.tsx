@@ -1,3 +1,5 @@
+import { linesOf, listOf, useIn } from '../../common/between/handing';
+import { useHanded } from '../../common/between/useHanded';
 import { CarryOn } from '../../common/pages/CarryOn';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { PagePreview } from '../../common/library/StartChoices';
@@ -6,6 +8,7 @@ import { notePlace, placeOf } from '../../common/pages/doc-places';
 import { openWebLink } from '../../common/between/web-link';
 import { newItemIn, startPage } from '../../common/library/NotesSidebar';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from '../../review/ReviewStrip';
+import { turnShown } from '../../review/shown-turn';
 import { readBefore } from '../../review/readBefore';
 import { useLanded } from '../../editor/landed';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -24,7 +27,8 @@ import { Extension, generateHTML } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { TableKit } from '@tiptap/extension-table';
-import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { TaskItem } from '@tiptap/extension-list';
+import { PageOrderedList, PageTaskList } from '../../common/pages/list-read';
 import { BulletToTask } from '../../common/pages/task-shortcut';
 import { CheckedLast } from '../../common/work/checked-last';
 import { Placeholder } from '@tiptap/extensions';
@@ -73,7 +77,7 @@ import { NoteWhen, eventNameIn, saidAt } from './note-when';
 import { TimeGlance, type PickedTime, type TimeSource } from '../mail/MailTimes';
 import { callThem } from '../../common/people/contacts-logic';
 import { EMAIL_NEEDS_ACCOUNT, emailFile } from '../../common/between/email-file';
-import { linesToDo } from './note-lines';
+import { linesToDo, giveTable } from '../../common/between/from-page';
 import { linkTo, linkedFrom, pageOfLink, pagesMatching } from '../../common/pages/note-links';
 import { afterPaint, askingMobius } from '../../ui/frame';
 
@@ -259,7 +263,7 @@ const barText = (label: string, title: string, onClick: () => void, disabled = f
   <button type="button" className="strip-btn bar-text-btn" title={title} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
 );
 
-function FormatButtons({ editor, onLink, onAttach, table }: { editor: Editor; onLink: () => void; onAttach: (() => void) | null; table: () => void }) {
+function FormatButtons({ editor, onLink, onAttach, table, onUseTable }: { editor: Editor; onLink: () => void; onAttach: (() => void) | null; table: () => void; /** The table the caret is in, for another app. */ onUseTable: () => void }) {
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -320,6 +324,7 @@ function FormatButtons({ editor, onLink, onAttach, table }: { editor: Editor; on
             { label: 'Add a row below', run: run((c) => c.addRowAfter()) },
             { label: 'Add a column before', run: run((c) => c.addColumnBefore()) },
             { label: 'Add a column after', run: run((c) => c.addColumnAfter()) },
+            { label: 'Use in…', run: onUseTable, separated: true },
             { label: 'Delete the row', run: run((c) => c.deleteRow()), separated: true },
             { label: 'Delete the column', run: run((c) => c.deleteColumn()) },
             { label: 'Delete the table', run: run((c) => c.deleteTable()), danger: true },
@@ -486,12 +491,13 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     extensions: [
       presenceMarks,
       // StarterKit's link, written back with angle brackets round an address with a space (note-kept).
-      StarterKit.configure({ link: false }),
+      StarterKit.configure({ link: false, orderedList: false }),
       KeptLink.configure({ openOnClick: false, autolink: true }),
       // Front matter, footnotes, HTML and link definitions from other apps, kept as written.
       ...keptMarkdown,
       TableKit,
-      TaskList,
+      PageOrderedList,
+      PageTaskList,
       TaskItem.configure({ nested: true }),
       BulletToTask,
       CheckedLast,
@@ -593,7 +599,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
       if (!box) { setSelection(null); return; }
       const at = e.view.coordsAtPos(from);
       // Above the start of the selection, so the bar never covers what was chosen; kept inside the page.
-      setSelection({ text, top: Math.max(8, at.top - box.top - 44), left: Math.min(Math.max(8, at.left - box.left - 40), Math.max(8, box.width - 340)) });
+      setSelection({ text, top: Math.max(8, at.top - box.top - 44), left: Math.min(Math.max(8, at.left - box.left - 40), Math.max(8, box.width - 650)) });
     },
     onBlur: () => setSelection(null),
     // Clicked into from a text box (Mobius's message box, say), the page has the focus a moment before the browser's
@@ -664,8 +670,9 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!editor || editor.isDestroyed || source) return;
-    // The same words in the other way of this page: nothing to put in, and what is typed next is that way's.
-    if (notes.text === known.current && placed.current && pageNow && placed.current !== pageNow && pathOfKey(placed.current) === path) placed.current = pageNow;
+    // The same words in the other way of this page, or the page has another name now: nothing to put in, and what is
+    // typed next is that way's, or goes to that name.
+    if (notes.text === known.current && placed.current && pageNow && placed.current !== pageNow && notes.nowAt(pathOfKey(placed.current)) === path) placed.current = pageNow;
     if (notes.text === known.current) return;
     // Typed on since this was drawn: the newer text is drawn next, and putting this one in would take those keys away.
     if (notes.text !== notes.textNow()) return;
@@ -825,18 +832,18 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   const recordedFor = useRef(0);
   /** A block of Markdown put in where the cursor is. `forPage`: the page it was started on, when it arrives later
    *  (dictation, a clip); if another page is open by then, it is copied instead of going into the wrong one. */
-  const put = (text: string, forPage?: string | null) => {
+  const put = (text: string, forPage?: string | null, atEnd = false) => {
     if (forPage !== undefined && pathNow.current !== forPage) {
       void navigator.clipboard?.writeText(text).catch(() => undefined);
       setInsertProblem('Another note was open by the time it was ready, so it was copied instead. Paste it where it belongs.');
       return;
     }
     if (!sourceNow.current && editor && !editor.isDestroyed) {
-      editor.chain().focus().insertContent(text, { contentType: 'markdown' }).run();
+      editor.chain().focus(atEnd ? 'end' : undefined).insertContent(text, { contentType: 'markdown' }).run();
       return;
     }
     const field = area.current;
-    const at = field && document.activeElement === field ? field.selectionStart : caret.current ?? textNow.current.length;
+    const at = atEnd ? textNow.current.length : field && document.activeElement === field ? field.selectionStart : caret.current ?? textNow.current.length;
     const done = insertBlock(textNow.current, at, text);
     notes.edit(done.page);
     caret.current = done.cursor;
@@ -845,7 +852,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   // Files added to the page: kept beside it, then put in where the cursor is.
   const picker = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(0);
-  const addFiles = async (files: File[]) => {
+  const addFiles = async (files: File[], atEnd = false) => {
     const page = pathNow.current;
     const attach = window.mobius.notes?.attach;
     if (!page || !attach || !files.length) return;
@@ -864,9 +871,13 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
         setAdding((n) => n - 1);
       }
     }
-    if (added.length && pathNow.current === page) put(added.join('\n\n'));
+    if (added.length && pathNow.current === page) put(added.join('\n\n'), undefined, atEnd);
   };
   filesIn.current = (files) => void addFiles(files);
+  useHanded('notes', path, !!editor, ({ files, lines, words }) => {
+    if (files.length) void addFiles([...files], true);
+    if (lines.length || words) put(words || listOf(lines), undefined, true);
+  });
   // The page dictation started on: its words go there, or are copied if another page is open when they come back.
   const dictatingFor = useRef<string | null>(null);
   const recording = useDictation((words) => put(recordingBlock(words, recordedFor.current), dictatingFor.current), NOTE_RECORDING_SECONDS);
@@ -1001,8 +1012,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
   const reviewBar = useRef<HTMLDivElement>(null);
   const keepChanges = async () => {
     if (!review) return;
-    const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
-    const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
+    const id = await turnShown(review.conversation, 'notes');
     if (id) keepTurn(id, 'notes');
     setDiff(null);
     setChanges(null);
@@ -1136,7 +1146,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     const at = pointer.current;
     const highest = at ? Math.min(at.y, pressedAt.current ?? at.y) : null;
     const top = highest !== null ? Math.max(8, highest - box.top - 52) : 8;
-    const left = at ? Math.min(Math.max(8, at.x - box.left - 150), Math.max(8, box.width - 340)) : Math.max(8, box.width - 340);
+    const left = at ? Math.min(Math.max(8, at.x - box.left - 150), Math.max(8, box.width - 420)) : Math.max(8, box.width - 420);
     setSelection({ text, top, left });
   };
 
@@ -1267,6 +1277,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
     { label: 'Dictate', separated: true, disabled: listening, run: dictate },
     { label: 'Record a meeting', disabled: listening, run: startMeeting },
   ];
+  const tableOut = () => { if (editor && notes.page) giveTable(editor.state, { title: notes.page.title, path: `notes/${notes.page.path}` }); };
   const checklist = () => { if (source || !editor) put(CHECKLIST); else editor.chain().focus().toggleTaskList().run(); };
   const filePicker = window.mobius.notes?.attach && <input ref={picker} type="file" multiple hidden aria-label="Choose files to add" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void addFiles(files); }} />;
   // While Mobius listens, the way to stop it stays in sight, on Home and Insert alike.
@@ -1326,7 +1337,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
       {history === 'list' && path && <NoteHistory path={path} text={notes.text} onRestore={restore} onClose={() => setHistory(false)} />}
       {one && diff === null && !history && <>
         {filePicker}
-        <NotesBar editor={source ? null : editor} mod={MOD()} add={adds} share={shares} onChecklist={checklist} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
+        <NotesBar editor={source ? null : editor} mod={MOD()} add={adds} share={shares} onChecklist={checklist} onUseTable={tableOut} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
           comments={commentState.available && !source ? { count: openComments, open: inspector.open && inspector.active === 'comments', toggle: () => (inspector.open && inspector.active === 'comments' ? inspector.setOpen(false) : inspector.show('comments')) } : null}
           stops={<>{stops}{reading && <ListenButton id={`note:${path ?? ''}`} className="one-tool one-listen" startNow text={() => notes.text} />}</>} />
       </>}
@@ -1334,7 +1345,7 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
         // The page's controls sit in the window's toolbar (ui/AppFrame), not in a row of their own above the page.
         <ToolbarControls label="Notes">
         <div className="note-format" role="toolbar" aria-label="Format">
-          {editor && !source && <FormatButtons editor={editor} onLink={() => setLinking('')} onAttach={attach} table={insertTable} />}
+          {editor && !source && <FormatButtons editor={editor} onLink={() => setLinking('')} onAttach={attach} table={insertTable} onUseTable={tableOut} />}
           {source && <button type="button" className="doc-tool text" onPointerDown={keep} onClick={() => put(CHECKLIST)}>Checklist</button>}
           {insertMenu}
           {stops}
@@ -1486,6 +1497,11 @@ function NoteEditorNow({ notes, canEmail = false, onEvent, autoFocus = true, onS
               {action.label}
             </button>
           ))}
+          <button type="button" className="selection-btn" data-action="use" title="Put these lines in a document, a slide, a note or a whiteboard"
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => { const lines = linesOf(editor && !source ? linesToDo(editor.state) || selection.text : selection.text); if (lines.length && notes.page) useIn([{ from: { title: pageTitle(), path: `notes/${notes.page.path}` }, lines }]); setSelection(null); }}>
+            Use in…
+          </button>
         </div>
       )}
       {pickedTime && <TimeGlance key={`${pickedTime.source.with.id} ${pickedTime.picked.time.start}`} picked={pickedTime.picked} source={pickedTime.source} onClose={() => setPickedTime(null)} onEvent={onEvent} />}

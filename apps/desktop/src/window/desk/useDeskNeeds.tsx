@@ -1,0 +1,208 @@
+import { useEffect, useState } from 'react';
+import { MAIN_BOT_ID, botOfConversation, type AgentWaiting, type ConversationInfo } from '@mobius/shared';
+import type { AppId } from '../../apps';
+import { appName } from '../../apps';
+import { APP_ICONS } from '../../common/basics/Rail';
+import { describeAction } from '../../common/work/actions';
+import { whenLabel } from '../../common/time/home-view';
+import { FORESIGHT, KIND_APP, changeForesight, discard, kept as keptReady, leave, putBack, reasons, foresightState, useForesightState, type Ready } from '../../apps/home/foresight';
+import { keepWork } from '../../apps/home/foresight-keep';
+import { useFirstApprovals, useInboxKept } from '../../apps/home/home-state';
+import { LATER, inboxItems, laterUntil, sortInbox, type InboxItem } from '../../apps/home/inbox';
+import { useFollowUps, waitingOn } from '../../apps/mail/mail-follow-ups';
+import { doneText, type BackgroundDone } from '../../mobius/background';
+import { jobLine, jobWaits, useServerJobs } from '../../mobius/server-jobs';
+import { smartView } from '../../common/time/tasks-view';
+import type { MenuEntry } from '../../ui';
+import type { DeskWindow } from './DeskLayer';
+
+/** One thing that waits for the person: what it is, the one button that answers it, and the rest behind its menu. */
+export interface Need {
+  key: string;
+  app: AppId;
+  title: string;
+  line: string;
+  /** The space it is from, said on the Desk only. */
+  space?: string | undefined;
+  /** For a task on a day before today. */
+  late?: boolean;
+  /** The one button's word, and what it does. A press on the row opens the thing. */
+  verb: string;
+  act: () => void | Promise<unknown>;
+  open: () => void;
+  more: MenuEntry[];
+  /** Its button does the thing here, so the row goes away once it has. */
+  here?: boolean;
+  /** Setting Mobius up: not work that waits, so it doesn't fill an empty Desk. */
+  setup?: boolean;
+}
+
+/** Whether an account's problem is one only the person can put right: its password or its sign-in, not the connection. */
+export const signInProblem = (problem: string): boolean => !/^could not reach/i.test(problem) && /password|sign(ed)?[ -]in|expired|ended/i.test(problem);
+
+const WEEK = 7 * 86_400_000;
+const failedKey = (c: ConversationInfo) => `failed:${c.id}:${c.updated_ms}`;
+
+/** Taken back for a while after it is discarded or kept. */
+export interface DeskUndo { text: string; undo: () => void | Promise<void>; open?: () => void }
+
+const UNDO_MS = 10_000;
+
+/** Everything Home lists under Needs you, Today and Foresight, as rows of the Desk: from every space on the Desk itself, or one space's own. */
+export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
+  const { projects, conversation, tasks, calendar, mail, ahead, wikiIncoming, learnedMemory, myAddresses, handoffs, mobiusChanged, preferences, settings,
+    openTarget, openApp, setWikiPlace, openRemembered, chooseSpace, codeReview, bots, botIds, launch, setSetup, openSettingsAt, setFocusToken, setToast, docs } = w;
+  const kept = useInboxKept();
+  const { ready } = useForesightState();
+  const follow = useFollowUps();
+  const jobs = useServerJobs();
+  const [undo, setUndo] = useState<DeskUndo | null>(null);
+  useEffect(() => { if (!undo) return undefined; const t = window.setTimeout(() => setUndo(null), UNDO_MS); return () => window.clearTimeout(t); }, [undo]);
+  const [reading, setReading] = useState<string | null>(null);
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const hold = async (key: string, run: () => Promise<unknown>) => {
+    setBusy((b) => new Set(b).add(key));
+    try { await run(); } finally { setBusy((b) => { const left = new Set(b); left.delete(key); return left; }); }
+  };
+  const nameOf = (id: string | null | undefined) => (space ? undefined : projects.list.find((p) => p.id === id)?.name);
+  const threadIn = (id: string) => projects.list.find((p) => p.threads.includes(id))?.id ?? null;
+  const ours = (id: string | null) => !space || id === space;
+
+  const waiting = conversation.list.filter((c) => c.waiting > 0 && ours(threadIn(c.id)));
+  const approvals: Record<string, AgentWaiting | null> = useFirstApprovals(waiting);
+
+  // A thread that stopped without an answer, and is not said below as work handed over. It waits here until it is tried
+  // again, or put away; one from longer ago is found under its name.
+  const failed = conversation.list.filter((c) => c.activity === 'failed' && c.retry && c.waiting === 0 && now.getTime() - c.updated_ms < WEEK && !kept.kept.done.includes(failedKey(c)) && !handoffs.done.some((r) => r.conversation === c.id));
+  const failedNeed = (c: ConversationInfo): Need => {
+    const again = () => window.mobius.agent.send(c.id, c.retry!).then((r) => { if (!r.ok) setToast(r.error); }).finally(() => conversation.refresh());
+    return { key: failedKey(c), app: 'agent', title: c.title.trim() || 'New thread', line: `Stopped${c.why ? `: ${c.why}` : ' before it was finished'}`, space: nameOf(threadIn(c.id)), verb: 'Try again', here: true, open: () => conversation.select(c.id), act: again,
+      more: [{ label: 'Open the thread', run: () => conversation.select(c.id) }, { label: 'Put away', run: () => kept.done(failedKey(c)) }] };
+  };
+
+  // ---- The inbox: mail to answer, invitations, updates due, suggested changes; tasks due go under Today.
+  const { inbox } = w;
+  const items = inboxItems({ dueToday: smartView('today', tasks.all, now), projects: projects.list, suggested: wikiIncoming.waiting, learned: learnedMemory, mail: inbox, events: ahead.filter((e) => !calendar.hidden.has(e.calendar)), me: myAddresses }, now);
+  const spaceOf = (i: InboxItem) => (i.project ?? (i.task ? projects.list.find((p) => p.list === i.task!.list)?.id : undefined)) ?? null;
+  const foresight = !space && preferences.value.foresight === 'on';
+  const answered = new Set(foresight ? ready.flatMap((r) => (r.ref.mail ? [`reply:${r.ref.mail}`] : [])) : []);
+  const { shown, later } = sortInbox(items.filter((i) => ours(spaceOf(i)) && !answered.has(i.key)), kept.kept, kept.now);
+  const openItem = (item: InboxItem) => {
+    if (item.target) openTarget(item.target);
+    else if (item.project) { const p = projects.list.find((x) => x.id === item.project); if (p?.list) openTarget({ app: 'tasks', list: p.list }); else if (p) chooseSpace(p.id); }
+    else if (item.kind === 'suggested') { setWikiPlace({ kind: 'shared' }); openApp('wiki'); }
+    else if (item.kind === 'learned') openRemembered();
+  };
+  const finish = async (item: InboxItem) => {
+    if (item.task && !(await tasks.complete(item.task.list, item.task.task))) { setToast(`Couldn’t complete ${item.name}`); return; }
+    kept.done(item.key);
+  };
+  const aside = (item: InboxItem): MenuEntry[] => LATER.map((l, i) => ({ label: i === 0 ? 'Later today' : l.label, separated: i === 0, run: () => kept.later(item.key, laterUntil(l.id, new Date())) }));
+  const inboxNeed = (item: InboxItem): Need => ({
+    key: item.key, app: item.app, title: item.name, line: item.text, space: nameOf(spaceOf(item)), late: item.text.startsWith('Overdue'), verb: item.task ? 'Done' : item.go, here: !!item.task,
+    open: () => openItem(item), act: item.task ? () => finish(item) : () => openItem(item),
+    more: [...(item.task ? [{ label: 'Open', run: () => openItem(item) }] : [{ label: 'Done', run: () => void finish(item) }]), ...aside(item)],
+  });
+
+  // ---- What Mobius has ready before being asked: read and changed in place, then kept or discarded.
+  const doDiscard = (r: Ready, less?: ReturnType<typeof reasons>[number]) => {
+    const was = foresightState(), at = was.ready.findIndex((x) => x.id === r.id);
+    const first = discard(was, r.id, Date.now());
+    const next = less ? leave(first.state, less) : first.state, learned = less ?? first.learned;
+    changeForesight(() => next);
+    setReading(null);
+    setUndo({ text: learned ? `Discarded. Mobius will leave out “${learned.label}” from now on` : `Discarded “${r.title}”`,
+      undo: () => changeForesight((s) => putBack(s, r, at, learned, was.ready.filter((x) => x.id !== r.id && !next.ready.includes(x)))) });
+  };
+  const doKeep = (id: string) => hold(id, async () => {
+    const r = foresightState().ready.find((x) => x.id === id), at = foresightState().ready.findIndex((x) => x.id === id);
+    if (!r) return;
+    const result = await keepWork(r, window.mobius).catch(() => ({ error: 'It could not be kept.' }));
+    if ('error' in result) { setToast(result.error); return; }
+    const moved = () => { if (r.work.type === 'mail') void mail.refresh(); else if (r.work.type === 'doc') { void docs.refresh(); void calendar.refresh(); } };
+    moved();
+    changeForesight((s) => keptReady(s, r, Date.now()));
+    setReading(null);
+    setUndo({ text: `${r.title}: ${result.said}`, open: () => { if (result.open === 'drafts') { openApp('mail'); mail.setView({ kind: 'drafts' }); } else openTarget(result.open); },
+      undo: async () => { await result.undo(); moved(); changeForesight((s) => putBack(s, r, at, null)); } });
+  });
+  const readyNeed = (r: Ready): Need => ({
+    key: `ready:${r.id}`, app: r.work.type === 'doc' ? 'docs' : KIND_APP[r.kind], title: r.title, line: r.why, verb: 'Read', open: () => setReading(r.id), act: () => setReading(r.id),
+    more: [{ label: 'Edit', run: () => setReading(r.id) }, { label: 'Keep', disabled: !r.work.body.trim(), run: () => void doKeep(r.id) }, { label: 'Discard', separated: true, run: () => doDiscard(r) },
+      ...reasons(r, Date.now()).map((l) => ({ label: `Discard, and leave out ${l.label}`, run: () => doDiscard(r, l) }))],
+  });
+
+  // ---- Work handed to Mobius that has finished.
+  // Read is done with: only one with changes to keep still waits once it has been opened.
+  const openRun = (run: BackgroundDone) => { if (run.kind !== 'brief' && run.files.length === 0) handoffs.drop(run.conversation); conversation.select(run.conversation); setFocusToken((n) => n + 1); };
+  const runs = handoffs.done.filter((run) => ours(threadIn(run.conversation)));
+  const brief = space ? undefined : runs.find((run) => run.kind === 'brief' && run.text && !run.stopped && !run.failed);
+  /** One of the person's own agents did it, when it was not Mobius itself. */
+  const agentOf = (run: BackgroundDone) => { const on = botOfConversation(run.conversation, botIds); return on === MAIN_BOT_ID ? undefined : bots.bots.find((b) => b.id === on)?.name; };
+  const onlyDone = (run: BackgroundDone) => run.files.length === 0 && !run.failed && !codeReview(run);
+  const runNeed = (run: BackgroundDone): Need => {
+    const review = codeReview(run), keeps = !review && run.files.length > 0, look = !!review || (!!run.failed && !keeps);
+    return {
+      key: `run:${run.conversation}`, app: review ? 'code' : 'agent', title: run.ask, line: review?.text ?? doneText(run.files, run, agentOf(run)), space: nameOf(threadIn(run.conversation)),
+      verb: look ? 'Open' : keeps ? 'Keep all' : 'Put away', here: !look, open: () => openRun(run),
+      act: () => { if (look) openRun(run); else if (keeps) handoffs.keep(run); else handoffs.drop(run.conversation); },
+      more: [{ label: 'Open', run: () => openRun(run) }, ...(keeps || look ? [{ label: keeps ? 'Put away, keep nothing yet' : 'Put away', run: () => handoffs.drop(run.conversation) }] : [])],
+    };
+  };
+
+  // An account that no longer lets Mobius in. One that could not be reached is tried again by itself, so it isn't said here.
+  const lockedOut: Need[] = space ? [] : ([['mail', mail.accounts.map((a) => ({ ...a, name: a.email }))], ['calendar', calendar.accounts]] as const).flatMap(([app, accounts]) => accounts.filter((a) => a.problem && signInProblem(a.problem)).map((a): Need => {
+    const open = () => openSettingsAt(app);
+    return { key: `account:${app}:${a.id}`, app, title: `Connect ${a.name} again`, line: 'It can’t be signed in to, so nothing new comes in', verb: 'Connect', open, act: open, more: [] };
+  }));
+
+  const needsAi = settings !== null && !settings.configured && (!settings.baseUrl || settings.setupFailed === true);
+  const noMail = mail.accounts.length === 0, noCalendar = calendar.accounts.length === 0;
+  const setup: Need[] = space ? [] : [
+    ...(needsAi ? [{ key: 'setup:ai', app: 'agent' as AppId, title: 'Choose an AI for Mobius', line: 'Every app works without one', verb: 'Choose', open: () => setSetup('open'), act: () => setSetup('open'), more: [], setup: true }] : []),
+    ...((settings?.configured || needsAi) && (noMail || noCalendar) ? [{ key: 'setup:accounts', app: (noMail ? 'mail' : 'calendar') as AppId, title: noMail && noCalendar ? 'Connect your mail and calendar' : noMail ? 'Connect your mail' : 'Connect your calendar', line: 'Mobius can then plan around your real days',
+      verb: 'Add', open: () => openSettingsAt(noMail ? 'mail' : 'calendar'), act: () => openSettingsAt(noMail ? 'mail' : 'calendar'), more: [], setup: true }] : []),
+    ...(preferences.loaded && preferences.value.foresight === '' && settings?.configured === true && !noMail ? [{ key: 'setup:foresight', app: 'agent' as AppId, title: `Let Mobius get things ready: ${FORESIGHT}`, line: 'Up to three a day. You keep or discard them',
+      verb: 'Look', open: () => openSettingsAt('foresight'), act: () => openSettingsAt('foresight'), more: [{ label: 'Not now', run: () => void preferences.set({ foresight: 'off' }) }], setup: true }] : []),
+  ];
+
+  // The one that finished last is the one still in mind, so it comes first.
+  const finished = runs.filter((r) => r !== brief && onlyDone(r)).sort((a, b) => b.at - a.at);
+  const needs: Need[] = [
+    ...waiting.map((c): Need => {
+      const ask = approvals[c.id], open = () => conversation.select(c.id);
+      return { key: `chat:${c.id}`, app: 'agent', title: c.title.trim() || 'New thread', line: ask ? `Wants to ${describeAction(ask.tool, ask.arguments) ?? `use ${ask.tool}`}` : 'Mobius has a question', space: nameOf(threadIn(c.id)),
+        verb: ask ? 'Allow' : 'Answer', here: !!ask, open, act: ask ? () => window.mobius.agent.resolve(ask.requestId, true, 'once') : open,
+        more: ask ? [{ label: 'Open the thread', run: open }, { label: 'Don’t allow', run: () => void hold(`chat:${c.id}`, () => window.mobius.agent.resolve(ask.requestId, false, 'once')) }] : [] };
+    }),
+    ...lockedOut,
+    ...failed.filter((c) => ours(threadIn(c.id))).map(failedNeed),
+    ...(foresight ? ready.map(readyNeed) : []),
+    ...runs.filter((r) => r !== brief && !onlyDone(r)).sort((a, b) => b.at - a.at).map(runNeed),
+    ...(space ? [] : jobs.jobs.filter(jobWaits)).map((job): Need => ({
+      key: `job:${job.id}`, app: job.app && job.app in APP_ICONS ? job.app as AppId : 'agent', title: job.ask, line: jobLine(job), verb: 'Keep', here: true, open: () => launch.places.activity?.(), act: () => jobs.keep(job),
+      more: [{ label: 'Discard', run: () => void hold(`job:${job.id}`, () => jobs.discard(job)) }],
+    })),
+    ...(space ? [] : [...mobiusChanged]).map((app): Need => ({ key: `changed:${app}`, app, title: appName(app), line: 'Changed by Mobius while you were away', verb: 'Look', open: () => openApp(app), act: () => openApp(app), more: [] })),
+    ...(!space && mail.counts.suggested > 0 ? [((open: () => void): Need => ({ key: 'drafted', app: 'mail', title: mail.counts.suggested === 1 ? '1 suggested reply' : `${mail.counts.suggested} suggested replies`, line: 'Drafted by Mobius, not sent', verb: 'Read', open, act: open, more: [] }))(() => { openApp('mail'); mail.setView({ kind: 'drafts', only: 'mobius' }); })] : []),
+    ...(space ? [] : follow.due).map((f): Need => {
+      const open = () => { if (f.sentId) openTarget({ app: 'mail', id: f.sentId }); };
+      return { key: `noreply:${f.messageId}`, app: 'mail', title: f.subject || '(no subject)', line: `No reply from ${waitingOn(f.to)}`, verb: 'Open', open, act: open, more: [{ label: 'Stop waiting', run: () => void follow.set(f.messageId, null) }] };
+    }),
+    ...shown.filter((i) => i.kind !== 'task').map(inboxNeed),
+    // Finished with nothing to answer or keep: said, but below what waits.
+    ...finished.map((r) => { const n = runNeed(r); return finished.length > 1 ? { ...n, more: [...n.more, { label: `Put away all ${finished.length} finished`, separated: true, run: () => { for (const f of finished) handoffs.drop(f.conversation); } }] } : n; }),
+    ...setup,
+  ];
+  const aways: Need[] = later.map((i) => ({ ...inboxNeed(i), line: `Back ${whenLabel(new Date(i.until), now).replace(/^(Today|Tomorrow)/, (d) => d.toLowerCase())}`, late: false, verb: 'Bring back', here: true, act: () => kept.back(i.key), more: [] }));
+  const due = shown.filter((i) => i.kind === 'task').map(inboxNeed);
+  // How many wait in each space, for the list under the name. The Desk shows them all, so its number is all of them.
+  const drafting = preferences.value.foresight === 'on' ? ready : [], drafted = new Set(drafting.flatMap((r) => (r.ref.mail ? [`reply:${r.ref.mail}`] : [])));
+  const all = sortInbox(items, kept.kept, kept.now).shown.filter((i) => i.kind !== 'task' && !drafted.has(i.key));
+  const done = handoffs.done.filter((r) => r.kind !== 'brief');
+  const count = (id: string) => (id ? conversation.list.filter((c) => c.waiting > 0 && threadIn(c.id) === id).length + failed.filter((c) => threadIn(c.id) === id).length + all.filter((i) => spaceOf(i) === id).length + done.filter((r) => threadIn(r.conversation) === id).length
+    : conversation.list.filter((c) => c.waiting > 0).length + failed.length + drafting.length + done.length + jobs.jobs.filter(jobWaits).length + [...mobiusChanged].length + (mail.counts.suggested > 0 ? 1 : 0) + follow.due.length + lockedOut.length + all.length);
+
+  return { needs, due, aways, brief, count, busy, hold, undo, setUndo, doKeep, doDiscard, reading: ready.find((r) => r.id === reading) ?? null, setReading, openRun, invited: new Set(shown.filter((i) => i.kind === 'invite').map((i) => i.key)) };
+}
+export type DeskNeeds = ReturnType<typeof useDeskNeeds>;

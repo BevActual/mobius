@@ -49,7 +49,8 @@ import { SpaceWays } from './spaces/SpaceWays';
 import { SpaceCards } from './spaces/SpaceCards';
 import { NoteEditor } from '../apps/notes/NoteEditor';
 import { toDeck, toDoc, toDraft, toNote } from '../apps/recorder/recorder-send';
-import { notebookText, WORK_WINDOW } from './parts';
+import { notebookText, WORK_WINDOW, ALONE } from './parts';
+import { deskOn } from './desk/desk-on';
 import type { WithRequests } from './useRequests';
 
 export function paneContentOf(w: WithRequests) {
@@ -64,7 +65,7 @@ export function paneContentOf(w: WithRequests) {
     decks, contacts, setMeetWith, mail, pdfs, setChatOpen, faces, formsList, books, motion, publish, boards, code,
     surface, codeTaskRows, onStartTask, codeTaskWhy, onDraftReply, calendar, chat, clipTarget, sheets, sheetShares, askHereNow,
     eventToken, meetWith, showEvent, myAddresses, joinTeamCall, recordMeeting, inAgents, agentView, botIds, bots,
-    setAgentView, setSideMode, inChanges, review, inActivity, activityFeed, spaceChat, cardsDue, changed, activity,
+    setAgentView, setSideMode, inChanges, review, inActivity, activityFeed, spaceChat, cardsDue, mobiusChanged, activity,
     taskProgress, launch, movedSeen, chooseSpace, seeMoved, goToWork, ahead, threadIn, setSpaceSheet, homeView,
     learnedMemory, openRemembered, handoffs, savingAbility, setToast, codeReview, sendAsked, driveTasks, pieceCards,
     debugTest, inMail, triageMail, handBack, saveSettings, setSetup, focusToken, talkToken, incoming, openSettings,
@@ -78,7 +79,7 @@ export function paneContentOf(w: WithRequests) {
         return (
           <>
             {cover?.url && <img className="page-cover" src={cover.url} alt="" data-testid="page-cover" />}
-            <BrowserPage onStartPage={onStartPage} hidden={launcherOpen || hubOpen || settingsOpen || menuOverPage || cover !== null || onStartPage} onOpen={(url) => { if (active) void window.mobius.browser.navigate(active.id, url); }} onRead={(path, title) => { openApp('reader'); void reading.open(path, title); }} split={browser.split ?? null} tabs={browser.tabs} peek={browser.peek ?? null} />
+            <BrowserPage onStartPage={onStartPage} hidden={launcherOpen || hubOpen || settingsOpen || menuOverPage || cover?.drawn === true || onStartPage} onOpen={(url) => { if (active) void window.mobius.browser.navigate(active.id, url); }} onRead={(path, title) => { openApp('reader'); void reading.open(path, title); }} split={browser.split ?? null} tabs={browser.tabs} peek={browser.peek ?? null} />
           </>
         );
       case 'notes':
@@ -315,18 +316,19 @@ export function paneContentOf(w: WithRequests) {
         return (
           <ChatPanel
             surface={surface}
+            beside={null}
             onOpenItem={openTarget}
             variant="full"
             {...(chatAgent ? { hint: `Message ${chatAgent}` } : spaceChat && spaceInfo ? { hint: ways.open ? 'Ask about the two, or change one' : `Message Mobius in ${spaceInfo.name}` } : {})}
             spaceRules={spaceChat && spaceInfo ? { name: spaceInfo.name, rules: spaceInfo.rules } : null}
-            home={(starters) => (
+            home={(starters) => (deskOn() && !ALONE && !WORK_WINDOW ? null : (
               <Home
                 starters={starters}
                 // Tasks due are under Today, each with Done and Later, so In your apps does not say them again.
                 rows={homeAppRows({ tabs: browser.tabs, mail: mail.messages, unread: mail.counts.all, dueToday: [], events: calendar.events, notes: notes.notebooks, docs: docs.notebooks, ...(cardsDue ? { cards: cardsDue } : {}) }, new Date())}
                 today={restOfToday(calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), new Date())}
                 onOpenTarget={openTarget}
-                changed={changed}
+                changed={mobiusChanged}
                 activity={activity}
                 progress={Object.fromEntries(Object.entries(taskProgress).filter(([id]) => id !== conversation.state.conversation).map(([id, p]) => [id, progressText(p)]))}
                 conversations={conversation.list}
@@ -416,7 +418,7 @@ export function paneContentOf(w: WithRequests) {
                   ai={{ settings, failed: settings.setupFailed === true && settings.baseUrl !== '', onSave: saveSettings, onSetup: () => setSetup('open') }} /> } : {})}
                 {...((settings?.configured || needsAi) && (mail.accounts.length === 0 || calendar.accounts.length === 0) ? { connect: { mail: mail.accounts.length === 0, calendar: calendar.accounts.length === 0, onMail: () => openSettingsAt('mail'), onCalendar: () => openSettingsAt('calendar') } } : {})}
               />
-            )}
+            ))}
             state={conversation.state}
             settings={settings}
             coreReady={coreStatus === 'ready'}

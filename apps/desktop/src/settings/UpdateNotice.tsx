@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useUpdates } from './useUpdates';
 
 /** A small notice in the toolbar once an update is downloaded: Mobius never interrupts with a dialog for it. */
@@ -8,6 +9,21 @@ export function UpdateNotice() {
     <button type="button" className="update-notice" title={info.status} onClick={() => void restart()}>
       <span className="update-dot" aria-hidden="true" />
       Update available · Restart to install
+    </button>
+  );
+}
+
+let hidden = false;
+/** An update opened what was here without a copy of it: said until it is pressed away, and again at the next start until there is one. */
+export function NoCopyNotice() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => { void window.mobius.app.about().then((a) => setShown(a.uncopied === true && !hidden)).catch(() => undefined); }, []);
+  if (!shown) return null;
+  return (
+    <button type="button" className="update-notice" onClick={() => { hidden = true; setShown(false); }}
+      title="Mobius copies your settings, accounts, lists and threads before a new version first opens them. That did not work this time: the disk may be full. Nothing is lost, but there is no copy to go back to. Make some room, and Mobius tries again the next time it starts. Click to hide this.">
+      <span className="update-dot" aria-hidden="true" />
+      No copy was made before this update
     </button>
   );
 }

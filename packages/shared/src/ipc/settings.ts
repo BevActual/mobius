@@ -52,9 +52,11 @@ const isFavourite = (v: unknown): v is Favourite => {
   const text = (s: unknown, max: number) => typeof s === 'string' && s.length > 0 && [...s].length <= max && !/[\u0000-\u001f\u007f]/.test(s);
   return Object.keys(v).length === 3 && (kind === 'note' || kind === 'list' || kind === 'page') && text(id, 2000) && text(title, 120);
 };
-/** The apps that can be kept in the sidebar. */
+/** The apps Settings lists for the row; any other is kept there from the Desk or the launcher. */
 export const SIDEBAR_APPS = ['agent', 'search', 'browser', 'mail', 'notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar'] as const;
-export type SidebarApp = (typeof SIDEBAR_APPS)[number];
+/** Any app may be in the row; one this version doesn't have is left out where the row is drawn. */
+export type SidebarApp = string;
+const MAX_ROW_APPS = 60;
 /** The sidebar's apps on a new install. Search folded into Ctrl+K: a saved list may still name it, and it is left out
  *  where the list is used. */
 export const DEFAULT_SIDEBAR_APPS: SidebarApp[] = SIDEBAR_APPS.filter((id) => id !== 'search');
@@ -81,7 +83,7 @@ export const APPEARANCE_CHECKS: { [K in keyof AppearanceSettings]: (v: unknown) 
   rightWidth: (v): v is number => inRange(v, SIDEBAR_WIDTH.right),
   clippingsPage: (v): v is string => typeof v === 'string' && (v === '' || (v.endsWith('.md') && [...v].length <= 500 && !/[\u0000-\u001f\u007f]/.test(v))),
   favourites: (v): v is Favourite[] => Array.isArray(v) && v.length <= MAX_FAVOURITES && v.every(isFavourite),
-  sidebarApps: (v): v is SidebarApp[] => Array.isArray(v) && v.length > 0 && v.length <= SIDEBAR_APPS.length && new Set(v).size === v.length && v.every((id) => (SIDEBAR_APPS as readonly unknown[]).includes(id)),
+  sidebarApps: (v): v is SidebarApp[] => Array.isArray(v) && v.length > 0 && v.length <= MAX_ROW_APPS && new Set(v).size === v.length && v.every((id) => typeof id === 'string' && /^[a-z0-9-]{1,40}$/.test(id)),
 };
 
 export function parseAppearancePatch(value: unknown): Partial<AppearanceSettings> | null {
@@ -179,6 +181,8 @@ export interface PreferencesSettings {
   morningBrief: boolean;
   /** Mobius Foresight gets a few things ready before you ask: empty until Home's offer is answered, then on or off. */
   foresight: '' | 'on' | 'off';
+  /** Whether the Desk stands in place of Home; empty until the person has said. */
+  desk: '' | 'on' | 'off';
   /** The most it gets ready in a day, 1 to 3. */
   foresightMost: number;
   /** Where it may look. */
@@ -215,13 +219,13 @@ export const FORESIGHT_LOOKS: readonly ForesightLook[] = ['mail', 'calendar', 'm
 /** Per app: follow the approval mode, always ask the person, or off. */
 export type AccessLevel = 'follow' | 'always' | 'off';
 /** `calendar` came later: a setting saved before it leaves it out, and it follows the mode. */
-export type AppAccess = Record<'browser' | 'notes' | 'tasks', AccessLevel> & { docs?: AccessLevel; sheets?: AccessLevel; slides?: AccessLevel; calendar?: AccessLevel; mail?: AccessLevel; research?: AccessLevel; reader?: AccessLevel; code?: AccessLevel; database?: AccessLevel; design?: AccessLevel; board?: AccessLevel; photo?: AccessLevel; studio?: AccessLevel; video?: AccessLevel; skills?: AccessLevel } & Partial<Record<'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'recorder', AccessLevel>>;
-export const DEFAULT_APP_ACCESS: AppAccess = { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow', publish: 'follow', motion: 'follow', cad: 'follow', scene: 'follow', rooms: 'follow', circuits: 'follow', notebook: 'follow', money: 'follow', forms: 'follow', cards: 'follow', type: 'follow', pdf: 'follow', contacts: 'follow', media: 'follow', recorder: 'follow' };
+export type AppAccess = Record<'browser' | 'notes' | 'tasks', AccessLevel> & { docs?: AccessLevel; sheets?: AccessLevel; slides?: AccessLevel; calendar?: AccessLevel; mail?: AccessLevel; research?: AccessLevel; reader?: AccessLevel; code?: AccessLevel; database?: AccessLevel; design?: AccessLevel; board?: AccessLevel; photo?: AccessLevel; studio?: AccessLevel; video?: AccessLevel; skills?: AccessLevel } & Partial<Record<'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'circuits' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'recorder' | 'messages' | 'canvas', AccessLevel>>;
+export const DEFAULT_APP_ACCESS: AppAccess = { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow', publish: 'follow', motion: 'follow', cad: 'follow', scene: 'follow', rooms: 'follow', circuits: 'follow', notebook: 'follow', money: 'follow', forms: 'follow', cards: 'follow', type: 'follow', pdf: 'follow', contacts: 'follow', media: 'follow', recorder: 'follow', messages: 'follow', canvas: 'follow' };
 const ACCESS_LEVELS: readonly string[] = ['follow', 'always', 'off'];
 export function isAppAccess(v: unknown): v is AppAccess {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
   const o = v as Record<string, unknown>;
-  const apps = ['browser', 'notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar', 'mail', 'research', 'reader', 'code', 'database', 'design', 'board', 'photo', 'studio', 'video', 'skills', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'contacts', 'media', 'recorder'];
+  const apps = Object.keys(DEFAULT_APP_ACCESS);
   return Object.keys(o).every((k) => apps.includes(k))
     && (['browser', 'notes', 'tasks'] as const).every((app) => ACCESS_LEVELS.includes(o[app] as string))
     && (['docs', 'sheets', 'slides', 'calendar', 'mail'] as const).every((app) => o[app] === undefined || ACCESS_LEVELS.includes(o[app] as string));
@@ -235,7 +239,7 @@ export type ClockChoice = 'auto' | '12' | '24';
 /** When Mobius stops the computer sleeping while it works: while it is plugged in, always, or never. */
 export type StayAwake = 'plugged' | 'always' | 'never';
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, localRest: 10, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', desk: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', videoModel: '', hearingModel: '', hearingUrl: 'http://127.0.0.1:30000/v1', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
   notifyNeedsYou: isFlag,
   notifyFinished: isFlag,
@@ -272,6 +276,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   speakReplies: (v): v is SpeakReplies => v === 'auto' || v === 'always' || v === 'never',
   morningBrief: (v): v is boolean => typeof v === 'boolean',
   foresight: oneOf<'' | 'on' | 'off'>('', 'on', 'off'),
+  desk: oneOf<'' | 'on' | 'off'>('', 'on', 'off'),
   foresightMost: (v): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 3,
   foresightLooks: (v): v is ForesightLooks => typeof v === 'object' && v !== null && Object.keys(v).length === FORESIGHT_LOOKS.length && FORESIGHT_LOOKS.every((k) => typeof (v as Record<string, unknown>)[k] === 'boolean'),
   foresightStop: (v): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 100,

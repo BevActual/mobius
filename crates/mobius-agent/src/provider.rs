@@ -92,6 +92,9 @@ pub enum ProviderError {
     /// address is on this computer.
     #[error("{}", not_there(.model, .address, *.here))]
     NotThere { model: String, address: String, here: bool },
+    /// The person's rule is on that only models on this computer are asked, and this one is elsewhere. Nothing was sent.
+    #[error("{} Choose a model on this computer in Settings, AI model, or turn Only this computer off there.", crate::only_here::refusal(.model))]
+    OnlyHere { model: String },
     #[error("the provider sent something unexpected: {0}")]
     Protocol(String),
     #[error("cancelled")]
@@ -100,7 +103,7 @@ pub enum ProviderError {
 
 fn not_there(model: &str, address: &str, here: bool) -> String {
     if here {
-        format!("{model} isn't answering: nothing is running at {address} on this computer. Start the program that runs it and try again, or choose another model in Settings, AI model.")
+        format!("{model} isn't answering: nothing is running at {address} on this computer, so nothing was sent. If Mobius runs it, start it in Settings, AI model, Models on this computer; if another program does, start that program. Then try again, or choose another model in Settings, AI model.")
     } else {
         format!("{model} isn't answering: {address} can't be reached. Check your connection and try again, or choose another model in Settings, AI model.")
     }
@@ -118,8 +121,7 @@ pub(crate) fn unsent(error: &ureq::Error, model: &str, url: &str) -> ProviderErr
         return ProviderError::Network(error.to_string());
     }
     let address = url.split_once("://").map_or(url, |(_, rest)| rest).split(['/', '?', '#']).next().unwrap_or(url).to_owned();
-    let host = address.rsplit_once(':').map_or(address.as_str(), |(host, _)| host).trim_matches(['[', ']']);
-    let here = host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
+    let here = crate::only_here::is_here(url);
     ProviderError::NotThere { model: model.to_owned(), address, here }
 }
 

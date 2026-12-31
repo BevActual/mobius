@@ -286,7 +286,7 @@ test('Mobius’s own apps open from All apps and the launcher’s foot', async (
   await start();
   const fromHub = async (name: string) => { await openAllApps(shell()); await shell().getByRole('dialog', { name: 'Applications' }).getByRole('region', { name: 'Mobius' }).getByRole('button', { name, exact: true }).click(); };
   await fromHub('Agents');
-  const side = shell().getByRole('complementary', { name: 'Chats' });
+  const side = shell().getByRole('complementary', { name: 'Threads' });
   await expect(side.getByRole('region', { name: 'Agents' })).toBeVisible();
   await fromHub('Activity');
   // Activity has its own sidebar and page in the Agent app's place.
@@ -341,7 +341,7 @@ test('every app and Mobius page is found in All apps by its name and opens with 
   await shell().keyboard.press('Escape');
   await expect(hub).toBeHidden();
   await byKeys('Agents');
-  await expect(shell().getByRole('complementary', { name: 'Chats' }).getByRole('region', { name: 'Agents' })).toBeVisible();
+  await expect(shell().getByRole('complementary', { name: 'Threads' }).getByRole('region', { name: 'Agents' })).toBeVisible();
   await byKeys('Activity');
   await expect(shell().getByRole('region', { name: 'Activity', exact: true })).toBeVisible();
 });

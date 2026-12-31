@@ -49,6 +49,7 @@ Mobius. If Hugging Face later stops accepting the sign-in, remove the key and si
 | Row | What it is for |
 | --- | --- |
 | **Model Mobius uses** | The model Mobius talks to. Also switchable from the message box. |
+| **Only this computer** | No AI model online is asked anything. See [Only this computer](#only-this-computer). |
 | **If it is unavailable** | Asked when the first is busy, down or cannot be reached. |
 | **For quick jobs** | Quick jobs, such as checking a step under the Auto permission before it runs, and short questions under **Best fit**. |
 | **Pictures** | Makes pictures for Photo, Design and Slides when you ask, with a service or, for free, on this computer. Pictures are saved to Photo. |
@@ -57,13 +58,33 @@ Mobius. If Hugging Face later stops accepting the sign-in, remove the key and si
 | **Listen with** | Turns your speech into text when you dictate. See [Voice](voice.md). |
 | **Speak with** | Reads replies aloud. See [Voice](voice.md). |
 
+### Only this computer
+
+Turn on **Only this computer** and Mobius asks no AI model online until you turn it off again: not for answers, not to
+check a step or shorten a long thread, not for suggestions, agents or schedules, and not for pictures, shots, songs, hearing,
+listening or speaking. It is kept by Mobius's engine, so it holds after a restart, and Mobius cannot turn it off for you.
+
+- If your main model is online, the model you run on this computer answers in its place, and the thread says so. If that one
+  is loading or resting, the question waits for it. If it no longer fits, a smaller one of yours answers.
+- If nothing here can answer, Mobius says so and sends nothing.
+- Pictures, shots, songs and voice are made here when you have set that up; otherwise Mobius says what to set up. A shot you
+  had already paid for is still fetched.
+- Your choices stay as they were, and are used again when you turn it off. **Run** under **Models on this computer** then
+  only runs a model to stand in; your online main model stays chosen. With it off, **Run** makes that model your main
+  model. A server of your own that it takes over from is kept, with its key, under **Saved servers**, and **Use … again**
+  beside that model goes back to it, also while it is not running. Choosing a gateway or a plan keeps it there too.
+
+A model on another computer in your home counts as not on this computer, and so does an Ollama cloud model. The switch is
+about AI models: web search, web pages, mail, syncing, connected tools and downloads work as before. A program on this computer that
+passes questions on to a service is one Mobius can't see through.
+
 ### Best fit
 
 The model menu in the message box starts with **Best fit**: short questions go to your quick model, and everything
 else to the chat model. Anything that asks for something to be done ("rename these photos") is not a short question,
 nor is a question with a long page attached,
 and a chat your chat model is in stays with it. If the quick model needs more than a few steps, or its steps fail, the
-chat model takes over and the chat says so. It needs a quick model, so it is off until you choose one; the menu links to the setting.
+chat model takes over and the thread says so. It needs a quick model, so it is off until you choose one; the menu links to the setting.
 App modes such as Triage always use the chat model. Each reply names the model that wrote it, under the reply.
 
 ### A quick model on this computer
@@ -72,7 +93,7 @@ App modes such as Triage always use the chat model. Each reply names the model t
 it again each time Mobius opens, and leaves your chat model as it is. While it loads and gets ready, or when a question is
 too long for it, your chat model answers. It [rests when nobody uses it](#when-a-model-rests), and your chat model answers while
 it loads again. Checking a step under Auto stays with your chat model. Only one model runs on this computer at a time, so if
-your chat uses one too, both have to be the same one.
+your thread uses one too, both have to be the same one.
 
 ## What it costs
 

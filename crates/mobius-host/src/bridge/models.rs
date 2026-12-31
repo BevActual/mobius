@@ -64,9 +64,20 @@ impl Bridge {
                 max_steps: current.get("maxSteps").and_then(Value::as_u64),
                 ..agent::Configure::default()
             };
+            let mine = bridge.chat_is_the_one_run_here();
+            let before = bridge.keep_own_server()?;
             let result = bridge.agent.configure(&request);
             (bridge.emit)("mobius:agent-settings", bridge.agent.settings());
-            if result.get("ok") == Some(&Value::Bool(true)) { Ok(()) } else { Err(result.get("error").and_then(Value::as_str).unwrap_or("The agent could not be set up.").to_owned()) }
+            if result.get("ok") == Some(&Value::Bool(true)) {
+                // So the next start knows the chat's model is this one, and not another chosen since.
+                // And which server it took over from, for going back to it; a second model here keeps the first one's.
+                bridge.save_local_model(&match before {
+                    _ if mine => vec![("chat", json!(base_url))],
+                    before => vec![("chat", json!(base_url)), ("before", json!(before))],
+                });
+                Ok(())
+            } else { Err(result.get("error").and_then(Value::as_str).unwrap_or("The agent could not be set up.").to_owned())
+            }
         });
         let models = crate::model::models::Models::new(self.core.clone(), events, assistant);
         let memory = Arc::downgrade(&self.model_memory);
@@ -84,10 +95,109 @@ impl Bridge {
 
     /// The local model last run, and whether to run it again when Mobius opens.
     pub(super) fn local_model(&self) -> Value {
-        match mobius_store::file::read_json(&self.data_dir.join("local-model.json")) {
+        match mobius_save::read_json(&self.data_dir.join("local-model.json")) {
             Some(v @ Value::Object(_)) => v,
             _ => json!({}),
         }
+    }
+
+    /// Changes parts of what is kept about it, leaving the rest.
+    fn save_local_model(&self, parts: &[(&str, Value)]) -> bool {
+        let _one = lock(&self.local_model_file);
+        let mut saved = self.local_model();
+        for (name, value) in parts {
+            saved[*name] = value.clone();
+        }
+        mobius_save::keep(&self.data_dir.join("local-model.json"), &saved)
+    }
+
+    /// Whether the chat's model is known to be the one Mobius runs here.
+    fn chat_is_the_one_run_here(&self) -> bool {
+        let (address, _, key) = self.agent.current_server();
+        let last = self.local_model();
+        match last["chat"].as_str() {
+            Some(chat) => chat == address,
+            // Run by a Mobius that did not say. One with a key is never taken to be it, so no key is lost.
+            None => last["modelId"].is_string() && key.is_none() && self.agent.settings()["chatHere"] == true,
+        }
+    }
+
+    /// The person's own server is about to be replaced as the chat's model: it is kept under Saved servers with its key,
+    /// which is saved nowhere else, and its id there is returned. A gateway or a plan keeps its own key or sign-in.
+    pub(super) fn keep_own_server(&self) -> Result<Option<String>, String> {
+        let (address, model, key) = self.agent.current_server();
+        if address.is_empty() || !address.starts_with("http") || self.chat_is_the_one_run_here() || self.providers.id_for_address(&address).is_some() {
+            return Ok(None);
+        }
+        match lock(&self.endpoints).keep(&address, &model, key.as_deref()) {
+            Ok(id) => Ok(Some(id)),
+            // Nothing that is hard to get again is lost.
+            Err(_) if key.is_none() => Ok(None),
+            Err(e) => Err(format!("The key of {model} is saved only with your main model, and it could not be kept. {e}")),
+        }
+    }
+
+    /// Null unless the chat's model is one Mobius runs here, running or not; then with the server it took over from, while
+    /// that is still saved.
+    fn main_here(&self) -> Value {
+        let saved = self.local_model();
+        let id = saved["before"].as_str().unwrap_or("");
+        if !self.chat_is_the_one_run_here() {
+            return Value::Null;
+        }
+        json!({ "before": lock(&self.endpoints).choose(id).map(|c| json!({ "id": id, "model": c.model })) })
+    }
+
+    /// Whether the chat's model is the one Mobius runs here, or none is chosen, so the one here may take its place.
+    fn chat_was_here(&self) -> bool {
+        let chat = self.agent.settings();
+        let address = chat["baseUrl"].as_str().unwrap_or("");
+        match self.local_model()["chat"].as_str() {
+            _ if address.is_empty() => true,
+            Some(last) => last == address,
+            // Kept by a Mobius that did not say: one on this computer is taken to be it, as then.
+            None => chat["chatHere"] == true,
+        }
+    }
+
+    /// Turns "Only this computer" on or off. Kept first, then said to the core, so nothing in between goes by the old rule.
+    pub(super) fn set_only_here(&self, on: bool) -> Value {
+        if let Err(e) = self.only_here.set(on) {
+            return failed(e);
+        }
+        let told = self.agent.say_only_here();
+        if on {
+            // Google's program answers on its own, so it is stopped rather than told.
+            self.antigravity.stop();
+        }
+        self.agent.apply();
+        if on {
+            self.start_model_for_here();
+        }
+        (self.emit)("mobius:agent-settings", self.agent.settings());
+        // The pickers say which models are not asked.
+        (self.emit)("mobius:providers-changed", Value::Null);
+        match told {
+            // Not running: it is told when it starts, before it can ask anything.
+            Ok(()) | Err(crate::process::CallError::NotRunning | crate::process::CallError::Stopped) => json!({ "ok": true }),
+            Err(_) => failed("This is saved, but the part of Mobius that asks models did not answer. Close Mobius and open it again before you send anything."),
+        }
+    }
+
+    /// With only this computer to answer and a chat model that is elsewhere, the model here that was run last is started,
+    /// so there is one to ask. The chat keeps the model that was chosen for it.
+    pub(super) fn start_model_for_here(&self) {
+        if !self.only_here.is_on() || self.agent.settings()["chatHere"] == true {
+            return;
+        }
+        let last = self.quick_here().map(Value::String).or_else(|| self.local_model().get("modelId").filter(|v| v.is_string()).cloned());
+        let (Some(models), Some(id)) = (self.models.get().cloned(), last) else { return };
+        let context = self.quick_context();
+        std::thread::spawn(move || {
+            if models.status()["runtime"].is_null() {
+                models.start_for_quick(&id, &context);
+            }
+        });
     }
 
     /// Run the model from last time again, if the person asked for that.
@@ -95,6 +205,9 @@ impl Bridge {
         let saved = self.local_model();
         if saved.get("startWithMobius") != Some(&Value::Bool(true)) {
             self.start_quick_model_again();
+            if self.quick_here().is_none() {
+                self.start_model_for_here();
+            }
             return;
         }
         let (Some(models), Some(id)) = (self.models.get().cloned(), saved.get("modelId").filter(|v| v.is_string()).cloned()) else { return };
@@ -102,9 +215,9 @@ impl Bridge {
         if models.status().pointer("/runtime/modelId") == Some(&id) {
             return;
         }
-        std::thread::spawn(move || {
-            models.start(&id, &context);
-        });
+        // An online model chosen since stays the chat's.
+        let chat = self.chat_was_here();
+        std::thread::spawn(move || if chat { models.start(&id, &context) } else { models.start_for_quick(&id, &context) });
     }
 
     /// The model on this computer chosen for quick jobs, if that is what was chosen.
@@ -165,7 +278,7 @@ impl Bridge {
             return Ok(());
         }
         if runs && self.chat_is_at(&runtime["baseUrl"]) {
-            return Err("Your chat is using another model on this computer, and only one runs at a time. Choose that one here, or change the chat model first.".to_owned());
+            return Err("Your thread is using another model on this computer, and only one runs at a time. Choose that one here, or change the chat model first.".to_owned());
         }
         let started = models.start_for_quick(&json!(id), &self.quick_context());
         if started["ok"] == true { Ok(()) } else { Err(started["error"].as_str().unwrap_or("That model could not be started.").to_owned()) }
@@ -200,12 +313,13 @@ impl Bridge {
                 Value::Null
             }
             "start" => {
-                let result = models.start(arg(0), arg(1));
+                // Run from the list of models here (not chosen as the chat's) with only this computer to answer: it stands in
+                // for the online model the chat has, which is there again when the rule is off.
+                let chat = self.agent.settings();
+                let stands_in = arg(2) == &json!(true) && self.only_here.is_on() && chat["baseUrl"] != "" && chat["chatHere"] == false;
+                let result = if stands_in { models.start_for_quick(arg(0), arg(1)) } else { models.start(arg(0), arg(1)) };
                 if result.get("ok") == Some(&Value::Bool(true)) {
-                    let mut saved = self.local_model();
-                    saved["modelId"] = arg(0).clone();
-                    saved["context"] = arg(1).clone();
-                    mobius_store::file::write_json_checked(&self.data_dir.join("local-model.json"), &saved);
+                    self.save_local_model(&[("modelId", arg(0).clone()), ("context", arg(1).clone())]);
                 }
                 result
             }
@@ -215,12 +329,11 @@ impl Bridge {
             }
             "setAutostart" => match arg(0).as_bool() {
                 Some(on) => {
-                    let mut saved = self.local_model();
-                    saved["startWithMobius"] = json!(on);
-                    if mobius_store::file::write_json_checked(&self.data_dir.join("local-model.json"), &saved) { json!({ "ok": true }) } else { failed("That could not be saved.") }
+                    if self.save_local_model(&[("startWithMobius", json!(on))]) { json!({ "ok": true }) } else { failed("That could not be saved.") }
                 }
                 None => failed("That could not be saved."),
             },
+            "mainHere" => self.main_here(),
             "stop" => models.stop(),
             "engine" => models.engine(),
             "installEngine" => models.install_engine(),
@@ -274,8 +387,16 @@ impl Bridge {
         Ok(json!({ "ok": true, "base64": base64::engine::general_purpose::STANDARD.encode(bytes) }))
     }
 
-    /// Where shots are made: `gateway`'s address and key, for `model`.
+    /// Where a new shot (or a song) is made: `gateway`'s address and key, for `model`, if it may be asked.
     pub(super) fn shot_service(&self, gateway: &str, model: &str) -> Result<crate::making::images::Service, String> {
+        let to = self.shot_service_known(gateway, model)?;
+        self.only_here.may_ask(&to.address, crate::model::providers::find(gateway).map_or(gateway, |p| p.name))?;
+        Ok(to)
+    }
+
+    /// As `shot_service`, to fetch what was already asked for and paid. Nothing of the person's is sent for that, so
+    /// "Only this computer" does not lose it.
+    fn shot_service_known(&self, gateway: &str, model: &str) -> Result<crate::making::images::Service, String> {
         if gateway == crate::making::on_card::HERE {
             return self.on_card(true, model);
         }
@@ -365,7 +486,7 @@ impl Bridge {
                 }
                 continue;
             }
-            if let (Ok(home), Ok(to)) = (home(), self.shot_service(take["service"].as_str().unwrap_or(""), take["model"].as_str().unwrap_or(""))) {
+            if let (Ok(home), Ok(to)) = (home(), self.shot_service_known(take["service"].as_str().unwrap_or(""), take["model"].as_str().unwrap_or(""))) {
                 self.follow_shot(home, take.clone(), to, "person", None);
             }
         }
@@ -446,6 +567,7 @@ impl Bridge {
             return Err(format!("The key for {} is gone. The person can add it again in Settings, AI services.", provider.name));
         }
         let address = self.providers.address(id).ok_or("The image model's gateway has no address.")?;
+        self.only_here.may_ask(&address, provider.name).map_err(|e| format!("{e} Pictures can be made on this computer: set that up in Photo, under Make pictures."))?;
         Ok(crate::making::images::Service { gateway: id.to_owned(), address, key, model: crate::making::images::current(id, model).to_owned() })
     }
 
@@ -576,7 +698,10 @@ impl Bridge {
                     })
                 })
                 .collect();
-            let provs: Vec<_> = keyed.iter().map(|(id, name, address, key)| scope.spawn(move || (*id, *name, address.clone(), AgentService::models_at(address, key)))).collect();
+            let provs: Vec<_> = keyed.iter().map(|(id, name, address, key)| scope.spawn(move || (*id, *name, address.clone(), match self.only_here.may_ask(address, name) {
+                Ok(()) => AgentService::models_at(address, key),
+                Err(_) => failed("Only this computer is on, so this one is not asked."),
+            }))).collect();
             (subs.into_iter().filter_map(|h| h.join().ok()).collect::<Vec<_>>(), provs.into_iter().filter_map(|h| h.join().ok()).collect::<Vec<_>>())
         });
         let mut groups = Vec::new();
@@ -585,8 +710,9 @@ impl Bridge {
             let active = base.eq_ignore_ascii_case(s.address);
             matched |= active;
             if signed_in || active {
-                let models: Vec<Value> = crate::model::providers::subscription_models(s).iter().map(|(id, label)| json!({ "id": id, "label": label })).collect();
-                groups.push(json!({ "kind": "subscription", "id": s.id, "name": s.name, "address": s.address, "active": active, "models": models, "error": if signed_in { Value::Null } else { json!("Signed out. Sign in again in Settings > Providers.") } }));
+                let kept = self.only_here.is_on();
+                let models: Vec<Value> = crate::model::providers::subscription_models(s).iter().filter(|_| !kept).collect::<Vec<_>>().iter().map(|(id, label)| json!({ "id": id, "label": label })).collect();
+                groups.push(json!({ "kind": "subscription", "id": s.id, "name": s.name, "address": s.address, "active": active, "models": models, "error": if kept { json!("Only this computer is on, so this one is not asked.") } else if signed_in { Value::Null } else { json!("Signed out. Sign in again in Settings > Providers.") } }));
             }
         }
         for (id, name, address, listed) in providers {
@@ -659,6 +785,9 @@ impl Bridge {
                     let Some(model) = text(1).map(str::trim).filter(|m| !m.is_empty()) else { return failed("Choose a model.") };
                     if !mobius_claude::frames::MODELS.iter().any(|(id, _)| *id == model) && !model.starts_with("claude-") {
                         return failed("That is not a Claude model.");
+                    }
+                    if let Err(e) = self.keep_own_server() {
+                        return failed(e);
                     }
                     let result = self.agent.use_endpoint(sub.address, model, None);
                     changed();
@@ -978,6 +1107,9 @@ impl Bridge {
                     return failed(format!("Add a key for {} first.", provider.name));
                 }
                 let Some(address) = p.address(id) else { return failed("That provider is not known.") };
+                if let Err(e) = self.keep_own_server() {
+                    return failed(e);
+                }
                 let result = self.agent.use_endpoint(&address, model.trim(), key);
                 changed();
                 (self.emit)("mobius:agent-settings", self.agent.settings());

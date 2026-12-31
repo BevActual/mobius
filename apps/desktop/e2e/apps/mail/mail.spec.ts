@@ -121,6 +121,7 @@ test('an account signs in with an app password, mail is sorted here, and only th
   await compose.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(compose).toHaveCount(0);
   await expect.poll(() => servers.sent.length, { timeout: 15_000 }).toBe(1);
+  await expect(shell().locator('.ui-undo')).toContainText('Sent “Re: Terrace + lunch for the 13th”');
   expect(servers.sent[0]).toContain('In-Reply-To: <t1@example.com>');
   expect(servers.sent[0]).toContain('Hi Rui, please hold it. We are 8.');
   // The mail server keeps nothing it only passes on: Mobius puts the copy in Sent, and the draft is gone.
@@ -142,6 +143,90 @@ test('new mail shows the moment the server has it, with nothing pressed', async 
   await expect(list).toContainText('She is fast too', { timeout: 5_000 });
 });
 
+test('what is typed in a message is kept while it is written: the program ending at once loses none of it', async () => {
+  await start();
+  await barTools(shell()).getByRole('button', { name: 'New message' }).click();
+  const fresh = page().getByRole('form', { name: 'New message' });
+  await fresh.getByRole('combobox', { name: 'To' }).fill('lee@example.com');
+  await fresh.getByRole('textbox', { name: 'Subject' }).fill('The terrace');
+  const text = fresh.getByRole('textbox', { name: 'Message', exact: true });
+  await text.click();
+  const kept = () => shell().evaluate(async () => (await window.mobius.mail!.drafts() as { id: string; to: string; subject: string; body: string }[]));
+  // Typed on without a pause: it is saved on the way, not only at the end.
+  let during = '';
+  for (let i = 0; i < 40; i++) {
+    await shell().keyboard.type('word ', { delay: 30 });
+    if (i === 30) during = (await kept())[0]?.body ?? '';
+  }
+  expect(during).toContain('word word');
+  await shell().keyboard.type('and the last one.');
+  await expect.poll(async () => (await kept())[0]?.body, { timeout: 3000 }).toContain('and the last one.');
+  await expect(text).toBeFocused();
+  // The caret stayed at the end.
+  await shell().keyboard.type(' Truly.');
+  await expect(text).toHaveText(/and the last one\. Truly\.$/);
+  await shell().waitForTimeout(1200);
+  const [draft, ...others] = await kept();
+  expect(others).toEqual([]);
+  await mobius!.endNow();
+  await mobius!.close({ keepUserData: true });
+
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect.poll(kept, { timeout: 15_000 }).toHaveLength(1);
+  const [again] = await kept();
+  expect(again).toMatchObject({ id: draft!.id, to: 'lee@example.com', subject: 'The terrace' });
+  expect(again!.body).toMatch(/and the last one\. Truly\.$/);
+  expect(servers.sent).toHaveLength(0);
+});
+
+test('a message going to another app, thrown away or sent just after typing leaves one draft, none, and none', async () => {
+  await start();
+  const kept = () => shell().evaluate(async () => (await window.mobius.mail!.drafts() as { body: string }[]).map((d) => d.body));
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  const reply = page().getByRole('form', { name: 'Reply' });
+  const text = reply.getByRole('textbox', { name: 'Message', exact: true });
+  const begin = async (words: string) => {
+    await barTools(shell()).getByRole('button', { name: 'Reply', exact: true }).click();
+    await expect(text).toBeFocused();
+    await shell().keyboard.type(words);
+  };
+  await list.getByRole('option', { name: /Terrace/ }).click();
+  // To another app within the moment, and back: it goes on, in the same draft.
+  await begin('Eight of us');
+  await openApp('Docs');
+  await expect(page()).toHaveCount(0);
+  await shell().waitForTimeout(1500);
+  await openApp('Mail');
+  await expect(text).toContainText('Eight of us');
+  await text.click();
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.type('Hi Rui. ');
+  await expect.poll(async () => (await kept()).map((b) => b.startsWith('Hi Rui. Eight of us')), { timeout: 5000 }).toEqual([true]);
+
+  // Thrown away with words not saved yet.
+  await shell().keyboard.type('No. ');
+  await reply.getByRole('button', { name: 'Delete draft' }).click();
+  await expect(reply).toHaveCount(0);
+  await shell().waitForTimeout(1500);
+  expect(await kept()).toEqual([]);
+
+  // Thrown away while its first save is under way.
+  await begin('Wrong');
+  await barTools(shell()).getByRole('button', { name: /^(Discard|Delete draft)$/ }).click();
+  await expect(reply).toHaveCount(0);
+  await shell().waitForTimeout(1500);
+  expect(await kept()).toEqual([]);
+
+  // Sent with the last words just typed.
+  await begin('See you then.');
+  await shell().keyboard.press('Control+Enter');
+  await expect(reply).toHaveCount(0);
+  await expect.poll(() => servers.sent.length, { timeout: 15_000 }).toBe(1);
+  expect(servers.sent[0]).toContain('See you then.');
+  await shell().waitForTimeout(1500);
+  expect(await kept()).toEqual([]);
+});
+
 test('a reply sent with a quick press leaves no second copy among the drafts', async () => {
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });
@@ -158,6 +243,45 @@ test('a reply sent with a quick press leaves no second copy among the drafts', a
   await expect.poll(() => servers.sent.length, { timeout: 15_000 }).toBe(1);
   const drafts = await shell().evaluate(() => window.mobius.mail!.drafts());
   expect(drafts).toEqual([]);
+});
+
+test('Reply goes on with the reply already begun, its quoted text folded; another is written only when asked for', async () => {
+  await start();
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  await list.getByRole('option').first().click();
+  await expect(page().locator('.mail-reader')).toBeVisible();
+  const compose = page().getByRole('form', { name: 'Reply' });
+  const body = compose.getByRole('textbox', { name: 'Message' });
+  const drafts = () => shell().evaluate(async () => ((await window.mobius.mail!.drafts()) as { body: string; cc: string }[]).map((d) => d.body.split('\n')[0]));
+  await shell().keyboard.press('r');
+  await expect(body).toBeFocused();
+  await shell().keyboard.type('Yes, please hold it.');
+  // Closed, and Reply at once: the last words may still be on their way.
+  await compose.getByRole('button', { name: 'Close', exact: true }).click();
+  await shell().keyboard.press('r');
+  await expect(body).toHaveText('Yes, please hold it.');
+  await compose.getByRole('button', { name: 'Close', exact: true }).click();
+  // Under the email it shows what was written, and the quoted message once it is asked for.
+  const kept = page().getByRole('region', { name: 'Your draft reply' });
+  await expect(kept).toHaveCount(1);
+  await expect(kept).toContainText('Yes, please hold it.');
+  await expect(kept).not.toContainText('> Hi!');
+  await kept.getByRole('button', { name: 'Quoted message' }).click();
+  await expect(kept).toContainText('> Hi!');
+  // Opened again from the list, it is the same.
+  await list.getByRole('option').first().click();
+  await barTools(shell()).getByRole('button', { name: 'Reply', exact: true }).click();
+  await expect(body).toHaveText('Yes, please hold it.');
+  await expect.poll(drafts).toEqual(['Yes, please hold it.']);
+  await compose.getByRole('button', { name: 'Close', exact: true }).click();
+  // A second one, asked for.
+  await runTool(shell(), 'Write another reply');
+  await expect(body).toHaveText('');
+  await expect(body).toBeFocused();
+  await shell().keyboard.type('And a cake.');
+  await compose.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(kept).toHaveCount(2);
+  await expect.poll(async () => (await drafts()).sort()).toEqual(['And a cake.', 'Yes, please hold it.']);
 });
 
 test('one more quick press where Send was does not take the message back', async () => {

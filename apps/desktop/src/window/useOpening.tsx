@@ -17,6 +17,7 @@ import { type EmailFile, EMAIL_FILE_EVENT } from '../common/between/email-file';
 import { appForFile, bringIn, openFile, type OpenFile, OPEN_FILE_EVENT } from '../common/between/open-file';
 import { MOST_BYTES } from '../common/between/file-out';
 import { ownerOf } from '../review/review-view';
+import { appOf, thingOf } from '../things';
 import { takeFilePastes } from '../common/between/file-paste';
 import { OPEN_SOURCE_EVENT } from '../mobius/second-look';
 import { type OpenPdf, OPEN_PDF_EVENT } from '../common/pages/save-pdf';
@@ -133,13 +134,12 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     const inner = rest.join('/');
     const title = (rest.at(-1) ?? '').replace(/\.(md|json|csv|sqlite|pdf)$/i, '');
     if (top === 'views') { openApp('views'); void views.open(inner, title); }
-    else if (top === 'notes' || top === 'docs' || top === 'slides' || top === 'designs' || top === 'boards' || top === 'publish' || top === 'motion' || top === 'cad' || top === 'scene' || top === 'rooms' || top === 'circuits' || top === 'notebooks' || top === 'money' || top === 'forms' || top === 'cards' || top === 'type' || top === 'pdf' || top === 'research' || top === 'reading' || top === 'studio') {
-      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', circuits: 'circuits', notebooks: 'notebook', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
-      openTarget({ app, path: inner, title });
+    else if (thingOf(path)?.page) {
+      openTarget({ app: appOf(path), path: inner, title } as HubTarget);
     } else if (top === 'sheets') openTarget({ app: 'sheets', workbook: rest[0] ?? '', sheet: title });
     else if (top === 'tasks') openTarget({ app: 'tasks', list: title });
     else if (top === 'photos') openTarget({ app: 'photo', path: inner.replace(/\.edits\.json$/i, '') });
-    else if (top === 'canvas') { openApp('canvas'); void paint.openPicture(inner.replace(/\.ora$/i, '')); }
+    else if (top === 'canvas') { openTarget({ app: 'canvas', path: inner }); }
     else if (top === 'recordings') openTarget({ app: 'recorder', name: rest[0] ?? '' });
     else if (top === 'video') openTarget({ app: 'video', project: rest[0] ?? '' });
     else if (top === 'databases') openTarget({ app: 'database', name: title });
@@ -188,6 +188,8 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     else if (target.app === 'research') { setAskingResearch(false); openApp('research'); void research.open(target.path, target.title); }
     else if (target.app === 'studio') { openApp('studio'); void songs.open(target.path, target.title); }
     else if (target.app === 'photo') { openApp('photo'); void photos.openPhoto(target.path); }
+    else if (target.app === 'canvas') { openApp('canvas'); void paint.openPicture(target.path.replace(/\.ora$/i, '')); }
+    else if (target.app === 'views') { openApp('views'); void views.open(target.path, target.title); }
     else if (target.app === 'recorder') { openApp('recorder'); recorder.openRecording(target.name || null); }
     else if (target.app === 'video') { openApp('video'); void video.open(target.project); }
     // Folders open together have one tab, named for the first: it goes back to the one last worked in.
@@ -229,15 +231,15 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Email from Share: the file is on a new message, for the person to write and send.
   const emailNow = useRef<(what: EmailFile) => Promise<void>>(async () => undefined);
-  emailNow.current = async ({ file, title, files }) => {
-    if (files?.length && mail.accounts.length > 0) {
-      const problem = await mail.composeWithWork(files);
+  emailNow.current = async ({ file, title, files, handed }) => {
+    if ((files?.length || handed) && mail.accounts.length > 0) {
+      const problem = await mail.composeWithWork(files ?? [], handed && { ...handed, title });
       later.current.closeSettings();
       if (problem) { setToast(problem); return; }
       openApp('mail');
       return;
     }
-    if (!file) { later.current.closeSettings(); openApp('mail'); setToast('Add a mail account here, then choose Email again.'); return; }
+    if (!file) { later.current.closeSettings(); openApp('mail'); setToast(handed ? 'Add a mail account here, then choose “Use in…” again.' : 'Add a mail account here, then choose Email again.'); return; }
     const problem = await mail.composeWith(file, title);
     later.current.closeSettings();
     openApp('mail');

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { conversationIdFor, type Bot, type ConversationInfo, type Message, type ProjectDetails, type ProjectInfo, type ProjectUpdateText, type ProjectLevel, type TaskListInfo, type WikiChange } from '@mobius/shared';
-import { appName, isInstalled, type AppId } from '../../apps';
+import { conversationIdFor, DEFAULT_APP_ACCESS, type Bot, type ConversationInfo, type Message, type ProjectDetails, type ProjectInfo, type ProjectUpdateText, type ProjectLevel, type TaskListInfo, type WikiChange } from '@mobius/shared';
+import { APPS, appName, isInstalled, type AppId } from '../../apps';
 import { APP_ICONS } from '../basics/Rail';
 import { ContextMenu } from '../basics/ContextMenu';
 import { PointMenu, ToolbarControls, useOneBar } from '../../ui';
@@ -12,8 +12,8 @@ import { changeTarget } from './actions';
 import { bringPiecesOf, forgetPiecesOf, keepPiecesWith, projectPieces, usePieces } from '../between/pieces';
 
 
-/** The apps a project can set a level for, as Settings lists them. Levels use the composer's Permission names. */
-const RULE_APPS: readonly AppId[] = ['notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar', 'mail', 'browser', 'research', 'reader', 'code', 'database', 'design', 'board', 'photo', 'studio', 'video', 'skills'];
+/** The apps a project can set a level for: every one Settings has a level for. Levels use the composer's Permission names. */
+const RULE_APPS = APPS.map((a) => a.id).filter((id) => id in DEFAULT_APP_ACCESS);
 const LEVELS: readonly { id: ProjectLevel | 'follow'; name: string }[] = [
   { id: 'follow', name: 'As in Settings' },
   { id: 'ask', name: 'Ask me first' },
@@ -156,15 +156,15 @@ const projectProgress = (project: ProjectInfo, lists: readonly TaskListInfo[] | 
 
 
 
-/** Move a conversation that is in no project into this one: from then on, the project's rules count in it. */
+/** Move a thread that is in no project into this one: from then on, the project's rules count in it. */
 function MoveHere({ projects, project, conversations }: { projects: ProjectsState; project: ProjectInfo; conversations: readonly ConversationInfo[] }) {
   const taken = new Set(projects.list.flatMap((x) => x.threads));
   const free = conversations.filter((c) => !taken.has(c.id) && c.messages > 0);
   if (free.length === 0) return null;
   return (
-    <select className="popup proj-move" aria-label={`Move a conversation into ${project.name}`} value="" onChange={(e) => { if (e.target.value) void projects.addThread(project.id, e.target.value); }}>
-      <option value="">Move a conversation here…</option>
-      {free.map((c) => <option key={c.id} value={c.id}>{c.title || 'A conversation'}</option>)}
+    <select className="popup proj-move" aria-label={`Move a thread into ${project.name}`} value="" onChange={(e) => { if (e.target.value) void projects.addThread(project.id, e.target.value); }}>
+      <option value="">Move a thread here…</option>
+      {free.map((c) => <option key={c.id} value={c.id}>{c.title || 'A thread'}</option>)}
     </select>
   );
 }
@@ -468,7 +468,7 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
     <section className="skills-page project-page" aria-label={p.name}>
       <SpaceToolbar project={p} onNewThread={() => onNewThread(p.id)} />
       {(p.links ?? []).length > 0 && <ProjectLinks projects={projects} project={p} onOpen={onOpenLink} />}
-      <Group label="Chat and threads" heading="Threads">
+      <Group label="Threads" heading="Threads">
         {threads.length === 0 && (
           <p className="proj-empty">No threads yet. A message to Mobius below starts one here.</p>
         )}

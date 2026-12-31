@@ -1,9 +1,4 @@
-//! Signing in to services, and where keys are kept.
+//! Signing in to services: the center's part, and the accounts that several apps share.
 
-pub mod chatgpt;
-pub mod copilot_account;
-pub mod device_sign_in;
 pub mod identities;
-pub mod key_sign_in;
-pub mod loopback;
-pub mod secrets;
+pub use mobius_center::sign_in::*;

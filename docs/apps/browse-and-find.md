@@ -240,6 +240,7 @@ Your whole workspace as a drive.
   **Email…** in the right-click menu puts it on a new message in Mail, and nothing is sent until you press Send. A
   document or a note goes as Word, a workbook as Excel, a deck as PowerPoint and anything else as it is; no copy is left
   in Exports. A photo goes with its edits, and a locked note stays where it is.
+  In a space, **From Mobius…** and **Use in…** show what the space holds first.
 - **Files no app keeps**, such as one in Downloads or one opened from a drive: a Word, Excel or PowerPoint file opens
   as a copy in Docs, Sheets or Slides, and a picture, a PDF or a text shows first, with **Open in Photo** or **Open in
   PDF**. The copy goes in a folder named From Files, and the file itself stays as it is. Opened again, the same copy opens.

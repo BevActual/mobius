@@ -8,6 +8,7 @@ import type { DeletedNote, NoteHit, NotePage } from '@mobius/shared';
 import { hasTag, onShowTag, tagCounts } from '../pages/note-tags';
 import { relativeTime } from '../time/relative-time';
 import { dayLabel, timeLabel, weekdayLabel } from '../time/dates';
+import { hasOwnFolder, ownFolder } from './own-folder';
 import type { NotesState } from './useNotes';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from '../between/FromMobius';
@@ -38,13 +39,16 @@ const FILL_LATER = 350;
 
 /** A new page in `group`, or the first folder, or a folder made with the default name when there is none. */
 export function newItemIn(notes: NotesState, group: string | null | undefined, fallback?: string): void {
-  const into = group || notes.notebooks[0]?.name;
-  if (into) void notes.createPage(into);
-  else if (fallback) void notes.createNotebook(fallback).then((made) => { if (made) void notes.createPage(made); });
+  const make = (own: string | null) => {
+    const into = group || own || notes.notebooks[0]?.name;
+    if (into) void notes.createPage(into);
+    else if (fallback) void notes.createNotebook(fallback).then((made) => { if (made) void notes.createPage(made); });
+  };
+  if (group || !hasOwnFolder()) make(null); else void ownFolder(notes).then(make);
 }
 /** A page made from one of the app's starts (starts.ts), in the first folder, or a folder made with the default name. */
 export async function startPage(notes: NotesState, start: PageStart, fallback: string): Promise<void> {
-  const into = notes.notebooks.find((n) => !isTemplate(`${n.name}/`))?.name ?? (await notes.createNotebook(fallback));
+  const into = (await ownFolder(notes)) ?? notes.notebooks.find((n) => !isTemplate(`${n.name}/`))?.name ?? (await notes.createNotebook(fallback));
   const now = new Date();
   if (into) await notes.createPage(into, fillTemplate(start.title, now), fillTemplate(start.content, now));
 }

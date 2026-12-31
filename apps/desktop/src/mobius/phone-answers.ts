@@ -43,7 +43,7 @@ function approvalOf(w: AgentWaiting): NonNullable<PhoneChat['approval']> {
   const shown = previewArguments(w.tool, w.arguments);
   const notes = [
     // As the card on the computer says it: the person may not have asked for this themselves.
-    w.origin ? (w.earlier ? `Mobius read ${w.origin} in this conversation.` : `Asked by text in ${w.origin}, not by you.`) : null,
+    w.origin ? (w.earlier ? `Mobius read ${w.origin} in this thread.` : `Asked by text in ${w.origin}, not by you.`) : null,
     finalNote(w.tool),
   ].filter((n): n is string => n !== null);
   return { requestId: w.requestId, words: wants(w), detail: shown?.text ?? plainly(w.arguments), notes };
@@ -54,17 +54,17 @@ async function waiting(api: Api, foresight: boolean): Promise<{ items: PhoneItem
   const ready = foresight ? foresightState().ready.filter((r) => r.until > Date.now()) : [];
   const asking = await Promise.all(chats.filter((c) => c.waiting > 0).map(async (c): Promise<PhoneItem> => {
     const w = (await api.agent!.waiting(c.id).catch(() => []))[0];
-    return { key: `chat:${c.id}`, app: 'agent', title: c.title.trim() || 'New chat', text: w ? `Wants to ${wants(w)}` : 'Mobius has a question' };
+    return { key: `chat:${c.id}`, app: 'agent', title: c.title.trim() || 'New thread', text: w ? `Wants to ${wants(w)}` : 'Mobius has a question' };
   }));
   return {
     items: [...ready.map((r) => ({ key: `ready:${r.id}`, app: readyApp(r), title: r.title, text: r.why })), ...asking],
-    chats: [...chats].sort((a, b) => b.updated_ms - a.updated_ms).slice(0, MOST_CHATS).map((c) => ({ conversation: c.id, title: c.title.trim() || 'New chat', at: c.updated_ms })),
+    chats: [...chats].sort((a, b) => b.updated_ms - a.updated_ms).slice(0, MOST_CHATS).map((c) => ({ conversation: c.id, title: c.title.trim() || 'New thread', at: c.updated_ms })),
   };
 }
 
 async function chat(api: Api, id: string): Promise<PhoneChat> {
   const agent = api.agent ?? refuse('Mobius is not available.');
-  const info = (await agent.conversations()).find((c) => c.id === id) ?? refuse('That chat isn’t there any more.');
+  const info = (await agent.conversations()).find((c) => c.id === id) ?? refuse('That thread isn’t there any more.');
   const [history, asks, question] = await Promise.all([agent.history(id), agent.waiting(id), agent.question(id)]);
   const messages: PhoneChat['messages'] = [];
   for (const m of history) {
@@ -74,7 +74,7 @@ async function chat(api: Api, id: string): Promise<PhoneChat> {
   }
   const state = asks[0] || question ? 'needs_you' : info.activity === 'working' ? 'working' : info.activity === 'failed' ? 'failed' : 'done';
   return {
-    conversation: id, title: info.title.trim() || 'New chat', state, messages: messages.slice(-MOST_MESSAGES),
+    conversation: id, title: info.title.trim() || 'New thread', state, messages: messages.slice(-MOST_MESSAGES),
     ...(asks[0] ? { approval: approvalOf(asks[0]) } : {}),
     ...(question ? { question: { callId: question.callId, text: question.question, choices: question.choices } } : {}),
   };
@@ -82,7 +82,7 @@ async function chat(api: Api, id: string): Promise<PhoneChat> {
 
 async function ask(api: Api, text: string, conversation: string | undefined, options: { images?: string[]; ask?: boolean } = {}): Promise<{ conversation: string }> {
   const agent = api.agent ?? refuse('Mobius is not available.');
-  if (conversation && !(await agent.conversations()).some((c) => c.id === conversation)) refuse('That chat isn’t there any more.');
+  if (conversation && !(await agent.conversations()).some((c) => c.id === conversation)) refuse('That thread isn’t there any more.');
   const id = conversation ?? conversationIdFor(MAIN_BOT_ID, crypto.randomUUID());
   const sent = await agent.send(id, text, undefined, { app: 'phone', ...options });
   if (!sent.ok) refuse(sent.error);

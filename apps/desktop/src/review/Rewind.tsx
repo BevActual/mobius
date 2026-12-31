@@ -1,26 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TurnRecord } from '@mobius/shared';
-import { describeChange } from './ReviewStrip';
+import { appsOf } from './ReviewStrip';
 import { timeLabel } from '../common/time/dates';
 import { UndoToast } from '../ui';
 
-const APP_OF_KIND: Record<string, string> = {
-  Note: 'Notes', Doc: 'Docs', Deck: 'Slides', Sheet: 'Sheets', Tasks: 'Tasks', Calendar: 'Calendar', Code: 'Code', Design: 'Design',
-  Board: 'Whiteboard', Report: 'Research', Article: 'Reader', Database: 'Database', Photo: 'Photo', Song: 'Music', Cut: 'Video', Skill: 'Skills', File: 'Files',
-};
-
-/** The apps a set of workspace files belong to, each once, in the order first seen. */
-export function appsOf(files: readonly string[]): string[] {
-  return [...new Set(files.map((f) => APP_OF_KIND[describeChange(f).kind] ?? 'Files'))];
-}
-
 /** "Rewind 3 later turns? Mail, Sheets will change." */
-export function rewindQuestion(later: number, apps: readonly string[], synced = 0): string {
+export function rewindQuestion(later: number, apps: readonly string[], synced = 0, kept = 0): string {
   const turns = later === 0 ? 'Rewind to here?' : `Rewind ${later === 1 ? '1 later turn' : `${later} later turns`}?`;
   const change = apps.length === 0 ? 'Nothing in your apps will change.' : `${apps.join(', ')} will change.`;
   // Files in folders that sync with a drive change there too, at the next sync.
   const drives = synced === 0 ? '' : ` This also changes ${synced === 1 ? '1 file' : `${synced} files`} on your drive.`;
-  return `${turns} ${change}${drives}`;
+  const stay = kept === 0 ? '' : ` ${kept === 1 ? '1 file you or another thread changed too stays as it is.' : `${kept} files you or another thread changed too stay as they are.`}`;
+  return `${turns} ${change}${drives}${stay}`;
 }
 
 /**
@@ -35,8 +26,8 @@ export function turnOfLine<T extends { when: number }>(turns: readonly T[], when
 const when = (ms: number) => timeLabel(ms);
 
 /**
- * The open conversation's turns, newest first, in Activity. "Rewind to here" puts every app back as it was right after
- * that turn and takes out the turns after it; it asks once, naming what will change, and can be undone for a moment.
+ * The open conversation's turns, newest first, in Activity. "Rewind to here" puts back what this chat changed after that
+ * turn, in every app, and takes out the turns after it; it asks once, naming what will change, and can be undone for a moment.
  */
 export function Turns({ conversation, busy, version = 0, rewindTo }: {
   conversation: string;
@@ -75,7 +66,7 @@ export function Turns({ conversation, busy, version = 0, rewindTo }: {
     asked.current = rewindTo;
     void (async () => {
       const preview = await api?.rewindPreview?.(conversation, rewindTo).catch(() => null);
-      if (preview && preview.ok) setAsking({ start: rewindTo, question: rewindQuestion(preview.later, appsOf(preview.files), preview.synced) });
+      if (preview && preview.ok) setAsking({ start: rewindTo, question: rewindQuestion(preview.later, appsOf(preview.files), preview.synced, preview.kept?.length) });
     })();
   }, [api, conversation, rewindTo, hasTurn]);
   if (!api?.rewind || (turns.length === 0 && !rewound)) return null;
@@ -84,7 +75,7 @@ export function Turns({ conversation, busy, version = 0, rewindTo }: {
     setProblem(null);
     const preview = await api.rewindPreview?.(conversation, start).catch(() => null);
     if (!preview || !preview.ok) { setProblem(preview && !preview.ok ? preview.error : 'That turn cannot be rewound to.'); return; }
-    setAsking({ start, question: rewindQuestion(preview.later, appsOf(preview.files), preview.synced) });
+    setAsking({ start, question: rewindQuestion(preview.later, appsOf(preview.files), preview.synced, preview.kept?.length) });
   };
   const rewind = async (turn: TurnRecord) => {
     setAsking(null);
@@ -92,6 +83,7 @@ export function Turns({ conversation, busy, version = 0, rewindTo }: {
     const result = await api.rewind!(conversation, turn.start).catch(() => null);
     if (!result || !result.ok) { setProblem(result && !result.ok ? result.error : 'That could not be rewound.'); return; }
     setRewound({ undo: result.undo, ask: turn.ask });
+    setProblem(result.said ?? null);
     await load();
   };
   const undo = async () => {
@@ -100,6 +92,7 @@ export function Turns({ conversation, busy, version = 0, rewindTo }: {
     const result = await api.undoRewind?.(conversation, rewound.undo).catch(() => null);
     setRewound(null);
     if (!result || !result.ok) setProblem(result && !result.ok ? result.error : 'That could not be undone.');
+    else setProblem(result.said ?? null);
     await load();
   };
   return (
@@ -111,7 +104,7 @@ export function Turns({ conversation, busy, version = 0, rewindTo }: {
         </div>
       )}
       {problem && <p className="review-problem" role="alert">{problem}</p>}
-      <ul className="clist turn-list" role="list" aria-label="Turns of this conversation">
+      <ul className="clist turn-list" role="list" aria-label="Turns of this thread">
         {turns.map((t, i) => (
           <li key={`${t.start}-${t.when}`} className="clist-item turn-row" aria-label={`Turn at ${when(t.when)}`}>
             <span className="turn-ask">{t.ask ? `“${t.ask}”` : 'A turn'}</span>

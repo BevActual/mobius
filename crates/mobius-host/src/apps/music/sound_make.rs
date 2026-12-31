@@ -49,6 +49,18 @@ pub fn address(preference: &str) -> String {
     std::env::var("MOBIUS_SOUND_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| preference.to_owned()).trim_end_matches('/').to_owned()
 }
 
+/// Where Make sends its takes: the stand-in when one is set (tests), Mobius's own server when it's set up, otherwise
+/// the address in Preferences. Err when the add-on is set up but its server would not start.
+pub fn address_on(device: &crate::sound::sound_local::DeviceSound, preference: &str) -> Result<String, String> {
+    if std::env::var("MOBIUS_SOUND_URL").is_ok_and(|u| !u.is_empty()) {
+        return Ok(address(preference));
+    }
+    match device.url() {
+        Some(url) => url,
+        None => Ok(address(preference)),
+    }
+}
+
 /// Makes the takes and saves them in `folder`/Samples/Made, named from the words. Answers `{ ok, files }`, or
 /// `{ ok: false, message, setup }` with `setup` true when no server answered, so the window can offer the address.
 pub fn make(url: &str, folder: &Path, ask: &Ask) -> Value {
@@ -116,7 +128,7 @@ pub(crate) fn save(dir: &Path, stem: &str, bytes: &[u8], about: &Value) -> Resul
             Ok(mut out) => {
                 std::io::Write::write_all(&mut out, bytes).map_err(|e| format!("The sound could not be saved: {e}"))?;
                 // What made it, so the same take can be asked for again; losing it loses nothing else.
-                let _ = std::fs::write(dir.join(format!("{file}.json")), about.to_string());
+                let _ = mobius_save::whole(dir.join(format!("{file}.json")), about.to_string());
                 return Ok(file);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}

@@ -56,6 +56,9 @@ pub struct RegisterExternalParams {
     #[serde(default)]
     pub resource_origin: bool,
     #[serde(default)]
+    #[ts(optional)]
+    pub resource_folder: Option<String>,
+    #[serde(default)]
     #[ts(type = "unknown")]
     pub input_schema: Option<Value>,
 }
@@ -287,6 +290,9 @@ fn dispatch(core: &mut Core, extension: &mut dyn Extension, method: &str, params
             let mut spec = ToolSpec::new(&params.name, &params.description, &params.capability).map_err(|e| RpcError::invalid_params(e.to_string()))?;
             if let Some(key) = &params.resource_arg {
                 spec = spec.with_resource_arg(key);
+            }
+            if let Some(folder) = &params.resource_folder {
+                spec = spec.with_resource_folder(folder);
             }
             if params.resource_origin {
                 spec = spec.with_origin_resource();

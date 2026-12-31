@@ -4,7 +4,8 @@ import { MAIN_BOT_ID, botOfConversation, conversationIdFor, splitContext, type C
 import { preferencesSettled } from '../common/basics/usePreferences';
 import { saysThis } from '../live/live-pointing';
 import { liveNow, withLiveReads } from '../live/live-state';
-import { findToolArguments, findToolResult, initialConversation, reduce, unansweredIn, type ConversationState } from './conversation';
+import { forgetBox } from './message-box';
+import { findToolArguments, findToolResult, initialConversation, listOrder, reduce, unansweredIn, type ConversationState } from './conversation';
 
 /**
  * A turn's steps, with the time since it was sent, on the console as `[mobius] turn …`: the e2e runs print these, so a
@@ -86,9 +87,11 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
   const heard = useRef(new Set<string>());
   /** The chat whose running turn this window sent, until it ends. */
   const ownTurn = useRef<string | null>(null);
+  const lists = useRef(listOrder());
   const readList = useCallback(async () => {
+    const asked = lists.current.ask();
     const all = await window.mobius.agent.conversations();
-    setList(all);
+    if (lists.current.mayShow(asked)) setList(all);
     return all;
   }, []);
   const refresh = useCallback(async () => { await readList(); }, [readList]);
@@ -98,6 +101,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
       window.mobius.agent.onNotification((notification) => {
         if (notification.method === 'agent.event' && TIMED.has(notification.params.event.kind)) turnLog(`${notification.params.event.kind}${notification.params.conversation === active.current ? '' : ' (in another chat)'}`);
         dispatch({ type: 'notification', notification });
+        if (notification.method === 'agent.event' && ['done', 'failed', 'cancelled'].includes(notification.params.event.kind)) lists.current.ended();
         if (notification.method === 'agent.event' && ['done', 'failed', 'cancelled', 'needs_approval', 'tool_result', 'question'].includes(notification.params.event.kind)) void refresh();
         // A turn that started elsewhere (a schedule, the background) is listed as working from its first word, not only
         // once it ends: Running jobs and All chats show it while it runs.
@@ -144,7 +148,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
   // the pill, even before it says anything.
   useEffect(() => {
     const open = list.find((c) => c.id === id);
-    if (open) dispatch({ type: 'running', conversation: id, working: open.activity === 'working' });
+    if (open && lists.current.holds()) dispatch({ type: 'running', conversation: id, working: open.activity === 'working' });
   }, [list, id]);
 
   // A restarting core has lost the turn that was running.
@@ -306,6 +310,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
     async (target: string) => {
       const result = await window.mobius.agent.deleteConversation(target);
       if (!result.ok) return result.error;
+      forgetBox(target);
       const rest = (await window.mobius.agent.conversations()).filter((c) => c.id !== target);
       setList(rest);
       if (target === active.current) {

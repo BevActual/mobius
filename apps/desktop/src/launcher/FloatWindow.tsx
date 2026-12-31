@@ -139,7 +139,7 @@ function Field({ shown, onAsk, chips }: { shown: boolean; onAsk: (text: string) 
         onActivateTab={(id) => run({ kind: 'tab', id })}
         onOpenApp={(app: AppId) => run({ kind: 'app', app })}
         pinned={appearance.value.sidebarApps}
-        onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps as typeof appearance.value.sidebarApps })}
+        onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps })}
         onOpenRecent={(item) => run({ kind: 'recent', app: item.app, ref: item.ref, label: item.label })}
         places={{ home: place('home'), activity: place('activity'), abilities: place('abilities'), settings: place('settings') }}
         onOpenMobius={() => run({ kind: 'mobius' })}

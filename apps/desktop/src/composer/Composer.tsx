@@ -2,7 +2,7 @@ import { KeyCaps } from '../ui/Tooltip';
 import { LivingTrefoil } from '../ui/DotMatrix';
 import { useWorkingLook } from '../mobius/working-look';
 import { ChoiceMenu } from '../ui/Popover';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { ActionRow } from '../mobius/ActionsSlot';
 import { MobiusMark } from '../common/basics/MobiusMark';
@@ -106,6 +106,8 @@ export interface ComposerProps {
   onDraft: (text: string) => void;
   context: ContextItem[];
   onContext: (items: ContextItem[]) => void;
+  pictures: string[];
+  onPictures: (next: SetStateAction<string[]>) => void;
   canType: boolean;
   busy: boolean;
   configured: boolean;
@@ -153,7 +155,10 @@ function inMainWindow(): boolean {
   return label === undefined || label === 'main';
 }
 
-export function Composer({ dropped = null, takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, tidy = false, conversation }: ComposerProps) {
+/** The last pictures dropped on the window that a composer took. */
+let droppedTaken = 0;
+
+export function Composer({ dropped = null, takeFocus = true, draft, onDraft, context, onContext, pictures, onPictures: setPictures, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, tidy = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -194,10 +199,14 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
   const chooseBestFit = (on: boolean) => { setBestFitOn(on); saveBestFit(on); };
   const [adding, setAdding] = useState(false);
   // Pictures for this message, for models that read them; sent with it and then cleared.
-  const [pictures, setPictures] = useState<string[]>([]);
   // Pictures dropped on the window around it.
   const droppedAt = dropped?.token;
-  useEffect(() => { if (dropped) setPictures((was) => [...was, ...dropped.pictures].slice(0, MAX_PICTURES)); }, [droppedAt]);
+  useEffect(() => {
+    // Once each: a composer made again later is not handed what the last one already took.
+    if (!dropped || dropped.token === droppedTaken) return;
+    droppedTaken = dropped.token;
+    setPictures((was) => [...was, ...dropped.pictures].slice(0, MAX_PICTURES));
+  }, [droppedAt]);
   const pictureInput = useRef<HTMLInputElement>(null);
   const [camera, setCamera] = useState(false);
   const addPictures = async (files: readonly Blob[]) => {
@@ -975,7 +984,7 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
                   </button>
                 )}
                 {tidy && <>
-                  <p className="popmenu-heading popmenu-plus-heading popmenu-separated" aria-hidden="true">This chat</p>
+                  <p className="popmenu-heading popmenu-plus-heading popmenu-separated" aria-hidden="true">This thread</p>
                   <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" disabled={busy} title={`${modeInfo.hint}. Shift+Tab in the message box changes it.`} onClick={() => { close(); bring('mode'); }}><span>Mode</span><span className="model-effort-value">{modeInfo.name}</span>{ARROW}</button>
                   <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" disabled={!configured || busy} onClick={() => { close(); bring('model'); }}><span>Model</span><span className="model-effort-value">{modelShown === 'Model' ? '' : modelShown}</span>{ARROW}</button>
                   {canUseComputer() && <button type="button" role="menuitemcheckbox" aria-checked={preferences.value.computerUse} className="popmenu-item popmenu-checkable" title="Mobius can see and use other programs on this computer. Sending, paying or deleting still asks." onClick={() => { close(); void preferences.set({ computerUse: !preferences.value.computerUse }); }}><Check on={preferences.value.computerUse} /><span>Use this computer</span></button>}
@@ -1036,10 +1045,10 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
               onChange={(id) => { const option = PERMISSIONS.find((p) => p.id === id); if (option) choosePermission(option); }}
               choices={PERMISSIONS.map((option) => ({ value: option.id, label: option.name, meaning: option.hint }))}
               footer={[
-                ...(conversation ? [{ label: everything ? 'Stop running everything in this chat' : 'Run everything in this chat…', run: toggleEverything }] : []),
+                ...(conversation ? [{ label: everything ? 'Stop running everything in this thread' : 'Run everything in this thread…', run: toggleEverything }] : []),
                 { label: 'Always ask and never lists…', run: () => onOpenSettings('safety') },
               ]}
-              trigger={<button type="button" className="pill pill-compact" data-space={inSpace ? '' : undefined} data-auto={inSpace?.auto || undefined} data-everything={everything || undefined} aria-label={`Permission: ${everything ? 'Run everything' : inSpace?.name ?? permission.name}`} title={everything ? 'Run everything in this chat: steps run without asking, commands and scripts too, and a script can still change or remove files. Mobius still asks before paying, sending to other people, deleting, pushing or publishing, reading secrets and confirming in another program. Something Mobius reads from outside can still mislead it, so use it for work you can undo.' : inSpace ? inSpace.title : `Permission: ${permission.name}. ${permission.hint}`}><span className="pill-text"><span className="pill-long">{everything ? 'Run everything' : inSpace?.name ?? permission.name}</span><span className="pill-short">{everything ? 'All' : inSpace?.short ?? permission.short}</span></span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
+              trigger={<button type="button" className="pill pill-compact" data-space={inSpace ? '' : undefined} data-auto={inSpace?.auto || undefined} data-everything={everything || undefined} aria-label={`Permission: ${everything ? 'Run everything' : inSpace?.name ?? permission.name}`} title={everything ? 'Run everything in this thread: steps run without asking, commands and scripts too, and a script can still change or remove files. Mobius still asks before paying, sending to other people, deleting, pushing or publishing, reading secrets and confirming in another program. Something Mobius reads from outside can still mislead it, so use it for work you can undo.' : inSpace ? inSpace.title : `Permission: ${permission.name}. ${permission.hint}`}><span className="pill-text"><span className="pill-long">{everything ? 'Run everything' : inSpace?.name ?? permission.name}</span><span className="pill-short">{everything ? 'All' : inSpace?.short ?? permission.short}</span></span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
             />
           </span>
           {inRow('model', false) && <PopMenu label="Model" buttonLabel={modelShown === 'Model' ? 'Model' : `Model: ${modelShown}`} className="pill pill-model" disabled={!configured || busy} onOpen={loadModels} title={bestFit ? `Model: Best fit (${quickName} for short questions, ${modelName} for the rest)${effort ? ` · ${effortLabel} effort` : ''}` : modelName ? `Model: ${modelName}${effort ? ` · ${effortLabel} effort` : ''}` : 'Model'} trigger={<><svg className="pill-model-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" /><path d="M6 2v2M10 2v2M6 12v2M10 12v2M2 6h2M2 10h2M12 6h2M12 10h2" /></svg><span className="pill-text">{bestFit ? 'Best fit' : pillName || 'Model'}{effort ? <span className="pill-suffix"> · {effortLabel}</span> : null}</span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></>}>

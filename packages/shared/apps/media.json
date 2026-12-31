@@ -1,0 +1,15 @@
+{
+  "id": "media",
+  "name": "Media",
+  "group": "Essentials",
+  "also": "Films Movies TV Shows Music Songs Albums Podcasts Audiobooks Player Library Plex Jellyfin Kodi VLC iTunes Apple Music Spotify Pocket Casts Overcast Audible Playlists Watch Listen",
+  "things": [
+    { "kind": "library", "label": "Library", "one": "media library", "many": "media libraries", "folder": "media", "ends": [".json"], "page": false, "calls": "media", "tells": "path", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "media/*" }],
+    "change": [{ "can": "files.write", "in": "media/*" }],
+    "tools": { "own": [], "with": [] },
+    "checksNone": "Nothing looks over it yet"
+  }
+}

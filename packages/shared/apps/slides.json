@@ -1,0 +1,19 @@
+{
+  "id": "slides",
+  "name": "Slides",
+  "group": "Business",
+  "things": [
+    { "kind": "deck", "label": "Deck", "one": "deck", "many": "decks", "folder": "slides", "ends": [".md"], "page": true, "calls": "slides", "tells": "path", "sync": true }
+  ],
+  "takes": [
+    { "form": "picture", "as": "On a new slide", "new": "A new deck" },
+    { "form": "lines", "as": "On a new slide", "new": "A new deck" },
+    { "form": "table", "as": "On a new slide", "new": "A new deck" }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "slides/*" }],
+    "change": [{ "can": "files.write", "in": "slides/*" }],
+    "tools": { "own": [], "with": [] },
+    "checks": [{ "tool": "look.check", "after": ["files.write", "files.edit"], "in": "slides/", "runs": "itself" }]
+  }
+}

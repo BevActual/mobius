@@ -1,9 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ToolbarControls, ToolbarMode, useOneBarShell } from './AppFrame';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
+import { ToolbarControls, ToolbarMode, useNoSide, useOneBarShell } from './AppFrame';
 import { Menu, type MenuEntry } from './Menu';
-import { usePanelEntries } from './PanelLayout';
+import { DOCK_KEYS, LIST_KEY, usePanelEntries } from './PanelLayout';
+import { useOwnName } from './bar-own';
+import { BAR_ICONS } from './bar-icons';
+import { useInspector } from './PanelTabs';
 import { Popover } from './Popover';
-import { dropBar, foldFrom, onceEach, setBar, withWindowRow, type ToolList } from './one-bar';
+import { barNow, dropBar, foldFrom, onBar, onceEach, setBar, withWindowRow, type ToolList } from './one-bar';
 
 /**
  * The one-row top bar (docs/design/guide.md, The top bar): what is open at the start, then Undo and the tools for the
@@ -28,6 +31,8 @@ export interface BarTool {
   menu?: readonly MenuEntry[];
   /** Or a small panel of its own under itself (Docs' Style). It is given what closes it. */
   panel?: (close: () => void) => ReactNode;
+  /** The app's inspector panel with the same and more, by its id (`PanelTab`): the small panel offers to keep it open at the side, and while it is there the tool puts it away. */
+  side?: string;
   pressed?: boolean;
   disabled?: boolean;
   /** A small number on it: how many wait there. */
@@ -40,11 +45,14 @@ export interface BarModes { label: string; now: string; items: readonly { id: st
 const keep = (e: { preventDefault: () => void }) => e.preventDefault();
 const PLUS = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>;
 const FOLDED = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 4.500 4.500-4.500 4.500M10.500 5.500 15 10l-4.500 4.500" /></svg>;
+const SIDE = <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="11" rx="2" /><path d="M12 4.500v11" /></svg>;
 const DOWN = <svg viewBox="0 0 12 12" className="one-down" aria-hidden="true"><path d="M3 4.500l3 3 3-3" /></svg>;
 
 /** One icon button of the bar, the same at both its ends. */
 export function OneTool({ tool, align = 'start' }: { tool: BarTool; align?: 'start' | 'end' }) {
   const [open, setOpen] = useState(false);
+  const beside = useInspector(), noSide = useNoSide(), atSide = tool.side !== undefined && beside.open && beside.active === tool.side;
+  if (atSide) return <OneTool align={align} tool={{ label: tool.label, icon: tool.icon, title: `Put ${tool.label} away from the side`, pressed: true, run: () => beside.setOpen(false) }} />;
   const opens = tool.menu || tool.panel;
   const button = (
     <button type="button" className="one-tool" aria-label={tool.name ?? tool.label} title={tool.title ?? tool.name ?? tool.label} disabled={tool.disabled}
@@ -52,7 +60,9 @@ export function OneTool({ tool, align = 'start' }: { tool: BarTool; align?: 'sta
       {tool.icon}{tool.count ? <span className="one-badge" aria-hidden="true">{tool.count > 99 ? '99+' : tool.count}</span> : null}
     </button>
   );
-  if (tool.panel) return <Popover label={tool.name ?? tool.label} align={align} trigger={button} open={open} onOpenChange={setOpen}>{tool.panel(() => setOpen(false))}</Popover>;
+  if (tool.panel) return <Popover label={tool.name ?? tool.label} align={align} trigger={button} open={open} onOpenChange={setOpen}>{tool.panel(() => setOpen(false))}
+    {noSide && tool.side !== undefined && beside.panels.some((p) => p.id === tool.side) && <button type="button" className="one-side" onClick={() => { setOpen(false); beside.show(tool.side!); }}>{SIDE}Keep open at the side</button>}
+  </Popover>;
   return tool.menu ? <Menu label={tool.name ?? tool.label} align={align} entries={tool.menu} trigger={button} /> : button;
 }
 
@@ -61,11 +71,26 @@ export function OneBarEnd({ children, last = false }: { children: ReactNode; /**
   return <ToolbarMode><span className="one-own" data-last={last || undefined}>{children}</span></ToolbarMode>;
 }
 
+/**
+ * The open thing's name where the app draws it in a place of its own (the Browser's address): `trigger` opens the menu
+ * the name opens elsewhere, and while this is drawn the bar leaves its own name out, for the eye only. Mark what the
+ * app's list should open under with `data-list-from`.
+ */
+export function OneBarName({ app, trigger }: { app: string; trigger: ReactElement }) {
+  useOwnName(app);
+  const { name } = useSyncExternalStore(onBar, barNow, barNow);
+  return name.length > 0 ? <Menu label="File" entries={name} trigger={trigger} /> : trigger;
+}
+
 /** A folded tool as rows of the » menu: a tool with choices gives its choices. */
 const folded = (t: BarTool): MenuEntry[] => t.menu
   ? t.menu.map((e, i) => ({ ...e, separated: i === 0 || e.separated === true }))
   : [{ label: t.name ?? t.label, icon: t.icon, run: t.run ?? (() => undefined), ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }];
 
+/** The key of the app's list as it is shown: ⌘\\ on a Mac, Alt+L elsewhere. */
+const listKey = () => (typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? DOCK_KEYS.left.replace('mod+', '⌘') : LIST_KEY.replace(/^a|l$/g, (c) => c.toUpperCase()));
+/** The least room a field in the bar has (`.one-bar-field`: Sheets' cell and what is in it), before tools fold for it; `data-least` says another. */
+const leastOf = (field: HTMLElement | null) => (field ? Number(field.dataset.least) || 260 : 0);
 /** About how wide the ways of working are as one button. */
 const MODE_NOW = 110;
 
@@ -83,7 +108,7 @@ function useFit(count: number, tools: string) {
     const place = el?.closest<HTMLElement>('.one-place');
     if (!el || !place) return undefined;
     const fit = () => {
-      const room = place.getBoundingClientRect().right - el.getBoundingClientRect().left;
+      const room = place.getBoundingClientRect().right - el.getBoundingClientRect().left - leastOf(place.querySelector<HTMLElement>('.one-bar-field'));
       // Measured with everything showing: taken out of the row's flow for a moment, before anything is painted.
       el.setAttribute('data-measuring', '');
       const all = [...el.querySelectorAll<HTMLElement>('[data-folds] > *')];
@@ -103,6 +128,8 @@ function useFit(count: number, tools: string) {
     if (typeof ResizeObserver === 'undefined') return undefined;
     const sizes = new ResizeObserver(fit);
     sizes.observe(place);
+    const slot = place.querySelector('.one-slot');
+    if (slot) sizes.observe(slot);
     return () => sizes.disconnect();
   }, [el, tools]);
   return { ref: setEl, fits, tight };
@@ -149,7 +176,9 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
   const flat = shown.flat();
   const { ref, fits, tight } = useFit(flat.length, `${note ?? ''}|${modes?.now ?? ''}|${shown.map((g) => g.map((t) => t.label).join()).join('|')}`);
   // The panels an app has beside its work: shown and hidden from its file's name.
-  const panels = usePanelEntries({ app: shell.panels, shell: [...shell.own] });
+  // A list that opens over the page is not one of them: it is the name's first row.
+  const lists = (shell.panels?.panels ?? []).filter((p) => p.over);
+  const panels = usePanelEntries({ app: shell.panels ? { ...shell.panels, panels: shell.panels.panels.filter((p) => !p.over) } : null, shell: [...shell.own] });
   // Told on every drawing, so what a row does is always what it does now.
   const id = useRef(Symbol('bar')).current;
   useEffect(() => {
@@ -162,7 +191,9 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
     const listed = new Set(file.map((e) => e.label));
     // In Settings the panels are those of the app underneath, out of sight until it closes.
     const show = panels.length > 1 && app !== 'settings' ? panels.filter((e) => !listed.has(e.label) && !omit.includes(e.label)).map((e, i) => ({ ...e, separated: i === 0 })) : [];
-    setBar(id, { app, name: [...file, ...show], tools: onceEach(own, [...(show.length ? [{ label: 'Panels', entries: show }] : []), ...shell.more]) }, bare);
+    const open = app === 'settings' ? [] : lists.map((p): MenuEntry => ({ label: `${p.name}…`, icon: BAR_ICONS.folder, keys: listKey(), run: () => shell.panels!.toggle(p.id) }));
+    const rows = [...file, ...show].map((e, i) => (i === 0 && open.length ? { ...e, separated: true } : e));
+    setBar(id, { app, name: [...open, ...rows], tools: onceEach(open.length ? [{ label: 'File', entries: open }, ...own] : own, [...(show.length ? [{ label: 'Panels', entries: show }] : []), ...shell.more]) }, bare);
   });
   useEffect(() => () => dropBar(id), [id]);
   let at = 0;

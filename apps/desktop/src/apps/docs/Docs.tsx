@@ -1,3 +1,6 @@
+import { listOf } from '../../common/between/handing';
+import { givePicked } from '../../common/between/from-page';
+import { useHanded } from '../../common/between/useHanded';
 import { settleGone, settleIn, settleKept } from '../../common/pages/settle';
 import { notePlace, placeOf } from '../../common/pages/doc-places';
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
@@ -7,7 +10,8 @@ import { EditorContent, useEditorState, type Editor } from '@tiptap/react';
 import { Extension, generateHTML } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
-import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { TaskItem } from '@tiptap/extension-list';
+import { PageTaskList } from '../../common/pages/list-read';
 import { BulletToTask } from '../../common/pages/task-shortcut';
 import { Placeholder } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
@@ -19,6 +23,7 @@ const DOC_STATES = new KeptStates();
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from '../../review/ReviewStrip';
+import { turnShown } from '../../review/shown-turn';
 import { readBefore } from '../../review/readBefore';
 import { useLanded } from '../../editor/landed';
 import { beforeOf, carryEdits, changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from '../../editor/line-diff';
@@ -47,6 +52,7 @@ import { chosenRange, markChosen } from '../../common/pages/chosen-words';
 import { DocMargin } from './DocMargin';
 import { DocBeside } from './DocBeside';
 import { DocsBar } from './DocsBar';
+import { DocPageSetup } from './DocPageSetup';
 import { ASK_HERE } from '../../mobius/AskBox';
 import { CommentComposer, CommentList, commentLine, useNoteComments } from '../../common/pages/NoteComments';
 import { NoteHistory, dayOf } from '../../common/pages/NoteHistory';
@@ -59,15 +65,16 @@ import { linkTo, pageOfLink, pagesMatching } from '../../common/pages/note-links
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from '../notes/knowledge/wiki-links';
 import { isTemplate, acceptGroup, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from '../../common/pages/docs-view';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
-import { AppMenu, BAR_ICONS, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from '../../ui';
+import { AppMenu, BAR_ICONS, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useNoSide, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from '../../ui';
 import { APP_ICONS } from '../../common/basics/Rail';
 import { timeLabel } from '../../common/time/dates';
 import { relativeTime } from '../../common/time/relative-time';
 import { publishOutline, toHeading } from '../../common/pages/docs-outline';
+import { DocTicks } from './DocTicks';
 import { DocOutlinePanel } from '../../common/pages/DocOutlinePanel';
 import { docPictures } from './publish/publish-layout';
 import { picturesForOffice } from '../../common/media/drawn-picture';
-import { hasPageMarks, loadSetup, pageRule, saveSetup, textWidth, type Numbers, type PageSetup } from './doc-page-setup';
+import { loadSetup, pageRule, saveSetup, textWidth, type PageSetup } from './doc-page-setup';
 import { Highlight } from '../../common/pages/note-highlight';
 import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
@@ -92,6 +99,8 @@ import '../../common/pages/docs-one.css';
 import { afterPaint, askingMobius, focusOpened } from '../../ui/frame';
 import { EMAIL_NEEDS_ACCOUNT, emailFile } from '../../common/between/email-file';
 import { saveToPdfs } from '../../common/pages/save-pdf';
+import { useMadeWorld } from '../../common/made/made-data';
+import { docChecks } from './doc-checks';
 
 export const DEFAULT_FOLDER = 'Documents';
 
@@ -313,7 +322,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
   onTool?: (tool: WritingTool, selection: string | null) => void;
   busy: boolean;
   /** What the document can do beyond writing; absent where the folder does not keep these (the wiki). */
-  extras: { /** What is done to the whole document: rename, move, trash. */ file?: readonly MenuEntry[]; onLink: () => void; onFile?: () => void; /** The card that finds a paper to cite (DocCite.tsx). */ onCite?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; canEmail?: boolean; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; onComment?: () => void; onNextComment?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
+  extras: { /** What is done to the whole document: rename, move, trash. */ file?: readonly MenuEntry[]; onLink: () => void; onFile?: () => void; /** The card that finds a paper to cite (DocCite.tsx). */ onCite?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; canEmail?: boolean; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; onComment?: () => void; onNextComment?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; /** The page's own settings, for Style at the side. */ page?: ReactNode; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
   /** The folder's own controls at the end of the row (Knowledge's versions). */
   trailing?: ReactNode;
   /** Drawn in the window's toolbar (zone 3 of the frame) rather than above the page. */
@@ -466,7 +475,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
             : { label: 'Comments', title: 'All comments, with the done ones', icon: BAR_ICONS.comment, pressed: extras.commentsOpen, run: extras.onComments }} />}
         </OneBarEnd>
         {shares.length > 0 && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: copy, export or print', icon: BAR_ICONS.share, menu: shares }} /></OneBarEnd>}
-        <DocsBar {...(own ? { app: own.app, extra: own.tools } : {})} state={state} share={shares.filter((e) => !e.label.startsWith('Print'))} viewing={viewing} mod={mod} aligns={ALIGN_WAYS} insert={own ? [...insert, ...own.add.map((e) => ({ ...e, add: true }))] : insert}
+        <DocsBar {...(own ? { app: own.app, extra: own.tools } : {})} state={state} share={shares.filter((e) => !e.label.startsWith('Print'))} viewing={viewing} mod={mod} aligns={ALIGN_WAYS} page={extras.page} insert={own ? [...insert, ...own.add.map((e) => ({ ...e, add: true }))] : insert}
           does={{
             bold: run((c) => c.toggleBold()), italic: run((c) => c.toggleItalic()), underline: run((c) => c.toggleUnderline()), strike: run((c) => c.toggleStrike()), code: run((c) => c.toggleCode()), highlight: run((c) => c.toggleHighlight()), sup: run((c) => c.toggleSuperscript()), sub: run((c) => c.toggleSubscript()),
             bullet: run((c) => c.toggleBulletList()), ordered: run((c) => c.toggleOrderedList()), task: run((c) => c.toggleTaskList()), quote: run((c) => c.toggleBlockquote()), link: () => { link(); },
@@ -882,7 +891,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       // Tables keep their own widths and style from Word on a comment line above them (doc-table.ts).
       ...DocTableKit,
       DocTableLook,
-      TaskList,
+      PageTaskList,
       TaskItem.configure({ nested: true }),
       BulletToTask,
       // A Markdown reader of its own: the shared one keeps every editor's tokenizers, and with them every editor that
@@ -1029,8 +1038,9 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(mode !== 'viewing', false); }, [editor, mode]);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    // The same words in the other way of this page: nothing to put in, and what is typed next is that way's.
-    if (docs.text === known.current && placed.current && key && placed.current !== key && pathOfKey(placed.current) === path) placed.current = key;
+    // The same words in the other way of this page, or the page has another name now: nothing to put in, and what is
+    // typed next is that way's, or goes to that name.
+    if (docs.text === known.current && placed.current && key && placed.current !== key && docs.nowAt(pathOfKey(placed.current)) === path) placed.current = key;
     if (docs.text === known.current) return;
     // Typed on since this was drawn: the newer text is drawn next, and putting this one in would take those keys away.
     if (docs.text !== docs.textNow()) return;
@@ -1127,7 +1137,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(t); }, []);
   const modified = docs.notebooks.flatMap((nb) => nb.pages).find((pg) => pg.path === path)?.modified ?? 0;
   const edited = relativeTime(modified, Math.max(now, modified));
-  metaNow.current = inFrame && path ? { text: edited ? `Edited ${edited.charAt(0).toLowerCase()}${edited.slice(1)}` : '', count: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onCount: nextCount, ...(goal && count === 'words' ? { goal: goalShare(stats.words, goal) } : {}) } : null;
+  metaNow.current = inFrame && path ? { text: edited ? `Edited ${edited.replace(/^(Just|Yesterday)/, (w) => w.toLowerCase())}` : '', count: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onCount: nextCount, ...(goal && count === 'words' ? { goal: goalShare(stats.words, goal) } : {}) } : null;
   const metaText = metaNow.current ? `${metaNow.current.text}|${metaNow.current.count}|${metaNow.current.goal ?? ''}` : '';
   useEffect(() => { redrawMarks(editor, metaKey); }, [editor, metaText]);
   const outlineFrom = outline.length > 0 && outline[0]!.level === 1 && outline[0]!.pos === 0 ? 1 : 0;
@@ -1158,7 +1168,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const openComments = commentState.comments.filter((c) => !c.resolved).length;
   const [marginOpen, setMarginOpen] = useState(true);
   // In the window, comments are the inspector's Comments panel (right, beside the outline); elsewhere, a margin.
-  const inspector = useInspector();
+  const inspector = useInspector(), keepOnDesk = useMadeWorld().keep;
   const commentsOpen = inFrame ? inspector.open && inspector.active === 'comments' : marginOpen;
   const setCommentsOpen = (open: boolean) => {
     if (!inFrame) setMarginOpen(open);
@@ -1179,6 +1189,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   };
   // The one-row bar (Docs in the window): comments stand beside their words, not in a panel (DocMargin.tsx).
   const oneBar = useOneBar() && !!inFrame;
+  const noSide = useNoSide() && oneBar;
   const [activeComment, setActiveComment] = useState<string | null>(null);
   const openThreads = commentState.comments.filter((c) => !c.resolved && !c.replyTo);
   /** The words a comment is about, brought into view without taking the keyboard from where it is. */
@@ -1220,8 +1231,10 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       items.push({ label: 'Comment', separated: true, run: compose });
     }
     if (words.trim() && mode !== 'viewing') items.push({ label: 'Link…', separated: items.length === 3, run: () => setLinking('') });
-    // A suggestion where the page was right-clicked: accept or reject it there.
     const at = editMenu ? editor.view.posAtCoords({ left: editMenu.x, top: editMenu.y })?.pos : undefined;
+    const out = path ? givePicked(editor.state, { title: docTitle(), path: `docs/${path}` }, at) : null;
+    if (out) items.push({ label: 'Use in…', separated: items.length === 3, run: out });
+    // A suggestion where the page was right-clicked: accept or reject it there.
     const suggestion = at === undefined ? null : suggestionAt(editor.state, at);
     if (suggestion && at !== undefined && mode !== 'viewing') {
       const what = suggestion.kind === 'add' ? 'addition' : 'removal';
@@ -1303,7 +1316,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const [adding, setAdding] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 6000); return () => window.clearTimeout(t); }, [note]);
-  const addFiles = async (files: File[]) => {
+  const addFiles = async (files: File[], atEnd = false) => {
     const page = pathNow.current;
     const attach = own?.attach;
     if (!page || !attach || !files.length) return;
@@ -1321,9 +1334,13 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
         setAdding((n) => n - 1);
       }
     }
-    if (added.length && pathNow.current === page && editor && !editor.isDestroyed) editor.chain().focus().insertContent(added.join('\n\n'), { contentType: 'markdown' }).run();
+    if (added.length && pathNow.current === page && editor && !editor.isDestroyed) editor.chain().focus(atEnd ? 'end' : undefined).insertContent(added.join('\n\n'), { contentType: 'markdown' }).run();
   };
   filesIn.current = (files) => void addFiles(files);
+  useHanded('docs', own ? path : null, !!editor, ({ files, lines, words }) => {
+    if (files.length) void addFiles([...files], true);
+    if ((lines.length || words) && editor && !editor.isDestroyed) editor.chain().focus('end').insertContent(words || listOf(lines), { contentType: 'markdown' }).run();
+  });
 
   // Earlier versions: the page slid back through time, or every version in a list; and the last restore, which can be undone.
   const [history, setHistory] = useState<false | 'time' | 'list'>(false);
@@ -1432,8 +1449,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const reviewBar = useRef<HTMLDivElement>(null);
   const keepAll = async () => {
     if (!review) return;
-    const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
-    const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
+    const id = await turnShown(review.conversation, 'docs');
     if (id) keepTurn(id, 'docs');
     setDiff(null);
     setKept(true);
@@ -1506,6 +1522,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const wholeDocument: MenuEntry[] = !oneBar || !path || !editor ? [] : [
     { label: 'Rename', icon: BAR_ICONS.rename, run: () => { const first = editor.state.doc.firstChild; if (first) editor.chain().focus().setTextSelection({ from: 1, to: Math.max(1, first.nodeSize - 1) }).scrollIntoView().run(); } },
     { label: 'Duplicate', icon: BAR_ICONS.duplicate, run: () => void docs.duplicate(path) },
+    ...(keepOnDesk && docChecks(docs.text).length > 0 ? [{ label: 'Keep its checklist on the Desk', icon: BAR_ICONS.task, run: () => keepOnDesk({ title: title.slice(0, 60), shows: { from: 'docs/list', of: `docs/${path}` } }) }] : []),
     ...(docs.move ? docs.notebooks.filter((nb) => nb.name !== folderNow).slice(0, 8).map((nb, i) => ({ label: `Move to ${nb.name}`, ...(i === 0 ? { separated: true } : {}), run: () => void docs.move!(path, nb.name) })) : []),
     ...(docs.trash ? [{ label: 'Move to Trash', icon: BAR_ICONS.trash, separated: true, run: () => void docs.trash!(path) }] : []),
   ];
@@ -1522,20 +1539,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       {inFrame && (
         <Dialog open={settingUp} onOpenChange={setSettingUp} title="Page setup" description="The page is as wide as the paper's text. Printing, PDFs and Word copies use the same paper, numbers and title. For every document on this device."
           actions={<Button kind="primary" onClick={() => setSettingUp(false)}>Done</Button>}>
-          <div className="doc-setup">
-            <span className="doc-setup-name">Paper</span>
-            <Segmented label="Paper" value={setup.paper} onChange={(paper) => setSetup({ ...setup, paper })} choices={[{ value: 'letter', label: 'Letter' }, { value: 'a4', label: 'A4' }]} />
-            <span className="doc-setup-name">Orientation</span>
-            <Segmented label="Orientation" value={setup.orientation} onChange={(orientation) => setSetup({ ...setup, orientation })} choices={[{ value: 'portrait', label: 'Portrait' }, { value: 'landscape', label: 'Landscape' }]} />
-            <span className="doc-setup-name">Margins</span>
-            <Segmented label="Margins" value={setup.margins} onChange={(margins) => setSetup({ ...setup, margins })} choices={[{ value: 'narrow', label: 'Narrow' }, { value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }]} />
-            <span className="doc-setup-name">Page numbers</span>
-            <Segmented label="Page numbers" value={setup.numbers ?? 'none'} onChange={(numbers: Numbers) => setSetup({ ...setup, numbers })} choices={[{ value: 'none', label: 'None' }, { value: 'bottom', label: 'At the foot' }, { value: 'corner', label: 'Foot, right' }]} />
-          </div>
-          <div className="doc-setup-switches">
-            <Switch label="The title at the top of each page" checked={!!setup.title} onChange={(title) => setSetup({ ...setup, title })} />
-            <Switch label="Not on the first page" detail="For a title page: no number or title on it." checked={!!setup.skipFirst} disabled={!hasPageMarks(setup)} onChange={(skipFirst) => setSetup({ ...setup, skipFirst })} />
-          </div>
+          <DocPageSetup setup={setup} onChange={setSetup} />
           {editor && <WatermarkField editor={editor} />}
         </Dialog>
       )}
@@ -1552,7 +1556,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       {editor && (
         <Toolbar editor={editor} busy={busy} inFrame={inFrame} flush={flush} {...(onTool ? { onTool } : {})} trailing={toolbarEnd} {...(barOwn ? { own: barOwn } : {})} extras={{
           font, onFont: setFont,
-          ...(inFrame ? { onPageSetup: () => setSettingUp(true), onSymbol: () => setSymbols(true), onFind: () => setFinding((f) => ({ replacing: f?.replacing ?? false, token: (f?.token ?? 0) + 1 })), count: { label: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onNext: nextCount } } : {}), ...(path ? { onGoal: () => setGoalOpen(true) } : {}),
+          ...(inFrame ? { page: <><h3>Page</h3><DocPageSetup setup={setup} onChange={setSetup} /></>, onPageSetup: () => setSettingUp(true), onSymbol: () => setSymbols(true), onFind: () => setFinding((f) => ({ replacing: f?.replacing ?? false, token: (f?.token ?? 0) + 1 })), count: { label: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onNext: nextCount } } : {}), ...(path ? { onGoal: () => setGoalOpen(true) } : {}),
           ...(inFrame && own ? { mode: history ? 'viewing' : mode, onMode: (m: DocMode) => { setHistory(false); setMode(m); if (m !== 'viewing') editor.commands.focus(); } } : {}),
           file: wholeDocument,
           onLink: () => setLinking(''),
@@ -1612,6 +1616,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
               ))}
             </nav>
           )}
+          {noSide && !history && <DocTicks />}
           <div className="doc-scroll" ref={setScroller}>
             {review && !kept && !showing && !busy && !history && (
               <div ref={reviewBar} className="note-review doc-review" role="status">

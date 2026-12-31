@@ -178,7 +178,7 @@ pub trait Host: Send + Sync {
     /// The same for every synced folder at once, as workspace paths.
     fn held_everywhere(&self, since: u64) -> Res<std::collections::HashSet<String>> {
         let mut held = std::collections::HashSet::new();
-        for folder in FOLDERS {
+        for folder in FOLDERS.iter() {
             held.extend(self.held(folder, since)?.into_iter().map(|p| format!("{folder}/{p}")));
         }
         Ok(held)
@@ -293,7 +293,7 @@ pub struct ServerSync {
 impl ServerSync {
     pub fn open(data_dir: &std::path::Path, secrets: Arc<dyn Secrets>, host: Arc<dyn Host>) -> Arc<ServerSync> {
         let file = data_dir.join("server-sync.json");
-        let config = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Config>(&t).ok());
+        let config = mobius_save::read_json::<Config>(&file);
         let inner = Inner { state: if config.as_ref().is_some_and(|c| c.paused) { "paused".into() } else { "upToDate".into() }, config, ..Inner::default() };
         let s = Arc::new(ServerSync { file, state_dir: data_dir.join("server-sync"), secrets, host, inner: Mutex::new(inner), wake: Condvar::new(), rounds: Mutex::new(()), link: Mutex::new(None), session: mobius_sync::key::new_doc_id().unwrap_or_default() });
         if s.lock().config.is_some() {
@@ -311,7 +311,7 @@ impl ServerSync {
         match config {
             Some(c) => {
                 let text = serde_json::to_string_pretty(c).map_err(|e| e.to_string())?;
-                std::fs::write(&self.file, text).map_err(|e| format!("could not save the sync settings: {e}"))
+                mobius_save::whole(&self.file, text).map_err(|e| format!("could not save the sync settings: {e}"))
             }
             None => std::fs::remove_file(&self.file).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e.to_string()) }),
         }
@@ -671,7 +671,7 @@ impl ServerSync {
         }
         let path = mine.unwrap_or_else(|| busy_file_for(&dir, &name, &s.account));
         if std::fs::read_to_string(&path).ok().as_deref() != Some(ics.as_str()) && std::fs::create_dir_all(&dir).is_ok() {
-            let _ = std::fs::write(&path, ics);
+            let _ = mobius_save::whole(&path, ics);
         }
     }
 
@@ -1128,14 +1128,9 @@ impl ServerSync {
         self.host.checkpoint("Before going back to an earlier version")?;
         let p = self.host.root()?.join(path);
         // A hidden name beside it, which no round picks up, then one rename.
-        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let tmp = p.with_file_name(format!(".{name}.mobius-restore"));
         {
             let _round = self.rounds.lock().unwrap_or_else(PoisonError::into_inner);
-            std::fs::write(&tmp, &bytes).and_then(|_| std::fs::rename(&tmp, &p)).map_err(|e| {
-                let _ = std::fs::remove_file(&tmp);
-                format!("Could not put the version back: {e}")
-            })?;
+            mobius_save::whole(&p, &bytes).map_err(|e| format!("Could not put the version back: {e}"))?;
         }
         self.host.brought_in(&[path.to_string()]);
         let _ = self.sync_now();

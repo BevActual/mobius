@@ -16,6 +16,7 @@ name = "mobius_shell_lib"
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
+mobius-save = { path = "../mobius-save" }
 mobius-host = { path = "../mobius-host" }
 mobius-workspace = { path = "../mobius-workspace" }
 mobius-browser = { path = "../mobius-browser" }

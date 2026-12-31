@@ -445,17 +445,28 @@ pub fn devices(server: &Path) -> Vec<String> {
 const FIRST_START: Duration = Duration::from_secs(120);
 
 pub fn devices_within(server: &Path, limit: Duration) -> Vec<String> {
+    listed(server, &[], limit).map(|text| parse_devices(&text)).unwrap_or_default()
+}
+
+/// Whether an engine finds a graphics card it can use, asked now: one whose CUDA files have gone finds none. None when
+/// it could not be asked, or did not say.
+pub fn sees_card(server: &Path, env: &[(String, String)]) -> Option<bool> {
+    let text = listed(server, env, Duration::from_secs(20))?;
+    text.contains("Available devices").then(|| !parse_devices(&text).is_empty())
+}
+
+fn listed(server: &Path, env: &[(String, String)], limit: Duration) -> Option<String> {
     let mut command = Command::new(server);
-    command.arg("--list-devices").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    command.envs(env.iter().map(|(k, v)| (k, v))).arg("--list-devices").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
-    let Ok(mut child) = command.spawn() else { return Vec::new() };
+    let mut child = command.spawn().ok()?;
     let started = Instant::now();
     while matches!(child.try_wait(), Ok(None)) {
         if started.elapsed() > limit {
             let _ = child.kill();
             let _ = child.wait();
-            return Vec::new();
+            return None;
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -466,7 +477,7 @@ pub fn devices_within(server: &Path, limit: Duration) -> Vec<String> {
     if let Some(mut err) = child.stderr.take() {
         let _ = err.read_to_string(&mut text);
     }
-    parse_devices(&text)
+    Some(text)
 }
 
 pub fn parse_devices(text: &str) -> Vec<String> {

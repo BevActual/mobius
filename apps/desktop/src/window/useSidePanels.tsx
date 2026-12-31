@@ -1,4 +1,5 @@
 // The main window, part 12: each app's own list at the side, and the pieces of other apps beside the work.
+import { deskOn } from './desk/desk-on';
 import { type ReactNode, useRef, useMemo, useState, useEffect } from 'react';
 import { botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
 import { type AppId, homeApp } from '../apps';
@@ -240,7 +241,8 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
   const notesOnScreen = app === 'notes' || (split && panes.includes('notes'));
   const docsOnScreen = app === 'docs' || (split && panes.includes('docs'));
   // How wide the page is beside the Mobius dock decides where a piece Mobius brings goes (pieces.ts, PIECE_ROOM).
-  const piecesAsCards = !pieceFitsBeside(windowWidth - EDGE_W - (rightOpen && !rightFloating ? rightWidth : 0));
+  // On the Desk a thread is a page of its own, with no panels beside it (docs/design/desk.md).
+  const piecesAsCards = (deskOn() && app === 'agent' && !split) || !pieceFitsBeside(windowWidth - EDGE_W - (rightOpen && !rightFloating ? rightWidth : 0));
   const shownPieces = useMemo(() => {
     const same = new Set<string>();
     if (mailOnScreen && mail.open) same.add(piecePanelId({ kind: 'mail.thread', item: mail.open.id }));

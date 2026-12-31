@@ -11,6 +11,7 @@ use mobius_agent::engine::TurnSetup;
 use mobius_agent::host::{DEFAULT_MAX_STEPS, Host, HostError, MAX_MAX_STEPS, Out};
 use mobius_agent::openai::OpenAiProvider;
 use mobius_agent::message::Message;
+use mobius_agent::only_here::{Kept, is_here, is_passed_on};
 use mobius_agent::provider::{ChatRequest, Completion, Provider, ProviderError, Usage};
 use mobius_core::core::Core;
 use mobius_core::model::{Principal, PrincipalKind};
@@ -35,6 +36,9 @@ Mark facts only, not whole sentences, and only in what you say to the person: ne
 const READ_BACK: &str = "When a tool has changed something (a task, an event, a note, a sheet, a file, a draft), say in one short line what it changed and where, \
 from what the tool returned: \"Added 3 tasks to P2 build\". If a result says it failed or changed less than you asked, say that instead; never report a change \
 the results do not show.";
+/// When an answer is better as a card to use. In the instructions and not only on the tool, because local models (Qwen3.5
+/// 4B and 9B) read the right things and then wrote the comparison out in words.
+const CARDS: &str = "If you have show.card: when your answer is several of the person's things, a pick between a few (offers, dates, names), or what happens if a number in their workbook changes, look them up first (their mail, notes, files; don't ask them for what you can find), then call show.card before you answer, and say only what matters beside it. A comparison written out in words is no use to them there: they want to press one. What they want on their Desk, or want you to keep an eye on, is also show.card, with on: desk. For one fact or plain talk, just answer.";
 const MAX_MODEL_NAME_CHARS: usize = 200;
 /// How many recent turns Best fit's choice of the quick model is remembered for.
 const MAX_QUICK_TURNS: usize = 32;
@@ -65,6 +69,9 @@ struct ConfigureParams {
     /// A model for quick jobs (the Act mode's reviewer), instead of the chat model.
     #[serde(default)]
     quick: Option<QuickParams>,
+    /// Only models on this computer may be asked anything. Left out, the rule stays as it was.
+    #[serde(default)]
+    only_here: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -101,6 +108,12 @@ struct FallbackParams {
 #[serde(deny_unknown_fields)]
 struct EffortParams {
     effort: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OnlyHereParams {
+    on: bool,
 }
 
 #[derive(Deserialize)]
@@ -238,6 +251,30 @@ pub struct Agent {
     base_system: String,
     /// `agent.ask_each` jobs still running.
     asking: crate::ask_each::Running,
+    /// The person's rule that only models on this computer are asked (mobius_agent::only_here). Every provider made
+    /// here carries it.
+    only_here: Arc<AtomicBool>,
+    away: Away,
+    /// The last turn told that a model on this computer answers in the chat model's place.
+    told_instead: Option<u64>,
+}
+
+/// Which of the chosen models are somewhere else than on this computer.
+#[derive(Default, Clone, Copy)]
+struct Away {
+    chat: bool,
+    second: bool,
+    quick: bool,
+}
+
+fn is_away(base_url: &str, model: &str) -> bool {
+    !is_here(base_url) || is_passed_on(model)
+}
+
+/// A model on this computer that answers in the chat model's place, as the chat model is elsewhere and may not be asked.
+struct Instead {
+    provider: Arc<dyn Provider>,
+    model: String,
 }
 
 /// Context windows of servers this daemon started itself, by address (the local models' `llama-server`).
@@ -394,7 +431,7 @@ fn host_error(error: &HostError) -> ExtensionError {
 impl Agent {
     pub fn new(inbox: SyncSender<Inbox>, store: Box<dyn ConversationStore>) -> Result<Self, mobius_core::model::ModelError> {
         let principal = Principal::new(PrincipalKind::Agent, "mobius-agent")?;
-        Ok(Agent { host: Host::with_store(principal, store, Box::new(mobius_core::core::system_clock())), provider: None, fallback: None, quick: None, quick_here: false, quick_warming: Arc::default(), quick_reads: None, local: None, quick_turns: VecDeque::new(), model: None, max_steps: DEFAULT_MAX_STEPS, inbox, queued: Vec::new(), outbound: HashMap::new(), next_outbound: 1, claude: ClaudeSetup::default(), windows: KnownWindows::default(), setup: 0, window_asked: false, window: None, base_system: String::new(), asking: crate::ask_each::Running::default() })
+        Ok(Agent { host: Host::with_store(principal, store, Box::new(mobius_core::core::system_clock())), provider: None, fallback: None, quick: None, quick_here: false, quick_warming: Arc::default(), quick_reads: None, local: None, quick_turns: VecDeque::new(), model: None, max_steps: DEFAULT_MAX_STEPS, inbox, queued: Vec::new(), outbound: HashMap::new(), next_outbound: 1, claude: ClaudeSetup::default(), windows: KnownWindows::default(), setup: 0, window_asked: false, window: None, base_system: String::new(), asking: crate::ask_each::Running::default(), only_here: Arc::default(), away: Away::default(), told_instead: None })
     }
 
     pub fn set_claude(&mut self, claude: ClaudeSetup) {
@@ -412,11 +449,55 @@ impl Agent {
     /// The provider for an address. One that may be the model run here loads it first when it rests; `patient` leaves
     /// it resting while another program needs the graphics card, as there is another model to ask.
     fn provider_at(&self, base_url: &str, api_key: Option<String>, patient: bool) -> Result<Arc<dyn Provider>, ExtensionError> {
-        let inner = provider_for(base_url, api_key, &self.claude).map_err(ExtensionError::invalid_params)?;
+        // With the rule on, one elsewhere is not even set up: some start a program or sign in to be ready.
+        let kept = |inner| Arc::new(Kept::new(inner, base_url, self.only_here.clone())) as Arc<dyn Provider>;
+        if self.is_only_here() && !is_here(base_url) {
+            return Ok(kept(None));
+        }
+        let inner = kept(Some(provider_for(base_url, api_key, &self.claude).map_err(ExtensionError::invalid_params)?));
         Ok(match &self.local {
             Some(server) if base_url.trim().starts_with("http://127.0.0.1:") => Arc::new(Woken { inner, server: server.clone(), base_url: base_url.trim().to_owned(), patient }),
             _ => inner,
         })
+    }
+
+    fn is_only_here(&self) -> bool {
+        self.only_here.load(Ordering::SeqCst)
+    }
+
+    /// The second model, unless it is elsewhere and may not be asked.
+    fn second(&self) -> Option<(Arc<dyn Provider>, String)> {
+        self.fallback.clone().filter(|_| !(self.is_only_here() && self.away.second))
+    }
+
+    /// The quick model, unless it is elsewhere and may not be asked.
+    fn quick_model(&self) -> Option<(Arc<dyn Provider>, String)> {
+        self.quick.clone().filter(|_| !(self.is_only_here() && self.away.quick))
+    }
+
+    /// Who answers while only this computer may and the chat model is elsewhere: the second model when that one is
+    /// here, else the model Mobius runs (waited for while it loads, or a smaller one when it no longer fits), else the
+    /// quick one. None when the chat model may be asked, or nothing here can answer.
+    fn instead(&self) -> Option<Instead> {
+        if !self.is_only_here() || !self.away.chat {
+            return None;
+        }
+        let of = |(provider, model)| Instead { provider, model };
+        let run_here = || {
+            let (base_url, model) = self.local.as_ref()?.address()?;
+            Some(Instead { provider: self.provider_at(&base_url, None, false).ok()?, model })
+        };
+        self.second().map(of).or_else(run_here).or_else(|| self.quick_model().map(of))
+    }
+
+    /// The window the next turn is planned for: the chat model's, or that of the model on this computer in its place.
+    fn plan_window(&mut self) {
+        let window = if self.is_only_here() && self.away.chat {
+            self.local.as_ref().and_then(|l| l.address()).filter(|_| self.second().is_none()).and_then(|(base, model)| window_for(&base, &model, None, &self.windows).ok().flatten())
+        } else {
+            self.window
+        };
+        self.host.set_context_window(window);
     }
 
     /// The quick model is the one run here, and rests or is loading again.
@@ -463,7 +544,7 @@ impl Agent {
 
     /// Have the quick model read what every new chat starts with, so the first question does not wait for it.
     fn warm_quick(&mut self, core: &Core, extra: Option<&str>) {
-        let Some((quick, model)) = self.quick.clone() else { return };
+        let Some((quick, model)) = self.quick_model() else { return };
         self.quick_reads = extra.map(str::to_owned);
         let setup = TurnSetup { system: self.system_for(extra), ..TurnSetup::default() };
         let Some(mut request) = self.host.first_request(core, setup) else { return };
@@ -548,12 +629,15 @@ impl Agent {
                         inbox.send(Inbox::Verdict { turn_id, request_id, result: Err(ProviderError::Protocol("no model is set up".to_owned())) }).ok();
                         continue;
                     };
-                    if let Some((second, second_model)) = self.fallback.clone() {
+                    let mut request = request;
+                    let instead = self.instead();
+                    if let Some(here) = &instead {
+                        (provider, request.model) = (here.provider.clone(), here.model.clone());
+                    } else if let Some((second, second_model)) = self.second() {
                         provider = Arc::new(FallbackProvider::new(provider, second, second_model, Box::new(|_, _| {})));
                     }
                     // The quick model reviews when there is one elsewhere, and the chat model when it cannot.
-                    let mut request = request;
-                    if let Some((quick, quick_model)) = self.quick.clone().filter(|_| !self.quick_here) {
+                    if let Some((quick, quick_model)) = self.quick_model().filter(|_| !self.quick_here && instead.is_none()) {
                         let chat_model = std::mem::replace(&mut request.model, quick_model);
                         provider = Arc::new(FallbackProvider::quick(quick, provider, chat_model, false));
                     }
@@ -573,17 +657,28 @@ impl Agent {
                         continue;
                     };
                     let mut request = request;
+                    let instead = self.instead();
                     // Best fit sent this turn to the quick model; the chat model answers when it cannot.
-                    let handed = self.leave_quick(turn_id, &request.messages);
+                    let handed = if instead.is_some() { None } else { self.leave_quick(turn_id, &request.messages) };
                     if let Some(why) = handed {
                         inbox.send(Inbox::Switched { turn_id, model: request.model.clone(), why: why.to_owned() }).ok();
                     }
-                    let on_quick = self.quick_turns.iter().any(|(id, _)| *id == turn_id) && self.quick.is_some();
-                    if on_quick && let Some((quick, quick_model)) = self.quick.clone() {
+                    let on_quick = self.quick_turns.iter().any(|(id, _)| *id == turn_id) && self.quick_model().is_some();
+                    if let Some(here) = &instead {
+                        if self.told_instead != Some(turn_id) {
+                            self.told_instead = Some(turn_id);
+                            inbox.send(Inbox::Switched { turn_id, model: here.model.clone(), why: "only models on this computer may answer".to_owned() }).ok();
+                        }
+                        (provider, request.model) = (here.provider.clone(), here.model.clone());
+                        // A small model can think for minutes about a short question.
+                        if on_quick && self.quick_here {
+                            request.effort = Some(mobius_agent::provider::NO_REASONING.to_owned());
+                        }
+                    } else if on_quick && let Some((quick, quick_model)) = self.quick_model() {
                         let chat_model = std::mem::replace(&mut request.model, quick_model);
                         provider = Arc::new(FallbackProvider::quick(quick, provider, chat_model, self.quick_here));
                     }
-                    if let Some((second, second_model)) = self.fallback.clone() {
+                    if let Some((second, second_model)) = self.second().filter(|_| instead.is_none()) {
                         let told = inbox.clone();
                         provider = Arc::new(FallbackProvider::new(
                             provider,
@@ -597,7 +692,7 @@ impl Agent {
                     // Nothing known about how much the model holds: its server is asked once it has answered, so the
                     // reply waits for nothing and the model is loaded by then.
                     let ask_window = match (&self.provider, &self.model) {
-                        (Some(provider), Some(model)) if self.window.is_none() && !self.window_asked => Some((provider.clone(), model.clone(), self.setup)),
+                        (Some(provider), Some(model)) if instead.is_none() && self.window.is_none() && !self.window_asked => Some((provider.clone(), model.clone(), self.setup)),
                         _ => None,
                     };
                     self.window_asked |= ask_window.is_some();
@@ -682,10 +777,13 @@ impl Agent {
         let (Some(mut provider), Some(chat_model)) = (self.provider.clone(), self.model.clone()) else {
             return Err(ExtensionError::invalid_params("no model is set up"));
         };
-        if let Some((second, second_model)) = self.fallback.clone() {
+        if let Some(here) = self.instead() {
+            return Ok((here.provider, here.model, if quick { "quick" } else { "chat" }));
+        }
+        if let Some((second, second_model)) = self.second() {
             provider = Arc::new(FallbackProvider::new(provider, second, second_model, Box::new(|_, _| {})));
         }
-        Ok(match self.quick.clone().filter(|_| quick && !self.quick_warming.load(Ordering::SeqCst)) {
+        Ok(match self.quick_model().filter(|_| quick && !self.quick_warming.load(Ordering::SeqCst)) {
             Some((quick, quick_model)) => (Arc::new(FallbackProvider::quick(quick, provider, chat_model, self.quick_here)), quick_model, "quick"),
             None => (provider, chat_model, "chat"),
         })
@@ -764,6 +862,10 @@ impl Agent {
             Some(_) => return Err(ExtensionError::invalid_params(format!("max_steps must be a whole number from 1 to {MAX_MAX_STEPS}"))),
         };
         let window = window_for(&params.base_url, model, params.context_tokens, &self.windows).map_err(ExtensionError::invalid_params)?;
+        if let Some(on) = params.only_here {
+            self.only_here.store(on, Ordering::SeqCst);
+        }
+        let mut away = Away { chat: is_away(&params.base_url, model), ..Away::default() };
         let provider = self.provider_at(&params.base_url, params.api_key, false)?;
         let fallback = match params.fallback {
             None => None,
@@ -772,6 +874,7 @@ impl Agent {
                 if name.is_empty() || name.chars().count() > MAX_MODEL_NAME_CHARS {
                     return Err(ExtensionError::invalid_params("the fallback model must be a name of 1 to 200 characters"));
                 }
+                away.second = is_away(&second.base_url, name);
                 let backup = self.provider_at(&second.base_url, second.api_key, false)?;
                 Some((backup, name.to_owned()))
             }
@@ -784,6 +887,7 @@ impl Agent {
                 if name.is_empty() || name.chars().count() > MAX_MODEL_NAME_CHARS {
                     return Err(ExtensionError::invalid_params("the quick model must be a name of 1 to 200 characters"));
                 }
+                away.quick = is_away(&q.base_url, name);
                 Some((self.provider_at(&q.base_url, q.api_key, true)?, name.to_owned()))
             }
         };
@@ -794,13 +898,14 @@ impl Agent {
         }
         self.quick = quick;
         self.quick_here = quick_here;
+        self.away = away;
         self.model = Some(model.to_owned());
         self.max_steps = max_steps;
         self.setup += 1;
         self.window_asked = false;
         self.window = window;
         self.host.set_context_window(window);
-        let system = format!("{system}\n\n{TRUST_MARKS}\n\n{READ_BACK}");
+        let system = format!("{system}\n\n{TRUST_MARKS}\n\n{READ_BACK}\n\n{CARDS}");
         self.host.configure_with(model, &system, max_steps);
         self.base_system = system;
         Ok(json!({}))
@@ -814,6 +919,12 @@ impl Extension for Agent {
         }
         Some(match method {
             "agent.configure" => self.configure(params),
+            // Kept by the application, which says it again each time this program starts. Turning it on counts at once,
+            // for what is being answered too.
+            "agent.only_here" => params_as::<OnlyHereParams>(params).map(|p| {
+                self.only_here.store(p.on, Ordering::SeqCst);
+                json!({ "on": p.on })
+            }),
             "agent.set_effort" => params_as::<EffortParams>(params).and_then(|p| match p.effort.as_str() {
                 "" => {
                     self.host.set_effort(None);
@@ -826,8 +937,8 @@ impl Extension for Agent {
                 _ => Err(ExtensionError::invalid_params("effort must be none, low, medium, high, or empty")),
             }),
             "agent.status" => Ok(match &self.model {
-                Some(model) => json!({ "configured": true, "model": model, "max_steps": self.max_steps, "fallback_model": self.fallback.as_ref().map(|(_, name)| name), "quick_model": self.quick.as_ref().map(|(_, name)| name), "context_tokens": self.window }),
-                None => json!({ "configured": false }),
+                Some(model) => json!({ "configured": true, "model": model, "max_steps": self.max_steps, "fallback_model": self.fallback.as_ref().map(|(_, name)| name), "quick_model": self.quick.as_ref().map(|(_, name)| name), "context_tokens": self.window, "only_here": self.is_only_here() }),
+                None => json!({ "configured": false, "only_here": self.is_only_here() }),
             }),
             "agent.send" => params_as::<SendParams>(params).and_then(|p| {
                 if p.system.as_ref().is_some_and(|s| s.chars().count() > MAX_TURN_SYSTEM_CHARS) {
@@ -857,13 +968,14 @@ impl Extension for Agent {
                     let reads = self.quick_reads.clone();
                     self.warm_quick(core, reads.as_deref());
                 }
-                let to_quick = p.quick && p.model.is_none() && self.quick.is_some() && !self.quick_warming.load(Ordering::SeqCst);
+                let to_quick = p.quick && p.model.is_none() && self.quick_model().is_some() && !self.quick_warming.load(Ordering::SeqCst);
                 let mut setup = TurnSetup { system, model: p.model.clone(), plan_only: p.plan, read_only: p.ask, images: p.images.clone(), project: p.project.clone().filter(|x| !x.is_empty()), reads, finish_on_changes: p.finish, tools: p.tools.clone(), app: p.app.clone().filter(|a| !a.is_empty() && a.len() <= 40 && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')), effort: p.effort.clone(), run_everything: p.run_everything, caps: p.caps.iter().take(8).filter(|(tool, _)| tool.len() <= 64).map(|(tool, most)| (tool.clone(), *most)).collect() };
                 // A model on this computer has read what a chat on Home starts with. A question from an
                 // app those tools do for gets the same, so its first question does not wait for other tools to be read (2.5 s).
                 if to_quick && self.quick_here && setup.app.as_deref().is_some_and(|app| self.host.home_covers(app)) {
                     setup.app = None;
                 }
+                self.plan_window();
                 let (turn, outs) = self.host.send_reading(core, &p.conversation, &p.text, setup).map_err(|e| host_error(&e))?;
                 if to_quick {
                     // The last few turns Best fit sent to the quick model; older ones have long finished.

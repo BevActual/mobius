@@ -1,0 +1,16 @@
+{
+  "id": "code",
+  "name": "Code",
+  "group": "Software and data",
+  "things": [
+    { "kind": "project", "label": "Code", "one": "file", "many": "files", "folder": "code", "isFolder": true, "ends": [], "page": false, "calls": "code", "tells": "project", "sync": false }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "code/*" }],
+    "change": [{ "can": "files.write", "in": "code/*" }],
+    "free": ["code.test", "code.output", "code.preview", "code.search", "terminal.read"],
+    "guideNone": "Each project says itself how it is written, in AGENTS.md or CLAUDE.md",
+    "tools": { "own": ["code", "terminal"], "with": [] },
+    "checksNone": "Its tests are run by a tool, code.test, which Mobius is told to use"
+  }
+}

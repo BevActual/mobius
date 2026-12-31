@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { commandStarts, rankApps, sectionsOf, settingNamed } from './Launcher';
+import { commandStarts, isMeant, rankApps, sectionsOf, settingNamed } from './Launcher';
 
 describe('launcher', () => {
+  it('where asking comes first, opens only what the words name', () => {
+    const row = (kind: LauncherItem['kind'], label: string, id = label) => ({ id, kind, label });
+    expect(isMeant(row('app', 'Money'), 'budget')).toBe(false);
+    expect(isMeant(row('app', 'Calendar'), 'cal')).toBe(true);
+    expect(isMeant(row('place', 'Plan limits', 'set-1'), 'PLAN L')).toBe(false);
+    expect(isMeant(row('place', 'Plan limits', 'set-1'), 'plan limits')).toBe(true);
+    expect(isMeant(row('item', 'Plan the launch'), 'plan the')).toBe(true);
+    expect(isMeant(row('item', 'What is due first'), 'what is due')).toBe(false);
+    expect(isMeant(row('command', 'Juniper Law', 'cmd-space-1'), 'juniper')).toBe(true);
+    expect(isMeant(row('item', 'Alder Cafe second quote'), 'second cafe')).toBe(true);
+    expect(isMeant(row('item', 'Spring fair'), 'budget for the spring fair')).toBe(false);
+    expect(isMeant(row('answer', '48'), '12*4')).toBe(true);
+    // The same question another morning is asked again, not looked up; a few of a thread's words still find it.
+    expect(isMeant({ ...row('item', 'Plan for today'), app: 'agent' }, 'plan for today')).toBe(false);
+    expect(isMeant({ ...row('item', 'Compare the cell quotes'), app: 'agent' }, 'cell quotes')).toBe(true);
+  });
   it('offers the apps used last first, and names that start with what was typed before others', () => {
     const apps = [{ id: 'browser', name: 'Browser' }, { id: 'notes', name: 'Notes' }, { id: 'reader', name: 'Reader' }, { id: 'research', name: 'Research' }] as const;
     expect(rankApps(apps, '', ['research', 'notes']).map((a) => a.id)).toEqual(['research', 'notes', 'browser', 'reader']);
@@ -59,6 +75,7 @@ describe('commands by the start of their name', () => {
 describe('the order of the groups', () => {
   it('draws the group of the row Enter opens right after Ask Mobius', () => {
     expect(sectionsOf(['ask', 'command', 'place', 'item'], 'command')).toEqual(['ask', 'command', 'place', 'item']);
+    expect(sectionsOf(['ask', 'command', 'place'], 'command', true)).toEqual(['command', 'ask', 'place']);
     expect(sectionsOf(['ask', 'app', 'place'], 'app')).toEqual(['ask', 'app', 'place']);
     // With no AI chosen there is no Ask row: the group comes first.
     expect(sectionsOf(['app', 'place', 'command'], 'app')).toEqual(['app', 'place', 'command']);

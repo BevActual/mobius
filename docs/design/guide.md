@@ -52,6 +52,12 @@ need to maintain refinement as we keep building"). A new thing is held to these 
   line that is never cut off with "…"; longer help is behind it, not beside it.
 - **Judge it full.** Look at the screen with every app added, fifteen things open and a busy day, not with three.
 
+Three rules hold everywhere in Mobius, on any screen that shows a person their work (Andrew, 29 December 2026):
+
+1. **A person's own things never move or change size by themselves.** They move when the person moves, opens or pins them.
+2. **Mobius fills one spot only.** What it makes unasked has one place, and goes away unless it is kept.
+3. **Each thing is said once.** What is under Needs you is not repeated below it.
+
 Say in the pull request what the change adds to the screen at rest, and what it takes away.
 
 ## Setting up and getting help
@@ -132,7 +138,7 @@ tooltip that says so.
 | --- | --- |
 | 1440px and up | Everything as placed |
 | 980 to 1439px | The right dock and Mobius share one column: whichever was brought forward last shows |
-| Under 1200px with Mobius open | An app's left panel starts hidden so the page keeps a readable column; Home keeps its Chats |
+| Under 1200px with Mobius open | An app's left panel starts hidden so the page keeps a readable column; Home keeps its Threads |
 | Under 1100px in the new look | The panels at the right slide over the page |
 | 720 to 979px | The left dock becomes an overlay; Mobius slides over the content and closes when the content is clicked |
 | Under 720px | One thing at a time: content, or one panel full width |
@@ -144,6 +150,8 @@ Folding for width never changes the saved layout.
 
 ## Open work and spaces
 
+The [Desk](desk.md) is being built to take this over, and [how an app is with it on](apps-and-the-desk.md) is written down. It is off, and until it is on for everyone what is here stands.
+
 People move between pieces of work, not between apps, so what is open is one list across every app
 ([work tabs](work-tabs.md), [spaces](spaces.md)).
 
@@ -151,7 +159,7 @@ People move between pieces of work, not between apps, so what is open is one lis
   top or away (View). Each row is the app's tile and the thing's name; × closes it; pages in the Browser are rows too.
 - **A thing opens once.** Opened again, its tab comes forward, at the place you left it.
 - **A row with a dashed edge and a dot** holds a change of Mobius's that waits for you.
-- **A space** is a named set of things with its own tabs, chats and rules for Mobius. "Everything" shows all of it. A
+- **A space** is a named set of things with its own tabs, threads and rules for Mobius. "Everything" shows all of it. A
   space never hides work: search looks everywhere and says which space a result is in.
 - **Home in a space is its front page**: its name and how far it is, *Carry on* (what it holds, as cards that show what is
   inside), *Needs you* beside *Coming up*, then links, threads and memory. Only what is the space's own is there; how much
@@ -222,7 +230,7 @@ There is no More button. A tool has one home, and it is beside what it changes:
 
 | What it does | Where it is |
 | --- | --- |
-| Makes or puts in something | **Add**, first in the bar (or the one thing the app makes: Write in Mail, New chat in Home) |
+| Makes or puts in something | **Add**, first in the bar (or the one thing the app makes: Write in Mail, New thread in Home) |
 | Used many times an hour | The bar, as an icon |
 | Changes the chosen words, picture or table | A small set of tools **beside it in the page**; the bar stays still |
 | Is done to one email, message or file now and then | That thing's own ⋯, and its right-click menu |
@@ -588,7 +596,7 @@ moved on to [the new look](#the-new-look).
   the result dashed where it lands). There is no fourth.
 - **The Mobius panel starts closed in every app** (Andrew, 24 November 2026: "the mobius pannel should default to
   staying closed"). The Mobius icon, Ctrl Shift M or a Mobius action in the app opens it, docked right. It is just
-  Mobius: the chat, its cards and the composer, never an app's tabs.
+  Mobius: the thread, its cards and the composer, never an app's tabs.
 - **Once open, it is never an empty column**: it shows **Waiting for you** as real objects (the reply to Priya, the
   Pad idea) with Open or Review, then ideas as chips above the composer.
 - **The message box says what Mobius would look at** ("Ask about your mail"); with nothing in particular, "Message

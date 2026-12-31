@@ -1,11 +1,14 @@
 import { freeName, type SheetStart, startCell } from '../../common/library/starts';
+import { mayOpen } from '../../common/library/own-work';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type NameChange, type SheetData, type SheetLost, type SheetsChanged, type WorkbookInfo, type SheetStyles, type SheetView } from '@mobius/shared';
-import { saveTypedOnHandBack } from '../../common/basics/saveBeforeQuit';
+import { saveBeforeQuit, saveTypedOnHandBack } from '../../common/basics/saveBeforeQuit';
 import { changedCells } from './sheets-view';
 import { formsFollow } from '../database/forms/forms-follow';
 import { withCells, withReached } from './sheets-change';
 import { filtersFollow } from './sheets-filtered';
+import { Went, nameAfter, onMoved } from '../../common/library/moved';
+import { KeptSteps } from '../../review/kept-steps';
 
 const LAST_KEY = 'mobius.sheets.last';
 /** How long what Mobius just wrote counts as just come: long enough to be drawn once, too short to play on opening Sheets later. */
@@ -16,7 +19,13 @@ export interface SheetNews { cells: ReadonlySet<string> }
 const written = new Set<(got: SheetData) => void>();
 export function onSheetWritten(f: (got: SheetData) => void): () => void { written.add(f); return () => { written.delete(f); }; }
 type Place = { workbook: string; sheet: string };
+const placeOf = (d: Place) => `${d.workbook}/${d.sheet}`;
 const versionKey = (d: { workbook: string; sheet: string; version: string }) => JSON.stringify([d.workbook, d.sheet, d.version]);
+/** The sheet open last, by "workbook/sheet". */
+function keepLast(place: string) {
+  const at = place.indexOf('/');
+  try { window.localStorage.setItem(LAST_KEY, JSON.stringify({ workbook: place.slice(0, at), sheet: place.slice(at + 1) })); } catch { /* Not kept. */ }
+}
 function remembered(): Place | null {
   try {
     const v: unknown = JSON.parse(window.localStorage.getItem(LAST_KEY) ?? 'null');
@@ -47,7 +56,11 @@ export function useSheets(active = true) {
   }, []);
   const live = useRef(data);
   live.current = data;
+  const startClear = useRef(false);
   const known = useRef(workbooks);
+  /** Where the open sheet went while an answer about it was on its way, by "workbook/sheet". */
+  const went = useRef(new Went());
+  const nowAt = useCallback((place: string) => went.current.now(place), []);
   known.current = workbooks;
 
   const refresh = useCallback(async () => {
@@ -60,13 +73,20 @@ export function useSheets(active = true) {
   const loading = useRef(0);
   const open = useCallback(async (workbook: string, sheet: string) => {
     loading.current++;
-    const got = await api?.read(workbook, sheet).finally(() => { loading.current--; });
+    const got = await (async () => {
+      const read = await api?.read(workbook, sheet);
+      if (!read || !isNotesFailure(read)) return read;
+      // Asked for by the workbook alone (its folder, found by its name): its first sheet.
+      const list = await api?.list(), first = list && !isNotesFailure(list) ? list.find((w) => w.name === workbook)?.sheets : undefined;
+      return first?.[0] && !first.includes(sheet) ? api?.read(workbook, first[0]) : read;
+    })().finally(() => { loading.current--; });
     if (!got) return false;
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
     live.current = got;
     setData(got);
     setMessage('');
-    try { window.localStorage.setItem(LAST_KEY, JSON.stringify({ workbook, sheet })); } catch { /* Not kept. */ }
+    went.current.opened(`${got.workbook}/${got.sheet}`);
+    keepLast(`${got.workbook}/${got.sheet}`);
     return true;
   }, [api]);
 
@@ -84,6 +104,7 @@ export function useSheets(active = true) {
   }, []);
   // What is being written lands before Mobius takes over, or another way is shown.
   useEffect(() => saveTypedOnHandBack(() => chain.current), []);
+  useEffect(() => saveBeforeQuit(() => chain.current), []);
   // The changes this window made that it has not yet been told of.
   const ours = useRef<string[]>([]);
   /** Reads the open sheet again after a change to its workbook, unless this window made it and so has it. */
@@ -111,7 +132,7 @@ export function useSheets(active = true) {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
     if (!active) return undefined;
     void refresh().then((list) => {
-      if (live.current) return;
+      if (live.current || startClear.current) return;
       const last = remembered();
       const found = last && list.find((w) => w.name === last.workbook && w.sheets.includes(last.sheet));
       if (found && last) return open(last.workbook, last.sheet);
@@ -152,25 +173,67 @@ export function useSheets(active = true) {
     }); });
   }, [active, inTurn, refresh, open]);
 
-  const put = useCallback((got: SheetData) => { live.current = got; setData(got); for (const f of written) f(got); }, []);
+  /** Shows an answer about the open sheet; false when another sheet was opened meanwhile, which then stays. */
+  const put = useCallback((answer: SheetData): boolean => {
+    // Renamed since it was asked for: it is the same sheet under its name now.
+    const now = went.current.now(`${answer.workbook}/${answer.sheet}`), at = now.indexOf('/');
+    const got = { ...answer, workbook: now.slice(0, at), sheet: now.slice(at + 1) };
+    const shown = live.current !== null && placeOf(live.current) === now;
+    if (shown) { live.current = got; setData(got); }
+    for (const f of written) f(got);
+    return shown;
+  }, []);
+
+  // Its workbook, or its own file, renamed by Mobius, in Files or in another window: the open sheet follows.
+  useEffect(() => onMoved((moves) => {
+    if (!moves.some((m) => m.from.startsWith('sheets/'))) return;
+    for (const m of moves) {
+      const [, from, sheet] = m.from.split('/'), [root, to, sheetTo] = m.to.split('/');
+      if (from && to && root === 'sheets' && !sheet && !sheetTo) filtersFollow({ workbook: from }, { workbook: to });
+      if (from && to && root === 'sheets' && sheet && sheetTo) filtersFollow({ workbook: from, sheet: sheet.replace(/\.csv$/i, '') }, { workbook: to, sheet: sheetTo.replace(/\.csv$/i, '') });
+    }
+    const last = remembered();
+    const lastNow = last && nameAfter('sheets', `${last.workbook}/${last.sheet}`, moves, '.csv');
+    if (last && lastNow) keepLast(lastNow);
+    const d = live.current;
+    const was = d && `${d.workbook}/${d.sheet}`;
+    const now = was && nameAfter('sheets', was, moves, '.csv');
+    if (d && was && now && now !== was) {
+      went.current.went(was, now);
+      KeptSteps.moved((key) => (key === was ? now : key));
+      const at = now.indexOf('/'), workbook = now.slice(0, at), sheet = now.slice(at + 1);
+      live.current = { ...d, workbook, sheet, sheets: d.sheets.map((s) => (s === d.sheet ? sheet : s)) };
+      setData(live.current);
+    }
+    void refresh();
+  }), [refresh]);
 
   /** The answer to this window's own change. */
-  const putOurs = useCallback((got: SheetData) => { ours.current = [...ours.current.slice(-50), versionKey(got)]; put(got); }, [put]);
+  const putOurs = useCallback((got: SheetData) => { if (put(got)) ours.current = [...ours.current.slice(-50), versionKey(got)]; }, [put]);
 
-  /** Sets cells, shown at once; a sheet that changed elsewhere meanwhile is read again instead. */
-  const set = useCallback(async (cells: CellChange[]) => {
-    if (!api || !live.current || cells.length === 0) return false;
-    setData((cur) => (cur ? { ...cur, cells: withCells(cur.cells, cells) } : cur));
+  /**
+   * Sets cells, shown at once; a sheet that changed elsewhere meanwhile is read again instead. They go in the sheet at
+   * `place`, or the one open now, also when another is opened before their turn comes. False when they couldn't be written.
+   */
+  const set = useCallback(async (cells: CellChange[], place?: string) => {
+    const from = place ?? (live.current ? placeOf(live.current) : null);
+    if (!api || from === null || cells.length === 0) return false;
+    const isIt = (d: SheetData | null): d is SheetData => d !== null && placeOf(d) === went.current.now(from);
+    setData((cur) => (isIt(cur) ? { ...cur, cells: withCells(cur.cells, cells) } : cur));
     return inTurn(async () => {
-      let d = live.current;
+      const read = async () => {
+        const now = went.current.now(from), at = now.indexOf('/');
+        const got = await api.read(now.slice(0, at), now.slice(at + 1));
+        return isNotesFailure(got) ? null : got;
+      };
+      let d = isIt(live.current) ? live.current : await read();
       if (!d) return false;
       let got = await api.set(d.workbook, d.sheet, cells, d.version, true);
       if (isNotesFailure(got) && got.conflict) {
         // The sheet changed elsewhere meanwhile (the same workbook open in another window, or Mobius): these cells are
         // values, not edits of what was there, so they go on top of that version instead of asking to make them again.
-        const now = await api.read(d.workbook, d.sheet);
-        const still = live.current;
-        if (!isNotesFailure(now) && still && still.workbook === d.workbook && still.sheet === d.sheet) {
+        const now = await read();
+        if (now) {
           put(now);
           d = now;
           got = await api.set(d.workbook, d.sheet, cells, now.version, true);
@@ -178,7 +241,7 @@ export function useSheets(active = true) {
       }
       if (isNotesFailure(got)) {
         setMessage(got.conflict ? 'This sheet changed somewhere else, so it was read again. Make the change once more.' : got.message);
-        await reload();
+        if (isIt(live.current)) await reload();
         return false;
       }
       setMessage('');
@@ -264,6 +327,7 @@ export function useSheets(active = true) {
     if (isNotesFailure(done)) return done.message;
     filtersFollow({ workbook: name }, { workbook: done.name });
     const d = live.current;
+    if (d?.workbook === name) for (const sheet of d.sheets) went.current.went(`${name}/${sheet}`, `${done.name}/${sheet}`);
     await refresh();
     if (d?.workbook === name) await open(done.name, d.sheet);
     sayStuck(await formsFollow({ workbook: name }, { workbook: done.name }));
@@ -330,16 +394,17 @@ export function useSheets(active = true) {
     return open(made.workbook, made.sheet);
   }, [api, refresh, open]);
 
-  const renameSheet = useCallback(async (sheet: string, name: string) => {
+  const renameSheet = useCallback((sheet: string, name: string) => inTurn(async () => {
     const d = live.current;
     if (!api || !d) return;
     const done = await api.renameSheet(d.workbook, sheet, name);
     if (isNotesFailure(done)) { setMessage(done.message); return; }
     filtersFollow({ workbook: d.workbook, sheet }, { workbook: d.workbook, sheet: done.sheet });
+    went.current.went(`${d.workbook}/${sheet}`, `${d.workbook}/${done.sheet}`);
     await refresh();
     if (d.sheet === sheet) await open(d.workbook, done.sheet); else await reload();
     sayStuck(await formsFollow({ workbook: d.workbook, sheet }, { workbook: d.workbook, sheet: done.sheet }));
-  }, [api, refresh, open, reload, sayStuck]);
+  }), [api, inTurn, refresh, open, reload, sayStuck]);
 
   /** Goal Seek on the open sheet: the number for `changing` that makes `target` come to `want`, or why not. */
   const goalSeek = useCallback(async (target: string, want: number, changing: string): Promise<{ value: number; text: string } | string> => {
@@ -390,13 +455,22 @@ export function useSheets(active = true) {
     await reload();
   }, [api, refresh, reload]);
 
+  /** No workbook open, also when this is before the first look, which then opens none by itself. */
+  const clear = useCallback(async () => {
+    startClear.current = true;
+    await chain.current.catch(() => undefined);
+    live.current = null;
+    setData(null);
+    return false;
+  }, []);
+
   /** Opens a workbook only when none is open or on its way: for one Mobius changed, offered on arrival. */
   const openIfIdle = useCallback((workbook: string, sheet: string) => {
-    if (live.current || loading.current > 0) return;
+    if (live.current || loading.current > 0 || !mayOpen('sheets', workbook)) return;
     void open(workbook, sheet);
   }, [open]);
 
-  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, news, open, set, shift, justMade, createWorkbook, canRename: Boolean(api?.renameWorkbook), renamingWorkbook, setRenamingWorkbook, renameWorkbook, startWorkbook, trashWorkbook, justTrashed, clearJustTrashed, restoreWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
+  return { available: api !== undefined, settled, openIfIdle, clear, workbooks, data, nowAt, message, news, open, set, shift, justMade, createWorkbook, canRename: Boolean(api?.renameWorkbook), renamingWorkbook, setRenamingWorkbook, renameWorkbook, startWorkbook, trashWorkbook, justTrashed, clearJustTrashed, restoreWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
 }
 
 export type SheetsState = ReturnType<typeof useSheets>;

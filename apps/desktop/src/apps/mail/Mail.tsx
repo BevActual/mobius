@@ -9,11 +9,12 @@ import { EmptyState as AppEmptyState } from '../../common/basics/EmptyState';
 import { SignatureNews } from './SignatureNews';
 import { TakenCare } from './TakenCare';
 import type { HubTarget } from '../../common/work/search-hub';
-import { timeInMail, TimedText, TimeGlance, underlineTimes, type PickedDay, type PickedTime } from './MailTimes';
+import { firstTime, timeInMail, TimedText, TimeGlance, underlineTimes, type PickedDay, type PickedTime } from './MailTimes';
 import { taskAbout } from './mail-days';
 import { TaskOffer } from '../../common/time/TaskOffer';
 import { pickFromMobius } from '../../common/between/PickFromMobius';
 import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useOneBar, useToolbarTabs } from '../../ui';
+import { findSenderMail, senderMailNow, type SenderMail } from './sender-mail';
 import { MailDay } from './MailDay';
 import { EmailMore, MailBar, MailDraftBar } from './MailBar';
 import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
@@ -42,6 +43,7 @@ import { Face } from '../../common/people/Face';
 import { earlierIn, previewFor, type Thread } from './mail-threads';
 import { hasOwnLook, hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
 import { printMessage } from './mail-print';
+import { useLinesMenu } from './useLinesMenu';
 import { onPrintKey } from '../../ui/find-box';
 import { MailFiles } from './MailFiles';
 import { MailBody, type MailBodyHandle, type MailMarks } from './MailBody';
@@ -397,12 +399,21 @@ function MailTail({ tail }: { tail: string }) {
   );
 }
 
+/** What has been written in a draft since it was opened to edit, by the draft it was opened from: going to another app and
+ *  back draws the editor anew, and it goes on from there. */
+const written = new WeakMap<MailDraft, MailDraft>();
+
+/** What is being written is saved this long after the typing stops, and this often while it goes on. */
+const SAVE_AFTER_MS = 600;
+const SAVE_EVERY_MS = 3000;
+const wordsOf = (m: MailDraft): string => JSON.stringify([m.to, m.cc, m.subject, m.body]);
+
 function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: MailDraft; inline?: boolean }) {
   const one = useOneBar();
-  const [d, setD] = useState(draft);
+  const [d, setD] = useState(() => written.get(draft) ?? draft);
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  useEffect(() => setD(draft), [draft.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setD(written.get(draft) ?? draft), [draft.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const form = useRef<HTMLFormElement>(null);
   const to = useRef<HTMLInputElement>(null);
   const body = useRef<MailBodyHandle>(null);
@@ -410,6 +421,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
   // The draft as last changed, at once: a snippet put in is kept with it before React has drawn it.
   const latest = useRef(d);
   latest.current = d;
+  if (d !== draft) written.set(draft, d);
   const toPeople = useAddressSuggestions(d.to);
   const ccPeople = useAddressSuggestions(d.cc);
   // Ready to type as it opens, a new reply or a draft opened again with Edit: at the top of the message, or at To.
@@ -429,15 +441,50 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
     latest.current = next;
     setD(next);
   };
-  const keep = async (next: MailDraft) => {
-    const known = !next.id && savedAs.current ? { ...next, ...savedAs.current } : next;
-    const saved = await mail.saveDraft({ ...known, by: 'you' });
-    if (saved) { savedAs.current = { id: saved.id, account: saved.account }; setD((cur) => ({ ...cur, id: saved.id, account: saved.account })); }
+  // The words last saved, since when others wait, and the save under way. Once the message is sent or thrown away,
+  // nothing more of it is saved.
+  const kept = useRef(wordsOf(d));
+  const waiting = useRef(0);
+  const saving = useRef<Promise<void> | null>(null);
+  const over = useRef(false);
+  const keep = (next: MailDraft, typing = false): Promise<void> => {
+    if (over.current) return Promise.resolve();
+    mail.wrote(next);
+    const words = wordsOf(next);
+    kept.current = words;
+    waiting.current = 0;
+    const run = (async () => {
+      const known = !next.id && savedAs.current ? { ...next, ...savedAs.current } : next;
+      const saved = await mail.saveDraft({ ...known, by: 'you' }, typing);
+      // Not saved: the next change, or leaving the message, tries again.
+      if (!saved) { if (kept.current === words) kept.current = ''; return; }
+      savedAs.current = { id: saved.id, account: saved.account };
+      // Opened again after going to another app, it goes on as this draft, not a second one.
+      written.set(draft, { ...(written.get(draft) ?? next), id: saved.id, account: saved.account });
+      setD((cur) => (cur.id === saved.id && cur.account === saved.account ? cur : { ...cur, id: saved.id, account: saved.account }));
+    })();
+    saving.current = run;
+    return run;
   };
+  // Saved while the person writes, so what is typed is not lost if Mobius or the computer stops.
+  useEffect(() => {
+    if (over.current || wordsOf(d) === kept.current) return undefined;
+    waiting.current ||= Date.now();
+    const due = Math.max(0, Math.min(SAVE_AFTER_MS, waiting.current + SAVE_EVERY_MS - Date.now()));
+    const t = window.setTimeout(() => void keep(latest.current, true), due);
+    return () => window.clearTimeout(t);
+  }, [d.to, d.cc, d.subject, d.body]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Another message or app opened within that moment: what is not saved yet goes now.
+  const leave = useRef(() => {});
+  leave.current = () => { if (!over.current && wordsOf(latest.current) !== kept.current) void keep(latest.current); };
+  useEffect(() => () => leave.current(), []);
   const [attaching, setAttaching] = useState(0);
   const sendNow = async () => {
     setSending(true);
-    setProblem(await mail.send({ ...latest.current, by: 'you' }));
+    over.current = true;
+    const wrong = await mail.send({ ...latest.current, ...(latest.current.id ? {} : savedAs.current), by: 'you' });
+    if (wrong !== null) over.current = false;
+    setProblem(wrong);
     setSending(false);
   };
   // Second look: what does not add up is asked before it goes, by Send, Ctrl+Enter or Send later alike.
@@ -510,7 +557,16 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
   // Esc closes an empty message; one with words in it asks first: Discard, or Keep as draft.
   const [leaving, setLeaving] = useState(false);
   const close = () => { void keep(d); mail.setEditing(null); };
-  const discard = () => { if (d.id) void mail.deleteDraft(d.id); mail.setEditing(null); };
+  // Thrown away: also the draft a save still under way is making of it.
+  const discard = () => {
+    over.current = true;
+    mail.setEditing(null);
+    void (async () => {
+      if (!latest.current.id && !savedAs.current) await saving.current;
+      const id = latest.current.id || savedAs.current?.id;
+      if (id) await mail.deleteDraft(id);
+    })();
+  };
   const answering = d.replyTo ? mail.messages.find((m) => m.id === d.replyTo) : undefined;
   const heading = d.replyTo ? `Reply to ${answering ? answering.from.name || answering.from.email : d.to || 'message'}` : 'New message';
   return (
@@ -602,7 +658,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
           {d.id && d.by === 'you' && <SendLater mail={mail} draft={d} before={(go) => void before(go)} onScheduled={(at) => setD((cur) => ({ ...cur, sendAtMs: at }))} />}
           <RemindNoReply at={d.remindMs} onPick={(at) => { const next = { ...d, remindMs: at }; setD(next); void keep(next); }} />
           <span className="spacer" />
-          {d.id && <button type="button" className="btn cal-delete" onClick={() => void mail.deleteDraft(d.id)}>Delete draft</button>}
+          {d.id && <button type="button" className="btn cal-delete" onClick={discard}>Delete draft</button>}
         </div>
       )}
       {snippetsAt && <SnippetsMenu x={snippetsAt.x} y={snippetsAt.y} body={d.body} onPut={putSnippet} onManage={(start) => setManaging({ start })} onClose={() => setSnippetsAt(null)} />}
@@ -653,6 +709,7 @@ const goingOut = (m: MailDraft): LookGoing => ({ text: splitBody(m.body).own, su
 
 /** A reply the person kept (from a suggestion or from Keep all), shown under the message it answers, ready to send. */
 function KeptReply({ mail, draft }: { mail: MailState; draft: MailDraft }) {
+  const parts = splitBody(draft.body);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const send = async () => {
@@ -665,7 +722,8 @@ function KeptReply({ mail, draft }: { mail: MailState; draft: MailDraft }) {
   return (
     <section className="mail-kept" aria-label="Your draft reply">
       <span className="mail-kept-head">Your draft reply{draft.to && <> · To: {draft.to}</>}</span>
-      <p className="mail-suggested-body">{draft.body}</p>
+      {parts.own.trim() && <p className="mail-suggested-body">{parts.own.trim()}</p>}
+      {parts.tail && <MailTail tail={parts.tail} />}
       <div className="mail-suggested-actions">
         <button type="button" className="btn primary" disabled={sending || !draft.to.trim()} onClick={() => void send()}>{sending ? 'Sending…' : 'Send'}</button>
         <button type="button" className="btn" onClick={() => mail.setEditing(draft)}>Edit</button>
@@ -753,8 +811,8 @@ function MessageTools({ mail, content, onLater }: { mail: MailState; content: Ma
   return (
     <div className="mail-tools" role="toolbar" aria-label="Message">
       <ToolGroup label="Reply">
-        <IconButton label="Reply" keys="R" icon={TOOL_ICONS.reply} onClick={() => mail.reply(content)} />
-        <IconButton label="Reply all" keys="Shift+R" icon={TOOL_ICONS.replyAll} onClick={() => mail.reply(content, true)} />
+        <IconButton label="Reply" keys="R" icon={TOOL_ICONS.reply} onClick={() => void mail.reply(content)} />
+        <IconButton label="Reply all" keys="Shift+R" icon={TOOL_ICONS.replyAll} onClick={() => void mail.reply(content, true)} />
         <IconButton label="Forward" keys="F" icon={TOOL_ICONS.forward} onClick={() => mail.forward(content)} />
       </ToolGroup>
       <ToolGroup label="Listen">
@@ -787,25 +845,15 @@ function MessageTools({ mail, content, onLater }: { mail: MailState; content: Ma
   );
 }
 
-/** What Mail knows around the sender, read from all mail: earlier messages from them, and when you last wrote. */
-function useSenderMail(email: string, id: string): { earlier: number; wrote: number | null } {
-  const [found, setFound] = useState<{ earlier: number; wrote: number | null }>({ earlier: 0, wrote: null });
+/** What Mail knows around the sender, as it is now. */
+function useSenderMail(email: string, id: string): SenderMail {
+  const [found, setFound] = useState<{ of: string; mail: SenderMail } | null>(null);
   useEffect(() => {
-    const api = window.mobius.mail;
-    const who = email.trim().toLowerCase();
-    if (!api || !who) { setFound({ earlier: 0, wrote: null }); return undefined; }
     let live = true;
-    void api.list('all', 'all', who).then((all) => {
-      if (!live || isNotesFailure(all)) return;
-      const self = all.find((m) => m.id === id);
-      const before = (m: MailMessage) => !self || m.dateMs < self.dateMs;
-      const earlier = all.filter((m) => m.id !== id && m.box === 'inbox' && m.from.email.toLowerCase() === who && before(m)).length;
-      const wrote = all.filter((m) => m.box === 'sent' && m.to.some((p) => p.email.toLowerCase() === who)).reduce<number | null>((at, m) => (at === null || m.dateMs > at ? m.dateMs : at), null);
-      setFound({ earlier, wrote });
-    }).catch(() => undefined);
+    void findSenderMail(email, id).then((mail) => { if (live) setFound({ of: `${email} ${id}`, mail }); });
     return () => { live = false; };
   }, [email, id]);
-  return found;
+  return found?.of === `${email} ${id}` ? found.mail : senderMailNow(email, id);
 }
 
 /**
@@ -854,7 +902,7 @@ function ReplyBox({ mail, content, onDraftReply }: { mail: MailState; content: M
   const name = shownName(content.from);
   return (
     <div className="mail-reply-box" data-closed>
-      <button type="button" className="mail-reply-start" aria-keyshortcuts="R" onClick={() => mail.reply(content)}>
+      <button type="button" className="mail-reply-start" aria-keyshortcuts="R" onClick={() => void mail.reply(content)}>
         <span className="mail-reply-head"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h6a4 4 0 0 1 4 4" /></svg><span className="mail-reply-name">Reply to {name}</span></span>
         <span className="mail-reply-hint">Write a reply…</span>
       </button>
@@ -1009,19 +1057,26 @@ function Invite({ mail, content, invite }: { mail: MailState; content: MailConte
   );
 }
 
-function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAsked }: { /** Goes up each time a task about the message is asked for from its menu. */ taskAsked: number; /** Opens what Mobius made from the message. */ onOpen?: ((t: HubTarget) => void) | undefined; mail: MailState; content: MailContent; replying: MailDraft | null; onDraftReply?: (m: MailContent) => void; /** Opens an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined }) {
+function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAsked, eventAsked, onEventAsked }: { /** An event was asked for from a menu, until it is seen to. */ eventAsked: boolean; onEventAsked: () => void; /** Goes up each time a task about the message is asked for from its menu. */ taskAsked: number; /** Opens what Mobius made from the message. */ onOpen?: ((t: HubTarget) => void) | undefined; mail: MailState; content: MailContent; replying: MailDraft | null; onDraftReply?: (m: MailContent) => void; /** Opens an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined }) {
   // A time in the message that was picked: its day opens under it (MailTimes.tsx).
-  const [picked, setPicked] = useState<PickedTime | null>(null);
+  const [picked, setPicked] = useState<PickedTime & { choose?: boolean } | null>(null);
   // A deadline in it, or the message itself, offered as a task.
   const [task, setTask] = useState<Omit<PickedDay, 'due'> & { due: string | null } | null>(null);
   useEffect(() => { setPicked(null); setTask(null); }, [content.id]);
+  const lines = useLinesMenu(content);
   const askedBefore = useRef(taskAsked);
   const head = useRef<HTMLElement>(null);
+  const atMore = () => (head.current?.querySelector('.mail-email-more') ?? head.current)?.getBoundingClientRect() ?? new DOMRect();
   useEffect(() => {
     if (taskAsked === askedBefore.current) return;
     askedBefore.current = taskAsked;
-    setTask({ ...taskAbout(content.subject, content.text, new Date(content.dateMs)), where: () => (head.current?.querySelector('.mail-email-more') ?? head.current)?.getBoundingClientRect() ?? new DOMRect() });
+    setTask({ ...taskAbout(content.subject, content.text, new Date(content.dateMs)), where: atMore });
   }, [taskAsked, content]);
+  useEffect(() => {
+    if (!eventAsked) return;
+    onEventAsked();
+    setPicked({ ...firstTime(content, atMore), choose: true });
+  }, [eventAsked, content]); // eslint-disable-line react-hooks/exhaustive-deps
   // Ctrl+P prints the open message, whichever bar is above it.
   useEffect(() => onPrintKey(() => document.querySelector('.mail-reader'), () => printMessage(content)), [content]);
   const one = useOneBar();
@@ -1076,9 +1131,10 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAs
           </div>
         );
       })()}
-      {content.html && showHtml ? <HtmlBody html={content.html} pictures={pictures} {...(window.mobius.calendar ? { onPage: (d, frame) => underlineTimes(d, frame, content.dateMs, setPicked, setTask) } : {})} />
-        : window.mobius.calendar ? <TimedText text={content.text} sent={content.dateMs} onPick={setPicked} onDay={setTask} /> : <pre className="mail-text">{content.text}</pre>}
-      {picked && <TimeGlance key={picked.time.start} picked={picked} source={timeInMail(content, picked)} onClose={() => setPicked(null)} onEvent={onEvent} />}
+      {content.html && showHtml ? <HtmlBody html={content.html} pictures={pictures} onPage={(d, frame) => { lines.inFrame(d, frame); if (window.mobius.calendar) underlineTimes(d, frame, content.dateMs, setPicked, setTask); }} />
+        : <div onContextMenu={lines.onContextMenu}>{window.mobius.calendar ? <TimedText text={content.text} sent={content.dateMs} onPick={setPicked} onDay={setTask} /> : <pre className="mail-text">{content.text}</pre>}</div>}
+      {lines.menu}
+      {picked && <TimeGlance key={`${picked.time.start}${picked.choose ?? ''}`} choose={picked.choose ?? false} picked={picked} source={timeInMail(content, picked)} onClose={() => setPicked(null)} onEvent={onEvent} />}
       {task && <TaskOffer key={`${task.words} ${task.due}`} words={task.words} due={task.due} from={{ kind: 'mail', id: content.id, title: content.subject || '(no subject)' }} where={task.where} onClose={() => setTask(null)} onShow={onOpen} />}
       <MailFiles content={content} />
       <SignatureNews key={`sign ${content.id}`} content={content} />
@@ -1159,7 +1215,7 @@ function Row({ t, on, onOpen, onMenu, onDone, onLater, chosen = false, onChoose,
 /** A message's row in the list, or the open one's: where the keyboard goes back to after a menu that moves nothing. */
 const rowFor = (id: string) => document.querySelector<HTMLElement>(`.mail-row[data-id="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>('.mail-row[aria-selected="true"]');
 
-function rowItems(mail: MailState, m: MailMessage, onLater: (id: string) => void, onRule?: (start: Partial<RuleDraft>) => void) {
+function rowItems(mail: MailState, m: MailMessage, onLater: (id: string) => void, onEvent: (id: string) => void, onRule?: (start: Partial<RuleDraft>) => void) {
   const reopen = () => { if (mail.open?.id === m.id) void mail.read(m.id); };
   return [
     { label: 'Open', run: () => void mail.read(m.id) },
@@ -1171,7 +1227,8 @@ function rowItems(mail: MailState, m: MailMessage, onLater: (id: string) => void
     ...(m.trashed ? [] : [{ label: 'Delete', keys: '#', run: () => void outOfList(m.id, () => mail.trash(m.id)) }]),
     ...(m.box === 'inbox' && !m.archived && !m.trashed ? [(m.laterMs ?? 0) > Date.now() ? { label: 'Back to Inbox now', run: () => void mail.later(m.id, null) } : { label: 'Later…', keys: 'H', run: () => onLater(m.id) }] : []),
     ...(m.box === 'inbox' ? moveItems(mail, m.id, m.category, reopen) : []),
-    ...(m.box === 'inbox' && onRule && m.from.email ? [{ label: 'Make a rule from this…', separated: true, run: () => onRule({ from: m.from.email }) }] : []),
+    ...(window.mobius.calendar ? [{ label: 'Make an event…', separated: true, run: () => onEvent(m.id) }] : []),
+    ...(m.box === 'inbox' && onRule && m.from.email ? [{ label: 'Make a rule from this…', separated: !window.mobius.calendar, run: () => onRule({ from: m.from.email }) }] : []),
     // Shell: Assign to Mobius (assign.ts) prepares what it needs in the background, sending nothing.
     ...(m.box === 'inbox' ? assignEntries(() => mailAssignment(m), () => rowFor(m.id)) : []),
   ];
@@ -1312,6 +1369,8 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
   const one = useOneBar();
   const v = mail.view;
   const [adding, setAdding] = useState(false);
+  /** The message an event was asked for from a menu: its form opens as soon as the message is there. */
+  const [eventFor, setEventFor] = useState<string | null>(null);
   const [rowMenu, setRowMenu] = useState<{ m: MailMessage; x: number; y: number } | null>(null);
   // Rules (MailRules.tsx): open with a new rule to begin, or none.
   const [rules, setRules] = useState<{ start?: Partial<RuleDraft> } | null>(null);
@@ -1422,7 +1481,7 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
       const key = e.key.toLowerCase();
       if (key === 'e') { e.preventDefault(); const id = m.open.id; void outOfList(id, () => m.archive(id)); }
       else if (e.key === '#' || e.key === 'Delete') { e.preventDefault(); const id = m.open.id; if (!m.messages.find((x) => x.id === id)?.trashed) void outOfList(id, () => m.trash(id)); }
-      else if (key === 'r') { e.preventDefault(); m.reply(m.open, e.shiftKey); }
+      else if (key === 'r') { e.preventDefault(); void m.reply(m.open, e.shiftKey); }
       else if (key === 'f') { e.preventDefault(); m.forward(m.open); }
       else if (key === 'u') { e.preventDefault(); void m.flag(m.open.id, 'seen', false); m.setOpen(null); }
       else if (key === 's' && !e.shiftKey) { e.preventDefault(); const id = m.open.id; void m.flag(id, 'flagged', !m.messages.find((x) => x.id === id)?.flagged); }
@@ -1490,11 +1549,11 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
         {(mail.open || (mail.editing && !inPiece)) && <button type="button" className="btn mail-back" onClick={() => { if (mail.editing) mail.setEditing(null); else mail.setOpen(null); }}>‹ Back to {mailPlace(v)}</button>}
         {mail.message && <p className="tasks-message" role="alert">{mail.message}</p>}
         {mail.editing && !replying && !inPiece ? <DraftEditor key={mail.editing.id || 'new'} mail={mail} draft={mail.editing} />
-          : mail.open ? <Reader mail={mail} content={mail.open} taskAsked={taskAsked} replying={replying} onEvent={onEvent} onOpen={onOpen} {...(onDraftReply ? { onDraftReply } : {})} />
+          : mail.open ? <Reader mail={mail} content={mail.open} taskAsked={taskAsked} eventAsked={mail.open.id === eventFor} onEventAsked={() => setEventFor(null)} replying={replying} onEvent={onEvent} onOpen={onOpen} {...(onDraftReply ? { onDraftReply } : {})} />
             : mail.accounts.length === 0
               ? <AppEmptyState app="mail" title="No account yet" line="Drafts are kept here on this computer. Add an account to send them." action={{ label: 'Add a mail account…', run: () => setAdding(true) }} />
               // Nothing open: the list says where things stand; the reading panel waits quietly with the keys.
-              : one && !mail.query.trim() && onEvent ? <MailDay mail={mail} today={today ?? []} onEvent={onEvent} />
+              : mail.opening ? null : one && !mail.query.trim() && onEvent ? <MailDay mail={mail} today={today ?? []} onEvent={onEvent} />
               : count > 0 && <p className="mail-reading-idle">Choose a message to read it here</p>}
         {laterFor && <LaterPicker onPick={pickLater} onClose={() => {
           // Closed without a choice: the keys go back to the row it was for.
@@ -1507,7 +1566,11 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
         {/* Not under the Undo toast: both sit at the foot of the message. */}
         {!one && mail.open && !mail.editing && !mail.undo && <KeyHintBar id="mail" label="Mail keys" hints={MAIL_KEYS} />}
       </div>
-      {rowMenu && <PointMenu x={rowMenu.x} y={rowMenu.y} label={`${rowMenu.m.subject || 'Message'} menu`} onClose={() => setRowMenu(null)} entries={rowItems(mail, rowMenu.m, setLaterFor, (start) => setRules({ start }))} />}
+      {rowMenu && <PointMenu x={rowMenu.x} y={rowMenu.y} label={`${rowMenu.m.subject || 'Message'} menu`} onClose={() => setRowMenu(null)} entries={rowItems(mail, rowMenu.m, setLaterFor, (id) => {
+        setEventFor(id);
+        // Not opened after all: the form doesn't wait for the next time it is.
+        if (mail.open?.id !== id || mail.editing) void mail.read(id).then((shown) => { if (!shown) setEventFor((cur) => (cur === id ? null : cur)); });
+      }, (start) => setRules({ start }))} />}
       {waitMenu && <PointMenu x={waitMenu.x} y={waitMenu.y} label={`${waitMenu.f.subject || 'Message'} menu`} onClose={() => setWaitMenu(null)} entries={[
         ...(waitMenu.f.sentId ? [{ label: 'Open', run: () => void mail.read(waitMenu.f.sentId!) }] : []),
         { label: 'Stop waiting for a reply', separated: Boolean(waitMenu.f.sentId), run: () => void follow.set(waitMenu.f.messageId, null) },
@@ -1516,7 +1579,7 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
       {rules && <RulesDialog start={rules.start} onClose={() => setRules(null)} onRan={() => void mail.refresh()} />}
       {awaySet && <AwayDialog accounts={mail.accounts} onClose={() => setAwaySet(false)} />}
       {one ? <MailBar mail={mail} chosen={chosenIds.length} onMany={onMany} onClear={() => setChosen(new Set())} moveItems={(id, now, then) => moveItems(mail, id, now, then)} outOfList={(id, work) => void outOfList(id, work)}
-        onLater={setLaterFor} onTask={() => setTaskAsked((n) => n + 1)} onRules={(start) => setRules(start ? { start } : {})} onAway={() => setAwaySet(true)} rowFor={rowFor} /> : <MailToolbar mail={mail} onLater={setLaterFor} onRules={(start) => setRules({ start })} onAway={() => setAwaySet(true)} />}
+        onLater={setLaterFor} onTask={() => setTaskAsked((n) => n + 1)} onEvent={() => setEventFor(mail.open?.id ?? null)} onRules={(start) => setRules(start ? { start } : {})} onAway={() => setAwaySet(true)} rowFor={rowFor} /> : <MailToolbar mail={mail} onLater={setLaterFor} onRules={(start) => setRules({ start })} onAway={() => setAwaySet(true)} />}
     </section>
     </>
   );

@@ -17,7 +17,7 @@ impl Bridge {
         let none = json!({ "asks": false });
         let Some((tab, url)) = self.password_tab(tab).filter(|(_, url)| crate::apps::passwords::password_fill::fillable(url)) else { return none };
         let Some(browser) = self.browser.get().filter(|_| self.mail.accounts().as_array().is_some_and(|a| !a.is_empty())) else { return none };
-        if browser.eval(&tab, &crate::apps::passwords::code_fill::asks_script()).ok().and_then(|v| v.as_bool()) != Some(true) {
+        if browser.eval(&tab, &crate::apps::mail::code_fill::asks_script()).ok().and_then(|v| v.as_bool()) != Some(true) {
             return none;
         }
         let host = crate::apps::passwords::password_import::host_of(&url);
@@ -40,7 +40,7 @@ impl Bridge {
         let host = crate::apps::passwords::password_import::host_of(&url);
         let (_, code, _) = self.mail.code_for(&host).filter(|(found, ..)| found == id).ok_or("That code is no longer the newest one.")?;
         let browser = self.browser.get().ok_or("the Browser is not open")?;
-        let done = browser.eval(&tab, &crate::apps::passwords::code_fill::fill_script(&host, &code)).map_err(|_| "The page could not be filled.")?;
+        let done = browser.eval(&tab, &crate::apps::mail::code_fill::fill_script(&host, &code)).map_err(|_| "The page could not be filled.")?;
         if done.get("ok").and_then(Value::as_bool) != Some(true) {
             return Err(format!("Not filled: {}.", done.get("what").and_then(Value::as_str).unwrap_or("the page did not take it")));
         }
@@ -654,7 +654,10 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "accounts" | "list" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "attachment" | "summary") {
+                if !matches!(method, "accounts" | "list" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "attachment" | "summary")
+                    // Saved while the person goes on writing: no list needs reading again at every pause.
+                    && !(method == "saveDraft" && args.get(1).and_then(Value::as_bool) == Some(true))
+                {
                     (self.emit)("mobius:mail-changed", json!({ "by": "person" }));
                 }
                 value
@@ -1123,7 +1126,7 @@ impl Bridge {
                     .filter_map(|s| {
                         // The team's busy-times folder isn't a calendar of its own.
                         s["folder"].as_str()?.strip_prefix("calendar/").filter(|f| *f != "people")?;
-                        let name = calendar_of_path(&format!("{}/{}.ics", s["folder"].as_str()?, s["folder"].as_str()?.rsplit('/').next()?))?.to_owned();
+                        let name = s["folder"].as_str()?.rsplit('/').next()?.to_owned();
                         Some(json!({ "id": s["id"], "color": cal.color(&name), "room": cal.is_room(&name), "name": name, "role": s["role"], "from": s["from"], "error": s["error"] }))
                     })
                     .collect();

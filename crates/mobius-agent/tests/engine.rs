@@ -1243,7 +1243,7 @@ fn homes_tools_do_for_questions_in_the_everyday_apps_but_not_in_the_ones_with_to
     for app in ["mail", "calendar", "tasks", "sheets", "search", "notes", "docs", "slides"] {
         assert!(w.engine.home_covers(app), "{app}");
     }
-    for app in ["music", "photo", "code", "database", "browser"] {
+    for app in ["studio", "cad", "photo", "code", "database", "browser"] {
         assert!(!w.engine.home_covers(app), "{app}");
     }
     w.engine.set_context_window(Some(8_192));
@@ -1340,6 +1340,7 @@ fn a_turn_whose_words_name_an_app_is_offered_its_tools_at_once() {
     // Words in what was read or attached for the person don't count: only theirs.
     assert_eq!(mobius_agent::engine::kinds_named("add a dentist appointment, then email Sam"), ["calendar", "mail"]);
     assert_eq!(mobius_agent::engine::kinds_named("brighten this photo"), ["photos"]);
+    assert_eq!(mobius_agent::engine::kinds_named("make me a picture of a harbor"), ["photos", "images"]);
     assert_eq!(mobius_agent::engine::kinds_named("what do the comments say"), ["comments"]);
     assert!(mobius_agent::engine::kinds_named("Rename the 20 photos in the Lisbon trip folder").is_empty(), "photos as files");
     // At Home a message about a sheet is offered the same tools as any other, so a local model reads them only once.

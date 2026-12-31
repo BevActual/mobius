@@ -4,7 +4,11 @@ Every app says once what it is, on a card, and the rest of Mobius reads the card
 2026 ("Yes, all the steps in order"), to be built after the code clean-up. The decision is
 [ADR 0011](../adr/0011-apps-describe-themselves.md).
 
-**Plan.** Nothing on this page is built yet.
+**State.** Steps 1 and 2 are built: every app Mobius can work in has a card, and so have Knowledge and Dashboards. The agent,
+Files, Passwords and the Terminal have none, as they keep nothing of their own in the workspace. Each app's tools run in its own
+part of the engine (`app_tool` in `bridge/tools.rs` hands them what they need), and Code, Database and Mail are crates of their own.
+Still run by the host: the browser's tools, a look at a page Code serves, and Music's songs from a service.
+`apps/desktop/src/app-lists.test.ts` fails when an app is missing from a list.
 
 ## Why
 
@@ -43,46 +47,73 @@ settings, files and permission rules.
   "name": "Circuits",
   "group": "Engineering and architecture",
   "also": "Electronics Schematic Circuit diagram Simulator",
-  "colour": "#1f8a68",
   "things": [
-    { "kind": "circuit", "one": "circuit", "many": "circuits", "folder": "circuits", "ends": ".json", "undo": "text", "sync": true }
+    { "kind": "circuit", "label": "Circuit", "one": "circuit", "many": "circuits", "folder": "circuits", "ends": [".json"],
+      "page": true, "calls": "circuits", "tells": "path", "sync": true }
   ],
   "mobius": {
     "read": [{ "can": "files.read", "in": "circuits/*" }],
     "change": [{ "can": "files.write", "in": "circuits/*" }],
-    "guide": "docs/agent/circuits.md",
-    "sees": ["open"],
-    "tools": ["circuit"],
-    "check": { "tool": "circuit.check", "after": ["files.write", "files.edit"], "runs": "asked" }
-  },
-  "gives": ["circuit", "picture", "table"],
-  "takes": []
+    "tools": { "own": ["circuit"], "with": [] },
+    "checks": [{ "tool": "circuit.check", "after": ["files.write", "files.edit"], "in": "circuits/", "runs": "itself" }]
+  }
 }
 ```
 
 Tasks differs where it should: its thing is a list in `tasks/` ending in `.md`, Mobius reaches it through `tasks.read` and
-`tasks.write` and not through files, and it takes a `task` from any app.
+`tasks.write` and not through files.
 
-- **`things`** answers which app a file belongs to, what to call it, how it opens, whether it syncs and how its undo is kept.
+- **`things`** answers which app a file belongs to, what to call it, how it opens and whether it syncs. `page` means it is kept as
+  `<folder>/<notebook>/<page>` and opened by that path. `calls` is the name of its calls from the window and of the event that says one
+  changed (`mobius:circuits-changed`), and `tells` is what that event says: the `path`, or the name alone under another word (`list`).
+  `isFolder` says that each is a folder of such files, as a workbook is of its sheets.
+  `beside` names files kept next to one that say something of it, such as a photo's edits: a change there is a change of it. `tellsOf` is
+  for an event that names the folder one is in (`folder`, a contact's address book) or none of them (`any`, Paint).
+- **`shows`** is what the app can keep current inside a card Mobius makes: its `id` (asked for as `<app>/<id>`), the reading it needs
+  (`can`, one that `mobius.read` has) and what it `takes`, a `list`, a `day` or a `place` in a file ([Made for you](made-for-you.md)). One
+  with `"by": "person"` is only kept by the person, from the Desk or inside the app, and no model is offered it.
 - **`mobius`** is what the levels in Settings and the rules of a space are made from. An app with no `mobius` part has to say
   why in `"mobiusNone"`, so that leaving it out is a choice.
-- **`sees`, `tools` and `check`** are what any model gets to work with in the app. See the next section.
+- **`free`** is what is never asked about, as it changes nothing, or nothing until the person takes it: a draft in Mail, an event suggested
+  in Calendar, a run of Code's tests. Off blocks it.
+- **The guide** to an app's files is `docs/agent/<id>.md`, joined to its card in `crates/mobius-apps`. An app without one says why in
+  `"guideNone"`.
+- **`tools` and `checks`** are what any model gets to work with in the app. See the next section.
+- **Not on a card yet:** `colour` (still in `tokens.css` and `app-tiles.css`), `sees` (still in `surface.ts`) and how a changed file is
+  shown before Undo (still in the app's code). They come when the first app needs them read from one place.
+- **`controls`** is kept free for sliders on request (approved by Andrew on 25 December 2026, built after the clean-up): the app's own
+  settings that Mobius may offer as a slider, such as Photo's Warmth. Neither of the first two cards has it.
 - **`gives` and `takes`** are for handing work over (step 3). They stay out of the first two cards until that step.
+
+## Which thing it is
+
+Tabs, the Desk, spaces, recent work and what waits for Keep all have to know whether two of them mean the same thing.
+`apps/desktop/src/things.ts` answers for all of them, from the cards:
+
+- `placeOf(ref)` is where a thing is in the workspace: `docs/Work/Plan.md`, and for a workbook its folder, `sheets/Costs`.
+- `keyOf(ref)` is which thing it is: its place, small and capital letters alike, or its kind and its id where there is no file
+  (`thread:<id>`, `page:<id>`). Where in it one is (the sheet, the task) is not part of the key. `keyOfFile(path)` gives the same key from a file.
+- `mobius:moved` is told once when something is renamed or moved, with both paths, whichever app or tool did it
+  (`bridge/moved.rs`). `refMoved` gives the reference of a thing after that, so tabs, spaces, recent work and the tasks made from a page follow.
 
 ## What a model gets from each app
 
 Andrew asked on 25 December 2026 whether the design keeps in mind which tools and senses help a model decide well. Each card
-answers three questions, in the same way for every app. These fields are a draft until the agent's thread has agreed them.
+answers three questions, in the same way for every app. The thread that looks after the agent has gone over these fields.
 
 | Field | Question | Today |
 | --- | --- | --- |
 | `sees` | What does Mobius know of the app without asking: what is open, what is selected, a picture of it? | A field per app, written by hand, in `SurfaceState` (`surface.ts`) |
-| `tools` | Which kinds of tools are the app's own? | `APP_TOOLS` and `NAMED_KINDS` in the agent's `engine.rs`. Circuits, CAD, 3D, Motion and Page layout have tools and are not in `APP_TOOLS` |
-| `check` | What looks at a change and says what is wrong with it, and who starts it? | Runs by itself in Sheets, Slides, Design, and for dates and sums in written pages. In Circuits, CAD, 3D, Motion and Page layout the model has to ask for it |
+| `tools` | Which kinds of tools are the app's `own`, and which of others does it need `with` them (Mail needs `calendar` and `tasks`)? | `APP_TOOLS` and `NAMED_KINDS` in the agent's `engine.rs`. Circuits, CAD, 3D, Motion and Page layout have tools and are not in `APP_TOOLS` |
+| `checks` | What looks at a change and says what is wrong with it, and who starts it? | Runs by itself in Sheets, Slides, Design, and for dates and sums in written pages. Since step 1 in Circuits too. In CAD, 3D, Motion and Page layout the model has to ask for it |
 
-An app that has nothing for one of them says why, as with `mobiusNone`. `"runs"` is `"itself"` when the check's result comes
+An app whose work is all in its files (Slides) has no tools of its own and gets the ones Home gets. An app that has nothing for one of them says why, as with `mobiusNone`. `"runs"` is `"itself"` when the check's result comes
 back in the answer of the tool that made the change, and `"asked"` when the model has to call it. A test lists the apps where
 it is `"asked"` or missing.
+
+A check names the folder it is for, so that writing a note never starts one. A test holds each kind of tool against
+`agent-tools.txt` and each app against its real id: Music was once listed as `music` while its id is `studio`, and so never got
+its sound tools.
 
 Memory, limits, the choice of model and the checks of a final answer are not on a card. They belong to the center and are the
 same in every app.
@@ -97,8 +128,67 @@ What the agent's measurements ask of the card (Qwen3.5 9B on Andrew's PC; other 
 - **A check runs by itself.** The model ignored a check it was asked to make, and did better when the tool did the
   checking. A check names what is wrong and the right value, and says nothing when it is not sure.
 
-Writing down what is there is part of the plan. Making a check run by itself where the model has to ask today, and writing checks
-for apps that have none, is new work and waits for Andrew's yes.
+In Circuits, CAD, 3D, Motion and Page layout the check starts to run by itself when the app gets its card (Andrew, 25 December
+2026: "Yes, as each app gets its card"). Writing checks for apps that have none is new work and waits for Andrew's yes.
+
+How a check that runs by itself behaves:
+
+- It runs after each change and reports only what that change made wrong. What was wrong before is the person's own work, and the
+  model is not sent to repair it.
+- Its answer is short: the worst first, about five things.
+- Something unfinished is a note, not an error. A half-built circuit or part is normal.
+- Before the other four apps get theirs, one real build in Circuits is tried on Qwen3.5 9B with and without the check.
+
+### Controls
+
+```json
+"controls": [
+  { "id": "warmth", "name": "Warmth", "from": -100, "to": 100, "rest": 0, "does": "Makes the picture warmer or cooler" }
+]
+```
+
+The numbers above only show the shape. The real ones are the app's own, and a test holds the card's range against the app's, so the
+two can't drift apart. The model chooses from this list and names the slider in the person's words. The engine drops what
+is not on the list or is out of range before it shows. The list goes to the model only when it is asked for, never with every
+request. Whoever builds the sliders settles the fields.
+
+## Mobius's tools
+
+Putting Mobius's tools in order is a goal of this plan of its own (Andrew, 25 December 2026: "So organizing this should be one of
+our goals as well").
+
+**Before.** 118 built-in tools were kept in three places in the host, by hand: one line that joined 48 lists together (`host_tools` in
+`bridge.rs`), one line that asked each of them whether a name was theirs, and about 600 lines that found the one to run (both in
+`run_host_tool`, `bridge/tools.rs`). Nothing said which app a tool belonged to. The first line is still there. The second reads the
+first, and the third is a short list of apps (`app_tool`) beside the center's own tools.
+
+**Where it ends up.**
+
+- Every tool has one owner: an app, or the center. The center's are those every app uses: files, web, memory, settings, showing
+  things, looking, checking facts, skills and the computer.
+- An app's tools are described and run in the app's own folder. The center joins them into one list and asks the permission gate
+  before each one, as now. No app can skip the gate.
+- Tools from outside, through MCP, join the same list and pass the same gate, marked with the connector they came from. They never
+  go on a card: a card is only for what is built in.
+- Names and their order stay as they are. People's permission rules and skills use the names, and a changed order makes a
+  model on this computer read its request again. A better name is a change of its own, with the old one still working.
+
+**When.** Step 1: a test that every tool has an owner, and Circuits' and Tasks' tools in their folders. Step 2: each app's tools move
+with its card. Step 4: what is left in `run_host_tool` is the center's own. `agent-tools.txt` shows at each step that
+no tool was lost, renamed or moved in the list.
+
+**Apps with few tools.** Few is not the same as poor: Docs, Slides, Design and many others are files, and Mobius writes those well with the file tools.
+What to look for is an app where Mobius works on files with neither a tool nor a check of the app's own to catch a mistake.
+Read from the code, those are Rooms, Money, Whiteboard, Forms, Cards and Type. Step 2 notes for each app what a tool or a check would add. That list goes
+to Andrew; building from it is new work.
+
+**An app's level is a rule on its folder**, held against the path a tool is given. So that it can't be walked around: a path is judged
+without what is only a way of writing it (spaces, `\\`, `./`), a folder opens by the name it has on the disk and no other
+(`Notes/` is refused where the folder is `notes/`, as Windows would open it all the same), a rule that refuses or asks covers the folder
+itself, and moves in the whole workspace leave out the apps at Off or Always ask. A tool that takes a path inside its app's folder says
+which folder (`resource_folder`).
+
+Offering the apps' tools to other agents over MCP is not part of this plan. Today they can be given Mobius's files only.
 
 ## What reads it
 
@@ -124,7 +214,9 @@ The words that explain each level in Settings stay written by hand, beside the a
    written by hand.
 2. **Every other app**, a few at a time, each by its own thread. A list written by hand goes away when its last app has a card.
 3. **Handing work over**, from `gives` and `takes`.
-4. **The center on its own**, with a build that fails when it names an app.
+4. **The center on its own**, with a build that fails when it names an app. Built in part: `crates/mobius-center` holds the
+   assistant, spaces, models, sound, signing in and the computer, and cannot reach an app. The bridge, which puts the center
+   and the apps together, is still in `crates/mobius-host` and names them.
 
 ## Checks
 

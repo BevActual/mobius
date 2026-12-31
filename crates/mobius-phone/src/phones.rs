@@ -117,9 +117,7 @@ impl Phones {
     }
 
     fn keep(&self, phones: &[Phone]) -> Res<()> {
-        let json = serde_json::to_vec_pretty(phones).map_err(|e| e.to_string())?;
-        let next = self.file.with_extension("new");
-        std::fs::write(&next, json).and_then(|()| std::fs::rename(&next, &self.file)).map_err(|e| format!("The list of phones couldn't be saved: {e}"))
+        mobius_save::json_pretty(&self.file, phones).map_err(|e| format!("The list of phones couldn't be saved: {e}"))
     }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentEvent, Message } from '@mobius/shared';
-import { STOPPED_NOTE, dataOf, MAX_RESULT_SHOWN, findToolArguments, findToolResult, appsSeen, initialConversation, replySources, proposedPlan, ranSince, reduce, type ConversationState, unansweredIn } from './conversation';
+import { STOPPED_NOTE, dataOf, MAX_RESULT_SHOWN, findToolArguments, findToolResult, appsSeen, initialConversation, listOrder, replySources, proposedPlan, ranSince, reduce, type ConversationState, unansweredIn } from './conversation';
 
 const note = (event: AgentEvent, turn = 1) => ({ type: 'notification' as const, notification: { method: 'agent.event' as const, params: { conversation: 'main', turn, event } } });
 const delta = (text: string, turn = 1) => ({ type: 'notification' as const, notification: { method: 'agent.delta' as const, params: { conversation: 'main', turn, text } } });
@@ -566,4 +566,27 @@ describe('a chat opened while its turn runs elsewhere', () => {
     expect(ranSince(over, reduce(over, { type: 'loaded', messages: [] }))).toBe(false);
     expect(ranSince({ conversation: 'other', busy: false }, over)).toBe(false);
   });
+});
+
+it('a list of chats asked for before a turn ended, or older than the one shown, is not shown', () => {
+  const lists = listOrder();
+  const [first, second] = [lists.ask(), lists.ask()];
+  expect(lists.mayShow(second)).toBe(true);
+  expect(lists.mayShow(first)).toBe(false);
+  const during = lists.ask();
+  expect(lists.holds()).toBe(true);
+  lists.ended();
+  expect(lists.holds()).toBe(false);
+  const after = lists.ask();
+  expect(lists.mayShow(during)).toBe(false);
+  expect(lists.mayShow(after)).toBe(true);
+  expect(lists.holds()).toBe(true);
+});
+
+it('a chat opened again still says which model answered in the chat model\'s place', () => {
+  const s = run({ type: 'loaded', messages: [
+    { role: 'user', text: 'hello', stood_in: { model: 'small', why: 'only models on this computer may answer' } },
+    { role: 'assistant', text: 'hi', tool_calls: [] },
+  ] });
+  expect(s.items.map((i) => ('text' in i ? i.text : i.kind))).toEqual(['hello', 'Switched to small because only models on this computer may answer.', 'hi']);
 });

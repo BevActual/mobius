@@ -150,7 +150,7 @@ test('the sections are the ones Mobius has, in order, and each shows its own pag
   // Sections with icons in groups, search at the top of the sidebar.
   await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard and shortcuts', 'AI model', 'What Mobius can do', 'Voice', 'What Mobius remembers', 'Accounts', 'Apps', 'Browser', 'Sync and backup', 'Privacy', 'About']);
   await expect(shell().getByRole('complementary', { name: 'Sections' }).getByRole('searchbox', { name: 'Search settings' })).toBeVisible();
-  await expect(page().getByRole('switch', { name: 'Reopen the last conversation' })).toBeVisible();
+  await expect(page().getByRole('switch', { name: 'Reopen the last thread' })).toBeVisible();
   await go('What Mobius can do');
   // A section's pages are its groups, one card each, all on the one page.
   await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['More in What Mobius can do', 'Approvals', 'Activity']);
@@ -216,7 +216,7 @@ test('Keyboard lists the keys Mobius keeps, and the floating Mobius does not sha
   await expect(page().getByRole('button', { name: 'Show or hide Mobius beside the work: Ctrl+Shift+M, cannot be changed' })).toBeDisabled();
   await expect(page().getByTestId('keys-littleMobius')).toHaveText('Not set');
   // A shortcut can't take one of them.
-  await page().getByRole('button', { name: 'Change Open or close the floating Mobius, with your chat' }).click();
+  await page().getByRole('button', { name: 'Change Open or close the floating Mobius, with your thread' }).click();
   await shell().keyboard.press('Control+Shift+M');
   await expect(page().getByRole('alert')).toContainText('Mobius keeps these keys');
   await expect(page().getByTestId('keys-littleMobius')).toHaveText('Not set');
@@ -313,7 +313,7 @@ test('conversation text size changes only the conversation', async () => {
   const chrome = await shell().locator('.chat-title, .strip-title').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   await openSettings();
   await go('Appearance', 'Typography');
-  await page().getByRole('slider', { name: 'Conversation text size' }).fill('1.4');
+  await page().getByRole('slider', { name: 'Thread text size' }).fill('1.4');
   await shell().keyboard.press('Escape');
   // The change travels to the main process and back, so it lands a moment after the page closes.
   await expect.poll(() => log().locator('.msg.assistant').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThan(before * 1.3);
@@ -366,10 +366,10 @@ test('browser: sites you allowed are listed by site and can be removed', async (
   await expect(page().getByText('No sites are always allowed')).toBeVisible();
 });
 
-/** A new conversation, from the panel's All chats list. */
+/** A new conversation, from the panel's All threads list. */
 async function newConversation(): Promise<void> {
-  await shell().getByRole('button', { name: 'All chats' }).click();
-  await shell().getByRole('menu', { name: 'Conversations' }).getByRole('menuitem', { name: 'New chat' }).click();
+  await shell().getByRole('button', { name: 'All threads' }).click();
+  await shell().getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: 'New thread' }).click();
 }
 
 test('conversations are saved across restarts, listed, reopened and deleted', async () => {
@@ -388,8 +388,8 @@ test('conversations are saved across restarts, listed, reopened and deleted', as
   await expect(log().locator('.msg.user')).toHaveText('Order new nets');
 
   await openSettings();
-  await go('Conversations');
-  const list = page().getByRole('list', { name: 'Saved conversations' });
+  await go('Threads');
+  const list = page().getByRole('list', { name: 'Saved threads' });
   await expect(list.getByRole('listitem')).toHaveText([/Order new nets/, /Plan the harbour walk/]);
   await list.getByRole('listitem').nth(1).getByRole('button', { name: 'Open' }).click();
   await expect(page()).toHaveCount(0);
@@ -397,12 +397,12 @@ test('conversations are saved across restarts, listed, reopened and deleted', as
   await expect(log().locator('.msg.assistant')).toHaveText('First answer.');
 
   await openSettings();
-  await go('Conversations');
-  const item = page().getByRole('list', { name: 'Saved conversations' }).getByRole('listitem').filter({ hasText: 'Order new nets' });
+  await go('Threads');
+  const item = page().getByRole('list', { name: 'Saved threads' }).getByRole('listitem').filter({ hasText: 'Order new nets' });
   await item.getByRole('button', { name: /Delete/ }).click();
   await expect(item.getByRole('button', { name: 'Confirm delete' })).toBeVisible();
   await item.getByRole('button', { name: 'Confirm delete' }).click();
-  await expect(page().getByRole('list', { name: 'Saved conversations' }).getByRole('listitem')).toHaveCount(1);
+  await expect(page().getByRole('list', { name: 'Saved threads' }).getByRole('listitem')).toHaveCount(1);
 });
 
 test('the conversation menu in the panel switches between conversations and starts a new one', async () => {
@@ -412,13 +412,13 @@ test('the conversation menu in the panel switches between conversations and star
   await newConversation();
   await say('Beta topic');
   await expect(log().locator('.msg.assistant')).toHaveText('Beta reply.');
-  await shell().getByRole('button', { name: 'All chats' }).click();
-  const menu = shell().getByRole('menu', { name: 'Conversations' });
-  await expect(menu.getByRole('menuitem')).toContainText(['New chat', 'Beta topic', 'Alpha topic']);
+  await shell().getByRole('button', { name: 'All threads' }).click();
+  const menu = shell().getByRole('menu', { name: 'Threads' });
+  await expect(menu.getByRole('menuitem')).toContainText(['New thread', 'Beta topic', 'Alpha topic']);
   await menu.getByRole('menuitem', { name: /Alpha topic/ }).click();
   await expect(menu).toHaveCount(0);
   await expect(log().locator('.msg.user')).toHaveText('Alpha topic');
-  await shell().getByRole('button', { name: 'All chats' }).click();
+  await shell().getByRole('button', { name: 'All threads' }).click();
   await shell().keyboard.press('Escape');
   await expect(shell().getByRole('menu')).toHaveCount(0);
 });

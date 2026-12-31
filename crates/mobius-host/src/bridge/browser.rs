@@ -270,7 +270,7 @@ impl Bridge {
     /// opens and shows in its folder as they do.
     pub(super) fn save_download(&self, name: &str, bytes: &[u8]) -> Result<Value, String> {
         let accepted = lock(&self.downloads).accept(name, u64::try_from(bytes.len()).unwrap_or(0)).ok_or_else(|| format!("“{name}” could not be saved in your downloads folder."))?;
-        let written = std::fs::write(&accepted.path, bytes);
+        let written = mobius_save::whole(&accepted.path, bytes);
         if written.is_err() {
             // Part of a file is worse than none.
             let _ = std::fs::remove_file(&accepted.path);
@@ -342,6 +342,22 @@ impl Bridge {
     pub fn seed_places(&self) {
         self.drives.seed_places(&self.data_dir);
         self.watch_places();
+    }
+
+    /// Watches the task lists, so a line another program adds to one shows without the window being left and come back
+    /// to. Mobius's own saves are told of too, so it is not a change of its own (`mobius:tasks-changed`): the lists are
+    /// only read once more.
+    pub fn watch_tasks(&self) {
+        let root = self.workspace.root().join("tasks");
+        if std::fs::create_dir_all(&root).is_err() {
+            return;
+        }
+        let emit = self.emit.clone();
+        *lock(&self.tasks_watcher) = crate::apps::code::code_watch::watch_tree(&root, std::time::Duration::from_millis(300), |_| true, move |paths| {
+            if paths.iter().any(|p| p.extension().is_some_and(|e| e == "md")) {
+                emit("mobius:tasks-on-disk", json!({}));
+            }
+        });
     }
 
     /// Watches the places as they are now (again after one is added or removed): a change made outside Mobius is

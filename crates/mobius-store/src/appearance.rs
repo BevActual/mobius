@@ -7,16 +7,19 @@ use crate::settings::{Field, Settings, in_range, is_flag, one_of};
 
 pub const RIGHT_WIDTH: (f64, f64, f64) = (300.0, 640.0, 340.0);
 
-/// The apps the sidebar may list. Its `sidebarApps` setting says which, in what order; the rest stay in All apps.
+/// The person's row of apps, before they change it. Its `sidebarApps` setting says which and in what order, and takes any app.
 pub const SIDEBAR_APPS: [&str; 10] = ["agent", "search", "browser", "mail", "notes", "docs", "sheets", "slides", "tasks", "calendar"];
+
+const MAX_ROW_APPS: usize = 60;
 
 fn is_app_list(v: &Value) -> bool {
     let Some(items) = v.as_array() else { return false };
     let mut seen = Vec::new();
     !items.is_empty()
-        && items.len() <= SIDEBAR_APPS.len()
+        && items.len() <= MAX_ROW_APPS
         && items.iter().all(|item| match item.as_str() {
-            Some(id) if SIDEBAR_APPS.contains(&id) && !seen.contains(&id) => {
+            // By its shape: the window knows which apps there are, and leaves out one it doesn't have.
+            Some(id) if (1..=40).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') && !seen.contains(&id) => {
                 seen.push(id);
                 true
             }

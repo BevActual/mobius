@@ -17,6 +17,24 @@ As Gmail's conversation view groups them
 - **Done (E) and Later (H) act on the whole conversation** in the list, as Superhuman's do, and Undo puts back all of
   it. The arrows and J and K move from conversation to conversation.
 
+## What is being written
+
+To, Cc, the subject and the message are saved to the draft on this computer 0.6 seconds after the typing stops, and every
+3 seconds while it goes on (`Mail.tsx`, `SAVE_AFTER_MS`), so a crash loses at most a moment. These saves are quiet: lists
+are read again only when a field is left. One message is one draft. Once it is sent or deleted, a save still on its way
+is dropped, so it can't bring the draft back. Drafts stay on this computer; the mail server gets none.
+
+**One reply to an email.** Reply (R) goes on with the reply already begun, if there is one, and Reply all adds the people
+it leaves out. A reply waiting for its Send later time is finished, so Reply starts a new one. **Write another reply**, in
+the email's ⋯, is there only while a begun one is. Under the email a kept reply shows what was written, with its quoted
+message folded.
+
+## What became of it
+
+"Sent" is said once the mail server has taken the message, not when Undo goes away, and in whatever app is open by then
+(`window/MailGoneToast.tsx`). One that could not go stays in Drafts, and the line that says why stays until it is closed
+or **Open draft** is pressed. The same goes for Send later, which the engine sends (`mobius:mail-gone`).
+
 ## Attachments
 
 As Gmail shows them, under the message: a chip for each file with a small mark for its kind (PDF, IMG, XLS, DOC, PPT,
@@ -46,6 +64,9 @@ A deadline in an email ("by Wednesday", "due Jan 6") is underlined like a time (
 press offers a task: what the sentence asks for, without the day, and the day as its deadline. Nothing is made until Add, and
 Undo takes it back. The task leads back to the email. **Make a task…** under the ⋯ does the same for the whole email, named
 after its subject.
+
+**Make an event…** stands beside it, and in the list's right-click menu. It opens the form a time in the email opens, on the
+first time still to come, with a day and time to change. An email that names none gets no guess: a day is chosen first.
 
 ## Done and Later on hover
 

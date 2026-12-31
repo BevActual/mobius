@@ -1,0 +1,36 @@
+[package]
+name = "mobius-mail"
+description = "Mail: accounts and their mail kept on this computer, sorting, rules, drafts and sending"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mobius-apps = { path = "../mobius-apps" }
+mobius-save = { path = "../mobius-save" }
+mobius-workspace = { path = "../mobius-workspace" }
+serde.workspace = true
+serde_json.workspace = true
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+getrandom = "0.3"
+regex = "1"
+ring = "0.17"
+ureq.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1"
+mail-parser = "0.11.9"
+# A message written with **bold**, links and lists goes out as HTML too.
+pulldown-cmark = { version = "0.13", default-features = false }
+lettre = { version = "0.11.23", default-features = false, features = ["smtp-transport", "builder", "hostname", "rustls", "ring", "webpki-roots"] }
+# Which names belong to one owner (the public suffix list), for the sign-in codes that come by email. MIT or Apache-2.0.
+psl = "2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

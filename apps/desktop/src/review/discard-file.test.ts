@@ -21,6 +21,12 @@ describe('Discard', () => {
     expect(await discardFiles('c', ['design/Logo.json', 'design/Card.json', 'design/Sign.json'])).toBe(false);
     expect(said.at(-1)).toBe('1 of 3 files changed again after that turn, so it stays as it is. The rest went back.');
   });
+  it('says that a renamed file stays because its old name is taken', async () => {
+    const why = '“Trip R” keeps its new name, because something else is called “Trip” now.';
+    withChanges(vi.fn().mockResolvedValue({ ok: true, kept: ['notes/Work/Trip.md', 'notes/Work/Trip R.md'], said: why }));
+    expect(await discardFiles('c', ['notes/Work/Trip R.md'])).toBe(false);
+    expect(said.at(-1)).toBe(`Not discarded. ${why}`);
+  });
   it('says why when the file stays as it is, refused or failed', async () => {
     withChanges(vi.fn().mockResolvedValue({ ok: false, error: 'This changed again after that turn.' }));
     expect(await discardFiles('c', ['design/Logo.json'])).toBe(false);

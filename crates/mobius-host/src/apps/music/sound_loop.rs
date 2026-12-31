@@ -94,6 +94,18 @@ pub fn address(preference: &str) -> String {
     std::env::var("MOBIUS_LOOP_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| preference.to_owned()).trim_end_matches('/').to_owned()
 }
 
+/// Where Make sends its loops: the stand-in when one is set (tests), Mobius's own loop server when it's set up,
+/// otherwise the address in Preferences.
+pub fn address_on(device: &crate::sound::sound_local::DeviceSound, preference: &str) -> Result<String, String> {
+    if std::env::var("MOBIUS_LOOP_URL").is_ok_and(|u| !u.is_empty()) {
+        return Ok(address(preference));
+    }
+    match device.url() {
+        Some(url) => url,
+        None => Ok(address(preference)),
+    }
+}
+
 /// Why a step failed: `setup` when no server answered at all, so the window can offer the address.
 pub(crate) struct Failed {
     pub(crate) message: String,
@@ -578,7 +590,7 @@ mod tests {
         let (url, sent) = serve(painter);
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("Samples")).unwrap();
-        std::fs::write(dir.path().join("Samples/pad.wav"), tone(3.0)).unwrap();
+        mobius_save::whole(dir.path().join("Samples/pad.wav"), tone(3.0)).unwrap();
         let ask = |from: f64, to: f64| ReworkAsk { prompt: "airy strings".into(), tempo: 120, key: "C minor".into(), signature: (4, 4), file: "Samples/pad.wav".into(), from, to, seed: 9 };
         let done = rework(&url, dir.path(), &ask(1.0, 2.0));
         assert_eq!((done["ok"].as_bool(), done["file"].as_str(), done["extended"].as_bool()), (Some(true), Some("Samples/Made/pad repainted.wav"), Some(false)), "{done}");

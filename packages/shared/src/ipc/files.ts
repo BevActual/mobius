@@ -47,7 +47,7 @@ export interface SyncPair { id: string; folder: string; drive: string; remote: s
 export interface SyncChanged { pair: string; status: SyncStatus }
 
 /** Settings > Advanced > Other apps. */
-export interface FileEntry { name: string; type: 'file' | 'folder'; bytes?: number; /** When it last changed, ms since 1970 (Files only). */ modified?: number; /** A folder: how many things it holds (Files only). */ items?: number }
+export interface FileEntry { name: string; type: 'file' | 'folder'; bytes?: number; /** When it last changed, ms since 1970 (Files only). */ modified?: number; /** A folder: how many things it holds (Files only). */ items?: number; /** A photo with edits kept beside it, which are not listed by themselves (Files only). */ edited?: boolean }
 /** Something found anywhere in the workspace (Recents, Search everywhere): a FileEntry with its whole path. */
 export interface FoundEntry extends FileEntry { path: string; /** A document, a note or a person's card: its title or name, which its file name may not say. */ title?: string }
 export type FilesActionResult = { ok: true; path: string } | { ok: false; error: string };
@@ -89,6 +89,8 @@ export interface FilesBridge {
      * Word, a workbook as Excel, a deck as PowerPoint (`deck` is the JSON deckForPowerPoint makes), anything else as it
      * is. One over `most` bytes is refused. Use `workspaceFile` (file-out.ts), which draws the deck.
      */
+    /** Something in the workspace is at another path now, whichever app or tool moved or renamed it. */
+    onMoved?(listener: (moves: { from: string; to: string }[]) => void): () => void;
     copyOut?(path: string, most: number, deck?: string): Promise<{ ok: true; name: string; base64: string } | { ok: false; error: string }>;
     /** Files and folders packed into one .zip in `folder`: "Name.zip" for one, "Archive.zip" for several. */
     compress?(paths: string[], folder: string): Promise<FilesActionResult>;

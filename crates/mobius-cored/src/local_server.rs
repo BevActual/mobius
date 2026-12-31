@@ -4,7 +4,8 @@
 //! The application decides when it rests (`models.rest`: unused for a while, or the memory is needed) and is asked for
 //! room when it no longer fits (`models.room_wanted`, answered with `models.room_made`), since the voices and song
 //! models are the application's. docs/design/model-memory.md.
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -37,6 +38,8 @@ struct Active {
     waking: bool,
     /// The smaller model that runs in its place, as this one no longer fits anywhere.
     stand_in: Option<String>,
+    /// Started off the graphics card, as that was needed for something else.
+    off_card: bool,
     /// It was told to stop and has not gone yet: asked nothing more, and at rest once it has.
     ending: bool,
     /// Why it could not load the last time it was asked for.
@@ -74,6 +77,8 @@ pub struct LocalServer {
     inbox: SyncSender<Inbox>,
     pid_file: Option<PathBuf>,
     roots: Vec<PathBuf>,
+    /// Whether each program finds a graphics card it can use; None while it is being asked, or could not say.
+    cards: Arc<Mutex<HashMap<PathBuf, Option<bool>>>>,
 }
 
 /// What a model runs as: itself, or a smaller one in its place.
@@ -99,11 +104,33 @@ fn same_address(a: &str, b: &str) -> bool {
 
 impl LocalServer {
     pub fn new(inbox: SyncSender<Inbox>, pid_file: Option<PathBuf>, roots: Vec<PathBuf>) -> Arc<Self> {
-        Arc::new(LocalServer { inner: Mutex::new(Inner { active: None, in_use: 0, used: Instant::now(), rooms: 0, job: false }), room_made: Condvar::new(), inbox, pid_file, roots })
+        Arc::new(LocalServer { inner: Mutex::new(Inner { active: None, in_use: 0, used: Instant::now(), rooms: 0, job: false }), room_made: Condvar::new(), inbox, pid_file, roots, cards: Arc::default() })
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether this program is known to find no graphics card it can use, so its models run on the processor.
+    pub fn no_card(&self, program: &Path) -> bool {
+        self.cards.lock().unwrap_or_else(PoisonError::into_inner).get(program) == Some(&Some(false))
+    }
+
+    /// Asks the program once which cards it can use, in the background.
+    fn look_for_card(&self, spec: &LaunchSpec) {
+        let program = spec.binary.clone();
+        {
+            let mut cards = self.cards.lock().unwrap_or_else(PoisonError::into_inner);
+            if cards.contains_key(&program) {
+                return;
+            }
+            cards.insert(program.clone(), None);
+        }
+        let (cards, env) = (self.cards.clone(), spec.extra_env.clone());
+        std::thread::spawn(move || {
+            let seen = mobius_runtime::engine::sees_card(&program, &env);
+            cards.lock().unwrap_or_else(PoisonError::into_inner).insert(program, seen);
+        });
     }
 
     fn run(&self, spec: LaunchSpec) -> Result<Runtime, RuntimeError> {
@@ -117,8 +144,10 @@ impl LocalServer {
     /// Runs `model`, in place of any other. Answers with its address and name.
     pub fn start(&self, spec: LaunchSpec, model: &LocalModel) -> Result<(String, String), RuntimeError> {
         self.stop();
+        // Asked again each time a model is run: its files may have changed.
+        self.cards.lock().unwrap_or_else(PoisonError::into_inner).remove(&spec.binary);
         let runtime = self.run(spec.clone())?;
-        let active = Active { spec, model_id: model.id.clone(), name: name_of(&model.file), size: model.size, runtime: Some(runtime), waking: false, stand_in: None, ending: false, problem: None };
+        let active = Active { spec, model_id: model.id.clone(), name: name_of(&model.file), size: model.size, runtime: Some(runtime), waking: false, stand_in: None, off_card: false, ending: false, problem: None };
         let started = (active.base_url(), active.name.clone());
         let mut inner = self.lock();
         inner.active = Some(active);
@@ -143,6 +172,11 @@ impl LocalServer {
     /// Whether the model waits to be asked, or is loading because it was.
     pub fn resting(&self) -> bool {
         self.lock().active.as_ref().is_some_and(|a| a.runtime.is_none() || a.waking)
+    }
+
+    /// Where it answers and the name to ask for, running, loading or resting. None when no model was started here.
+    pub fn address(&self) -> Option<(String, String)> {
+        self.lock().active.as_ref().map(|a| (a.base_url(), a.name.clone()))
     }
 
     /// The engine was replaced: a resting model starts with the new one.
@@ -248,6 +282,7 @@ impl LocalServer {
             if active.runtime.is_none() {
                 let mut spec = active.spec.clone();
                 let mut stand_in = None;
+                active.off_card = matches!(run, Run::OnProcessor);
                 match run {
                     Run::Itself => {}
                     Run::Instead(model) => {
@@ -300,7 +335,10 @@ impl LocalServer {
         let state = active.runtime.as_mut().map(Runtime::poll);
         if state == Some(State::Ready) {
             active.waking = false;
+            // Only now, so asking does not take graphics memory while the model loads.
+            self.look_for_card(&active.spec);
         }
+        let on_processor = state == Some(State::Ready) && (active.off_card || self.no_card(&active.spec.binary));
         let (name, reason) = match state {
             None => ("resting", active.problem.clone()),
             Some(State::Starting) if active.waking => ("waking", None),
@@ -313,7 +351,7 @@ impl LocalServer {
         let log = active.runtime.as_ref().map(|r| r.log_tail(LOG_LINES)).unwrap_or_default();
         // What it holds: the working space is the same sum on every computer.
         let needed = assess(active.size, &Hardware { gpu_name: None, vram_total: 0, vram_free: 0, ram_total: 0, ram_free: 0 }).needed;
-        json!({ "state": name, "reason": reason, "model_id": active.model_id, "model": active.name, "instead": active.stand_in, "base_url": base_url, "log": log, "idle_ms": idle, "needed": needed })
+        json!({ "state": name, "reason": reason, "model_id": active.model_id, "model": active.name, "instead": active.stand_in, "on_processor": on_processor, "base_url": base_url, "log": log, "idle_ms": idle, "needed": needed })
     }
 }
 

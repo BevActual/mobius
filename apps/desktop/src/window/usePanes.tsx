@@ -9,6 +9,7 @@ import { setShellBindings } from '../common/basics/early-keys';
 import { type ExtensionPlace, useStoreItem } from '../apps/store/Extensions';
 import { loadPanes, savePanes, loadByMobius, leavesSplit, saveByMobius, loadShare, companionFor } from './split';
 import { useNarrowWindow, WORK_WINDOW, ALONE } from './parts';
+import { deskOn, useDeskOn } from './desk/desk-on';
 import type { WithAppData } from './useAppData';
 
 export function usePanes(w: WithAppData) {
@@ -65,8 +66,26 @@ export function usePanes(w: WithAppData) {
   // Set while the person opens an app from the sidebar (the rail).
   const fromSidebar = useRef(false);
   /** Open an app in the focused pane. If the other pane already shows it, go there instead. */
+  // With the Desk on, a thread is a page of the Desk or the panel beside an app, never a pane: the Desk has the window
+  // to itself, and a split it was opened from comes back with either of its apps.
+  const underDesk = useRef<readonly [AppId, AppId] | null>(null);
   const setApp = useCallback((id: AppId) => {
     const { panes: [a, b], focused: f } = panesNow.current;
+    if (deskOn() && !WORK_WINDOW) {
+      const kept = underDesk.current;
+      if (id === 'agent') {
+        if (b !== null && a !== 'agent' && b !== 'agent') underDesk.current = [a, b];
+        setPanes(['agent', null]);
+        setFocused(0);
+        return;
+      }
+      if ((f === 0 ? a : b) === 'agent') {
+        underDesk.current = null;
+        setPanes(kept?.includes(id) ? kept : [id, null]);
+        setFocused(kept?.[1] === id ? 1 : 0);
+        return;
+      }
+    }
     // Leaving a split Mobius opened beside the conversation goes to the app alone, with Mobius in its panel again.
     if (!following.current && leavesSplit([a, b], splitByMobius.current, id, fromSidebar.current)) {
       splitByMobius.current = false;
@@ -84,6 +103,11 @@ export function usePanes(w: WithAppData) {
     }
     setPanes(f === 0 ? [id, b] : [a, id]);
   }, []);
+  // The Desk just chosen, or Mobius opened again on a split it left beside the conversation.
+  const desk = useDeskOn() && !WORK_WINDOW;
+  useEffect(() => {
+    if (desk && panesNow.current.panes[1] !== null && panesNow.current.panes.includes('agent')) { setPanes((p) => [p[panesNow.current.focused] ?? p[0], null]); setFocused(0); }
+  }, [desk]);
   const [share, setShare] = useState(loadShare);
   // The floating Mobius: the conversation in its own window, kept above other apps.
   const [miniOpen, setMiniOpen] = useState(false);
@@ -185,17 +209,23 @@ export function usePanes(w: WithAppData) {
   const shows = (id: AppId) => app === id || other === id;
   // Apps the agent (or another app) changed while you were elsewhere: a dot on them in the launcher until opened.
   const [changed, setChanged] = useState<ReadonlySet<AppId>>(new Set());
+  /** Those of them that Mobius changed, not new mail or a file saved elsewhere: Home and the Desk say so in words. */
+  const [mobiusChanged, setMobiusChanged] = useState<ReadonlySet<AppId>>(new Set());
   const here = useRef({ app, other, narrow });
   here.current = { app, other, narrow };
-  useEffect(() => { setChanged((s) => { if (!s.has(app)) return s; const n = new Set(s); n.delete(app); return n; }); }, [app]);
-  useEffect(() => { if (other) setChanged((s) => { if (!s.has(other)) return s; const n = new Set(s); n.delete(other); return n; }); }, [other]);
+  useEffect(() => {
+    const seen = (s: ReadonlySet<AppId>) => (s.has(app) || (other && s.has(other)) ? new Set([...s].filter((id) => id !== app && id !== other)) : s);
+    setChanged(seen);
+    setMobiusChanged(seen);
+  }, [app, other]);
   /**
    * The agent made or changed something while you talk to it in the Agent app: show it in the second pane, beside the
    * conversation, without taking focus away from it. A pane you chose for something else is never replaced.
    */
   const showBeside = useCallback((id: AppId): boolean => {
     const { panes: [a, b], focused: f } = panesNow.current;
-    if (here.current.narrow) return false;
+    // On the Desk what was changed is marked, and stands beside the thread as a card.
+    if (here.current.narrow || deskOn()) return false;
     const focusedApp = f === 1 && b !== null ? b : a;
     const otherApp = f === 1 ? a : b;
     if (focusedApp !== 'agent') return false;
@@ -215,7 +245,7 @@ export function usePanes(w: WithAppData) {
     inSheets, inMail, inMessages, inCode, inDesign, inWhiteboard, inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits,
     inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch, inReader, inWiki, inDatabase, inTerminal,
     inFiles, inPhoto, inPaint, inMusic, inVideo, inSkills, extPlace, setExtPlace, storeItemOpen, inTasks, inCalendar,
-    shows, changed, setChanged, here, showBeside,
+    shows, changed, setChanged, mobiusChanged, setMobiusChanged, here, showBeside,
   };
 }
 

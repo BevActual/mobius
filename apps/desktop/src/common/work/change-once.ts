@@ -48,6 +48,13 @@ export class ChangeOnce {
     this.offered.delete(path);
   }
 
+  /** The page got another name or place while it was open: what it said goes with it. */
+  moved(was: string, now: string): void {
+    for (const kept of [this.before, this.latest, this.offered] as Map<string, unknown>[]) {
+      if (kept.has(was)) { kept.set(now, kept.get(was)); kept.delete(was); }
+    }
+  }
+
   /** The person's own text was saved. */
   saved(path: string, text: string): void {
     if (!PAGES.test(path) || !changeOnceOn()) return;

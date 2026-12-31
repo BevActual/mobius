@@ -126,7 +126,7 @@ pub fn tool_descriptions() -> Vec<Value> {
         "exposure": amount("Brighter or darker."), "highlights": amount("The bright parts."), "shadows": amount("The dark parts."), "contrast": amount("Contrast."),
         "saturation": amount("Colour strength."), "warmth": amount("Warmer (yellow) or cooler (blue)."), "tint": amount("Green or magenta."), "texture": amount("Sharper fine detail (or smoother, less noise)."), "clarity": amount("More (or less) local contrast in the middle tones."), "dehaze": amount("Less (or more) haze: clearer distance, deeper colour."), "vignette": amount("Darker (or lighter) corners."), "grain": up("Film grain."), "sharpen": up("Sharpening along edges."), "noise": up("Noise reduction: smooths speckle in brightness, keeping edges."), "colorNoise": up("Colour noise reduction: takes out blotches of colour.")
     });
-    let mut tool = json!({ "name": "photos.edit", "description": "Give many photos in the Photo app the same look in one call: one adjustment (a named set of amounts) added to each photo's edits, or put in place of the adjustment of the same name it already has. The photos themselves are never changed; each photo's edits are kept beside it and can be put back. Name an album to edit all its photos, or list the photos.", "capability": "files.write",
+    let mut tool = json!({ "name": "photos.edit", "description": "Give many photos in the Photo app the same look in one call: one adjustment (a named set of amounts) added to each photo's edits, or put in place of the adjustment of the same name it already has. The photos themselves are never changed; each photo's edits are kept beside it and can be put back. Name an album to edit all its photos, or list the photos.", "capability": "files.write", "resource_arg": "album", "resource_folder": "photos/",
         "input_schema": { "type": "object", "properties": {
             "album": { "type": "string", "description": "An album: every photo in it." },
             "photos": { "type": "array", "items": { "type": "string" }, "description": "Photos as Album/photo.jpg (or file names in `album`); Album/photo.jpg~1 is the photo's copy 1, a second version with edits of its own." },
@@ -533,7 +533,7 @@ impl Photos {
         let n = (1..=MAX_COPIES).find(|n| !dir.join(format!("{base}~{n}{EDITS_SUFFIX}")).exists()).ok_or("that photo has as many copies as it can")?;
         let copy = format!("{album}/{base}~{n}");
         let text = fs::read_to_string(self.edits_of(path)).unwrap_or_else(|_| "{\n  \"version\": 1,\n  \"adjustments\": []\n}\n".to_owned());
-        fs::write(self.edits_of(&copy), text).map_err(|e| e.to_string())?;
+        mobius_save::whole(self.edits_of(&copy), text).map_err(|e| e.to_string())?;
         Ok(json!({ "path": copy }))
     }
 
@@ -598,12 +598,7 @@ impl Photos {
         if base != now {
             return Err("changed elsewhere".into());
         }
-        let temp = PathBuf::from(format!("{}.mobius-tmp", edits.display()));
-        fs::write(&temp, text).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &edits).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })?;
+        mobius_save::whole(&edits, text).map_err(|e| e.to_string())?;
         Ok(json!({ "path": path, "editsModified": modified_ms(&edits) }))
     }
 
@@ -643,12 +638,7 @@ impl Photos {
         }
         for (_, edits) in &files {
             let text = with_adjustment(fs::read_to_string(edits).ok().as_deref(), adjustment)?;
-            let temp = PathBuf::from(format!("{}.mobius-tmp", edits.display()));
-            fs::write(&temp, text).map_err(|e| e.to_string())?;
-            fs::rename(&temp, edits).map_err(|e| {
-                let _ = fs::remove_file(&temp);
-                e.to_string()
-            })?;
+            mobius_save::whole(edits, text).map_err(|e| e.to_string())?;
         }
         let name = adjustment.get("name").and_then(Value::as_str).unwrap_or_default().trim();
         let n = files.len();
@@ -674,7 +664,7 @@ impl Photos {
             chosen = format!("{stem} {n}.{ext}");
             n += 1;
         }
-        fs::write(dir.join(&chosen), bytes).map_err(|e| e.to_string())?;
+        mobius_save::whole(dir.join(&chosen), bytes).map_err(|e| e.to_string())?;
         Ok(json!({ "path": format!("{album}/{chosen}") }))
     }
 
@@ -690,7 +680,7 @@ impl Photos {
                 if base64.len() as u64 > MAX_PHOTO / 3 * 4 + 8 {
                     return Err("that photo is too big".into());
                 }
-                fs::write(&file, base64_decode(base64)?).map_err(|e| e.to_string())?;
+                mobius_save::whole(&file, base64_decode(base64)?).map_err(|e| e.to_string())?;
                 return Ok(json!({ "path": format!("{pa}/{pn}") }));
             }
         }
@@ -720,7 +710,7 @@ impl Photos {
         }
         fs::create_dir_all(&layers).map_err(|e| e.to_string())?;
         let chosen = free_name(&layers, &name);
-        fs::write(layers.join(&chosen), bytes).map_err(|e| e.to_string())?;
+        mobius_save::whole(layers.join(&chosen), bytes).map_err(|e| e.to_string())?;
         Ok(json!({ "path": format!("{album}/{LAYERS}/{chosen}"), "file": format!("{LAYERS}/{chosen}") }))
     }
 
@@ -789,17 +779,36 @@ fn free_name(dir: &Path, name: &str) -> String {
 /// Moves a photo and its edits (when it has them) to `to`, with its copies.
 fn move_with_edits(from: &Path, to: &Path) -> Res<()> {
     fs::rename(from, to).map_err(|e| e.to_string())?;
-    let edits = PathBuf::from(format!("{}{EDITS_SUFFIX}", from.display()));
-    if edits.is_file() {
-        fs::rename(&edits, format!("{}{EDITS_SUFFIX}", to.display())).map_err(|e| e.to_string())?;
-    }
-    let (Some(dir), Some(old)) = (from.parent(), from.file_name().map(|n| n.to_string_lossy().into_owned())) else { return Ok(()) };
-    for f in fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+    edits_along(from, to)
+}
+
+/// The edits of a photo that went from `from` to `to`, and those of its copies, go with it. Edits a photo of the new name
+/// left there are kept as one more copy when this one has its own.
+pub(crate) fn edits_along(from: &Path, to: &Path) -> Res<()> {
+    let edits_at = |photo: &Path, copy: Option<u32>| PathBuf::from(format!("{}{}{EDITS_SUFFIX}", photo.display(), copy.map(|n| format!("~{n}")).unwrap_or_default()));
+    let (Some(dir), Some(to_dir), Some(old)) = (from.parent(), to.parent(), from.file_name().map(|n| n.to_string_lossy().into_owned())) else { return Ok(()) };
+    let mut copies: Vec<Option<u32>> = fs::read_dir(dir).map_err(|e| e.to_string())?.flatten().filter_map(|f| {
         let name = f.file_name().to_string_lossy().into_owned();
-        if let Some((base, Some(n))) = name.strip_suffix(EDITS_SUFFIX).map(split_copy) {
-            if base == old {
-                fs::rename(f.path(), format!("{}~{n}{EDITS_SUFFIX}", to.display())).map_err(|e| e.to_string())?;
-            }
+        let (base, n) = split_copy(name.strip_suffix(EDITS_SUFFIX)?);
+        (base == old).then_some(n)
+    }).collect();
+    copies.sort_unstable();
+    let mut brought = std::collections::HashMap::new();
+    let mut moved = Vec::new();
+    for n in &copies {
+        let target = edits_at(to, *n);
+        if target.exists() && !crate::files::same_thing(&edits_at(from, *n), &target) {
+            let free = (2..100).find(|k| !copies.contains(&Some(*k)) && !edits_at(to, Some(*k)).exists()).ok_or("it has too many copies")?;
+            fs::rename(&target, edits_at(to, Some(free))).map_err(|e| e.to_string())?;
+        }
+        fs::rename(edits_at(from, *n), &target).map_err(|e| e.to_string())?;
+        moved.push(target);
+    }
+    // The pictures its edits place over it (a fill, a logo) are in the album it came from: copies of them come along
+    // into this album's layers, so it looks the same here (another photo there may still use them).
+    if dir != to_dir {
+        for edits in moved {
+            bring_layers(&edits, dir, to_dir, &mut brought)?;
         }
     }
     Ok(())
@@ -846,7 +855,7 @@ fn bring_layers(edits: &Path, from: &Path, to: &Path, brought: &mut std::collect
     }
     walk(&mut v, from, to, brought, &mut changed)?;
     if changed {
-        fs::write(edits, serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        mobius_save::whole(edits, serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -915,16 +924,6 @@ impl Photos {
         let dir = self.album_dir(album)?;
         let chosen = free_name(&dir, name);
         move_with_edits(&file, &dir.join(&chosen))?;
-        // The pictures its edits place over it (a fill, a logo) are in the album it came from: copies of them come
-        // along into this album's layers, so it looks the same here (another photo there may still use them).
-        let from_dir = self.root.join(from);
-        let mut brought = std::collections::HashMap::new();
-        for f in fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
-            let n = f.file_name().to_string_lossy().into_owned();
-            if n.strip_suffix(EDITS_SUFFIX).is_some_and(|b| split_copy(b).0 == chosen) {
-                bring_layers(&f.path(), &from_dir, &dir, &mut brought)?;
-            }
-        }
         Ok(json!({ "path": format!("{album}/{chosen}"), "from": path }))
     }
 
@@ -1073,7 +1072,8 @@ impl Photos {
         if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err("the smart albums file is a link, which Photo does not follow".into());
         }
-        let text = fs::read_to_string(&file).ok().filter(|t| t.len() <= MAX_SMART && serde_json::from_str::<Value>(t).is_ok_and(|v| v.is_array()));
+        let list = mobius_save::read_json::<Vec<Value>>(&file).is_some();
+        let text = fs::read_to_string(&file).ok().filter(|t| list && t.len() <= MAX_SMART);
         Ok(json!({ "text": text.unwrap_or_else(|| "[]".to_owned()) }))
     }
 
@@ -1090,12 +1090,7 @@ impl Photos {
         if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err("the smart albums file is a link, which Photo does not follow".into());
         }
-        let temp = self.root.join(format!("{SMART}.mobius-tmp"));
-        fs::write(&temp, text).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &file).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })?;
+        mobius_save::whole(&file, text).map_err(|e| e.to_string())?;
         Ok(json!({ "saved": true }))
     }
 

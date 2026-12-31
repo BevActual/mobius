@@ -163,6 +163,11 @@ test('Ask answers in its box, and a change shows in the page to keep or discard'
   await expect(box).toContainText('Shorter now.');
   const review = box.getByRole('group', { name: 'Mobius’s changes' });
   await expect(review).toContainText('1 change in Docs');
+  // Kept before the next question: that is a turn of its own, and the review is of the last one.
+  await shell().keyboard.press('Escape');
+  await page().locator('.doc-change').getByRole('button', { name: 'Keep this change' }).click();
+  await expect.poll(() => fs.readFileSync(file('Documents/Offsite brief.md'), 'utf8')).toContain('We are leaving the office together.');
+  await ask.click();
   await box.getByRole('textbox', { name: 'Ask Mobius' }).fill('Does everyone know?');
   await shell().keyboard.press('Enter');
   await expect(box).toContainText('Yes, by email.');
@@ -170,8 +175,6 @@ test('Ask answers in its box, and a change shows in the page to keep or discard'
   await expect(box).toHaveCount(0);
   // The cursor waits where it was, so the tools are still for writing.
   await named(['Add', 'Style', 'Review']);
-  await page().locator('.doc-change').getByRole('button', { name: 'Keep this change' }).click();
-  await expect.poll(() => fs.readFileSync(file('Documents/Offsite brief.md'), 'utf8')).toContain('We are leaving the office together.');
 });
 
 test('what Mobius changed is kept or discarded in the Ask box, which then goes', async () => {
@@ -331,7 +334,7 @@ test('a comment stands beside its words, and the page takes the middle again whe
 test('Home has the short bar, and View gives the old look back and the new one again', async () => {
   await start();
   await goToPlace(shell(), 'Home');
-  await named(['New chat']);
+  await named(['New thread']);
   // Home is where you ask, so there is no second way to ask in its bar.
   await expect(shell().locator('.one-ask')).toHaveCount(0);
   await runTool(shell(), 'New look');

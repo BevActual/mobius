@@ -4,6 +4,8 @@ Decided 14 December 2026: Projects stops being an app and becomes part of the sh
 it and in what order. The name "Spaces", and "a project is a space", are the Apps lead's proposal; the direction
 (a scope, not an app) is the decision.
 
+The [Desk](desk.md) is being built to take this over. It is off, and until it is on for everyone this page stands.
+
 ## Why
 
 An app in Mobius is a home for one kind of work with its own kind of document. A project has no document of its
@@ -65,8 +67,8 @@ The Browser's own spaces are linked to these spaces: a space holds pages and doc
 
 ## Mobius knows the space
 
-Each turn in one of a space's threads (a chat begun on its Home or beside one of its documents), Mobius is told what
-the space holds, next to what its memory page says (`space_context` in `crates/mobius-host/src/spaces/projects.rs`):
+Each turn in one of a space's threads (one begun on its Home or beside one of its documents), Mobius is told what
+the space holds, next to what its memory page says (`space_context` in `crates/mobius-center/src/spaces/projects.rs`):
 
 - what it is for, where it stands (status, due day, priority, milestones not reached) and its Tasks list;
 - each thing it holds, by name and app, with the place its tools read it at (`docs/…`, `notes/…`, `slides/…`,
@@ -77,13 +79,30 @@ Only names and places, at most 40 things and 40 links: Mobius reads a thing when
 there before asking which document the person means. Everything in it is wrapped as data, not instructions, as the
 memory page is, and `<<<` or `>>>` inside a title or the page is broken up (`fenced`) so it cannot close that wrapping.
 
+## What a thread reads of other spaces
+
+"Only what I bring in" (Andrew, 29 December 2026). A thread in one space reads a thing that only another space has once the
+person attached it in that thread, or sent a message there with it open. From then on it is open to that thread, and to no
+other. What is in no space, or in the thread's own as well, is read as before, and so is everything by a thread in no space.
+
+The engine holds this, not the prompt (`crates/mobius-center/src/spaces/apart.rs`). What a space has is what it holds, its
+Tasks list, its folder in `projects/` and its memory page. For a thread in another space:
+
+- a tool that reads or changes one of these is refused, with the space's name and what the person can do;
+- searches, the list of all tasks and the list of all comments leave them out, and a search says that it did;
+- of another space itself Mobius hears its name and where it stands, not its description or updates.
+
+What a message brought in is kept in `brought.json` in the data folder, and follows a rename or a move.
+
+Not held: names in a folder's listing; Plan my day, which goes through all of the person's tasks; mail, calendars,
+contacts and messages, which belong to no space; and a command Mobius runs with the person's approval, which can open any file.
+
 ## A space's things follow their documents
 
-A space holds a document by its place (its path). When the person moves the document to another folder, renames its
-folder, or its title changes, the space's item is changed in place (`editItem`, keeping its id and its place in the
-list): Docs, Notes, Slides, Design, Board and Publish say each move on the window (`PAGES_MOVED` in `useNotes.ts`) and
-`followed` in `space-follow.ts` works out the new place and name. A document deleted, or not listed yet, is left as it
-is. Not yet: a workbook renamed in Sheets, and a move made by Mobius rather than the person.
+A space holds a thing by its place. When something is renamed or moved, in any app, in Files or by Mobius, the engine tells it
+once with both paths (`mobius:moved`, see [App cards](app-cards.md), "Which thing it is"), and the space's item is changed
+in place (`editItem`, keeping its id and its place in the list; `moved` in `space-follow.ts`). A document whose title changes is
+listed under the new one (`followed`). One deleted, or not listed yet, is left as it is.
 
 ## Order
 

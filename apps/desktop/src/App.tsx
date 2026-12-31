@@ -5,8 +5,13 @@ import { SceneLooks } from './apps/3d/SceneLooks';
 import { describeCombo, isNotesFailure, MAIN_BOT_ID, FIXED_KEYS } from '@mobius/shared';
 import { noteForSource, citeWhenOpen, pageForSource, listForSource } from './apps/notes/note-sources';
 import { ClaimSources } from './mobius/RichText';
+import { MadeWorldContext, type MadeWorld } from './common/made/made-data';
+import { madeItem } from './common/made/made-format';
 import { appName, homeApp, COMPACT_APPS, type AppId, recentItems } from './apps';
 import { MadeTasksToast } from './window/MadeTasksToast';
+import { MailGoneToast } from './window/MailGoneToast';
+import { deskOn } from './window/desk/desk-on';
+import { APP_PARTS, useKeepOnDesk } from './window/desk/KeepOnDesk';
 import { isoDay, planDay } from './common/time/tasks-view';
 import { taskId } from './common/between/goes-with';
 import { hereOf } from './mobius/surface';
@@ -15,7 +20,7 @@ import { HomeBar } from './apps/home/HomeBar';
 import { activitySub } from './apps/home/ActivityApp';
 import { agentWhen } from './apps/home/AgentPage';
 import { GoButton, Launcher } from './launcher/Launcher';
-import { UpdateNotice } from './settings/UpdateNotice';
+import { NoCopyNotice, UpdateNotice } from './settings/UpdateNotice';
 import { CommentButton, CommentLayer } from './common/pages/Comments';
 import { SettingsPage } from './settings/SettingsPage';
 import { TasksGlance } from './apps/tasks/Tasks';
@@ -50,6 +55,7 @@ import { reminderSaid } from './apps/tasks/task-reminders';
 import { ChangeOnce } from './window/ChangeOnce';
 import { DiscardWhy } from './review/DiscardWhy';
 import { PickFromMobiusHost } from './common/between/PickFromMobius';
+import { UseInHost } from './common/between/UseIn';
 import { type ShellPanel, AppFrame, OneBarTools, OneBarEnd, OneTool, BAR_ICONS, PanelLayout, UndoToast, InspectorDock, TooltipLayer } from './ui';
 import { SideHeadMenu } from './window/SideHeadMenu';
 import { AppHub } from './window/AppHub';
@@ -86,6 +92,10 @@ import { useMenus } from './window/useMenus';
 import { useRequests } from './window/useRequests';
 import { paneContentOf } from './window/paneContentOf';
 import { useLater } from './window/later';
+import { DeskLayer } from './window/desk/DeskLayer';
+import { DeskBack } from './window/desk/DeskBack';
+import { useDeskOn } from './window/desk/desk-on';
+import { useDeskThread } from './window/desk/useDeskThread';
 
 export function App() {
   // The window's parts, in the order they have to run: each is given everything the ones before it made (see window/).
@@ -118,8 +128,8 @@ export function App() {
     hasRight, chatOpen, setChatOpen, shows, notes, docs, slides, wiki, setWikiPlace, lastWaiting, keysReady, inDocs,
     place, liveOn, activity, askOffers, askFromBox, homeMenu, menus, setSpaceSheet, nativeMenus, fileMenu, setMenuOpen,
     workingElsewhere, work, workProjects, workListed, workMarks, pageIcons, chooseWork, closeWork, homeTab, setWork,
-    closeWorkBut, chooseSpace, setWorkGroup, space, spaceKept, goToWork, spaceNow, closedWork, reopenWork,
-    workInWindow, workToMain, tucked, setListAsked, bindings, inAgents, waitingTotal, launcherOpen, openLauncher, launcherWhole,
+    stepDesk, closeWorkBut, chooseSpace, setWorkGroup, space, spaceKept, goToWork, openThing, spaceNow, closedWork, reopenWork,
+    workInWindow, workToMain, tucked, noSide, setListAsked, bindings, inAgents, waitingTotal, launcherOpen, openLauncher, launcherWhole,
     inFiles, files, inNotes, inCode, settingsTitle, shownAgent, agentSchedulesList, inActivity, activityFeed, inAgent,
     inWiki, wikiPlace, filed, inCards, cardsDue, decks, inMessages, chatSpaceSetup, chat, inSheets, sheets, inCalendar,
     inTasks, inSkills, extPlace, skills, inMusic, songs, inDatabase, databases, inBrowser, barOffer, setTaking,
@@ -136,6 +146,7 @@ export function App() {
     systemSearch, findTool, launcherScope, launcherRecentIn, launcherMakeIn, allCommands, setup, finishSetup, quitAsk,
     workingTitles, setQuitAsk, spaceSheet, makeSpace, ways,
   } = w;
+  const spaceHeld = spaceNow?.items?.map((i) => i.ref);
   // Set aside time, from a task's menu: a new event with the task in it, on the day it is planned for if that is to come.
   tasks.setAside.current = (list, task) => {
     const day = planDay(task);
@@ -151,6 +162,7 @@ export function App() {
               takeFocus={!(rightFloating && peeked)}
               surface={surface}
               take={taking}
+              beside={openThing}
               onOpenItem={openTarget}
             state={conversation.state}
             settings={settings}
@@ -188,6 +200,7 @@ export function App() {
             onPlace={openHub}
             menuItems={rightOpen ? [{ label: rightFloating ? 'Dock Mobius' : 'Float Mobius', onSelect: () => void appearance.set({ rightSidebar: rightFloating ? 'attached' : 'floating' }) }] : undefined}
             onHide={hideRight}
+            {...(deskHere ? { threads: deskThread.look, onExpand: () => { openApp('agent'); setFocusToken((n) => n + 1); } } : {})}
             {...(window.mobius.float ? { onPopOut: toggleMini } : {})}
             onOpenVoice={(at) => (at === 'listening' ? openListening() : openSettingsAt('voice'))}
             // In a space, a chat not begun yet says where it will be kept, after what it suggests asking about.
@@ -261,19 +274,32 @@ export function App() {
 
   // Home with no chat begun, which is what the open work's + makes.
   const freshHome = inAgent && !settingsOpen && !inActivity && !inChanges && !inAgents && conversation.state.items.length === 0;
+  // The Desk in Home's place (docs/design/desk.md): off until it is turned on.
+  const deskHere = useDeskOn() && !ALONE && !WORK_WINDOW;
+  const deskThread = useDeskThread(w, deskHere, keysReady && bindings.newTab ? describeCombo(bindings.newTab, window.mobius.platform) : undefined);
+  // It covers Home with a thread begun too, which is then a page of it; only a split keeps the thread in its pane.
+  const desk = deskHere && (freshHome || deskThread.shape !== 'none');
+  const deskBack = { waiting: waitingTotal, ...(keysReady ? { keys: describeCombo(bindings.desk, window.mobius.platform), findKeys: describeCombo(bindings.launcher, window.mobius.platform) } : {}) };
+  // What is for all of Mobius (Settings, Store, the window), on the right button at the top left.
+  const allMenu: MenuEntry[] = onOneBar ? [...moreEntries(fileMenu.items), ...menus.filter((m) => m.id === 'view' || m.id === 'window').flatMap((m) => moreEntries(m.items).map((e, i) => ({ ...e, ...(i === 0 ? { separated: true } : {}) })))] : [];
 
   // Under the open document's name: out into a window of its own, or from there back to the main window.
   const windowRow: MenuEntry | undefined = settingsOpen || !work.active || !window.mobius.windows?.front || !((inDocs && docs.page) || (inNotes && notes.page)) ? undefined
     : ALONE ? { label: 'Move to main window', icon: BAR_ICONS.ownWindow, run: () => workToMain(work.active!) }
       : WORK_WINDOW ? undefined : { label: 'Open in new window', icon: BAR_ICONS.ownWindow, run: () => workInWindow(work.active!) };
 
+  // What the cards Mobius makes read and press, wherever one shows.
+  const kept = useKeepOnDesk(space, spaceInfo?.name, app === 'agent' && !settingsOpen ? undefined : stepDesk);
+  const madeWorld: MadeWorld = { parts: APP_PARTS, keep: deskOn() && !WORK_WINDOW ? kept.keep : undefined, tasks: tasks.all, events: calendar.events, tick: (list, task, done) => tasks.change(list, task, { done }), open: openTarget, say: (words, card) => { if (!shows('agent')) setChatOpen(true); sendAsked(words, [madeItem(card)]); } };
+
   return (
+    <MadeWorldContext.Provider value={madeWorld}>
     <TryAnotherContext.Provider value={tryAnother}>
     <ClaimSources.Provider value={claimSource}>
     <AppFrame
       openRight={openRight}
       mobiusAsked={`${focusToken}:${incoming?.token ?? 0}:${lastWaiting.current}`}
-      data={{ 'data-keys-ready': keysReady || undefined, 'data-platform': window.mobius.platform, 'data-app': app === 'reader' ? app : homeApp(app), 'data-density': COMPACT_APPS.has(app) && !settingsOpen ? 'compact' : undefined, 'data-settings': settingsOpen || undefined, 'data-chat': rightOpen ? 'open' : 'closed' }}
+      data={{ 'data-keys-ready': keysReady || undefined, 'data-platform': window.mobius.platform, 'data-app': app === 'reader' ? app : homeApp(app), 'data-density': COMPACT_APPS.has(app) && !settingsOpen ? 'compact' : undefined, 'data-settings': settingsOpen || undefined, 'data-chat': rightOpen ? 'open' : 'closed', 'data-desk': desk || undefined }}
       toolbar={{
         app: settingsOpen ? 'settings' : app,
         appControls: !settingsOpen,
@@ -304,6 +330,8 @@ export function App() {
             <span>Mobius · {activity.needsYou ? `needs you in ${appName(workingElsewhere)}` : `${activity.label.charAt(0).toLowerCase()}${activity.label.slice(1)} in ${appName(workingElsewhere)}`}</span>
           </button>
         ) : undefined,
+        // Settings, Activity, Changes and Agents keep their own list at the left, and with the Desk on nothing else there.
+        noSide: settingsOpen || (inAgent && !split) ? noSide('docs') : (split ? panes.every((p) => p !== null && noSide(p)) : noSide(app)),
         // A window that holds one document lists no open work.
         work: ALONE ? undefined : {
           tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(homeApp(t.app as AppId)), ...(t.pinned ? { pinned: true } : {}), ...(t.passing && workPreviewApps.has(t.app) ? { preview: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workListed.has(t.id) ? {} : { apart: true }), ...(t.away ? { away: true } : {}), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), tile: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={homeApp(t.app as AppId)}>{APP_ICONS[homeApp(t.app as AppId)]}</svg>, icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
@@ -339,7 +367,8 @@ export function App() {
         },
         lead: <>
           {/* The Go button (docs/design/panel-layouts.md): where you are, and the way to anywhere else (the launcher). */}
-          <GoButton app={settingsOpen ? 'settings' : homeApp(app)} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={() => openLauncher(true)} {...(onOneBar ? { menu: [...moreEntries(fileMenu.items), ...menus.filter((m) => m.id === 'view' || m.id === 'window').flatMap((m) => moreEntries(m.items).map((e, i) => ({ ...e, ...(i === 0 ? { separated: true } : {}) })))] } : {})} />
+          {deskHere ? <DeskBack w={w} menu={allMenu} {...deskBack} />
+          : <GoButton app={settingsOpen ? 'settings' : homeApp(app)} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={() => openLauncher(true)} {...(onOneBar ? { menu: allMenu } : {})} />}
         </>,
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
         // only the app's icon (Andrew, 21 November 2026), so the title names Home, Messages and Research too.
@@ -382,7 +411,7 @@ export function App() {
           dismiss: () => setNotNow(`${barOffer.here}:${barOffer.label}`),
         } : null,
         // Words and icons never share a capsule: the update notice stands on its own, before the icons.
-        status: <><span className="core-status" role="status" data-state={coreStatus}>{CORE_LABEL[coreStatus]}</span><div className="strip-texts"><UpdateNotice /></div></>,
+        status: <><span className="core-status" role="status" data-state={coreStatus}>{CORE_LABEL[coreStatus]}</span><div className="strip-texts"><UpdateNotice /><NoCopyNotice /></div></>,
         // The View tab: the panels, Zoom, Window and the previews (the shell adds the Bar group).
         view: (panels) => <ViewTools panels={panels} shell={shellPanels} c={menuContext} onOpenChange={setMenuOpen} />,
         // The Home tab's end: the app's own menu, with its own commands (AppMenu), until the app has tabs of its own.
@@ -457,7 +486,7 @@ export function App() {
                 <PanelsListed on={!split || focused === index}>
                   {/* Pieces sit at the window's right: in split view, in the right pane only, so each shows once. */}
                   <ShellPanelsContext.Provider value={!split || index === 1 ? shownPieces : NO_PANELS}>
-                    <TurnRunningContext.Provider value={conversation.state.busy}><AppBoundary name={id === 'agent' ? 'Home' : appName(id)} app={id} resetKey={`${id}:${work.active ?? ''}`} {...(id === 'agent' ? {} : { onHome: () => openApp('agent') })}>{withOwnList(id, paneContent(id))}</AppBoundary></TurnRunningContext.Provider>
+                    <TurnRunningContext.Provider value={conversation.state.busy}><AppBoundary name={id === 'agent' ? 'Home' : appName(id)} app={id} resetKey={`${id}:${work.active ?? ''}`} {...(id === 'agent' ? {} : { onHome: () => openApp('agent') })}>{withOwnList(id, desk && id === 'agent' ? null : paneContent(id))}</AppBoundary></TurnRunningContext.Provider>
                   </ShellPanelsContext.Provider>
                 </PanelsListed>
               </Pane>
@@ -466,7 +495,10 @@ export function App() {
               ? [<SplitDivider key="divider" share={splitDrag ?? share} onDrag={setSplitDrag} onCommit={(next) => { setShare(next); saveShare(next); }} />, pane]
               : [pane];
           })}
+          {desk && <Boundary name="The Desk"><DeskLayer w={w} thread={deskThread} panel={paneContent('agent')} back={{ ...deskBack, menu: allMenu }} /></Boundary>}
           {toast && <div className="toast" role="status">{toast}</div>}
+          {kept.said}
+          <MailGoneToast onDraft={(id) => { closeSettings(); openApp('mail'); void showDraft(id); }} />
           <MadeTasksToast {...(app === 'tasks' ? {} : { onOpen: (list: string) => { closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: list }); } })} />
           <Peek onNote={setNotice} onEmail={composeTo} onMeet={(who) => { closeSettings(); openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} />
           {settingsChanged && <UndoToast text={changedWords(settingsChanged)} onUndo={() => { const was = settingsChanged; setSettingsChanged(null); void putBack(was); }} onDismiss={() => setSettingsChanged(null)} />}
@@ -476,7 +508,8 @@ export function App() {
           {/* An alert, unless the meeting's own nudge is already saying it is starting. */}
           {reminding && !alerting && <UndoToast text={`${reminderSaid(reminding).title}, due now`} undoLabel="Open" onUndo={() => { const r = reminding; setReminding(null); closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: r.list }); tasks.pick({ list: r.list, text: r.task.text }); }} onDismiss={() => setReminding(null)} />}
           {alerting && !(starting && meetingKey(starting) === meetingKey(alerting.event)) && <UndoToast text={alerting.said} undoLabel="Open" onUndo={() => { const day = new Date(`${alerting.event.start.slice(0, 10)}T12:00:00`); setAlerting(null); closeSettings(); openApp('calendar'); if (!Number.isNaN(day.getTime())) calendar.setAnchor(day); }} onDismiss={() => setAlerting(null)} />}
-          <PickFromMobiusHost />
+          <PickFromMobiusHost space={spaceHeld} />
+          <UseInHost space={spaceHeld} onOpen={(target) => { closeSettings(); openTarget(target); }} />
           <DiscardWhy />
           <ChangeOnce here={pageHere} onOpen={(target) => { closeSettings(); openTarget(target); }} onOpenDraft={showDraft}
             onDraftChanged={async (id, write) => { const open = mail.editing?.id === id; if (open) mail.setEditing(null); await write(); if (open) await showDraft(id); }} />
@@ -541,9 +574,10 @@ export function App() {
       <SceneLooks />
       <MeantRings />
       <Boundary name="The launcher" resetKey={launcherOpen} onFailed={() => { closeLauncher(); setToast('The launcher ran into a problem. Try it again.'); }}>
-      <Launcher open={launcherOpen} fieldAlone={!launcherWhole} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}
+      {/* On the Desk its field is the launcher. */}
+      {!(desk && deskThread.shape === 'none') && <Launcher open={launcherOpen} fieldAlone={!launcherWhole} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}
         pinned={appearance.value.sidebarApps}
-        onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps as typeof appearance.value.sidebarApps })}
+        onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps })}
         waiting={waiting}
         home={launcherHome}
         widgets={launcherWidgetRows}
@@ -565,10 +599,10 @@ export function App() {
         onOpenSetting={openSettingHit}
         onOpenMobius={launch.openMobius}
         onAsk={launch.ask}
-        askInline={settings?.configured ? askInline : undefined}
+        askInline={settings?.configured && !deskHere ? askInline : undefined}
         onContinue={(id) => { conversation.select(id); launch.openMobius(); }}
         onAskAbout={launch.askAbout}
-        commands={allCommands} />
+        commands={allCommands} />}
       </Boundary>
       <TooltipLayer />
       {setup !== 'closed' && settings && (
@@ -591,5 +625,6 @@ export function App() {
     </AppFrame>
     </ClaimSources.Provider>
     </TryAnotherContext.Provider>
+    </MadeWorldContext.Provider>
   );
 }

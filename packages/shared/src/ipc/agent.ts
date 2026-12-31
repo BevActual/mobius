@@ -111,6 +111,10 @@ export interface AgentSettings {
   fallbackBaseUrl: string;
   fallbackModel: string;
   hasFallbackKey: boolean;
+  /** Only models on this computer are asked anything. Kept and enforced by the engine. */
+  onlyHere?: boolean;
+  /** The main model is on this computer. */
+  chatHere?: boolean;
 }
 
 export type AgentNotification =
@@ -306,14 +310,15 @@ export interface AgentBridge {
   /** What the last agent turn of a conversation changed in the workspace (notes, tasks, files), and putting it back. */
   changes: {
     lastTurn(conversation: string): Promise<TurnChanges | AgentFailure>;
-    undo(conversation: string): Promise<{ ok: true } | AgentFailure>;
+    /** `said`, here and below: why something renamed stays where it is, when its old name is taken. */
+    undo(conversation: string): Promise<{ ok: true; said?: string } | AgentFailure>;
     undoFile(conversation: string, path: string): Promise<{ ok: true } | AgentFailure>;
     /** Several of the last turn's files back at once; all of them also moves back what its moves left behind. */
-    undoFiles?(conversation: string, paths: readonly string[]): Promise<{ ok: true; kept?: string[] } | AgentFailure>;
+    undoFiles?(conversation: string, paths: readonly string[]): Promise<{ ok: true; kept?: string[]; said?: string } | AgentFailure>;
     /** Each step of the last turn that changed files, in the order they ran. */
     steps?(conversation: string): Promise<{ ok: true; steps: TurnStep[] } | AgentFailure>;
     /** One step's files back as they were before it; `kept` changed again since and stay. Refused with `later` when all did. */
-    undoStep?(conversation: string, callId: string, tool: string, nth: number): Promise<{ ok: true; files: string[]; kept: string[] } | (AgentFailure & { later?: boolean })>;
+    undoStep?(conversation: string, callId: string, tool: string, nth: number): Promise<{ ok: true; files: string[]; kept: string[]; said?: string } | (AgentFailure & { later?: boolean })>;
     /** A file as it was before the last turn: `text` is null when the turn made it. */
     before(conversation: string, path: string): Promise<{ ok: true; text: string | null } | AgentFailure>;
     /** A file as the last turn left it: `text` is null when the turn deleted it. Refused while the turn runs. */
@@ -324,13 +329,20 @@ export interface AgentBridge {
     turnBefore(conversation: string, start: string, path: string): Promise<{ ok: true; text: string | null } | AgentFailure>;
     /** Puts one file back as it was before one turn. Refused with `later` when it changed again after that turn, unless `force`. */
     undoTurnFile(conversation: string, start: string, path: string, force?: boolean): Promise<{ ok: true } | (AgentFailure & { later?: boolean })>;
-    /** What rewinding to right after one turn would do: how many later turns go, and the files that would change. */
-    rewindPreview?(conversation: string, start: string): Promise<{ ok: true; later: number; files: string[]; synced?: number } | AgentFailure>;
-    /** Everything back as it was right after that turn; the later turns go. `undo` names the rewind for undoRewind. */
-    rewind?(conversation: string, start: string): Promise<{ ok: true; undo: string; later: number } | AgentFailure>;
-    undoRewind?(conversation: string, undo: string): Promise<{ ok: true } | AgentFailure>;
-    /** The person kept a turn (`start` names it): all of it, or one app's folder such as `tasks/`. Sync sends it then. */
+    /** What rewinding to right after one turn would do: how many later turns go, the files of theirs that would change,
+     *  and the ones that stay (`kept`), as the person or another chat changed them too. */
+    rewindPreview?(conversation: string, start: string): Promise<{ ok: true; later: number; files: string[]; kept?: string[]; synced?: number } | AgentFailure>;
+    /** What this chat's later turns changed goes back, and those turns go. `undo` names the rewind for undoRewind. */
+    rewind?(conversation: string, start: string): Promise<{ ok: true; undo: string; later: number; kept?: string[]; said?: string } | AgentFailure>;
+    undoRewind?(conversation: string, undo: string): Promise<{ ok: true; said?: string } | AgentFailure>;
+    /** The person kept a turn (`start` names it): all of it, one app's folder such as `tasks/`, or one file. Sync sends it then. */
     kept?(conversation: string, start: string, folder?: string): Promise<{ ok: true } | AgentFailure>;
+    /** The newest turns something was kept of, and what: '' for all of it, a folder, or a file. */
+    keptTurns?(): Promise<{ ok: true; turns: { conversation: string; start: string; kept: string[] }[] } | AgentFailure>;
+    /** Something was kept, in this window or another. */
+    onKept?(listener: (kept: { conversation: string; start: string; kept: string }) => void): () => void;
+    /** What waits for Keep, by file, newest first: of each conversation's last turn, if it began at or after `since` (ms). */
+    waiting?(since?: number): Promise<{ ok: true; waiting: { path: string; conversation: string; start: string; when: number }[] } | AgentFailure>;
   };
   schedules?: {
     list(): Promise<ScheduleInfo[]>;
@@ -368,6 +380,8 @@ export interface AgentBridge {
     models(): Promise<AgentResult<{ models: string[] }>>;
     /** Use another model on the same server, with everything else as it was. */
     setModel(model: string): Promise<AgentResult>;
+    /** "Only this computer": no model elsewhere is asked anything until it is turned off again. */
+    setOnlyHere?(on: boolean): Promise<AgentResult>;
     /** Turn a recording into text, using the speech model on the server. */
     transcribe(audio: ArrayBuffer, mime: string): Promise<AgentResult<{ text: string }>>;
     cancel(conversation: string): Promise<void>;

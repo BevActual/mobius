@@ -6,6 +6,8 @@
  * An app shows one thing at a time, so a tab is a way back to a thing, not a second live copy of the app.
  */
 
+import { keyOf, keyOfFile, placeOf, refMoved } from '../things';
+
 export interface WorkItem { id: string; app: string; /** What to open again; empty when the tab is the app as it stands. */ ref: string; label: string; /** The app put this thing in the tab on its own (Docs opening on its last document), and the person has not chosen it, written in it or kept it: the next thing chosen in that app takes this tab, rather than one of its own. Not kept between openings. */ passing?: boolean; /** Kept at the start of the row, small, and not closed with the others. */ pinned?: boolean; /** A page's tab: whether the Browser had the page pinned when it was last read (`withPages`). Not kept between openings. */ pagePinned?: boolean; /** The project it is listed under: an id the person chose, '' for none by their choice; left out, the project is worked out (`projectOf`). */ group?: string; /** The work window its document is in now (`work-<n>`): its icon stays here, and a click brings that window forward. */ away?: string }
 /** A project, as far as grouping tabs goes: its threads, its Tasks list, the links it keeps at hand and the things it holds. */
 export interface WorkProject { id: string; name: string; threads?: readonly string[]; list?: string; links?: readonly { url: string }[]; items?: readonly WorkKept[] }
@@ -29,17 +31,7 @@ function added(s: WorkState, item: Omit<WorkItem, 'id'>): WorkState {
   return { tabs, active: id, made: s.made + 1 };
 }
 
-/** Two references to one thing: its title, and where in it (a sheet, a task), are not part of which thing it is. */
-function thing(ref: string): string {
-  if (!ref) return '';
-  try {
-    const { title: _title, task: _task, sheet: _sheet, ...rest } = JSON.parse(ref) as Record<string, unknown>;
-    // A page in the Browser is its tab there, whatever address it has gone on to.
-    if (rest.app === 'browser' && typeof rest.tab === 'string') return `page:${rest.tab}`;
-    return JSON.stringify(Object.keys(rest).sort().map((k) => [k, rest[k]]));
-  } catch { return ref; }
-}
-const tabOf = (s: WorkState, app: string, ref: string) => { const what = thing(ref); return what ? s.tabs.find((t) => t.app === app && thing(t.ref) === what) : undefined; };
+const tabOf = (s: WorkState, app: string, ref: string) => { const what = keyOf(ref); return what ? s.tabs.find((t) => t.app === app && keyOf(t.ref) === what) : undefined; };
 const named = (s: WorkState, tab: WorkItem, label: string, ref = tab.ref): WorkState =>
   (label && tab.label !== label) || tab.ref !== ref ? { ...s, tabs: s.tabs.map((t) => (t === tab ? { ...t, label: label || t.label, ref } : t)) } : s;
 
@@ -52,12 +44,12 @@ export function opened(s: WorkState, item: { app: string; ref: string; label: st
 }
 
 /**
- * Apps whose documents are looked through more than kept open (Notes): a thing chosen from the app's list opens in one
+ * Apps whose documents are looked through more than kept open (Notes, a photo library, saved articles): a thing chosen from the app's list opens in one
  * temporary tab (`passing`), which the next one chosen takes, as a preview tab does in VS Code. Typing in it or pinning
  * it keeps it (`settled`), and the next thing chosen gets a temporary tab of its own. Clicking through ten notes leaves
  * one tab, not ten. The other document apps give each document chosen a tab of its own.
  */
-export const PREVIEW_APPS: ReadonlySet<string> = new Set(['notes']);
+export const PREVIEW_APPS: ReadonlySet<string> = new Set(['notes', 'photo', 'reader']);
 
 /**
  * What the window shows now: `app`, titled `label`, and when the app can say so the thing itself (`ref`, as `opened`
@@ -65,23 +57,26 @@ export const PREVIEW_APPS: ReadonlySet<string> = new Set(['notes']);
  * Otherwise, where the tab showing is that app's: a document still there keeps its tab and the new one gets its own
  * (`still` says so, for the apps whose things are documents); in any other app the tab takes it (moving about inside
  * a list app stays in its tab, which then goes back to that thing). Otherwise that app's nearest tab comes to the
- * front, or it gets one.
+ * front, or it gets one. `space` is the space showing while the Desk is on: the app as it stands in another space is
+ * that space's, and is left there.
  */
-export function showing(s: WorkState, app: string, label: string, ref?: string, still?: (tab: WorkItem) => boolean, before?: { app: string; ref?: string | undefined }): WorkState {
-  const own = tabOf(s, app, ref ?? '');
+export function showing(s: WorkState, app: string, label: string, ref?: string, still?: (tab: WorkItem) => boolean, before?: { app: string; ref?: string | undefined }, space?: string): WorkState {
+  const own = tabOf(s, app, ref ?? ''), now = activeOf(s);
   if (own?.away) return s;
+  // Gone to one thing's tab, its app comes on screen still showing the one it had for a moment, which may be another
+  // space's: it is on its way, and nobody chose the other one.
+  if (own && now && own.id !== now.id && now.app === app && keyOf(now.ref) !== '' && before !== undefined && before.app !== app && still?.(now) === true) return s;
   if (own) { const next = named(s, own, label); return next.active === own.id ? next : { ...next, active: own.id }; }
-  const now = activeOf(s);
   // A page in the Browser keeps its tab: another page showing gets a tab of its own beside it, not this one renamed.
   if (now?.app === app && pageOf(now) !== null) return ref && pageOf({ app, ref }) !== null ? added(s, { app, ref, label }) : s;
-  const another = now?.app === app && !!ref && thing(ref) !== '' && thing(now.ref) !== '' && thing(ref) !== thing(now.ref) && still?.(now) === true;
+  const another = now?.app === app && !!ref && keyOf(ref) !== '' && keyOf(now.ref) !== '' && keyOf(ref) !== keyOf(now.ref) && still?.(now) === true;
   // Gone to a document's tab, its app comes on screen still showing the one it had for a moment: it is on its way.
   if (another && before !== undefined && before.app !== app) return s;
   // So does a document keep its tab: another one chosen in its app (which showed this tab's document just before) gets
   // a tab of its own beside it, while the one in this tab is still there (`still`) and is the person's (not
   // `passing`). A document moved, renamed or deleted leaves its tab to what the app shows next.
   const preview = PREVIEW_APPS.has(app);
-  if (another && !now!.passing && before?.app === app && thing(before.ref ?? '') === thing(now!.ref)) {
+  if (another && !now!.passing && before?.app === app && keyOf(before.ref ?? '') === keyOf(now!.ref)) {
     if (!preview) return added(s, { app, ref: ref!, label });
     // The app's one temporary tab takes it, wherever it is in the row; with none, a temporary tab is made beside this.
     const temporary = s.tabs.find((t) => t.app === app && t.passing && !t.pinned);
@@ -92,18 +87,29 @@ export function showing(s: WorkState, app: string, label: string, ref?: string, 
   // An app that cannot say what it shows leaves the tab the thing it has; one showing nothing of its own clears it.
   // A thing taking the place of the app as it stands is one the app opened on its own: passing, until chosen. In an app
   // with a temporary tab, the thing that takes that tab's place is passing too, until it is typed in or pinned.
-  if (now?.app === app) return passed(named(s, now, label, ref ?? now.ref), now.id, (!now.ref || (preview && !!now.passing)) && !!ref && thing(ref) !== '');
+  if (now?.app === app && now.ref && ref === '') return backToList(named(s, now, label, ''), now.id, space);
+  if (now?.app === app) return passed(named(s, now, label, ref ?? now.ref), now.id, (!now.ref || (preview && !!now.passing)) && !!ref && keyOf(ref) !== '');
   const of = s.tabs.filter((t) => t.app === app);
   // The one opened as the app itself first: it is the app as it stands, which is what is showing.
   // An app that says what it shows gets a tab for it, not another thing's tab under the wrong name.
-  const has = of.find((t) => !t.ref) ?? (ref === undefined ? of[0] : undefined);
-  if (has) return passed(named({ ...s, active: has.id }, has, ref === undefined ? '' : label, ref ?? has.ref), has.id, !has.ref && !!ref && thing(ref) !== '');
+  const has = of.find((t) => !t.ref && (space === undefined || ref === undefined || !t.group || t.group === space)) ?? (ref === undefined ? of[0] : undefined);
+  if (has) return passed(named({ ...s, active: has.id }, has, ref === undefined ? '' : label, ref ?? has.ref), has.id, !has.ref && !!ref && keyOf(ref) !== '');
   // An app come on screen showing a thing of its own, with no tab for it: the app chose it, not the person.
   const made = added(s, { app, ref: ref ?? '', label });
-  return ref && thing(ref) ? passed(made, made.active!, true) : made;
+  return ref && keyOf(ref) ? passed(made, made.active!, true) : made;
+}
+/**
+ * Back from a thing to its app's own list, whose tab is then the app as it stands: another one of those in the same
+ * place goes, so that stepping in and out leaves one tab. Opened in a space, it stays there without the thing that
+ * made it the space's.
+ */
+function backToList(s: WorkState, id: string, space: string | undefined): WorkState {
+  const tab = s.tabs.find((t) => t.id === id)!, group = tab.group ?? (space || undefined);
+  const tabs = s.tabs.flatMap((t) => (t.id === id ? [group === undefined ? t : { ...t, group }] : t.app === tab.app && !t.ref && !t.pinned && !t.away && t.group === group ? [] : [t]));
+  return passed({ ...s, tabs }, id, false);
 }
 /** The apps that open one document at a time and say which: with none open, their tab stands for nothing. */
-const DOCUMENT_APPS: ReadonlySet<string> = new Set(['docs', 'notes', 'slides', 'sheets', 'design', 'board', 'code', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf']);
+const DOCUMENT_APPS: ReadonlySet<string> = new Set(['docs', 'notes', 'slides', 'sheets', 'design', 'board', 'code', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'canvas', 'video', 'studio', 'database', 'research']);
 /** Such an app looked at and left with nothing open in it is not open work: its tab goes, unless it is pinned or in a space. */
 export function withoutLookedAt(s: WorkState): WorkState {
   const tabs = s.tabs.filter((t) => t.id === s.active || t.ref !== '' || !DOCUMENT_APPS.has(t.app) || !!t.pinned || t.group !== undefined || !!t.away);
@@ -145,6 +151,20 @@ export function backHome(s: WorkState, from: string): WorkState {
 export function awayShows(s: WorkState, from: string, ref: string, label: string): WorkState {
   const tab = s.tabs.find((t) => t.away === from);
   return tab ? named(s, tab, label, ref || tab.ref) : s;
+}
+/** A tab named as its file is, once the file has another name. A page goes by its own title (it is in the reference). */
+function labelAfter(label: string, was: string, now: string): string {
+  const old = placeOf(was)?.split('/').pop(), name = placeOf(now)?.split('/').pop();
+  if (!old || !name || typeof (JSON.parse(now) as { title?: unknown }).title === 'string') return label;
+  if (label === old) return name;
+  const end = /\.[^.]+$/.exec(old)?.[0] ?? '';
+  return end && label === old.slice(0, -end.length) && name.endsWith(end) ? name.slice(0, -end.length) : label;
+}
+/** What was at `from` in the workspace is at `to` now: the tabs that show it, or something in it, go with it. */
+export function followed(s: WorkState, from: string, to: string): WorkState {
+  let any = false;
+  const tabs = s.tabs.map((t) => { const ref = refMoved(t.ref, from, to); if (ref === null) return t; any = true; return { ...t, ref, label: labelAfter(t.label, t.ref, ref) }; });
+  return any ? { ...s, tabs } : s;
 }
 /** The tab of this thing, when it is in a window of its own. */
 export const awayTab = (s: WorkState, app: string, ref: string): WorkItem | null => { const t = tabOf(s, app, ref); return t?.away ? t : null; };
@@ -221,7 +241,7 @@ export function restored(text: string | null, apps: (id: string) => boolean): Wo
       const o = t as Partial<WorkItem> | null;
       if (!o || typeof o.app !== 'string' || typeof o.label !== 'string' || !apps(o.app) || tabs.length >= MAX_WORK_TABS) return;
       const ref = lastRun(o.app, typeof o.ref === 'string' ? o.ref : '');
-      if (tabs.some((x) => x.app === o.app && thing(x.ref) === thing(ref))) return;
+      if (tabs.some((x) => x.app === o.app && keyOf(x.ref) === keyOf(ref))) return;
       const id = `w${tabs.length + 1}`;
       tabs.push({ id, app: o.app, ref, label: o.label, ...(o.pinned === true ? { pinned: true } : {}), ...(typeof o.group === 'string' ? { group: o.group } : {}) });
       if (i === raw.active) active = id;
@@ -231,19 +251,10 @@ export function restored(text: string | null, apps: (id: string) => boolean): Wo
   } catch { return NO_WORK; }
 }
 
-const FOLDERS: Record<string, string> = { docs: 'docs', notes: 'notes', slides: 'slides', design: 'designs', board: 'boards', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', circuits: 'circuits', notebook: 'notebooks', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf' };
 
 /** Whether a workspace file (`docs/Work/Plan.md`) is the thing a tab shows; false when the tab cannot say. */
 export function tabHolds(tab: Pick<WorkItem, 'app' | 'ref'>, file: string): boolean {
-  if (!tab.ref) return false;
-  try {
-    const t = JSON.parse(tab.ref) as { path?: unknown; workbook?: unknown; list?: unknown };
-    const folder = FOLDERS[tab.app];
-    if (folder && typeof t.path === 'string') return file === `${folder}/${t.path}`;
-    if (tab.app === 'sheets' && typeof t.workbook === 'string') return file.startsWith(`sheets/${t.workbook}/`);
-    if (tab.app === 'tasks' && typeof t.list === 'string') return file.startsWith(`tasks/${t.list}.`);
-  } catch { /* not a reference we wrote */ }
-  return false;
+  return placeOf(tab.ref) !== null && keyOf(tab.ref) === keyOfFile(file);
 }
 
 export interface WorkMark { mark: 'working' | 'waiting'; /** The mark is for this tab's own document, not only its app. */ own: boolean }
@@ -385,19 +396,19 @@ export function projectOf(tab: Pick<WorkItem, 'app' | 'ref' | 'group'>, projects
 
 /** The thing of a project that a tab (or anything with an app and a reference) is, if it holds it. */
 export function keptAs(project: WorkProject, tab: Pick<WorkItem, 'app' | 'ref'>): WorkKept | null {
-  const what = thing(tab.ref);
-  return (what && project.items?.find((i) => i.app === tab.app && thing(i.ref) === what)) || null;
+  const what = keyOf(tab.ref);
+  return (what && project.items?.find((i) => i.app === tab.app && keyOf(i.ref) === what)) || null;
 }
 const holds = (project: WorkProject, tab: Pick<WorkItem, 'app' | 'ref'>) => keptAs(project, tab) !== null;
 
 /** Whether a tab's thing can be kept by a project: it is a thing of its own, and not a Browser page (a project keeps a page as a link) or a conversation (as a thread). */
 export function keepable(tab: Pick<WorkItem, 'app' | 'ref'>): boolean {
-  return thing(tab.ref) !== '' && pageOf(tab) === null && tab.app !== 'browser' && tab.app !== 'agent';
+  return keyOf(tab.ref) !== '' && pageOf(tab) === null && tab.app !== 'browser' && tab.app !== 'agent';
 }
 
 /** The things of a project that have no tab open: listed under the space's tabs, to open again. */
 export function keptClosed(project: WorkProject, tabs: readonly Pick<WorkItem, 'app' | 'ref'>[]): WorkKept[] {
-  return (project.items ?? []).filter((i) => { const what = thing(i.ref); return !tabs.some((t) => t.app === i.app && thing(t.ref) === what); });
+  return (project.items ?? []).filter((i) => { const what = keyOf(i.ref); return !tabs.some((t) => t.app === i.app && keyOf(t.ref) === what); });
 }
 
 /**

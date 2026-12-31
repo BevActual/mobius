@@ -23,7 +23,7 @@ pub fn tool_descriptions() -> Vec<Value> {
     vec![json!({
         "name": TOOL,
         "description": "Set out a whole film for the person to look over: its shots in order, its music, what is said and the sounds. They see each part with what it costs, can leave parts out or have them made another way, and press Make it; nothing is made or spent before that, so call this instead of making the parts yourself. Look at video.clips first and use their footage where it fits; for each other shot choose what suits it and costs least: a title card, a picture of theirs with a slow move, an animation (motion/) or 3D scene (scene/) you have built first with the file tools, and a new shot from a video model only for what those cannot do. A new plan for the same project takes the place of the last.",
-        "capability": "files.read",
+        "capability": "files.read", "resource_arg": "project", "resource_folder": "video/",
         "input_schema": { "type": "object", "properties": {
             "project": text("The Video project; made when it is not there."),
             "says": text("One or two sentences to the person: what their footage covers and what the rest is."),
@@ -203,7 +203,7 @@ pub fn plan(video: &Video, workspace: &Path, args: &Value) -> Result<(String, St
 
 pub fn read(video: &Video, project: &str) -> Result<Option<Value>, String> {
     let file = video.project(project)?.join(FILE);
-    Ok(std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).filter(|p| p["version"] == 1 && p["parts"].is_array()))
+    Ok(mobius_save::read_json::<Value>(&file).filter(|p| p["version"] == 1 && p["parts"].is_array()))
 }
 
 pub fn save(video: &Video, project: &str, plan: &Value) -> Result<(), String> {
@@ -211,8 +211,7 @@ pub fn save(video: &Video, project: &str, plan: &Value) -> Result<(), String> {
         return Err("that is not a plan".into());
     }
     let folder = video.project(project)?;
-    let fresh = folder.join(".film-plan.json.new");
-    std::fs::write(&fresh, plan.to_string()).and_then(|()| std::fs::rename(&fresh, folder.join(FILE))).map_err(|e| format!("The plan could not be kept: {e}"))
+    mobius_save::json(&folder.join(FILE), plan).map_err(|e| format!("The plan could not be kept: {e}"))
 }
 
 #[cfg(test)]

@@ -70,6 +70,11 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `crates/mobius-plugin-link`, `crates/mobius-plugins` | Music's CLAP and VST3 plug-ins, each in a process of its own (`mobius-plugins` is a separate workspace) |
 | `crates/mobius-play` | Play's game engine, on Bevy, and its first game: a program and workspace of its own (see `docs/design/play.md`) |
 | `crates/mobius-stress` | CAD's stress check: finite elements on a grid laid over a part, on its own so that it is built optimised in a dev build too |
+| `crates/mobius-apps` | Every app's card: what it is, what it keeps, and what Mobius may read and change in it (see `docs/design/app-cards.md`) |
+| `crates/mobius-center` | What every app shares and none owns: the assistant and its own tools, spaces, models, sound and voice, signing in, the computer, and the line to the core. It depends on no app, so it knows them only by their cards |
+| `crates/mobius-code` | Code: projects, git, GitHub, search, language servers, debugging, tests, notebooks and the Terminal. The host calls it as `apps::code` |
+| `crates/mobius-database` | Database: the tables, what links them, what is worked out, and the lists that merge between computers. The host calls it as `apps::database` |
+| `crates/mobius-mail` | Mail: accounts and their mail kept on this computer, sorting, rules, drafts and sending, and the sign-in codes that come by email. The host calls it as `apps::mail` |
 | `crates/mobius-circuit` | Circuits: the table of parts, what is wired to what, the checks, the voltages and currents over time, and the board: places, copper and a maker's files |
 | `crates/mobius-occt` | CAD's exact solids, through Open CASCADE, in a program of their own (`mobius-cad`) that starts when first needed |
 | `crates/mobius-voice` | Listening and speaking on this computer: a separate program (and workspace) that Mobius downloads when it is first needed |
@@ -81,6 +86,7 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `crates/mobius-runtime` | Local models: finding and ranking them, downloads, supervising `llama-server` |
 | `crates/mobius-host` | What the window may ask for: validation, the bridge, services (mail, calendar accounts, voice, images, projects, schedules, memory, MCP, updates, secrets) |
 | `crates/mobius-worlds` | Places made by rule: land, water, paths and what grows, the same on every computer; used by 3D and Play |
+| `crates/mobius-save` | The one way files are written, whole or not at all, and the copy made before a new version ([Saving](saving.md)) |
 | `crates/mobius-store` | Small JSON stores (settings, history, bookmarks, bots), written atomically and read defensively |
 | `crates/mobius-workspace` | The apps' files (notes, docs, tasks, calendars, sheets and formulas, photos, comments) and checkpoints |
 | `crates/mobius-browser` | The browser app: tabs, addresses, downloads, find, page tools, behind an `Engine` trait |

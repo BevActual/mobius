@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use mobius_agent::conversations::{ConversationStore, MemoryStore, SavedConversation, SqliteStore, StoreError, Unanswered};
 use mobius_agent::engine::TurnSetup;
-use mobius_agent::host::{Activity, ConversationInfo, Host, HostError, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS, Out, Waiting};
+use mobius_agent::host::{CLOSED, CLOSED_PICTURES, Activity, ConversationInfo, Host, HostError, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS, Out, Waiting};
 use mobius_agent::message::{Message, ToolCall};
 use mobius_agent::provider::{ChatRequest, Completion, ProviderError, StopReason};
 use mobius_core::core::{Core, ToolSpec};
@@ -280,6 +280,48 @@ fn a_question_that_got_no_answer_is_still_there_after_a_restart() {
     assert_eq!((old.messages, old.activity, old.retry), (4, Activity::Idle, None));
     drop(host);
     std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_question_mobius_was_closed_on_is_there_at_the_next_start_and_never_goes_on_by_itself() {
+    let shared = SharedStore::default();
+    let start = |at: u64| {
+        let core = Core::open_in_memory(Box::new(|| 1)).unwrap();
+        let mut host = Host::with_store(agent(), Box::new(shared.clone()), Box::new(move || at));
+        host.configure("test-model", "You are a test.");
+        (core, host)
+    };
+    let by_id = |host: &Host, id: &str| host.conversations().into_iter().find(|c| c.id == id).unwrap();
+    let (mut core, mut host) = start(10);
+    let (t, _) = host.send(&core, "old", "Hello").unwrap();
+    host.model_result(&mut core, t, text("Hi."));
+    assert!(shared.unanswered().unwrap().is_empty(), "a finished turn leaves nothing behind");
+    // Two at work at once, one of them told more while it works, one with a picture; a third is stopped.
+    host.send(&core, "old", "Plan the trip").unwrap();
+    host.steer("old", " By train. ").unwrap();
+    host.send_with(&core, "new", "What is this?", TurnSetup { images: vec!["data:image/png;base64,iVBORw0KGgo=".into()], ..TurnSetup::default() }).unwrap();
+    host.send(&core, "stopped", "Never mind").unwrap();
+    host.cancel(&mut core, "stopped");
+    assert_eq!((by_id(&host, "new").activity, by_id(&host, "new").retry), (Activity::Working, None), "nothing shows as failed while it works");
+    // Not told: the process is simply gone, as after a crash or a quit.
+    drop(host);
+
+    let (mut core, mut host) = start(20);
+    let old = by_id(&host, "old");
+    assert_eq!((old.title.as_str(), old.messages, old.activity, old.retry.as_deref(), old.why.as_deref()), ("Hello", 2, Activity::Failed, Some("Plan the trip\n\nBy train."), Some(CLOSED)));
+    let new = by_id(&host, "new");
+    assert_eq!((new.title.as_str(), new.messages, new.activity, new.retry.as_deref()), ("What is this?", 0, Activity::Failed, Some("What is this?")));
+    assert!(new.why.unwrap().ends_with(CLOSED_PICTURES));
+    assert_eq!((by_id(&host, "stopped").activity, by_id(&host, "stopped").retry), (Activity::Idle, None));
+    assert!(!host.is_busy("old") && !host.is_busy("new") && host.poll(&mut core).is_empty());
+    // Try again: taken back and sent once more, then dealt with for good.
+    assert_eq!(host.rewind("new").unwrap(), "What is this?");
+    let (t, _) = host.send(&core, "new", "What is this?").unwrap();
+    host.model_result(&mut core, t, text("A lamp."));
+    drop(host);
+    let (_, host) = start(30);
+    assert_eq!((by_id(&host, "new").activity, by_id(&host, "new").messages), (Activity::Idle, 2));
+    assert_eq!(by_id(&host, "old").activity, Activity::Failed, "the other still waits for the person");
 }
 
 #[test]
@@ -940,7 +982,7 @@ fn the_pause_names_the_step_of_the_plan() {
 /// The messages without the time each was sent, to compare with plain ones.
 fn untimed(messages: &[Message]) -> Vec<Message> {
     messages.iter().cloned().map(|m| match m {
-        Message::User { text, images, .. } => Message::User { text, images, at_ms: None },
+        Message::User { text, images, .. } => Message::User { text, images, at_ms: None, stood_in: None },
         other => other,
     }).collect()
 }

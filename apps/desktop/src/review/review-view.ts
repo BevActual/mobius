@@ -1,6 +1,7 @@
 import type { ConversationInfo, TurnRecord } from '@mobius/shared';
 import { describeChange } from './ReviewStrip';
 import type { AppId } from '../apps';
+import { appOf } from '../things';
 
 /** One turn of Mobius's that changed something, with the conversation it was in. */
 export interface ReviewTurn { conversation: string; title: string; start: string; when: number; ask: string; files: string[] }
@@ -15,13 +16,6 @@ export function gatherTurns(conversations: readonly Pick<ConversationInfo, 'id' 
     }
   }
   return out.sort((a, b) => b.when - a.when);
-}
-
-/** The app a changed file belongs to, to filter by and to open it in. */
-export function appOf(path: string): AppId | null {
-  const top = path.split('/')[0];
-  const map: Record<string, AppId> = { notes: 'notes', docs: 'docs', slides: 'slides', sheets: 'sheets', tasks: 'tasks', calendar: 'calendar', code: 'code', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', circuits: 'circuits', notebooks: 'notebook', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf', contacts: 'contacts', media: 'media', recordings: 'recorder', views: 'views', research: 'research', reading: 'reader', databases: 'database', wiki: 'wiki', photos: 'photo', canvas: 'canvas', studio: 'studio', video: 'video', skills: 'skills' };
-  return top ? (map[top] ?? null) : null;
 }
 
 /** What stands by itself wherever it is kept: a picture, a film, a sound, a PDF or an Office file. */

@@ -4445,7 +4445,10 @@ test('a plug-in instrument on this computer plays a track in place of its own, a
   await pick(shell().getByRole('menuitemcheckbox', { name: /^Mobius Test Synth/ }));
   type Saved = { kind?: string; instrument: string; plugin?: { plugin: { id: string; name: string }; info: unknown[] } };
   const track = () => saved().tracks[0] as unknown as Saved;
-  await expect.poll(() => track().kind).toBe('plugin');
+  // The first plug-in opened on a computer starts the program that holds plug-ins, which Windows looks through first.
+  const from = Date.now();
+  await expect.poll(() => track().kind, { timeout: 30_000 }).toBe('plugin');
+  console.log(`[plug-in] the track's instrument ${Date.now() - from} ms after it was picked`);
   expect(track().plugin!.plugin.id).toBe('com.mobiusworkspace.test-synth');
   const instrument = device.locator('.studio-instrument');
   await expect(instrument).toContainText('Mobius Test Synth');

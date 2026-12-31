@@ -1,13 +1,18 @@
 # The end-to-end suite drives the real app on Windows (Chromium draws its window; over CDP), so it runs on a Windows
-# machine: on pull requests and pushes to main, and by hand (Actions › Windows end-to-end › Run workflow) for one branch
-# or a few files.
+# machine. A pull request runs the tests of the apps it touches (scripts/e2e-pick.mjs); every test runs each night on main,
+# on release branches, and by hand (Actions › Windows end-to-end › Run workflow), where a few files can be asked for too.
+# A release needs a run of every test on its commit (release.yml looks for the check "every app test").
 name: Windows end-to-end
 
 on:
   pull_request:
   push:
     # release/* holds a release candidate that needed a fix after main moved on (docs/developers/releasing.md).
-    branches: [main, 'release/**']
+    branches: ['release/**']
+  # Each night (midnight in Los Angeles in winter), what was merged that day together. Not after every merge: a full run
+  # takes about three and a half hours of Windows machines, and they are few.
+  schedule:
+    - cron: '7 8 * * *'
   workflow_dispatch:
     inputs:
       spec:
@@ -16,53 +21,62 @@ on:
         default: ''
 
 # A newer push to the same branch replaces a run still going.
-# A newer push to a pull request replaces its run. On main a run that has started always finishes, and only the newest
-# merge waits behind it: a newer merge replaces one still waiting, since it holds that merge too (each change was
-# already tested on its pull request). Only about two Windows machines run at once, so testing every merge on its own
-# left hours of runs queued ahead of the newest one. Run by hand on main to test one commit on its own.
+# A newer push to a pull request replaces its run. On main a run that has started always finishes.
 concurrency:
   group: windows-e2e-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # A pull request that changes only docs (Markdown anywhere, or anything under docs/) takes no Windows machine: the
-  # suite is skipped and the e2e check still reports success. Pushes to main and runs by hand always test.
+  # Which tests to run, and on how many machines. A pull request that changes nothing the tests see (docs, unit tests)
+  # takes no Windows machine, and the e2e check still reports success.
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
     outputs:
-      code: ${{ steps.diff.outputs.code }}
+      code: ${{ steps.pick.outputs.code }}
+      all: ${{ steps.pick.outputs.all }}
+      of: ${{ steps.pick.outputs.of }}
+      machines: ${{ steps.pick.outputs.machines }}
+      only: ${{ steps.pick.outputs.only }}
     steps:
       - uses: actions/checkout@v5
-        if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
-      - id: diff
+      - id: pick
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.head_ref }}
+          SPEC: ${{ inputs.spec }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          files=$(git diff --name-only "$(git merge-base "$BASE" "$HEAD")" "$HEAD")
-          echo "$files"
-          if [ -n "$files" ] && ! echo "$files" | grep -qvE '(^docs/|\.md$)'; then
-            echo "Only docs changed: the suite is skipped."
-            echo "code=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "code=true" >> "$GITHUB_OUTPUT"
-          fi
+          everything() { printf 'code=true\nall=true\nof=6\nmachines=[1,2,3,4,5,6]\nonly=\n' >> "$GITHUB_OUTPUT"; echo "Every app test: $1"; }
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              # A release candidate goes through a pull request as well (join/v0.1.48).
+              case "$BRANCH" in release/*|join/v[0-9]*) everything "a release candidate"; exit 0;; esac
+              node scripts/e2e-pick.mjs "$BASE" "$HEAD" | tee -a "$GITHUB_STEP_SUMMARY";;
+            schedule)
+              if [ "$(bash scripts/e2e-passed.sh "$GITHUB_SHA")" = yes ]; then
+                echo "Every app test has passed on this commit already."; echo "code=false" >> "$GITHUB_OUTPUT"
+              else everything "nightly"; fi;;
+            *) if [ -n "$SPEC" ]; then node scripts/e2e-pick.mjs --spec "$SPEC"; else everything "asked for"; fi;;
+          esac
 
-  # Mobius itself, built once for all six machines.
+  # Mobius itself, built once for all the machines.
   build:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/windows-build.yml
 
-  # The suite is split by file across six machines that run at once, so a full run takes about a sixth as long.
+  # The tests are split by file across machines that run at once: six for all of them, fewer for a few.
   # (Three until 15 December 2026, four until 16 December: on slow runners the fullest shard still reached the
   # 45-minute globalTimeout, with 22 to 27 tests not run. Shared out by time, not by count, since 25 December: Music's
   # tests alone take 26 minutes, and their shard had reached 42.)
   shard:
-    name: e2e shard ${{ matrix.shard }}/6
+    name: e2e shard ${{ matrix.shard }}/${{ needs.changes.outputs.of }}
     needs: [changes, build]
     if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
@@ -70,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: ${{ fromJSON(needs.changes.outputs.machines || '[1]') }}
     steps:
       # CI only, on GitHub's throwaway runners (Andrew's yes, 2026-11-14). With the next step it keeps every checkpoint
       # under a second; with the next step alone, some took 1.4 s (#371). Nothing in the app, the installer or any
@@ -146,9 +160,9 @@ jobs:
           MOBIUS_E2E_BUILT: '1'
           MOBIUS_E2E_START_MS: '60000'
           MOBIUS_TAURI_LOG: ${{ github.workspace }}\shell.log
-          SPEC: ${{ inputs.spec }}
-        # Shared out by how long each file takes (scripts/e2e-times.json), or, for a few files asked for by hand, by count.
-        run: if ($env:SPEC) { npx playwright test --shard=${{ matrix.shard }}/6 ${{ inputs.spec }} } else { node ../../scripts/e2e-share.mjs ${{ matrix.shard }} 6 }
+          E2E_ONLY: ${{ needs.changes.outputs.only }}
+        # Shared out by how long each file takes (scripts/e2e-times.json).
+        run: node ../../scripts/e2e-share.mjs ${{ matrix.shard }} ${{ needs.changes.outputs.of }}
       - name: Say which tests failed or only passed on their second try
         if: ${{ !cancelled() }}
         run: node scripts/e2e-summary.mjs apps/desktop/test-results/report.json ${{ matrix.shard }} >> $env:GITHUB_STEP_SUMMARY
@@ -199,8 +213,17 @@ jobs:
         run: |
           echo "changes: ${{ needs.changes.result }} (code: ${{ needs.changes.outputs.code }}); build: ${{ needs.build.result }}; shards: ${{ needs.shard.result }}"
           test "${{ needs.changes.result }}" = "success"
-          if [ "${{ needs.changes.outputs.code }}" = "false" ]; then echo "Only docs changed; nothing to test."; exit 0; fi
+          if [ "${{ needs.changes.outputs.code }}" = "false" ]; then echo "Nothing the app tests see changed."; exit 0; fi
           test "${{ needs.shard.result }}" = "success"
+
+  # Says that this commit passed every app test, not only those of the apps it touched. A release needs it.
+  everything:
+    name: every app test
+    if: ${{ !cancelled() && needs.changes.outputs.all == 'true' && needs.e2e.result == 'success' }}
+    needs: [changes, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Every app test passed."
 
   # The screenshots, published as one commit on the branch ci-screens/<branch> (replaced on every run), so reviewers
   # whose network cannot fetch Actions artifacts can read them at raw.githubusercontent.com/<repo>/ci-screens/<branch>/.

@@ -4,7 +4,6 @@ import { freedBy, SMART_VIEWS, type SmartView } from '../../common/time/tasks-vi
 
 import { freeName } from '../../common/library/starts';
 import { renamePieceItem } from '../../common/between/pieces';
-import { PAGES_MOVED, type PagesMoved } from '../../common/library/useNotes';
 export type TasksView = { kind: 'list'; name: string } | { kind: 'smart'; id: SmartView };
 const UNDO_MS = 8000;
 const RETRY_MS = 1000;
@@ -140,7 +139,9 @@ export function useTasks() {
     return api?.onChanged((change) => { void read(change.by !== 'person' && change.by !== 'undo'); });
   }, [api, read, refresh]);
 
-  // The lists are ordinary files another editor may change: read them again when a view opens or the window comes back.
+  // The lists are ordinary files another editor may change: read them again when one is saved, a view opens or the
+  // window comes back.
+  useEffect(() => api?.onDisk?.(() => void refresh()), [api, refresh]);
   useEffect(() => { void refresh(); }, [view, refresh]);
   useEffect(() => {
     const again = () => { if (document.visibilityState === 'visible') void refresh(); };
@@ -150,11 +151,11 @@ export function useTasks() {
   }, [refresh]);
   // A note or document that moved, or whose folder was renamed: the tasks made from it follow.
   useEffect(() => {
-    const moved = (e: Event) => {
-      const { kind, from, to } = (e as CustomEvent<PagesMoved>).detail;
-      const mine = kind === 'notes' ? 'note' : kind === 'docs' ? 'doc' : null;
-      if (!mine) return;
-      void (async () => {
+    const moved = async (moves: { from: string; to: string }[]) => {
+      for (const { from: was, to: now } of moves) {
+        const folder = was.split('/')[0]!, mine = folder === 'notes' ? 'note' : folder === 'docs' ? 'doc' : null;
+        if (!mine || !now.startsWith(`${folder}/`)) continue;
+        const [from, to] = [was.slice(folder.length + 1), now.slice(folder.length + 1)];
         let any = false;
         for (const [list, all] of Object.entries(live.current)) {
           for (const t of all) {
@@ -164,10 +165,9 @@ export function useTasks() {
           }
         }
         if (any) await refreshRef.current();
-      })();
+      }
     };
-    window.addEventListener(PAGES_MOVED, moved);
-    return () => window.removeEventListener(PAGES_MOVED, moved);
+    return window.mobius.files?.onMoved?.((moves) => void moved(moves));
   }, [api]);
   // Undo is offered for a few seconds.
   useEffect(() => {

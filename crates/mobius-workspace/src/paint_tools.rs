@@ -25,10 +25,10 @@ pub fn tool_descriptions() -> Vec<Value> {
         "properties": { "text": { "type": "string" }, "x": { "type": "number" }, "y": { "type": "number" }, "size": { "type": "number" }, "color": { "type": "string" }, "font": { "type": "string" }, "bold": { "type": "boolean" }, "italic": { "type": "boolean" }, "align": { "type": "string" } }, "required": ["text"] });
     let adjust = json!({ "type": "object", "description": "An adjustment layer: it changes every layer below it. Any of exposure, contrast, highlights, shadows, warmth, tint, saturation, each -100 to 100." });
     vec![
-        json!({ "name": "canvas.read", "capability": "files.read",
+        json!({ "name": "canvas.read", "capability": "files.read", "resource_arg": "picture", "resource_folder": "canvas/",
             "description": "What a picture in the Paint app is made of: its size and its layers, top first, each with its kind (pixels, text with its words, or adjustment with its settings), opacity, blend mode, and whether it is hidden or still waiting for the person to keep it. Without a picture, the pictures there are.",
             "input_schema": { "type": "object", "properties": { "picture": { "type": "string", "description": "The picture's name, as Paint lists it." } } } }),
-        json!({ "name": "canvas.add_layers", "capability": "files.write",
+        json!({ "name": "canvas.add_layers", "capability": "files.write", "resource_arg": "picture", "resource_folder": "canvas/",
             "description": "Add new layers on top of a picture in the Paint app: flats (shapes of flat colour, such as an underpainting or blocked-in areas to paint over), text, or an adjustment that changes the layers below. Read the picture first (canvas.read) for its size. The layers show dashed in Paint until the person keeps or discards them; nothing else in the picture changes.",
             "input_schema": { "type": "object", "properties": {
                 "picture": { "type": "string", "description": "The picture's name." },

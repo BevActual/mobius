@@ -93,26 +93,19 @@ export const NO_PANELS: readonly PanelSpec[] = [];
 /** A kind of thing in a list that keeps several kinds: its app's glyph, in the row's ink. */
 export const sideIcon = (id: AppId) => <svg className="side-kind" viewBox="0 0 20 20" aria-hidden="true">{id === 'pdf' ? <path d="M5 2.500h7l3.500 3.500v11.500H5zM12 2.500V6h3.500M8 14.500c3-1.200 3.200-5.500 2-5.500s0 4 3 4.500" /> : id === 'publish' ? <><rect x="3.500" y="4" width="13" height="12.500" rx="1.500" /><path d="M3.500 8h13M8.500 8v8.500" /></> : APP_ICONS[id]}</svg>;
 export const OWN_LIST: Partial<Record<AppId, string>> = {
-  agent: 'Chats', mail: 'Mailboxes', contacts: 'Address book', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', cards: 'Notebooks', docs: 'Documents', pdf: 'Documents', publish: 'Documents', files: 'Places',
+  agent: 'Threads', mail: 'Mailboxes', contacts: 'Address book', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', cards: 'Notebooks', docs: 'Documents', pdf: 'Documents', publish: 'Documents', files: 'Places',
   reader: 'Library', research: 'Reports', wiki: 'Notebooks', views: 'Tables',
   skills: 'Store', sheets: 'Workbooks', database: 'Tables', forms: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', motion: 'Videos', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', circuits: 'Circuits', notebook: 'Explorer', money: 'Books', type: 'Designs', media: 'Shelves', recorder: 'Recordings', passwords: 'Vaults',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
+/** Lists of places, accounts or people rather than of the app's own things: they keep their name with the Desk on. */
+const PLACES: ReadonlySet<AppId> = new Set<AppId>(['mail', 'calendar', 'contacts', 'messages', 'files', 'reader', 'media', 'passwords', 'code', 'notebook', 'terminal', 'skills', 'browser']);
+/** What an app's list is called where it opens from the name (docs/design/desk.md): "All documents", "Mailboxes". */
+export const deskList = (id: AppId, name: string): string => (id === 'contacts' ? 'Address books' : id === 'reader' ? 'Tabs' : PLACES.has(id) ? name : `All ${name.toLowerCase()}`);
 /** What a thing kept in another app's list is, said after its folder in the bar. */
 export const KIND_NAME: Partial<Record<AppId, string>> = { cards: 'Study cards', pdf: 'PDF', publish: 'Page layout', forms: 'Form', wiki: 'Page', notebook: 'Notebook', type: 'Typeface', motion: 'Animation' };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
 export const LIST_HANDED: readonly AppId[] = ['design', 'slides', 'research', 'tasks', 'video', 'code', 'studio', 'database', 'messages', 'photo', 'canvas', 'scene', 'cad', 'circuits'];
-
-/** Whether the window is at least this wide, kept up to date as it is resized. */
-export function useWideWindow(min: number): boolean {
-  const [wide, setWide] = useState(() => window.innerWidth >= min);
-  useEffect(() => {
-    const on = () => setWide(window.innerWidth >= min);
-    window.addEventListener('resize', on);
-    return () => window.removeEventListener('resize', on);
-  }, [min]);
-  return wide;
-}
 
 /** A ⋯-menu or toolbar row as a menu bar item. */
 export const entryItems = (entries: MenuEntry[], prefix: string): MenuItem[] => entries.flatMap((e, i): MenuItem[] => [
