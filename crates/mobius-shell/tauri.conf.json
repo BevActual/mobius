@@ -16,7 +16,6 @@
   "bundle": {
     "active": true,
     "targets": [
-      "nsis",
       "app",
       "dmg",
       "appimage",
@@ -40,11 +39,6 @@
     },
     "shortDescription": "Mobius",
     "windows": {
-      "nsis": {
-        "installMode": "currentUser",
-        "displayLanguageSelector": false,
-        "installerHooks": "./windows/installer-hooks.nsh"
-      },
       "webviewInstallMode": {
         "type": "skip"
       },

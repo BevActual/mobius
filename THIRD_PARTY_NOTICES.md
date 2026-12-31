@@ -44,6 +44,14 @@ https://bitbucket.org/chromiumembedded/cef/src/master/LICENSE.txt. Chromium is C
 BSD 3-clause licence, and includes third-party components under their own licences; their full notices are inside the
 shipped files and open in the Browser at `chrome://credits`. The Rust bindings (`cef`, `cef-dll-sys`) are MIT or Apache-2.0.
 
+## NSIS and Tauri's installer script (the Windows installer)
+
+The Windows installer is made with [NSIS](https://nsis.sourceforge.io) 3.13 (zlib/libpng license), with the plug-in
+[nsis-tauri-utils](https://github.com/tauri-apps/nsis-tauri-utils) 0.5.3 (MIT or Apache-2.0). Its script,
+`crates/mobius-shell/windows/installer/`, comes from the bundler of [Tauri](https://github.com/tauri-apps/tauri)
+(Copyright 2019-2024 Tauri Programme within The Commons Conservancy), used under the
+[MIT license](https://github.com/tauri-apps/tauri/blob/dev/LICENSE_MIT), whose terms are those of Mobius's own LICENSE.
+
 ## Tuwunel (the local Mobius space's homeserver)
 
 The local Mobius space in Messages runs Tuwunel, a Matrix homeserver. Mobius doesn't bundle it in the installer: it downloads a build of it the first time the space opens, checks the download against a SHA-256 pinned in Mobius, and runs it on 127.0.0.1 only. The build comes from `.github/workflows/homeserver.yml`, at the commit pinned there.

@@ -1,5 +1,6 @@
-# Runs the release's "Build the programs" stage (scripts/package.mjs --stage build) on the same Windows runner as a
-# release, without signing or publishing, when the packaging changes: no other check runs package.mjs, and a release
+# Builds the programs and the installer as a release does (scripts/package.mjs), on the same Windows runner, without
+# publishing, when the packaging changes. It signs with a certificate made for the run, so that every signing step is
+# tried, then installs and uninstalls what it made: no other check runs package.mjs, and a release
 # that fails there costs about an hour. The v0.1.32 run failed so (newer Cargo left no shell DLL in deps/).
 name: Package check
 
@@ -8,10 +9,13 @@ on:
   pull_request:
     paths:
       - scripts/package.mjs
+      - scripts/installer.mjs
+      - scripts/sign-windows.ps1
       - .github/workflows/package-check.yml
       - .github/workflows/release.yml
       - crates/mobius-shell/Cargo.toml
       - crates/mobius-shell/tauri*.json
+      - crates/mobius-shell/windows/installer/**
 
 permissions:
   contents: read
@@ -82,3 +86,41 @@ jobs:
         run: |
           foreach ($f in 'target\release\mobius-shell.dll', 'target\release\mobius-shell.exe') { if (-not (Test-Path $f)) { throw "Not made: $f" } }
           rustc --version
+
+      # A certificate only this runner has and trusts, in place of Azure's (scripts/sign-windows.ps1, MOBIUS_SIGN_TRIAL).
+      - name: A certificate for this run
+        shell: pwsh
+        run: |
+          $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Mobius package check' -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1)
+          $file = Join-Path $env:RUNNER_TEMP 'check.cer'
+          Export-Certificate -Cert $c -FilePath $file | Out-Null
+          Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+          "MOBIUS_SIGN_TRIAL=$($c.Thumbprint)" >> $env:GITHUB_ENV
+      - name: Build the installer
+        env:
+          MOBIUS_SIGN_WINDOWS: '1'
+        run: npm run package -- --version 0.1.99 --stage bundle
+      - name: Everything it installs is signed, and it installs and uninstalls
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path 'target\release\bundle\nsis\Mobius_0.1.99_x64-setup.exe').Path
+          $out = Join-Path $env:RUNNER_TEMP 'inside'
+          7z x $setup "-o$out" -y | Out-Null
+          foreach ($f in @(Get-Item $setup) + @(Get-ChildItem $out -Recurse -Include *.exe, *.dll)) {
+            $status = (Get-AuthenticodeSignature $f.FullName).Status
+            if ($status -ne 'Valid') { throw "$($f.Name): $status" }
+          }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Mobius'
+          $links = "$([Environment]::GetFolderPath('Desktop'))\Mobius.lnk", "$([Environment]::GetFolderPath('Programs'))\Mobius.lnk"
+          $p = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The installer exited with $($p.ExitCode)" }
+          $entry = Get-ItemProperty $key
+          if ($entry.DisplayVersion -ne '0.1.99') { throw "The uninstall entry says $($entry.DisplayVersion)" }
+          $dir = $entry.InstallLocation.Trim('"')
+          foreach ($f in @("$dir\mobius-shell.exe", "$dir\mobius-cored.exe", "$dir\libcef.dll", "$dir\locales\en-US.pak") + $links) { if (-not (Test-Path $f)) { throw "Not installed: $f" } }
+          $p = Start-Process "$dir\uninstall.exe" -ArgumentList '/S' -Wait -PassThru
+          # The uninstaller goes on from a copy of itself, so what it leaves is watched.
+          for ($i = 0; $i -lt 120 -and ((Test-Path $key) -or (Test-Path $dir)); $i++) { Start-Sleep -Milliseconds 500 }
+          foreach ($f in @($key, $dir) + $links) { if (Test-Path $f) { throw "Left behind: $f" } }
+          Write-Host 'Signed, installed and uninstalled'

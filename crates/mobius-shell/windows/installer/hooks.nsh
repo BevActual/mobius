@@ -1,4 +1,4 @@
-; Mobius's additions to the Windows installer (Tauri's NSIS template calls these macros).
+; What mobius.nsi does before and after it copies Mobius's files.
 ;
 ; Before copying: Mobius and its helpers (the core, the inert MCP server, the page engine's helper processes, which run
 ; as more copies of the main program) must have exited, or their files cannot be replaced. A running Mobius is first
@@ -10,17 +10,13 @@
 ; After copying: the installed program must be the version this installer carries. A file that could not be replaced
 ; leaves the old one behind; that is reported as a failed install (exit code 2), never as a success.
 ;
-; Running programs are found with Tauri's own NSIS plugin (nsis_tauri_utils, which its template already loads), which
+; Running programs are found with Tauri's NSIS plug-in (nsis_tauri_utils), which
 ; answers at once. Asking tasklist could take a second or more each time, for up to forty times, and an open copy was
 ; given ten seconds to close by itself, which it never does (it stays in the tray): a silent install over a running
 ; Mobius took 89 s (19 November 2026).
 
 !macro MOBIUS_FIND NAME RESULT
-  !if "${INSTALLMODE}" == "currentUser"
-    nsis_tauri_utils::FindProcessCurrentUser "${NAME}"
-  !else
-    nsis_tauri_utils::FindProcess "${NAME}"
-  !endif
+  nsis_tauri_utils::FindProcessCurrentUser "${NAME}"
   Pop ${RESULT}
 !macroend
 

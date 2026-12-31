@@ -53,7 +53,8 @@ Each step is one or more commits that work by themselves, with Tauri still runni
 1. **Small parts out:** choosing files, shortcuts, notices, background work, one Mobius at a time.
 2. **Our own updater.** Same feed, key and way of starting the installer.
 3. **The installer's script in our repository.** The script Tauri generates today, unchanged, built by `makensis`. A
-   difference in what it does would be a mistake.
+   difference in what it does would be a mistake. Done: `crates/mobius-shell/windows/installer/`, run by
+   `scripts/installer.mjs`. With the same files it gave the same installer as Tauri's bundler, to the last byte.
 4. **One way between page and Rust.** `/__ipc/` on macOS and Linux too, and our own events and embedded files.
 5. **Our own windows, event loop, tray and menus.** The last and largest step, on its own, with its own full run of the
    Windows tests. `tauri`, `tauri-build` and the plugins leave Cargo.toml here.
