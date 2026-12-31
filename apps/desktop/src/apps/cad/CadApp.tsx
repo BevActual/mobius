@@ -10,7 +10,7 @@ import { EXAMPLE_LABEL, exampleStart } from '../../common/library/examples';
 import { RowCover, WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
 import { useUndo } from '../../common/basics/useUndo';
 import type { NotesState } from '../../common/library/useNotes';
-import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, Segmented, Switch, ToolbarControls, ToolbarUndoFrom, useListAside, useNoSide, useOneBar, useShowPanelTab, useToolbarTabs, type MenuEntry, type PanelSpec } from '../../ui';
+import { Button, Dialog, PanelLayout, PanelTab, Segmented, Switch, ToolbarUndoFrom, useListAside, useShowPanelTab, type MenuEntry, type PanelSpec } from '../../ui';
 import {
   MAX_COMPONENTS, MAX_SHAPES, MODEL_IDEAS, PART_COLOUR, copyBoxes, hitMesh, isFinish, kindName, mm, modelPrompt, newShape, parsePart, partColour, pickShape, readMesh, writePart,
   type Component, type EdgePick, type MillSetup, type StressSetup, type FinishKind, type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
@@ -973,7 +973,6 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
   /** The whole part's sizes on it, where no chosen shape's own size stands in the same place. */
   const whole = size && !sheet && !paper.busy && !stressing && !milling && !measuring && !apart && !turned && gesture?.kind !== 'pan' && !cut
     ? wholeDims(full!.min, full!.max, cam, stage.w, stage.h) : [];
-  const shapesPanel: PanelSpec = { id: 'shapes', name: 'Shapes', dock: 'left', group: 'side', shown: true, render: () => shapes };
   const dims = chosenShape && !chosenShape.hidden && inPlace && !measuring && !onFace && gesture?.kind !== 'pan' ? drawDims(chosenShape, cam, stage.w, stage.h, typing ?? (gesture?.kind === 'pull' ? gesture.pull.dim : null)) : [];
   const clear = whole.filter((d) => !dims.some((x) => Math.hypot(x.at[0] - d.at[0], x.at[1] - d.at[1]) < 76));
   const held = gesture?.kind === 'pull' ? gesture : null;
@@ -1284,13 +1283,6 @@ function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { 
   );
 }
 
-/** Sizes no longer what their sum comes to (moved by dragging, nudged, typed as a number) keep the number and lose the sum. */
-/** CAD's tabs: Model (shapes, finishes, tools), Look (views), Make (print check, drawing, export). */
-const CAD_TABS = [{ id: 'home', label: 'Model', key: 'M' }, { id: 'look', label: 'Look', key: 'L' }, { id: 'make', label: 'Make', key: 'K' }] as const;
-function CadTabs() {
-  useToolbarTabs(CAD_TABS);
-  return null;
-}
 
 function dropStaleSums(part: Part): void {
   const { values } = resolveParams(part.params ?? []);
@@ -1406,7 +1398,7 @@ function Copies({ shape: s, edit }: { shape: Shape; edit: (fn: (s: Shape) => voi
   );
 }
 
-function PartInspector({ part, mesh, size, colour, onColour, onExport }: { part: Part; mesh: PartMesh | null; size: Vec3 | null; colour: string; onColour: (c: string) => void; /** Left out in How it's made: Share and the part's name have it. */ onExport?: (k: 'stl' | '3mf' | 'obj' | 'step') => void }) {
+function PartInspector({ part, mesh, colour, onColour, onExport }: { part: Part; mesh: PartMesh | null; size: Vec3 | null; colour: string; onColour: (c: string) => void; /** Left out in How it's made: Share and the part's name have it. */ onExport?: (k: 'stl' | '3mf' | 'obj' | 'step') => void }) {
   const cm3 = mesh ? mesh.volume / 1000 : 0;
   return (
     <div className="cad-inspector" aria-label="This part">

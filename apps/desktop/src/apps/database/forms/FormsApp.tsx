@@ -14,10 +14,9 @@ import { FormPreview } from '../../../common/library/StartChoices';
 import type { NotesState } from '../../../common/library/useNotes';
 import { useUndo } from '../../../common/basics/useUndo';
 import { useUndoKeys } from '../../../common/basics/undo-keys';
-import { AppMenu, BAR_ICONS, Button, Dialog, FootTools, Menu, OneBarAct, OneBarEnd, OneBarTools, OneTool, OverViews, Segmented, ToolbarControls, useNoSide, useOneBar, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../../ui';
+import { BAR_ICONS, Button, Dialog, FootTools, OneBarAct, OneBarTools, Segmented, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../../ui';
 import { FORM_TEMPLATES, KIND_WORDS, KINDS, addAnswers, blankQuestion, pollStarter, timeOf, timeWords, columnsOf, keptName, optionsOf, parseForm, pathOf, readAnswerFile, readAnswers, rowOf, stamp, writeCsv, writeForm, type Answers, type Form, type Kind, type Question, type Send, type Table } from './forms-format';
 import { AnswersView, Present } from './FormAnswers';
-import { Editor } from './FormEdit';
 import { Fill } from './FormFill';
 import { FormsDesk } from './FormsDesk';
 import { formPage } from './forms-html';
@@ -53,7 +52,6 @@ export const FORMS_IDEAS = [
   'Add a branch: skip the details if they answer No',
 ];
 
-const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
 
 export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: (prompt: string) => void }) {
   const path = notes.page?.path ?? null;
@@ -230,7 +228,6 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
     { label: 'Ranking', detail: 'Put choices in order; the points pick a winner', run: () => newPoll('rank', 'Ranking') },
   ];
 
-  const views = <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'edit', label: 'Edit' }, { value: 'fill', label: 'Fill in' }, { value: 'answers', label: `Answers${table.rows.length ? ` ${table.rows.length}` : ''}` }]} />;
   return (
     <section className="forms-view" data-desk aria-label={`Forms: ${title}`}>
       <ToolbarUndoFrom undo={() => { lastEdit.current = null; history.undo(); }} redo={() => { lastEdit.current = null; history.redo(); }} canUndo={history.canUndo} canRedo={history.canRedo} />

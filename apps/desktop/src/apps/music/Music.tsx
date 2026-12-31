@@ -20,7 +20,7 @@ import { SessionGrid } from './MusicSession';
 import { PerformStrip } from './MusicPerform';
 import { moveName, dropMove } from './music-perform';
 import { recordsNotes, recordsAudio } from './music-session-record';
-import { previousLocator, nextLocator, moveLocator } from './music-locators';
+import { moveLocator } from './music-locators';
 import { CLIP_DRAG, moveSlot, consolidateToScene, placeInArrange } from './music-moves';
 import { setSceneSetting } from './music-scenes';
 import { groupRows } from './music-groups';
@@ -29,15 +29,14 @@ import { position, cycleOf, notesDiffer, panText, effectText } from './music-vie
 import { tempoChanges, setTempoLine, tempoLine, TEMPO_MIN, TEMPO_MAX } from './music-tempo';
 import { toLane, fromLane, autoChoices, reEnable, laneEmpty, override } from './music-auto';
 import { playedBy, Mark, markOf } from './MusicMarks';
-import { PanelLayout, ToolbarUndoFrom, ToolbarControls, ViewSwitch, ToolbarItem, Transport, IconButton, TOOL_ICONS, Menu, AutomationLane, Button, UndoToast, type PanelSpec, type PanelsOfApp, useToolbarTabs, AppSidebar, SidebarSearch, SidebarSection, SidebarRow, Confirm, Slider, useOneBarShell } from '../../ui';
+import { PanelLayout, ToolbarUndoFrom, IconButton, AutomationLane, Button, UndoToast, type PanelSpec, type PanelsOfApp, AppSidebar, SidebarSearch, SidebarSection, SidebarRow, Confirm, Slider, useOneBarShell } from '../../ui';
 import { SideNew } from '../../common/library/SideNew';
-import { MusicBar, SONG_ICONS } from './MusicBar';
 import { capsuleFloats, MusicCapsule, MusicDeskBar } from './MusicDesk';
 import { statusText } from '../../common/library/notes-state';
 import { timeLabel, weekdayLabel, dayLabel } from '../../common/time/dates';
 import type { NotesState } from '../../common/library/useNotes';
 import { ContextMenu } from '../../common/basics/ContextMenu';
-import { Icon, ICONS, HEAD_W, COUNT_IN_KEY, KNOBS_KEY, SOUNDS, askToAddTrack } from './editor/parts';
+import { Icon, ICONS, COUNT_IN_KEY, KNOBS_KEY, SOUNDS, askToAddTrack } from './editor/parts';
 import { Clips, TakeLane } from './editor/Clips';
 import './music.css';
 import { useEditorState } from './editor/useEditorState';
@@ -68,14 +67,7 @@ function whenShort(at: number, now: number): string {
   return dayLabel(at);
 }
 
-/** Music's sidebar: New, Search, the songs, the sounds to add as tracks, and what Mobius made for review. */
-/** Music's own tabs in the top bar (View is the shell's): Arrange, Mix and Record; the transport is on all three. */
-const MUSIC_TABS = [{ id: 'arrange', label: 'Arrange', key: 'A' }, { id: 'mix', label: 'Mix', key: 'M' }, { id: 'record', label: 'Record', key: 'R' }] as const;
 
-function MusicTabs() {
-  useToolbarTabs(MUSIC_TABS);
-  return null;
-}
 
 export function MusicSidebar({ songs, pin, changed }: { songs: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('../../common/library/SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const [query, setQuery] = useState('');
@@ -132,8 +124,6 @@ export function MusicSub({ songs }: { songs: NotesState }) {
 
 const ZOOMS = [1, 1.5, 2, 3, 4, 6];
 
-/** The song's two views: its clips to launch and try against each other, and the song laid out from start to end. */
-const VIEWS = [{ id: 'session', name: 'Session', keys: 'Alt+1' }, { id: 'arrange', name: 'Arrange', keys: 'Alt+2' }] as const;
 
 /** The Song tempo lane's range, as the window's tempo field. */
 const TEMPO_LANE = { lo: TEMPO_MIN, hi: TEMPO_MAX };
@@ -201,11 +191,11 @@ export function MusicEditor({ songs, review, working = false, listPanels = [], o
   const w = { ...before16, ...editorPanels(before16) };
   Object.assign(later, w);
   const {
-    page, editing, keyboard, keyOctave, keyVelocity, undo, redo, steps, view, setView, trackAdds, playing,
-    playOrStop, stopOrRewind, jamming, recording, recordJam, track, record, loop, setLoop, click, setClick, showAuto,
-    setShowAuto, heardNotes, capture, sessionTake, sessionRecordTitle, sessionRecord, keyboardTitle, toggleKeyboard,
-    setMixerReveal, finishEntries, finishing, exportEntries, exporting, stepLocator, setLocator, beat, readouts,
-    tapTempo, keysAt, format, heardCount, libraryPanel, detailPanel, mixerPanel, groovePanel, midiMapPanel, wordsPanel,
+    page, editing, keyboard, keyOctave, keyVelocity, undo, redo, steps, view, setView, playing,
+    jamming, track, loop, setLoop, click, setClick, showAuto,
+    sessionTake, 
+    setLocator, beat, 
+    libraryPanel, detailPanel, mixerPanel, groovePanel, midiMapPanel, wordsPanel,
     arrangeEl, perBar, bw, following, setZoom, clipAt, sessionNow, setSelected, setClipAt, chooseClip, createClip,
     launch, launchScene, sceneTempo, setSceneTempo, change, stopAll, sceneMenu, putIdea, trackMenu, openDevice,
     setTrack, session, openPath, setSceneName, addScene, clipMenu, armedAudio, toggleArm, recordSlot, deviceDrop,

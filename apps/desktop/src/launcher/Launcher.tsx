@@ -145,6 +145,8 @@ interface Props {
   again?: number;
   /** The field of the Desk (docs/design/desk.md): all apps are shown beside it, so this list has no view of them. Shut, it lists nothing and hears your own keys, as the window's launcher does. */
   onAllApps?: () => void;
+  /** Changes when All apps is asked for: it opens on its apps. */
+  showApps?: number;
   /** For the reference sheet: start in All apps. */
   startIn?: LauncherView;
   /** Opened already narrowed to one app (Ctrl+O in Notes); `n` changes with each such opening. */
@@ -356,7 +358,7 @@ const AllAppsMark = () => <svg viewBox="0 0 20 20" data-all-apps="" aria-hidden=
 
 export function Launcher({
   open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, unasked, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find, tools,
-  places = {}, onOpenSetting, inline = false, fieldAlone = false, asksFirst = false, floating, onAllApps, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
+  places = {}, onOpenSetting, inline = false, fieldAlone = false, asksFirst = false, floating, onAllApps, now, again, showApps, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Where the focus was before it opened, to give it back on close (showModal() did this by itself).
@@ -440,6 +442,12 @@ export function Launcher({
     againWas.current = again;
     if (open) switchView(view === 'apps' ? 'start' : 'apps');
   }, [again, open, view, switchView]);
+  const appsWas = useRef(showApps);
+  useEffect(() => {
+    if (!open || appsWas.current === showApps) return;
+    appsWas.current = showApps;
+    switchView('apps');
+  }, [showApps, open, switchView]);
   const [grown, setGrown] = useState(false);
   // The field and nothing else, until something is typed, chosen from its buttons, or asked for with the down arrow.
   const alone = fieldAlone && (!inline || !!floating) && !grown && (!query || (inline && !open)) && view === 'start' && !scope && !actionsFor && !naming && !aboutNow;

@@ -18,11 +18,10 @@ import { MusicWorkbench } from '../MusicBench';
 import { toggleClipLoop, setClipLoop, position, setVelocity, setChance, setWord, removeNotes, stepsPerBar, stepCells, stepNotes, stepMark, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, setRowStep, nudgeVelocity, panText } from '../music-view';
 import { tempoChanges, tempoAt } from '../music-tempo';
 import { autoChoices, toLane, fromLane, envelopeChoices, setUnlinked, setEnvelope, laneEmpty } from '../music-auto';
-import { Mark, markOf } from '../MusicMarks';
 import { ROLL_FOLDS } from '../music-fold';
 import { type PanelSpec, Select, IconButton, NumberField, Button, Segmented, Menu, Slider, StepGrid, AutomationLane, TapTempo, TOOL_ICONS, Readout, type PanelsOfApp } from '../../../ui';
 import { newPluginEffect, freshPluginId, newPluginInstrument, putPluginInstrument } from '../MusicPlugin';
-import { LENGTH_CHOICES, Icon, ICONS, FOLLOW_CHOICES, DETAIL_VIEWS, STEP_VIEWS, GRID_CHOICES, OCTAVE_CHOICES, transformEntries, VEL_H, ENV_H, EXPR_LANES, EXPR_NAMES, exprText, UNIT_CHOICES, KEY_CHOICES } from './parts';
+import { LENGTH_CHOICES, Icon, ICONS, FOLLOW_CHOICES, STEP_VIEWS, GRID_CHOICES, OCTAVE_CHOICES, transformEntries, VEL_H, ENV_H, EXPR_LANES, EXPR_NAMES, exprText, UNIT_CHOICES, KEY_CHOICES } from './parts';
 import { MusicDevice } from './MusicDevice';
 import type { WithSoundDrops } from './soundDrops';
 import type { Detail } from './deskParts';
@@ -34,7 +33,7 @@ export function editorPanels(w: WithSoundDrops & { shellPanels: { current: Panel
   const {
     shellPanels, openNotes,
     mixerReveal, song, track, setSelected, setTrack, change, mixSource, playing, grooveReveal, midiLearning,
-    setMidiLearning, lastControl, listPanels, makeReveal, applyLibraryItem, songs, applySample, makeArrange, making,
+    setMidiLearning, lastControl, makeReveal, applyLibraryItem, songs, applySample, makeArrange, making,
     madeSong, onServices, pluginList, applyPlugin, browserTemplates, startFromTemplate, wordsReveal, beat, seek, made,
     setMade, tryMade, editing, view, clip, detail, detailReveal, setEditing, setEditorEl, deviceDrop, clipAt, setClip,
     perBar, arrClip, editClips, span, setGrooveReveal, setDetail, setChips, drumView, setDrumView, stepBar, spanBars,
@@ -84,7 +83,6 @@ export function editorPanels(w: WithSoundDrops & { shellPanels: { current: Panel
     <MusicMidiMap song={song} setSong={change} track={track} learning={midiLearning} onLearn={setMidiLearning} last={lastControl} />
   ) };
   // The Browser (Live 12's): the Library, Collections and Places in one panel; the songs list is its Songs place.
-  const songsList = listPanels[0];
   const libraryPanel: PanelSpec = { id: 'library', name: 'Sounds and loops', dock: 'left', size: 280, keys: 'mod+alt+b', over: songs.page?.path ?? '', overWidth: 300, stands: true, render: () => (
     <MusicLibrary slim songKey={song.key} songTime={{ tempo: song.tempo, signature: meterOf(song) }} target={track ? { name: track.name, drums: track.instrument === 'drums' } : null} onUse={applyLibraryItem} songPath={songs.page?.path ?? ''} onUseSample={applySample} arrange={makeArrange} openMake={makeReveal} onMakeOpened={() => setMakeReveal(0)} makeSong={<SongForm making={making} empty={isEmpty(song) || (madeSong ? madeSong.bar === 0 : false)} onServices={onServices} />}
       plugins={{ all: pluginList.all, message: pluginList.message, rescan: pluginList.rescan }} onUsePlugin={(found) => applyPlugin(found, track?.id ?? null)}

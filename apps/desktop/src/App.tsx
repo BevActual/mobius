@@ -1,13 +1,12 @@
 import { Boundary, AppBoundary } from './window/AppBoundary';
-import { MenuBar } from './window/MenuBar';
 import { MeantRings, PointRing } from './live/PointRing';
 import { SceneLooks } from './apps/3d/SceneLooks';
-import { describeCombo, isNotesFailure, MAIN_BOT_ID, FIXED_KEYS } from '@mobius/shared';
+import { describeCombo, isNotesFailure, FIXED_KEYS } from '@mobius/shared';
 import { noteForSource, citeWhenOpen, pageForSource, listForSource } from './apps/notes/note-sources';
 import { ClaimSources } from './mobius/RichText';
 import { MadeWorldContext, type MadeWorld } from './common/made/made-data';
 import { madeItem } from './common/made/made-format';
-import { appName, homeApp, COMPACT_APPS, type AppId, recentItems } from './apps';
+import { appName, homeApp, COMPACT_APPS, recentItems } from './apps';
 import { WhichVersion, WordsKeptToast } from './window/WordsKept';
 import { MadeTasksToast } from './window/MadeTasksToast';
 import { MailGoneToast } from './window/MailGoneToast';
@@ -16,12 +15,12 @@ import { isoDay, planDay } from './common/time/tasks-view';
 import { taskId } from './common/between/goes-with';
 import { hereOf } from './mobius/surface';
 import { ChatPanel } from './mobius/ChatPanel';
-import { HomeBar } from './apps/home/HomeBar';
+import { MobiusBar } from './apps/home/MobiusBar';
 import { activitySub } from './apps/home/ActivityApp';
 import { agentWhen } from './apps/home/AgentPage';
-import { GoButton, Launcher } from './launcher/Launcher';
+import { Launcher } from './launcher/Launcher';
 import { NoCopyNotice, UpdateNotice } from './settings/UpdateNotice';
-import { CommentButton, CommentLayer } from './common/pages/Comments';
+import { CommentLayer } from './common/pages/Comments';
 import { SettingsPage } from './settings/SettingsPage';
 import { TasksGlance } from './apps/tasks/Tasks';
 import { CalendarGlance } from './apps/calendar/Calendar';
@@ -34,7 +33,7 @@ import { databaseSub } from './apps/database/Database';
 import { BrowserChrome } from './apps/browser/Browser';
 import { hostOf } from './apps/browser/browser-view';
 import { AbilitiesSub } from './apps/store/Extensions';
-import { FilesCrumbs, filesSub } from './apps/files/Files';
+import { filesSub } from './apps/files/Files';
 import { MailActions } from './apps/mail/MailPlan';
 import { SideThreads } from './common/work/Projects';
 import { rangeLabel as calendarRange } from './common/time/calendar-view';
@@ -42,8 +41,6 @@ import { AskHere } from './mobius/AskHere';
 import { AskBox } from './mobius/AskBox';
 import { changedWords, putBack } from './window/settings-by-mobius';
 import { agoLabel } from './common/time/home-view';
-import { APP_ICONS } from './common/basics/Rail';
-import { PREVIEW_APPS as workPreviewApps, projectOf as workProjectOf, pageOf as workPageOf, moved as workMoved, pinned as workPinned } from './window/work-tabs';
 import { Confirm } from './ui/Dialog';
 import type { MenuEntry } from './ui/Menu';
 import { quitWords } from './window/quit-ask';
@@ -57,10 +54,8 @@ import { PickFromMobiusHost } from './common/between/PickFromMobius';
 import { UseInHost } from './common/between/UseIn';
 import { type ShellPanel, AppFrame, OneBarTools, OneBarEnd, OneTool, BAR_ICONS, PanelLayout, UndoToast, InspectorDock, TooltipLayer } from './ui';
 import { SideHeadMenu } from './window/SideHeadMenu';
-import { AppHub } from './window/AppHub';
 import { SERVICE_NAMES } from './apps/messages/messages-view';
 import { smartName } from './common/time/tasks-view';
-import { WorkingPill } from './mobius/WorkingPill';
 import { askInline } from './launcher/launcher-ask';
 import { NewSpace, SpaceSettings } from './window/spaces/space-settings';
 import { liveTitle, statusText } from './common/library/notes-state';
@@ -73,8 +68,7 @@ import { TRY_ANOTHER_ASK, TryAnotherContext, TurnRunningContext } from './review
 import { ShortcutSheet } from './window/ShortcutSheet';
 import { shortcutSheet } from './window/shortcut-sheet';
 
-import { moreEntries, WORK_WINDOW, ALONE, KIND_NAME, CORE_LABEL, ViewTools, withAppMenu, entryItems, MobiusButton, NO_PANELS } from './window/parts';
-import { waysChoice } from './window/spaces/useWays';
+import { moreEntries, WORK_WINDOW, ALONE, KIND_NAME, CORE_LABEL, NO_PANELS } from './window/parts';
 import { useAppData } from './window/useAppData';
 import { usePanes } from './window/usePanes';
 import { useOpenApp } from './window/useOpenApp';
@@ -123,30 +117,30 @@ export function App() {
     setLiveOn, rightOpen, openRight, setFocusToken, rightFloating, peeked, surface, openTarget, conversation,
     settings, coreStatus, sendAsked, driveTasks, pieceCards, app, tasks, calendar, code, debugTest, inMail, mail,
     triageMail, projects, bots, openApp, handBack, saveSettings, setSetup, focusToken, talkToken, incoming,
-    openSettingsAt, openSettings, closeSettings, preferences, reloadSettings, settingsOpen, openHub, appearance,
+    openSettingsAt, openSettings, closeSettings, preferences, reloadSettings, settingsOpen, appearance,
     hideRight, toggleMini, openListening, spaceChat, spaceInfo, askHint, openFind, browser, active, saved,
     selectionMenu, setSelectionMenu, cover, webSelection, clipTarget, clipPages, clipToPage, address, addressDraft, setAddressDraft,
     notice, setNotice, submit, setAddressSuggesting, findOpen, finding, setFindOpen, inReader, reading, setToast,
     hasRight, chatOpen, setChatOpen, shows, notes, docs, slides, wiki, setWikiPlace, lastWaiting, keysReady, inDocs,
-    place, liveOn, activity, askOffers, askFromBox, homeMenu, menus, setSpaceSheet, nativeMenus, fileMenu, setMenuOpen,
-    workingElsewhere, work, workProjects, workListed, workMarks, pageIcons, chooseWork, closeWork, homeTab, setWork,
-    stepDesk, closeWorkBut, chooseSpace, setWorkGroup, space, spaceKept, goToWork, openThing, spaceNow, closedWork, reopenWork,
-    workInWindow, workToMain, bindings, inAgents, waitingTotal, launcherOpen, openLauncher, launcherWhole,
+    place, liveOn, activity, askOffers, askFromBox, homeMenu, menus, setSpaceSheet, fileMenu,
+    workingElsewhere, work, homeTab,
+    stepDesk, space, openThing, spaceNow,
+    workInWindow, workToMain, bindings, inAgents, waitingTotal, launcherOpen, launcherWhole,
     inFiles, files, inNotes, inCode, settingsTitle, shownAgent, agentSchedulesList, inActivity, activityFeed, inAgent,
     inWiki, wikiPlace, filed, inCards, cardsDue, decks, inMessages, chatSpaceSetup, chat, inSheets, sheets, inCalendar,
     inTasks, inSkills, extPlace, skills, inMusic, songs, inDatabase, databases, inBrowser,
-    menuContext, sheetOwn, commenting, openComments, openSuggestions, setCommenting, agentView,
-    setAgentView, setSideMode, setAgentRun, bringing, toggleMobius, layout, inSlides, inWhiteboard, boards, inChanges,
-    threadIn, split, mobiusHere, splitDrag, share, settingsPanels, settingHit, settingsSection, setSettingsSection,
+    menuContext, commenting, openComments, setCommenting,
+    layout, inSlides, inWhiteboard, boards, inChanges,
+    split, mobiusHere, splitDrag, share, settingsPanels, settingHit, settingsSection, setSettingsSection,
     setSettingHit, settingsSlot, setSettingsTitle, focused, panes, setFocused, choosePane, swapPanes, closePane,
     shownPieces, withOwnList, paneContent, setSplitDrag, setShare, toast, composeTo, setMeetWith, settingsChanged,
     setSettingsChanged, askHere, closeAskHere, setAskHere, reminding, alerting, setReminding, starting, setAlerting,
     setStarting, recordMeeting, rightDock, resizer, learnOpen, closeLearn, openSettingHit, rightFromEdge, setPeeked,
-    sheetOpen, setSheetOpen, hubOpen, closeHub, setExtPlace, ownApps, hubStatus, createActions, commentDoc,
+    sheetOpen, setSheetOpen, launcherApps, commentDoc,
     commentThreads, commentFocus, closeLauncher, launcherAgain, newTab, launch, waiting, launcherHome,
     launcherWidgetRows, launcherTasks, onStartTask, taskInCode, launcherAbout, showPage, clipboardHistory,
     systemSearch, findTool, launcherScope, launcherRecentIn, launcherMakeIn, allCommands, setup, finishSetup, quitAsk,
-    workingTitles, setQuitAsk, spaceSheet, makeSpace, ways,
+    workingTitles, setQuitAsk, spaceSheet, makeSpace,
   } = w;
   const spaceHeld = spaceNow?.items?.map((i) => i.ref);
   // Set aside time, from a task's menu: a new event with the task in it, on the day it is planned for if that is to come.
@@ -197,8 +191,6 @@ export function App() {
               onEffort={(reasoningEffort) => void preferences.set({ reasoningEffort })}
               onModelChanged={() => void reloadSettings()}
             pin={pinned}
-            place={settingsOpen ? 'Settings' : appName(app)}
-            onPlace={openHub}
             menuItems={rightOpen ? [{ label: rightFloating ? 'Dock Mobius' : 'Float Mobius', onSelect: () => void appearance.set({ rightSidebar: rightFloating ? 'attached' : 'floating' }) }] : undefined}
             onHide={hideRight}
             {...(deskHere ? { threads: deskThread.look, onExpand: () => { openApp('agent'); setFocusToken((n) => n + 1); } } : {})}
@@ -368,7 +360,7 @@ export function App() {
         {(settingsOpen || !inAgent) && <OneBarTools app={settingsOpen ? 'settings' : app} bare />}
         {/* Comments pinned on cells, slides and boards start from the bar's end, as a document's do. */}
         {!settingsOpen && ((inSheets && sheets.data) || (inSlides && slides.page) || (inWhiteboard && boards.page)) && <OneBarEnd><OneTool tool={{ label: 'Comments', title: 'Comments: click where one goes (C)', icon: BAR_ICONS.comment, pressed: commenting, count: openComments.length, run: () => setCommenting((on) => !on) }} /></OneBarEnd>}
-        {inAgent && !settingsOpen && <HomeBar onNew={() => homeTab.current()} {...(spaceInfo && !inAgents && !inActivity && !inChanges ? { space: { name: spaceInfo.name, onThread: () => threadIn(spaceInfo.id) } } : {})} {...(inActivity && activityFeed.place !== 'needs' ? { who: activityFeed.who, onWho: activityFeed.setWho } : {})} />}
+        {inAgent && !settingsOpen && <MobiusBar onNew={() => homeTab.current()} {...(inActivity && activityFeed.place !== 'needs' ? { who: activityFeed.who, onWho: activityFeed.setWho } : {})} />}
         {(inBrowser || inReader) && !settingsOpen && <Boundary name="The Browser's tools" resetKey={`${app}:${active?.id ?? ''}`}>{browserChrome}</Boundary>}
         <main className="stage" tabIndex={-1} data-split={split || undefined} data-mobius-here={mobiusHere} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>
           {/* Settings' sections are its own left panel, as an app's list is. */}
@@ -465,22 +457,10 @@ export function App() {
       <ShortcutSheet
         open={sheetOpen}
         app={settingsOpen ? 'Settings' : appName(app)}
-        groups={sheetOpen ? shortcutSheet(withAppMenu(menus, sheetOwn.current), (keys) => describeCombo(keys, window.mobius.platform), FIXED_KEYS) : []}
+        groups={sheetOpen ? shortcutSheet(menus, (keys) => describeCombo(keys, window.mobius.platform), FIXED_KEYS) : []}
         onClose={() => setSheetOpen(false)}
         onChange={() => { setSheetOpen(false); openSettingsAt('keyboard'); }}
       />
-      <Boundary name="All apps" resetKey={hubOpen} onFailed={closeHub}>
-      <AppHub
-        open={hubOpen}
-        onClose={closeHub}
-        current={app}
-        onOpenApp={(id) => { closeSettings(); openApp(id); }}
-        onConnect={() => { closeSettings(); setExtPlace('connectors'); openApp('skills'); }}
-        own={ownApps}
-        status={hubStatus}
-        actions={createActions}
-      />
-      </Boundary>
       <Boundary name="Comments" resetKey={`${app}:${commentDoc}:${commenting}`}>
       <CommentLayer
         app={app}
@@ -503,7 +483,7 @@ export function App() {
       <MeantRings />
       <Boundary name="The launcher" resetKey={launcherOpen} onFailed={() => { closeLauncher(); setToast('The launcher ran into a problem. Try it again.'); }}>
       {/* On the Desk its field is the launcher. */}
-      {!(desk && deskThread.shape === 'none') && <Launcher open={launcherOpen} fieldAlone={!launcherWhole} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}
+      {!(desk && deskThread.shape === 'none') && <Launcher open={launcherOpen} fieldAlone={!launcherWhole} showApps={launcherApps} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}
         pinned={appearance.value.sidebarApps}
         onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps })}
         waiting={waiting}

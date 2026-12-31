@@ -22,14 +22,14 @@ import { makeTasks, offerUndo } from '../common/time/make-tasks';
 import { clipToNotes } from '../apps/browser/reader/clip';
 import { tasksSaid } from '../common/time/said-tasks';
 import { useNoteTicks } from './useNoteTicks';
-import { WORK_WINDOW, ALONE } from './parts';
+import { WORK_WINDOW } from './parts';
 
 import type { WithMenus } from './useMenus';
 
 export function useRequests(w: WithMenus) {
   const {
     notes, appearance, setSelectionMenu, setNotice, tasks, settings, coreStatus, conversation, shows, setChatOpen,
-    setIncoming, projects, openApp, settingsOpen, app, split, other, surface, docs, slides, startWithMobius, wiki,
+    setIncoming, projects, openApp, app, surface, docs, slides, startWithMobius, wiki,
     research, setToast,
   } = w;
   /** On-canvas actions for the web: what to do with the text selected on the page. */

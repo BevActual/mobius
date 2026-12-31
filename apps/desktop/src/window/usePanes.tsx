@@ -220,15 +220,6 @@ export function usePanes(w: WithAppData) {
     setChanged(seen);
     setMobiusChanged(seen);
   }, [app, other]);
-  /**
-   * The agent made or changed something while you talk to it in the Agent app: show it in the second pane, beside the
-   * conversation, without taking focus away from it. A pane you chose for something else is never replaced.
-   */
-  const showBeside = useCallback((id: AppId): boolean => {
-    const { panes: [a, b], focused: f } = panesNow.current;
-    // On the Desk what was changed is marked, and stands beside the thread as a card.
-    return false;
-  }, []);
   return {
     eventToken, setEventToken, meetWith, setMeetWith, showEvent, setShowEvent, bindings, settingsOpen, setSettingsOpen,
     settingsSlot, setSettingsSlot, settingsTitle, setSettingsTitle, narrow, panes, setPanes, focused, setFocused, app,
@@ -238,7 +229,7 @@ export function usePanes(w: WithAppData) {
     inSheets, inMail, inMessages, inCode, inDesign, inWhiteboard, inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits,
     inNotebook, inMoney, inHealth, inForms, inCards, inType, inViews, inResearch, inReader, inWiki, inDatabase, inTerminal,
     inFiles, inPhoto, inPaint, inMusic, inVideo, inSkills, extPlace, setExtPlace, storeItemOpen, inTasks, inCalendar,
-    shows, changed, setChanged, mobiusChanged, setMobiusChanged, here, showBeside,
+    shows, changed, setChanged, mobiusChanged, setMobiusChanged, here,
   };
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import { describeCombo } from '@mobius/shared';
-import { ToolbarControls, ToolbarMode, useNoSide, useOneBarShell } from './AppFrame';
+import { ToolbarControls, ToolbarMode, useOneBarShell } from './AppFrame';
 import { Menu, type MenuEntry } from './Menu';
 import { DOCK_KEYS, LIST_KEY, usePanelEntries } from './PanelLayout';
 import { hasPlacesToo, sideListOf, useOwnName } from './bar-own';

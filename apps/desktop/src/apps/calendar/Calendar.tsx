@@ -49,17 +49,16 @@ export function CalendarGlance({ calendar }: { calendar: CalendarState }) {
 import { ChangeBar, ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { useCalendarReview, type CalendarReview } from './useCalendarReview';
 import type { Start } from '../../common/library/SideNew';
-import { CalendarBar, CalendarOver } from './CalendarBar';
+import { CalendarBar } from './CalendarBar';
 import { CalendarFoot } from './CalendarFoot';
 import { readEvent } from '../../common/time/said-event';
-import { QuickEvent } from './QuickEvent';
 import { allDayLanes, dayAndNext, dayShares, freeTime, type Lane } from './calendar-desk';
 import { Face } from '../../common/people/Face';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
 import { useUndoKeys } from '../../common/basics/undo-keys';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { onPrintKey } from '../../ui/find-box';
-import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useNoSide, useOneBar, useToolbarTabs, ViewSwitch, ToolbarUndoFrom } from '../../ui';
+import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, ViewSwitch, ToolbarUndoFrom } from '../../ui';
 import { GoesWith } from '../../common/between/GoesWith';
 import { taskId } from '../../common/between/goes-with';
 import { useIn } from '../../common/between/handing';
@@ -1586,14 +1585,6 @@ function changeSaid(changed: readonly CalendarEvent[], first: CalendarEvent): st
     : `Mobius changed ${changed.length} events in its last turn, from ${when}.`;
 }
 
-const CALENDAR_TABS = [{ id: 'home', label: 'Home', key: 'H' }] as const;
-function CalendarTabs() {
-  useToolbarTabs(CALENDAR_TABS);
-  return null;
-}
-const barText = (label: string, title: string, onClick: () => void) => (
-  <button type="button" className="strip-btn bar-text-btn" title={title} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
-);
 
 /** The last Meet that opened an event, so coming back to Calendar does not open it again. */
 let metFor = 0;
@@ -1804,7 +1795,6 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
   useArrivals(page, `${calendar.mode} ${firstDay}`, calendar.made, 'down', (root, key) => root.querySelector(`[data-key="${CSS.escape(key)}"]`));
   // Quick event, opened by Q or from the Calendar menu.
   const [quick, setQuick] = useState(false);
-  const closeQuick = useCallback(() => setQuick(false), []);
   useEffect(() => onCommand('quick-event', () => setQuick(true)), []);
   const [viewSettings, setViewSettings] = useState(false);
   useEffect(() => onCommand('calendar-view-settings', () => setViewSettings(true)), []);

@@ -10,7 +10,7 @@ import { EmptyState } from '../../common/basics/EmptyState';
 import type { NotesState } from '../../common/library/useNotes';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { useUndoKeys } from '../../common/basics/undo-keys';
-import { AppMenu, BAR_ICONS, Button, Chart, Checkbox, Dialog, OneBarTools, OverViews, Segmented, SidebarRow, SidebarSection, ToolbarControls, useNoSide, useOneBar, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../ui';
+import { BAR_ICONS, Button, Chart, Checkbox, Dialog, OneBarTools, OverViews, Segmented, SidebarRow, SidebarSection, ToolbarControls, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Thing, type Txn } from './money-format';
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
 import { balances, categoryFor, goalProgress, learn, lookAhead, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, thingWorth, unfiledPart, upcoming, worthByMonth, type Subscription } from './money-logic';
@@ -272,19 +272,6 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const bal = balances(book, all);
   const shown = account ? all.filter((t) => t.account === account) : all;
   const setRollover = () => { const { rollover, ...rest } = book; change({ book: rollover ? rest : { ...rest, rollover: true } }); };
-  const menu: MenuEntry[] = [
-    ...(onAsk ? [{ label: 'Finance with Mobius…', run: () => setAsking(true) }] : []),
-    { label: 'Bring in a bank file…', run: () => picker.current?.click(), separated: !!onAsk },
-    { label: 'Add a transaction…', run: () => setAdding({}) },
-    { label: 'Add a receipt…', run: () => receiptPicker.current?.click() },
-    { label: 'Add shares you own…', run: () => invest('add') },
-    { label: 'Make a buying rule…', run: () => invest('rule') },
-    ...(expects ? [{ label: 'Follow a question…', run: () => invest('follow') }] : []),
-    { label: 'File what is not filed', run: fileAllNow },
-    { label: 'Budgets from the last 3 months', run: budgetsFromSpending, separated: true },
-    { label: CARRY, checked: !!book.rollover, run: setRollover },
-    { label: 'Accounts and currency…', run: () => setEditingAccounts(true) },
-  ];
 
   /** What each account holds, across the top: the one pressed is what every view below is about. */
   const accounts = (

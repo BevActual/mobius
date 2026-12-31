@@ -9,7 +9,6 @@ import type { ColourAt } from '../code-colour';
 import { type DocState, docOf, History, normalize, mapPos } from '../code-doc';
 import type { CodeCompletion, CodeProblem, CodeSignature, CodePlace } from '@mobius/shared';
 import type { ContextMenuItem } from '../../../common/basics/ContextMenu';
-import { useNoSide } from '../../../ui';
 import { EMMET_KEY, PASTE_FIT_KEY, diffSpan, type CodeReference, type InlineEdit, NO_PROBLEMS } from './parts';
 import type { CodeTextGiven } from './later';
 

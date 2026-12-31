@@ -3,7 +3,7 @@ import type { TrashEntry } from '@mobius/shared';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { FileIcon, GLYPH, size } from '../../common/library/file-icons';
 import { relativeTime } from '../../common/time/relative-time';
-import { BAR_ICONS, PointMenu, ToolbarControls, useOneBar, type MenuEntry } from '../../ui';
+import { BAR_ICONS, PointMenu, type MenuEntry } from '../../ui';
 import { folderName, type FilesState } from './Files';
 import { FilesBar } from './FilesBar';
 

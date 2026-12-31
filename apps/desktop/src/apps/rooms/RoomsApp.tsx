@@ -14,7 +14,7 @@ import { SvgPreview } from '../../common/library/StartChoices';
 import { HOME_STARTS } from './home-starts';
 import { useUndo } from '../../common/basics/useUndo';
 import type { NotesState } from '../../common/library/useNotes';
-import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, FootTools, PanelTab, Segmented, TextRow, ToolbarControls, ToolbarUndoFrom, useNoSide, useOneBar, useShowPanelTab, useToolbarTabs, ValueRow, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS, Button, Dialog, OneBarEnd, OneBarTools, OneTool, FootTools, PanelTab, Segmented, TextRow, ToolbarUndoFrom, useShowPanelTab, ValueRow, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 import { DOOR, FLOORS, FLOOR_DEFAULT, ROOF, ROOF_COLOURS, STAIR, WALL_HEIGHT, WINDOW, freshId, parseHome, wallLength, writeHome, type Home, type Level, type Opening, type OpeningKind, type Roof, type RoofKind, type Stair, type StairShape, type Vec2, type Wall } from './rooms-format';
 import {
   FOOT, ROOMS_UNITS_KEY, areaWords, arcPath, readRoomsUnits, roomsUnits, setRoomsUnits, type RoomsUnits, boundsOf, lengthMark, lengthWords, sizeWords, openingMarks, pathOf, planSvg, spanOf, summaryOf, totalsOf, wallOutline,
@@ -25,7 +25,7 @@ import { besideWalls, layStairs, levelAbove, onStairs, stairMarks, stairsOn } fr
 import { eavesOn } from './rooms-roofs';
 import { openingsWorkbook, shoppingWorkbook } from './rooms-lists';
 import { footprint, measureAt, saidAcross, softPath } from './rooms-space';
-import { PIECE_COLOURS, PieceCard } from './PieceCard';
+import { PieceCard } from './PieceCard';
 import { Num } from './RoomsFields';
 import { WalkAround } from './WalkAround';
 import { useCovered } from './useCovered';
@@ -63,9 +63,6 @@ const TOOLS: { id: Tool; label: string; key: string; title: string; icon: ReactN
   { id: 'window', label: 'Window', key: 'N', title: 'Put a window in a wall: click the wall (N)', icon: <><rect x="3" y="8" width="14" height="4" /><path d="M3 10h14" /></> },
   { id: 'stairs', label: 'Stairs', key: 'S', title: 'Put stairs to the level above: click where they go (S)', icon: <path d="M3 16h3.500v-3H10v-3h3.500V7H17V4" /> },
 ];
-const ROOMS_TABS = [{ id: 'home', label: 'Draw', key: 'D' }, { id: 'make', label: 'Make', key: 'K' }] as const;
-function RoomsTabs() { useToolbarTabs(ROOMS_TABS); return null; }
-const SOFA = <path d="M3 15v-5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M3 12h14M5 8V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2M4 15v1.500M16 15v1.500" />;
 const RENDERED = <><circle cx="10" cy="10" r="6.500" /><path d="M6.200 8.200a4.500 4.500 0 0 1 3-2.400" /><path d="M4.500 13.500c3.500 1.800 8.500 1 11-3" /></>;
 const INSIDE = <><path d="M3 16V6l7-3 7 3v10" opacity="0.5" /><path d="M3 16h14M3 12.500h14M8 16v-3.500" /></>;
 const LEVELS = <path d="m10 3.500 7 3.500-7 3.500L3 7zM3 10.500l7 3.500 7-3.500M3 13.500l7 3.500 7-3.500" />;
@@ -1011,28 +1008,6 @@ function WallInspector({ w, level, onEdit, onThickness, onDelete }: { w: Wall; l
   );
 }
 
-function PieceInspector({ f, onEdit, onDelete }: { f: Piece; onEdit: (fn: (f: Piece) => void, live?: boolean) => void; onDelete: () => void }) {
-  const t = FURNITURE[f.kind];
-  const colour = toneColour(f);
-  return (
-    <div className="rooms-inspector" aria-label={`This ${t.name.toLowerCase()}`}>
-      <strong data-own-name>{t.name}</strong>
-      <Num label="Width" value={f.w} min={0.05} max={20} onChange={(v, live) => onEdit((x) => { x.w = v; }, live)} />
-      <Num label="Depth" value={f.d} min={0.05} max={20} onChange={(v, live) => onEdit((x) => { x.d = v; }, live)} />
-      <Num label="Height" value={f.h} min={0.005} max={10} onChange={(v, live) => onEdit((x) => { x.h = v; }, live)} />
-      <Num label="Turn" value={f.turn} step={15} min={-360} max={720} unit="°" onChange={(v, live) => onEdit((x) => { x.turn = turned(v, 0); }, live)} />
-      <div className="rooms-row"><Button title="Turn a quarter (R)" onClick={() => onEdit((x) => { x.turn = turned(x.turn, 90); })}>Turn 90°</Button></div>
-      <div className="rooms-group" role="group" aria-label="Color">
-        <span className="muted">Color</span>
-        <div className="rooms-swatches">
-          {PIECE_COLOURS.map(([c]) => <button key={c} type="button" className="rooms-swatch" style={{ background: c }} aria-label={c} aria-pressed={colour === c} onClick={() => onEdit((x) => { x.colour = c; })} />)}
-          <input type="color" aria-label="Furniture color" value={colour} onChange={(e) => onEdit((x) => { x.colour = e.target.value; })} />
-        </div>
-      </div>
-      <div className="rooms-row"><Button onClick={() => onEdit((x) => { x.w = t.w; x.d = t.d; x.h = t.h; delete x.colour; })}>Usual size and color</Button><Button danger onClick={onDelete}>Delete</Button></div>
-    </div>
-  );
-}
 
 function OpeningInspector({ o, wall, onEdit, onDelete }: { o: Opening; wall: Wall | undefined; onEdit: (fn: (o: Opening) => void, live?: boolean) => void; onDelete: () => void }) {
   const len = wall ? wallLength(wall) : 10;

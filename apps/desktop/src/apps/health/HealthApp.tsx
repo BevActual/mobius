@@ -12,7 +12,7 @@ import { useUndoKeys } from '../../common/basics/undo-keys';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { NotesSidebar, type SidebarWords } from '../../common/library/NotesSidebar';
 import type { NotesState } from '../../common/library/useNotes';
-import { AppMenu, BAR_ICONS, Button, OneBarTools, OverViews, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, useNoSide, useOneBar, useStepBack, type MenuEntry } from '../../ui';
+import { BAR_ICONS, Button, OneBarTools, OverViews, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, useStepBack, type MenuEntry } from '../../ui';
 import { AllWorkoutsDialog, BringInDialog, FindFoodDialog, GoalsDialog, MovedDialog, NumberDialog, PastDialog, RecordsDialog, RoutineDialog, TrackDialog, WorkoutDialog } from './HealthDialogs';
 import { HealthFoot } from './HealthFoot';
 import { newId, type FoodRow, type Happened, type HealthRecord, type Live, type Routine } from './health-format';

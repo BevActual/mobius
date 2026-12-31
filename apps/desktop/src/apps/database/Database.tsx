@@ -10,7 +10,7 @@ import { ChoicesDialog } from './DbChoices';
 import { LinkDialog, linkId } from './DbLinks';
 import { Grid, type GridEdit, type GridHead } from './DbGrid';
 import { columnsOf, Loading, useLinks, type At, type CellMenu } from './DbParts';
-import { AskOfRow, RecordPanel, RowBeside, rowParcel, titleOf, type ChosenRow, type RecordRow } from './DbRow';
+import { AskOfRow, RowBeside, rowParcel, titleOf, type ChosenRow } from './DbRow';
 import { DbStart, useListAnswers } from './DbStart';
 import { DbTools, IMPORT_CSV, tableParcel, VIEWS } from './DbTools';
 import { BoardView, CalendarView, GalleryView } from './DbCards';
@@ -25,7 +25,7 @@ import { SheetPreview } from '../../common/library/StartChoices';
 import { DATABASE_STARTS } from '../../common/library/starts';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
 import { useFolderSharing } from '../../common/people/folder-sharing';
-import { BAR_ICONS, Button, Checkbox, useListPlace, useNoSide, useOneBar, useShowPanelTab, PanelLayout, SidebarSearch, UndoToast, type PanelSpec } from '../../ui';
+import { BAR_ICONS, Button, Checkbox, useListPlace, useShowPanelTab, PanelLayout, SidebarSearch, UndoToast, type PanelSpec } from '../../ui';
 import { SideNew } from '../../common/library/SideNew';
 import { GuestList } from '../../common/people/GuestList';
 import { makeGuest, type Guest } from '../../common/people/guest-pages';
@@ -320,7 +320,7 @@ function useDbReview(review: { conversation: string } | null | undefined, name: 
 /** A table's rows: filtered, sorted by a column, a page at a time; in a table with rowids, changed in place. */
 
 
-function DataView({ db, wide, onRecord, onEmail }: { db: DatabasesState; onEmail?: ((to: string) => void) | undefined; /** Room for the chosen row beside the table. */ wide: boolean; onRecord?: (row: RecordRow | null) => void }) {
+function DataView({ db, wide, onEmail }: { db: DatabasesState; onEmail?: ((to: string) => void) | undefined; /** Room for the chosen row beside the table. */ wide: boolean; }) {
   const [filter, setFilter] = useState(db.browse.filter);
   const [editing, setEditing] = useState<At | null>(null);
   const [cell, setActive] = useState<At>({ row: 0, col: 0 });
@@ -494,18 +494,7 @@ function DataView({ db, wide, onRecord, onEmail }: { db: DatabasesState; onEmail
     { label: 'Delete column…', danger: true, separated: true, disabled: !works[columns.indexOf(m.column)] && ownColumns(types).length <= 1, run: () => setDropping(m.column) },
   ];
   const undo = db.undo && db.undo.db === db.open && db.undo.table === db.table ? db.undo : null;
-  // The active row goes to the Record panel whenever it, or the rows, change.
   const at = Math.min(active.row, rows.length - 1);
-  useEffect(() => {
-    if (!onRecord) return;
-    if (at < 0 || !rows[at]) { onRecord(null); return; }
-    const name = db.open, table = db.table;
-    onRecord({
-      key: `${db.table}:${hasId ? rowid(at) : at}`, at: db.browse.page * PAGE_ROWS + at, columns, values: rows[at]!, save: hasId ? (j, text) => void save(at, j, text) : undefined,
-      fixed: works.map(Boolean), links, source: hasId && name && table ? { database: name, table, rowid: rowid(at), open: (t) => void db.choose(name, t) } : undefined,
-    });
-  }, [r, at, db.table, links.map((l) => Object.keys(l?.labels ?? {}).length).join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => onRecord?.(null), []); // eslint-disable-line react-hooks/exhaustive-deps
   // The first row is chosen until another is, so there is always one to read; its card gives way to a column's own.
   const card: ChosenRow | null = working === null && rows[at] && (wide || picked === at) ? { rowid: rowid(at), at: db.browse.page * PAGE_ROWS + at, columns, values: rows[at]!, looks } : null;
   const line = r?.ok && shown > 0 && (
@@ -851,7 +840,6 @@ const BESIDE_FROM = 960;
 /** The open database: a table's rows or columns, or a statement to run, and what it gave. */
 export function DatabasePage({ db, review, onEmail, onAsk, listPanels = [] }: { db: DatabasesState; /** Asks Mobius about a row. */ onAsk?: (prompt: string) => void; /** Starts a message in Mail to an address a row has. */ onEmail?: (to: string) => void; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const { show, keep, discard } = useDbReview(review, db.open, db.list.find((d) => d.name === db.open)?.list, db.setMessage);
-  const [record, setRecord] = useState<RecordRow | null>(null);
   // The way the table last showed, which a page opened from its name goes back to.
   const daily = useRef<DbView>('data');
   if (VIEWS.some((v) => v.id === db.view)) daily.current = db.view;
@@ -885,8 +873,6 @@ export function DatabasePage({ db, review, onEmail, onAsk, listPanels = [] }: { 
   const placeholder = info?.tables[0] ? `SELECT * FROM ${info.tables[0].name} LIMIT 100;` : 'CREATE TABLE …';
   // Query (bottom dock, hidden until asked for): a statement and what it gave, under the table's rows or columns.
   const queryPanel: PanelSpec = { id: 'query', name: 'Query', dock: 'bottom', shown: false, render: () => <div className="db-query"><SqlView db={db} placeholder={placeholder} /></div> };
-  // Record (right dock, hidden until asked for): the grid's active row, one column to a line.
-  const recordPanel: PanelSpec = { id: 'record', name: 'Record', dock: 'right', shown: false, render: () => <RecordPanel row={record} /> };
   const panels = !table || view === 'sql' ? listPanels : [...listPanels, queryPanel];
   return (
     <AskOfRow.Provider value={onAsk ?? null}>

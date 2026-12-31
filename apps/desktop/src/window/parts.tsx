@@ -1,16 +1,13 @@
 // Small parts of the main window that need nothing from it.
 import { useState, useEffect } from 'react';
-import { MenuBar } from './MenuBar';
-import { type MenuItem, type Menu, type MenuContext, ZOOM_STEPS, nextZoom } from './menus';
+import { type MenuItem } from './menus';
 import { describeCombo } from '@mobius/shared';
 import type { AppId } from '../apps';
 import { parseNotebook, notebookOutline } from '../apps/code/code-notebook';
 import { APP_ICONS } from '../common/basics/Rail';
 import { workWindow } from '../common/work/work-window';
-import { useMobiusStepAside } from '../ui/PanelTabs';
-import { type PanelSpec, type MenuEntry, type AppMenuState, type PanelsOfApp, type ShellPanel, usePanelEntries } from '../ui';
+import { type PanelSpec, type MenuEntry } from '../ui';
 import { contactSheet } from '../common/media/picture';
-import { MobiusMark } from '../common/basics/MobiusMark';
 
 
 /** Focuses a task's row once its list shows (opened from Ctrl+K), trying for a moment while the list renders. */
@@ -32,7 +29,8 @@ export const NOTICES: Record<string, string> = {
 export const MOBIUS_KEYS = 'mod+shift+m';
 /** Where the work tabs are kept between one opening of Mobius and the next. */
 export const WORK_KEY = 'mobius.work.tabs';
-export const MOVED_KEY = 'mobius.projects.moved';
+/** Asks for All apps: the Desk answers it where it is on screen. */
+export const ALL_APPS = 'mobius:all-apps';
 export const SPACE_KEY = 'mobius.work.space';
 /** This window, when it is a work window (a tab taken out): its tabs are its own and last while it is open. */
 export const WORK_WINDOW = workWindow();

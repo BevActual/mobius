@@ -15,7 +15,7 @@ import { NOTEBOOK_STARTS } from './notebook-starts';
 import { useUndo } from '../../../common/basics/useUndo';
 import { useUndoKeys } from '../../../common/basics/undo-keys';
 import type { NotesState } from '../../../common/library/useNotes';
-import { AppMenu, BAR_ICONS, barIcon, Button, Dialog, OneBarEnd, OneBarTools, OneTool, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, type MenuEntry } from '../../../ui';
+import { BAR_ICONS, barIcon, Button, Dialog, OneBarEnd, OneBarTools, OneTool, ToolbarUndoFrom, type MenuEntry } from '../../../ui';
 import { LANG_NAMES, NotebookCells, type NotebookControls, type NotebookRunner, type NotebookSql, SHEET_SQL } from './Notebook';
 import { notebookFind, notebookHeadings, notebookOutline, notebookReplace, parseNotebook, serializeNotebook, withoutOutputs, type NbLang } from '../code-notebook';
 import { exportName, notebookHtml, notebookScript } from './notebook-export';

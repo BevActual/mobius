@@ -13,7 +13,7 @@ import { firstTime, timeInMail, TimedText, TimeGlance, underlineTimes, type Pick
 import { taskAbout } from './mail-days';
 import { TaskOffer } from '../../common/time/TaskOffer';
 import { pickFromMobius } from '../../common/between/PickFromMobius';
-import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useListFolded, useNoSide, useOneBar, useOneBarShell, useStepBack, useToolbarTabs } from '../../ui';
+import { AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, Menu, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, UndoToast, useListFolded, useOneBarShell, useStepBack } from '../../ui';
 import { findSenderMail, senderMailNow, type SenderMail } from './sender-mail';
 import { MailDay } from './MailDay';
 import { Invite } from './MailInvite';
@@ -32,7 +32,7 @@ import { backAt, IMPORTANT, type MailBox, type MailSplit, type MailState, type M
 import { laterChoices, parseLater } from './mail-later';
 import { localDate } from '../../common/time/calendar-view';
 import { ChangeBar } from '../../review/ReviewBar';
-import { SideNew, newKeys, type Start } from '../../common/library/SideNew';
+import { newKeys, type Start } from '../../common/library/SideNew';
 import { MobiusMark } from '../../common/basics/MobiusMark';
 import { REMIND_AFTER, remindAt, remindDay, useFollowUps, waitingOn } from './mail-follow-ups';
 
@@ -58,20 +58,10 @@ const CATEGORIES: { id: MailCategory | 'all'; label: string }[] = [
   { id: 'all', label: 'All' },
 ];
 
-/** The message list's keys, shown in the key-hint bar until they are learned. */
-const MAIL_KEYS = [{ keys: 'E', label: 'Done' }, { keys: 'R', label: 'Reply' }, { keys: 'H', label: 'Later' }, { keys: 'S', label: 'Flag' }, { keys: 'C', label: 'New' }] as const;
 
 /** The biggest file that goes on a message: most mail servers take no more. */
 const MOST_ATTACHED = 25 * 1024 * 1024;
 
-/** The Draft tab's formatting buttons, with their keys (as in Gmail, but Ctrl+K is Mobius's launcher). */
-const FORMATS = [
-  { how: 'bold', label: 'Bold', keys: 'Ctrl+B', icon: <path d="M5 3h4a2.5 2.5 0 0 1 0 5H5zM5 8h4.5a2.5 2.5 0 0 1 0 5H5z" /> },
-  { how: 'italic', label: 'Italic', keys: 'Ctrl+I', icon: <path d="M7 3h5M4 13h5M10 3 6 13" /> },
-  { how: 'link', label: 'Link', keys: 'Ctrl+Shift+K', icon: <path d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 9 3.5l-.5.5M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.5-.5" /> },
-  { how: 'bullets', label: 'Bulleted list', keys: 'Ctrl+Shift+8', icon: <path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7M3 4.5h.5M3 8h.5M3 11.5h.5" /> },
-  { how: 'numbers', label: 'Numbered list', keys: 'Ctrl+Shift+7', icon: <path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7M2.5 3.5l1-.5v3M2.5 9.5c0-1 2-1 2 0s-2 1.5-2 2.5h2" /> },
-] as const;
 
 /** Where G then a key goes, as in Superhuman and Gmail. */
 export function goPlace(key: string): MailView | null {
@@ -744,50 +734,6 @@ const moveItems = (mail: MailState, id: string, now: MailCategory | undefined, t
   run: () => void mail.sort(id, c.id as MailCategory).then(then),
 }));
 
-function MessageTools({ mail, content, onLater }: { mail: MailState; content: MailContent; onLater: (id: string) => void }) {
-  const row = mail.messages.find((m) => m.id === content.id);
-  const flagged = row?.flagged ?? false;
-  const archived = row?.archived ?? (mail.view.kind === 'box' && mail.view.box === 'archive');
-  const trashed = row?.trashed ?? (mail.view.kind === 'box' && mail.view.box === 'trash');
-  const follow = useFollowUps(row?.box === 'sent');
-  const waiting = follow.of(content.id);
-  // Icons for the familiar actions, from the shared set; the tooltip names each and its key ("Done (E)").
-  return (
-    <div className="mail-tools" role="toolbar" aria-label="Message">
-      <ToolGroup label="Reply">
-        <IconButton label="Reply" keys="R" icon={TOOL_ICONS.reply} onClick={() => void mail.reply(content)} />
-        <IconButton label="Reply all" keys="Shift+R" icon={TOOL_ICONS.replyAll} onClick={() => void mail.reply(content, true)} />
-        <IconButton label="Forward" keys="F" icon={TOOL_ICONS.forward} onClick={() => mail.forward(content)} />
-      </ToolGroup>
-      <ToolGroup label="Listen">
-        <ListenButton id={`mail:${content.id}`} className="ui-icon-button" text={() => `${content.subject || ''}.\n\n${content.text}`} />
-      </ToolGroup>
-      <ToolGroup label="Triage">
-        {trashed
-          ? <IconButton label="Move to Inbox" icon={TOOL_ICONS.done} onClick={() => void outOfList(content.id, () => mail.trash(content.id, false))} />
-          : archived ? <IconButton label="Move to Inbox" icon={TOOL_ICONS.done} onClick={() => void mail.archive(content.id, false)} /> : <IconButton label="Done" keys="E" icon={TOOL_ICONS.done} onClick={() => void outOfList(content.id, () => mail.archive(content.id))} />}
-        {!trashed && <IconButton label="Delete" keys="#" icon={TOOL_ICONS.trash} onClick={() => void outOfList(content.id, () => mail.trash(content.id))} />}
-        {!archived && !trashed && row?.box !== 'sent' && <IconButton label="Later" keys="H" icon={TOOL_ICONS.later} onClick={() => onLater(content.id)} />}
-        <IconButton label={flagged ? 'Unflag' : 'Flag'} pressed={flagged} icon={TOOL_ICONS.flag} onClick={() => void mail.flag(content.id, 'flagged', !flagged)} />
-        {row?.box === 'sent' && follow.available && (
-          <Menu label="Remind if no reply" entries={[
-            ...REMIND_AFTER.map((r) => ({ label: r.label, checked: waiting?.remindMs === remindAt(r.days), run: () => void follow.set(content.id, remindAt(r.days)) })),
-            ...(waiting ? [{ label: 'Stop waiting for a reply', separated: true, run: () => void follow.set(content.id, null) }] : []),
-          ]} trigger={<IconButton label="Remind if no reply" pressed={Boolean(waiting)} icon={TOOL_ICONS.later} title={waiting ? `Reminding you ${remindDay(waiting.remindMs).toLowerCase()} if no one replies` : 'Remind if no reply'} />} />
-        )}
-        {/* The rest, used less often, go at the top of the toolbar's one ⋯ (the shell's), which opens on them. */}
-        <AppMenu label="Message" entries={[
-          { label: 'Show beside', run: () => showPiece('mail.thread', content.id, 'you', content.subject || '(no subject)') },
-          { label: 'Print…', keys: 'Ctrl+P', run: () => printMessage(content) },
-          { label: 'Mark as unread', icon: <Glyph name="unread" />, keys: 'U', run: () => { void mail.flag(content.id, 'seen', false); mail.setOpen(null); } },
-          ...moveItems(mail, content.id, content.category, () => void mail.read(content.id)),
-          // Shell: Assign to Mobius (assign.ts).
-          ...(row?.box !== 'sent' ? assignEntries(() => mailAssignment(content), () => rowFor(content.id)) : []),
-        ]} />
-      </ToolGroup>
-    </div>
-  );
-}
 
 /** What Mail knows around the sender, as it is now. */
 function useSenderMail(email: string, id: string): SenderMail {

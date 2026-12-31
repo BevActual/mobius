@@ -10,7 +10,7 @@ import { useState, useRef, useEffect, type DragEvent, useMemo, type KeyboardEven
 import { type Label, LABELS, parseEdits, copyEdits } from '../photo-edit';
 import { type SmartAlbum, type SmartRule, inSmartAlbum, SMART_FIELDS, type SmartField, smartDefault, MAX_RULES, type Showing, SHOWING, keywordsIn, shows, hasKeyword, zoomStep, exportMax, surveyPick, markKey, PHOTO_ACCEPT, SORTS, GRID_SIZES, exportWords, monthOf, takenWords } from '../photo-view';
 import { type PhotosState, SMART_PREFIX, RECENTLY_DELETED, spansLibrary, albumTitle } from '../usePhotos';
-import { Menu, Dialog, Button, TextField, Select, useOneBar, type MenuEntry, OverMenu, AppMenu, ToolbarControls, ToolbarItem } from '../../../ui';
+import { Menu, Dialog, Button, TextField, Select, type MenuEntry, OverMenu } from '../../../ui';
 import { ExportDialog } from '../PhotoExport';
 import { loadImage, placedFor, render, EXPORT_MAX, copyPicture, drawPhoto, COPY_MAX } from '../photo-file';
 import { EMAIL_NEEDS_ACCOUNT } from '../../../common/between/email-file';
@@ -19,10 +19,9 @@ import { PrintSheet } from '../PhotoPrint';
 import { HdrSheet } from '../PhotoHdr';
 import { PanoSheet } from '../PhotoPano';
 import { DupesSheet } from '../PhotoDupes';
-import { Icon, FLAG, STAR, CLOSE, THUMB_MAX, SHOW_KEY, ZOOM_KEY, drawerFor, typing, printKey, LIBRARY_TAB, PLUS, TRASH, markLabel, DRAG_TYPE } from './parts';
-import { copyParts, useExportSettings, saveExport, NOT_COPIED, COPIED, emailDrawn, copyKey, ExportOptions } from './copyAndExport';
+import { Icon, FLAG, STAR, CLOSE, THUMB_MAX, SHOW_KEY, ZOOM_KEY, drawerFor, typing, printKey, markLabel, DRAG_TYPE } from './parts';
+import { copyParts, useExportSettings, saveExport, NOT_COPIED, COPIED, emailDrawn, copyKey } from './copyAndExport';
 import { slideKey, Slideshow, Survey } from './slideshow';
-import { PhotoTabs, OutputTools } from './controls';
 
 
 /** The open photo's stars and flag, at the foot of the content: click a star (again to take it off), or the flag. */

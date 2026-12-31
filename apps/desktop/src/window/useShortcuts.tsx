@@ -18,7 +18,6 @@ import { CARDS_WORDS, FORMS_WORDS, PDF_WORDS, PUBLISH_WORDS } from '../common/pe
 import { readFallbacks, searchUrl } from '../launcher/launcher-fallbacks';
 import { readQuicklinks } from '../launcher/launcher-commands';
 import { type MenuEntry } from '../ui';
-import type { HubAction } from './AppHub';
 import { deckTitle, findTodayNote, JOURNAL, todayNoteTitle } from '../common/library/notes-state';
 import { dailyTemplate, templateBody } from '../apps/notes/note-templates';
 import { NOTICES, sideIcon } from './parts';
@@ -27,6 +26,9 @@ import { useSpaceApp } from './desk/useSpaceApp';
 import type { ShelfApp } from './desk/desk-shelf';
 import { DECK_STARTS, DOC_STARTS, SHEET_STARTS } from '../common/library/starts';
 import type { WithOpening } from './useOpening';
+
+/** Something to start from anywhere: a thread, a note, a task, a page. */
+interface StartAction { id: string; label: string; app: AppId; run: () => void; /** Its own key, when not the usual New key (Browser's New tab: mod+t). */ keys?: string }
 
 export function useShortcuts(w: WithOpening) {
   const {
@@ -92,7 +94,7 @@ export function useShortcuts(w: WithOpening) {
   // The same shortcuts when the shell itself has the keyboard (pages are handled by the main process). Until the saved
   // shortcuts are known, presses are kept rather than answered (the defaults would answer keys the person may have given to
   // something else), then answered with the saved ones: a shortcut pressed as the window opens still works.
-  const newIn = useRef<(id: AppId) => HubAction | undefined>(() => undefined);
+  const newIn = useRef<(id: AppId) => StartAction | undefined>(() => undefined);
   const keysReady = preferences.loaded;
   useEffect(() => {
     if (keysReady) document.documentElement.dataset.keysReady = 'true';
@@ -213,7 +215,7 @@ export function useShortcuts(w: WithOpening) {
     ...(exportDeck ? [{ label: 'Export as PowerPoint', separated: true, run: exportDeck }] : []),
     { label: 'Save as PDF', run: () => sendCommand('save-pdf') }, { label: 'Print', keys: 'Ctrl+P', separated: true, run: () => sendCommand('print') },
   ] : [];
-  const createActions: HubAction[] = [
+  const createActions: StartAction[] = [
     { id: 'conversation', label: 'New thread', app: 'agent', run: () => { closeSettings(); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); } },
     { id: 'note', label: 'New note', app: 'notes', run: () => { closeSettings(); makeIn('notes', notes, 'Notes'); } },
     // Notes: today's dated page in the Journal notebook, opened if it was made already, otherwise made.
@@ -276,7 +278,7 @@ export function useShortcuts(w: WithOpening) {
   /** The one thing worth starting in the app you are in: the panel's New button changes with it. */
   // The open app's New, or none: an app with nothing to make from here (Projects, Photo, Files, Review...) shows no Create,
   // rather than one that starts a conversation.
-  const createFor = (id: AppId): HubAction | undefined => createActions.find((a) => a.app === id);
+  const createFor = (id: AppId): StartAction | undefined => createActions.find((a) => a.app === id);
   newIn.current = createFor;
   // These apps' own sidebar lists start with their New row, so the head's New is left out.
   const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'circuits', 'notebook', 'money', 'health', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills', 'canvas', 'calendar' /* Calendar: New event is in its tool row */];

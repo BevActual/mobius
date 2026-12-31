@@ -25,7 +25,7 @@ import { Level, RecorderHome } from './RecorderHome';
 import { Loupe } from './Loupe';
 import { longWords } from './recorder-long';
 import { KIND_ICONS, PAGE, PAUSE, PIN, PLAY, RECORD, STOP } from './recorder-icons';
-import { AppSidebar, BAR_ICONS, Busy, Button, Dialog, FootTools, OneBarEnd, OneBarTools, OneTool, PointMenu, SidebarRow, SidebarSearch, SidebarSection, Switch, TextField, useNoSide, useStepBack, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { AppSidebar, BAR_ICONS, Busy, Button, Dialog, FootTools, OneBarEnd, OneBarTools, OneTool, PointMenu, SidebarRow, SidebarSearch, SidebarSection, Switch, TextField, useStepBack, type MenuEntry, type ToolList } from '../../ui';
 import './recorder-app.css';
 
 const KINDS: { place: RecordingKind; label: string }[] = [{ place: 'screen', label: 'Screen' }, { place: 'camera', label: 'Camera' }, { place: 'voice', label: 'Voice' }, { place: 'screenshot', label: 'Screenshots' }];

@@ -1,7 +1,7 @@
 /** Zooming, fitting, and where a point on the screen is in the design. */
 import { useCallback, useRef, useLayoutEffect } from 'react';
 import { type DesignDoc, pageOf } from '../design-format';
-import { zoomClear, zoomOnto, around } from '../design-view';
+import { zoomClear, around } from '../design-view';
 import { findNode } from './parts';
 import type { WithDesignFile } from './useDesignFile';
 

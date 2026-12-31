@@ -1,8 +1,6 @@
 import { withSteps } from '@mobius/shared';
 import { linesOf, listOf, useIn } from '../../common/between/handing';
 import { useHanded } from '../../common/between/useHanded';
-import { CarryOn } from '../../common/pages/CarryOn';
-import { EmptyState } from '../../common/basics/EmptyState';
 import { PagePreview } from '../../common/library/StartChoices';
 import { NOTE_STARTS } from '../../common/library/starts';
 import { notePlace, placeOf } from '../../common/pages/doc-places';
@@ -15,7 +13,7 @@ import { readBefore } from '../../review/readBefore';
 import { useLanded } from '../../editor/landed';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ListenButton, Menu, PanelTab, PointMenu, type MenuEntry, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useNoSide, useOneBar, useStepBack, useToolbarTabs } from '../../ui';
+import { ListenButton, PanelTab, PointMenu, type MenuEntry, UndoToast, useInspector, useStepBack } from '../../ui';
 import { NoteMarks, NotesBar } from './NotesBar';
 import { NotesWall, toWall } from './NotesWall';
 import { NotesWithPlaces } from './NotesPlaces';
@@ -24,7 +22,7 @@ import { publishOutline, toHeading } from '../../common/pages/docs-outline';
 import { DocOutlinePanel } from '../../common/pages/DocOutlinePanel';
 import { settleGone, settleIn, settleKept } from '../../common/pages/settle';
 import type { CalendarEvent } from '@mobius/shared';
-import { EditorContent, useEditorState, type Editor } from '@tiptap/react';
+import { EditorContent, type Editor } from '@tiptap/react';
 import { FindMarks } from '../../common/pages/doc-find';
 import { onPrintKey } from '../../ui/find-box';
 import { DocFind, findKeyOf } from '../../common/pages/DocFind';
@@ -61,7 +59,7 @@ import { useDictation } from '../../composer/useDictation';
 import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, whyLine } from '../../review/ReviewBar';
 import { changeBlocks, useTallChanges, type ChangeView } from '../../editor/change-blocks';
 import { usePublishSuggestions } from '../../common/pages/Comments';
-import { folderForNew, isTemplate, acceptGroup } from '../../common/pages/docs-view';
+import { folderForNew, acceptGroup } from '../../common/pages/docs-view';
 import { showTag, tagRanges, tagsIn } from '../../common/pages/note-tags';
 import { citedLines, takeCite } from './note-sources';
 import { countWords } from '../docs/Docs';
@@ -238,15 +236,7 @@ const noteMeta = (look: () => NoteMetaLine | null) => Extension.create({
   },
 });
 
-const STYLES = [
-  { id: 'p', label: 'Body' },
-  { id: 'h1', label: 'Title' },
-  { id: 'h2', label: 'Heading' },
-  { id: 'h3', label: 'Subheading' },
-] as const;
 
-/** The styles in the Aa panel, in the order Apple Notes lists them: biggest first. */
-const STYLES_SHOWN = [STYLES[1], STYLES[2], STYLES[3], STYLES[0]];
 
 /**
  * The tool row (the panel look, docs/design/reviews/panel-look/notes.md A1): centred in the window's toolbar, the
@@ -255,92 +245,9 @@ const STYLES_SHOWN = [STYLES[1], STYLES[2], STYLES[3], STYLES[0]];
  * table, attach. The buttons show as pressed what the cursor is in. Off in Markdown, where the marks are typed.
  */
 const TABLE_ICON = <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="11" rx="1.5" /><path d="M3.5 8.5h13M3.5 12h13M8 4.5v11M12 4.5v11" /></svg>;
-const ATTACH_ICON = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m15.5 9.5-5.6 5.6a3.5 3.5 0 0 1-5-5l6-6a2.3 2.3 0 0 1 3.3 3.3l-6 6a1.2 1.2 0 0 1-1.7-1.7l5.4-5.4" /></svg>;
 const MOD = () => (window.mobius.platform === 'darwin' ? 'Cmd' : 'Ctrl');
-/** What the style menu's button says: the style the cursor is in. */
-const STYLE_NAMES: Record<string, string> = { h1: 'Title', h2: 'Heading', h3: 'Subheading', p: 'Body', mono: 'Mono' };
 
-const NOTE_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'insert', label: 'Insert', key: 'N' }] as const;
-function NoteTabs() {
-  useToolbarTabs(NOTE_TABS);
-  return null;
-}
-const barText = (label: string, title: string, onClick: () => void, disabled = false) => (
-  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
-);
 
-function FormatButtons({ editor, onLink, onAttach, table, onUseTable }: { editor: Editor; onLink: () => void; onAttach: (() => void) | null; table: () => void; /** The table the caret is in, for another app. */ onUseTable: () => void }) {
-  const state = useEditorState({
-    editor,
-    selector: ({ editor: e }) => ({
-      style: e.isActive('heading', { level: 1 }) ? 'h1' : e.isActive('heading', { level: 2 }) ? 'h2' : e.isActive('heading', { level: 3 }) ? 'h3' : e.isActive('codeBlock') ? 'mono' : 'p',
-      bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), highlight: e.isActive('highlight'), strike: e.isActive('strike'), code: e.isActive('code'), link: e.isActive('link'),
-      bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'), quote: e.isActive('blockquote'), table: e.isActive('table'),
-      undo: e.can().undo(), redo: e.can().redo(),
-    }),
-  });
-  const run = (f: (c: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => () => { f(editor.chain().focus()).run(); };
-  const setStyle = (id: string) => () => {
-    const chain = editor.chain().focus();
-    if (id === 'p') chain.setParagraph().run();
-    else if (id === 'mono') chain.setCodeBlock().run();
-    else chain.setHeading({ level: Number(id.slice(1)) as 1 | 2 | 3 }).run();
-  };
-  const keep = (e: { preventDefault: () => void }) => e.preventDefault();
-  const mod = MOD();
-  return (
-    <>
-      {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the note's own. */}
-      <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} canUndo={state.undo} canRedo={state.redo} />
-      <Menu label="Text style" entries={[
-        ...STYLES_SHOWN.map((st) => ({ label: STYLE_NAMES[st.id]!, checked: state.style === st.id, run: setStyle(st.id) })),
-        { label: 'Mono', checked: state.style === 'mono', run: setStyle('mono') },
-        { label: 'Strikethrough', checked: state.strike, run: run((c) => c.toggleStrike()), separated: true },
-        { label: 'Code', checked: state.code, run: run((c) => c.toggleCode()) },
-        { label: 'Numbered list', checked: state.ordered, run: run((c) => c.toggleOrderedList()) },
-        { label: 'Quote', checked: state.quote, run: run((c) => c.toggleBlockquote()) },
-      ]} trigger={<button type="button" className="doc-tool text note-style-btn" aria-label={`Text style: ${STYLE_NAMES[state.style]}`} title="Text style">
-          <span>{STYLE_NAMES[state.style]}</span>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6.5 8.5 3.5 3.5 3.5-3.5" /></svg>
-        </button>} />
-      <span className="note-tool-group" role="group" aria-label="Marks">
-        <button type="button" className="doc-tool" aria-label="Bold" aria-pressed={state.bold} title={`Bold (${mod}+B)`} onPointerDown={keep} onClick={run((c) => c.toggleBold())}><b>B</b></button>
-        <button type="button" className="doc-tool" aria-label="Italic" aria-pressed={state.italic} title={`Italic (${mod}+I)`} onPointerDown={keep} onClick={run((c) => c.toggleItalic())}><i>I</i></button>
-        <button type="button" className="doc-tool" aria-label="Underline" aria-pressed={state.underline} title={`Underline (${mod}+U)`} onPointerDown={keep} onClick={run((c) => c.toggleUnderline())}><u>U</u></button>
-        <button type="button" className="doc-tool" aria-label="Highlight" aria-pressed={state.highlight} title={`Highlight (${mod}+Shift+H)`} onPointerDown={keep} onClick={run((c) => c.toggleHighlight())}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m11.5 4.5 4 4-6.5 6.5H5v-4z" /><path d="M3.5 17.5h13" /></svg>
-        </button>
-      </span>
-      <span className="note-tool-group" role="group" aria-label="Blocks">
-        <button type="button" className="doc-tool" aria-label="Checklist" aria-pressed={state.task} title={`Checklist (${mod}+Shift+9)`} onPointerDown={keep} onClick={run((c) => c.toggleTaskList())}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5.5" cy="6" r="2.2" /><path d="m4.4 6 .8.8 1.4-1.6" /><circle cx="5.5" cy="13.5" r="2.2" /><path d="M10 6h6.5M10 13.5h6.5" /></svg>
-        </button>
-        <button type="button" className="doc-tool" aria-label="Bulleted list" aria-pressed={state.bullet} title={`Bulleted list (${mod}+Shift+8)`} onPointerDown={keep} onClick={run((c) => c.toggleBulletList())}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="6" r="1" /><circle cx="5" cy="10" r="1" /><circle cx="5" cy="14" r="1" /><path d="M8.5 6h7M8.5 10h7M8.5 14h7" /></svg>
-        </button>
-        <button type="button" className="doc-tool" aria-label="Link" aria-pressed={state.link} title={state.link ? 'Remove link' : `Link (${mod}+K)`} onPointerDown={keep} onClick={() => (state.link ? editor.chain().focus().unsetLink().run() : onLink())}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.5-2.5a3 3 0 0 0-4.2-4.2l-.8.8M11.5 8.5a3 3 0 0 0-4.2 0L4.8 11a3 3 0 0 0 4.2 4.2l.8-.8" /></svg>
-        </button>
-        {/* While the caret is in a table, its rows and columns are under the same button (as in Docs). */}
-        {state.table ? (
-          <Menu label="Table" entries={[
-            { label: 'Add a row above', run: run((c) => c.addRowBefore()) },
-            { label: 'Add a row below', run: run((c) => c.addRowAfter()) },
-            { label: 'Add a column before', run: run((c) => c.addColumnBefore()) },
-            { label: 'Add a column after', run: run((c) => c.addColumnAfter()) },
-            { label: 'Use in…', run: onUseTable, separated: true },
-            { label: 'Delete the row', run: run((c) => c.deleteRow()), separated: true },
-            { label: 'Delete the column', run: run((c) => c.deleteColumn()) },
-            { label: 'Delete the table', run: run((c) => c.deleteTable()), danger: true },
-          ]} trigger={<button type="button" className="doc-tool" aria-label="Table" aria-pressed title="Table">{TABLE_ICON}</button>} />
-        ) : (
-          <button type="button" className="doc-tool" aria-label="Table" title="Table" onPointerDown={keep} onClick={table}>{TABLE_ICON}</button>
-        )}
-        {onAttach && <button type="button" className="doc-tool" aria-label="Attach" title="Attach a picture or file" onPointerDown={keep} onClick={onAttach}>{ATTACH_ICON}</button>}
-      </span>
-    </>
-  );
-}
 
 /** Where the title of a page that is nothing but "# Untitled" is, to choose it; null for any other page. */
 export function untitledHeading(editor: Editor): { from: number; to: number } | null {
@@ -1204,7 +1111,6 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
 
   if (!notes.page) {
     // The editor stays mounted (hidden), so it is ready the moment a page opens.
-    const action = { label: 'New note', run: () => newItemIn(notes, null, 'Notes') };
     const starts = NOTE_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(notes, s, 'Notes') }));
     return (
       <section className="note-editor" aria-label="All notes">
@@ -1249,20 +1155,8 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
     ];
   };
   const insertTable = () => { if (source || !editor) put(TABLE); else editor.chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run(); };
-  const attach = window.mobius.notes?.attach && adding === 0 ? () => picker.current?.click() : null;
   // More (+): what else goes into the page. Words said aloud, a meeting, a clipped web page; in Markdown also a table
   // and a file, which the tool row has as buttons.
-  const insertMenu = (
-    <Menu label="Insert" entries={[
-      ...(source ? [
-        { label: 'Table', icon: TABLE_ICON, run: insertTable },
-        ...(window.mobius.notes?.attach ? [{ label: adding > 0 ? 'Adding…' : 'Picture or file…', disabled: adding > 0, run: () => picker.current?.click() }] : []),
-      ] : []),
-      { label: 'Dictate', disabled: recording.state !== 'idle' || meeting.state !== 'idle', run: dictate },
-      { label: 'Record a meeting', disabled: recording.state !== 'idle' || meeting.state !== 'idle', run: startMeeting },
-      { label: 'Clip a web page…', run: () => setClipping(''), separated: true },
-    ]} trigger={<button type="button" className="doc-tool" aria-label="Insert" title="Dictate, record a meeting or clip a page"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>} />
-  );
   const listening = recording.state !== 'idle' || meeting.state !== 'idle';
   const shares: MenuEntry[] = [
     { label: 'Copy', run: () => void share('formatted') },

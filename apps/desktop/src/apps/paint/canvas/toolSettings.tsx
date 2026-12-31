@@ -1,5 +1,5 @@
 /** The bar's settings for the tool in hand. */
-import { type MenuEntry, ToolbarItem, Segmented, Select, Slider, Checkbox, Menu } from '../../../ui';
+import { type MenuEntry, Segmented, Select, Slider, Checkbox, Menu } from '../../../ui';
 import { zoomWords, BRUSH_SIZES } from '../paint-doc';
 import { BrushPicker, ColorPicker } from '../PaintPickers';
 import { FONTS, TEXT_SIZES } from '../paint-text';

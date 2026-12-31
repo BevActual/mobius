@@ -1,6 +1,6 @@
 /** What the editor keeps while a scene is open: what is chosen, the view, the frame, and the tool in hand. */
 import { useState, useSyncExternalStore, useMemo, useRef, useEffect, useCallback } from 'react';
-import { useOneBar, useNoSide, useListAside, useShowPanelTab, useInspector } from '../../../ui';
+import { useListAside, useShowPanelTab, useInspector } from '../../../ui';
 import type { ScenePart, SceneHand } from '../ThreeDBar';
 import { parseScene, type Vec3, type SceneObject } from '../scene-format';
 import { shapeOf } from '../scene-modifiers';

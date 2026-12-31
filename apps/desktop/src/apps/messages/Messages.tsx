@@ -1,18 +1,16 @@
 import { linesOf, useIn } from '../../common/between/handing';
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ContextType, type CSSProperties, type FormEvent, type ReactNode } from 'react';
-import { AppSidebar, BAR_ICONS, OneBarEnd, OneBarTools, OneTool, useOneBar, useNoSide, Confirm, Menu, PanelLayout, PointMenu, Popover, UndoToast, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry, type PanelSpec } from '../../ui';
+import { BAR_ICONS, OneBarEnd, OneBarTools, OneTool, Confirm, Menu, PanelLayout, PointMenu, Popover, UndoToast, type MenuEntry, type PanelSpec } from '../../ui';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { MAX_FILE, type MessagesState } from './useMessages';
 import { pickFromMobius } from '../../common/between/PickFromMobius';
-import { TeamChatAdd } from './messages-team';
 import { CallBar, CallElsewhere, joinCall, useCall, useCallPeople } from './messages-call';
-import { SERVICE_NAMES, accountsFor, channelGroups, isSpaceAccount, railEntries, spaceSizeText, spaceStatusText, type RailEntry, channelLabel, firstUnread, lastReplyLabel, mentionParts, myName, runs, unreadLabel } from './messages-view';
+import { SERVICE_NAMES, isSpaceAccount, spaceSizeText, spaceStatusText, channelLabel, firstUnread, lastReplyLabel, mentionParts, myName, runs } from './messages-view';
 import { dayLabel, nearDayLabel, timeLabel } from '../../common/time/dates';
 import { type ChatChannel, type ChatFile, type ChatMessage, type FoundEntry, type SpaceStatus } from '@mobius/shared';
-import { conversationKey, hasDraft, setDraft as keepDraft, setMuted, setPinned, useMessagesPrefs, messagesPrefs } from './messages-prefs';
+import { conversationKey, setDraft as keepDraft, setMuted, setPinned, useMessagesPrefs, messagesPrefs } from './messages-prefs';
 import { MobiusMark } from '../../common/basics/MobiusMark';
 import { MobiusAnswerReview, MobiusWorking } from './messages-mobius';
-import { siteHue } from '../browser/browser-spaces';
 import { useSpace } from './useSpace';
 import { ContactPanel } from '../../common/people/ContactPanel';
 import { Asked, AskedText, FreeFor, type PickedAsk, type PickedTask } from './FreeFor';
@@ -32,22 +30,12 @@ import { workspaceFile } from '../../common/between/file-out';
 import { shownName } from '../../common/library/files-view';
 import { MessagesList, shownEntries } from './MessagesList';
 import { conversationMenu } from './messages-menu';
-import { setRailChoice, useRailChoice } from './messages-rail';
+import { useRailChoice } from './messages-rail';
 import './messages.css';
 
 export { useRailChoice };
 
-/** A conversation's leading slot: a # for a channel, the person's initials for a direct message or group. */
-function ConversationLead({ name, kind }: { name: string; kind: 'channel' | 'direct' | 'group' }) {
-  return <span className="msg-lead" aria-hidden="true">{kind !== 'direct' ? <svg viewBox="0 0 16 16"><path d="M6 2.5 4.5 13.5M11.5 2.5 10 13.5M3 6h10.5M2.5 10H13" /></svg> : <Face name={name} size={18} />}</span>;
-}
 
-/** A rail entry's mark: the Mobius mark for your own space, stacked inboxes for All, the account's initial otherwise. */
-function RailMark({ entry }: { entry: RailEntry }) {
-  if (entry.id === 'space') return <MobiusMark size={18} />;
-  if (entry.id === 'all') return <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8.5h12v7.5H4zM4 12.5h3.5l1 1.5h3l1-1.5H16M5.5 6h9M7 3.5h6" /></svg>;
-  return <span className="msg-rail-chip" data-hue={siteHue(entry.label)} aria-hidden="true">{entry.label.slice(0, 1).toUpperCase()}</span>;
-}
 
 /** The space while it is not running yet: what it is doing (the first download with its size), or why not and Try again. */
 function SpaceStatusRow({ status, onRetry, className = 'msg-space-status' }: { status: SpaceStatus; onRetry: () => void; className?: string }) {
@@ -74,83 +62,6 @@ export function MessagesSidebar(props: { messages: MessagesState; pin?: ReactNod
   return <MessagesList messages={props.messages} />;
 }
 
-function RailSidebar({ messages, pin }: { messages: MessagesState; pin?: ReactNode }) {
-  const [query, setQuery] = useState('');
-  const [menu, setMenu] = useState<{ channel: ChatChannel; x: number; y: number } | null>(null);
-  const prefs = useMessagesPrefs();
-  const rail = useRailChoice();
-  const space = useSpace();
-  const teams = messages.teams;
-  const entries = railEntries(messages.accounts);
-  const chosen = entries.some((e) => e.id === rail) ? rail : 'all';
-  // Choosing the space (now, or on coming back to it) starts it; never before that.
-  const openSpace = space.open;
-  useEffect(() => { if (chosen === 'space') openSpace(); }, [chosen, openSpace]);
-  const q = query.trim().toLowerCase();
-  const groups = channelGroups(accountsFor(chosen, messages.accounts), messages.channels);
-  const spaceWaiting = chosen === 'space' && (space.status.state !== 'running' || groups.length === 0);
-  const isPinned = (c: ChatChannel) => prefs.pinned.includes(conversationKey(c.account, c.id));
-  const matches = (c: ChatChannel) => !q || c.name.toLowerCase().includes(q);
-  // Pinned conversations from every account shown, in the order they were pinned.
-  const pinned = prefs.pinned.flatMap((k) => groups.flatMap((g) => g.channels).filter((c) => conversationKey(c.account, c.id) === k && matches(c)));
-  const row = (c: ChatChannel, service?: string) => {
-    const key = conversationKey(c.account, c.id);
-    const muted = prefs.muted.includes(key);
-    const count = muted ? 0 : c.mentions || c.unread;
-    const draft = hasDraft(prefs, key) && !(messages.open?.account === c.account && messages.open.channel === c.id);
-    const sub = draft ? <span className="msg-draft-mark">Draft</span> : (c.bridge ?? service);
-    return (
-      <SidebarRow key={key} icon={<ConversationLead name={c.name} kind={c.kind} />} label={c.name.replace(/^#/, '')} {...(count ? { count } : {})} {...(sub ? { sub } : {})} quiet={muted}
-        title={[unreadLabel(c) || channelLabel(c), muted ? 'Muted' : '', draft ? 'Draft not sent' : ''].filter(Boolean).join(' · ')}
-        current={messages.open?.account === c.account && messages.open.channel === c.id}
-        onSelect={() => messages.choose({ account: c.account, channel: c.id })}
-        onContextMenu={(e) => { e.preventDefault(); setMenu({ channel: c, x: e.clientX, y: e.clientY }); }} />
-    );
-  };
-  const serviceOf = (c: ChatChannel) => { const a = messages.accounts.find((x) => x.id === c.account); return a ? (teams.has(a.id) ? 'Team' : SERVICE_NAMES[a.service]) : undefined; };
-  return (
-    <AppSidebar label="Conversations" className="messages-side">
-      <div className="msg-rail-wrap">
-        <nav className="msg-rail" aria-label="Accounts">
-          {entries.map((e) => (
-            <button key={e.id} type="button" className="msg-rail-entry" aria-label={e.label} title={e.label} aria-pressed={chosen === e.id} onClick={() => setRailChoice(e.id)}>
-              <RailMark entry={e} />
-            </button>
-          ))}
-        </nav>
-        <div className="msg-rail-list">
-          <SidebarSearch label="Find a conversation" value={query} onChange={setQuery} />
-          {chosen === 'space' && !space.available && <p className="side-empty">Your Mobius space runs in the desktop app.</p>}
-          {chosen === 'space' && space.available && spaceWaiting && <p className="side-empty">Channels appear here once it’s ready.</p>}
-          {chosen !== 'space' && groups.length === 0 && <p className="side-empty">{messages.available ? 'No accounts yet.' : 'Accounts are not set up yet.'}</p>}
-          {pinned.length > 0 && (
-            <SidebarSection title="Pinned" {...(pin ? { action: pin } : {})}>
-              {pinned.map((c) => row(c, groups.length > 1 ? serviceOf(c) : undefined))}
-            </SidebarSection>
-          )}
-          {groups.map(({ account, channels }, i) => {
-            const shown = channels.filter((c) => matches(c) && !isPinned(c));
-            if (q && shown.length === 0) return null;
-            const team = teams.get(account.id);
-            // A team's own chat: named as the team, with a new channel or a direct message from its "+".
-            const add = team && account.status === 'ready'
-              ? <TeamChatAdd account={account} team={team} onOpen={(room) => { void messages.refresh().then(() => messages.choose({ account: account.id, channel: room })); }} />
-              : null;
-            const first = i === 0 && pin && pinned.length === 0 ? pin : null;
-            const action = add && first ? <>{first}{add}</> : add ?? first;
-            return (
-              <SidebarSection key={account.id} title={`${account.name} · ${team ? 'Team' : SERVICE_NAMES[account.service]}`} {...(action ? { action } : {})}>
-                {account.status !== 'ready' && <li className="side-empty">{account.message ?? (account.status === 'signed-out' ? 'Signed out. Sign in again in Settings.' : 'This account cannot be reached.')}</li>}
-                {shown.map((c) => row(c))}
-              </SidebarSection>
-            );
-          })}
-        </div>
-      </div>
-      {menu && <PointMenu x={menu.x} y={menu.y} label={channelLabel(menu.channel)} onClose={() => setMenu(null)} entries={conversationMenu(messages, menu.channel, prefs)} />}
-    </AppSidebar>
-  );
-}
 
 /** What Find in conversation looks for, so each place it is found is marked. */
 const FindText = createContext('');

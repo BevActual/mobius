@@ -7,7 +7,7 @@ import { followed as spaceFollowed, moved as spaceMoved } from './spaces/space-f
 import { keepSpaces, followSpace, watchSpace } from '../apps/browser/Browser';
 import { type WorkProject, followed as workFollowed, joined as workJoined, projectOf as workProjectOf, spaceTab as workSpaceTab, grouped as workGrouped, pageOf as workPageOf, keepable as workKeepable, keptAs as workKeptAs, inSpace as workInSpace, keptClosed as workKeptClosed, marksOf as workMarksOf } from './work-tabs';
 import { useWays } from './spaces/useWays';
-import { MOVED_KEY, SPACE_KEY, WORK_WINDOW } from './parts';
+import { SPACE_KEY, WORK_WINDOW } from './parts';
 import { thingOf as deskThing } from './desk/desk-view';
 import type { WithHandedWork } from './useHandedWork';
 
@@ -39,9 +39,6 @@ export function useSpaces(w: WithHandedWork) {
     const tab = work.tabs.find((t) => t.id === work.active);
     if (tab && space && workProjectOf(tab, workProjects) === space) lastInSpace.current[space] = tab.id;
   }, [work, space, workProjects]);
-  // The Projects app is retired (its projects are spaces): Home says once where its parts went, until Got it.
-  const [movedSeen, setMovedSeen] = useState(() => { try { return localStorage.getItem(MOVED_KEY) === '1'; } catch { return true; } });
-  const seeMoved = () => { setMovedSeen(true); try { localStorage.setItem(MOVED_KEY, '1'); } catch { /* shown again next start */ } };
   const chooseSpace = (id: string) => {
     setSpaceChosen(id);
     try { localStorage.setItem(SPACE_KEY, id); } catch { /* kept while Mobius is open */ }
@@ -88,8 +85,6 @@ export function useSpaces(w: WithHandedWork) {
     if (made) { spaceWanted.current = null; chooseSpace(made.id); }
   }, [projects.list]); // eslint-disable-line react-hooks/exhaustive-deps
   const makeSpace = async (name: string) => {
-    // Someone making spaces knows them: the note about where Projects went is not for them.
-    seeMoved();
     spaceWanted.current = { name, had: new Set(projects.list.map((p) => p.id)) };
     const ok = await projects.create(name);
     if (!ok) spaceWanted.current = null;
@@ -180,7 +175,7 @@ export function useSpaces(w: WithHandedWork) {
   const workListed = useMemo(() => new Set(workInSpace(work.tabs, workProjects, space, work.active).map((t) => t.id)), [work, workProjects, space]);
   const workMarks = workMarksOf(work, { busyIn, files: turnMarks.files, waiting: (id) => !!waiting[id as AppId] });
   return {
-    pageIcons, workProjects, space, movedSeen, seeMoved, chooseSpace, spaceSheet, setSpaceSheet, makeSpace,
+    pageIcons, workProjects, space, chooseSpace, spaceSheet, setSpaceSheet, makeSpace,
     setWorkGroup, spaceNow, spaceInfo, ways, listSpace, spaceChat, spaceKept, workListed, workMarks,
   };
 }

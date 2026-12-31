@@ -29,7 +29,6 @@ export interface EventPicked {
 }
 
 export function CalendarBar({ onAdd, onAddDetails, picked }: { /** In words. */ onAdd: () => void; onAddDetails: () => void; picked: EventPicked | null }) {
-  const add: BarTool = { label: 'Add', name: 'Add an event', title: 'Add an event (Q): say it in words', icon: ICONS.add, run: onAdd };
   const act: BarTool[] = picked ? [
     picked.readOnly ? { label: 'Details', title: 'Open the event (Enter)', icon: ICONS.details, run: picked.onOpen } : { label: 'Edit', title: 'Open the event (Enter)', icon: I.rename, run: picked.onOpen },
     { label: 'Duplicate', title: 'Duplicate the event (Ctrl+D)', icon: I.duplicate, run: picked.onDuplicate },

@@ -8,7 +8,7 @@ import { printMessage } from './mail-print';
 import { useIn } from '../../common/between/handing';
 import { showPiece } from '../../common/between/pieces';
 import { mailParcel } from './mail-lines';
-import { BAR_ICONS as I, Menu, oneBarNow, whenOneBar, ListenButton, useNoSide, useOneBarShell, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS as I, Menu, oneBarNow, whenOneBar, ListenButton, useOneBarShell, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 import type { MailState } from './useMail';
 
 /**

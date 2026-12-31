@@ -1,8 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { CodePart } from '@mobius/shared';
-import { ChangeBar, ReviewActions, WhyThis, useTurnSaid } from '../../review/ReviewBar';
-import { useNoSide } from '../../ui';
-import { IS_MAC } from './code-edit';
+import { ChangeBar, WhyThis, useTurnSaid } from '../../review/ReviewBar';
 import { changeSaid, firstSaid } from './code-foot';
 import { groupParts } from './code-parts';
 import { applyGroups, changeGroups, highlight, lineDiff, sideBySide, type DiffRow, type Lang } from './code-view';
@@ -60,7 +58,7 @@ export const forgetKeptParts = (conversation: string) => { for (const k of [...k
  * What the agent's last turn changed in the open file, as removed and added lines, each change kept or put back. With the
  * Desk on (`placed`) each change has its own answer under its lines; before that, one bar at the foot answers for all.
  */
-export function Suggestion({ rows, lang, file, endsWithNewline, onWrite, onKeepAll, onDiscardAll, conversation, others, onAll }: { rows: DiffRow[]; lang: Lang; /** The file in the workspace. */ file: string; endsWithNewline: boolean; onWrite: (text: string) => unknown; onKeepAll: () => void; onDiscardAll: () => unknown; conversation?: string; /** How many files the turn changed, when more than this one: All N files shows them together. */ others?: number; onAll?: () => void; }) {
+export function Suggestion({ rows, lang, file, endsWithNewline, onWrite, onKeepAll, onDiscardAll, conversation }: { rows: DiffRow[]; lang: Lang; /** The file in the workspace. */ file: string; endsWithNewline: boolean; onWrite: (text: string) => unknown; onKeepAll: () => void; onDiscardAll: () => unknown; conversation?: string; /** How many files the turn changed, when more than this one: All N files shows them together. */ others?: number; onAll?: () => void; }) {
   const groups = changeGroups(rows);
   const lastOf = new Map(groups.map(([, e], g) => [e, g]));
   const discardOne = (g: number) => onWrite(applyGroups(rows, new Set(groups.map((_, i) => i).filter((i) => i !== g)), endsWithNewline));

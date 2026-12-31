@@ -13,7 +13,7 @@ import { SelectionMenu, type ClipPage, type WebSelectionAction } from '../../com
 import { StartPage } from './StartPage';
 import { addressParts, historyByDay, hostOf, nextTabId, sidebarMatch, stepZoom, suggestionsFor, tileLetter, type Suggestion } from './browser-view';
 import { addFolder, addRoute, addSpace, forProject, withoutProjects, projectOfSpace, removeRoute, routeFor, siteOf, CLEAR_AFTER, favouriteTab, foldersIn, putInFolder, removeFolder, renameFolder, toggleFolder, type Folder, inSpace, isFavourite, MAX_FAVOURITES, moveTab, readSpaces, removeSpace, renameSpace, staleTabs, syncSpaces, tabToShow, toggleFavourite, type SpacesState } from './browser-spaces';
-import { AppSidebar, Confirm, IconButton, KeyCaps, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useNoSide, useOneBarShell, type MenuEntry, BAR_ICONS, OneBarEnd, OneBarTools, OneTool } from '../../ui';
+import { AppSidebar, Confirm, IconButton, KeyCaps, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useOneBarShell, type MenuEntry, OneBarEnd, OneBarTools, OneTool } from '../../ui';
 import { timeLabel } from '../../common/time/dates';
 import { SurfaceSlot } from './SurfaceSlot';
 import { isShellShortcut } from '../../common/basics/early-keys';
@@ -391,7 +391,7 @@ function FolderRow({ folder, tabs, row, renaming, onRenamed, onMenu }: { folder:
 /** How many pages Read later shows before "Show all". */
 const LATER_FIRST = 12;
 
-export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, onPinPage, onOpenBookmark, readLater = [], reading = null, onRead, onShowTab, split = null, onSay, feeds }: {
+export function BrowserSidebar({ tabs, onNewTab, downloads, pinnedPages, onPinPage, onOpenBookmark, readLater = [], reading = null, onRead, onShowTab, split = null, onSay, feeds }: {
   tabs: readonly BrowserTabState[]; pin?: ReactNode; onNewTab: () => void; onAsk?: () => void; downloads: DownloadEntry[]; pinnedPages: ReadonlySet<string>; onPinPage: (tab: BrowserTabState) => void; onOpenBookmark: (url: string) => void;
   /** Read later (Safari's Reading List): articles kept in reader mode, newest first. */
   readLater?: readonly ReadLater[];
@@ -479,7 +479,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
     return () => window.removeEventListener('keydown', onKey);
   }, [tabs, onNewTab]);
   const spaceEntries: MenuEntry[] = [
-    ...sp.spaces.map((s, i) => ({ label: s.name, checked: s.id === sp.current, run: () => goToSpace(s.id, tabs, onNewTab), })),
+    ...sp.spaces.map((s) => ({ label: s.name, checked: s.id === sp.current, run: () => goToSpace(s.id, tabs, onNewTab), })),
     { label: 'New space', separated: true, run: newSpace },
     { label: 'Rename space…', run: () => setRenaming(true) },
     { label: 'Delete space', disabled: sp.spaces.length < 2, run: () => { const to = sp.spaces.find((s) => s.id !== space.id)!; setSpaces((s) => removeSpace(s, space.id)); goToSpace(to.id, tabs, onNewTab); } },
@@ -874,8 +874,6 @@ function pageEntries(tab: BrowserTabState | undefined, { onFind, tabs, split }: 
   ];
 }
 
-/** The Browser's menu rows the bar has elsewhere: Share's own, and the spaces, which are the window's switcher now. */
-const IN_SHARE = ['Print…', 'Save as PDF', 'Save a picture of the page'];
 const SPACE_ROWS = ['Next space', 'Previous space'];
 
 const copyLink = (url: string, say: (notice: string) => void) => ({ label: 'Copy link', run: () => void navigator.clipboard?.writeText(url).then(() => say('Copied the link')).catch(() => say('The link could not be copied')) });
@@ -980,11 +978,10 @@ function useBrowserKeys(active: BrowserTabState | undefined, say: (notice: strin
       } else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyD') {
         e.preventDefault();
         if (active && /^https?:/.test(active.url) && !active.private) void window.mobius.bookmarks.toggle();
-      } else if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'Tab' || ((e.key === 'PageDown' || e.key === 'PageUp') && !e.shiftKey))) {
-        // With the work tabs on, Ctrl+Tab goes along that row, where each page has its tab (window/useShortcuts.tsx).
-        if (e.key === 'Tab') return;
+      } else if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'PageDown' || e.key === 'PageUp') && !e.shiftKey) {
+        // Ctrl+Tab goes along everything open, where each page has its place (window/useShortcuts.tsx).
         e.preventDefault();
-        const step = e.key === 'PageUp' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1;
+        const step = e.key === 'PageUp' ? -1 : 1;
         void api.getState().then((s) => {
           const id = nextTabId(inSpace(spaces, s?.tabs ?? []), step);
           if (id) api.activate(id);

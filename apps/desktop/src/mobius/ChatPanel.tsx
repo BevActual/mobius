@@ -13,7 +13,6 @@ import { answerTitle, goesInto, useIn } from '../common/between/handing';
 import { unsureClaims, withoutMarks, withoutToolTags } from '../common/pages/markdown';
 import { ReviewStrip, TurnHistory } from '../review/ReviewStrip';
 import { splitContext, splitSteps, type AgentConfigureRequest, type AgentResult, type AgentSettings, type ContextItem, type ConversationInfo, type AnswerFor, type EffortChoice, FOR_THIS_QUESTION, type TodoItem } from '@mobius/shared';
-import { useOneBar } from '../ui';
 import { Composer, type SendOptions } from '../composer/Composer';
 import { MailSources } from '../apps/mail/MailPlan';
 import { ActionsList, ActionsSlotContext, actionKey } from './ActionsSlot';
@@ -526,14 +525,10 @@ export interface ChatPanelProps {
   beside?: { path: string; label: string } | null;
   /** What stands before the title: the logo, in the floating Mobius, whose title starts a new chat instead of a button. */
   mark?: ReactNode;
-  /** Home: the Agent app's home, shown in place of the greeting of an empty conversation. It is given the slot where the suggestions go. */
-  home?: (starters: ReactNode) => ReactNode;
   /** The open app's own card above the conversation (Get to zero in Mail). */
   appCard?: ReactNode;
   /** Open one email in Mail, from the rows under an answer about the mail. */
   onOpenMail?: (id: string) => void;
-  /** The app the panel sits beside, for the line under its title ("In Notes"). */
-  place?: string;
   /** Put the panel away. */
   onHide?: () => void;
   /** The floating Mobius: the chat in a small window of its own. */
@@ -549,8 +544,6 @@ export interface ChatPanelProps {
   spaceRules?: { name: string; rules: Partial<Record<string, 'ask' | 'propose' | 'act'>> } | null;
   /** Before the title: the app switcher, when the panel takes the sidebar. */
   lead?: ReactNode;
-  /** In the sidebar: "In Notes" opens the app switcher. */
-  onPlace?: () => void;
   /** More for the All chats menu (Float Mobius). */
   menuItems?: Array<{ label: string; onSelect: () => void }>;
   /** Under the head: the page's controls, when the panel takes the sidebar. */
@@ -638,7 +631,7 @@ function InsertRow({ onInsert }: { onInsert: () => Promise<string | null> }) {
   );
 }
 
-export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, mark, onInsert, beside, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, home, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint, threads, onExpand }: ChatPanelProps) {
+export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, mark, onInsert, beside, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, onHide, onPopOut, lead, menuItems = [], below, onOpenVoice, hint, threads, onExpand }: ChatPanelProps) {
   useListeningSlow();
   const { draft, context, pictures, queue, setDraft, setContext, setPictures, setQueue } = useMessageBox(state.conversation);
   const shownThread = useRef({ id: state.conversation, begun: true });
@@ -804,9 +797,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   const configured = settings?.configured ?? false;
   // No model yet, or the saved one could not be set up: the model choice, never "Connecting…" that does not end.
   const needsSetup = settings !== null && !configured && (!settings.baseUrl || settings.setupFailed === true);
-  // Home keeps its day and its apps with no model: they work without one, and its Get started card offers the choice.
-  const homeWithout = needsSetup && variant === 'full' && !!home && state.items.length === 0;
-  const showSettings = settings !== null && needsSetup && !homeWithout;
+  const showSettings = settings !== null && needsSetup;
   const canType = configured && coreReady;
   // A time above the first message, and above any sent more than fifteen minutes after the one before.
   const stamps = new Set<string>();
@@ -829,14 +820,14 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   const openQuestion = state.items.find((item): item is Extract<Item, { kind: 'question' }> => item.kind === 'question' && item.status === 'open');
   // The resting panel's Actions list: an app's own actions go in first (Mail's Get to zero), then the ideas.
   const [appSlot, setAppSlot] = useState<HTMLDivElement | null>(null);
-  const resting = state.items.length === 0 && configured && !home && variant === 'panel';
+  const resting = state.items.length === 0 && configured && variant === 'panel';
   // The Glance and Result slots: Glance at the top of the resting panel and after a result; Result under the last
   // reply once the turn is done. One host element each, placed where the panel is now (null when there is no place).
   const [glanceSlot, setGlanceSlot] = useState<HTMLDivElement | null>(null);
   const [resultSlot, setResultSlot] = useState<HTMLDivElement | null>(null);
   // A turn that finished on its changes (Plan my day) has its calls after its reply: it is done too, so Mail's Triage
   // still follows it.
-  const done = variant === 'panel' && !home && settled && endedWithReply(state.items);
+  const done = variant === 'panel' && settled && endedWithReply(state.items);
   // Once a turn is done the app's own actions follow its reply too, so another app's work waiting for Keep never hides
   // them (Plan my day, then Mail's Triage).
   const actionsHere = resting || done ? appSlot : null;
@@ -917,7 +908,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   return (
     <TurnStepsContext.Provider value={turnSteps}>
     <Shell variant={variant} empty={state.items.length === 0}>
-      <div className="chat-head" data-lead={lead || onPlace ? true : undefined}>
+      <div className="chat-head" data-lead={lead || variant === 'panel' ? true : undefined}>
         {lead}{mark}
         {variant === 'full' && !needsSetup ? (
           <span className="chat-titles">
@@ -989,8 +980,8 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             }}
           >
             {state.items.length === 0 && (
-              (configured || homeWithout) && home ? (
-                <div className="empty" data-desk>{home(null)}</div>
+              configured && variant === 'full' ? (
+                <div className="empty" data-desk />
               ) : configured && variant === 'panel' ? (
                 // Beside an app, never empty: what waits for you, ideas for what is open, then earlier chats.
                 <RestingPanel conversations={conversations} active={activeConversation} onSelect={onSelectConversation} onOpenItem={onOpenItem}
@@ -1126,7 +1117,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             />,
             document.body,
           )}
-          <RunningJobs conversations={conversations} open={activeConversation} onOpen={onSelectConversation} onHome={!!home && configured && state.items.length === 0} atRest={resting} />
+          <RunningJobs conversations={conversations} open={activeConversation} onOpen={onSelectConversation} onHome={variant === 'full' && configured && state.items.length === 0} atRest={resting} />
           {queue.items.length > 0 && (
             <QueuePanel
               queue={queue}
@@ -1136,9 +1127,9 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
               onSendNext={sendNextQueued}
             />
           )}
-          {/* On Home the quick starts sit just above the message box, where the hand already is. */}
-          {state.items.length === 0 && configured && home && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
-          {!homeWithout && <Composer
+          {/* In a new thread on the Desk the quick starts sit just above the message box, where the hand already is. */}
+          {state.items.length === 0 && configured && variant === 'full' && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
+          <Composer
             dropped={incoming?.pictures ? { token: incoming.token, pictures: incoming.pictures } : null}
             talkToken={talkToken}
             onTalk={setTalking}
@@ -1188,7 +1179,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             onRemoveHere={() => setHereOff(here?.key ?? null)}
             activity={activityOf(state)}
             onAnswer={openQuestion ? (text) => { void onReply(openQuestion.callId, text).then((p) => { if (!p) setDraft(''); }); } : undefined}
-          />}
+          />
         </>
       )}
     </Shell>

@@ -35,7 +35,7 @@ export function useMenus(w: WithAsking) {
     workProjects, space, setSpaceChosen, app, settingsOpen, bindings, commenting, split, narrow, miniOpen, openPieces, look, appearance, active,
     saved, pagePinned, notes, pinnedNotes, turnMarks, checkedLastOn, notesSort, docs, tasks, tasksDone, calendar,
     conversation, createActions, openSettings, openInSpace, openSettingsAt, setSheetOpen, openLearn, setSetup, edit, openFind,
-    setCommenting, toggleSplit, toggleMini, closeSettings, openApp, openHub, openLauncher, toAddress, togglePin,
+    setCommenting, toggleSplit, toggleMini, closeSettings, openApp, openAllApps, openLauncher, toAddress, togglePin,
     browser, newTab, setSelectionMenu, reading, setToast, terminal, databases, setCheckedLastOn, setNotesSort, mail,
     slides, exportDeck, video, recorder, paint, songs, photos, code, sheets, exportWorkbook, setSideMode, opener, openTarget, openChangedFile, files,
     chat, wiki, setWikiPlace, openRemembered, used, openLauncherIn, launcherOpen, launcherSources, ownApp, hasRight,
@@ -76,7 +76,7 @@ export function useMenus(w: WithAsking) {
       toggleTodayBeside: () => { if (openPieces.some((p) => p.kind === 'calendar.day')) putAway('calendar.day', 'today'); else showPiece('calendar.day', 'today'); },
       zoom: (zoom) => void appearance.set({ zoom }),
       open: (id) => { closeSettings(); openApp(id); },
-      allApps: openHub,
+      allApps: openAllApps,
       launcher: () => openLauncher(),
       browser: {
         back: () => { if (active) window.mobius.browser.back(active.id); },
@@ -309,7 +309,7 @@ export function useMenus(w: WithAsking) {
   if (w.projects.available) launcherCommands.push({ id: 'new-space', label: 'New space', detail: 'Keeps one job’s things and threads together', run: () => { closeSettings(); w.setSpaceSheet('new'); } });
   if (space) launcherCommands.push({ id: 'space-desk', label: 'Desk', detail: 'Everything, from every space', run: () => { setSpaceChosen(''); try { localStorage.setItem(SPACE_KEY, ''); } catch { /* kept while Mobius is open */ } homeTab.current(); } });
   for (const p of workProjects) launcherCommands.push({ id: `space-${p.id}`, label: p.name, detail: 'Space', run: () => { setSpaceChosen(p.id); try { localStorage.setItem(SPACE_KEY, p.id); } catch { /* kept while Mobius is open */ } homeTab.current(); } });
-  launcherCommands.push({ id: 'all-apps', label: 'All apps', detail: 'Every app, with what is happening in it', run: openHub });
+  launcherCommands.push({ id: 'all-apps', label: 'All apps', detail: 'Every app, A to Z', run: openAllApps });
   launcherCommands.push({ id: 'open-activity', label: 'Activity', detail: 'What Mobius did, and what needs you', run: () => { closeSettings(); setSideMode('activity'); openApp('agent'); } });
   // Apps lead: Mail, Calendar, Tasks, Notes, Docs and Files take part in the launcher (app-launcher.ts).
   /** Ctrl+K's Show here, for what has a piece. */

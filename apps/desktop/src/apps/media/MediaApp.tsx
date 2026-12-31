@@ -10,7 +10,7 @@ import { EmptyState } from '../../common/basics/EmptyState';
 import { MediaArt } from './MediaArt';
 import type { MediaPlace, MediaState } from './media-state';
 import { addToPlaylist, albumsOf, catalogue, continuing, filmsOf, guessFilm, leftWords, shelfOf, showsOf, sleepWords, srtToVtt, timeWords, titleOf, type Album, type Library, type MediaItem, type Shelf } from './media-format';
-import { AppMenu, AppSidebar, Button, Busy, Dialog, Menu, OneBarTools, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useOneBar, type MenuEntry } from '../../ui';
+import { AppSidebar, Button, Busy, Dialog, Menu, OneBarTools, PointMenu, SidebarRow, SidebarSearch, SidebarSection, type MenuEntry } from '../../ui';
 import './media-app.css';
 
 const SHELVES: { place: MediaPlace; label: string; icon: ReactNode }[] = [
@@ -174,13 +174,6 @@ export function MediaView({ media, onAsk }: { media: MediaState; onAsk?: (prompt
     ] });
   };
 
-  const entries: MenuEntry[] = [
-    ...(onAsk ? [{ label: 'Media with Mobius…', run: () => setAsking(true) }] : []),
-    { label: 'Add a folder…', run: () => void media.addFolder(), separated: !!onAsk },
-    { label: 'Follow a podcast…', run: () => setFollowing(true) },
-    { label: 'Look for new files', run: () => void media.refresh(), separated: true },
-    { label: 'Check podcasts for new episodes', run: () => void media.checkFeeds() },
-  ];
 
   const empty = media.ready && media.folders.length === 0 && lib.podcasts.length === 0 && media.items.length === 0;
   let body: ReactNode;

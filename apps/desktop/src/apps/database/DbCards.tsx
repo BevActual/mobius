@@ -2,12 +2,12 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { isNotesFailure, type DbCell, type DbResult } from '@mobius/shared';
 import { ContextMenu } from '../../common/basics/ContextMenu';
-import { Button, Dialog, UndoToast, useNoSide } from '../../ui';
+import { Button, Dialog, UndoToast } from '../../ui';
 import { ChoiceChip, choiceColour } from './DbChoices';
 import { columnsOf, linkWords, Loading, useLinks, type GridLink } from './DbParts';
 import { RecordPanel, RowBeside, type ChosenRow, type RecordRow } from './DbRow';
 import { DbTools } from './DbTools';
-import { BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, calendarColumnFor, choiceOf, coverColumnFor, dayOf, editText, laneValuesQuery, monthDays, monthOf, showCell, typedValue, withDay } from './db-view';
+import { BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, calendarColumnFor, choiceOf, coverColumnFor, dayOf, laneValuesQuery, monthDays, monthOf, showCell, withDay } from './db-view';
 import { looksOf, stateColumn, titleColumn, wordsIn, type ColumnLook } from './db-look';
 import type { DatabasesState } from './useDatabases';
 
@@ -24,7 +24,7 @@ function chosenIn(got: DbResult & { ok: true }, rowid: number | null, looks: rea
 }
 
 /** What a card says of its row under the title: states and dates as they are, other values after their column's name. */
-function CardFields({ columns, looks, row, fields, links = [] }: { columns: readonly string[]; looks: readonly ColumnLook[]; row: readonly DbCell[]; fields: readonly number[]; links?: readonly (GridLink | undefined)[] }) {
+function CardFields({ looks, row, fields, links = [] }: { columns: readonly string[]; looks: readonly ColumnLook[]; row: readonly DbCell[]; fields: readonly number[]; links?: readonly (GridLink | undefined)[] }) {
   // With the Desk on the rest is beside the card once it is chosen: one line says who or what it goes with, and when.
   const words = (j: number) => (links[j] ? linkWords(links[j]!, row[j]!) : wordsIn(row[j]!, looks[j]));
   const full = fields.filter((j) => row[j] !== null && row[j] !== undefined && row[j] !== '');
@@ -170,7 +170,6 @@ export function GalleryView({ db, onEmail }: { db: DatabasesState; onEmail?: ((t
   const extra = columns.map((_, j) => j).filter((j) => j !== c && j !== titleCol && !/^id$/i.test(columns[j]!)).slice(0, 5);
   const title = (i: number) => (titleCol >= 0 ? showCell(rows[i]![titleCol] ?? null) : '') || 'Untitled';
   const urls = covers.key === coverKey ? covers.urls : {};
-  const typeOf = (x: string) => types.find((t) => t.name === x)?.type ?? '';
   const at = chosen === null ? -1 : rows.findIndex((_, i) => rowid(i) === chosen);
   const shownRow: RecordRow | null = null;
   return (

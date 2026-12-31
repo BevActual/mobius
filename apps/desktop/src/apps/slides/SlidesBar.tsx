@@ -93,15 +93,7 @@ export function SlidesBar({ layouts, boxes, picture, video, background, format, 
   tools: readonly ToolList[];
 }) {
   const plain = ({ kind: _kind, ...e }: MenuEntry & { kind: BoxKind }): MenuEntry => e;
-  const of = (...kinds: BoxKind[]) => boxes.filter((b) => kinds.includes(b.kind));
-  const text = of('text')[0];
-  const shapes = of('rect', 'ellipse', 'line').map(plain);
   const add: MenuEntry[] = [...layouts, ...boxes.map((b, i) => ({ ...plain(b), separated: i === 0 })), ...picture, ...(video ? [video] : []), ...background];
-  const place: BarTool[] = [
-    ...(text ? [{ label: 'Text', title: 'Put a text box on this slide', icon: ICONS.text, run: text.run }] : []),
-    { label: 'Shape', title: 'Put a shape on this slide', icon: ICONS.shape, menu: shapes },
-    ...(picture.length ? [{ label: 'Picture', title: "This slide's picture", icon: I.picture, menu: picture }] : []),
-  ];
   const own: ToolList[] = !box ? [] : [{ label: 'Box', entries: besideRows(box) }];
   return <>
     <OneBarAct label="Play" title="Play (Ctrl+Enter)" icon={ICONS.play} run={onPlay} />

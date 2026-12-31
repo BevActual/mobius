@@ -27,7 +27,7 @@ import { DECK_WORDS, inDeckWords, indexAfter, keepCaret, useCaretStays } from '.
 import { pageKey, type NotesState } from '../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { onCommand } from '../../common/basics/commands';
-import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useInspector, useNoSide, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from '../../ui';
+import { Button, Dialog, Menu, PanelLayout, PanelTab, useInspector, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from '../../ui';
 import { SlidesBar, type BoxTools } from './SlidesBar';
 import { SlidesBeside } from './SlidesBeside';
 import { Play } from './SlidesPlay';
@@ -80,8 +80,6 @@ const ICON = {
   picture: 'M3 5h14v10H3zM3 13l4-4 3 3 2-2 5 5M13 8.5a1 1 0 1 0 0-.01',
 };
 
-/** Slides' own tabs in the top bar (View is the shell's): Home, Insert, Design and Play, as in PowerPoint. */
-const SLIDE_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'insert', label: 'Insert', key: 'N' }, { id: 'design', label: 'Design', key: 'G' }, { id: 'play', label: 'Play', key: 'S' }] as const;
 /** Each deck's undo and redo, kept while Mobius is open (kept-steps.ts). */
 const DECK_STEPS = new KeptSteps<{ undo: string[]; redo: string[]; tag: string; when: number }>(24, (s, was, now) => {
   // Changed while away (another window through the live copy, Mobius): the steps take that change in too, if they can.
@@ -90,20 +88,6 @@ const DECK_STEPS = new KeptSteps<{ undo: string[]; redo: string[]; tag: string; 
   return redo ? { undo: undo!, redo, tag: '', when: 0 } : null;
 });
 
-function SlideTabs() {
-  useToolbarTabs(SLIDE_TABS);
-  return null;
-}
-const pictureIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d={ICON.picture} /></svg>;
-/** The Picture tab, while the slide shown has a picture. */
-function PictureTab({ when }: { when: boolean }) {
-  useContextualTab({ id: 'picture', label: 'Picture', icon: pictureIcon, key: 'J', when });
-  return null;
-}
-const barText = (label: string, title: string, onClick: () => void, extra: { pressed?: boolean; disabled?: boolean; danger?: boolean } = {}) => (
-  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={extra.disabled} data-danger={extra.danger || undefined}
-    {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onClick={onClick}>{label}</button>
-);
 
 /** Where a picture goes: on the slide (in a box of its own when the slide has its picture), in the place of the slide's
  *  picture, or behind the whole slide. */
@@ -586,21 +570,6 @@ const BOX_COLOURS: { name: string; value: string }[] = [
   { name: 'Ink', value: '#1d1a2e' }, { name: 'White', value: '#ffffff' }, { name: 'Indigo', value: '#5856d6' },
   { name: 'Blue', value: '#0a84ff' }, { name: 'Green', value: '#30b158' }, { name: 'Yellow', value: '#ffcc00' }, { name: 'Red', value: '#ff453a' },
 ];
-const boxIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4z" /></svg>;
-/** The picked box's tab: Text box for a text box, Shape for the others (each its own tab, so it comes forward on a change). */
-const boxTab = (kind: BoxKind) => (kind === 'text' ? 'textbox' : kind === 'chart' ? 'chart' : kind === 'table' ? 'table' : kind === 'video' ? 'video' : kind === 'picture' ? 'picbox' : 'shape');
-const videoIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13v9h-13zM8.5 8v4l3.5-2z" /></svg>;
-const tableIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h13v11h-13zM3.5 8.5h13M3.5 12h13M8 4.5v11M12.5 4.5v11" /></svg>;
-const chartIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V9M8 16V5M12 16v-6M16 16V7" /></svg>;
-function BoxTab({ kind }: { kind: BoxKind | null }) {
-  useContextualTab({ id: 'textbox', label: 'Text box', icon: boxIcon, key: 'J', when: kind === 'text' });
-  useContextualTab({ id: 'shape', label: 'Shape', icon: boxIcon, key: 'J', when: kind !== null && kind !== 'text' && kind !== 'chart' && kind !== 'table' && kind !== 'video' && kind !== 'picture' });
-  useContextualTab({ id: 'picbox', label: 'Picture box', icon: pictureIcon, key: 'J', when: kind === 'picture' });
-  useContextualTab({ id: 'video', label: 'Video', icon: videoIcon, key: 'J', when: kind === 'video' });
-  useContextualTab({ id: 'table', label: 'Table', icon: tableIcon, key: 'J', when: kind === 'table' });
-  useContextualTab({ id: 'chart', label: 'Chart', icon: chartIcon, key: 'J', when: kind === 'chart' });
-  return null;
-}
 
 /** The deck's theme in the Format panel's Deck pane: a palette (each drawn as its four styles), fonts and an accent. */
 function ThemeSection({ theme, setTheme }: { theme: DeckTheme; setTheme: (patch: Partial<DeckTheme>) => void }) {
@@ -785,17 +754,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const current = draft ?? saved;
   const navRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
-  const notesView = useRef<ReactNode>(null);
-  const NOTES_PANEL = useMemo<PanelSpec[]>(() => [{ id: 'notes', name: 'Presenter notes', dock: 'bottom', shown: true, size: 120, render: () => notesView.current }], []);
-  // A deck open is Slides' studio layout (docs/design/layout-families.md): the deck list steps aside so the slide has
-  // the room, and is back when no deck is open. Shown again here (Ctrl+\, View), it stays shown while editing.
-  const [showDecks, setShowDecks] = useState(0);
-  // On the one-row bar the slides themselves are the left panel, as in Keynote, with the decks one step back; picking a
-  // deck there comes forward to its slides again.
-  const navView = useRef<ReactNode>(null);
+  // The decks as pictures, over the one that is open, until one is picked.
   const [decksAt, setDecksAt] = useState<string | null>(null);
   const showingDecks = decksAt !== null && decksAt === path;
-  const slidesPanels = useMemo<PanelSpec[]>(() => [...listPanels], [ showingDecks, path, listPanels, NOTES_PANEL, showDecks]);
   useEffect(() => { setDraft(null); }, [at, key]);
   // Opened from Ctrl+K on words inside the deck: show the slide that has them, once the deck has been read.
   const [askedFor, setAskedFor] = useState(0);
@@ -1146,7 +1107,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     const sizes = new ResizeObserver(() => page.style.setProperty('--slide-w', `${slide.offsetWidth}px`));
     sizes.observe(slide);
     return () => sizes.disconnect();
-  }, [ path, showingDecks]);
+  }, [path, showingDecks]);
   const news = deck.news;
   useLayoutEffect(() => {
     const face = canvasRef.current?.querySelector('.slide-face');
@@ -1253,7 +1214,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     const made = deck.notebooks.some((n) => n.pages.length);
     // The list stays on the left with its New row, as every app's does when nothing is open.
     return (
-      <PanelLayout app="slides" panels={deck.page ? slidesPanels.filter((p) => !NOTES_PANEL.includes(p)) : listPanels}>
+      <PanelLayout app="slides" panels={listPanels}>
         <section className="slides-page empty" data-wall={made || undefined} aria-label="Deck">
           {made ? <WorkWall notes={deck} app="slides" item="deck" items="decks" onNew={startNew} onOpen={(d) => { setDecksAt(null); void deck.open(d.path, d.title); }} starts={starts} cover={(d) => <DeckCover path={d.path} modified={d.modified} way={d.way} />} />
             : <EmptyState app="slides" label="No deck open" title="No decks yet" line="Start a new one." action={{ label: 'New deck', run: startNew }} starts={starts} />}
@@ -1274,7 +1235,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     { action: 'delete', label: 'Delete slide', keys: 'Delete', danger: true, disabled: slides.length <= 1, run: () => remove(i), separated: true },
   ];
   // The presenter notes sit in the bottom detail area under the slide, as in Keynote; the panel draws what is here.
-  notesView.current = <textarea key={`notes ${key}`} {...DECK_WORDS} className="slides-notes" aria-label="Presenter notes" value={current.notes} placeholder="What you’ll say" rows={1} onChange={(e) => change({ notes: e.target.value }, 'notes')} />;
+  const notesField = <textarea key={`notes ${key}`} {...DECK_WORDS} className="slides-notes" aria-label="Presenter notes" value={current.notes} placeholder="What you’ll say" rows={1} onChange={(e) => change({ notes: e.target.value }, 'notes')} />;
 
   // The picked box's tools in the one-row bar (SlidesBar.tsx).
   const pickedTools: BoxTools | null = pickedBox !== null && current.boxes[pickedBox] ? (() => {
@@ -1383,7 +1344,6 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       <Menu label="New slide" align="end" side="top" entries={newSlides} trigger={<button type="button" className="slides-strip-add" aria-label="New slide" title="Add a slide after this one"><Icon d={ICON.add} /></button>} />
     </nav>
   );
-  navView.current = nav;
 
   return (
     <DeckPath.Provider value={path}>
@@ -1423,7 +1383,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { void addPicture(e.target.files?.[0], placing.current); e.target.value = ''; }} />
       <input ref={videoPicker} type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov" hidden aria-label="Video file" onChange={(e) => { void addVideo(e.target.files?.[0]); e.target.value = ''; }} />
       <div className="slides-body">
-        <PanelLayout app="slides" mode="edit" panels={slidesPanels}>
+        <PanelLayout app="slides" mode="edit" panels={listPanels}>
         <div className="slides-work" data-strip>
         <main className="slides-main">
           {notices}
@@ -1452,7 +1412,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
             </div>
           </div>
           <span className="slides-say" aria-hidden="true">What you’ll say</span>
-          {notesView.current}
+          {notesField}
           {nav}
         </main>
         </div>

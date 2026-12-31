@@ -13,11 +13,11 @@ import { type OwnTemplate, readOwnTemplates, OWN_TEMPLATES_KEY } from '../music-
 import { type Picked, type Cycle, notesDiffer, soundChanges } from '../music-view';
 import { KnobRecorder } from '../music-auto';
 import type { RollFold } from '../music-fold';
-import { useNoSide, useOneBar, type AutomationPoint } from '../../../ui';
+import { type AutomationPoint } from '../../../ui';
 import { useFileReview } from '../../../review/useFileReview';
 import { useTurnFileChanged } from '../../../common/work/liveMarks';
 import type { ContextMenuItem } from '../../../common/basics/ContextMenu';
-import { COUNT_IN_KEY, savedExportFormat, KNOBS_KEY, type Gesture, HEAD_W } from './parts';
+import { COUNT_IN_KEY, savedExportFormat, KNOBS_KEY, type Gesture } from './parts';
 import { DESK_HEAD_W, DESK_HEAD_FULL_W, FULL_KEY, FOOT_KEY, ASIDE_KEY, kept, keptOn, footTabs, type Detail } from './deskParts';
 import type { MusicEditorGiven } from './later';
 

@@ -1,6 +1,6 @@
 /** What the canvas keeps while a picture is open: the brush, the tool, the view, guides and what is selected. */
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { useNoSide, useOneBar, type MenuEntry } from '../../../ui';
+import { type MenuEntry } from '../../../ui';
 import type { Dab } from '../paint-doc';
 import type { MarkPoint } from '../paint-marks';
 import type { LoadedBrush, MediaRun } from '../paint-brush';

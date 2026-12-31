@@ -11,7 +11,7 @@ import { Turns, turnOfLine } from '../../review/Rewind';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { relativeTime } from '../../common/time/relative-time';
 import { dateTimeLabel, longDateLabel, timeLabel } from '../../common/time/dates';
-import { AppSidebar, SidebarRow, SidebarSection, ToolbarControls, ViewSwitch, useOneBar, type ViewChoice } from '../../ui';
+import { AppSidebar, SidebarRow, SidebarSection, type ViewChoice } from '../../ui';
 import './activity.css';
 
 /** How many log entries the page reads: about a week of ordinary use. */

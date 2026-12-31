@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { sendCommand } from '../../common/basics/commands';
 import { useInEntry, type Parcel } from '../../common/between/handing';
 import { tableOf } from '../../common/between/hand-table';
-import { BAR_ICONS, Button, Dialog, OneBarEnd, OneBarTools, OneTool, Popover, PopoverTitle, ToolbarControls, ToolbarUndoFrom, useNoSide, useOneBar, useStepBack, ViewSwitch, type MenuEntry } from '../../ui';
+import { Button, Dialog, OneBarTools, Popover, PopoverTitle, ToolbarUndoFrom, useStepBack, ViewSwitch, type MenuEntry } from '../../ui';
 import { DbFind } from './DbFind';
 import { COND_OPS, editText, isSavedView, type Cond, type CondOp } from './db-view';
 import type { DatabasesState, DbView } from './useDatabases';

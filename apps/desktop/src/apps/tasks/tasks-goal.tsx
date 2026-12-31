@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { ProjectHealth, ProjectInfo, ProjectPriority, ProjectStatus } from '@mobius/shared';
 import { ContextMenu } from '../../common/basics/ContextMenu';
-import { useNoSide } from '../../ui';
 import type { ProjectsState } from '../../common/work/Projects';
 import { healthName, latestUpdate, milestoneLine, PROJECT_HEALTHS, PROJECT_PRIORITIES, PROJECT_STATUSES, targetLine } from '../../common/work/projects-view';
 

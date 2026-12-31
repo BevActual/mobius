@@ -8,7 +8,7 @@ import type { NotesState } from '../../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../../review/ReviewBar';
 import { EmptyState } from '../../../common/basics/EmptyState';
 import { newKeys } from '../../../common/library/SideNew';
-import { KeyCaps, ListenButton, PanelTab, ToolbarControls, UndoToast, useOneBar } from '../../../ui';
+import { KeyCaps, ListenButton, PanelTab, ToolbarControls, UndoToast } from '../../../ui';
 import { FeedsView, feeds, useFeeds } from './ReaderFeeds';
 import './reader.css';
 

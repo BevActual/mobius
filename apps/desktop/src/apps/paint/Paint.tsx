@@ -3,12 +3,12 @@
  * panel lists them; the page is the picture, with the tools in the window's toolbar and the Layers panel at the right.
  */
 import { createPortal } from 'react-dom';
-import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { ContextMenu } from '../../common/basics/ContextMenu';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { SideNew } from '../../common/library/SideNew';
-import { ToolbarUndoFrom, ToolbarControls, ToolbarItem, AppMenu, type MenuEntry, Button, Slider, Segmented, useToolbarTabs, AppSidebar, SidebarSearch, Dialog, TextField, Select, type PanelSpec, useListAside, useOneBar, useNoSide, PanelLayout, useListPlace } from '../../ui';
+import { ToolbarUndoFrom, AppMenu, Button, Slider, Segmented, AppSidebar, SidebarSearch, Dialog, TextField, Select, type PanelSpec, useListAside, PanelLayout, useListPlace } from '../../ui';
 import { roomIn, SIZES, MAX_SIDE } from './paint-doc';
 import { PaintBetween, PaintPlaced } from './PaintBetween';
 import { PaintMouths } from './PaintMouths';
@@ -41,18 +41,8 @@ import { usePaintKeys } from './canvas/usePaintKeys';
 import { toolSettings } from './canvas/toolSettings';
 import type { Later } from './canvas/later';
 
-/** The pictures, newest first, each with a small picture of itself. */
-const PAINT_TABS = [{ id: 'home', label: 'Draw', key: 'D' }, { id: 'select', label: 'Select', key: 'S' }, { id: 'adjust', label: 'Adjust', key: 'A' }, { id: 'image', label: 'Image', key: 'I' }] as const;
 
-function PaintTabs() {
-  useToolbarTabs(PAINT_TABS);
-  return null;
-}
 
-const barText = (label: string, title: string, onClick: () => void, disabled = false, pressed?: boolean) => (
-  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={disabled}
-    {...(pressed === undefined ? {} : { 'aria-pressed': pressed })} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
-);
 
 export function PaintSidebar({ paint }: { paint: PaintState }) {
   const [query, setQuery] = useState('');
@@ -247,7 +237,7 @@ function PaintCanvas({ paint, toVideo, onNew, onOpen, onPictures, layers, onCove
   const {
     part, setPart, tool, setTool, hold, anim, setSizing, videoRow, sel, layer, lifting, grid, setExporting,
     zoomRows, filt, startFilter, paintingRow, selectCmd, lastSel, setFillMade, setFillAsk, fillBusy, setGrid,
-    toggleAnimation, settings, zoomTools, host, shownTool, grabHint, pan, angle, screen, open, onDown, onMove, onUp,
+    toggleAnimation, zoomTools, host, shownTool, grabHint, pan, angle, screen, open, onDown, onMove, onUp,
     typingRef, stroke, pointer, redraw, typing, view, setTyping, commitTyping, fillAsk, fillMade, fillCmd, runFill,
     filterCmd, setFilt, repaint, endRepaint, setRepaint, startRepaint, lift, cancelLift, commitLift, sizing, sending,
     setSending, exporting, onMask, playing, frameNow,

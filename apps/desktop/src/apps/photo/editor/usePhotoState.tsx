@@ -2,7 +2,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { MAX_SNAPSHOTS, takeSnapshot, plainGeometry, type Band, type Channel } from '../photo-edit';
 import type { AspectId } from '../photo-view';
-import { useHold, useNoSide, useOneBar, useShowPanelTab } from '../../../ui';
+import { useHold, useShowPanelTab } from '../../../ui';
 import { placedFor } from '../photo-file';
 import { HOLD_ALSO, type Tab, ALL_KEY, GROUPS_KEY } from './parts';
 import type { PhotoViewGiven } from './later';

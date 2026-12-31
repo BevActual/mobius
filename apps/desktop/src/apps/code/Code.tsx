@@ -7,7 +7,7 @@ import { EmptyState } from '../../common/basics/EmptyState';
 import { FromMobius } from '../../common/between/FromMobius';
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { type AppCommand, onCommand, sendCommand } from '../../common/basics/commands';
-import { KEPT_EVENT, fileKept, keepTurn, turnId } from '../../review/ReviewStrip';
+import { KEPT_EVENT, fileKept, turnId } from '../../review/ReviewStrip';
 import { turnShown } from '../../review/shown-turn';
 import { readBefore } from '../../review/readBefore';
 import { IS_MAC, keyLabel, rankFiles } from './code-edit';
@@ -32,7 +32,7 @@ import { TurnRunningContext } from '../../review/ReviewBar';
 import { SideNew, type Start } from '../../common/library/SideNew';
 import { GuestList } from '../../common/people/GuestList';
 import type { Guest } from '../../common/people/guest-pages';
-import { AppSidebar, Button, PanelLayout, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useNoSide, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from '../../ui';
+import { AppSidebar, Button, PanelLayout, SidebarRow, SidebarSection, type MenuEntry, type PanelSpec } from '../../ui';
 import { CodeBar, DebugOver } from './CodeBar';
 import { setCodePart, useCodePart, type CodeWay } from './code-part';
 import { CodeFoot } from './CodeFoot';
@@ -59,7 +59,7 @@ const CODE_PANEL_EVENT = 'mobius:code-panel';
 const askPanel = (panel: 'changes' | 'history') => window.dispatchEvent(new CustomEvent(CODE_PANEL_EVENT, { detail: panel }));
 
 /** Projects, and the open project's files as a tree, with the ones the agent changed in its last turn marked. */
-export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed, starts, onStart, onReview }: { code: CodeState; /** The space the window is in: its projects are listed, and the others a press away. */ space?: { name: string; projects: readonly string[] } | undefined; /** Notebooks, listed under the files (guest-pages.ts). */ notebooks?: Guest; /** Brings Code back on screen, while a notebook is. */ onCode?: () => void; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void; /** Sends Review with Mobius (answered, nothing changed). */ onReview?: (prompt: string, item: ContextItem) => void }) {
+export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed, onReview }: { code: CodeState; /** The space the window is in: its projects are listed, and the others a press away. */ space?: { name: string; projects: readonly string[] } | undefined; /** Notebooks, listed under the files (guest-pages.ts). */ notebooks?: Guest; /** Brings Code back on screen, while a notebook is. */ onCode?: () => void; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void; /** Sends Review with Mobius (answered, nothing changed). */ onReview?: (prompt: string, item: ContextItem) => void }) {
   // With a notebook on screen no file is the open one, and opening or making one brings Code back.
   const code = useMemo((): CodeState => {
     if (!onCode) return own;
@@ -102,7 +102,6 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
   const [closedUp, setClosedUp] = useState<ReadonlySet<string>>(new Set());
   const [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
   const [addingProject, setAddingProject] = useState<{ x: number; y: number } | null>(null);
-  const way = useCodePart();
   const part: CodeWay = onlyChanges ? 'changes' : 'write';
   useEffect(() => onNew('remote-folder', () => { setNaming(null); setCloneForm(false); setRemoteForm(true); }), [onNew]);
   return (
@@ -321,17 +320,6 @@ function ChangedFiles({ code }: { code: CodeState }) {
   );
 }
 
-/** While running: the project's own tasks, the one run last first; a press runs it. */
-function TaskList({ code }: { code: CodeState }) {
-  const tasks = useProjectTasks(code);
-  if (!tasks) return null;
-  return (
-    <SidebarSection title="Tasks">
-      {tasks.slice(0, 8).map((t) => <SidebarRow key={`${t.from}:${t.command}`} label={t.label ?? t.command} title={`Run ${t.command} (${t.from})`} {...(t.keep ? { trail: <span className="code-row-hint">keeps running</span> } : {})} onSelect={() => window.dispatchEvent(new CustomEvent(CODE_RUN_TASK_EVENT, { detail: t }))} />)}
-      <SidebarRow label={tasks.length === 0 ? 'Run a command…' : 'Another task…'} onSelect={() => window.dispatchEvent(new Event(CODE_RUN_TASK_EVENT))} />
-    </SidebarSection>
-  );
-}
 
 /** A changed file opened from Changes opens in Compare: the file it is for, until the editor has it open. */
 const COMPARE_EVENT = 'mobius:code-compare';
@@ -1132,19 +1120,6 @@ function NoFileOpen({ code, onQuick }: { code: CodeState; onQuick: () => void })
   );
 }
 
-/** The open file: as Mobius changed it (to keep or discard) or as you type it, and the project's tests below. */
-/** Code's own tabs in the top bar (View is the shell's): Home, Run and Source; Debug comes while debugging. */
-const CODE_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'run', label: 'Run', key: 'R' }, { id: 'source', label: 'Source', key: 'S' }] as const;
-const debugIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 7.5a3 3 0 0 1 6 0v4a3 3 0 0 1-6 0zM10 7.5v7M4 10h3M13 10h3M5 5.5l2 1.5M15 5.5l-2 1.5M5 15l2-1.5M15 15l-2-1.5" /></svg>;
-function CodeTabs({ debugging }: { debugging: boolean }) {
-  useToolbarTabs(CODE_TABS);
-  useContextualTab({ id: 'debug', label: 'Debug', icon: debugIcon, key: 'J', when: debugging });
-  return null;
-}
-const codeText = (label: string, title: string, onClick: () => void, extra: { pressed?: boolean; disabled?: boolean } = {}) => (
-  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={extra.disabled}
-    {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
-);
 
 export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onDraft, busy = false, background }: { /** Background tasks of this project, each in its own worktree. */ background?: CodeTasksProps; /** Mobius is working: Fix with Mobius waits, and Ctrl+. is left to stop it. */ busy?: boolean; /** Sends a request to Mobius (Fix with Mobius). */ onAsk?: (prompt: string) => void; /** Puts a request in Mobius's box for the person to finish (Ask Mobius about a picked element). */ onDraft?: (prompt: string) => void; code: CodeState; review?: { conversation: string; settled?: boolean } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** The workspace's terminal, Code's Terminal panel (the Terminal app folded in): given the open project, and links from its output to the project's files. */ terminal?: (tools: CodeTerminalTools) => ReactNode }) {
   const file = code.open && code.project ? `code/${code.project}/${code.open.path}` : null;
@@ -1304,12 +1279,6 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [turnView, setTurnView] = useState(false);
   const showTurn = turnView && !!review && turnFiles.paths.length > 0;
   useEffect(() => { if (turnFiles.paths.length === 0) setTurnView(false); }, [turnFiles.paths.length]);
-  const keepAll = async () => {
-    if (!review) return;
-    const id = await turnShown(review.conversation, 'code');
-    if (id) keepTurn(id, 'code');
-    setKept(true);
-  };
   /** Keeps what the turn did to the open file alone: its other files still wait, each under its own lines. */
   const keepFile = async () => {
     if (!review || !file) return;
@@ -1448,7 +1417,6 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [showLocalHistory, setShowLocalHistory] = useState(0);
   const [showTasks, setShowTasks] = useState(0);
   // The Terminal and Pull requests panels, brought up from the Run and Source tabs.
-  const [showTerminal, setShowTerminal] = useState(0);
   const [showPulls, setShowPulls] = useState(0);
   const [showHistory, setShowHistory] = useState(0);
   const startDebug = (path: string | null) => { setShowDebug((n) => n + 1); setShowDebugConsole((n) => n + 1); void debug.start(path); };
@@ -1538,7 +1506,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       return <LinkedOutput text={text} files={termFiles.get(project ?? '') ?? NO_FILES} within={within} onGo={(p) => void lsp.goTo(project ? { ...p, project } : p)} />;
     },
   };
-  const terminalPanels: PanelSpec[] = terminal ? [{ id: 'terminal', name: 'Terminal', dock: 'bottom', group: 'run', shown: false, keys: 'Mod+`', reveal: showTerminal, render: () => terminal(termTools) }] : [];
+  const terminalPanels: PanelSpec[] = terminal ? [{ id: 'terminal', name: 'Terminal', dock: 'bottom', group: 'run', shown: false, keys: 'Mod+`', render: () => terminal(termTools) }] : [];
   if (!code.available) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="Code is not available here" /></section></PanelLayout>;
   if (!code.project) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="No project open" line="A project is a folder of files Mobius can read, suggest changes to and test." action={{ label: 'Open folder…', run: () => void code.openFolder() }} /></section></PanelLayout>;
   // Tests and Console (bottom dock, side by side): the test run and a shell in the project.

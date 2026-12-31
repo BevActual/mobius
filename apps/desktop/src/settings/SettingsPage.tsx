@@ -12,7 +12,7 @@ import { keepSettingsPlace, settingsPlace } from './settings-place';
 import { PageBoundary } from './PageBoundary';
 import { UsageSection } from './Usage';
 import { ExtensionsSettings, GeneralSection, MemorySection, PrivacySection, VoiceSection } from './Voice';
-import { AppSidebar, IconButton, KeyCaps, OneTool, SidebarRow, SidebarSection, ToolbarControls, useOneBar } from '../ui';
+import { AppSidebar, KeyCaps, OneTool, SidebarRow, SidebarSection, ToolbarControls } from '../ui';
 import { SectionIcon } from './icons';
 import { GLYPH } from '../common/library/file-icons';
 import './settings.css';

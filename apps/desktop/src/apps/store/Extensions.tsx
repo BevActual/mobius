@@ -10,7 +10,7 @@ import { usePreferences } from '../../common/basics/usePreferences';
 import { ContextMenu } from '../../common/basics/ContextMenu';
 import { FromMobius } from '../../common/between/FromMobius';
 import { RowMark } from '../../common/library/RowMark';
-import { AppSidebar, BAR_ICONS, barIcon, Menu, OneBarTools, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useOneBar } from '../../ui';
+import { AppSidebar, BAR_ICONS, barIcon, Menu, OneBarTools, SidebarRow, SidebarSearch, SidebarSection, UndoToast } from '../../ui';
 import { addressName, connectorDisplayName, connectorProblem, isConnectorName, splitArgs, suggestName } from './connector-form';
 import { dateTimeLabel } from '../../common/time/dates';
 import { EmptyState } from '../../common/basics/EmptyState';

@@ -4,7 +4,6 @@ import { MobiusMark } from '../../common/basics/MobiusMark';
 import { markChosen } from '../../common/pages/chosen-words';
 import { quoteAt, type NoteCommentsState } from '../../common/pages/NoteComments';
 import { Face } from '../../common/people/Face';
-import { useNoSide } from '../../ui';
 import { relativeTime } from '../../common/time/relative-time';
 import { stackCards } from './doc-stack';
 

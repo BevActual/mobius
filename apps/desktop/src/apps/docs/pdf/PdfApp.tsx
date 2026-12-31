@@ -16,7 +16,7 @@ import { NotesSidebar, newItemIn } from '../../../common/library/NotesSidebar';
 import { PDF_WORDS } from '../../../common/people/guest-words';
 import { EmptyState } from '../../../common/basics/EmptyState';
 import type { NotesState } from '../../../common/library/useNotes';
-import { AppMenu, BAR_ICONS, Button, Dialog, IconButton, Menu, OneBarTools, OverViews, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, type BarTool, type MenuEntry } from '../../../ui';
+import { BAR_ICONS, Button, Dialog, IconButton, Menu, OneBarTools, OverViews, Segmented, ToolbarUndoFrom, type BarTool, type MenuEntry } from '../../../ui';
 import { arrange, extractPages, insertPdf, movePages, removePages, rotatePages, stampPicture } from './pdf-ops';
 import { ChangeBar } from '../../../review/ReviewBar';
 import { fieldsOn, fieldsText, fillFields, fillPrompt, hasFormFields, type RawText, type RawWidget } from './pdf-fill';
@@ -597,9 +597,6 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
     setTool(tool === t ? 'select' : t);
   };
   const forgetSignature = () => { localStorage.removeItem(SIGNATURE_KEY); setSignature(null); if (tool === 'sign') setTool('select'); };
-  const toolButton = (t: Tool, label: string, keys?: string) => (
-    <IconButton label={label} {...(keys ? { keys } : {})} icon={icon(ICONS[t])} pressed={tool === t} onClick={() => choose(t)} />
-  );
 
   const views = <Segmented label="Show" value={view} onChange={(v) => { void keepNow(); setView(v); }} choices={[{ value: 'read', label: 'Read' }, { value: 'pages', label: 'Pages' }]} />;
   const marks: BarTool[] = [

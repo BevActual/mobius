@@ -5,7 +5,7 @@ import { EmptyState } from '../../common/basics/EmptyState';
 import { exampleStart, EXAMPLE_LABEL } from '../../common/library/examples';
 import { RowCover, useWall, hasWork, WorkWall } from '../../common/library/WorkWall';
 import type { NotesState } from '../../common/library/useNotes';
-import { PanelLayout, ToolbarUndoFrom, ToolbarControls, Menu, Segmented, AppMenu, PointMenu, PanelTab, type MenuEntry, type PanelSpec } from '../../ui';
+import { PanelLayout, ToolbarUndoFrom, PointMenu, PanelTab, type MenuEntry, type PanelSpec } from '../../ui';
 import { MoveArrows, SceneCapsule, SceneFoot, toolsPanel } from './SceneTools';
 import { type SceneBar, ThreeDBar } from './ThreeDBar';
 import { SceneRendered } from './SceneRendered';
@@ -16,8 +16,7 @@ import { filmSeconds } from './scene-film';
 import { VideoDialog } from '../../common/media/VideoDialog';
 import { keyFrames } from './scene-anim';
 import { eyeOf, type ViewName } from '../cad/cad-view';
-import type { Look } from './scene-view';
-import { EDIT_MODES, type EditMode, middleOf, moveCorners } from './scene-edit';
+import { EDIT_MODES, middleOf, moveCorners } from './scene-edit';
 import { BRUSHES } from './scene-sculpt';
 import { ModelTrial, MakeModel } from './SceneModel';
 import { BonesLayer, MoveClips, CharacterInspector, movePrompt } from './SceneCharacter';
@@ -33,7 +32,7 @@ import { brushWords, ThingLayer, PlaceRules } from './SceneWorld';
 import { worldProblem } from './scene-worlds';
 import { FinishCompare, FinishShot } from './SceneFinish';
 import { ADD_LIGHTS, Icon, KIND_ICON, VIEW_BUTTONS, round } from './editor/parts';
-import { SceneTabs, Timeline, AskDialog } from './editor/pieces';
+import { Timeline, AskDialog } from './editor/pieces';
 import { toScreen, add3, scale3, sub3 } from './editor/modal';
 import { EditInspector, SculptInspector, GroupName, ObjectInspector, WorldInspector } from './editor/inspector';
 import './three-d-app.css';
@@ -123,7 +122,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     makePerson, setFalls, fallingNow, shaped, keyHere, unkey, frameNo, lookThrough, through, savePicture, makeFilm,
     filming, setToVideo, openFinish, canModify, addModifier, solidEntries, built, grow, place, growChosen, addWorld,
     editMode, setEditMode, wholeLoop, moreOrLess, linkedNow, allCorners, editMore, brush, setBrush, addObject,
-    addEntries, picker, exports, setAsking, menu, own, turnTo, frame, exportGlb, objects, wrap, rendered, modal,
+    addEntries, picker, exports, setAsking, menu, own, turnTo, frame, wrap, rendered, modal,
     gesture, path, viewCam, viewFov, camObject, pictureOf, picturesIn, solids, stroke, playing, taking, setRendered,
     setNote, canvas, press, hover, pressTwice, personNow, w, h, onFacing, rayFor, setPlaying, setTrying, keepPose,
     changePerson, pushing, saved, setPushing, playFall, planting, plantSize, setPlantSize, geometry, changePlace,

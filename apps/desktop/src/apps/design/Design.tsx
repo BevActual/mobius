@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { type PointerEvent as ReactPointerEvent, type ReactNode, type CSSProperties, useEffect, useId, useState, useRef } from 'react';
 import { type SidebarWords, NotesSidebar, newItemIn } from '../../common/library/NotesSidebar';
 import { type NotesState, newestPage } from '../../common/library/useNotes';
-import { ToolbarUndoFrom, BAR_ICONS, ToolbarControls, PanelLayout, useToolbarTabs, FootTools, PanelTab, useShowPanelTab, useStepBack, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
+import { ToolbarUndoFrom, BAR_ICONS, PanelLayout, FootTools, PanelTab, useShowPanelTab, useStepBack, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
 import { DesignBar } from './DesignBar';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { RowCover, useWall, hasWork, WorkWall } from '../../common/library/WorkWall';
@@ -55,17 +55,8 @@ function TextBody({ node, doc }: { node: DesignNode; doc: DesignDoc }) {
 
 const TOOL_NAME: Record<Exclude<Tool, 'move' | 'pen' | 'comment'>, string> = { frame: 'a frame', rect: 'a rectangle', ellipse: 'an ellipse', polygon: 'a polygon (Shift keeps it even)', star: 'a star (Shift keeps it even)', line: 'a line (Shift keeps it to 45°)', text: 'a text box' };
 
-const DESIGN_TABS = [{ id: 'home', label: 'Draw', key: 'D' }, { id: 'prototype', label: 'Prototype', key: 'P' }, { id: 'handoff', label: 'Hand off', key: 'H' }] as const;
 
-function DesignTabs() {
-  useToolbarTabs(DESIGN_TABS);
-  return null;
-}
 
-const barText = (label: string, title: string, onClick: () => void, disabled = false, pressed?: boolean) => (
-  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={disabled}
-    {...(pressed === undefined ? {} : { 'aria-pressed': pressed })} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
-);
 
 /**
  * The mask over a layer as a CSS clip in its own box: the mask's outline moved, and turned back, into the layer's box.
@@ -129,7 +120,7 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
   const w6 = { ...w5, ...useEditing(w5, later) };
   const showPanel = useShowPanelTab();
   // The page as a website is a place inside the design: the way back is at the top left.
-  useStepBack('design', w6.foot && w6.siteOn ? { label: 'Design', run: () => w6.setPart('draw') } : null);
+  useStepBack('design', w6.siteOn ? { label: 'Design', run: () => w6.setPart('draw') } : null);
   const {
     doc, parsed,
   } = w6;
@@ -194,12 +185,6 @@ function OpenDesign({ designs, review, listPanels = [], onOpenFile, onOpenInCode
     { label: pickedFrames.length ? 'Export picked frames as PDF' : 'Export page as PDF', disabled: shownFrames.length === 0, run: () => void exportAs('pdf', pickedFrames.length ? pickedFrames : shownFrames.map((f) => f.id), pages.find((x) => x.id === page)?.name) },
     { label: 'Copy frame as React', separated: true, disabled: !outOf, run: () => { if (outOf) void asReact(outOf, 'copy'); } }];
   const said = doc.comments?.filter((c) => !c.done).length ?? 0;
-  const zoomTools = <>
-    <button type="button" className="strip-btn design-tool" aria-label="Zoom out" title="Zoom out (Ctrl+−)" onClick={() => zoomTo(zoom * 0.8)}><Icon d="M5 10h10" /></button>
-    <button type="button" className="design-zoom" aria-label="Zoom" title="Actual size (Shift+0)" onClick={() => zoomTo(1)}>{Math.round(zoom * 100)}%</button>
-    <button type="button" className="strip-btn design-tool" aria-label="Zoom in" title="Zoom in (Ctrl+=)" onClick={() => zoomTo(zoom * 1.25)}><Icon d="M5 10h10M10 5v10" /></button>
-    <button type="button" className="strip-btn design-tool" aria-label="Fit" title="Fit everything (Shift+1)" onClick={fit}><Icon d={ICON.fit} /></button>
-  </>;
   return (
     <section className="design-page" aria-label="Design">
       <ToolbarUndoFrom canUndo={history.canUndo} canRedo={history.canRedo} />

@@ -15,7 +15,7 @@ import { EmptyState } from '../../../common/basics/EmptyState';
 import type { NotesState } from '../../../common/library/useNotes';
 import { useUndo } from '../../../common/basics/useUndo';
 import { useUndoKeys } from '../../../common/basics/undo-keys';
-import { AppMenu, BAR_ICONS, barIcon, Button, Dialog, FootTools, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, TextRow, ToolbarControls, ToolbarUndoFrom, useNoSide, useOneBar, useStepBack, ValueRow, type BarTool, type MenuEntry } from '../../../ui';
+import { BAR_ICONS, barIcon, Button, Dialog, FootTools, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, TextRow, ToolbarUndoFrom, useStepBack, ValueRow, type BarTool, type MenuEntry } from '../../../ui';
 
 const SELECT = barIcon('M5 3.500 15 9l-4.500 1.200L13 15.500l-1.800.8-2.400-5.200L5 14z');
 const PEN = barIcon('m4 16 1.200-5L11.500 4.500l4 4L9 14.800zM4 16l4.500-4.500');

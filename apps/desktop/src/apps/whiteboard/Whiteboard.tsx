@@ -8,17 +8,17 @@ import { RowCover, WorkWall, hasWork, useWall } from '../../common/library/WorkW
 import { useFileReview } from '../../review/useFileReview';
 import { useUndo } from '../../common/basics/useUndo';
 import {
-  BOARD_COLORS, COLOR_NAMES, alignItems, arrange, distributeItems, movingWith, type Align, type ArrowHeads, type ArrowLine, type ArrowRoute, ARROW_ROUTES, SHAPE_OUTLINES, arrowPath, boardBounds, boundsOf, changedItems, freshItemId, isBoxed, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard,
+  BOARD_COLORS, alignItems, arrange, distributeItems, movingWith, type Align, type ArrowHeads, type ArrowRoute, SHAPE_OUTLINES, arrowPath, boardBounds, boundsOf, changedItems, freshItemId, isBoxed, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard,
   pasteItems, tidyItems, insideSection, vote, clearVotes, voteResults, votable, sectionOrder, leanOf, ownName, type Board, type BoardColor, type BoardItem, type Boxed, type Rect, type ShapeKind,
 } from './board-format';
 import { pageKey, type NotesState } from '../../common/library/useNotes';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
-import { barHeight, AllSettings, PanelTab, PointMenu, SidebarRow, SidebarSection, useNoSide, useOneBar, ToolbarUndoFrom, type MenuEntry } from '../../ui';
-import { WhiteboardBar, BoardChosen, BoardFoot, BoardPaint, BoardToDo, BoardZoom, type Chosen } from './WhiteboardBar';
+import { barHeight, AllSettings, PanelTab, PointMenu, SidebarRow, SidebarSection, ToolbarUndoFrom, type MenuEntry } from '../../ui';
+import { WhiteboardBar, BoardChosen, BoardFoot, BoardToDo, BoardZoom, type Chosen } from './WhiteboardBar';
 import { BOARD_TEMPLATES, addTemplate, type BoardTemplate } from './board-templates';
 import { boardSvg } from './board-export';
 import { BoardCard } from './BoardCard';
-import { BoardTimer, TIMER_MINUTES } from './board-timer';
+import { TIMER_MINUTES } from './board-timer';
 import { addSketch, readSketch, sketchSays, type Sketch } from './board-sketch';
 import { MOST_NOTES, addNotes, notesIn, type NoteGroup } from './board-lines';
 import { HOLD_MS, HOLD_SLOP } from '../paint/paint-quickshape';

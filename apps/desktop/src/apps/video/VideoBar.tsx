@@ -94,7 +94,7 @@ function toolsOf({ shot, onSplit, onStart, onEnd, onTitleCard, onCaption, onWrit
 
 export function VideoBar({ name, ...film }: VideoTools & { /** What the film's name offers there. */ name: readonly MenuEntry[] }) {
   const { part, onPart, shot, onAddClips, onMake, onTitleCard, onCaption, footage, more, onExport, exportTitle, exporting } = film;
-  const { split, starts, ends, pauses, words, make, write, plainLook, mute, own, chosen } = toolsOf(film);
+  const { split, starts, ends, pauses, words, make, write, plainLook, mute, chosen } = toolsOf(film);
   const add: MenuEntry[] = [
     { label: 'Clips from this computer…', icon: ICONS.clips, run: onAddClips },
     { label: 'Make a shot…', icon: ICONS.make, run: onMake },

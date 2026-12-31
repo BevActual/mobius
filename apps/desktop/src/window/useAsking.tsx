@@ -6,7 +6,6 @@ import { type SettingByMobius, conversationIdFor, MAIN_BOT_ID, botOfConversation
 import type { AppId } from '../apps';
 import { hereOf, DEBUG_TEST, sheetItem, noteContext, suggestionsFor } from '../mobius/surface';
 import { saveTyped } from '../common/basics/saveBeforeQuit';
-import { usePinnedView } from '../apps/database/views/Views';
 import type { TileTarget } from '../apps/database/views/views-data';
 import type { TerminalEntry } from '../apps/code/terminal/useTerminal';
 import { terminalFixPrompt } from '../apps/code/code-mobius';
@@ -269,7 +268,6 @@ export function useAsking(w: WithSidePanels) {
     return () => window.removeEventListener(OPEN_SPEAKING_SETTINGS, open);
   }, [setSettingsOpen]);
   // Views (Database's dashboards): what their tiles read, and where a tile leads. Home shows the pinned one.
-  const homeView = usePinnedView();
   const viewApps = { tasks: tasks.all, events: calendar.events, calendars: calendar.calendars, mail: { messages: mail.messages, unread: mail.counts.all, accounts: mail.accounts.length }, notes: notes.notebooks, conversations: conversation.list };
   const openViewTarget = (t: TileTarget) => {
     if (t.kind === 'app') openApp(t.app);
@@ -294,7 +292,7 @@ export function useAsking(w: WithSidePanels) {
     settingsChanged, setSettingsChanged, askHere, setAskHere, askHereNow, closeAskHere, savingAbility, handBack,
     incoming, setIncoming, startWithMobius, debugTest, askAboutDesign, triageMail, startsFor, pagePinned, togglePin,
     openFavourite, currentFavourite, edit, setup, setSetup, finishSetup, openLearn, closeLearn, settingHit,
-    setSettingHit, openSettingHit, openSettingsAt, openRemembered, openListening, homeView, viewApps, openViewTarget,
+    setSettingHit, openSettingHit, openSettingsAt, openRemembered, openListening, viewApps, openViewTarget,
     fixTerminal, askAboutTerminal,
   };
 }

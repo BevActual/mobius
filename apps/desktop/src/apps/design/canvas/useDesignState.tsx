@@ -1,6 +1,6 @@
 /** What the open design keeps: what is chosen, the tool, the view, and what is being dragged or typed. */
 import { useState, useRef, useMemo, useEffect } from 'react';
-import { useListAside, useNoSide, useOneBar } from '../../../ui';
+import { useListAside } from '../../../ui';
 import type { DesignPart } from '../DesignBar';
 import { useAllSettings } from './ChosenCard';
 import { type DesignDoc, parseDesign, type DesignNode, type DesignFrame } from '../design-format';

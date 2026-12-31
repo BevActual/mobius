@@ -6,7 +6,7 @@ import { MOTION_WORDS } from '../../../common/people/guest-words';
 import { EmptyState } from '../../../common/basics/EmptyState';
 import { useUndo } from '../../../common/basics/useUndo';
 import type { NotesState } from '../../../common/library/useNotes';
-import { AppMenu, BAR_ICONS, Button, Dialog, FootTools, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, useInspector, useNoSide, useOneBar, useShowPanelTab, type MenuEntry } from '../../../ui';
+import { BAR_ICONS, Button, Dialog, FootTools, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, ToolbarUndoFrom, useInspector, useShowPanelTab, type MenuEntry } from '../../../ui';
 import {
   MAX_LAYERS, PRESETS, SIZES, applyPreset, boxOf, frameAt, newLayer, parseComposition, setValue, toFrame, toggleKey, valueAt, writeComposition,
   type Composition, type Drawn, type Layer, type LayerKind, type PropName, type Stage,
@@ -34,8 +34,6 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
 ];
 const REPLAY = <path d="M15.5 10a5.5 5.5 0 1 1-1.8-4.05M15.5 3.8v3.2h-3.2" />;
 const PLUS = <path d="M10 4.5v11M4.5 10h11" />;
-/** A shape with its trail: a ready-made move. */
-const MOVE = <><path d="M13 5.500 17.500 10 13 14.500 8.500 10z" /><path d="M2.500 8h3.500M3.500 12H6" /></>;
 const FONTS = { sans: 'var(--font, Inter), system-ui, sans-serif', serif: "'Iowan Old Style', Charter, Georgia, serif", mono: "'JetBrains Mono', ui-monospace, monospace" } as const;
 
 /** Bytes as base64, in pieces so a big file does not overflow the call stack. */

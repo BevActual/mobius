@@ -39,13 +39,13 @@ import { FILTERS_KEY, readKept, TYPING_KEY, useFiltered, writeKept } from './she
 import { COL_W, textWidth, useSheetSums } from './sheets-sums';
 import { ChangeBar, TryAnotherContext, WhyThis } from '../../review/ReviewBar';
 import { SheetChartCards } from './SheetCharts';
-import { SelectionStat, SelectionStats, SheetSums, SheetTabs } from './SheetFoot';
+import { SelectionStats, SheetSums, SheetTabs } from './SheetFoot';
 import { changeSays, footSums, type ChangeSays } from './sheets-says';
 import { SideNew, type Start } from '../../common/library/SideNew';
 import { FromMobius } from '../../common/between/FromMobius';
 import { useOnlySpace, type ListSpace } from '../../common/library/NotesSidebar';
 import { onFindKey } from '../../ui/find-box';
-import { Button, Chart, Dialog, Menu, PanelTab, PointMenu, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useNoSide, useOneBar, useToolbarTabs, UndoToast, type MenuEntry, useListPlace } from '../../ui';
+import { Button, Dialog, Menu, PanelTab, PointMenu, TextField, ToolbarControls, ToolbarUndoFrom, UndoToast, type MenuEntry, useListPlace } from '../../ui';
 import { SheetsBar, type CellStyles, type ToneEntry } from './SheetsBar';
 import { SheetCard } from './SheetCard';
 import { AppGlance, useGlanceSlot } from '../../common/basics/PanelSlots';
@@ -112,7 +112,7 @@ function BookBoxes({ sheets }: { sheets: SheetsState }) {
 }
 
 /** The workbooks, each with its sheets. */
-export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = null }: { /** The space the window is in (docs/design/spaces.md): the list can be narrowed to the workbooks it holds, and a workbook's menu adds it or takes it out. */ space?: ListSpace | null; sheets: SheetsState; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
+export function SheetsSidebar({ sheets, changed, starts, onStart, space = null }: { /** The space the window is in (docs/design/spaces.md): the list can be narrowed to the workbooks it holds, and a workbook's menu adds it or takes it out. */ space?: ListSpace | null; sheets: SheetsState; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
   const [query, setQuery] = useState('');
   const [only, setOnly] = useOnlySpace();
   const [bookMenu, setBookMenu] = useState<{ x: number; y: number; name: string } | null>(null);
@@ -217,37 +217,8 @@ function functionAround(text: string, caret: number): (typeof FUNCTIONS)[number]
 }
 
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
-const ICONS = {
-  undo: 'M7.5 5.5 4 9l3.5 3.5M4.5 9H12a4 4 0 0 1 0 8h-2',
-  redo: 'M12.5 5.5 16 9l-3.5 3.5M15.5 9H8a4 4 0 0 0 0 8h2',
-  sum: 'M14.5 4.5h-9l5 5.5-5 5.5h9',
-  table: 'M3.5 4.5h13v11h-13zM3.5 8.5h13M3.5 12h13M8 4.5v11',
-  sort: 'M6 4v12M3.5 13.5 6 16l2.5-2.5M11 6h6M11 10h4.5M11 14h3',
-  header: 'M3.5 4.5h13v11h-13zM3.5 8h13',
-  format: 'M14.5 5.5l-9 9M6.5 5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM13.5 12a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z',
-  fill: 'M4 9.5 9.5 4l6 6-5.5 5.5a1.4 1.4 0 0 1-2 0l-4-4a1.4 1.4 0 0 1 0-2zM4 10h11.5M3.5 17.5h13',
-  ink: 'M6 14.5 10 4l4 10.5M7.4 11h5.2M3.5 17.5h13',
-  align: 'M4 5h12M4 8.5h8M4 12h12M4 15.5h8',
-  border: 'M3.5 3.5h13v13h-13zM10 3.5v13M3.5 10h13',
-};
 
-/** Sheets' own tabs in the top bar (View is the shell's): Home, Insert, Formulas and Data, as in Excel. */
-const SHEET_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'insert', label: 'Insert', key: 'N' }, { id: 'formulas', label: 'Formulas', key: 'M' }, { id: 'data', label: 'Data', key: 'A' }] as const;
-function SheetToolbarTabs() {
-  useToolbarTabs(SHEET_TABS);
-  return null;
-}
-const chartIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V9M8.5 16V5M13 16v-5M3 16.5h14" /></svg>;
-/** The Chart tab, while a chart under the grid is chosen. */
-function ChartTab({ when }: { when: boolean }) {
-  useContextualTab({ id: 'chart', label: 'Chart', icon: chartIcon, key: 'J', when });
-  return null;
-}
 const CHART_KINDS: { id: SheetChart['kind']; label: string }[] = [{ id: 'column', label: 'Column' }, { id: 'line', label: 'Line' }, { id: 'area', label: 'Area' }];
-const toolText = (label: string, title: string, onClick: () => void, extra: { pressed?: boolean; disabled?: boolean; danger?: boolean; className?: string } = {}) => (
-  <button type="button" className={`strip-btn bar-text-btn${extra.className ? ` ${extra.className}` : ''}`} title={title} disabled={extra.disabled} data-danger={extra.danger || undefined}
-    {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onMouseDown={keep} onClick={onClick}>{label}</button>
-);
 
 /**
  * The small bar at a block of chosen cells: the few things done most to a selection, and Ask Mobius. It sits under the

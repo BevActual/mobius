@@ -10,7 +10,7 @@ import { BRIEF_TITLE, briefLines } from '../../apps/home/brief';
 import { DeskWidgets, useWidgets } from './DeskWidgets';
 import type { useMadeSpot } from '../../common/made/useMadeSpot';
 import { DeskMade } from './DeskMade';
-import { BriefPlay } from '../../apps/home/Home';
+import { BriefPlay } from '../../apps/home/BriefPlay';
 import { comingUp } from '../../common/work/projects-view';
 import { DeskJobs, type DeskJob } from './DeskJobs';
 import { Few } from './DeskFew';

@@ -1,14 +1,11 @@
 // The main window, part 6: the panels at the sides, how wide they are, and which of them show.
 import { useRef, useEffect, useState, type ReactNode, useMemo, useLayoutEffect, useCallback } from 'react';
 import type { AppId } from '../apps';
-import { suggestionsFor, isStarter } from '../mobius/surface';
 import { switchIn, morphOut } from '../common/basics/motion';
 import type { Side } from '../common/basics/resize';
-import { eventsOn } from '../common/time/calendar-view';
 import { fitDocks } from './dock-fit';
-import type { AppMenuState, PanelSpec } from '../ui';
+import type { PanelSpec } from '../ui';
 import { nest, smartView } from '../common/time/tasks-view';
-import { toRead } from '../apps/browser/reader/reader-format';
 import { appOfTurn, appOfTool } from '../mobius/activity';
 import { asksForSheet } from './shortcut-sheet';
 import { useWorkingLook } from '../mobius/working-look';
@@ -18,63 +15,19 @@ import type { WithWorkTabs } from './useWorkTabs';
 
 export function useLayout(w: WithWorkTabs) {
   const {
-    inTasks, tasks, notes, calendar, activity, needsYou, conversation, browser, docs, sheets, slides, code, video,
-    skills, songs, photos, recorder, paint, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, health, formsList,
-    decks, faces, pdfs, views, databases, terminal, research, reading, mail, chatOpen, app, setChatOpen, panes,
+    inTasks, tasks, activity, conversation, 
+    photos, books, 
+    databases, mail, chatOpen, app, setChatOpen, panes,
     turnMarks, sideMode, appearance, split, inBrowser, inMail, inMessages, inCode, inDesign, inWhiteboard,
     inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits, inNotebook, inMoney, inHealth, inForms, inCards, inType, inViews, inResearch,
     inReader, inDatabase, inTerminal, inFiles, inWiki, inPhoto, inPaint, inMusic, inVideo, inSkills, inNotes, inDocs,
-    inSheets, inSlides, inCalendar, shows, inActivity, inChanges, settings, surface, miniOpen, settingsOpen, openHere,
+    inSheets, inSlides, inCalendar, shows, inActivity, inChanges, miniOpen, settingsOpen, openHere,
   } = w;
   // A list counts its tasks as it shows them: subtasks sit under their task and are not counted on their own.
   const tasksHere = inTasks ? (tasks.view.kind === 'list' ? nest(tasks.all[tasks.view.name] ?? []).map((n) => n.task) : smartView(tasks.view.id, tasks.all, new Date()).map((x) => x.task)) : [];
   const tasksOpen = tasksHere.filter((t) => !t.done).length;
   const tasksDone = tasksHere.length - tasksOpen;
-  const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   // A count under an app in the hub, or nothing when there are none ("0 workbooks" says less than a blank line).
-  const some = (n: number, one: string, after = '') => (n === 0 ? '' : plural(n, one) + after);
-  const dueToday = smartView('today', tasks.all, new Date()).length;
-  const openTasks = tasks.lists.reduce((sum, l) => sum + l.open, 0);
-  const pages = notes.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0);
-  const eventsToday = eventsOn(calendar.events, new Date()).length;
-  const hubStatus: Partial<Record<AppId, string>> = {
-    agent: activity ? activity.label : needsYou > 0 ? `${needsYou} waiting for you` : some(conversation.list.length, 'conversation'),
-    browser: some(browser.tabs.length, 'tab', ' open'),
-    notes: some(pages, 'page'),
-    docs: some(docs.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'document'),
-    sheets: some(sheets.workbooks.length, 'workbook'),
-    slides: some(slides.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'deck'),
-    code: some(code.projects.length, 'project'),
-    video: some(video.projects.length, 'project'),
-    recorder: some(recorder.all.length, 'recording'),
-    skills: some(skills.list.length, 'skill'),
-    studio: some(songs.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'song'),
-    photo: some(photos.albums.reduce((sum, a) => sum + a.photos.length, 0), 'photo'),
-    canvas: some(paint.list.length, 'picture'),
-    design: some(designs.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'design'),
-    board: some(boards.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'board'),
-    publish: some(publish.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'publication'),
-    motion: some(motion.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'animation'),
-    cad: some(cad.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'part'),
-    scene: some(scenes.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'scene'),
-    circuits: some(circuits.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'circuit'),
-    rooms: some(homes.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'home'),
-    notebook: some(nbooks.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'notebook'),
-    health: some(health.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'record'),
-    money: some(books.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'book'),
-    forms: some(formsList.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'form'),
-    cards: some(decks.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'deck'),
-    type: some(faces.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'typeface'),
-    pdf: some(pdfs.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'PDF'),
-    views: some(views.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'dashboard'),
-    database: some(databases.list.length, 'database'),
-    terminal: terminal.processes.some((p) => p.running) ? `${plural(terminal.processes.filter((p) => p.running).length, 'command')} running` : 'Your workspace',
-    research: some(research.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'report'),
-    reader: some(toRead(reading.notebooks).length, 'article', ' to read'),
-    mail: mail.accounts.length === 0 ? 'Add an account' : mail.counts.all > 0 ? `${mail.counts.all} unread` : 'All read',
-    tasks: dueToday > 0 ? `${dueToday} due today` : openTasks > 0 ? `${openTasks} to do` : 'All done',
-    calendar: eventsToday > 0 ? `${plural(eventsToday, 'event')} today` : 'Nothing today',
-  };
   // Browser (marked, panel look): Mobius closes on going to the Browser, so the page has the room, and comes back as it
   // was on leaving. A window that opens on a page (a link from outside) keeps Mobius as the start-up choice says.
   const chatBeforeBrowser = useRef<boolean | null>(null);
@@ -117,7 +70,6 @@ export function useLayout(w: WithWorkTabs) {
       : reviewIn ? 'review' : undefined;
   // Working in an app that is not on screen: a line at the title row's end says what and where, and goes there.
   const workingElsewhere = busyIn && !onScreen(busyIn) ? busyIn : null;
-  const sheetOwn = useRef<AppMenuState | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const el = event.target instanceof HTMLElement ? event.target : null;
@@ -199,8 +151,8 @@ export function useLayout(w: WithWorkTabs) {
   const hides = useRef(0);
   const hideRight = useCallback(() => { const mine = ++hides.current; void morphOut(document.querySelector<HTMLElement>('.dock.right > .chat'), 'right').then(() => { if (hides.current === mine) setChatOpen(false); }); }, []);
   return {
-    tasksDone, hubStatus, chatBeforeBrowser, learnOpen, setLearnOpen, sheetOpen, setSheetOpen, look, busyIn,
-    mobiusHere, workingElsewhere, sheetOwn, learnFrom, focusToken, setFocusToken, talkToken, setTalkToken,
+    tasksDone, chatBeforeBrowser, learnOpen, setLearnOpen, sheetOpen, setSheetOpen, look, busyIn,
+    mobiusHere, workingElsewhere, learnFrom, focusToken, setFocusToken, talkToken, setTalkToken,
     launcherOpen, setLauncherOpen, addressDraft, setAddressDraft, notice, setNotice, address, opener, ownListRef,
     ownListPanels, hasRight, rightFloating, rightOpen, drag,
     setDrag, hovering, setHovering, windowWidth, rightWidth, rightDock, hides, hideRight,

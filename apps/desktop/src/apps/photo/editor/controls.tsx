@@ -2,8 +2,8 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useMemo, useEffect } from 'react';
 import { AMOUNT_NAMES, type Band, type CurvePoints, type Channel, MAX_CURVE_POINTS, curveAt, CHANNEL_NAMES, type AreaKind, sameLook, takeSnapshot, MAX_SNAPSHOTS, changeSnapshot, withSnapshot } from '../photo-edit';
 import { type PhotosState, spansLibrary, albumTitle } from '../usePhotos';
-import { Slider as UiSlider, useToolbarTabs, type MenuEntry, ToolbarControls, ToolbarItem } from '../../../ui';
-import { FLAG, LIBRARY_TAB, EDIT_TAB, OUTPUT_TAB, Icon } from './parts';
+import { Slider as UiSlider } from '../../../ui';
+import { FLAG, Icon } from './parts';
 import { useThumbs, RenameField } from './grid';
 
 

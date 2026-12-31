@@ -4,7 +4,7 @@ import type { TerminalEntry, TerminalState } from './useTerminal';
 import { ansiCss, ansiRuns, plainText } from './terminal-ansi';
 import { commonStart, completeLine, findAll, searchHistory, suggestion, wordAt } from './terminal-complete';
 import { FileIcon, placeIcon } from '../../../common/library/file-icons';
-import { BAR_ICONS, OneBarTools, ToolbarControls, ViewSwitch, useOneBar, type BarModes } from '../../../ui';
+import { BAR_ICONS, OneBarTools, type BarModes } from '../../../ui';
 import { ShellPage } from './TerminalShell';
 import './terminal.css';
 

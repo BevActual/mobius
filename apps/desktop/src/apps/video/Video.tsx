@@ -40,7 +40,7 @@ import { filmLines, putBack, takeOutLines } from './film-words';
 import { useFilmWords } from './useFilmWords';
 import { usePauseCutter } from './usePauseCutter';
 import { WordsPanel } from './WordsPanel';
-import { AppSidebar, BAR_ICONS, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useInspector, useNoSide, useOneBar, useShowPanelTab, useToolbarTabs, type PanelSpec } from '../../ui';
+import { AppSidebar, BAR_ICONS, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarUndoFrom, useInspector, useShowPanelTab, type PanelSpec } from '../../ui';
 import { GuestList } from '../../common/people/GuestList';
 import { makeGuest, type Guest } from '../../common/people/guest-pages';
 import { FilmStatus, FilmStrip, filmSpeaks } from './FilmPlan';
@@ -117,16 +117,6 @@ const PART_HINTS: Record<VideoPart, string> = {
   cut: 'Choose a shot in the timeline to trim it, change its speed or move it.', look: 'Choose a shot in the timeline to change its color, let it move or fade it.',
   titles: 'Choose a shot in the timeline to put a title over it.', sound: 'Choose a shot in the timeline to change how loud it is.',
 };
-const VIDEO_TABS = [{ id: 'home', label: 'Edit', key: 'E' }] as const;
-const shotIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13v9h-13zM7 5.5v9M13 5.5v9" /></svg>;
-function VideoTabs({ shot }: { shot: boolean }) {
-  useToolbarTabs(VIDEO_TABS);
-  useContextualTab({ id: 'shot', label: 'Shot', icon: shotIcon, key: 'J', when: shot });
-  return null;
-}
-const barText = (label: string, title: string, onClick: () => void, disabled = false) => (
-  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
-);
 
 export function VideoSidebar({ video, pin, changed, animations, onVideo }: { video: VideoState; pin?: ReactNode; changed?: ReadonlySet<string>; /** Motion's animations, listed under the projects. */ animations?: Guest; /** Given while an animation is on screen: a project brings Video back. */ onVideo?: () => void }) {
   const [naming, setNaming] = useState(false);
@@ -634,8 +624,6 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
       { action: 'delete', label: 'Remove shot', keys: 'Delete', danger: true, separated: true, run: () => remove(s.id) },
     ] });
   };
-  /** The page a thing has its settings on; with a card beside what is chosen, it has them in the card already. */
-  const partFor = (p: VideoPart) => { };
   const setShot = (id: string, tag: string, fn: (s: Shot) => void) => edit({ ...cut, shots: cut.shots.map((s) => { if (s.id !== id) return s; const n = { ...s }; fn(n); n.out = Math.max(n.in + 0.1, n.out); return n; }) }, `${tag}:${id}`);
   const playheadIn = (id: string) => cut.shots[index]?.id === id && player.current && !isCard(cut.shots[index]!) ? Math.round(player.current.currentTime * 100) / 100 : null;
   /** A title card after the chosen shot, else at the end; chosen, its title ready to type. */
@@ -774,7 +762,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
   const overlayUp = () => { overlayDrag.current = null; };
 
   /** A clip put over the shots at `at`, chosen: a drawing falls on them with a shadow. */
-  const putOverlay = (clip: string, at = t) => { const got = addOverlay(cut, clip, at, video.lengthOf(clip), 'full', video.drawnAs(clip)); if (got) { edit(got.cut); setSelected(null); setSoundSel(null); setOverlaySel(got.id); partFor('cut'); } };
+  const putOverlay = (clip: string, at = t) => { const got = addOverlay(cut, clip, at, video.lengthOf(clip), 'full', video.drawnAs(clip)); if (got) { edit(got.cut); setSelected(null); setSoundSel(null); setOverlaySel(got.id); } };
   useEffect(() => { video.playhead.current = t; video.place.current = putOverlay; return () => { video.place.current = null; }; });
 
   // Dragging: shots to rearrange, clips from Footage to add, files from outside to bring in.
@@ -906,7 +894,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
     if (saved && !isNotesFailure(saved)) setExported(saved.file);
     else setExportError(saved && isNotesFailure(saved) ? saved.message : 'Video is not available here.');
   };
-  const putSound = (clip: string) => { const got = addSound(cut, clip, t, video.lengthOf(clip)); if (got) { edit(got.cut); setSelected(null); setSoundSel(got.id); partFor('sound'); } };
+  const putSound = (clip: string) => { const got = addSound(cut, clip, t, video.lengthOf(clip)); if (got) { edit(got.cut); setSelected(null); setSoundSel(got.id); } };
   const soundDetails = selSound && (
     <>
       <header className="video-inspector-head"><h2 data-own-name>Sound</h2><span title={selSound.clip}>{selSound.clip}</span></header>
@@ -1264,7 +1252,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
               <div key={v.id} role="option" tabIndex={0} aria-selected={overlaySel === v.id} className="video-sound video-overlay-block" data-past={v.at >= total || undefined}
                 data-drawn={paintOf(v.clip) ? true : undefined} data-missing={(paintOf(v.clip) && drawnOf(v) === null) || undefined} aria-label={`${clipLabel(v.clip)} at ${timecode(v.at)}${paintOf(v.clip) && drawnOf(v) === null ? ", can't be read" : ''}`} title={paintOf(v.clip) && drawnOf(v) === null ? `${clipLabel(v.clip)} can't be read from Paint, so the film is without it` : `${clipLabel(v.clip)} · from ${timecode(v.at)} for ${timecode(overlayLength(v))}. Drag to move it, or an end to trim it.`}
                 style={{ left: v.at * pxPerSec, width: Math.max(10, overlayLength(v) * pxPerSec) }}
-                onPointerDown={overlayDown(v, 'move')} onFocus={() => { setSelected(null); setSoundSel(null); setOverlaySel(v.id); partFor('cut'); }}>
+                onPointerDown={overlayDown(v, 'move')} onFocus={() => { setSelected(null); setSoundSel(null); setOverlaySel(v.id); }}>
                 {drawnOf(v) && <Painted className="video-overlay-thumb" paint={(g, w, h) => drawSmall(g, drawnOf(v)!, (v.in + v.out) / 2, w, h)} />}
                 <span className="video-sound-name">{clipLabel(v.clip)}{paintOf(v.clip) && drawnOf(v) === null && ' · missing'}</span>
                 {overlaySel === v.id && <>
@@ -1302,7 +1290,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
               <div key={a.id} role="option" tabIndex={0} aria-selected={soundSel === a.id} className="video-sound" data-past={a.at >= total || undefined}
                 aria-label={`${a.clip} at ${timecode(a.at)}`} title={`${a.clip} · from ${timecode(a.at)} for ${timecode(soundLength(a))}. Drag to move it, or an end to trim it.`}
                 style={{ left: a.at * pxPerSec, width: Math.max(10, soundLength(a) * pxPerSec) }}
-                onPointerDown={soundDown(a, 'move')} onFocus={() => { setSoundSel(a.id); setSelected(null); partFor('sound'); }}>
+                onPointerDown={soundDown(a, 'move')} onFocus={() => { setSoundSel(a.id); setSelected(null); }}>
                 {(() => {
                   const wave = waves[a.clip];
                   const width = Math.max(10, soundLength(a) * pxPerSec);
@@ -1334,16 +1322,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
     </div>
   ) };
   // Split, duplicate and remove: on Edit, and on Shot, which comes forward when a shot is chosen.
-  const cutTools = (
-    <div className="ui-toolbar-group video-cut-tools">
-      <button type="button" className="strip-btn" aria-label="Split at the playhead" title="Split at the playhead (S)" disabled={!canSplit} onClick={split}><Icon d="M10 3v14M6 6l-3 4 3 4M14 6l3 4-3 4" /></button>
-      <button type="button" className="strip-btn" aria-label="Duplicate shot" title={`Duplicate the chosen shot (${MOD()}D)`} disabled={!sel} onClick={() => sel && duplicate(sel.id)}><Icon d="M4 4h9v9H4zM7 7h9v9H7z" /></button>
-      <button type="button" className="strip-btn" aria-label="Remove shot" title="Remove the chosen shot (Delete)" disabled={!sel} onClick={() => sel && remove(sel.id)}><Icon d="M5 6h10M8 6V4.5h4V6M6.5 6l.7 9.5h5.6l.7-9.5" /></button>
-      <button type="button" className="strip-btn" aria-label="Title card" title={sel ? 'Put a title card after the chosen shot (T)' : 'Put a title card at the end (T)'} onClick={addCard}><Icon d="M3.5 5h13v10h-13zM7 8.5h6M10 8.5v4" /></button>
-    </div>
-  );
   const trimHere = (end: 'in' | 'out') => { if (!sel) return; const at = playheadIn(sel.id); if (at !== null) setShot(sel.id, end, (x) => { x[end] = at; }); };
-  const stillFrame = <button type="button" className="strip-btn" aria-label="Save still frame" title="Save the frame at the playhead as a picture" disabled={!shot || (unplayable && !isCard(shot))} onClick={() => void saveStill()}><Icon d="M3.5 6.5h3l1.5-2h4l1.5 2h3v9h-13zM10 13.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" /></button>;
   const exportingNow = exporting !== null && (
     <span className="video-exporting" role="status" aria-label="Exporting">
       <span className="video-progress" aria-hidden="true"><span style={{ width: `${Math.round(exporting * 100)}%` }} /></span>
@@ -1351,30 +1330,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
       <button type="button" className="btn" onClick={() => stopExport.current?.abort()}>Stop</button>
     </span>
   );
-  const zoomGroup = (
-    <div className="ui-toolbar-group video-zoom-group">
-      <label className="video-zoom" title="Zoom the timeline">
-        <Icon d="M4 10h12" />
-        <VideoRange aria-label="Zoom" min={10} max={240} step={1} value={Math.round(pxPerSec)} onChange={(e) => setZoom(Number(e.target.value))} />
-        <Icon d="M4 10h12M10 4v12" />
-      </label>
-      <button type="button" className="btn" disabled={zoom === null} onClick={() => setZoom(null)} title="Fit the cut to the timeline">Fit</button>
-    </div>
-  );
   // Export stays on every tab.
-  const exportButton = (
-        <div className="ui-toolbar-group">
-          {exporting === null && stillFrame}
-          {exporting === null ? (
-            <button type="button" className="btn primary video-export" disabled={!format || cut.shots.length === 0} onClick={() => void exportFilm()}
-              title={format ? 'Export the film to the project’s Exports folder' : 'This window cannot record video'}>
-              Export…
-            </button>
-          ) : (
-            exportingNow
-          )}
-        </div>
-  );
   const tools: ComponentProps<typeof VideoFoot> = {
     part: part,
     onPart: (p: VideoPart) => { setPart(p); setSoundSel(null); setOverlaySel(null); showTab('shot'); },

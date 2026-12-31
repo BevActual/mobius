@@ -66,8 +66,7 @@ import { linkTo, pageOfLink, pagesMatching } from '../../common/pages/note-links
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from '../notes/knowledge/wiki-links';
 import { isTemplate, acceptGroup, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from '../../common/pages/docs-view';
 import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
-import { AppMenu, BAR_ICONS, barHeight, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, PointMenu, Segmented, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useNoSide, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from '../../ui';
-import { APP_ICONS } from '../../common/basics/Rail';
+import { BAR_ICONS, barHeight, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, PointMenu, ToolbarUndoFrom, UndoToast, useInspector, type MenuEntry } from '../../ui';
 import { timeLabel } from '../../common/time/dates';
 import { relativeTime } from '../../common/time/relative-time';
 import { publishOutline, toHeading } from '../../common/pages/docs-outline';
@@ -77,7 +76,7 @@ import { docPictures } from './publish/publish-layout';
 import { picturesForOffice } from '../../common/media/drawn-picture';
 import { loadSetup, pageRule, saveSetup, textWidth, type PageSetup } from './doc-page-setup';
 import { Highlight } from '../../common/pages/note-highlight';
-import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
+import { WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
 import { docMath } from './doc-math';
 import { CiteBook, docCite } from './doc-cite';
@@ -86,7 +85,7 @@ import { DocWatermark, WATERMARKS, watermarkOf } from './doc-watermark';
 import { goalShare, MOST_GOAL, setWordGoal, wordGoal } from './doc-goal';
 import { DocCaption } from './doc-caption';
 import { AlignedHeading, AlignedParagraph, DocAlignment, alignAt, type DocAlign } from './doc-align';
-import { chosenPicture, docImage, DocPictureInLine, DocPictureLook, PICTURE_PLACES, PICTURE_WIDTHS, placedLook } from '../../common/pages/doc-picture';
+import { chosenPicture, docImage, DocPictureInLine, DocPictureLook } from '../../common/pages/doc-picture';
 import { DocTableKit, DocTableLook } from './doc-table';
 import { DocListLook, DocOrderedList } from './doc-list';
 import { DocSectionBreak, type SectionLook } from './doc-section';
@@ -283,8 +282,6 @@ function Panel({ label, buttonLabel, title, button, marked, children }: { label:
 /** The styles in the Aa panel, biggest first, as Apple Notes and Pages list them. */
 const STYLES_SHOWN = [STYLES[1], STYLES[2], STYLES[3], STYLES[0], STYLES[4]];
 
-/** Docs' tabs in the window's top bar, with their Alt letters. */
-const DOC_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'insert', label: 'Insert', key: 'N' }, { id: 'layout', label: 'Layout', key: 'P' }, { id: 'review', label: 'Review', key: 'R' }] as const;
 /** Share's choices: a copy, a file in another form, or paper. */
 const shareRows = (onShare: (how: ShareHow) => void, canEmail = false): MenuEntry[] => [
   { label: 'Copy', run: () => onShare('formatted') },
@@ -309,7 +306,7 @@ const isHistoryKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && e.altKey 
  * On the frame, Outline (the right dock's panel) and History are in the window's ⋯, and when the toolbar is short Checklist gives way
  * (it is in Aa's lists too) and Writing tools shows only its pen.
  */
-function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush = false }: {
+function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame }: {
   own?: DocBarOwn;
   /** In the top bar, the tools start right after the title rather than in its middle (Knowledge, as Sheets). */
   flush?: boolean;
@@ -352,16 +349,6 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
   const marked = state.bold || state.italic || state.strike || state.code || state.highlight || state.sup || state.sub || state.style !== 'p' || state.bullet || state.ordered || state.quote || state.task;
   const tableIcon = <Icon><rect x="3.5" y="4.5" width="13" height="11" rx="1.5" /><path d="M3.5 8.5h13M3.5 12h13M8 4.5v11M12 4.5v11" /></Icon>;
-  const tableRows: MenuEntry[] = [
-    { label: 'Add a row above', run: run((c) => c.addRowBefore()) },
-    { label: 'Add a row below', run: run((c) => c.addRowAfter()) },
-    { label: 'Add a column before', run: run((c) => c.addColumnBefore()) },
-    { label: 'Add a column after', run: run((c) => c.addColumnAfter()) },
-    { label: 'Delete the row', run: run((c) => c.deleteRow()), separated: true },
-    { label: 'Delete the column', run: run((c) => c.deleteColumn()) },
-    { label: 'Delete the table', run: run((c) => c.deleteTable()), danger: true },
-  ];
-  const imageIcon = <Icon><rect x="3.5" y="4.5" width="13" height="11" rx="1.5" /><circle cx="7.5" cy="8.5" r="1.2" /><path d="m4 14 4-3.5 3 2.5 2-1.5 3.5 2.5" /></Icon>;
   const one = inFrame;
   // Read aloud, chosen from Review: its button stands in the bar while it is wanted.
   const [reading, setReading] = useState(false);
@@ -369,15 +356,8 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
     // The timeless toolbar (Docs on the frame): the style, B I U, then lists, table and link, then Share. What is used
     // less often is at the top of the window's one ⋯ (AppMenu): the other lists and marks, Insert, Mobius's writing tools
     // and the document's options.
-    const styleName = STYLES.find((s) => s.id === state.style)?.label ?? 'Body';
-    const mobiusIcon = <svg viewBox="0 0 20 20" aria-hidden="true">{APP_ICONS.agent}</svg>;
     // The less-used tools give way first when the top bar is short of room: they drop into its ⋯ menu.
-    const btn = (label: string, title: string, pressed: boolean | undefined, onClick: () => void, icon: ReactNode, extra: { gives?: boolean } = {}) => {
-      const b = <button type="button" className="strip-btn doc-bar-btn" aria-label={label} title={title} {...(pressed === undefined ? {} : { 'aria-pressed': pressed })} onPointerDown={keep} onClick={onClick}>{icon}</button>;
-      return extra.gives ? <ToolbarItem priority="low">{b}</ToolbarItem> : b;
-    };
     const viewing = extras.mode === 'viewing';
-    const alignNow = ALIGN_WAYS.find((w) => w.id === (state.align ?? 'left')) ?? ALIGN_WAYS[0]!;
     // A table of contents at the caret, made from the headings now; inserted again, it is up to date.
     const insertToc = () => {
       const toc = tocMarkdown(headingsOf(editor.state.doc));
@@ -411,34 +391,6 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
       ...(extras.onSymbol ? [{ label: 'Insert a symbol…', run: extras.onSymbol }] : []),
       { label: 'Insert today’s date', keys: 'Alt+Shift+D', run: run((c) => c.insertContent(dateText(new Date()))) },
     ];
-    const more: MenuEntry[] = [
-      ...formats,
-      // Suggestions, all at once (one at a time from the page's right-click menu).
-      ...(state.suggestions > 0 ? [
-        { label: `Accept all suggestions (${state.suggestions})`, separated: true, run: () => { settleAll(editor, true); } },
-        { label: 'Reject all suggestions', run: () => { settleAll(editor, false); } },
-      ] : []),
-      // Mobius's writing tools: on the chosen words, or the whole document when none are chosen.
-      ...(onTool && !viewing ? WRITING_TOOLS.map((t, i) => ({ label: t.label, icon: mobiusIcon, disabled: busy, separated: i === 0, run: () => onTool(t.id, t.id === 'summarise' ? null : selectedText()) })) : []),
-      ...(extras.onComments ? [{ label: extras.commentsOpen ? 'Hide comments in the margin' : extras.comments ? `Show comments in the margin (${extras.comments} open)` : 'Show comments in the margin', run: extras.onComments, separated: true }] : []),
-      { label: extras.outline ? 'Hide the outline' : 'Show the outline', run: extras.onOutline, separated: !extras.onComments },
-      ...(extras.onHistory ? [{ label: 'Earlier versions…', keys: HISTORY_KEYS, run: extras.onHistory }] : []),
-      ...(extras.onPageSetup ? [{ label: 'Page setup…', run: extras.onPageSetup }] : []),
-      ...(extras.onGoal ? [{ label: 'Word goal…', run: extras.onGoal }] : []),
-      extras.font === 'serif'
-        ? { label: 'Use the sans-serif font', run: () => extras.onFont('sans') }
-        : { label: 'Use a serif font', run: () => extras.onFont('serif') },
-    ];
-    const text = (label: string, title: string, onClick: () => void, extra: { pressed?: boolean; disabled?: boolean; danger?: boolean } = {}) => (
-      <button type="button" className="strip-btn bar-text-btn" title={title} disabled={extra.disabled} data-danger={extra.danger || undefined}
-        {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onPointerDown={keep} onClick={onClick}>{label}</button>
-    );
-    const share = extras.onShare && (() => {
-      const onShare = extras.onShare;
-      return (
-        <Menu label="Share" align="end" entries={shareRows(onShare, extras.canEmail)} trigger={<button type="button" className="strip-btn doc-bar-btn" aria-label="Share" title="Copy, export or print this document"><Icon d="M10 3.5v9M6.5 7 10 3.5 13.5 7M5.5 10.5v5h9v-5" /></button>} />
-      );
-    })();
     const link = () => (state.link ? editor.chain().focus().extendMarkRange('link').unsetLink().run() : extras.onLink());
     // The one-row bar: Add, Style and Review; what is for the whole document is under its name (DocsBar.tsx).
     if (one) {

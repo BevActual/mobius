@@ -18,7 +18,7 @@ import { useMeetingsWith } from '../../common/people/ContactPanel';
 import { localDate } from '../../common/time/calendar-view';
 import { EmptyState } from '../../common/basics/EmptyState';
 import { onFindKey, onNewKey } from '../../ui/find-box';
-import { AppSidebar, BAR_ICONS, Button, Confirm, Dialog, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarUndoFrom, useListFolded, useNoSide, useOneBar, type MenuEntry } from '../../ui';
+import { AppSidebar, BAR_ICONS, Button, Confirm, Dialog, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarUndoFrom, useListFolded, type MenuEntry } from '../../ui';
 import { hueOf } from '../../common/people/Face';
 import { emailFile } from '../../common/between/email-file';
 import { ContactsBar } from './ContactsBar';
@@ -314,7 +314,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   );
 }
 
-function CardView({ p, now, people, onPick, onEdit, onEmail, onCall, onMeet, onOpenMail, onOpenEvent, more, onGroup }: {
+function CardView({ p, now, people, onPick, onEmail, onCall, onMeet, onOpenMail, onOpenEvent, onGroup }: {
   onMeet: ((invite: string) => void) | undefined;
   p: Contact; now: Date; people: readonly Contact[]; onPick: (p: Contact) => void; onEdit: () => void; onEmail: (a: string) => void; onCall: (phone: string) => void; onOpenMail: (id: string, subject: string) => void; onOpenEvent: (e: CalendarEvent) => void; more: MenuEntry[]; onGroup: (g: string) => void;
 }) {

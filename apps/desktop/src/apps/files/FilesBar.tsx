@@ -4,7 +4,7 @@ import { placeIcon } from '../../common/library/file-icons';
 import { isPlace } from './Drives';
 import { SORT_ENDS, SORTS } from '../../common/library/files-view';
 import { GoToFolderDialog } from './FilesGoTo';
-import { BAR_ICONS as I, Dot, Menu, OneBarEnd, OneBarTools, OneTool, useNoSide, useOneBarShell, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS as I, Dot, Menu, OneBarEnd, OneBarTools, OneTool, useOneBarShell, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
  * Files' tools in the one-row bar (docs/design/guide.md, The top bar): Add, and what can be done with what is chosen.
@@ -82,7 +82,7 @@ export function FilesBar({ files, shownAs, onNewFolder, onAdd, look, sorts, chos
       { label: 'Back', keys: 'Alt+Left', disabled: !files.canBack, run: files.back }, { label: 'Forward', keys: 'Alt+Right', disabled: !files.canForward, run: files.forward },
       ...own.map((t) => ({ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}) }))] },
     ...(sorts ? [{ label: 'Sort by', entries: [...sortRows, ...turn.map(({ separated: _line, ...e }) => e)] }] : []),
-    ...(look ? [{ label: 'Look', entries: looks.map(([id, label, d]) => ({ label: `As ${id === 'grid' ? 'pictures' : id === 'list' ? 'a list' : 'columns'}`, checked: look.now === id, icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>, run: () => look.set(id) })) }] : []),
+    ...(look ? [{ label: 'Look', entries: looks.map(([id,, d]) => ({ label: `As ${id === 'grid' ? 'pictures' : id === 'list' ? 'a list' : 'columns'}`, checked: look.now === id, icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>, run: () => look.set(id) })) }] : []),
   ];
   return <>
     {goTo && <GoToFolderDialog here={files.place.kind === 'folder' ? files.place.path : ''} shownAs={shownAs} onGo={(path) => { setGoTo(false); files.setPlace({ kind: 'folder', path }); }} onClose={() => setGoTo(false)} />}

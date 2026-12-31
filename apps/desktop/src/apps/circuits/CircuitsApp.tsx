@@ -13,7 +13,7 @@ import { WorkWall, hasWork, useWall } from '../../common/library/WorkWall';
 import { useUndo } from '../../common/basics/useUndo';
 import type { NotesState } from '../../common/library/useNotes';
 import type { SheetStart } from '../../common/library/starts';
-import { barHeight, AppMenu, BAR_ICONS, Button, Dialog, FootTools, Menu, OneBarAct, OneBarEnd, OneBarTools, OneTool, PanelLayout, PanelTab, PointMenu, Segmented, ToolbarControls, ToolbarUndoFrom, barIcon, useInspector, useListAside, useNoSide, useOneBar, useShowPanelTab, useStepBack, useToolbarTabs, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
+import { barHeight, BAR_ICONS, Button, Dialog, FootTools, OneBarAct, OneBarEnd, OneBarTools, OneTool, PanelLayout, PanelTab, PointMenu, ToolbarUndoFrom, barIcon, useInspector, useListAside, useShowPanelTab, useStepBack, type BarTool, type MenuEntry, type PanelSpec } from '../../ui';
 import { GROUPS, KINDS, boundsOf, endAt, freshId, inWords, kindOf, parseCircuit, pinAt, pinsOf, placed, bodyOf, same, settingOf, valueWords, writeCircuit, type Circuit, type Part, type Turn, type Vec2 } from './circuit-format';
 import { addWire, dots, fromLine, joinOnto, moveParts, remove, rename, routes, tidy, touch } from './circuit-route';
 import { KindIcon, Leads, PartDrawing, PartMarks, type Working } from './CircuitSymbol';
@@ -95,7 +95,6 @@ function FileCover({ path, modified }: { path: string; modified: number }) {
 }
 
 type Mode = 'circuit' | 'try' | 'board';
-const MODES = [{ id: 'circuit', label: 'Circuit', title: 'Circuit: draw it (1)' }, { id: 'try', label: 'Try it', title: 'Try it: see what it does (2)' }, { id: 'board', label: 'Board', title: 'Board: lay it out to be made (3)' }] as const;
 /** A window this wide has room for the circuit and a card; CARD is what the card takes of it. */
 const CARD_FITS = 860, CARD = 300;
 interface View { x: number; y: number; k: number }
@@ -144,8 +143,6 @@ export function circuitPrompt(words: string, c: Circuit, chosen: readonly string
 }
 const IDEAS = ['Make the light blink twice as fast', 'Add a second light that is on when the first is off', 'What does each part do?', 'Make it run from a 9 V battery'];
 
-const TABS = [{ id: 'home', label: 'Draw', key: 'D' }] as const;
-function CircuitTabs() { useToolbarTabs(TABS); return null; }
 
 function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAll, kicad }: ViewProps & BringIn & { onAll: () => void }) {
   // With the Desk on (docs/design/apps-and-the-desk.md): parts at the foot, a card beside the circuit, Run in the bar.
@@ -700,7 +697,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
     { label: 'Drawing', separated: true, checked: !onBoard, run: () => { if (onBoard) chooseMode('circuit'); } }, { label: 'Board', checked: onBoard, run: () => chooseMode('board') },
       ...(onSheet ? [{ label: 'Shopping list', disabled: rows.length < 2, run: partsList }] : []),
       { label: 'Open a KiCad schematic…', separated: true, run: kicad },
-    ...share.filter((e) => e.label !== 'Parts list in Sheets').map((e, i) => ({ ...e, separated: false })),
+    ...share.filter((e) => e.label !== 'Parts list in Sheets').map((e) => ({ ...e, separated: false })),
     { label: 'Fit it in the window', keys: 'F', separated: true, disabled: onBoard, run: () => { following.current = true; fit(); } },
   ];
   const show = (p: Problem) => {

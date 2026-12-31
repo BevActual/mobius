@@ -9,7 +9,7 @@ import { useUndo } from '../../../common/basics/useUndo';
 import { useUndoKeys } from '../../../common/basics/undo-keys';
 import type { NotesState } from '../../../common/library/useNotes';
 import { onPrintKey } from '../../../ui/find-box';
-import { AppMenu, BAR_ICONS, Button, Dialog, FootTools, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, Slider, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useNoSide, useOneBar, useShowPanelTab, type BarTool, type MenuEntry } from '../../../ui';
+import { BAR_ICONS, Button, Dialog, FootTools, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, Slider, Switch, TextField, ToolbarUndoFrom, useShowPanelTab, type BarTool, type MenuEntry } from '../../../ui';
 import {
   MARK_ROOM, PAPERS, PX_PER_MM, STYLE_IDS, cropMarks, STYLE_NAMES, addMaster, addPage, baselineStep, findItem, freshId, freshStory, isRight, linkFrame, masterItemsOn, movePage,
   pageNumber, parsePublication, removeItems, removeMaster, removePage, setStyle, spreads, styleVars, stylesOf, textArea, threadOf, unlinkFrame,

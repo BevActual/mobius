@@ -1,4 +1,4 @@
-import { BAR_ICONS as I, barIcon, OneBarTools, OverMenu, Segmented, useNoSide, useOneBarShell, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS as I, barIcon, OneBarTools, OverMenu, Segmented, useOneBarShell, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
  * Tasks' tools in the one-row bar (docs/design/guide.md, The top bar): adding first, then what can be done with the
@@ -67,7 +67,6 @@ export function TasksBar({ onAdd, look: { onHeading, filter, sort }, looks, days
   lists: readonly string[];
   picked: TasksPicked | null;
 }) {
-  const add: BarTool = { label: 'Add', name: 'Add a task', title: 'Add a task (N)', icon: barIcon('M10 4.500v11M4.500 10h11'), run: onAdd };
   const head: MenuEntry[] = onHeading ? [{ label: 'New heading', icon: ICONS.heading, run: onHeading }] : [];
   const tools: ToolList[] = [
     { label: 'List', entries: [{ label: 'New task', keys: 'N', run: onAdd }] },

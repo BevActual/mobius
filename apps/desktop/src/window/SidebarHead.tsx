@@ -1,9 +1,7 @@
-import { useOneBar } from '../ui';
 import { Reorder } from 'motion/react';
 import { useRef, useState, type ReactNode } from 'react';
-import { describeCombo, type Favourite } from '@mobius/shared';
+import { type Favourite } from '@mobius/shared';
 import { APP_ICONS } from '../common/basics/Rail';
-import { newKeys } from '../common/library/SideNew';
 import { afterPaint } from '../ui/frame';
 
 interface Props {
@@ -28,7 +26,7 @@ interface Props {
  * Zone 2 of the frame (docs/design/panel-layouts.md): the app sidebar's head, the same in every app. The app's name,
  * then New, then what the person pinned, then the app's own places.
  */
-export function SidebarHead({ title, create, favourites = [], onOpenFavourite, onUnpin, onReorderFavourites, currentFavourite, children }: Props) {
+export function SidebarHead({ title, favourites = [], onOpenFavourite, onUnpin, onReorderFavourites, currentFavourite, children }: Props) {
   // Pinned items being dragged: shown in their new order, saved when the drag ends.
   const [pinDrag, setPinDrag] = useState<Favourite[] | null>(null);
   const pinDragged = useRef(false);

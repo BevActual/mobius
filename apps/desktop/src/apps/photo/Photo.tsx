@@ -5,18 +5,18 @@ import { filterOf, lookOf, MAX_SNAPSHOTS, unedited, isFound, MAX_IMAGES, BLEND_N
 import { photoName, flippedCrop, exportWords, HANDLES, groupChanged, resetGroup, ASPECTS, photoFile } from './photo-view';
 import type { PhotosState } from './usePhotos';
 import { WhyThis, ReviewActions } from '../../review/ReviewBar';
-import { type MenuEntry, ToolbarUndoFrom, AppMenu, ToolbarControls, ToolbarItem, HoldButton, BeforeAfter, PointMenu, PanelTab, Menu, Select, TextField, type PanelSpec, useInspector, useNoSide, useOneBar, useStepBack, PanelLayout } from '../../ui';
+import { type MenuEntry, ToolbarUndoFrom, HoldButton, BeforeAfter, PointMenu, PanelTab, Menu, Select, TextField, type PanelSpec, useInspector, useStepBack, PanelLayout } from '../../ui';
 import { ExportDialog } from './PhotoExport';
 import { EMAIL_NEEDS_ACCOUNT } from '../../common/between/email-file';
-import { PhotoEditBar, PhotoOver } from './PhotoBar';
+import { PhotoEditBar } from './PhotoBar';
 import { PrintSheet } from './PhotoPrint';
 import { HdrSheet } from './PhotoHdr';
 import { PanoSheet } from './PhotoPano';
 import { PhotoMakePage } from './PhotoMake';
 import { ColourWheel } from '../../common/media/ColourWheel';
-import { copyParts, PASTE_HINT, CopyEditsDialog, CopyEdits, ExportOptions } from './editor/copyAndExport';
-import { PhotoTabs, OutputTools, Slider, Section, AMOUNT_TINTS, CurveEditor, bandTint, AREA_NAMES, Snapshots, Filmstrip } from './editor/controls';
-import { EDIT_TAB, Icon, PLUS, CLOSE, type Tab } from './editor/parts';
+import { copyParts, PASTE_HINT, CopyEditsDialog } from './editor/copyAndExport';
+import { Slider, Section, AMOUNT_TINTS, CurveEditor, bandTint, AREA_NAMES, Snapshots, Filmstrip } from './editor/controls';
+import { Icon, PLUS, CLOSE, type Tab } from './editor/parts';
 import { Slideshow } from './editor/slideshow';
 import { Marks, addToFirstAlbum, PhotoGrid } from './editor/grid';
 import { PhotoInfoButton, Keywords, People } from './editor/details';
@@ -48,7 +48,6 @@ function shownSize(img: HTMLImageElement, g: Geometry): string {
   return `${Math.round(w * g.crop.w)} × ${Math.round(h * g.crop.h)}`;
 }
 
-const TABS: readonly { id: Tab; name: string }[] = [{ id: 'adjust', name: 'Adjust' }, { id: 'filters', name: 'Filters' }, { id: 'crop', name: 'Crop' }, { id: 'retouch', name: 'Retouch' }, { id: 'fill', name: 'Fill' }];
 
 const TAB_LABELS: Record<Tab, string> = { adjust: 'Adjustments', filters: 'Filters', crop: 'Crop', retouch: 'Retouch', fill: 'Fill', snapshots: 'Snapshots' };
 

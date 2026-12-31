@@ -2,24 +2,23 @@ import { PagePreview, Starts } from '../../common/library/StartChoices';
 import { TASK_STARTS } from '../../common/library/starts';
 import { assignEntries, taskAssignment } from '../../common/people/assign';
 import { startBranch } from '../code/code-branch';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { onCommand } from '../../common/basics/commands';
 import type { ProjectMilestone, TaskAt, TaskHeading, TaskItem, TaskRepeat } from '@mobius/shared';
-import { canWaitFor, isWaiting, waitsWords, arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, REPEATS, repeatName, searchTasks, SMART_VIEWS, tagSearched, tasksTagged, withTags, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from '../../common/time/tasks-view';
+import { canWaitFor, isWaiting, waitsWords, arrange, byDay, byDone, byList, DEFAULT_LIST_NAME, planDay, SOMEDAY, upcomingDay, whenLabel, TASK_FILTERS, TASK_SORTS, type TaskFilter, type TaskSort, dueLabel, isoDay, listColor, nest, repeatName, searchTasks, SMART_VIEWS, tagSearched, tasksTagged, withTags, smartName, smartView, splitDone, tasksGlance, timeWords, type Located, type SmartView } from '../../common/time/tasks-view';
 import { taskKey, type Chosen, type TasksState } from './useTasks';
 import { useArrivals } from '../../common/basics/arrive';
 import { ChangeBar, ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { keepTurn, turnId } from '../../review/ReviewStrip';
 import { useTurnFileChanged } from '../../common/work/liveMarks';
 import { tasksIn } from '../../common/time/tasks-view';
-import { FromRow } from '../../common/between/GoesWith';
 import type { HubTarget } from '../../common/work/search-hub';
 import { NewTask, NewTaskFoot } from './NewTask';
 import { TasksNext, TasksToday, useEventsToday, useMinute } from './TasksToday';
 import { doneToday } from './tasks-day';
 import { SideNew, type Start } from '../../common/library/SideNew';
 import { FromMobius } from '../../common/between/FromMobius';
-import { AppSidebar, DateField, Menu, PointMenu, Select, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, PanelLayout, PanelTab, useInspector, useNoSide, useOneBar, useToolbarTabs, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from '../../ui';
+import { AppSidebar, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, UndoToast, PanelLayout, PanelTab, useInspector, ToolbarUndoFrom, type MenuEntry, type PanelSpec } from '../../ui';
 import { TasksAs, TasksBar, TasksOver, type ListAs, type TasksLook } from './TasksBar';
 import { TasksTimeline } from './TasksTimeline';
 import { daysOf } from '../../common/time/task-days';
@@ -31,21 +30,9 @@ import { showPiece } from '../../common/between/pieces';
 import { foldWhile } from '../../common/basics/app-motion';
 import { FADE_MS, GROW_MS } from '../../common/basics/motion';
 import { AppGlance, useGlanceSlot } from '../../common/basics/PanelSlots';
-import { TaskRepeatDialog } from './TaskRepeatDialog';
-import { clockOf, dayOf, minutesOf, TaskCard } from './TaskCard';
+import { TaskCard } from './TaskCard';
 
-/** The Repeat menu's last choice: opens the custom repeat sheet. */
-const CUSTOM = '__custom';
 
-/** Tasks' Glance (Instrument, "The Mobius panel: slots"): across every list, what is overdue, due today and flagged. */
-const TASKS_TABS = [{ id: 'home', label: 'Home', key: 'H' }] as const;
-function TasksTabs() {
-  useToolbarTabs(TASKS_TABS);
-  return null;
-}
-const barText = (label: string, title: string, onClick: () => void, pressed?: boolean) => (
-  <button type="button" className="strip-btn bar-text-btn" title={title} {...(pressed === undefined ? {} : { 'aria-pressed': pressed })} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
-);
 
 export function TasksGlance({ tasks }: { tasks: TasksState }) {
   const slot = useGlanceSlot();
@@ -149,7 +136,7 @@ function ListIcon({ name }: { name: string }) {
 
 /** The lists: a search field, the views across every list as tiles, then each list with how many tasks are open. */
 /** `changed`: lists the agent's last turn changed. */
-export function TasksSidebar({ tasks, pin, changed, pinned, onPin, starts, onStart }: { tasks: TasksState; pin: ReactNode; changed?: ReadonlySet<string>; pinned?: ReadonlySet<string>; onPin?: (name: string) => void; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
+export function TasksSidebar({ tasks, pin, changed, pinned, onPin, onStart }: { tasks: TasksState; pin: ReactNode; changed?: ReadonlySet<string>; pinned?: ReadonlySet<string>; onPin?: (name: string) => void; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
   const [naming, setNaming] = useState(false);
   // The menus' New list opens the same naming field.
   useEffect(() => onCommand('new-list', () => setNaming(true)), []);
@@ -583,136 +570,6 @@ function quickDays(now: Date): { label: string; day: string }[] {
   return [{ label: 'Today', day: plus(0) }, { label: 'Tomorrow', day: plus(1) }, { label: 'Next week', day: plus(((8 - now.getDay()) % 7) || 7) }];
 }
 
-/** A task's details beside the list: words, notes, when, the flag, which list, its subtasks, and Mobius's starts. */
-function TaskInspector({ tasks, list, task, onAsk, onOpen }: { onOpen?: ((target: HubTarget) => void) | undefined; tasks: TasksState; list: string; task: TaskItem; onAsk?: ((prompt: string) => void) | undefined }) {
-  const now = new Date();
-  const [title, setTitle] = useState(task.text);
-  const [notes, setNotes] = useState(task.notes ?? '');
-  const [sub, setSub] = useState('');
-  const [customRepeat, setCustomRepeat] = useState(false);
-  useEffect(() => { setTitle(task.text); }, [task.text]);
-  useEffect(() => { setNotes(task.notes ?? ''); }, [task.notes, task.line]);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLElement).closest('input, textarea, .ui-popover, .ui-menu')) tasks.pick(null); };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [tasks]);
-  const subtasks = (tasks.all[list] ?? []).filter((t) => t.parent === task.line);
-  const parent = task.parent != null ? (tasks.all[list] ?? []).find((t) => t.line === task.parent) : undefined;
-  const keepTitle = () => { const next = title.trim(); if (next && next !== task.text) void tasks.change(list, task, { text: next }); else setTitle(task.text); };
-  const keepNotes = () => { if (notes !== (task.notes ?? '')) void tasks.change(list, task, { notes }); };
-  const addSub = async (e: FormEvent) => {
-    e.preventDefault();
-    const words = sub.trim();
-    if (words && await tasks.add(list, words, null, { under: { line: task.line, expect: task.text } })) setSub('');
-  };
-  const ask = (prompt: string) => onAsk?.(prompt);
-  // The tasks it comes after that are still in the list, done or not, and those it could wait for as well.
-  const here = tasks.all[list] ?? [];
-  const after = (task.after ?? []).flatMap((words) => here.find((t) => t.text === words && !t.done) ?? here.find((t) => t.text === words) ?? []);
-  const could = task.done ? [] : canWaitFor(task, here);
-  const setAfter = (next: string[]) => void tasks.change(list, task, { after: next });
-  return (
-    <aside className="task-inspector" aria-label="Details" data-color={listColor(list)}>
-      <header className="task-inspector-head">
-        <span className="task-inspector-where">{parent ? `${list} · under “${parent.text}”` : list}</span>
-      </header>
-      <textarea className="task-inspector-title" aria-label="Task" rows={2} value={title} maxLength={500} onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))} onBlur={keepTitle} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
-      <textarea className="task-inspector-notes" aria-label="Notes" placeholder="Add notes" rows={2} value={notes} maxLength={4000} onChange={(e) => setNotes(e.target.value)} onBlur={keepNotes} />
-      {task.from && (
-        <section className="inspector-from" aria-label="From">
-          <FromRow from={task.from} onOpen={onOpen} />
-          <button type="button" className="strip-btn" aria-label="Forget where it came from" title="Forget where it came from" onClick={() => void tasks.change(list, task, { from: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg></button>
-        </section>
-      )}
-      <section className="inspector-group" aria-label="When">
-        {/* When it is planned for, as Things has it, apart from its deadline: a day, or Someday. */}
-        <div className="inspector-row">
-          <span className="inspector-label">When</span>
-          {task.when === SOMEDAY
-            ? <span className="inspector-someday">Someday</span>
-            : <span className="inspector-date"><DateField label="When" hideLabel placeholder="Anytime" value={task.when ? dayOf(task.when) : null}
-                onChange={(day) => void tasks.change(list, task, { when: day ? isoDay(day) : null })} /></span>}
-        </div>
-        <div className="inspector-row">
-          <span className="inspector-label">Deadline</span>
-          {/* The shared date field: words, a month and quick picks; typing "fri 3pm" sets the time too. */}
-          <span className="inspector-date" data-tone={task.due ? dueLabel(task.due, now).tone : undefined}>
-            <DateField label="Deadline" hideLabel placeholder="None" value={task.due ? dayOf(task.due) : null}
-              onChange={(day, time) => void tasks.change(list, task, day ? { due: isoDay(day), ...(time !== null ? { time: clockOf(time) } : {}) } : { due: null, time: null })} />
-          </span>
-        </div>
-        {task.due && (
-          <div className="inspector-row">
-            <span className="inspector-label">Time</span>
-            <span className="inspector-time">
-              <TimeField label="Time" hideLabel placeholder="None" value={task.time ? minutesOf(task.time) : null} onChange={(m) => void tasks.change(list, task, { time: m === null ? null : clockOf(m) })} />
-              {task.time && <button type="button" className="strip-btn" aria-label="Clear the time" title="Clear the time" onClick={() => void tasks.change(list, task, { time: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg></button>}
-            </span>
-          </div>
-        )}
-        <div className="inspector-row">
-          <span className="inspector-label"><span className="task-repeat"><RepeatGlyph /></span>Repeat</span>
-          <Select label="Repeat" hideLabel value={task.repeat ?? ''} onChange={(v) => { if (v === CUSTOM) setCustomRepeat(true); else void tasks.change(list, task, { repeat: (v || null) as TaskRepeat | null }); }}
-            choices={[{ value: '', label: 'Never' }, ...REPEATS.map((r) => ({ value: r.id as string, label: r.name })),
-              ...(task.repeat && !REPEATS.some((r) => r.id === task.repeat) ? [{ value: task.repeat, label: repeatName(task.repeat) }] : []),
-              { value: CUSTOM, label: 'Custom…' }]} />
-        </div>
-        {customRepeat && <TaskRepeatDialog open repeat={task.repeat} onClose={() => setCustomRepeat(false)} onSet={(r) => void tasks.change(list, task, { repeat: r })} />}
-        {task.repeat && <p className="inspector-hint">{!task.due && planDay(task) ? 'Ticking it off moves When to its next day.' : 'Ticking it off moves it to its next day.'}</p>}
-      </section>
-      {(after.length > 0 || could.length > 0) && (
-        <section className="inspector-group inspector-waits" aria-label="Waits for">
-          {could.length > 0 ? (
-            <div className="inspector-row">
-              <span className="inspector-label">Waits for</span>
-              <Select label="Waits for" hideLabel value="" onChange={(words) => { if (words) setAfter([...after.map((t) => t.text), words]); }}
-                choices={[{ value: '', label: after.length > 0 ? 'Add another' : 'Nothing' }, ...[...new Set(could.map((t) => t.text))].map((words) => ({ value: words, label: words }))]} />
-            </div>
-          ) : <h3 className="inspector-heading">Waits for</h3>}
-          {after.length > 0 && (
-            <ul className="inspector-subtasks" role="list" aria-label="Tasks it waits for">
-              {after.map((t) => (
-                <li key={t.text} data-done={t.done || undefined}>
-                  <span className="inspector-wait" title={t.text}>{t.text}</span>
-                  {t.done && <span className="inspector-wait-done">Done</span>}
-                  <button type="button" className="strip-btn" aria-label={`Don't wait for ${t.text}`} title="Don't wait for it" onClick={() => setAfter(after.filter((o) => o !== t).map((o) => o.text))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg></button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-      {task.parent == null && (
-        <section className="inspector-group" aria-label="Subtasks">
-          <h3 className="inspector-heading">Subtasks</h3>
-          {subtasks.length > 0 && (
-            <ul className="inspector-subtasks" role="list">
-              {subtasks.map((s) => (
-                <li key={s.line} data-done={s.done || undefined}>
-                  <button type="button" role="checkbox" aria-checked={s.done} aria-label={s.text} className="task-check" onClick={() => void tasks.change(list, s, { done: !s.done })}>
-                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.5 7 11l5-6" /></svg>
-                  </button>
-                  <span>{s.text}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <form className="inspector-add" onSubmit={(e) => void addSub(e)}>
-            <svg className="task-plus" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
-            <input aria-label="New subtask" placeholder="Add a subtask" value={sub} maxLength={500} onChange={(e) => setSub(e.target.value)} />
-          </form>
-        </section>
-      )}
-      {onAsk && (
-        <section className="inspector-group inspector-mobius" aria-label="Start with Mobius">
-          <button type="button" className="side-start" onClick={() => ask(`Break “${task.text}” (in my ${list} list) into a few subtasks I can tick off.`)}>Break it into steps</button>
-          <button type="button" className="side-start" onClick={() => ask(`Help me get “${task.text}” done${task.due ? ` by ${task.due}` : ''}: what do I need, and what should I do first?`)}>Help me do it</button>
-        </section>
-      )}
-    </aside>
-  );
-}
 
 /** The open list or view: a field to add to it at the top, the open tasks, and the completed ones folded away. */
 const SORT_KEY = 'mobius.tasks.sort';
@@ -753,11 +610,6 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
   useMinute(day);
   const now = new Date();
   const { events, calendars } = useEventsToday(day, isoDay(now));
-  // The timeline has no field to add a task until one is asked for (N, or the bar's +).
-  const [quiet, setQuiet] = useState(focusToken);
-  const asked = focusToken + newToken;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- only on arriving: a later ask is what shows the field.
-  useEffect(() => { setQuiet(asked); }, [as, view]);
   const main = useRef<HTMLDivElement>(null);
   useArrivals(main, `${JSON.stringify(view)} ${query}`, tasks.made, 'row', (root, key) => [...root.querySelectorAll<HTMLElement>('.task')].find((el) => el.dataset.task === key) ?? null);
   // Undo, from the menus or Ctrl+Z outside a text field, puts back the task just deleted or ticked off.

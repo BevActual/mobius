@@ -13,7 +13,7 @@ import {
   type EntryChange, type GeneratorChoice, type PasswordEntry, type PasswordGroup,
 } from './passwords-format';
 import { onFindKey } from '../../ui/find-box';
-import { AppMenu, AppSidebar, BAR_ICONS, barIcon, Button, Checkbox, Confirm, Dialog, OneBarEnd, OneBarTools, OneTool, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useListFolded, useNoSide, useOneBar, type BarTool, type MenuEntry } from '../../ui';
+import { AppSidebar, BAR_ICONS, barIcon, Button, Checkbox, Confirm, Dialog, OneBarEnd, OneBarTools, OneTool, PointMenu, SidebarRow, SidebarSearch, SidebarSection, useListFolded, type BarTool, type MenuEntry } from '../../ui';
 import { hueOf } from '../../common/people/Face';
 import './passwords-app.css';
 
@@ -364,17 +364,7 @@ function Strength({ bits }: { bits: number }) {
   );
 }
 
-function CopyButton({ label, onCopy }: { label: string; onCopy: () => void }) {
-  return (
-    <button type="button" className="pw-icon-btn" aria-label={label} title={label} onClick={onCopy}>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9" height="10" rx="1.5" /><path d="M4 13V4.5A1.5 1.5 0 0 1 5.5 3H13" /></svg>
-    </button>
-  );
-}
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="pw-row-field"><dt>{label}</dt><dd>{children}</dd></div>;
-}
 
 /** One line of a login with the Desk on: what it is over what it says, and what can be done with it at the end. */
 function Line({ label, acts, children }: { label: string; acts?: ReactNode; children: ReactNode }) {
