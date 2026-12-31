@@ -78,7 +78,7 @@ fn spoken(messages: &[Message]) -> String {
 pub fn explained(message: &str) -> String {
     let lower = message.to_ascii_lowercase();
     if lower.contains("quota") || lower.contains("resource_exhausted") || lower.contains("rate limit") {
-        format!("{message}\n\nThis limit is Google Antigravity's, for your Google account. Pick another model under the message box to keep going in this chat; it carries on from what Antigravity said.")
+        format!("{message}\n\nThis limit is Google Antigravity's, for your Google account. Pick another model under the message box to keep going in this thread; it carries on from what Antigravity said.")
     } else {
         message.to_owned()
     }

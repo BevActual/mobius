@@ -45,7 +45,7 @@ const sent = () => JSON.stringify(model!.requests.at(-1)?.messages ?? []);
 test('an empty Agent app is the desk: one greeting, suggestions under it, which are sent as is', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   await start([says(['Here is an overview.'])]);
   await openApp('Agent');
-  const region = shell().getByRole('region', { name: 'Agent conversation' });
+  const region = shell().getByRole('region', { name: 'Agent thread' });
   await expect(region.getByRole('heading', { name: GREETING })).toBeVisible();
   await expect(region.getByRole('heading', { name: 'What can I help with?' })).toHaveCount(0);
   // The desk shows what is open in your apps, each row one press from its app.
@@ -81,8 +81,8 @@ test('the desk is the Agent app’s home: what waits is allowed in place, and wh
   await composer().press('Enter');
   await expect(shell().getByRole('group', { name: /Approval needed/ })).toBeVisible();
   await openApp('Agent');
-  await barTools(shell()).getByRole('button', { name: 'New chat' }).click();
-  const desk = shell().getByRole('region', { name: 'Agent conversation' }).getByRole('region', { name: 'Desk' });
+  await barTools(shell()).getByRole('button', { name: 'New thread' }).click();
+  const desk = shell().getByRole('region', { name: 'Agent thread' }).getByRole('region', { name: 'Desk' });
   await expect(desk.getByRole('heading', { name: GREETING })).toBeVisible();
   // Chats are in the Chats panel; the desk's Inbox lists the one that waits, answered from its row.
   await expect(desk.getByRole('group', { name: 'Recent' })).toHaveCount(0);
@@ -94,7 +94,7 @@ test('the desk is the Agent app’s home: what waits is allowed in place, and wh
   // Once answered, nothing waits (Notes is open beside it, so its change is already in view).
   await expect(inbox).toHaveCount(0);
   // Once it has finished it is in the Chats panel, and one press picks it up again.
-  await shell().getByRole('complementary', { name: 'Chats' }).locator('.clist-main').first().click();
+  await shell().getByRole('complementary', { name: 'Threads' }).locator('.clist-main').first().click();
   await expect(log().locator('.msg.assistant').last()).toHaveText('Made it.');
 });
 
@@ -185,8 +185,8 @@ test('a message sent in the background leaves the panel, and what it did lands i
   await log().getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log().locator('.msg.assistant')).toContainText('I wrote the brief.');
   // Home, from a new chat: the finished work waits there with Keep all.
-  await shell().getByRole('button', { name: 'All chats' }).click();
-  await shell().getByRole('menu', { name: 'Conversations' }).getByRole('menuitem', { name: 'New chat' }).click();
+  await shell().getByRole('button', { name: 'All threads' }).click();
+  await shell().getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: 'New thread' }).click();
   await openApp('Agent');
   const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
   await expect(inbox.getByRole('button', { name: 'Open Write a brief: Finished in the background · 1 change to keep' })).toBeVisible();
@@ -209,8 +209,8 @@ test('work running in another chat is listed under this one, with Stop', async (
   await composer().press('Alt+Enter');
   await expect(shell().locator('.working-pill')).toBeVisible();
   await shell().locator('.working-pill-open').click();
-  await shell().getByRole('button', { name: 'All chats' }).click();
-  await shell().getByRole('menu', { name: 'Conversations' }).getByRole('menuitem', { name: 'New chat' }).click();
+  await shell().getByRole('button', { name: 'All threads' }).click();
+  await shell().getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: 'New thread' }).click();
   const jobs = shell().getByRole('region', { name: 'Running jobs' });
   await expect(jobs).toContainText('Write a long brief');
   await expect(jobs).toContainText('In the background');
@@ -337,9 +337,9 @@ test('an Ability opened in its chat to look at first leaves its job no longer of
   const ability = inbox.getByRole('button', { name: 'Open Ability from Fix the tap: Finished in the background · 1 change to keep' });
   await ability.click({ timeout: 15_000 });
   // Its row is gone to its chat, where the Ability waits for Keep.
-  await expect(shell().getByRole('region', { name: 'Agent conversation' })).toContainText('as an Ability');
+  await expect(shell().getByRole('region', { name: 'Agent thread' })).toContainText('as an Ability');
   // Back on Home (a new chat), the job it came from still offers nothing.
-  await barTools(shell()).getByRole('button', { name: 'New chat' }).click();
+  await barTools(shell()).getByRole('button', { name: 'New thread' }).click();
   await expect(ability).toHaveCount(0);
   await expect(inbox.getByRole('button', { name: /^Open Fix the tap/ })).toBeVisible();
   await expect(inbox.getByRole('button', { name: 'Save Fix the tap as an Ability' })).toHaveCount(0);
@@ -406,8 +406,8 @@ test('a chat opened while it runs in the background shows it running, with Stop,
   await composer().fill('Write a long brief');
   await composer().press('Alt+Enter');
   await shell().locator('.working-pill-open').click();
-  await shell().getByRole('button', { name: 'All chats' }).click();
-  await shell().getByRole('menu', { name: 'Conversations' }).getByRole('menuitem', { name: 'New chat' }).click();
+  await shell().getByRole('button', { name: 'All threads' }).click();
+  await shell().getByRole('menu', { name: 'Threads' }).getByRole('menuitem', { name: 'New thread' }).click();
   await shell().getByRole('region', { name: 'Running jobs' }).getByRole('button', { name: /Write a long brief/ }).first().click();
   await expect(log().locator('.msg.user')).toContainText('Write a long brief');
   await expect(shell().getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
@@ -503,13 +503,13 @@ test('chats live on items: each note keeps its own chat, the list away from them
   if (!(await composer().isVisible())) await shell().keyboard.press('Control+Shift+M');
   await shell().getByRole('button', { name: 'Trip', exact: true }).click();
   // The panel takes the note's chat once the person stays on it a moment; it is named after the note until asked.
-  await expect(shell().getByRole('button', { name: 'Trip: all chats' })).toBeVisible();
+  await expect(shell().getByRole('button', { name: 'Trip: all threads' })).toBeVisible();
   await composer().fill('When is the ferry?');
   await composer().press('Enter');
   await expect(log().locator('.msg.assistant')).toContainText('About the trip.');
   await shell().getByRole('button', { name: 'Budget', exact: true }).click();
   // Another note: its own chat, empty until asked.
-  await expect(shell().getByRole('button', { name: 'Budget: all chats' })).toBeVisible();
+  await expect(shell().getByRole('button', { name: 'Budget: all threads' })).toBeVisible();
   await expect(log().locator('.msg')).toHaveCount(0);
   await composer().fill('How many nights?');
   await composer().press('Enter');
@@ -517,9 +517,9 @@ test('chats live on items: each note keeps its own chat, the list away from them
   // Back to the first: its chat comes back with it.
   await shell().getByRole('button', { name: 'Trip', exact: true }).click();
   await expect(log().locator('.msg.user')).toContainText('When is the ferry?');
-  // All chats says what each is about.
-  await shell().getByRole('button', { name: /all chats$/ }).click();
-  const menu = shell().getByRole('menu', { name: 'Conversations' });
+  // All threads says what each is about.
+  await shell().getByRole('button', { name: /all threads$/ }).click();
+  const menu = shell().getByRole('menu', { name: 'Threads' });
   await expect(menu.getByRole('menuitem', { name: /When is the ferry\?.*Trip/ })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: /How many nights\?.*Budget/ })).toBeVisible();
 });

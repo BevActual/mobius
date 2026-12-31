@@ -197,8 +197,8 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
   const set = (change: Partial<AppearanceSettings>) => void onAppearance(change);
   if (subpage === 'general') {
     return (
-      <Row path={path('resume-last')} title="Reopen the last conversation" description="When Mobius starts, open the conversation you were in instead of a blank one." highlight={highlight === 'resume-last'}>
-        <Toggle label="Reopen the last conversation" checked={appearance.resumeLast} onChange={(resumeLast) => set({ resumeLast })} />
+      <Row path={path('resume-last')} title="Reopen the last thread" description="When Mobius starts, open the thread you were in instead of a blank one." highlight={highlight === 'resume-last'}>
+        <Toggle label="Reopen the last thread" checked={appearance.resumeLast} onChange={(resumeLast) => set({ resumeLast })} />
       </Row>
     );
   }
@@ -208,11 +208,11 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
         <Row path={path('ui-zoom')} title="Interface zoom" description="Make everything in the window larger or smaller." highlight={highlight === 'ui-zoom'}>
           <Slider label="Interface zoom" value={appearance.zoom} range={ZOOM_RANGE} step={0.05} format={percent} onCommit={(zoom) => set({ zoom })} />
         </Row>
-        <Row path={path('chat-text')} title="Conversation text size" description="The size of text in the Mobius panel." highlight={highlight === 'chat-text'}>
-          <Slider label="Conversation text size" value={appearance.chatTextScale} range={CHAT_TEXT_RANGE} step={0.05} format={percent} onCommit={(chatTextScale) => set({ chatTextScale })} />
+        <Row path={path('chat-text')} title="Thread text size" description="The size of text in the Mobius panel." highlight={highlight === 'chat-text'}>
+          <Slider label="Thread text size" value={appearance.chatTextScale} range={CHAT_TEXT_RANGE} step={0.05} format={percent} onCommit={(chatTextScale) => set({ chatTextScale })} />
         </Row>
-        <Row path={path('chat-font')} title="Conversation font" description="The typeface used for messages." highlight={highlight === 'chat-font'}>
-          <Choice label="Conversation font" name="chat-font" value={appearance.chatFont} options={FONTS} onChange={(chatFont) => set({ chatFont })} />
+        <Row path={path('chat-font')} title="Thread font" description="The typeface used for messages." highlight={highlight === 'chat-font'}>
+          <Choice label="Thread font" name="chat-font" value={appearance.chatFont} options={FONTS} onChange={(chatFont) => set({ chatFont })} />
         </Row>
       </>
     );
@@ -230,7 +230,7 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
           <p className="srow-text">Now: {appearance.rightWidth} px.</p>
           <button type="button" className="btn" disabled={appearance.rightWidth === SIDEBAR_WIDTH.right.default} onClick={() => set({ rightWidth: SIDEBAR_WIDTH.right.default })}>Reset size</button>
         </Row>
-        <Row path={path('density')} title="List density" description="How tightly tabs and conversations are packed." highlight={highlight === 'density'}>
+        <Row path={path('density')} title="List density" description="How tightly tabs and threads are packed." highlight={highlight === 'density'}>
           <Choice label="List density" name="density" value={appearance.density} options={DENSITIES} onChange={(density) => set({ density })} />
         </Row>
         <Row path={path('panel-gaps')} title="Panels on the frame" description="Each panel is rounded and sits apart from the others on the window's frame. Off puts them flush, with one line between." highlight={highlight === 'panel-gaps'} tucked={appearance.panelGaps}>
@@ -248,7 +248,7 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
         <Row path={path('text-direction')} title="Text direction" description="Left to right, right to left, or decided by each message." highlight={highlight === 'text-direction'} tucked={appearance.textDirection === 'auto'}>
           <Choice label="Text direction" name="text-direction" value={appearance.textDirection} options={DIRECTIONS} onChange={(textDirection) => set({ textDirection })} />
         </Row>
-        <Row path={path('tool-steps')} title="Tool steps" description="Keep finished tool steps in the conversation, or show only the ones that need you." highlight={highlight === 'tool-steps'}>
+        <Row path={path('tool-steps')} title="Tool steps" description="Keep finished tool steps in the thread, or show only the ones that need you." highlight={highlight === 'tool-steps'}>
           <Choice label="Tool steps" name="tool-steps" value={appearance.toolSteps} options={TOOL_STEPS} onChange={(toolSteps) => set({ toolSteps })} />
         </Row>
       </>
@@ -492,7 +492,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
   const path = (row: string) => rowPath('safety', subpage, row);
   if (subpage === 'memory') {
     return (
-      <Row path={path('remembered')} title="What Mobius remembers" description="Short facts Mobius keeps between conversations, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here." highlight={highlight === 'remembered'}>
+      <Row path={path('remembered')} title="What Mobius remembers" description="Short facts Mobius keeps between threads, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here." highlight={highlight === 'remembered'}>
         <Remembered asking={asking} onAnswer={onAnswer} />
       </Row>
     );
@@ -558,7 +558,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
         <GrantList label="Always allowed" grants={grants} onRemove={remove} empty="Nothing is always allowed. You are asked the first time." />
       </Row>
       <Row path={path('each-time')} title="Asked every time" description="Some actions can only ever be allowed one use at a time." highlight={highlight === 'each-time'}>
-        <p className="srow-text">Running commands, deleting files, reading secrets, clicking or typing on a web page, and pressing anything in another program that sends, pays, deletes or confirms ask each time, and cannot be set to always allow. Two things you turn on yourself make exceptions: Auto runs commands that only look, and Run everything answers some of these for you in one chat. Under Auto, sending or sharing that passes Mobius’s check counts down four seconds first, so you can stop it. A command Antigravity runs can be: choose Always allow on its question, and that exact command runs without asking from then on.</p>
+        <p className="srow-text">Running commands, deleting files, reading secrets, clicking or typing on a web page, and pressing anything in another program that sends, pays, deletes or confirms ask each time, and cannot be set to always allow. Two things you turn on yourself make exceptions: Auto runs commands that only look, and Run everything answers some of these for you in one thread. Under Auto, sending or sharing that passes Mobius’s check counts down four seconds first, so you can stop it. A command Antigravity runs can be: choose Always allow on its question, and that exact command runs without asking from then on.</p>
       </Row>
     </>
   );
@@ -1069,11 +1069,11 @@ export function SessionsSection({ subpage, highlight, conversations, activeConve
   const about = useLoaded<AboutInfo | null>(loadAbout, null).value;
   return (
     <>
-      <Row path={rowPath('sessions', subpage, 'saved-conversations')} title="Saved conversations" description="Open or delete earlier conversations." highlight={highlight === 'saved-conversations'}>
+      <Row path={rowPath('sessions', subpage, 'saved-conversations')} title="Saved threads" description="Open or delete earlier threads." highlight={highlight === 'saved-conversations'}>
         {conversations.length === 0 ? (
-          <Empty>No saved conversations yet.</Empty>
+          <Empty>No saved threads yet.</Empty>
         ) : (
-          <ul className="slist" aria-label="Saved conversations">
+          <ul className="slist" aria-label="Saved threads">
             {conversations.slice(0, drawn).map((conversation) => (
               <ConversationRow key={conversation.id} conversation={conversation} active={conversation.id === activeConversation} onOpen={() => onOpenConversation(conversation.id)} onDelete={() => onDeleteConversation(conversation.id)} />
             ))}
@@ -1081,7 +1081,7 @@ export function SessionsSection({ subpage, highlight, conversations, activeConve
           </ul>
         )}
       </Row>
-      <Row path={rowPath('sessions', subpage, 'data-location')} title="Where they are kept" description="Conversations are stored on this computer." highlight={highlight === 'data-location'}>
+      <Row path={rowPath('sessions', subpage, 'data-location')} title="Where they are kept" description="Threads are stored on this computer." highlight={highlight === 'data-location'}>
         {about?.dataFolder && <p className="srow-text mono">{about.dataFolder}</p>}
         <button type="button" className="btn" onClick={() => void window.mobius.app.openDataFolder()}>Open data folder</button>
       </Row>
@@ -1470,7 +1470,7 @@ function BackupPane({ subpage, highlight, preferences, onPreferences }: { subpag
         {saved && <span className={saved.ok ? 'field-ok' : 'field-error'} role={saved.ok ? 'status' : 'alert'}>{saved.text}</span>}
         {loaded && <span className={loaded.ok ? 'field-ok' : 'field-error'} role={loaded.ok ? 'status' : 'alert'}>{loaded.text}</span>}
       </Row>
-      <Row path={rowPath('sync', subpage, 'reset-settings')} title="Reset to defaults" description="Put every setting back as it came. Your files, conversations, accounts, keys and mail signatures stay." highlight={highlight === 'reset-settings'}>
+      <Row path={rowPath('sync', subpage, 'reset-settings')} title="Reset to defaults" description="Put every setting back as it came. Your files, threads, accounts, keys and mail signatures stay." highlight={highlight === 'reset-settings'}>
         {!asking ? (
           <>
             <button type="button" className="btn" onClick={() => { setAsking(true); setWasReset(false); }}>Reset settings…</button>
@@ -1522,7 +1522,7 @@ export function AboutSection({ subpage, highlight, coreStatus, preferences, onPr
           </tbody>
         </table>
       </Row>
-      <Row path={rowPath('about', subpage, 'data-folder')} title="Data folder" description="Where settings, approvals and conversations are stored on this computer." highlight={highlight === 'data-folder'}>
+      <Row path={rowPath('about', subpage, 'data-folder')} title="Data folder" description="Where settings, approvals and threads are stored on this computer." highlight={highlight === 'data-folder'}>
         {about?.dataFolder && <p className="srow-text mono">{about.dataFolder}</p>}
         <button type="button" className="btn" onClick={() => void window.mobius.app.openDataFolder()}>Open data folder</button>
       </Row>
@@ -1534,7 +1534,7 @@ export function AboutSection({ subpage, highlight, coreStatus, preferences, onPr
 export function RemoveDataRow({ subpage, highlight }: { subpage: string; highlight: string | null | undefined }) {
   if (!window.mobius.app.removeData) return null;
   return (
-    <Row path={rowPath('privacy', subpage, 'remove-data')} title="Remove my data" description="Deletes conversations, settings, approvals, saved pages, downloaded models and saved API keys, and your Notes and every other file in the Mobius workspace. Mobius then closes. Files you downloaded with the browser are not touched." highlight={highlight === 'remove-data'}>
+    <Row path={rowPath('privacy', subpage, 'remove-data')} title="Remove my data" description="Deletes threads, settings, approvals, saved pages, downloaded models and saved API keys, and your Notes and every other file in the Mobius workspace. Mobius then closes. Files you downloaded with the browser are not touched." highlight={highlight === 'remove-data'}>
       <RemoveData />
     </Row>
   );

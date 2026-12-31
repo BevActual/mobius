@@ -60,20 +60,20 @@ const SECTIONS: readonly SettingsSection[] = [
       { id: 'theme', label: 'Theme', rows: [row('theme', 'Theme', 'Follow the system (light by day, dark by night), or always use Light, Mid gray, Dark or Cool dark.', 'color', 'colour', 'mode', 'dark', 'light', 'night', 'grey', 'gray', 'mid', 'cool')] },
       { id: 'typography', label: 'Typography', rows: [
         row('ui-zoom', 'Interface zoom', 'Make everything in the window larger or smaller.', 'scale', 'zoom', 'bigger', 'smaller', 'size'),
-        row('chat-text', 'Conversation text size', 'The size of text in the Mobius panel.', 'font', 'chat', 'text', 'size', 'bigger', 'smaller'),
-        row('chat-font', 'Conversation font', 'The typeface used for messages.', 'font', 'typeface', 'serif', 'sans', 'monospace', 'mono', 'family'),
+        row('chat-text', 'Thread text size', 'The size of text in the Mobius panel.', 'conversation', 'font', 'chat', 'text', 'size', 'bigger', 'smaller'),
+        row('chat-font', 'Thread font', 'The typeface used for messages.', 'conversation', 'font', 'typeface', 'serif', 'sans', 'monospace', 'mono', 'family'),
       ] },
       { id: 'layout', label: 'Layout', rows: [
         row('sidebar-apps', 'Pinned apps', 'The apps pinned at the top of Go (Ctrl+K), in order. Ctrl+1 to Ctrl+9 open the first nine. The others are under Applications.', 'pin', 'pinned', 'apps', 'go', 'launcher', 'reorder', 'order', 'hide', 'show', 'customise', 'customize', 'ctrl+1', 'shortcut'),
         row('right-sidebar', 'Mobius panel', 'Docked keeps it beside the page. Floating shows it over the page when you move to the edge, and hides it again.', 'floating', 'attached', 'auto hide', 'autohide', 'pinned', 'sidebar', 'overlay', 'right', 'chat panel', 'agent panel', 'docked'),
         row('sidebar-size', 'Mobius panel size', 'Drag the edge of the Mobius panel to resize it, or focus the edge and use the arrow keys. Double-click puts the usual width back.', 'width', 'resize', 'wider', 'narrower', 'reset size'),
-        row('density', 'List density', 'How tightly tabs and conversations are packed.', 'compact', 'comfortable', 'spacing', 'sidebar', 'dense'),
+        row('density', 'List density', 'How tightly tabs and threads are packed.', 'conversation', 'compact', 'comfortable', 'spacing', 'sidebar', 'dense'),
         row('panel-gaps', 'Panels on the frame', "Each panel is rounded and sits apart from the others on the window's frame. Off puts them flush, with one line between.", 'gaps', 'rounded', 'cards', 'flush', 'frame', 'panels'),
         row('key-hints', 'Key hints', 'A small bar under lists with their most useful keys. It hides itself once you use them.', 'keyboard', 'shortcuts', 'keys', 'hints', 'hint bar'),
       ] },
-      { id: 'chat-display', label: 'Conversation', rows: [
+      { id: 'chat-display', label: 'Thread', rows: [
         row('text-direction', 'Text direction', 'Left to right, right to left, or decided by each message.', 'rtl', 'ltr', 'right to left', 'left to right', 'arabic', 'hebrew', 'bidi', 'direction'),
-        row('tool-steps', 'Tool steps', 'Keep finished tool steps in the conversation, or show only the ones that need you.', 'hide tool steps', 'tools', 'technical', 'details', 'clutter', 'compact'),
+        row('tool-steps', 'Tool steps', 'Keep finished tool steps in the thread, or show only the ones that need you.', 'conversation', 'hide tool steps', 'tools', 'technical', 'details', 'clutter', 'compact'),
       ] },
     ],
   },
@@ -289,7 +289,7 @@ const SECTIONS: readonly SettingsSection[] = [
       ] },
       { id: 'backup', label: 'Back up and reset', rows: [
         row('back-up', 'Backup file', 'Save everything set in Settings as one file in Files › Exports, or load one saved before. Keys and passwords are never in it.', 'backup', 'export', 'import', 'save settings', 'load settings', 'move to a new computer', 'sync'),
-        row('reset-settings', 'Reset to defaults', 'Put every setting back as it came. Your files, conversations, accounts, keys and mail signatures stay.', 'reset', 'defaults', 'factory', 'start over', 'restore defaults'),
+        row('reset-settings', 'Reset to defaults', 'Put every setting back as it came. Your files, threads, accounts, keys and mail signatures stay.', 'conversation', 'reset', 'defaults', 'factory', 'start over', 'restore defaults'),
       ] },
     ],
   },
@@ -308,7 +308,7 @@ const SECTIONS: readonly SettingsSection[] = [
     description: 'Things to ask Mobius at a time of day.',
     subpages: [
       { id: 'scheduled', label: 'Scheduled', rows: [
-        row('schedules', 'Scheduled requests', 'Ask Mobius something at a time of day, on the days you choose. Each run is a new conversation, and it asks before acting as usual.', 'schedule', 'cron', 'every day', 'weekdays', 'morning brief', 'daily', 'recurring', 'automation', 'timer'),
+        row('schedules', 'Scheduled requests', 'Ask Mobius something at a time of day, on the days you choose. Each run is a new thread, and it asks before acting as usual.', 'conversation', 'schedule', 'cron', 'every day', 'weekdays', 'morning brief', 'daily', 'recurring', 'automation', 'timer'),
       ] },
       { id: 'brief', label: 'Morning brief', rows: [
         row('morning-brief', 'Morning brief', 'Each morning after 5, Mobius writes what the day holds on Home: tasks due, events and mail waiting. It only reads to do it. Play reads it aloud.', 'brief', 'daily', 'digest', 'summary', 'today', 'inbox', 'check in', 'morning'),
@@ -362,13 +362,12 @@ const SECTIONS: readonly SettingsSection[] = [
   },
   {
     id: 'sessions',
-    // Not "Conversations": Messages' panel is Conversations, so this says whose they are.
-    label: 'Conversations',
-    description: 'Your saved conversations.',
+    label: 'Threads',
+    description: 'Your saved threads.',
     subpages: [
       { id: 'saved', label: 'Saved', rows: [
-        row('saved-conversations', 'Saved conversations', 'Open or delete earlier conversations.', 'sessions', 'chats', 'history', 'delete conversation', 'remove'),
-        row('data-location', 'Where they are kept', 'Conversations are stored on this computer.', 'folder', 'storage', 'disk', 'path'),
+        row('saved-conversations', 'Saved threads', 'Open or delete earlier threads.', 'conversation', 'sessions', 'chats', 'history', 'delete conversation', 'remove'),
+        row('data-location', 'Where they are kept', 'Threads are stored on this computer.', 'conversation', 'folder', 'storage', 'disk', 'path'),
       ] },
     ],
   },
@@ -415,7 +414,7 @@ const SECTIONS: readonly SettingsSection[] = [
         row('share-mcp', 'Let other apps use Mobius', 'Agents such as Claude Code or Hermes can read the files in your workspace over MCP, on this computer only. Off until you turn it on.', 'mcp', 'server', 'claude code', 'hermes', 'share', 'expose', 'integration', 'agents', 'connect'),
         row('share-changes', 'Let them change files', 'Other apps may also create and edit files. Each change is checkpointed, so it can be undone.', 'write', 'edit', 'mcp', 'permission'),
       ] },
-      { id: 'profiles', label: 'Profiles', rows: [row('profiles', 'Profiles', 'Keep parts of your life apart: each profile has its own conversations, notes, tasks, memory, schedules and settings. Downloaded models are shared.', 'profile', 'work', 'personal', 'client', 'switch', 'space', 'account', 'separate')] },
+      { id: 'profiles', label: 'Profiles', rows: [row('profiles', 'Profiles', 'Keep parts of your life apart: each profile has its own threads, notes, tasks, memory, schedules and settings. Downloaded models are shared.', 'conversation', 'profile', 'work', 'personal', 'client', 'switch', 'space', 'account', 'separate')] },
     ],
   },
   {
@@ -426,7 +425,7 @@ const SECTIONS: readonly SettingsSection[] = [
       row('software-update', 'Software update', 'The version running, and Check for updates.', 'update', 'updates', 'upgrade', 'new version', 'check for updates', 'version', 'install'),
       row('auto-update', 'Automatically install updates', 'Install a downloaded update the next time Mobius quits.', 'automatic', 'auto update', 'updates', 'install'),
       row('versions', 'Versions', 'Mobius, its core, and the parts it runs on.', 'version', 'engine', 'chromium', 'build', 'core status', 'health', 'running', 'restart'),
-      row('data-folder', 'Data folder', 'Where settings, approvals and conversations are stored on this computer.', 'path', 'folder', 'files'),
+      row('data-folder', 'Data folder', 'Where settings, approvals and threads are stored on this computer.', 'conversation', 'path', 'folder', 'files'),
     ] }],
   },
   {
@@ -435,7 +434,7 @@ const SECTIONS: readonly SettingsSection[] = [
     description: 'How Mobius starts, and the computer while it works.',
     subpages: [
       { id: 'general', label: 'General', rows: [
-        row('resume-last', 'Reopen the last conversation', 'When Mobius starts, open the conversation you were in instead of a blank one.', 'resume', 'reopen', 'startup', 'launch', 'last chat', 'last conversation'),
+        row('resume-last', 'Reopen the last thread', 'When Mobius starts, open the thread you were in instead of a blank one.', 'conversation', 'resume', 'reopen', 'startup', 'launch', 'last chat', 'last conversation'),
         row('start-with-computer', 'Start with Windows', 'Mobius starts when you sign in and waits in the tray.', 'startup', 'start at login', 'launch at login', 'autostart', 'boot', 'sign in', 'run at startup'),
         row('minimize-to-tray', 'Minimize to the tray', 'When you minimize Mobius, it leaves the taskbar and waits in the tray. Click its icon there to bring it back.', 'minimize', 'minimise', 'tray', 'system tray', 'notification area', 'taskbar', 'hide', 'background'),
         row('language', 'Language', 'The language Mobius shows its own words in. More languages are coming.', 'language', 'translation', 'locale', 'english', 'translate'),
@@ -463,11 +462,11 @@ const SECTIONS: readonly SettingsSection[] = [
   {
     id: 'memory',
     label: 'What Mobius remembers',
-    description: 'Short facts it keeps between conversations. Change or forget any of them.',
+    description: 'Short facts it keeps between threads. Change or forget any of them.',
     keywords: ['memory'],
     subpages: [
       { id: 'memory', label: 'What Mobius remembers', rows: [
-        row('remembered', 'What Mobius remembers', 'Short facts Mobius keeps between conversations, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here.', 'memory', 'remember', 'forget', 'discard', 'why', 'knowledge', 'wiki', 'how I work', 'journey', 'facts', 'personal', 'learned'),
+        row('remembered', 'What Mobius remembers', 'Short facts Mobius keeps between threads, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here.', 'conversation', 'memory', 'remember', 'forget', 'discard', 'why', 'knowledge', 'wiki', 'how I work', 'journey', 'facts', 'personal', 'learned'),
       ] },
     ],
   },

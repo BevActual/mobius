@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DOCK_KEYS, DOCK_SIZE, PanelLayout, atLeast, clampDock, dockAt, panelShape, dockPlaces, parseLayout, placedPanels, pressIs, type PanelSpec } from './PanelLayout';
+import { DOCK_KEYS, DOCK_SIZE, PanelLayout, atLeast, clampDock, leastBottom, dockAt, panelShape, dockPlaces, parseLayout, placedPanels, pressIs, type PanelSpec } from './PanelLayout';
 
 const press = (key: string, over: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }> = {}) => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...over });
 
@@ -119,6 +119,9 @@ describe('panels', () => {
     expect(clampDock('right', 900)).toBe(560);
     expect(clampDock('bottom', 50, 1000)).toBe(120);
     expect(clampDock('bottom', 900, 1000)).toBe(700);
+    const strip = { id: 'strip', name: 'Photos', dock: 'bottom' as const, min: { height: 84 }, render: () => null }, notes = { id: 'notes', name: 'Notes', dock: 'bottom' as const, render: () => null };
+    expect(clampDock('bottom', 88, 1000, leastBottom([strip]))).toBe(88);
+    expect(clampDock('bottom', 88, 1000, leastBottom([strip, notes]))).toBe(120);
   });
 
   it('read a kept layout, and treat anything unreadable as nothing kept', () => {
