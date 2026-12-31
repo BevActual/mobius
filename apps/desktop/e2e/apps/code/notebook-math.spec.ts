@@ -72,5 +72,6 @@ test('measurements get a fitted line, many cases become a map, and known answers
   await shot('cases');
   await cell(5).scrollIntoViewIfNeeded();
   await shot('known');
-  expect(fs.readFileSync(file(), 'utf8')).toContain('def one_case(angle, length)');
+  // The notebook saves itself a moment later.
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('def one_case(angle, length)');
 });
