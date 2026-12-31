@@ -68,7 +68,6 @@ When nothing is running, the panel shows what is waiting for you and a few numbe
 
 Mobius opens to [the Desk](../guide/the-desk.md): what waits for you (questions and approvals you can answer in place),
 your day, what Mobius is doing, the widgets you kept, and what you used last. All of this works before you choose an AI.
-If you liked the old Home better, Ctrl+K has **Go back to the old Home**.
 
 **Agents** and **Activity** (what Mobius did, a day at a time, and what needs you) open from Ctrl+K.
 

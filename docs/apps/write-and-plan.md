@@ -7,7 +7,7 @@ Quick pages, saved as you type.
 ![The Notes app in Mobius](../readme/apps/notes.png)
 
 - **With no notes yet**, Notes offers a meeting, a trip and a recipe to start from, each shown as the page it makes.
-- **With the Desk on**, Notes opens on all your notes as cards, last edited first: how each one starts, a list you can tick
+- Notes opens on all your notes as cards, last edited first: how each one starts, a list you can tick
   on the card, its picture, a deck with how many cards are due, a page of Knowledge. A locked note shows no words. Write on the
   first card and it is a note when you go on to something else (or press Ctrl+Enter); say it, add a picture or make it a
   list there too. Click a card to open it; **Notes** at the top left goes back to where it was. The notebooks are under the name,
@@ -77,7 +77,7 @@ Longer documents, with an outline and comments.
 - **Comments** stand beside the words they are about, and the page makes room for them only while there are some. The
   button at the top right says how many wait. **Ask Mobius** on a comment and its answer comes back in the thread; open
   comments are sent along with the document when you ask Mobius about it.
-- **With the Desk on**, short lines at the page's left edge stand for its title and headings, the one you are reading
+- Short lines at the page's left edge stand for its title and headings, the one you are reading
   darker: point at them for their names, and click one to go there. A comment stands in the margin, and the page stays
   where it is when there is room for both.
 - **Mobius's writing tools** work on the selection or the whole document. Each change Mobius makes has a colored edge
@@ -138,7 +138,7 @@ unless it is overdue.
 
 ![The Tasks app in Mobius](../readme/apps/tasks.png)
 
-- **With the Desk on**, Tasks opens on your day: today's tasks between your events, with the free time between them. What
+- Tasks opens on your day: today's tasks between your events, with the free time between them. What
   comes next and tasks with no date are at the right, and the field at the foot takes a task in words, such as "Call the
   bank tomorrow at 9". Your lists and the search are under the name at the top left. The order between events is only
   how they are shown: no date changes.
@@ -253,7 +253,7 @@ Your calendars by day, week or month.
   Day, Week, Month, Year and Agenda; the title says the week's number. When Mobius
   is open beside a small window, Today's word, then the views give way; T, N, Q, D, W, M, Y and the arrow keys still work. An hour is taller in the comfortable density, so a working day
   shows whole, and shorter in the compact one.
-- **With the Desk on**, today is the widest day of the week, with who is coming and **Join** on its meetings, and your free
+- Today is the widest day of the week, with who is coming and **Join** on its meetings, and your free
   time is said in words ("Free from 4:30 PM"). Add an event in the field at the foot, typed or spoken: "Lunch with Sam on
   Thursday at 1". What Mobius understood stands over it before you press Enter, and **Undo** takes it back. Today, Back,
   Forward and the views are in the bar; what you can do with an event is on its card, under **⋯**. The small month and
@@ -352,7 +352,7 @@ chosen over the table, beside the filter and the saved views. Its columns, a for
 table's name, and **Done** goes back. **Add** in the bar makes a row, a column or a table, or
 imports a CSV file, and **Share** saves the table as Excel or CSV.
 
-With the Desk on, the page is the table alone:
+The page is the table alone:
 
 - **Table**, **Board**, **Pictures** and **Calendar** are in the bar. The row you press has a card beside the table, with
   where it stands and its fields: press a value to change it. Under them is what can be done next: **Mark as received**
@@ -483,8 +483,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   rules or like payees give one (the tick files it), what is **coming up** in the next two weeks, and the latest
   payments. A book without budgets, or one account chosen, shows what was spent so far against the month before instead.
   **Investing**, **Goals** and **Reports** are in the bar; the accounts, **All transactions**, **Budget** and **Subscriptions** are under the
-  book's name, and the button at the top left goes back to the month. With the Desk off, a book opens on its
-  transactions, with every view in one row.
+  book's name, and the button at the top left goes back to the month.
 - **Bring in** (toolbar): a bank's export as CSV, OFX or QFX. A CSV's columns, its date order (day or month first) and
   its decimal mark are worked out, and the dialog shows the rows as they will come in; then **Bring in**. When
   something could not be told for sure (dates that read either way round, a row left out), the choices are open under it;
@@ -620,7 +619,7 @@ never lost when cards change) and pictures in the same folder. See the agent gui
 Surveys, sign-ups, quizzes, checklists and inspections: build a form, fill it in here or send it as a web page, and
 read every answer in one place. Nothing is collected over the internet by itself. Forms are in Database's Tables list.
 
-With the Desk on, the form stands in the middle as people see it, with what they answered beside each question: how
+The form stands in the middle as people see it, with what they answered beside each question: how
 many chose what, an average, or the latest words. All of it is counted from the answers. Press a question to change it
 where it stands, and Esc to put it back. **Add a question** is at the foot, and **Share** is the filled button. **Fill it
 in yourself**, **All answers as a table** and **Bring in answers…** are under the form's name, and new forms, templates

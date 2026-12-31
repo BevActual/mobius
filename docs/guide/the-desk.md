@@ -29,9 +29,3 @@ its own, and an app opened there shows that space's work.
 
 Your work has the whole window. The button at the top left, with the space's name, goes back to the Desk; the arrow on it
 lists what is open. The name beside it opens the app's other files, and everything you can do with the whole thing.
-
-## The old Home
-
-Press Ctrl+K and type **Go back to the old Home**, or turn off **The Desk** in **Settings › Appearance › Layout**. The
-old Home and the list at the left of every app come back. **Back to the Desk**, in Ctrl+K, undoes it. Nothing of yours
-changes either way.

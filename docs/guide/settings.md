@@ -73,7 +73,7 @@ While Mobius is in Google's testing, a Google sign-in lasts 7 days; the account 
 
 - **Theme:** follow the system (light by day, dark by night), or always use Light, Mid gray, Dark or Cool dark. Every theme keeps the frame neutral so your own colors stand out.
 - **Typography:** interface zoom, and the conversation's text size and font (system, serif or mono).
-- **Layout:** [the Desk](the-desk.md) or the old Home, the apps pinned at the top of Go (Ctrl+1 to Ctrl+9 open the first nine), whether the Mobius panel is
+- **Layout:** the apps pinned at the top of Go (Ctrl+1 to Ctrl+9 open the first nine), whether the Mobius panel is
   attached or floats over the page and its size, and list density.
 - **Conversation:** whether finished tool steps are shown or hidden.
 
