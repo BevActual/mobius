@@ -140,7 +140,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
     // The thread in hand still works, though nothing of it shows (begun elsewhere, or before Mobius was opened again): this
     // is a new one, and the other goes on.
     if (conversation.state.busy || conversation.list.some((c) => c.id === conversation.id && c.activity === 'working')) { setNext({ text, after: conversation.id, ...(about ? { about } : {}) }); conversation.startFresh(); return; }
-    thread.askHere();
+    thread.askHere(text.trim());
     sendAsked(text.trim(), about ? [madeItem(about)] : []);
     w.setFocusToken((n) => n + 1);
   };

@@ -14,7 +14,7 @@ export interface DeskThreadState {
   things: ThreadThing[];
   look: ThreadsLook;
   /** What is asked next is answered on the Desk. */
-  askHere: () => void;
+  askHere(words: string): void;
   /** The answer on the Desk becomes a page. */
   open: () => void;
   /** Back to a clear Desk; a thread still working goes on, and says so under Needs you when it is done. */
@@ -30,7 +30,7 @@ export function useDeskThread(w: WithRequests, on: boolean, newKeys?: string): D
   const { items, busy, conversation: id } = conversation.state;
   const begun = items.length > 0;
   const here = on && inAgent && !settingsOpen && !inActivity && !inChanges && !inAgents && (!begun || !split);
-  const [asked, setAsked] = useState<string | null>(null);
+  const [asked, setAsked] = useState<string | null>(null), said = useRef('');
   const shape: ThreadShape = !here ? 'none' : asked === id ? 'card' : begun ? 'page' : 'none';
 
   // Something to ask about, handed over from elsewhere: its message box opens on the Desk.
@@ -64,11 +64,14 @@ export function useDeskThread(w: WithRequests, on: boolean, newKeys?: string): D
   };
   return {
     shape, things, look,
-    askHere: () => setAsked(id),
+    askHere: (words) => { said.current = words; setAsked(id); },
     open: () => setAsked(null),
     close: () => {
-      if (busy) handoffs.start(id, conversation.list.find((c) => c.id === id)?.title || firstWords(items) || 'Background task');
+      // Put away before what was asked is drawn: the thread goes on by itself all the same, and the Desk gets a new one.
+      const going = !busy && conversation.isSending();
+      if (busy || going) handoffs.start(id, conversation.list.find((c) => c.id === id)?.title || firstWords(items) || said.current || 'Background task');
       setAsked(null);
+      if (going) conversation.startFresh();
       homeTab.current();
     },
   };

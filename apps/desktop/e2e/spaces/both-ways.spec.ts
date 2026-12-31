@@ -200,7 +200,7 @@ test('with the Desk on, a space is tried another way from its name, seen on its 
   await expect(box).toBeFocused();
   await shell().keyboard.type('we move the build to March?');
   await shell().keyboard.press('Enter');
-  await expect(shell().getByText('In March it costs 1,300 less.')).toBeVisible({ timeout: 20_000 });
+  await expect(shell().getByRole('log', { name: 'Conversation' }).getByText('In March it costs 1,300 less.')).toBeVisible({ timeout: 20_000 });
   await expect(async () => { if (!(await name.isVisible())) await shell().keyboard.press('Alt+Home'); await expect(name).toBeVisible({ timeout: 1000 }); }).toPass();
   await shell().keyboard.press('Escape');
 
