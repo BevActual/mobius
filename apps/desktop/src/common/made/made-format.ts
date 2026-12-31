@@ -46,10 +46,10 @@ export function parseMade(raw: unknown): MadeCard | null {
     if (money) card.money = money;
   }
   if (isObject(raw.what_if)) {
-    const sheet = words(raw.what_if.sheet, 300), values = words(raw.what_if.values, 80), change = words(raw.what_if.change, 80), limit = words(raw.what_if.limit, 80);
+    const sheet = words(raw.what_if.sheet, 300), values = words(raw.what_if.values, 80), change = words(raw.what_if.change, 80), limit = words(typeof raw.what_if.limit === 'number' ? String(raw.what_if.limit) : raw.what_if.limit, 80);
     if (sheet && values) card.what_if = { sheet, values, ...(change ? { change } : {}), ...(limit ? { limit } : {}) };
   }
-  if (isObject(raw.shows)) { const from = words(raw.shows.from, 60), of = words(raw.shows.of, 120); if (from && of) card.shows = { from, of }; }
+  if (isObject(raw.shows)) { const from = words(raw.shows.from, 60), of = words(raw.shows.of, 400); if (from && of) card.shows = { from, of }; }
   const until = words(raw.until, 10), note = words(raw.note, 200);
   if (/^\d{4}-\d{2}-\d{2}$/.test(until)) card.until = until;
   if (note) card.note = note;
@@ -62,7 +62,7 @@ export function parseMade(raw: unknown): MadeCard | null {
 export type MadeOpen = { app: AppId; task: { list: string; words: string } } | { app: AppId; event: string } | { app: AppId; target: HubTarget };
 
 /** The live parts' names, which a small model may put in front of what they are of: `tasks/list/Launch` for `tasks/Launch`. */
-const PART_NAMES = APP_CARDS.flatMap((c) => (c.shows ?? []).map((s) => `${c.id}/${s.id}/`));
+const PART_NAMES = APP_CARDS.flatMap((c) => (c.shows ?? []).filter((s) => !s.by).map((s) => `${c.id}/${s.id}/`));
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export function openOf(place: string): MadeOpen | null {
@@ -122,6 +122,13 @@ export const ticked = (card: MadeCard, row: number, done: boolean): MadeCard => 
 /** The app a live part is from. */
 export const partApp = (from: string): AppId => from.split('/')[0] as AppId;
 
+/** The file a card's live part is of, for one kept from inside an app: without what is chosen in it. */
+export const placeOf = (card: MadeCard): string | undefined => {
+  const { from, of } = card.shows ?? { from: '', of: '' };
+  const kept = APP_CARDS.some((c) => c.shows?.some((s) => s.by && `${c.id}/${s.id}` === from));
+  return kept ? of.replace(/!(?:[A-Z]+\d+(?::[A-Z]+\d+)?)?$/, '') : undefined;
+};
+
 /** What goes with a question asked from a card, so the thread knows what it is about. */
 export const madeItem = (card: MadeCard): ContextItem => ({ kind: 'note', title: card.title, source: 'Made for you', text: madeWords(card) });
 
@@ -166,10 +173,29 @@ export function stepFor(n: number): number {
   return [1, 2, 5, 10].map((k) => k * ten).find((s) => s >= rough * 0.99)!;
 }
 
+/** A list by its name in any case, or with "list" said after it, as the engine reads it (bridge/made.rs). */
+export function listNamed(lists: readonly string[], asked: string): string {
+  const named = (name: string) => lists.find((n) => n.toLowerCase() === name.toLowerCase());
+  return named(asked) ?? named(asked.replace(/\s+(list|tasks)$/i, '')) ?? asked;
+}
+
+/** The tasks a card shows first: the longest late, the soonest due, then the ones with no day, in the list's order. */
+export const soonest = <T extends { due: string | null }>(tasks: readonly T[]): T[] => [...tasks].sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'));
+
+/** When a task is due, short enough to stand beside it whole: "16 d late", "Today", "9 d". */
+export function dueWords(day: string, now: Date): string {
+  const left = daysTo(day, now);
+  return left === 0 ? 'Today' : left === 1 ? 'Tomorrow' : left < 0 ? `${-left} d late` : `${left} d`;
+}
+
+function daysTo(day: string, now: Date): number {
+  const [y, m, d] = day.split('-').map(Number);
+  return Math.round((Date.UTC(y!, m! - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
+}
+
 /** "9 days left", counted from midnight to midnight. */
 export function untilWords(day: string, now: Date): string {
-  const [y, m, d] = day.split('-').map(Number);
-  const left = Math.round((Date.UTC(y!, m! - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
+  const left = daysTo(day, now);
   if (left === 0) return 'Today';
   if (left === 1) return 'Tomorrow';
   return left > 0 ? `${left} days left` : left === -1 ? 'Yesterday' : `${-left} days ago`;

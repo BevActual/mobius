@@ -89,7 +89,7 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `crates/mobius-save` | The one way files are written, whole or not at all, and the copy made before a new version ([Saving](saving.md)) |
 | `crates/mobius-store` | Small JSON stores (settings, history, bookmarks, bots), written atomically and read defensively |
 | `crates/mobius-workspace` | The apps' files (notes, docs, tasks, calendars, sheets and formulas, photos, comments) and checkpoints |
-| `crates/mobius-browser` | The browser app: tabs, addresses, downloads, find, page tools, behind an `Engine` trait |
+| `crates/mobius-browser` | Browser: tabs, addresses, downloads, find, page tools, blocking, what sites may do, and bringing things over from other browsers, behind an `Engine` trait. The host calls it as `apps::browser` |
 | `crates/mobius-mcp` | The MCP client for connectors in `mcp.json`: programs over stdio, and servers at an address over Streamable HTTP |
 | `crates/mobius-shell` | The Tauri shell; the web view or Chromium (CEF) page engine, tray, menus, updater |
 | `apps/desktop` | The React interface, its unit tests, the end-to-end tests and dev scripts |

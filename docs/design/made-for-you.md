@@ -33,7 +33,7 @@ Mobius does not draw them. It fills in a form, and the window draws every card t
 | `choices` | Two to four to pick from, side by side: `name`, `note`, `open`, and `price` (for one of what is counted) with `once` (paid once on top) |
 | `count` | What the prices are for one of, on a slider: `{ "unit": "days", "start": 3, "to": 14 }` |
 | `money` | The currency's sign, when it is not $ |
-| `what_if` | One column of a workbook as bars to drag: `sheet`, `values`, `change` (the typed column behind them) and `limit` (what the total should stay under) |
+| `what_if` | One column of a workbook as bars to drag: `sheet`, `values`, `change` (the typed column behind them) and `limit` (what the total should stay under: a number, or a cell or its words) |
 | `note` | One line under the rows |
 | `buttons` | Up to three: `label`, and `open` for one that opens something |
 
@@ -48,6 +48,13 @@ app is not set to Off, and it is not kept in another space than the thread's. On
 Mobius is told which; when what remains is an empty day, a tick of its own or a button, there is no card. In an answer, which the window draws from the call itself, nothing is shown until every row is
 right, and Mobius is told which were: a small model gave the same wrong row again and again. What it says tells nothing
 of what is in there. Asking for a card needs no yes, as it changes nothing.
+
+Small things a model gets nearly right are taken as meant: a file without its ending, a list called "Launch list". Others are
+refused with what to do in place of them: a countdown in an answer to a day that is over (Qwen3.5 9B wrote last year's; on the Desk the next one is taken), and a price in
+a choice's note, where nothing would look it up. When an answer should be a card is said in Mobius's instructions too
+(`CARDS` in `crates/mobius-cored/src/agent_rpc.rs`): with the tool alone, that model read three offers and compared them in
+words. Three cards refused in a row, with nothing looked up between them, end the trying, and Mobius is told to answer in
+words: it once gave the same card seven times and then said nothing.
 
 ## Where its things went
 
@@ -72,6 +79,9 @@ at once (`mobius:tasks-on-disk`).
 An app says on its card what it can keep current (`shows` in `packages/shared/apps/<id>.json`): the part's `id`, what
 Mobius must be allowed to read, and what it `takes` (one of the app's things, or a day). The drawing is in
 `common/made/MadeParts.tsx`, and a test holds the two together. Tasks has `list` and Calendar has `day`.
+
+Docs has `list` (a document's checklist, or the one under a heading) and Sheets has `cells` (one cell or a range). Those take a
+place in a file and are `"by": "person"`: kept from the Desk or inside the app, and never offered to a model.
 
 ## Where it is kept
 

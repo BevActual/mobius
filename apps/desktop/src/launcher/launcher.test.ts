@@ -14,6 +14,9 @@ describe('launcher', () => {
     expect(isMeant(row('item', 'Alder Cafe second quote'), 'second cafe')).toBe(true);
     expect(isMeant(row('item', 'Spring fair'), 'budget for the spring fair')).toBe(false);
     expect(isMeant(row('answer', '48'), '12*4')).toBe(true);
+    // The same question another morning is asked again, not looked up; a few of a thread's words still find it.
+    expect(isMeant({ ...row('item', 'Plan for today'), app: 'agent' }, 'plan for today')).toBe(false);
+    expect(isMeant({ ...row('item', 'Compare the cell quotes'), app: 'agent' }, 'cell quotes')).toBe(true);
   });
   it('offers the apps used last first, and names that start with what was typed before others', () => {
     const apps = [{ id: 'browser', name: 'Browser' }, { id: 'notes', name: 'Notes' }, { id: 'reader', name: 'Reader' }, { id: 'research', name: 'Research' }] as const;

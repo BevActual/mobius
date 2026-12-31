@@ -16,7 +16,7 @@ import { SHOW_COMMENTED } from '../../common/pages/Comments';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
 import { turnShown } from '../../review/shown-turn';
 import { AppSidebar, SidebarSearch } from '../../ui/AppSidebar';
-import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, nextError, parseRange, nextShownRow, replaceIn, grouped, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isFigure, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, regionAround, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTableHtml, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
+import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, cellShown, nextError, parseRange, nextShownRow, replaceIn, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isFigure, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, regionAround, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTableHtml, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
 import { useUndoKeys } from '../../common/basics/undo-keys';
 import { grow, mergeMap, merged, mergeNames, parseMerges, shiftMerges, shiftSizes, stepFrom, touchesMerge, unmerged } from './sheets-merge';
 import { cellsBack, stillChanged } from '../../review/put-back';
@@ -43,10 +43,12 @@ import { FromMobius } from '../../common/between/FromMobius';
 import { useOnlySpace, type ListSpace } from '../../common/library/NotesSidebar';
 import { onFindKey } from '../../ui/find-box';
 import { Button, Chart, Dialog, Menu, PanelTab, PointMenu, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, ONE_BAR, useContextualTab, useNoSide, useOneBar, useToolbarTabs, UndoToast, type MenuEntry, useListPlace } from '../../ui';
-import { SheetsBar, type CellStyles } from './SheetsBar';
+import { SheetsBar, StylePanel, type CellStyles } from './SheetsBar';
 import { AppGlance, useGlanceSlot } from '../../common/basics/PanelSlots';
 import { afterPaint } from '../../ui/frame';
 import { saveToPdfs } from '../../common/pages/save-pdf';
+import { useMadeWorld } from '../../common/made/made-data';
+import { cellsCard } from './sheets-kept';
 import { KeptSteps } from '../../review/kept-steps';
 
 /** The open sheet's selection, for the Glance in the Mobius panel: the grid publishes it, the panel's Glance reads it. */
@@ -317,7 +319,7 @@ function BesideChange({ grid, at, children }: { grid: HTMLDivElement | null; /**
 const NO_SHARE: readonly MenuEntry[] = [];
 /** The open sheet: a grid of cells, the formula bar above it, and its sheets as tabs below. */
 export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_SHARE }: { sheets: SheetsState; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; /** Ask Mobius about the chosen cells, in the card by them (as Ctrl+Shift+J). */ onAsk?: () => void; /** Sending the workbook out: the one-row bar's Share. */ share?: readonly MenuEntry[] }) {
-  const one = useOneBar();
+  const one = useOneBar(), keepOnDesk = useMadeWorld().keep;
   // With no side bar (docs/design/desk.md) the grid fills the window: the cell and what is in it stand in the bar where
   // there is room, and the sheets and the sums float over the grid's foot.
   const noSide = useNoSide() && one;
@@ -509,13 +511,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const { used, headerOn, footerAt, filterTo, hidden, fitted, numberHead, groupedCols, errorCount, paints } = useSheetSums(data, { header, formats, filters });
   // Subtotals count only the rows in view; what the filter itself looks at stays the sheet's own.
   const values = useFiltered(data, hidden);
-  const display = (r: number, c: number) => {
-    // A share typed as 10% stays 10%, not the 0.1 formulas count with.
-    if ((formats[c] ?? 'auto') === 'auto' && /^-?[\d.,]+%$/.test(raw(r, c))) return raw(r, c);
-    // A day a formula came to reads as one; one that was typed stays as it was.
-    if ((formats[c] ?? 'auto') === 'auto' && raw(r, c).startsWith('=') && /^\d{4}-/.test(shown(r, c))) return formatted(shown(r, c), 'date');
-    return groupedCols.has(c) ? grouped(shown(r, c)) : formatted(shown(r, c), formats[c]);
-  };
+  const display = (r: number, c: number) => cellShown(raw(r, c), shown(r, c), formats[c], groupedCols.has(c));
   // A selection takes in whole every merged block it touches.
   const sel = grow(rangeOf(anchor, focus), merges);
   const select = (a: Pos, b: Pos = a) => { setAnchor(a); setFocus(b); };
@@ -1223,6 +1219,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     { ...mergeEntry, separated: true },
     ...sortEntries.map((e, i) => (i === 0 ? { ...e, separated: true } : e)),
     ...tableEntries.map((e, i) => (i === 0 ? { ...e, separated: true } : e)),
+    ...(keepOnDesk ? [{ label: 'Keep on the Desk', separated: true, run: back(() => keepOnDesk(cellsCard(data, sel))) }] : []),
     ...(sheets.canStyle && sheets.canView ? [{ label: 'Leave open when protected', separated: true, disabled: protect, icon: check(allOpen(data.styles, sel)), run: back(() => void styleCells({ open: !allOpen(data.styles, sel) })) }] : []),
   ];
   const focusStyle = data.styles?.[cellName(focus.r, focus.c)];
@@ -1822,8 +1819,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
       <SheetTabs sheets={sheets} status={stats && <SelectionStat stats={stats} />} />
       {/* Format (the inspector's right panel, hidden until asked for): how the picked columns show their numbers, and
           whether the first row is a header. The same choices are in a column's menu. */}
-      <PanelTab id="format" name="Format" shown={false}>
-        <div className="sheet-format">
+      <PanelTab id="format" name={noSide ? 'Style' : 'Format'} shown={false}>
+        {noSide && cellStyles && <StylePanel s={cellStyles} close={() => undefined} kept />}
+        <div className="sheet-format" onMouseDown={(e) => { if (noSide) e.preventDefault(); /* The keys stay in the grid. */ }}>
           <h3 className="sheet-format-head">{sel.c0 === sel.c1 ? `Column ${columnName(sel.c0)}` : `Columns ${columnName(sel.c0)} to ${columnName(sel.c1)}`}</h3>
           <div role="radiogroup" aria-label="Number format" className="sheet-format-list">
             {NUMBER_FORMATS.map((f) => (

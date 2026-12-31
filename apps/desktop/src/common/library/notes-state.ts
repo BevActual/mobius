@@ -24,11 +24,21 @@ export function statusText(status: SaveStatus): string {
   }
 }
 
+const LOOKS = [/^<span style="[^"]*">((?:(?!<span).)+)<\/span>$/, /^\*\*(?!\*)((?:(?!\*\*).)+)\*\*$/, /^~~((?:(?!~~).)+)~~$/, /^==((?:(?!==).)+)==$/, /^\+\+((?:(?!\+\+).)+)\+\+$/, /^\*([^*]+|\*\*.+\*\*)\*$/, /^_([^_]+)_$/];
+
+/** A title's words when all of it was given a look (italic, a color): `without_look` in notes.rs does the same. */
+function withoutLook(title: string): string {
+  let t = title.trim();
+  for (let m = LOOKS.map((r) => r.exec(t)).find(Boolean); m; m = LOOKS.map((r) => r.exec(t)).find(Boolean)) t = m[1]!.trim();
+  return t;
+}
+
 /** The title shown for a page while it is edited: its first `# ` heading, else what the list calls it. */
 export function liveTitle(content: string, fallback: string): string {
   for (const line of content.split('\n')) {
     const t = line.trim();
-    if (t.startsWith('# ') && t.slice(2).trim()) return t.slice(2).trim().slice(0, 200);
+    const title = t.startsWith('# ') ? withoutLook(t.slice(2)) : '';
+    if (title) return title.slice(0, 200);
   }
   return fallback;
 }

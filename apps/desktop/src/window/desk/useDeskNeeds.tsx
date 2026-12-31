@@ -166,6 +166,8 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
       verb: 'Look', open: () => openSettingsAt('foresight'), act: () => openSettingsAt('foresight'), more: [{ label: 'Not now', run: () => void preferences.set({ foresight: 'off' }) }], setup: true }] : []),
   ];
 
+  // The one that finished last is the one still in mind, so it comes first.
+  const finished = runs.filter((r) => r !== brief && onlyDone(r)).sort((a, b) => b.at - a.at);
   const needs: Need[] = [
     ...waiting.map((c): Need => {
       const ask = approvals[c.id], open = () => conversation.select(c.id);
@@ -176,7 +178,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
     ...lockedOut,
     ...failed.filter((c) => ours(threadIn(c.id))).map(failedNeed),
     ...(foresight ? ready.map(readyNeed) : []),
-    ...runs.filter((r) => r !== brief && !onlyDone(r)).map(runNeed),
+    ...runs.filter((r) => r !== brief && !onlyDone(r)).sort((a, b) => b.at - a.at).map(runNeed),
     ...(space ? [] : jobs.jobs.filter(jobWaits)).map((job): Need => ({
       key: `job:${job.id}`, app: job.app && job.app in APP_ICONS ? job.app as AppId : 'agent', title: job.ask, line: jobLine(job), verb: 'Keep', here: true, open: () => launch.places.activity?.(), act: () => jobs.keep(job),
       more: [{ label: 'Discard', run: () => void hold(`job:${job.id}`, () => jobs.discard(job)) }],
@@ -189,7 +191,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
     }),
     ...shown.filter((i) => i.kind !== 'task').map(inboxNeed),
     // Finished with nothing to answer or keep: said, but below what waits.
-    ...runs.filter((r) => r !== brief && onlyDone(r)).map(runNeed),
+    ...finished.map((r) => { const n = runNeed(r); return finished.length > 1 ? { ...n, more: [...n.more, { label: `Put away all ${finished.length} finished`, separated: true, run: () => { for (const f of finished) handoffs.drop(f.conversation); } }] } : n; }),
     ...setup,
   ];
   const aways: Need[] = later.map((i) => ({ ...inboxNeed(i), line: `Back ${whenLabel(new Date(i.until), now).replace(/^(Today|Tomorrow)/, (d) => d.toLowerCase())}`, late: false, verb: 'Bring back', here: true, act: () => kept.back(i.key), more: [] }));

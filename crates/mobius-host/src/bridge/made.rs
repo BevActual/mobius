@@ -11,8 +11,21 @@ const MOST_PLACES: usize = 40;
 
 impl Bridge {
     pub(super) fn make_card(&self, args: &Value, conversation: &str) -> Result<String, String> {
+        let made = self.make_card_once(args, conversation);
+        if made.is_ok() { self.made.new_try(conversation); }
+        made.map_err(|why| self.made.refuse(conversation, why))
+    }
+
+    fn make_card_once(&self, args: &Value, conversation: &str) -> Result<String, String> {
         let mut card = read(args)?;
         let desk = args["on"].as_str().is_some_and(|on| on.trim().eq_ignore_ascii_case("desk"));
+        // A day that is over is taken for the next one like it, where the card is kept here.
+        let mut counts = String::new();
+        if let Some(day) = card.until.clone() && let Some(next) = crate::assistant::made::next_like(&day, chrono::Local::now().date_naive()) {
+            if !desk { return Err(format!("Nothing was shown: until is {day}, which is over. Call it again with until {next}, without asking them.")); }
+            counts = format!(" {day} is over, so it counts down to {next}: say that day.");
+            card.until = Some(next);
+        }
         // The Desk draws what is kept here, so a card there can go without a row that is wrong. An answer is drawn from the
         // call itself, so there everything has to be right.
         let left_out = self.card_opens(&mut card, conversation, desk)?;
@@ -23,7 +36,7 @@ impl Bridge {
         self.made.put(&space, Kept { conversation: conversation.to_owned(), at: chrono::Utc::now().timestamp_millis(), card })?;
         (self.emit)("mobius:made-changed", json!({ "space": space }));
         let without = if left_out.is_empty() { String::new() } else { format!(" Left out: {}. Don't say that is on it.", left_out.join("; ")) };
-        Ok(format!("The card is on the person's Desk, under Made for you. It goes away unless they press Keep there.{without} Say in one sentence that it is there."))
+        Ok(format!("The card is on the person's Desk, under Made for you. It goes away unless they press Keep there.{without}{counts} Say in one sentence that it is there."))
     }
 
     /// Settles what every row and button opens, or says which one is wrong. `spare` leaves the wrong ones out while
@@ -89,7 +102,7 @@ impl Bridge {
     /// Settles where a choice was found, and that its price is written there.
     fn choice_opens(&self, choice: &mut crate::assistant::made::Choice, closed: &mobius_workspace::files::Closed) -> Result<(), String> {
         let Some(place) = &choice.open else {
-            return if choice.price.is_some() { Err(format!("\"{}\" has a price and doesn't say where you found it", choice.name)) } else { Ok(()) };
+            return if choice.price.is_some() { Err(format!("\"{}\" has a price and doesn't say where you found it: give in `open` the message or file you read it in, such as mail/<its id>", choice.name)) } else { Ok(()) };
         };
         let at = self.opens(place, closed).map_err(|why| format!("\"{}\" can't open {place}: {why}", choice.name))?;
         if let Some(words) = self.words_at(&at) {
@@ -167,6 +180,7 @@ impl Bridge {
         match takes {
             mobius_apps::Takes::Day => crate::assistant::show::day(of).ok_or_else(|| "give \"today\" or a day written YYYY-MM-DD".into()),
             mobius_apps::Takes::List => self.list_named(of, closed),
+            mobius_apps::Takes::Place => self.opens(of, closed),
         }
     }
 
@@ -174,7 +188,9 @@ impl Bridge {
     fn list_named(&self, name: &str, closed: &mobius_workspace::files::Closed) -> Result<String, String> {
         let name = name.trim().trim_end_matches(".md");
         let lists = self.tasks.lists()?;
-        let found = lists.as_array().into_iter().flatten().filter_map(|l| l["name"].as_str()).find(|n| n.eq_ignore_ascii_case(name)).ok_or("there is no list of that name; tasks.list gives their names")?;
+        let named = |name: &str| lists.as_array().into_iter().flatten().filter_map(|l| l["name"].as_str()).find(|n| n.eq_ignore_ascii_case(name));
+        // "The Launch list" is the list Launch, unless one has that whole name.
+        let found = named(name).or_else(|| name.rsplit_once(' ').filter(|(_, last)| ["list", "tasks"].iter().any(|w| last.eq_ignore_ascii_case(w))).and_then(|(name, _)| named(name.trim()))).ok_or("there is no list of that name; tasks.list gives their names")?;
         not_elsewhere(closed, &format!("tasks/{found}.md"))?;
         Ok(found.to_owned())
     }
@@ -212,6 +228,10 @@ impl Bridge {
         }
         let app = mobius_apps::cards().iter().find(|c| c.things.iter().any(|t| t.holds(&place))).ok_or("no app opens that; give a file an app keeps, as files.list has it")?;
         self.app_is_open(&app.id)?;
+        // Named without its ending, as a what-if and the apps' own tools name one, it is settled before anything is asked of it.
+        let file = |p: &str| self.data_dir.join("workspace").join(p);
+        let whole = app.things.iter().filter(|t| t.holds(&place)).flat_map(|t| &t.ends).map(|end| format!("{place}{end}")).find(|p| !file(&place).exists() && file(p).is_file());
+        let place = whole.unwrap_or(place);
         not_elsewhere(closed, &crate::spaces::apart::key_of(&place))?;
         self.workspace.opens(&place)?;
         if !self.data_dir.join("workspace").join(&place).exists() {
@@ -245,6 +265,21 @@ impl Bridge {
         for space in self.made.moved(moves) {
             (self.emit)("mobius:made-changed", json!({ "space": space }));
         }
+        self.kept_cards(&|card| crate::assistant::made::follow(card, moves));
+    }
+
+    /// A row or column was put in or taken out of a sheet: the cells kept from it as widgets are still the same ones.
+    pub(super) fn cells_follow(&self, args: &[Value], done: &Value) {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let (Some(sheet), Some(what), Some(at), Some(insert)) = (text(1), text(2), args.get(3).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()), args.get(4).and_then(Value::as_bool)) else { return };
+        let Some(workbook) = done["workbook"].as_str() else { return };
+        let moved = mobius_workspace::sheet_refs::Shift { sheet, rows: what == "row", at, insert };
+        let path = format!("sheets/{workbook}/{sheet}");
+        self.kept_cards(&|card| crate::assistant::made::cells_follow(card, &path, &|range| moved.block(range)));
+    }
+
+    /// Goes over the cards kept as widgets, and saves the views where `change` says that it changed one.
+    fn kept_cards(&self, change: &dyn Fn(&mut Value) -> bool) {
         let root = self.workspace.root();
         let mut folders = vec![root.join("views")];
         while let Some(folder) = folders.pop() {
@@ -256,7 +291,7 @@ impl Bridge {
                 let _turn = mobius_workspace::saving::turn();
                 let Some(mut view) = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
                 let tiles = view.get_mut("tiles").and_then(Value::as_array_mut).into_iter().flatten();
-                let followed = tiles.filter_map(|t| t.get_mut("card")).filter_map(|c| crate::assistant::made::follow(c, moves).then_some(())).count();
+                let followed = tiles.filter_map(|t| t.get_mut("card")).filter_map(|c| change(c).then_some(())).count();
                 if followed == 0 { continue; }
                 if let Err(e) = mobius_save::json_pretty(&path, &view) { eprintln!("[made] a widget could not follow what moved: {e}"); continue; }
                 let name = path.strip_prefix(root.join("views")).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
@@ -283,6 +318,8 @@ impl Bridge {
         };
         if there(&place) { return Some(place); }
         crate::assistant::made::led_to(&place, &self.moves_so_far()).filter(|now| there(now))
+            // Else as `opens` took it when the card was made: a list or a file named nearly.
+            .or_else(|| self.opens(&place, &Default::default()).ok())
     }
 
     pub(super) fn made_call(&self, method: &str, args: &[Value]) -> Out {

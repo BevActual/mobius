@@ -190,6 +190,9 @@ test('a what-if is dragged in the answer, and the workbook changes only when it 
   await shell().mouse.move(from + (box.width - 16) * 0.1, box.y + box.height / 2, { steps: 8 });
   await expect(answer.getByText(/over · Budget 62,000/)).toBeVisible();
   await shell().mouse.up();
+  // Let go of, the bar is still where the pointer is.
+  await expect(answer.getByRole('button', { name: 'Put it in P2 budget' })).toBeVisible();
+  expect(Math.abs((await packs.boundingBox())!.y - box.y)).toBeLessThan(1);
   await shot('what-if-over');
   await packs.focus();
   await shell().keyboard.press('Home');
@@ -281,4 +284,119 @@ test('a widget follows a file that is renamed, says when it is gone, and shows a
   await expect(row).toHaveCount(0);
   await expect(desk()).toBeVisible();
   await shot('gone');
+});
+
+test('apps bring their own widgets: one added on the Desk, a checklist kept from Docs and ticked there, and cells kept from Sheets that stay the same cells', async () => {
+  put('docs/Work/Moving house.md', '# Moving house\n\nIn two weeks.\n\n- [ ] Book the **van**\n- [x] Tell Priya\n- [ ] Pack the kitchen\n');
+  put('sheets/Costs/Sheet 1.csv', 'Item,Cost\nVan,1200\nFuel,80\nTotal,=SUM(B2:B3)\n');
+  await start([says(['Hello.'])]);
+  const find = async (words: string, row: RegExp) => { await desk().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(words); await shell().getByRole('option', { name: row }).first().click(); };
+  await find('Moving house', /^Moving house/);
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('In two weeks.');
+  await shell().keyboard.press('Alt+Home');
+  shell().setDefaultTimeout(8000);
+  // From the space's name while there is no widget yet; from the plus beside Widgets after that.
+  await desk().getByRole('button', { name: /^Space:/ }).click();
+  await shell().getByRole('menuitem', { name: 'Add a widget…' }).click();
+  await shot('add');
+  await shell().getByRole('menuitem', { name: 'Tasks for today' }).click();
+  const widgets = desk().getByRole('region', { name: 'Widgets' });
+  const names = () => widgets.getByRole('heading', { level: 3 }).evaluateAll((all) => all.map((h) => h.firstElementChild!.textContent));
+  await expect.poll(names).toEqual(['Tasks']);
+  await widgets.getByRole('button', { name: 'Add a widget' }).click();
+  await shell().getByRole('menuitem', { name: 'Mail to answer' }).click();
+  await expect.poll(names).toEqual(['Tasks', 'Mail · To answer']);
+  await shell().getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(names).toEqual(['Tasks']);
+
+  await find('Moving house', /^Moving house/);
+  const page = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(page).toContainText('In two weeks.');
+  await shell().getByRole('button', { name: 'File: Moving house' }).click();
+  await shell().getByRole('menuitem', { name: 'Keep its checklist on the Desk' }).click();
+  await expect(shell().getByText('“Moving house” is on the Desk', { exact: true })).toBeVisible();
+  await shell().getByRole('button', { name: 'Open', exact: true }).click();
+  await expect.poll(names).toEqual(['Tasks', 'Moving house']);
+  await expect(widgets.getByText('1 of 3 done')).toBeVisible();
+  await widgets.getByRole('checkbox', { name: 'Book the van' }).click();
+  await expect.poll(() => fs.readFileSync(at('docs/Work/Moving house.md'), 'utf8')).toContain('- [x] Book the **van**\n- [x] Tell Priya\n- [ ] Pack');
+  await expect(widgets.getByText('2 of 3 done')).toBeVisible();
+  // The document was open: it shows the tick too, and what is typed after it is kept with it.
+  await widgets.getByRole('heading', { name: 'Moving house' }).getByRole('button', { name: 'Moving house', exact: true }).click();
+  await expect(page.getByRole('checkbox').first()).toBeChecked();
+  await page.getByText('In two weeks.').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' Or three.');
+  await expect.poll(() => fs.readFileSync(at('docs/Work/Moving house.md'), 'utf8')).toMatch(/Or three\.[\s\S]*- \[x\] Book the/);
+
+  await shell().keyboard.press('Alt+Home');
+  await find('Costs', /^Costs/);
+  const grid = shell().getByRole('grid');
+  await grid.getByRole('gridcell', { name: 'A1', exact: true }).first().click();
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight']) await shell().keyboard.press(`Shift+${key}`);
+  const keep = async (cell: string) => { await grid.getByRole('gridcell', { name: cell, exact: true }).first().click({ button: 'right' }); await shell().getByRole('menuitem', { name: 'Keep on the Desk' }).click(); };
+  await keep('A2');
+  await expect(shell().getByText('“Costs” is on the Desk', { exact: true })).toBeVisible();
+  await keep('A2');
+  await expect(shell().getByText('“Costs” is on the Desk already')).toBeVisible();
+  // A row put in above: the widget still shows the same cells.
+  const kept = () => (JSON.parse(fs.readFileSync(at('views/Desk/Widgets.json'), 'utf8')) as { tiles: { card?: { shows: { of: string } } }[] }).tiles.at(-1)!.card!.shows.of;
+  expect(kept()).toBe('sheets/Costs/Sheet 1!A1:B4');
+  await shell().evaluate(() => (window as unknown as { mobius: { sheets: { shift: (...a: unknown[]) => Promise<unknown> } } }).mobius.sheets.shift('Costs', 'Sheet 1', 'row', 0, true));
+  await expect.poll(kept).toBe('sheets/Costs/Sheet 1!A2:B5');
+  await shell().keyboard.press('Alt+Home');
+  await expect(widgets.getByRole('table')).toContainText('Total1,280');
+  await shot('kept');
+});
+
+test('Style stays open at the side in Docs and in Sheets: choice after choice, the words and cells staying chosen, and put away from its own tool', async () => {
+  put('sheets/Costs/Sheet 1.csv', 'Item,Cost\nVan,1200\nFuel,80\n');
+  await start([says(['Hello.'])]);
+  shell().setDefaultTimeout(8000);
+  const find = async (words: string) => { await desk().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(words); await shell().getByRole('option', { name: new RegExp(`^${words}`) }).first().click(); };
+  const style = shell().getByRole('button', { name: 'Style', exact: true }), side = shell().getByRole('complementary', { name: 'Inspector' });
+  await find('Build brief');
+  const page = shell().getByRole('textbox', { name: 'Document text' });
+  await page.getByText('The packs come').click({ clickCount: 3 });
+  await style.click();
+  await shell().getByRole('button', { name: 'Font, size and color' }).click();
+  await shot('style-more');
+  await shell().getByRole('button', { name: 'Style', exact: true }).last().click();
+  await shell().getByRole('button', { name: 'Keep open at the side' }).click();
+  await expect(style).toHaveAttribute('aria-pressed', 'true');
+  await side.getByRole('button', { name: 'Bold', exact: true }).click();
+  await side.getByRole('button', { name: 'Italic', exact: true }).click();
+  await side.getByRole('combobox', { name: 'Size' }).click();
+  await shell().getByRole('option', { name: '18', exact: true }).click();
+  await expect(side.getByRole('button', { name: 'Bold', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(side.getByRole('combobox', { name: 'Size' })).toContainText('18');
+  await expect.poll(() => fs.readFileSync(at('docs/Work/Build brief.md'), 'utf8')).toMatch(/\*{3}|\*\*.*\*/);
+  // Other words are chosen while it is there, and it says how they look.
+  await page.getByRole('heading', { name: 'Build brief' }).click({ clickCount: 3 });
+  await expect(side.getByRole('button', { name: 'Italic', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await side.getByRole('button', { name: 'Italic', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(at('docs/Work/Build brief.md'), 'utf8')).toContain('# *Build brief*');
+  await side.getByRole('button', { name: 'Red', exact: true }).click();
+  // Its name is its words, without the marks for how they look.
+  await expect(shell().getByRole('button', { name: 'File: Build brief' })).toBeVisible();
+  await expect(side.getByRole('radiogroup', { name: 'Paper' }).or(side.getByRole('group', { name: 'Paper' })).first()).toBeVisible();
+  await shot('style-docs');
+  await style.click();
+  await expect(side).toBeHidden();
+
+  await shell().keyboard.press('Alt+Home');
+  await find('Costs');
+  const cell = (name: string) => shell().getByRole('grid').getByRole('gridcell', { name, exact: true });
+  await cell('B2').click();
+  await style.click();
+  await shell().getByRole('button', { name: 'Keep open at the side' }).click();
+  await side.getByRole('button', { name: 'Bold', exact: true }).click();
+  await side.getByRole('button', { name: 'Center' }).click();
+  await side.getByRole('radio', { name: /^Currency/ }).click();
+  await expect(cell('B2')).toContainText('$1,200.00');
+  await shell().keyboard.press('ArrowDown');
+  await expect(side.getByRole('button', { name: 'Bold', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await shot('style-sheets');
+  await style.click();
+  await expect(side).toBeHidden();
 });

@@ -61,6 +61,9 @@ describe('tiles', () => {
     expect(t.rows.map((r) => r.text)).toEqual(['New', 'Old']);
     expect(t.count).toEqual({ value: 9, label: 'unread' });
     expect(t.more).toBe(7);
+    expect(t.rows[0]!.target).toEqual({ kind: 'thing', target: { app: 'mail', id: 'm2' } });
+    const asks = tileContent({ id: 'm', kind: 'mail', size: 'small', show: 'answer' }, { ...src, mail: { ...src.mail, messages: src.mail.messages.map((m) => ({ ...m, needsReply: m.id !== 'm1' })) } }, now);
+    expect([asks.count, asks.rows.map((r) => r.text), asks.more]).toEqual([{ value: 2, label: 'to answer' }, ['Read', 'New'], 0]);
     expect(tileContent({ id: 'm', kind: 'mail', size: 'small' }, { ...src, mail: { messages: [], unread: 0, accounts: 0 } }, now).empty).toBe('Add a mail account in Mail.');
   });
 

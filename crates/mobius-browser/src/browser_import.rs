@@ -306,7 +306,7 @@ pub fn read_search_engines(profile: &Path, scratch: &Path) -> Result<Vec<SearchE
     })();
     let _ = std::fs::remove_file(&copy);
     let mut out: Vec<SearchEngine> = Vec::new();
-    let mut add = |name: &str, keyword: &str, url: &str, default: bool, out: &mut Vec<SearchEngine>| {
+    let add = |name: &str, keyword: &str, url: &str, default: bool, out: &mut Vec<SearchEngine>| {
         let Some(url) = engine_url(url) else { return };
         if out.iter().any(|e| e.url == url) {
             if default && let Some(e) = out.iter_mut().find(|e| e.url == url) { e.default = true; }

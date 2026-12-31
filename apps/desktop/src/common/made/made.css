@@ -9,6 +9,7 @@
 .made-row b { flex: 1 1 auto; font-weight: 550; transition: color var(--dur-med) var(--ease); }
 button.made-row:hover b { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
 .made-note { flex: 0 1 auto; max-width: 60%; color: var(--muted); text-align: right; }
+.made-row > .made-due { flex: none; color: var(--muted); }
 .made-time { flex: none; width: 64px; color: var(--muted); font-variant-numeric: tabular-nums; }
 li[data-gone] .made-row b { color: var(--muted); font-weight: 400; }
 li[data-done] .made-row b { color: var(--muted); font-weight: 400; }
@@ -62,6 +63,10 @@ li[data-done] .made-row b { color: var(--muted); font-weight: 400; }
 .made-pick-foot > .ui-slider:not([data-bare]) { grid-template-columns: auto minmax(80px, 1fr) minmax(min-content, auto); }
 .made-pick-foot > .made-line { flex: 1 1 200px; margin: 0; }
 
+/* Two lines and the buttons, there or not. */
+.made-try-foot > .made-line { min-height: 40px; }
+.made-try-foot[data-idle] > .made-try-buttons { visibility: hidden; }
+
 /* A what-if: the bars are the workbook's, and the round handle is what can be dragged. */
 .made-try > .made-more { padding: 0; border: 0; background: none; color: var(--muted); }
 .made-try .made-until b { margin-right: 10px; }
@@ -79,3 +84,10 @@ li[data-done] .made-row b { color: var(--muted); font-weight: 400; }
 .made-try-bar > input { position: absolute; inset: 0 -8px; width: calc(100% + 16px); height: 100%; margin: 0; opacity: 0; cursor: grab; }
 .made-try-bar > input:active { cursor: grabbing; }
 .made-try-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Cells kept from a sheet: the table they are, with nothing around it. */
+.made-cells { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.made-cells :is(th, td) { height: 28px; padding: 0 0 0 12px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.made-cells :is(th, td):first-child { padding-left: 0; }
+.made-cells th { color: var(--muted); font-weight: 400; }
+.made-cells [data-right] { text-align: right; }
+.made-cells tr + tr > td, .made-cells thead + tbody td { box-shadow: inset 0 1px 0 var(--line-soft); }

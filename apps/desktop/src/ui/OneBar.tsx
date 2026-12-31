@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ToolbarControls, ToolbarMode, useOneBarShell } from './AppFrame';
+import { ToolbarControls, ToolbarMode, useNoSide, useOneBarShell } from './AppFrame';
 import { Menu, type MenuEntry } from './Menu';
 import { DOCK_KEYS, LIST_KEY, usePanelEntries } from './PanelLayout';
 import { BAR_ICONS } from './bar-icons';
+import { useInspector } from './PanelTabs';
 import { Popover } from './Popover';
 import { dropBar, foldFrom, onceEach, setBar, withWindowRow, type ToolList } from './one-bar';
 
@@ -29,6 +30,8 @@ export interface BarTool {
   menu?: readonly MenuEntry[];
   /** Or a small panel of its own under itself (Docs' Style). It is given what closes it. */
   panel?: (close: () => void) => ReactNode;
+  /** The app's inspector panel with the same and more, by its id (`PanelTab`): the small panel offers to keep it open at the side, and while it is there the tool puts it away. */
+  side?: string;
   pressed?: boolean;
   disabled?: boolean;
   /** A small number on it: how many wait there. */
@@ -41,11 +44,14 @@ export interface BarModes { label: string; now: string; items: readonly { id: st
 const keep = (e: { preventDefault: () => void }) => e.preventDefault();
 const PLUS = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>;
 const FOLDED = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 4.500 4.500-4.500 4.500M10.500 5.500 15 10l-4.500 4.500" /></svg>;
+const SIDE = <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="11" rx="2" /><path d="M12 4.500v11" /></svg>;
 const DOWN = <svg viewBox="0 0 12 12" className="one-down" aria-hidden="true"><path d="M3 4.500l3 3 3-3" /></svg>;
 
 /** One icon button of the bar, the same at both its ends. */
 export function OneTool({ tool, align = 'start' }: { tool: BarTool; align?: 'start' | 'end' }) {
   const [open, setOpen] = useState(false);
+  const beside = useInspector(), noSide = useNoSide(), atSide = tool.side !== undefined && beside.open && beside.active === tool.side;
+  if (atSide) return <OneTool align={align} tool={{ label: tool.label, icon: tool.icon, title: `Put ${tool.label} away from the side`, pressed: true, run: () => beside.setOpen(false) }} />;
   const opens = tool.menu || tool.panel;
   const button = (
     <button type="button" className="one-tool" aria-label={tool.name ?? tool.label} title={tool.title ?? tool.name ?? tool.label} disabled={tool.disabled}
@@ -53,7 +59,9 @@ export function OneTool({ tool, align = 'start' }: { tool: BarTool; align?: 'sta
       {tool.icon}{tool.count ? <span className="one-badge" aria-hidden="true">{tool.count > 99 ? '99+' : tool.count}</span> : null}
     </button>
   );
-  if (tool.panel) return <Popover label={tool.name ?? tool.label} align={align} trigger={button} open={open} onOpenChange={setOpen}>{tool.panel(() => setOpen(false))}</Popover>;
+  if (tool.panel) return <Popover label={tool.name ?? tool.label} align={align} trigger={button} open={open} onOpenChange={setOpen}>{tool.panel(() => setOpen(false))}
+    {noSide && tool.side !== undefined && beside.panels.some((p) => p.id === tool.side) && <button type="button" className="one-side" onClick={() => { setOpen(false); beside.show(tool.side!); }}>{SIDE}Keep open at the side</button>}
+  </Popover>;
   return tool.menu ? <Menu label={tool.name ?? tool.label} align={align} entries={tool.menu} trigger={button} /> : button;
 }
 

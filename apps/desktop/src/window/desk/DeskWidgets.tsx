@@ -3,9 +3,10 @@ import type { MadeCard } from '@mobius/shared';
 import { useSchedules } from '../../apps/home/home-state';
 import { TILES_EVENT, setWidgetsPath, useTileTables } from '../../apps/database/views/Views';
 import { countText, tileContent, tileSummary, type ViewSources } from '../../apps/database/views/views-data';
-import { changeTile, moveTile, parseView, removeTile, tileTitle, writeView, type Tile, type View } from '../../apps/database/views/views-format';
-import { MadeBody } from '../../common/made/MadeParts';
-import { partApp, ticked } from '../../common/made/made-format';
+import { changeTile, moveTile, parseView, removeTile, showsOf, tileTitle, writeView, type Tile, type View } from '../../apps/database/views/views-format';
+import { appName } from '../../apps';
+import { MadeBody, useLead } from '../../common/made/MadeParts';
+import { partApp, placeOf, ticked } from '../../common/made/made-format';
 import { Menu, type MenuEntry } from '../../ui';
 import { DeskIcon, Dots } from './DeskParts';
 import type { DeskNeeds } from './useDeskNeeds';
@@ -62,8 +63,14 @@ async function putBack(path: string, tile: Tile, index: number): Promise<void> {
   window.dispatchEvent(new CustomEvent(TILES_EVENT));
 }
 
+/** A kept card's title: of something of an app's, it opens that. */
+function CardName({ card, name }: { card: MadeCard; name: string }) {
+  const { to, gone, go } = useLead(placeOf(card));
+  return to && !gone ? <button type="button" title={`Open in ${appName(to.app)}`} onClick={go}>{name}</button> : <span>{name}</span>;
+}
+
 /** What the person kept, side by side in the Overview: live, and in the order they gave it. `room` is how many fit in the row. */
-export function DeskWidgets({ w, space, widgets, room, needs, onSay, now }: { w: DeskWindow; space: string; widgets: Widgets; room: number; needs: DeskNeeds; onSay: (words: string, card: MadeCard) => void; now: Date }) {
+export function DeskWidgets({ w, space, widgets, room, needs, onSay, now, add }: { w: DeskWindow; space: string; /** What can be added. */ add: readonly MenuEntry[]; widgets: Widgets; room: number; needs: DeskNeeds; onSay: (words: string, card: MadeCard) => void; now: Date }) {
   const { tiles, path } = widgets;
   const sources: ViewSources = { ...w.viewApps, schedules: useSchedules(), tables: useTileTables(tiles) };
   const [all, setAll] = useState(false);
@@ -75,7 +82,8 @@ export function DeskWidgets({ w, space, widgets, room, needs, onSay, now }: { w:
   const clear = () => { setWidgetsPath(space, null); needs.setUndo({ text: 'Took off all widgets', undo: () => setWidgetsPath(space, path) }); };
   const more = (tile: Tile, i: number): MenuEntry[] => [
     { label: tile.size === 'wide' ? 'Make it smaller' : 'Make it wider', run: () => void change((v) => changeTile(v, tile.id, { size: tile.size === 'wide' ? 'small' : 'wide' })) },
-    ...(i > 0 ? [{ label: 'Move left', run: () => void change((v) => moveTile(v, tile.id, i - 1)) }] : []),
+    ...showsOf(tile.kind).map((s, n) => ({ label: s.name, separated: n === 0, checked: tile.show ? tile.show === s.id : n === 0, run: () => void change((v) => changeTile(v, tile.id, { show: s.id })) })),
+    ...(i > 0 ? [{ label: 'Move left', separated: showsOf(tile.kind).length > 0, run: () => void change((v) => moveTile(v, tile.id, i - 1)) }] : []),
     ...(i < tiles.length - 1 ? [{ label: 'Move right', run: () => void change((v) => moveTile(v, tile.id, i + 1)) }] : []),
     { label: 'Take it off', separated: true, run: () => void takeOff(tile, i) },
   ];
@@ -87,6 +95,7 @@ export function DeskWidgets({ w, space, widgets, room, needs, onSay, now }: { w:
     <section className="dk-widgets" data-fades data-room={room} aria-label="Widgets">
       <header data-glide="widgets">
         <h2>Widgets</h2>
+        <Menu label="Add a widget" entries={add} trigger={<button type="button" className="dk-dots" aria-label="Add a widget" title="Add a widget"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg></button>} />
         <Menu label="More for the widgets" entries={[
           { label: 'Open as a dashboard', run: () => { w.openApp('views'); void w.views.open(path, title); } },
           { label: 'Take all of them off', separated: true, run: clear },
@@ -99,7 +108,7 @@ export function DeskWidgets({ w, space, widgets, room, needs, onSay, now }: { w:
           return (
             <li key={tile.id} className="dk-panel dk-widget" data-glide={`widget:${tile.id}`} data-size={tile.size} aria-label={tileSummary(name, content)}>
               <h3>
-                {card ? <span>{name}</span> : <button type="button" onClick={() => open(content.target)}>{name}</button>}
+                {card ? <CardName card={card} name={name} /> : <button type="button" onClick={() => open(content.target)}>{name}</button>}
                 <Menu label={`More for ${name}`} align="end" entries={more(tile, i)} trigger={<button type="button" className="dk-dots" aria-label={`More for ${name}`}><Dots /></button>} />
                 <DeskIcon app={card?.shows ? partApp(card.shows.from) : content.app} size={20} />
               </h3>

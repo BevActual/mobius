@@ -51,7 +51,7 @@ fn language_ok(tag: &str) -> bool {
     !tag.is_empty() && tag.len() <= 12 && tag.split('-').all(|p| !p.is_empty() && p.len() <= 8 && p.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
-/// A site's name as [`crate::apps::browser::ad_block::site_of`] gives it: a host, without a scheme, a path or spaces.
+/// A site's name as [`crate::ad_block::site_of`] gives it: a host, without a scheme, a path or spaces.
 fn site_ok(site: &str) -> bool {
     !site.is_empty() && site.len() <= 253 && !site.chars().any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '?' | '#' | '@'))
 }

@@ -3141,7 +3141,7 @@ fn mobius_reads_documents_and_refuses_what_it_cannot_read() {
 
 #[test]
 fn a_page_menu_shows_through_the_bridge_and_runs_only_what_was_picked() {
-    use mobius_host::apps::browser::page_menus::{Item, Menu};
+    use mobius_browser::page_menus::{Item, Menu};
     use std::sync::Mutex;
     let (b, _c, events, _dir) = bridge_in(tempfile::tempdir().unwrap());
     let picked = Arc::new(Mutex::new(Vec::new()));

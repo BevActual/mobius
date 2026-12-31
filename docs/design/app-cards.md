@@ -70,7 +70,8 @@ Tasks differs where it should: its thing is a list in `tasks/` ending in `.md`, 
   `beside` names files kept next to one that say something of it, such as a photo's edits: a change there is a change of it. `tellsOf` is
   for an event that names the folder one is in (`folder`, a contact's address book) or none of them (`any`, Paint).
 - **`shows`** is what the app can keep current inside a card Mobius makes: its `id` (asked for as `<app>/<id>`), the reading it needs
-  (`can`, one that `mobius.read` has) and what it `takes`, a `list` or a `day` ([Made for you](made-for-you.md)).
+  (`can`, one that `mobius.read` has) and what it `takes`, a `list`, a `day` or a `place` in a file ([Made for you](made-for-you.md)). One
+  with `"by": "person"` is only kept by the person, from the Desk or inside the app, and no model is offered it.
 - **`mobius`** is what the levels in Settings and the rules of a space are made from. An app with no `mobius` part has to say
   why in `"mobiusNone"`, so that leaving it out is a choice.
 - **`free`** is what is never asked about, as it changes nothing, or nothing until the person takes it: a draft in Mail, an event suggested

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { CalendarEvent, MadeCard, TaskItem } from '@mobius/shared';
 import { addDays, isoDay } from '../time/calendar-view';
 import type { HubTarget } from '../work/search-hub';
@@ -12,9 +12,13 @@ export interface MadeWorld {
   open: (target: HubTarget) => void;
   /** Asks Mobius with a button's own words, the card going along as what they are about. */
   say: (words: string, card: MadeCard) => void;
+  /** The live parts apps bring themselves, by `<app>/<id>`. */
+  parts: Readonly<Record<string, (props: { of: string }) => ReactNode>>;
+  /** Keeps something of an app's on the Desk as a widget, from inside the app; not there with the Desk off. */
+  keep?: ((card: MadeCard) => void) | undefined;
 }
 
-const NOTHING: MadeWorld = { tasks: {}, events: [], tick: () => Promise.resolve(false), open: () => undefined, say: () => undefined };
+const NOTHING: MadeWorld = { tasks: {}, events: [], tick: () => Promise.resolve(false), open: () => undefined, say: () => undefined, parts: {} };
 export const MadeWorldContext = createContext<MadeWorld>(NOTHING);
 export const useMadeWorld = (): MadeWorld => useContext(MadeWorldContext);
 

@@ -27,6 +27,7 @@ impl Bridge {
             }
         });
         let begun = self.begin_step(params, &name);
+        if !crate::assistant::made::is_made_tool(&name) { self.made.new_try(params.get("conversation").and_then(Value::as_str).unwrap_or("")); }
         let out = self.run_host_tool(params, &stage);
         self.mark_step(params, &name, out.is_ok(), begun);
         stage.store(2, std::sync::atomic::Ordering::Relaxed);
