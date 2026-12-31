@@ -144,6 +144,13 @@ async function speed(show = true): Promise<void> {
   await expect(open).toHaveCount(show ? 1 : 0);
 }
 
+/** Goes into one of the library's places. On the Desk it is one column: out of the place it is in first, and every kind of effect is in Effects. */
+async function inPlace(name: string): Promise<void> {
+  const lib = shell().getByRole('region', { name: 'Library' });
+  if (DESK && (await lib.getByRole('button', { name: /^Back to all places/ }).count()) > 0) await lib.getByRole('button', { name: /^Back to all places/ }).click();
+  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: DESK && / Effects$/.test(name) ? 'Effects' : name, exact: true }).click();
+}
+
 /** The full set of tools in the bar, and the library kept open at the side. */
 async function laidOut(): Promise<void> {
   const all = barTools(shell()).getByRole('button', { name: 'All tools', exact: true });
@@ -439,7 +446,7 @@ test('MIDI effects go before the instrument: Chord and Scale added, set, dragged
   for (let i = 0; i < 12; i++) await shell().keyboard.press('ArrowUp');
   await expect.poll(() => fx()?.[0]?.shifts?.map((x) => x.shift)).toEqual([4, 7, 12]);
   // A Scale from the Browser's MIDI Effects, dropped on the track, starts in the song's key (A minor).
-  await shell().getByRole('region', { name: 'Library' }).getByRole('button', { name: 'MIDI Effects', exact: true }).click();
+  await inPlace('MIDI Effects');
   const data = await shell().evaluateHandle(() => new DataTransfer());
   await shell().getByRole('listbox', { name: 'Results' }).getByRole('option', { name: /^Scale/ }).dispatchEvent('dragstart', { dataTransfer: data });
   await tracks().getByRole('listitem', { name: 'Keys' }).locator('.studio-track-head').dispatchEvent('drop', { dataTransfer: data });
@@ -1171,8 +1178,9 @@ test('a device saved to the library from the Workbench is kept in Devices and go
   await expect.poll(() => fs.existsSync(kept)).toBe(true);
   expect(JSON.parse(fs.readFileSync(kept, 'utf8'))).toMatchObject({ name: 'Instrument Device', for: 'instrument' });
   const lib = shell().getByRole('region', { name: 'Library' });
-  await lib.getByRole('button', { name: 'Devices', exact: true }).click();
-  const row = lib.getByRole('listbox', { name: 'Results' }).getByRole('option', { name: /^Instrument Device/ });
+  await inPlace(DESK ? 'Instruments' : 'Devices');
+  // On the Desk it is among the instruments, told from Mobius's own by a word.
+  const row = lib.getByRole('listbox', { name: 'Results' }).getByRole('option', { name: DESK ? /^Instrument Device\s*Yours/ : /^Instrument Device/ });
   await expect(row).toContainText('Instrument Device');
   // Dropped after the tracks, it makes a track of its own that plays a copy.
   const data = await shell().evaluateHandle(() => new DataTransfer());
@@ -2229,8 +2237,7 @@ test('the view switch: Alt+1 and Alt+2 pick Session or Arrange, Tab on the page 
 test('the Library finds a sound by words and tags, puts it on the chosen track or adds an effect, and keeps collections', async () => {
   await start();
   const lib = shell().locator('.studio-library');
-  const places = lib.getByRole('navigation', { name: 'Places' });
-  await places.getByRole('button', { name: 'All', exact: true }).click();
+  await inPlace('All');
   const search = lib.getByRole('searchbox', { name: 'Search the library' });
   // Every word must match; #word matches tags only.
   // Starter clips carry tags too: chords are Keys, arpeggios Pluck.
@@ -2252,14 +2259,15 @@ test('the Library finds a sound by words and tags, puts it on the chosen track o
   // 3 puts the chosen item in the third collection, which then lists only it.
   await shell().keyboard.press('3');
   await search.fill('');
-  await places.getByRole('button', { name: /\(collection 3\)$/ }).click();
+  if (DESK) await lib.getByRole('button', { name: /^Back to all places/ }).click();
+  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: /\(collection 3\)$/ }).click();
   await expect(lib.locator('.studio-library-name')).toHaveText(['Reverb']);
 });
 
 test('the Browser’s Clips put a starter clip in the song’s key after the chosen track’s clips, or on a new track', async () => {
   await start();
   const lib = shell().locator('.studio-library');
-  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Clips', exact: true }).click();
+  await inPlace('Clips');
   await expect(lib.getByRole('option', { name: /^Four Chords/ })).toBeVisible();
   // Chords go on Keys, after its clip, in A minor: A, E, F, D.
   await lib.getByRole('option', { name: /^Four Chords/ }).click();
@@ -2409,7 +2417,7 @@ test('Devices and the Mixer are panels of their own; Browser items and devices d
   const lib = shell().getByRole('listbox', { name: 'Results' });
   const head = (name: string) => tracks().getByRole('listitem', { name }).locator('.studio-track-head');
   let data = await drag();
-  await shell().getByRole('region', { name: 'Library' }).getByRole('button', { name: 'Audio Effects', exact: true }).click();
+  await inPlace('Audio Effects');
   await lib.getByRole('option', { name: /^Reverb/ }).dispatchEvent('dragstart', { dataTransfer: data });
   await head('Bass').dispatchEvent('dragover', { dataTransfer: data });
   await head('Bass').dispatchEvent('drop', { dataTransfer: data });
@@ -2425,7 +2433,7 @@ test('Devices and the Mixer are panels of their own; Browser items and devices d
   expect(fx(0)).toBeUndefined();
   // An instrument dropped after the tracks makes a new track for it.
   data = await drag();
-  await shell().getByRole('region', { name: 'Library' }).getByRole('button', { name: 'Instruments', exact: true }).click();
+  await inPlace('Instruments');
   await lib.getByRole('option', { name: /^Pad/ }).dispatchEvent('dragstart', { dataTransfer: data });
   await shell().locator('.studio-add-row').dispatchEvent('drop', { dataTransfer: data });
   await expect.poll(() => saved().tracks.map((t) => t.instrument)).toEqual(['piano', 'bass', 'pad']);
@@ -4029,14 +4037,22 @@ test('a Sampler in Slicing mode cuts its sample at its hits or into parts, and a
   await expect.poll(() => sampler().clips[0]?.notes.map((x) => x.pitch)).toEqual([36, 37, 38, 39, 40, 41, 42]);
 });
 
-test('the Browser’s Templates place starts a new song from a template, in the open song’s key, leaving it as it was', async () => {
+test('a new song starts from a template in the Browser (on the Desk, in Add), in the open song’s key, leaving it as it was', async () => {
   await start();
   const lib = shell().locator('.studio-library');
-  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Song templates' }).click();
-  const list = lib.getByRole('listbox', { name: 'Templates' });
-  await expect(list.getByRole('option')).toHaveCount(5);
-  await expect(list.getByRole('option').first()).toContainText('Live band');
-  await list.getByRole('option', { name: /^Club/ }).dblclick();
+  if (DESK) {
+    await barTools(shell()).getByRole('button', { name: 'Add', exact: true }).click();
+    await shell().getByRole('menuitem', { name: 'New song from a template…' }).click();
+    const menu = shell().getByRole('menu', { name: 'New song from a template' });
+    await expect(menu.getByRole('menuitem')).toHaveText(['Live band', 'Late night beat', 'Club', 'French house', 'Slow and wide']);
+    await menu.getByRole('menuitem', { name: 'Club' }).click();
+  } else {
+    await inPlace('Song templates');
+    const list = lib.getByRole('listbox', { name: 'Templates' });
+    await expect(list.getByRole('option')).toHaveCount(5);
+    await expect(list.getByRole('option').first()).toContainText('Live band');
+    await list.getByRole('option', { name: /^Club/ }).dblclick();
+  }
   const made = path.join(path.dirname(file()), 'Club.json');
   await expect.poll(() => fs.existsSync(made)).toBe(true);
   type Saved = { tempo: number; key: string; tracks: { name: string }[] };
@@ -4054,7 +4070,7 @@ test('the Library lists the song’s samples, and one put on the song becomes a 
   fs.writeFileSync(path.join(samples, 'Pluck.wav'), wav(0.5));
   await start();
   const lib = shell().locator('.studio-library');
-  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Samples in this song' }).click();
+  await inPlace('Samples in this song');
   // Its text says what's wrong if it can't list them.
   await expect(lib.getByRole('listbox', { name: 'Samples' })).toContainText('Pluck');
   const row = lib.getByRole('listbox', { name: 'Samples' }).getByRole('option', { name: /Pluck/ });
@@ -4082,7 +4098,7 @@ test('Make asks the sound server for takes from words, keeps them in the song’
   try {
     await start();
     const lib = shell().locator('.studio-library');
-    await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Make a sound from words' }).click();
+    await inPlace('Make a sound from words');
     const form = lib.getByRole('form', { name: 'Make a sound' });
     await form.getByRole('textbox', { name: 'Describe the sound' }).fill('soft rain on a tin roof');
     await form.getByRole('button', { name: 'Make' }).click();
@@ -4108,7 +4124,7 @@ test('Make says when no sound server answers, and keeps the address given for on
   moreEnv = { MOBIUS_SOUND_URL: 'http://127.0.0.1:9' };
   await start();
   const lib = shell().locator('.studio-library');
-  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Make a sound from words' }).click();
+  await inPlace('Make a sound from words');
   const form = lib.getByRole('form', { name: 'Make a sound' });
   await form.getByRole('textbox', { name: 'Describe the sound' }).fill('a door creak');
   await form.getByRole('button', { name: 'Make' }).click();
@@ -4123,7 +4139,7 @@ test('Make says when no loop server answers, offers Mobius’s own set-up or an 
   moreEnv = { MOBIUS_LOOP_URL: 'http://127.0.0.1:9' };
   await start();
   const lib = shell().locator('.studio-library');
-  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Make a sound from words' }).click();
+  await inPlace('Make a sound from words');
   await lib.getByRole('radiogroup', { name: 'Make' }).getByRole('radio', { name: 'Loop' }).click();
   const form = lib.getByRole('form', { name: 'Make a loop' });
   await form.getByRole('textbox', { name: 'Describe the loop' }).fill('warm rhodes chords');
@@ -4165,7 +4181,7 @@ test('Make makes a loop in the song’s tempo, key and signature, cut to exactly
     await start();
     const song = saved() as unknown as { tempo: number; key: string };
     const lib = shell().locator('.studio-library');
-    await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Make a sound from words' }).click();
+    await inPlace('Make a sound from words');
     await lib.getByRole('radiogroup', { name: 'Make' }).getByRole('radio', { name: 'Loop' }).click();
     const form = lib.getByRole('form', { name: 'Make a loop' });
     await expect(form.getByTestId('make-time')).toContainText(`${song.tempo} BPM, ${song.key}, 4/4`);
@@ -4227,7 +4243,7 @@ for (const s of ['vocals', 'drums', 'bass', 'other']) fs.copyFileSync(input, pat
     type Made = { tempo: number; key: string; tracks: { name: string; kind?: string; clips: { name?: string; audio?: { file: string } }[] }[]; locators?: { beat: number; name: string }[]; sung?: { file: string; parts: { name: string; words: string; from: number }[]; stems: Record<string, string> } };
     const now = () => saved() as unknown as Made;
     const lib = shell().locator('.studio-library');
-    await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Make a sound from words' }).click();
+    await inPlace('Make a sound from words');
     await lib.getByRole('radiogroup', { name: 'Make' }).getByRole('radio', { name: 'Song' }).click();
     const form = lib.getByRole('form', { name: 'Make a song' });
     await form.getByRole('textbox', { name: 'What it is' }).fill('A warm folk song about where two oceans meet');
@@ -4319,7 +4335,7 @@ test('Make puts a part in the arrangement for Keep or Discard, and carries an au
     const tracks = () => saved().tracks as unknown as { id: string; kind?: string; clips: { id: string; start: number; length: number; audio?: { file: string } }[] }[];
     const before = tracks().length;
     const lib = shell().locator('.studio-library');
-    await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Make a sound from words' }).click();
+    await inPlace('Make a sound from words');
     await lib.getByRole('radiogroup', { name: 'Make' }).getByRole('radio', { name: 'Part' }).click();
     const form = lib.getByRole('form', { name: 'Make a part' });
     await form.getByRole('textbox', { name: 'Describe the part' }).fill('slow string swell');
@@ -4419,7 +4435,7 @@ test('a VST3 plug-in on this computer is listed as one and runs in a chain with 
   moreEnv = { MOBIUS_PLUGINS_EXE: exe, VST3_PATH: folder };
   await start();
   const lib = shell().locator('.studio-library');
-  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Plug-ins on this computer' }).click();
+  await inPlace('Plug-ins on this computer');
   const list = lib.getByRole('listbox', { name: 'Plug-ins' });
   // One bundle, two plug-ins, each marked as VST3.
   await expect(list.getByRole('option')).toHaveCount(2);
@@ -4554,7 +4570,7 @@ test('the Browser lists the plug-ins on this computer and puts one on the chosen
   moreEnv = { MOBIUS_PLUGINS_EXE: exe, CLAP_PATH: folder };
   await start();
   const lib = shell().locator('.studio-library');
-  await lib.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Plug-ins on this computer' }).click();
+  await inPlace('Plug-ins on this computer');
   const list = lib.getByRole('listbox', { name: 'Plug-ins' });
   // Instruments first, each with its kind.
   await expect(list.getByRole('option')).toHaveCount(2);

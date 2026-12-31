@@ -547,8 +547,10 @@ A studio for writing, recording and mixing songs.
   the count in and the loop. Type a speed and press Enter, or leave the box. In a small window the capsule stands over the
   foot. At the foot is the chosen track's **Sound**: the six knobs that matter most, how loud it is, and keys (or a kit's
   pads) to try it on, lit by what plays. **Notes**, **Effects** and **Mixer** beside it change what the foot shows; its
-  pin keeps Effects or the Mixer open at the window's side, and Music remembers that. **Add** has the kinds of track and
-  **Sounds and loops…**, the library, which can be kept open at the side too. **Play it live** goes to Session and back
+  pin keeps Effects or the Mixer open at the window's side, and Music remembers that. **Add** has the kinds of track,
+  **New song from a template…**, and **Sounds and loops…**: a list at the left of the song with a search over All, Sounds,
+  Drums, Instruments, Clips and Effects, then your Samples, Make and Plug-ins. Press one to go in and the arrow to come
+  back; press a sound to hear it, and drag it onto a track or press Enter to use it. **Play it live** goes to Session and back
   (Alt+1, Alt+2). **All tools** brings back the whole set below: automation, split, loop, the mixer, export and the
   tracks' own sliders. Without it, everything is still under the song's name at the top left, or with Ctrl+K. The rest of
   this page says what each does; where it names a side panel, All tools shows it.
