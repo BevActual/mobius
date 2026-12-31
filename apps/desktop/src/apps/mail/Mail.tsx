@@ -1143,7 +1143,7 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen, taskAs
       {suggestions.map((d) => <Suggested key={d.id} mail={mail} draft={d} />)}
       {/* While a reply is being written here, its saved copy is that reply: it is not shown again above it. */}
       {!replying && kept.map((d) => <KeptReply key={d.id} mail={mail} draft={d} />)}
-      {replying ? <DraftEditor key={replying.id || 'reply'} mail={mail} draft={replying} inline />
+      {replying ? <DraftEditor key={replying.id || (replying.replyAll ? 'reply-all' : 'reply')} mail={mail} draft={replying} inline />
         : suggestions.length === 0 && kept.length === 0 && <ReplyBox mail={mail} content={content} onDraftReply={onDraftReply} />}
     </article>
   );
@@ -1622,7 +1622,7 @@ export function MailThreadPiece({ mail, id, onGone }: { mail: MailState; id: str
       <pre className="mail-text">{content.text}</pre>
       {suggestions.map((d) => <Suggested key={d.id} mail={mail} draft={d} />)}
       {!replying && kept.map((d) => <KeptReply key={d.id} mail={mail} draft={d} />)}
-      {replying ? <DraftEditor key={replying.id || 'reply'} mail={mail} draft={replying} inline />
+      {replying ? <DraftEditor key={replying.id || (replying.replyAll ? 'reply-all' : 'reply')} mail={mail} draft={replying} inline />
         : suggestions.length === 0 && kept.length === 0 && <ReplyBox mail={mail} content={content} onDraftReply={undefined} />}
     </article>
   );

@@ -284,6 +284,40 @@ test('Reply goes on with the reply already begun, its quoted text folded; anothe
   await expect.poll(async () => (await drafts()).sort()).toEqual(['And a cake.', 'Yes, please hold it.']);
 });
 
+test('Reply and Reply all are two answers: each goes on with its own, and Reply never goes to everyone', async () => {
+  held.push({ uid: 9, flags: '', raw: 'From: Mei Lin <mei@example.com>\r\nTo: Ana <ana@example.com>, Bo <bo@example.com>\r\nCc: Cy <cy@example.com>\r\nSubject: Which day\r\nMessage-ID: <mei@example.com>\r\nDate: Mon, 09 Nov 2026 09:00:00 +0000\r\n\r\nThursday or Friday?\r\n' });
+  await start();
+  await page().getByRole('listbox', { name: 'Messages' }).getByRole('option', { name: /Which day/ }).click();
+  await expect(page().getByRole('article', { name: 'Which day' })).toBeVisible();
+  const compose = page().getByRole('form', { name: 'Reply' });
+  const body = compose.getByRole('textbox', { name: 'Message' });
+  const cc = () => compose.getByRole('combobox', { name: 'Cc' }).inputValue();
+  const close = () => compose.getByRole('button', { name: 'Close', exact: true }).click();
+  await shell().keyboard.press('r');
+  await expect(body).toBeFocused();
+  await shell().keyboard.type('Friday, just you and me.');
+  await close();
+  // To everyone it is another message, begun empty.
+  await shell().keyboard.press('Shift+R');
+  await expect(body).toBeFocused();
+  await expect(body).toHaveText('');
+  expect(await cc()).toBe('bo@example.com, cy@example.com');
+  await shell().keyboard.type('Friday, all of us.');
+  await close();
+  await shell().keyboard.press('r');
+  await expect(body).toHaveText('Friday, just you and me.');
+  expect(await cc()).toBe('');
+  // Someone put on it by hand stays.
+  await compose.getByRole('combobox', { name: 'Cc' }).fill('bo@example.com');
+  await close();
+  await shell().keyboard.press('Shift+R');
+  await expect(body).toHaveText('Friday, all of us.');
+  await close();
+  await shell().keyboard.press('r');
+  await expect(body).toHaveText('Friday, just you and me.');
+  expect(await cc()).toBe('bo@example.com');
+});
+
 test('one more quick press where Send was does not take the message back', async () => {
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });
