@@ -20,10 +20,10 @@ export function inspectorPanels(w: WithAssetsList) {
     ungroupPicked, groupPicked, toggleLayout, boolPicked, createComponent, remove, one, at, setFrame, showGrids,
     setShowGrids, insertCopy, exportScale, setExportScale, exportFormat, setExportFormat, exportPng, exported, setNode,
     goToComponent, detachCopy, designs, textContrast, onAskMobius, rebuildPicture, pointsOf, setPointsOf, setNotice,
-    exportLayerPng, addressFor, setAddressFor, arrange, foot, allSettings, setAllSettings, maskPicked, settled,
+    exportLayerPng, addressFor, setAddressFor, arrange, allSettings, setAllSettings, maskPicked, settled,
   } = w;
   /** The few settings that matter first, while the Desk is on and not every one was asked for. */
-  const few = foot && !allSettings && one !== null && at !== null && at.node?.type !== 'instance';
+  const few = !allSettings && one !== null && at !== null && at.node?.type !== 'instance';
   const inspector = () => (siteOn ? (
     <div className="design-inspector">
       <SitePanel state={site} doc={doc} urls={pictures} onTry={() => void trySite()}
@@ -136,7 +136,7 @@ export function inspectorPanels(w: WithAssetsList) {
                 );
               })()}
               {picked.some((a) => a.node.type !== 'instance') && <button type="button" className="btn" title="Create component (Ctrl+Alt+K)" onClick={createComponent}>Create component</button>}
-              {foot && picked.length > 1 && <button type="button" className="btn" title="The back layer clips the others (Ctrl+Alt+M)" onClick={maskPicked}>Use as mask</button>}
+              {picked.length > 1 && <button type="button" className="btn" title="The back layer clips the others (Ctrl+Alt+M)" onClick={maskPicked}>Use as mask</button>}
               <button type="button" className="btn danger" onClick={remove}>{picked.length > 0 ? 'Delete layers' : 'Delete frames'}</button>
             </>
           )}
@@ -345,12 +345,12 @@ export function inspectorPanels(w: WithAssetsList) {
               <button type="button" className="btn danger" onClick={remove}>Delete layer</button>
             </>
           )}
-          {foot && one && at && at.node?.type !== 'instance' && <AllSettings all={allSettings} onAll={setAllSettings} />}
+          {one && at && at.node?.type !== 'instance' && <AllSettings all={allSettings} onAll={setAllSettings} />}
     </div>
   ));
   // The inspector is a panel in the right dock, beside Mobius, as in the Music mock; it hides from the Panels menu. With
   // the Desk on it stands beside what is chosen instead (`beside`, in Design.tsx).
-  const panels: PanelSpec[] = foot ? [] : [{ id: 'inspector', name: siteOn ? 'Website' : 'Inspector', dock: 'right', shown: true, keys: 'mod+alt+i', render: inspector }];
+  const panels: PanelSpec[] = [];
   /** What is chosen, for the card beside it; null for nothing. */
   const beside = siteOn ? 'Website' : one && at ? (at.node ?? at.frame).name : picked.length ? `${picked.length} layers` : selected.length ? `${selected.length} frames` : null;
   return {

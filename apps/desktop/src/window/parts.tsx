@@ -39,19 +39,6 @@ export const WORK_WINDOW = workWindow();
 /** This window holds one document alone (docs/design/work-tabs.md, A document in its own window): its app. */
 export const ALONE = WORK_WINDOW?.open?.alone ? WORK_WINDOW.open.app : null;
 
-/** The toolbar's Mobius button. Pressed means Mobius is in front: while it has stepped aside for the inspector (a window
- * with room for only one of the two) it shows not pressed, and a press brings it forward instead of closing it. */
-export function MobiusButton({ open, toggle }: { open: boolean; toggle: () => void }) {
-  const { aside, bringForward } = useMobiusStepAside();
-  const front = open && !aside;
-  return (
-    <button type="button" className="strip-btn strip-mobius" data-mobius-face aria-pressed={front} aria-label={front ? 'Hide Mobius' : 'Show Mobius'} title={`${front ? 'Hide Mobius' : 'Ask Mobius, beside the work'} (${describeCombo(MOBIUS_KEYS, window.mobius.platform)})`}
-      onClick={open && aside ? bringForward : toggle}>
-      <MobiusMark size={18} />
-    </button>
-  );
-}
-
 /** True while the window is narrower than `width` pixels. */
 export function useNarrowWindow(width: number): boolean {
   const query = `(max-width: ${width - 1}px)`;
@@ -123,48 +110,6 @@ export const moreEntries = (items: readonly MenuItem[]): MenuEntry[] => {
     return [row];
   });
 };
-
-/** The shell's menus with the open app's own commands in its menu (`AppMenu`). */
-export function withAppMenu(base: Menu[], own: AppMenuState | null): Menu[] {
-  if (!own) return base;
-  const extra = entryItems(own.entries, 'own');
-  const window = Math.max(0, base.findIndex((m) => m.id === 'window'));
-  return base.some((m) => m.id === 'app')
-    ? base.map((m) => (m.id === 'app' ? { ...m, items: [...extra, { kind: 'separator' as const }, ...m.items] } : m))
-    : [...base.slice(0, window), { id: 'app', label: own.label, items: extra }, ...base.slice(window)];
-}
-
-/**
- * The View tab's tools, the same in every app (docs/design/guide.md, Toolbars and tabs): the panels (each with a tick
- * when shown and its key, then Reset layout), Zoom, the Window group and the previews. The shell adds the Bar group.
- */
-export function ViewTools({ panels, shell, c, onOpenChange }: { panels: PanelsOfApp | null; shell: ShellPanel[]; c: MenuContext; onOpenChange: (open: boolean) => void }) {
-  const rows = usePanelEntries({ app: panels, shell, describeKeys: (keys) => describeCombo(keys, window.mobius.platform) });
-  const { state: s, do: d } = c;
-  const toggle = (label: string, on: boolean, run: () => void, title?: string) => (
-    <button type="button" className="strip-btn bar-text-btn" aria-pressed={on} onClick={run} {...(title ? { title } : {})}>{label}</button>
-  );
-  return <>
-    <div className="bar-view-group" role="group" aria-label="Panels" data-name="Panels" data-priority="keep">
-      <MenuBar menus={[{ id: 'panels', label: 'Panels', items: entryItems(rows, 'panel') }]} compact={false} label="Panels" onOpenChange={onOpenChange} />
-    </div>
-    <div className="bar-view-group" role="group" aria-label="Zoom" data-name="Zoom" data-priority="keep">
-      <button type="button" className="strip-btn" aria-label="Zoom out" title="Zoom out" disabled={s.zoom <= ZOOM_STEPS[0]} onClick={() => d.zoom(nextZoom(s.zoom, -1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10" /></svg></button>
-      <button type="button" className="strip-btn bar-zoom" aria-label="Actual size" title="Actual size" disabled={s.zoom === 1} onClick={() => d.zoom(1)}>{Math.round(s.zoom * 100)}%</button>
-      <button type="button" className="strip-btn" aria-label="Zoom in" title="Zoom in" disabled={s.zoom >= ZOOM_STEPS.at(-1)!} onClick={() => d.zoom(nextZoom(s.zoom, 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10M10 5v10" /></svg></button>
-    </div>
-    <div className="bar-view-group" role="group" aria-label="Window" data-name="Window" data-priority="normal">
-      {toggle('Split view', s.split, d.toggleSplit, c.keys.splitView ? `Split view (${describeCombo(c.keys.splitView, window.mobius.platform)})` : undefined)}
-      {toggle('Floating Mobius', s.miniOpen, d.toggleMini)}
-      {toggle('Today beside the work', s.todayBeside, d.toggleTodayBeside)}
-    </div>
-    <div className="bar-view-group" role="group" aria-label="Preview" data-name="Preview" data-priority="low">
-      {toggle('New look', s.newLook, d.toggleNewLook, 'One row of tools, Ask in a small box and comments beside their words')}
-      {toggle('Living trefoil', s.trefoil, d.toggleTrefoil, 'The living trefoil while Mobius works (preview)')}
-      {toggle('Glow and shimmer', s.glow, d.toggleGlow, 'The glow round the app Mobius works in (preview)')}
-    </div>
-  </>;
-}
 
 /** An open notebook as Mobius reads it: its cells and a short account of what they gave, without figures. */
 export const notebookText = (text: string) => { const nb = parseNotebook(text); return nb ? notebookOutline(nb) : text; };

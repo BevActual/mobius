@@ -34,7 +34,6 @@ import { usePaint } from '../apps/paint/usePaint';
 import { isoDay } from '../common/time/calendar-view';
 import { useBackgroundRuns } from '../mobius/background';
 import { useCodeTasks } from '../apps/code/code-task';
-import { useNewLook } from '../new-look';
 import { useCardsDue } from '../apps/notes/cards/cards-due';
 import { useMedia } from '../apps/media/media-state';
 import { useRecorder } from '../apps/recorder/recorder-state';

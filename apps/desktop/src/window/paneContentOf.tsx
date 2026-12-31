@@ -50,7 +50,6 @@ import { SpaceCards } from './spaces/SpaceCards';
 import { NoteEditor } from '../apps/notes/NoteEditor';
 import { toDeck, toDoc, toDraft, toNote } from '../apps/recorder/recorder-send';
 import { notebookText, WORK_WINDOW, ALONE } from './parts';
-import { deskOn } from './desk/desk-on';
 import type { WithRequests } from './useRequests';
 import { folderForNew } from '../common/pages/docs-view';
 

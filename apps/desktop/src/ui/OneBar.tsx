@@ -213,7 +213,7 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
   // With nothing between them, the first tool and those that stay put are one group (Notes' New note and Search).
   const joined = first && add.length === 0 ? fixed : NONE;
   return (
-    <ToolbarControls label="Tools" tab={ONE_BAR}>
+    <ToolbarControls label="Tools">
       <div ref={ref} className="one-tools" data-tauri-drag-region data-bare={bare || undefined} role="toolbar" aria-label="Tools">
         {note && <span className="one-note" role="status">{note}</span>}
         {first && <div className="one-group" data-new><OneTool tool={first} />{joined.map((t) => <OneTool key={t.label} tool={t} />)}</div>}

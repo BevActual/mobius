@@ -1186,8 +1186,7 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
         <FilesTools files={files} look={{ now: grid ? 'grid' : 'list', set: changeView, columns: false }}>
           <ViewChoice now={grid ? 'grid' : 'list'} set={changeView} columns={false} />
         </FilesTools>
-        <FilesTabs />
-        {files.searching && !(here === '') && <SearchScope files={files} />}
+          {files.searching && !(here === '') && <SearchScope files={files} />}
         {bars}
         {files.found === null ? (
           <div className="files-loading" role="status" aria-label="Loading">{['46%', '32%', '58%'].map((w) => <span key={w} style={{ '--w': w } as React.CSSProperties} />)}</div>
@@ -1380,17 +1379,8 @@ function FilesView({ files, onOpenFile, onAsk }: { files: FilesState; onOpenFile
           <Button kind="quiet" disabled={herePair.paused} onClick={() => void files.sync.syncNow(herePair)}>Sync now</Button>
         </>}
       </FilesTools>
-      <FilesTabs />
       <input ref={adding} type="file" multiple hidden aria-label="Files to add" onChange={(e) => { const list = Array.from(e.target.files ?? []); e.target.value = ''; if (list.length) void files.addFiles(list, here).then(pickMade); }} />
       {files.query.trim() && files.can.find && !(here === '' && files.everywhere) && <SearchScope files={files} />}
-      {/* What is picked: its everyday actions, the same as its right-click menu's, beside Back and Forward. */}
-      {pickedRow && (
-        <ToolbarControls label="Selection">
-          {menuItems(pickedRow.path, pickedRow.type).filter((m) => BAR_ACTIONS.test(m.label ?? '')).map((m) => (
-            <button key={m.label} type="button" className="strip-btn bar-text-btn" title={m.keys ? `${m.label} (${m.keys})` : m.label} disabled={m.disabled} onMouseDown={(e) => e.preventDefault()} onClick={() => m.run?.()}>{m.label}</button>
-          ))}
-        </ToolbarControls>
-      )}
       {syncLayer}
       {bars}
       {files.problem && <p className="field-error" role="alert">{files.problem}</p>}

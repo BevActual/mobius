@@ -10,7 +10,7 @@ import { EmptyState } from '../../common/basics/EmptyState';
 import type { NotesState } from '../../common/library/useNotes';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { useUndoKeys } from '../../common/basics/undo-keys';
-import { AppMenu, BAR_ICONS, Button, Chart, Checkbox, Dialog, ONE_BAR, OneBarTools, OverViews, Segmented, SidebarRow, SidebarSection, ToolbarControls, useNoSide, useOneBar, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../ui';
+import { AppMenu, BAR_ICONS, Button, Chart, Checkbox, Dialog, OneBarTools, OverViews, Segmented, SidebarRow, SidebarSection, ToolbarControls, useNoSide, useOneBar, useStepBack, ToolbarUndoFrom, type MenuEntry } from '../../ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Thing, type Txn } from './money-format';
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
 import { balances, categoryFor, goalProgress, learn, lookAhead, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, thingWorth, unfiledPart, upcoming, worthByMonth, type Subscription } from './money-logic';
@@ -337,7 +337,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
           { label: CARRY, checked: !!book.rollover, run: setRollover },
           ...(onAsk ? [{ label: 'Finance with Mobius…', run: () => setAsking(true) }] : []),
         ]} />
-      {roomy && <ToolbarControls label="Show" tab={ONE_BAR}><div className="one-bar-field money-bar-views">{views}</div></ToolbarControls>}
+      {roomy && <ToolbarControls label="Show"><div className="one-bar-field money-bar-views">{views}</div></ToolbarControls>}
       {bankFile}
       <input ref={receiptPicker} type="file" hidden multiple aria-label="Receipt to find the payment of" accept="image/*,.pdf" onChange={(e) => { drop([...(e.target.files ?? [])]); e.target.value = ''; }} />
 

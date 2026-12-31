@@ -175,7 +175,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll, onServices }: S
     <PanelLayout app="scene" mode="edit" panels={[...aside.panels, objectsPanel, toolsPanel(bar, lightNow)]}>
     <section className="scene-view" aria-label={`3D: ${scene.page.title}`} data-stage={stage ? (stage.light ? 'light' : 'dark') : undefined} data-under={stage && !stage.light ? 'dark' : undefined} data-to-edge>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} canUndo={history.canUndo} canRedo={history.canRedo} />
-      <ThreeDBar {...bar} desk={desk} more={[...bar.more, lightNow]} />
+      <ThreeDBar {...bar} more={[...bar.more, lightNow]} />
       <div className="scene-body" data-one data-desk>
         <div className="scene-stage" ref={wrap} tabIndex={-1} style={stage ? { background: stage.colour } : undefined} data-hand={sculpting || hand === 'select' ? undefined : hand} data-look={look} data-rendered={look === 'rendered' && rendered ? true : undefined} data-gesture={modal ? modal.kind : gesture?.moved ? gesture.kind : undefined}>
           {look === 'rendered' && <SceneRendered key={path} doc={shown} cam={viewCam} fov={viewFov} camera={camObject?.camera ?? null} pictures={pictureOf} picturesIn={picturesIn + solids}

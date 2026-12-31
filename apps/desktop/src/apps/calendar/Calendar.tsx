@@ -59,7 +59,7 @@ import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMe
 import { useUndoKeys } from '../../common/basics/undo-keys';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { onPrintKey } from '../../ui/find-box';
-import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, ONE_BAR, UndoToast, useNoSide, useOneBar, useToolbarTabs, ViewSwitch, ToolbarUndoFrom } from '../../ui';
+import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useNoSide, useOneBar, useToolbarTabs, ViewSwitch, ToolbarUndoFrom } from '../../ui';
 import { GoesWith } from '../../common/between/GoesWith';
 import { taskId } from '../../common/between/goes-with';
 import { useIn } from '../../common/between/handing';
@@ -1890,7 +1890,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
             onRecord: onMeeting ? () => onMeeting(pickedEvent) : null, onDelete: () => void removeEvent(pickedEvent),
             call: pickedEvent.meeting && onJoinCall ? { room: roomLabel(rooms, pickedEvent.meeting), run: () => onJoinCall(pickedEvent.meeting!, roomName(rooms, pickedEvent.meeting!)) } : null,
           } : null} />
-          <ToolbarControls label="Calendar view" tab={ONE_BAR}><div className="one-bar-field cal-bar" data-least={wide ? 520 : 240}>{steps}{views}</div></ToolbarControls>
+          <ToolbarControls label="Calendar view"><div className="one-bar-field cal-bar" data-least={wide ? 520 : 240}>{steps}{views}</div></ToolbarControls>
       {viewSettings && <CalendarViewDialog onClose={() => setViewSettings(false)} />}
       {printing && <CalendarPrint mode={calendar.mode} anchor={calendar.anchor} events={calendar.events} colors={(name) => calendarColor(calendar.calendars, name)} />}
       {/* The event picked out: its everyday actions beside the calendar's own, so moving through time stays in reach. */}

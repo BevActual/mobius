@@ -251,7 +251,6 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
       <div className="forms-main">
         {view === 'edit' ? <FormsDesk key={path} form={form} title={title} chosen={chosen} table={answers} onChoose={setChosen} onChange={change} onAnswers={() => setView('answers')} onAddEvent={addEvent}
           onSumUp={onAsk && ((q) => onAsk(withSteps(`Say in a few lines what people answered to "${q.title}", and change nothing`, formsPrompt(`Say in a few lines what people answered to "${q.title}", and change nothing`, path, form, table))))} />
-          : view === 'edit' ? <Editor form={form} title={title} chosen={chosen} onChoose={setChosen} onChange={change} onAdd={add} />
           : view === 'fill' ? <Fill key={path} form={form} title={title} onSubmit={submit} results={table} onAddEvent={addEvent} />
           : <AnswersView first="each" form={form} table={table} loading={answers === null} onSend={() => setSending(true)} onFill={() => setView('fill')} onSave={() => void saveWebPage()} onPresent={() => setPresenting(true)} onAddEvent={addEvent} onDelete={(row) => void deleteAnswer(row)} />}
       </div>

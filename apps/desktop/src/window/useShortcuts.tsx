@@ -17,8 +17,7 @@ import type { Guest } from '../common/people/guest-pages';
 import { CARDS_WORDS, FORMS_WORDS, PDF_WORDS, PUBLISH_WORDS } from '../common/people/guest-words';
 import { readFallbacks, searchUrl } from '../launcher/launcher-fallbacks';
 import { readQuicklinks } from '../launcher/launcher-commands';
-import { SHOW_TOOLS, type MenuEntry } from '../ui';
-import { loadBar } from '../ui/toolbarTabs';
+import { type MenuEntry } from '../ui';
 import type { HubAction } from './AppHub';
 import { deckTitle, findTodayNote, JOURNAL, todayNoteTitle } from '../common/library/notes-state';
 import { dailyTemplate, templateBody } from '../apps/notes/note-templates';
@@ -43,7 +42,6 @@ export function useShortcuts(w: WithOpening) {
   const closeSettings = useCallback(() => { setSettingsOpen(false); setSettingsSection(undefined); }, []);
   // The Browser's address: its tools come back first when the View tab is showing, where they are hidden.
   const toAddress = useCallback((select: boolean) => {
-    window.dispatchEvent(new Event(SHOW_TOOLS));
     // Find stands in the address's place while it is open.
     setFindOpen(false);
     // The tools show a frame or two after they are asked for, so it is tried until the box can take the cursor.
@@ -61,7 +59,7 @@ export function useShortcuts(w: WithOpening) {
   // One kind of new tab (Andrew, 15 December 2026: "a new browser tab [should] just be like a new tab with the rest of
   // our apps"): with the work tabs on, Ctrl+T and New tab open Home, the same as the list's +, in the Browser too. An
   // address typed in Home's box opens the page in that tab (sendAsked). With the tabs off, Ctrl+T is the Browser's.
-  const anyNewTab = useCallback(() => { if (loadBar().work) homeTab.current(); else newTab(); }, [newTab]);
+  const anyNewTab = useCallback(() => homeTab.current(), []);
   const { stepDesk, stepForward } = useDeskStep(w);
   const { openInSpace, makeIn } = useSpaceApp(w);
   // The same as the toolbar's split and the floating Mobius buttons, for their shortcuts.
@@ -230,7 +228,7 @@ export function useShortcuts(w: WithOpening) {
       if (book) await notes.createPage(book, todayNoteTitle(), `# ${todayNoteTitle()}\n\n${body}`);
     })(); } },
     { id: 'task', label: 'New task', app: 'tasks', run: () => { closeSettings(); tasks.setView({ kind: 'list', name: 'Inbox' }); openApp('tasks'); setTaskFocus((n) => n + 1); } },
-    { id: 'tab', label: 'New tab', app: 'browser', keys: 'mod+t', run: () => { closeSettings(); if (loadBar().work) homeTab.current(); else { openApp('browser'); newTab(); } } },
+    { id: 'tab', label: 'New tab', app: 'browser', keys: 'mod+t', run: () => { closeSettings(); homeTab.current(); } },
     { id: 'doc', label: 'New document', app: 'docs', run: () => { closeSettings(); makeIn('docs', docs, DEFAULT_FOLDER); } },
     { id: 'message', label: 'New message', app: 'mail', run: () => { closeSettings(); openApp('mail'); mail.compose(); } },
     { id: 'deck', label: 'New deck', app: 'slides', run: () => { closeSettings(); makeIn('slides', slides, 'Presentations', 'Untitled deck'); } },

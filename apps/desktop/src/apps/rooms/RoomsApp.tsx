@@ -848,7 +848,6 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene, onSheet }: { rooms
       {note && <div className="rooms-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Rooms and sizes" shown beside={chosenPiece ? FURNITURE[chosenPiece.kind].name : chosenWall ? 'Wall' : chosenOpening ? (chosenOpening.kind === 'door' ? 'Door' : 'Window') : chosenStairs ? 'Stairs' : chosenRoom ? chosenRoom.label?.name ?? 'Room' : null} onSay={onAsk && chosenIs ? (words) => onAsk(withSteps(words, roomsPrompt(words, home, level, chosenIs))) : undefined}>
         {chosenPiece ? <PieceCard key={chosenPiece.id} f={chosenPiece} home={shown} onEdit={(fn, live) => editPiece(chosenPiece.id, fn, live)} onDelete={remove} />
-          : chosenPiece ? <PieceInspector f={chosenPiece} onEdit={(fn, live) => editPiece(chosenPiece.id, fn, live)} onDelete={remove} />
           : chosenWall ? <WallInspector w={chosenWall} level={level} onEdit={(fn, live) => editWall(chosenWall.id, fn, live)} onThickness={(t) => { lastThickness.current = t; }} onDelete={remove} />
           : chosenOpening ? <OpeningInspector o={chosenOpening} wall={shown.walls.find((w) => w.id === chosenOpening.wall)} onEdit={(fn, live) => editOpening(chosenOpening.id, fn, live)} onDelete={remove} />
           : chosenStairs ? <StairsInspector s={chosenStairs} home={shown} onEdit={(fn, live) => editStairs(chosenStairs.id, fn, live)} onAddLevel={addLevel} onDelete={remove} />

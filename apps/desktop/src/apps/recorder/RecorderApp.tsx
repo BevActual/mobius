@@ -92,20 +92,19 @@ export function RecorderView({ recorder: r, to }: { recorder: RecorderState; to:
       : r.open ? (r.browsing ? { label: 'Recordings', run: () => openRecording(null) } : { label: 'Recorder', run: () => openRecording(null) })
         : r.browsing ? { label: 'Recorder', run: home } : null);
   const starts = [{ label: 'Recorder', entries: [{ label: 'Record', icon: record.icon, disabled: busy, run: record.run }, { label: 'Screenshot', icon: shoot.icon, disabled: busy, run: shoot.run }] }];
-  const base = [];
 
   let body: ReactNode;
   if (r.fresh) body = <PartChooser r={r} />;
   else if (busy) body = <RecordingNow r={r} />;
-  else if (r.open && second) body = <div className="rec-page"><OneBarTools app="recorder" groups={[base]} tools={starts} /><CompareShots key={`${r.open.name}\n${second.name}`} r={r} first={r.open} second={second} onClose={() => setPair(null)} /></div>;
-  else if (r.open?.kind === 'screenshot') body = <ShotPage key={r.open.name} r={r} rec={r.open} to={to} base={base} starts={starts} more={entries(r.open)} />;
-  else if (r.open) body = <FilmPage key={r.open.name} r={r} rec={r.open} to={to} base={base} starts={starts} more={entries(r.open)} />;
+  else if (r.open && second) body = <div className="rec-page"><OneBarTools app="recorder" tools={starts} /><CompareShots key={`${r.open.name}\n${second.name}`} r={r} first={r.open} second={second} onClose={() => setPair(null)} /></div>;
+  else if (r.open?.kind === 'screenshot') body = <ShotPage key={r.open.name} r={r} rec={r.open} to={to} starts={starts} more={entries(r.open)} />;
+  else if (r.open) body = <FilmPage key={r.open.name} r={r} rec={r.open} to={to} starts={starts} more={entries(r.open)} />;
   else if (!r.browsing) body = <RecorderHome r={r} bar={{ tools: starts }} onMenu={(x, y, rec) => setMenu({ x, y, rec })} />;
   else body = <Library r={r} onMenu={(x, y, rec) => setMenu({ x, y, rec })} />;
 
   return (
     <section className="rec-view" aria-label="Recorder">
-      {(r.fresh || busy || (!r.open && r.browsing)) && <OneBarTools app="recorder" groups={[base]} tools={starts} />}
+      {(r.fresh || busy || (!r.open && r.browsing)) && <OneBarTools app="recorder" tools={starts} />}
       {!busy && !r.fresh && <OneBarEnd><OneTool align="end" tool={shoot} /></OneBarEnd>}
       {body}
       {message && <p className="rec-toast" role="status">{message}{/Settings, Voice/.test(message) && <button type="button" className="rec-link" onClick={to.settings}>Open Settings</button>}</p>}
@@ -257,7 +256,7 @@ function PartChooser({ r }: { r: RecorderState }) {
 
 // ---- a recording, open ----------------------------------------------------------------------------------------------
 
-interface PageProps { r: RecorderState; rec: Recording; to: RecorderTo; base: BarTool[]; /** Record and Screenshot for Ctrl+K, where the bar has them not. */ starts?: ToolList[] | undefined; more: MenuEntry[] }
+interface PageProps { r: RecorderState; rec: Recording; to: RecorderTo; /** Record and Screenshot for Ctrl+K, where the bar has them not. */ starts?: ToolList[] | undefined; more: MenuEntry[] }
 
 function UseIn({ rows }: { rows: { app: string; label: string; run: () => void; disabled?: boolean }[] }) {
   return (
@@ -268,7 +267,7 @@ function UseIn({ rows }: { rows: { app: string; label: string; run: () => void; 
   );
 }
 
-function FilmPage({ r, rec, to, base, starts, more }: PageProps) {
+function FilmPage({ r, rec, to, starts, more }: PageProps) {
   const seconds = rec.about.seconds ?? 0;
   const cut = useMemo(() => filmFrom(rec, seconds), [rec, seconds]);
   const how = filmOf(rec.about);
@@ -296,7 +295,7 @@ function FilmPage({ r, rec, to, base, starts, more }: PageProps) {
   const save = { label: 'Save as a file', name: 'Save the film as a file', title: 'Save the film as a file', icon: BAR_ICONS.share, disabled: !!working || !seconds, run: () => void r.exportFilm(rec) };
   return (
     <div className="rec-page">
-      <OneBarTools app="recorder" groups={[base]} tools={starts} name={more} />
+      <OneBarTools app="recorder" tools={starts} name={more} />
       <OneBarEnd last><OneTool align="end" tool={save} /></OneBarEnd>
       <div className="rec-main">
         {rec.kind === 'voice' ? <VoicePlayer rec={rec} cut={cut} /> : <FilmPlayer rec={rec} cut={cut} zooms={how.zoom ? zooms : []} sound={sound} />}
@@ -485,7 +484,7 @@ function VoicePlayer({ rec, cut }: { rec: Recording; cut: Cut }) {
 
 // ---- a screenshot, open ---------------------------------------------------------------------------------------------
 
-function ShotPage({ r, rec, to, base, starts, more }: PageProps) {
+function ShotPage({ r, rec, to, starts, more }: PageProps) {
   const [picture, setPicture] = useState<HTMLImageElement | null>(null);
   const [markup, setMarkup] = useState<Markup>(() => readMarkup(rec.about.marks));
   const { setMessage, changeAbout } = r;
@@ -531,7 +530,7 @@ function ShotPage({ r, rec, to, base, starts, more }: PageProps) {
   const save = async () => { const f = await file(); if (!f) return; const got = await window.mobius.recordings?.saveExport(rec.name, f.name, f.data); if (got && isNotesFailure(got)) setMessage(got.message); else if (got) { setMessage(`Saved as ${got.file}`); void window.mobius.recordings?.showExports(rec.name); } };
   return (
     <div className="rec-page" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'c' && !(e.target as HTMLElement).closest('input, textarea')) { e.preventDefault(); void copy(); } }}>
-      <OneBarTools app="recorder" groups={starts ? [m.history] : [base, m.history, m.tools]} name={more}
+      <OneBarTools app="recorder" groups={starts ? [m.history] : [m.history, m.tools]} name={more}
         tools={starts && [...starts, { label: 'Marks', entries: m.tools.map((t) => ({ label: t.label, icon: t.icon, checked: t.pressed ?? false, run: t.run! })) }]} />
       <OneBarEnd last><OneTool align="end" tool={{ label: 'Pin on top', title: 'Keep it on top of everything', icon: PIN, run: () => void (async () => { window.clearTimeout(timer.current); await waiting.current?.(); await r.pin(rec.name); })() }} /><OneTool align="end" tool={{ label: 'Copy', title: 'Copy the picture (Ctrl+C)', icon: BAR_ICONS.copy, run: () => void copy() }} /><OneTool align="end" tool={{ label: 'Save as a file', title: 'Save the picture as a file', icon: BAR_ICONS.share, run: () => void save() }} /></OneBarEnd>
       <div className="rec-main" data-foot={starts ? true : undefined}><MarkUpCanvas m={m} name={rec.name} />{starts && <FootTools label="Mark it up" tools={m.tools} />}</div>

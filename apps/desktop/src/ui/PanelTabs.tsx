@@ -3,7 +3,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createPortal } from 'react-dom';
 import { SIDEBAR_WIDTH } from '@mobius/shared';
 import { Resizer } from '../common/basics/Resizer';
-import { NoSideContext } from './no-side';
 import { afterPaint } from './frame';
 
 /**
@@ -137,9 +136,9 @@ export function PanelTabsProvider({ children, app = '', open: openMobius, mobius
  * screen and the inspector is open, and goes when the app goes. `shown` says whether it starts shown (the defaults in
  * panel-layouts.md are used when it is left out).
  *
- * `beside` is for the settings of what is chosen (a shape, a shot, a piece of furniture) in an app without a side bar:
+ * `beside` is for the settings of what is chosen (a shape, a shot, a piece of furniture):
  * give the chosen thing's name, or null while nothing is chosen. The panel then stands over the work at its right, comes
- * with the choice and goes with it, and the person can keep it in its column at the side. Elsewhere it changes nothing.
+ * with the choice and goes with it, and the person can keep it in its column at the side.
  */
 export function PanelTab({ id, name, shown, beside, title, onSay, sayHint, children }: {
   id: string; name: string; shown?: boolean; beside?: string | null;
@@ -155,15 +154,14 @@ export function PanelTab({ id, name, shown, beside, title, onSay, sayHint, child
   const add = api?.add;
   const remove = api?.remove;
   const starts = shown ?? STARTS_SHOWN.has(id);
-  const noSide = useContext(NoSideContext), stands = noSide ? beside : undefined;
   useEffect(() => {
     if (!add || !remove) return undefined;
-    add({ id, name, shown: starts, ...(stands === undefined ? {} : { beside: stands }), ...(title && stands !== undefined ? { title } : {}) });
+    add({ id, name, shown: starts, ...(beside === undefined ? {} : { beside }), ...(title && beside !== undefined ? { title } : {}) });
     return undefined;
-  }, [add, remove, id, name, starts, stands, title]);
+  }, [add, remove, id, name, starts, beside, title]);
   useEffect(() => (remove ? () => remove(id) : undefined), [remove, id]);
   const host = api?.hosts[id];
-  return host ? createPortal(<>{children}{stands !== undefined && onSay && <div className="beside-last"><SayWhat label={`Ask Mobius to change ${beside ?? title ?? 'this'}`} {...(sayHint ? { hint: sayHint } : {})} onAsk={onSay} /></div>}</>, host) : null;
+  return host ? createPortal(<>{children}{beside !== undefined && onSay && <div className="beside-last"><SayWhat label={`Ask Mobius to change ${beside ?? title ?? 'this'}`} {...(sayHint ? { hint: sayHint } : {})} onAsk={onSay} /></div>}</>, host) : null;
 }
 
 /**

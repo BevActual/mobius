@@ -12,7 +12,7 @@ import { keepSettingsPlace, settingsPlace } from './settings-place';
 import { PageBoundary } from './PageBoundary';
 import { UsageSection } from './Usage';
 import { ExtensionsSettings, GeneralSection, MemorySection, PrivacySection, VoiceSection } from './Voice';
-import { AppSidebar, IconButton, KeyCaps, ONE_BAR, OneTool, SidebarRow, SidebarSection, ToolbarControls, useOneBar } from '../ui';
+import { AppSidebar, IconButton, KeyCaps, OneTool, SidebarRow, SidebarSection, ToolbarControls, useOneBar } from '../ui';
 import { SectionIcon } from './icons';
 import { GLYPH } from '../common/library/file-icons';
 import './settings.css';
@@ -285,7 +285,7 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
   return (
     <section ref={root} className="settings-page" role="region" aria-label="Settings">
       {/* At the page's own corner: Settings has no tool row to put them in. */}
-      <ToolbarControls label="Settings" tab={ONE_BAR}>
+      <ToolbarControls label="Settings">
           <div className="one-group">
             <OneTool tool={{ label: 'Back', title: `Back (${MAC ? 'Cmd+[' : 'Alt+Left'})`, icon: BACK, disabled: trail.at === 0, run: () => step(-1) }} />
             <OneTool tool={{ label: 'Forward', title: `Forward (${MAC ? 'Cmd+]' : 'Alt+Right'})`, icon: FORWARD, disabled: trail.at >= trail.places.length - 1, run: () => step(1) }} />

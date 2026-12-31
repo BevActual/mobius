@@ -1,5 +1,4 @@
 // The main window, part 12: each app's own list at the side, and the pieces of other apps beside the work.
-import { deskOn } from './desk/desk-on';
 import { MoneySide } from '../apps/money/MoneySide';
 import { type ReactNode, useRef, useMemo, useState, useEffect } from 'react';
 import { botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
@@ -42,7 +41,7 @@ import type { Later } from './later';
 export function useSidePanels(w: WithShortcuts, later: Later) {
   const {
     reading, browser, newTab, surface, openRight, setFocusToken, downloads, pinnedPages, active, inReader, openApp,
-    setNotice, workBeside, inActivity, activityFeed, conversation, inChanges, review, bots, archive, sideMode,
+    setNotice, inActivity, activityFeed, conversation, inChanges, review, bots, archive, sideMode,
     setSideMode, agentView, setAgentView, botIds, wiki, inWiki, wikiPlace, setWikiPlace, wikiIncoming, inNotesList,
     listSpace, spaceInfo, syncedIn, notes, notesSort, liveMarks, pinnedNotes, files, mail, chat, inDocsList, docs, calendar,
     createFor, tasks, pinnedLists, extPlace, setExtPlace, skills, video, songs, photos, paint, terminal, databases,

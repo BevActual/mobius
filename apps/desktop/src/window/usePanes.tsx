@@ -9,7 +9,6 @@ import { setShellBindings } from '../common/basics/early-keys';
 import { type ExtensionPlace, useStoreItem } from '../apps/store/Extensions';
 import { deskMet, firstOnDesk, loadPanes, savePanes, loadByMobius, leavesSplit, saveByMobius, loadShare, companionFor } from './split';
 import { useNarrowWindow, WORK_WINDOW, ALONE } from './parts';
-import { deskOn, useDeskOn } from './desk/desk-on';
 import type { WithAppData } from './useAppData';
 
 export function usePanes(w: WithAppData) {

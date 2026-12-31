@@ -1,15 +1,12 @@
 // The main window, part 6: the panels at the sides, how wide they are, and which of them show.
-import { deskOn, NO_SIDE_APPS, useDeskOn } from './desk/desk-on';
 import { useRef, useEffect, useState, type ReactNode, useMemo, useLayoutEffect, useCallback } from 'react';
 import type { AppId } from '../apps';
 import { suggestionsFor, isStarter } from '../mobius/surface';
 import { switchIn, morphOut } from '../common/basics/motion';
 import type { Side } from '../common/basics/resize';
 import { eventsOn } from '../common/time/calendar-view';
-import { NEW_LOOK_APPS } from '../new-look';
 import { fitDocks } from './dock-fit';
 import type { AppMenuState, PanelSpec } from '../ui';
-import { loadBar, BAR_CHANGED } from '../ui/toolbarTabs';
 import { nest, smartView } from '../common/time/tasks-view';
 import { toRead } from '../apps/browser/reader/reader-format';
 import { appOfTurn, appOfTool } from '../mobius/activity';
@@ -157,48 +154,24 @@ export function useLayout(w: WithWorkTabs) {
   const mobiusDocked = chatOpen && appearance.value.rightSidebar !== 'floating';
   // The Browser in half the window (beside Code's preview, say) starts without its tabs, so the page has the pane's room;
   // the Panels menu brings them back, and that choice is kept.
-  // With the list of open work at the left, the Browser's own list would show the same pages again (the first try on a
-  // PC, finding 13): it starts hidden, and shown it keeps only what is saved. Without that list it is the Tabs as before.
-  const [barNow, setBarNow] = useState(loadBar);
-  useEffect(() => { const read = () => setBarNow(loadBar()); window.addEventListener(BAR_CHANGED, read); return () => window.removeEventListener(BAR_CHANGED, read); }, []);
-  const workBeside = barNow.work && barNow.workAt === 'left' && barNow.side;
-  // In Docs, Notes and Sheets with something open, the open work at the left is how you go between files: their own
-  // list starts tucked away (two lists stacked squeezed each other at 1300 px), and "All documents" at the foot of the
-  // open work brings it back. Mail, Calendar and Tasks keep theirs: there the list is the work.
-  // On the one-row bar the open work is one row of icons, so the list has the rest of the panel and stays.
-  const tucked = (id: string): boolean => workBeside && !NEW_LOOK_APPS.has(id as AppId) && ((id === 'docs' && Boolean(docs.page)) || (id === 'notes' && Boolean(notes.page)) || (id === 'sheets' && Boolean(sheets.data)));
-  const [listAsked, setListAsked] = useState(0);
-  const listShown = (id: string): boolean => (id === 'agent' ? true : id === 'browser' && split ? false : tucked(id) ? false : id === 'mail' || id === 'calendar' ? roomy : roomy || !mobiusDocked);
-  const tuckedNow = { docs: tucked('docs'), notes: tucked('notes'), sheets: tucked('sheets') };
+  const listShown = (id: string): boolean => (id === 'agent' ? true : id === 'browser' && split ? false : id === 'mail' || id === 'calendar' ? roomy : roomy || !mobiusDocked);
   // With the Desk on, these apps have no side bar: their list opens over the page, from the file's name (docs/design/desk.md).
   // Messages keeps its conversations beside the open one: going from one to the next is the work.
   const deskNow = !ALONE && !WORK_WINDOW;
-  const noSide = (id: string): boolean => deskNow && NO_SIDE_APPS.has(id);
   // Where there are many places of one's own to go between, the list stands at the left and folds away (Andrew, 31 December
   // 2026, docs/design/apps-and-the-desk.md): Finance's are its accounts. Photo's albums only while no photo is open; one table needs no list.
   const manyTables = databases.list.reduce((sum, d) => sum + d.tables.length, 0) > 1;
   const stands = (id: string): boolean => id === 'messages' || id === 'tasks' || id === 'files' || id === 'code' || (id === 'money' && Boolean(books.page)) || (id === 'photo' && (photos.browsing || !photos.open)) || (id === 'database' && manyTables);
   const openIn: Partial<Record<string, string>> = { [app]: openHere, mail: JSON.stringify(mail.view), photo: `${photos.album ?? ''}|${photos.open?.path ?? ''}|${photos.browsing}` };
   const ownListPanels = useMemo(() => Object.fromEntries(Object.entries(OWN_LIST).map(([id, name]) => [id, [
-    { id: 'list', name: id === 'agent' ? homeListName : name, dock: 'left', shown: listShown(id), ...(id in tuckedNow ? { reveal: listAsked } : {}), render: () => ownListRef.current(id as AppId) },
-  ].map((p): PanelSpec => (noSide(id) ? { ...p, dock: 'left', name: id === 'money' && books.page ? 'Accounts' : deskList(id as AppId, name), ...(id === 'messages' ? {} : { over: openIn[id] ?? '' }), ...(stands(id) ? { stands: true } : id === 'notes' ? { small: true } : {}) } : p as PanelSpec))])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, workBeside, tuckedNow.docs, tuckedNow.notes, tuckedNow.sheets, listAsked, deskNow, app, openHere, openIn.mail, openIn.photo, manyTables, Boolean(books.page)]); // eslint-disable-line react-hooks/exhaustive-deps
+    { id: 'list', name: id === 'agent' ? homeListName : name, dock: 'left', shown: listShown(id), render: () => ownListRef.current(id as AppId) },
+  ].map((p): PanelSpec => (id !== 'agent' ? { ...p, dock: 'left', name: id === 'money' && books.page ? 'Accounts' : deskList(id as AppId, name), ...(id === 'messages' ? {} : { over: openIn[id] ?? '' }), ...(stands(id) ? { stands: true } : id === 'notes' ? { small: true } : {}) } : p as PanelSpec))])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, deskNow, app, openHere, openIn.mail, openIn.photo, manyTables, Boolean(books.page)]); // eslint-disable-line react-hooks/exhaustive-deps
   // The agent panel sits beside the Browser and Notes; the Agent app is the conversation itself.
   // With the Agent app open in a pane, the conversation is already on screen.
   const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inHealth || inForms || inCards || inType || app === 'pdf' || app === 'contacts' || app === 'media' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inMusic || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
     || ((inActivity || inChanges) && !split); // Activity and Changes (marked): its page fills the stage, so Mobius sits beside it as in every app
   const rightFloating = appearance.value.rightSidebar === 'floating';
   const rightOpen = hasRight && chatOpen && !learnOpen;
-  // Mobius's suggestion in the tool row (docs/design/guide.md): while its panel is closed, the first thing it offers
-  // for what is open (a brief of this document, a deck from it), taken with a click or Ctrl+Enter, which opens the panel
-  // and runs it as its chip would; × hides it for that item.
-  const [taking, setTaking] = useState<{ label: string; n: number } | null>(null);
-  const [notNow, setNotNow] = useState<string | null>(null);
-  const barOffer = useMemo(() => {
-    if (rightOpen || !hasRight || settings?.configured !== true || conversation.state.busy) return null;
-    const first = suggestionsFor(surface).find((s) => !isStarter(s) && s.attach);
-    const here = `${app}:${surface.note?.path ?? ''}`;
-    return first && notNow !== `${here}:${first.label}` ? { label: first.label, here } : null;
-  }, [rightOpen, hasRight, settings?.configured, conversation.state.busy, surface, app, notNow]);
   useEffect(() => { if (rightOpen && miniOpen) void window.mobius.float.close(); }, [rightOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // Learn (shell/learn-view): Mobius opening beside the page takes the slot back from Learn.
   useEffect(() => { if (learnOpen && chatOpen && hasRight) setLearnOpen(false); }, [chatOpen]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -228,8 +201,8 @@ export function useLayout(w: WithWorkTabs) {
   return {
     tasksDone, hubStatus, chatBeforeBrowser, learnOpen, setLearnOpen, sheetOpen, setSheetOpen, look, busyIn,
     mobiusHere, workingElsewhere, sheetOwn, learnFrom, focusToken, setFocusToken, talkToken, setTalkToken,
-    launcherOpen, setLauncherOpen, addressDraft, setAddressDraft, notice, setNotice, address, opener, ownListRef, workBeside, tucked, noSide,
-    setListAsked, ownListPanels, hasRight, rightFloating, rightOpen, taking, setTaking, setNotNow, barOffer, drag,
+    launcherOpen, setLauncherOpen, addressDraft, setAddressDraft, notice, setNotice, address, opener, ownListRef,
+    ownListPanels, hasRight, rightFloating, rightOpen, drag,
     setDrag, hovering, setHovering, windowWidth, rightWidth, rightDock, hides, hideRight,
   };
 }

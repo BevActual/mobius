@@ -72,10 +72,6 @@ export interface PanelSpec {
 
 /** The shell's own panels (pieces), in every app's layout beside the app's own. A layout inside another gets none. */
 const ShellPanels = createContext<readonly PanelSpec[]>([]);
-/** The shell's list of open work is showing at the left (work tabs, docs/design/work-tabs.md). It goes at the head of
- *  the app's left dock, above the app's own list, so the two are one panel's worth of room and never a third column:
- *  the layout hands the shell the place (`slot`) to draw it in. Null: no list, or a layout inside another. */
-export const WorkSideContext = createContext<{ slot: RefCallback<HTMLElement> } | null>(null);
 export const ShellPanelsContext = ShellPanels;
 const NO_SHELL_PANELS: readonly PanelSpec[] = [];
 
@@ -317,7 +313,6 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   const update = useCallback((change: (was: SavedLayout) => SavedLayout) => {
     setSaved((was) => { const next = change(was); writeLayout(app, next); return next; });
   }, [app]);
-  const workSide = useContext(WorkSideContext);
   const keepOpen = useCallback((id: string, on: boolean) => update((was) => {
     const { kept: before, ...rest } = was;
     const kept = { ...before };
@@ -527,7 +522,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   const rightDock = useRef<HTMLDivElement>(null);
   const bottomDock = useRef<HTMLDivElement>(null);
   const place = away ? `${appId}\u0000away` : appId;
-  const l = useDockMotion('left', left, leftSize, place, leftDock, workSide !== null);
+  const l = useDockMotion('left', left, leftSize, place, leftDock);
   const b = useDockMotion('bottom', bottom, bottomSize, place, bottomDock);
   const r = useDockMotion('right', right, rightSize, place, rightDock);
   // The one-row bar's tools begin where the page does (new-look.css), so it is told how wide the left dock is.
@@ -544,13 +539,12 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
     <div ref={root} className="ui-panels" data-app={appId} data-left={l.panels.length > 0 || undefined} {...(mode ? { 'data-mode': mode } : {})} {...(moving ? { 'data-moving-panel': moving.id } : {})}>
       {l.panels.length > 0 && (
         <div ref={leftDock} className="ui-dock" data-dock="left" data-stands={l.panels.every((p) => p.stands) || undefined} style={{ width: l.size }} {...leaving(l)}>
-          {workSide && <div className="work-side-slot" ref={workSide.slot} />}
           {draw(l.panels)}
           <DockEdge dock="left" size={l.size} onSize={(n) => resize('left', n)} />
         </div>
       )}
       <div ref={main} className="ui-panels-main">
-        <div className="ui-panels-content"><WorkSideContext.Provider value={null}><ShellPanels.Provider value={NO_SHELL_PANELS}><SideListContext.Provider value={sideList}>{children}</SideListContext.Provider></ShellPanels.Provider></WorkSideContext.Provider></div>
+        <div className="ui-panels-content"><ShellPanels.Provider value={NO_SHELL_PANELS}><SideListContext.Provider value={sideList}>{children}</SideListContext.Provider></ShellPanels.Provider></div>
         {b.panels.length > 0 && (
           <div ref={bottomDock} className="ui-dock" data-dock="bottom" style={{ height: b.size }} {...leaving(b)}>
             <DockEdge dock="bottom" size={b.size} onSize={(n) => resize('bottom', n)} />

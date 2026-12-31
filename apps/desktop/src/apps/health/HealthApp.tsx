@@ -12,7 +12,7 @@ import { useUndoKeys } from '../../common/basics/undo-keys';
 import { useWideWindow } from '../../common/basics/wide-window';
 import { NotesSidebar, type SidebarWords } from '../../common/library/NotesSidebar';
 import type { NotesState } from '../../common/library/useNotes';
-import { AppMenu, BAR_ICONS, Button, ONE_BAR, OneBarTools, OverViews, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, useNoSide, useOneBar, useStepBack, type MenuEntry } from '../../ui';
+import { AppMenu, BAR_ICONS, Button, OneBarTools, OverViews, PanelTab, Segmented, ToolbarControls, ToolbarUndoFrom, useNoSide, useOneBar, useStepBack, type MenuEntry } from '../../ui';
 import { AllWorkoutsDialog, BringInDialog, FindFoodDialog, GoalsDialog, MovedDialog, NumberDialog, PastDialog, RecordsDialog, RoutineDialog, TrackDialog, WorkoutDialog } from './HealthDialogs';
 import { HealthFoot } from './HealthFoot';
 import { newId, type FoodRow, type Happened, type HealthRecord, type Live, type Routine } from './health-format';
@@ -225,7 +225,7 @@ export function HealthView({ health: notes, onAsk }: { health: NotesState; onAsk
     <section {...drops} className="health-view" aria-label={`Health: ${notes.page.title}`}>
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} />
       <OneBarTools app="health" add={add} fixed={[{ label: 'Find', name: 'Find a food', title: 'Find a food', icon: BAR_ICONS.find, run: () => setAsked({ is: 'find' }) }]} name={menu} />
-      {roomy && <ToolbarControls label="Show" tab={ONE_BAR}><div className="one-bar-field health-bar-views">{views}</div></ToolbarControls>}
+      {roomy && <ToolbarControls label="Show"><div className="one-bar-field health-bar-views">{views}</div></ToolbarControls>}
       <div className="health-scroll">
         {!roomy && <OverViews>{views}</OverViews>}
         {nutrients ? <><HealthNutrients record={record} happened={happened} date={date} range={range} chosen={nutrient} onChoose={setNutrient} /></>

@@ -5,7 +5,6 @@ import { type MenuContext, buildMenus, buildFileMenu, buildHomeMenu, menusAsData
 import { sendCommand } from '../common/basics/commands';
 import { isNotesFailure, describeCombo, MAX_CONTEXT_ITEM_CHARS, parseLaunchChoice } from '@mobius/shared';
 import { APPS, isListed, isAvailable, appName, type AppId, findApp } from '../apps';
-import { deskOn } from './desk/desk-on';
 import { hereOf } from '../mobius/surface';
 import { shelfNow } from './desk/desk-shelf';
 import { DECK_STARTS, DOC_STARTS, SHEET_STARTS } from '../common/library/starts';
@@ -19,8 +18,6 @@ import { saveToReader } from '../apps/browser/reader/Reader';
 import { stepSpace, pageOutput } from '../apps/browser/Browser';
 import { pickFile, readFile } from '../common/library/note-files';
 import { calendarPrefs, setCalendarPrefs } from '../common/time/calendar-view';
-import { setNewLook } from '../new-look';
-import { loadBar } from '../ui/toolbarTabs';
 import { DEFAULT_LIST_NAME } from '../common/time/tasks-view';
 import { type HubTarget, launcherFind, targetApp, targetOfRef } from '../common/work/search-hub';
 import { type LauncherCommand, sourceCommands, findInSources } from '../launcher/launcher-sources';
@@ -74,7 +71,6 @@ export function useMenus(w: WithAsking) {
       toggleComments: () => setCommenting((on) => !on),
       toggleSplit,
       toggleMini,
-      toggleNewLook: () => setNewLook(false),
       toggleTrefoil: () => setWorkingLook(look === 'trefoil' ? 'matrix' : 'trefoil'),
       toggleGlow: () => setWorkingLook(look === 'glow' ? 'matrix' : 'glow'),
       toggleTodayBeside: () => { if (openPieces.some((p) => p.kind === 'calendar.day')) putAway('calendar.day', 'today'); else showPiece('calendar.day', 'today'); },
@@ -406,7 +402,7 @@ export function useMenus(w: WithAsking) {
     else if (chosen.kind === 'recent') { if (findApp(chosen.app)) l.openRecent({ app: chosen.app as AppId, ref: chosen.ref, label: chosen.label }); }
     else if (chosen.kind === 'place') l.places[chosen.place]();
     else if (chosen.kind === 'tab') l.activateTab(chosen.id);
-    else if (chosen.kind === 'new-tab') { if (loadBar().work) homeTab.current(); else l.newTab(); }
+    else if (chosen.kind === 'new-tab') homeTab.current();
     else if (chosen.kind === 'mobius') l.openMobius();
     else if (chosen.kind === 'live') { setChatOpen(true); setTalkToken((n) => n + 1); }
     else if (chosen.kind === 'ask-about') l.askAbout({ ...(findApp(chosen.app) ? { app: chosen.app as AppId } : {}), label: chosen.label, ...(chosen.detail ? { detail: chosen.detail } : {}) });

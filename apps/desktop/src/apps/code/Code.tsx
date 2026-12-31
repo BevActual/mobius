@@ -143,7 +143,6 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
       {code.project && code.git.repo && part === 'changes' && <GitBar code={code} {...(onReview ? { onReview } : {})} />}
       {code.project && part === 'changes' && !code.git.repo && <p className="side-empty">This project isn’t a Git repository, so there are no changes to show.</p>}
       {code.project && part === 'write' && !filter.trim() && <ChangedFiles code={code} />}
-      {code.project && part === 'run' && !filter.trim() && <TaskList code={code} />}
       {code.project && !onlyChanges && window.mobius.code?.projectServers && <ProjectServersBar project={code.project} />}
       {code.project && part !== 'changes' && (
         <nav className="ui-side-section code-tree" aria-label="Files">

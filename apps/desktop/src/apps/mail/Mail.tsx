@@ -744,67 +744,6 @@ const moveItems = (mail: MailState, id: string, now: MailCategory | undefined, t
   run: () => void mail.sort(id, c.id as MailCategory).then(then),
 }));
 
-/**
- * The open message's actions, in the window's toolbar row as in Apple Mail, in three capsules:
- * reply, reply all, forward | archive, flag, unread | remind me, move to.
- */
-function MailToolbar({ mail, onLater, onRules, onAway }: { mail: MailState; onLater: (id: string) => void; /** Rules, or a new rule from what the open message is from. */ onRules: (start?: Partial<RuleDraft>) => void; /** The away reply, kept on the mail server. */ onAway: () => void }) {
-  useToolbarTabs(MAIL_TABS);
-  const none = mail.accounts.length === 0;
-  const open = mail.open && !mail.editing ? mail.open : null;
-  return (
-    <>
-      {/* Home: writing and getting mail, then the open message's own actions. */}
-      <ToolbarControls label="New">
-        {mailText('Compose', none ? 'Add a mail account first' : 'Write a new message (C)', () => mail.compose(), { disabled: none })}
-        <ToolbarItem priority="low">{mailText(mail.syncing ? 'Checking…' : 'Check for mail', 'Get new mail now', () => void mail.sync(), { disabled: none || mail.syncing })}</ToolbarItem>
-      </ToolbarControls>
-      {open && <ToolbarControls label="Mail"><MessageTools mail={mail} content={open} onLater={onLater} /></ToolbarControls>}
-      {/* Organise: where the open message goes, read or unread, beside the work. */}
-      {open && (
-        <>
-          <ToolbarControls label="Move" tab="organise">
-            {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
-              <ToolbarItem key={c.id}>{mailText(c.label, `Move to ${c.label}`, () => void mail.sort(open.id, c.id as MailCategory).then(() => void mail.read(open.id)), { pressed: (open.category ?? 'primary') === c.id })}</ToolbarItem>
-            ))}
-          </ToolbarControls>
-          <ToolbarControls label="Mark" tab="organise">
-            {mailText('Mark as unread', 'Mark as unread and close it (U)', () => { void mail.flag(open.id, 'seen', false); mail.setOpen(null); })}
-            <ToolbarItem priority="low">{mailText('Show beside', 'Keep this thread beside other apps', () => showPiece('mail.thread', open.id, 'you', open.subject || '(no subject)'))}</ToolbarItem>
-          </ToolbarControls>
-        </>
-      )}
-      {!open && (
-        <ToolbarControls label="Organize" tab="organise">
-          <span className="mail-tab-note">Open a message to move or mark it.</span>
-        </ToolbarControls>
-      )}
-      {/* Rules: mail like this, filed as it comes. */}
-      <ToolbarControls label="Rules" tab="organise">
-        {open && open.from.email && mailText('Make a rule…', `A rule for mail from ${open.from.email}`, () => onRules({ from: open.from.email }))}
-        {mailText('Rules…', 'File, mark and move new mail as it comes', () => onRules(), { disabled: none })}
-      </ToolbarControls>
-      {/* Away: the reply your mail server sends while you're away (Mobius sends nothing). */}
-      <ToolbarControls label="Away" tab="organise">
-        {mailText('Away reply…', 'An automatic reply your mail server sends while you are away', onAway, { disabled: none })}
-      </ToolbarControls>
-    </>
-  );
-}
-
-/** Mail's own tabs in the top bar (View is the shell's): Home and Organise; Draft comes while writing. */
-const MAIL_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'organise', label: 'Organize', key: 'O' }] as const;
-const mailText = (label: string, title: string, onClick: () => void, extra: { pressed?: boolean; disabled?: boolean; danger?: boolean } = {}) => (
-  <button type="button" className="strip-btn bar-text-btn" title={title} disabled={extra.disabled} data-danger={extra.danger || undefined}
-    {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onClick={onClick}>{label}</button>
-);
-const draftIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4.5 15.5 1-3.5 7.8-7.8a1.6 1.6 0 0 1 2.3 2.3l-7.8 7.8zM12 5.5 14.5 8" /></svg>;
-/** The Draft tab, while a message is being written. */
-function DraftTab() {
-  useContextualTab({ id: 'draft', label: 'Draft', icon: draftIcon, key: 'J', when: true });
-  return null;
-}
-
 function MessageTools({ mail, content, onLater }: { mail: MailState; content: MailContent; onLater: (id: string) => void }) {
   const row = mail.messages.find((m) => m.id === content.id);
   const flagged = row?.flagged ?? false;

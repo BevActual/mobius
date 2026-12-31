@@ -297,12 +297,6 @@ const shareRows = (onShare: (how: ShareHow) => void, canEmail = false): MenuEntr
   { label: 'Save to PDFs', run: () => onShare('pdf') },
 ];
 
-/** Declares Docs' tabs, only while its toolbar is the window's (the wiki keeps its bar on the page). */
-function DocTabs() {
-  useToolbarTabs(DOC_TABS);
-  return null;
-}
-
 /** Earlier versions' key, as in Google Docs: Ctrl+Alt+Shift+H (⌘⌥⇧H on a Mac). */
 const HISTORY_KEYS = /Mac|iPhone|iPad/.test(typeof navigator === 'undefined' ? '' : navigator.platform) ? '⌘⌥⇧H' : 'Ctrl+Alt+Shift+H';
 const docMod = HISTORY_KEYS.startsWith('⌘') ? '⌘' : 'Ctrl+';
@@ -368,15 +362,9 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
     { label: 'Delete the table', run: run((c) => c.deleteTable()), danger: true },
   ];
   const imageIcon = <Icon><rect x="3.5" y="4.5" width="13" height="11" rx="1.5" /><circle cx="7.5" cy="8.5" r="1.2" /><path d="m4 14 4-3.5 3 2.5 2-1.5 3.5 2.5" /></Icon>;
-  // The tabs (the window's top bar, docs/design/guide.md): Home for writing, Insert, Layout for the page, and Review for
-  // the document's mode, suggestions, comments, versions and Mobius's read of it.
-  // While the caret is in a table, the Table tab comes and is chosen; leaving the table goes back to the tab before.
   const one = inFrame;
   // Read aloud, chosen from Review: its button stands in the bar while it is wanted.
   const [reading, setReading] = useState(false);
-  useContextualTab({ id: 'table', label: 'Table', icon: tableIcon, key: 'T', when: inFrame && !one && state.table });
-  // A picture chosen on the page: its Picture tab.
-  useContextualTab({ id: 'image', label: 'Picture', icon: imageIcon, key: 'J', when: inFrame && !one && state.image });
   if (inFrame) {
     // The timeless toolbar (Docs on the frame): the style, B I U, then lists, table and link, then Share. What is used
     // less often is at the top of the window's one ⋯ (AppMenu): the other lists and marks, Insert, Mobius's writing tools
@@ -503,172 +491,6 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
           ]} />
       </>);
     }
-    return (<>
-      <DocTabs />
-      {/* Undo and Redo are the shell's, pinned at the tool row's start on every tab: they press the document's own. */}
-      {!viewing && <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} canUndo={state.undo} canRedo={state.redo} />}
-      {extras.mode === 'suggesting' && <ToolbarMode><span>Suggesting</span></ToolbarMode>}
-      <ToolbarControls label="Text">
-        <div className="doc-toolbar doc-bar" data-frame data-flush={flush || undefined} data-mode={extras.mode} role="toolbar" aria-label="Format">
-          {!viewing && <>
-          <span className="doc-bar-group">
-            <Menu label="Paragraph style" entries={STYLES_SHOWN.map((s) => ({ label: s.label, checked: state.style === s.id, keys: `${mod}Alt+${s.key}`, run: () => setStyle(s.id) }))}
-              trigger={<button type="button" className="doc-bar-style" aria-label={`Paragraph style: ${styleName}`} title="Paragraph style"><span>{styleName}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 5 6 7.5 8.5 5" /></svg></button>} />
-            <Menu label="Font" entries={[{ label: 'Document font', checked: !state.look.font, run: run((c) => c.setWordsLook({ font: undefined })) }, ...DOC_FONTS.map((f, i) => ({ label: f, checked: state.look.font === f, separated: i === 0, run: run((c) => c.setWordsLook({ font: f })) }))]}
-              trigger={<button type="button" className="doc-bar-style doc-bar-font" aria-label={`Font: ${state.look.font ?? 'Document font'}`} title="Font"><span>{state.look.font ?? 'Font'}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 5 6 7.5 8.5 5" /></svg></button>} />
-            <ToolbarItem priority="low"><Menu label="Size" entries={[{ label: 'Document size', checked: state.look.size === null, run: run((c) => c.setWordsLook({ size: undefined })) }, ...DOC_SIZES.map((n, i) => ({ label: `${n}`, checked: state.look.size === n, separated: i === 0, run: run((c) => c.setWordsLook({ size: n })) }))]}
-              trigger={<button type="button" className="doc-bar-style doc-bar-size" aria-label={`Size: ${state.look.size ?? 'Document size'}`} title="Size"><span>{state.look.size ?? '–'}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 5 6 7.5 8.5 5" /></svg></button>} /></ToolbarItem>
-            {btn('Bold', `Bold (${mod}B)`, state.bold, run((c) => c.toggleBold()), <b>B</b>)}
-            {btn('Italic', `Italic (${mod}I)`, state.italic, run((c) => c.toggleItalic()), <i>I</i>)}
-            {btn('Underline', `Underline (${mod}U)`, state.underline, run((c) => c.toggleUnderline()), <u>U</u>, { gives: true })}
-            {btn('Strikethrough', `Strikethrough (${mod}Shift+S)`, state.strike, run((c) => c.toggleStrike()), <s>S</s>, { gives: true })}
-            {btn('Highlight', `Highlight (${mod}Shift+H)`, state.highlight, run((c) => c.toggleHighlight()),
-              <Icon d="m11.5 4 4.5 4.5-6 6H5.5v-4.5zM9 6.5l4.5 4.5M4 16.5h12" />, { gives: true })}
-            <ToolbarItem priority="low"><Menu label="Text color" entries={[{ label: 'Automatic', checked: !state.look.color, run: run((c) => c.setWordsLook({ color: undefined })) }, ...DOC_COLOURS.map((k, i) => ({ label: k.name, checked: state.look.color === k.value, separated: i === 0, icon: <span className="doc-swatch" style={{ background: k.value }} aria-hidden="true" />, run: run((c) => c.setWordsLook({ color: k.value })) }))]}
-              trigger={<button type="button" className="strip-btn doc-bar-btn doc-bar-colour" aria-label={`Text color: ${DOC_COLOURS.find((k) => k.value === state.look.color)?.name ?? 'Automatic'}`} title="Text color"><span className="doc-colour-a">A</span><span className="doc-colour-bar" style={{ background: state.look.color ?? 'currentColor' }} aria-hidden="true" /></button>} /></ToolbarItem>
-            {btn('Superscript', `Superscript (${mod}.)`, state.sup, run((c) => c.toggleSuperscript()), <Icon d="M3.5 7.5 9.5 15M9.5 7.5 3.5 15M12 4.6c0-.9.7-1.6 1.6-1.6s1.6.6 1.6 1.4c0 1.3-3.2 2.4-3.2 3.6h3.4" />, { gives: true })}
-            {btn('Subscript', `Subscript (${mod},)`, state.sub, run((c) => c.toggleSubscript()), <Icon d="M3.5 5 9.5 12.5M9.5 5 3.5 12.5M12 12.6c0-.9.7-1.6 1.6-1.6s1.6.6 1.6 1.4c0 1.3-3.2 2.4-3.2 3.6h3.4" />, { gives: true })}
-          </span>
-          <span className="doc-bar-group">
-            {btn('Bulleted list', `Bulleted list (${mod}Shift+8)`, state.bullet, run((c) => c.toggleBulletList()),
-              <Icon><circle cx="5" cy="6" r="1" /><circle cx="5" cy="10" r="1" /><circle cx="5" cy="14" r="1" /><path d="M8.5 6h7M8.5 10h7M8.5 14h7" /></Icon>)}
-            {btn('Numbered list', `Numbered list (${mod}Shift+7)`, state.ordered, run((c) => c.toggleOrderedList()),
-              <Icon d="M4 5h1.5v3M4 8h3M4 12.5c.5-.8 2.5-.8 2.5.3 0 .8-2.5 1.5-2.5 2.2h2.6M9.5 6h6M9.5 10h6M9.5 14h6" />, { gives: true })}
-            {btn('Checklist', `Checklist (${mod}Shift+9)`, state.task, run((c) => c.toggleTaskList()),
-              <Icon d="M4 5.5h3v3H4zM4 11.5h3v3H4zM9.5 7h6M9.5 13h6" />, { gives: true })}
-            {btn('Quote', `Quote (${mod}Shift+B)`, state.quote, run((c) => c.toggleBlockquote()),
-              <Icon d="M5 8.5c0-2 1-3 2.5-3.5M5 8.5h2.5v3H5zM11 8.5c0-2 1-3 2.5-3.5M11 8.5h2.5v3H11z" />, { gives: true })}
-            {/* How the paragraph sits between the page's edges: one button that shows it, with the four ways under it. */}
-            <ToolbarItem priority="low">
-              <Menu label="Align" entries={ALIGN_WAYS.map((w) => ({ label: w.label, checked: (state.align ?? 'left') === w.id, run: run((c) => c.setDocAlign(w.id === 'left' ? null : w.id)) }))}
-                trigger={<button type="button" className="strip-btn doc-bar-btn" aria-label={`Align: ${alignNow.label}`} title="Align the paragraph"><Icon d={alignNow.icon} /></button>} />
-            </ToolbarItem>
-            {/* Table inserts one; in a table, it has the rows and columns. */}
-            {state.table
-              ? <Menu label="Table" entries={tableRows} trigger={<button type="button" className="strip-btn doc-bar-btn" aria-label="Table" aria-pressed title="Rows and columns">{tableIcon}</button>} />
-              : btn('Table', 'Insert a table', undefined, run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })), tableIcon, { gives: true })}
-            {btn('Link', state.link ? 'Remove the link' : 'Link to a web page or another document', state.link, link,
-              <Icon d="M8.5 11.5a3 3 0 0 0 4.2 0l2.5-2.5a3 3 0 0 0-4.2-4.2l-.8.8M11.5 8.5a3 3 0 0 0-4.2 0L4.8 11a3 3 0 0 0 4.2 4.2l.8-.8" />, { gives: true })}
-          </span>
-          </>}
-          {trailing}
-          {/* Everything Docs does, in one list, as the App menu on the Desk. */}
-          <AppMenu label="Docs" entries={more} />
-        </div>
-      </ToolbarControls>
-      {/* Find and Share are about the whole document, not the words picked: at the row's end, apart from formatting. */}
-      {(extras.onFind || share) && (
-        <ToolbarControls label="Document" place="end">
-          {extras.onFind && btn('Find', `Find and replace (${mod}F)`, undefined, extras.onFind, <Icon d="M8.5 13.5a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM12 12l4 4" />, { gives: true })}
-          {share}
-        </ToolbarControls>
-      )}
-      {/* The other tabs: each group is its own, named, and its buttons give way one by one into ⋯ when short of room. */}
-      {!viewing && <>
-        <ToolbarControls label="Insert" tab="insert">
-          {text('Table', 'Insert a table of three rows and three columns', run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })))}
-          {extras.onFile && text('Picture or file…', 'Put a picture or file from this computer in the document', extras.onFile)}
-          {text('Link…', 'Link the chosen words to a web page or another document', link, { pressed: state.link })}
-        </ToolbarControls>
-        <ToolbarControls label="Blocks" tab="insert">
-          {text('Divider', 'A line across the page', run((c) => c.setHorizontalRule()))}
-          {text('Code block', `A block of code (${mod}Alt+C)`, run((c) => c.toggleCodeBlock()), { pressed: state.style === 'code' })}
-          {text('Quote', 'A quoted passage', run((c) => c.toggleBlockquote()), { pressed: state.quote })}
-          {text('Checklist', 'A list to tick off', run((c) => c.toggleTaskList()), { pressed: state.task })}
-          {text('Table of contents', 'A list of the headings, each a link to its place', insertToc)}
-          {text('Page break', `The rest starts on a new page when printed or saved as PDF or Word (${mod}Enter)`, run((c) => c.setPageBreak()))}
-          <Menu label="Section break" entries={SECTION_WAYS.map((w) => ({ label: w.label, run: run((c) => c.setSectionBreak(w.look)) }))}
-            trigger={<button type="button" className="strip-btn bar-text-btn" title="A new section from here: on a new page or the same one, with its pages turned or in columns (kept in Word)">Section break</button>} />
-        </ToolbarControls>
-        <ToolbarControls label="Characters" tab="insert">
-          {extras.onSymbol && text('Symbol…', 'A dash, arrow, sign or letter that is not on the keyboard', extras.onSymbol)}
-          {text('Date', 'Today’s date at the caret (Alt+Shift+D)', run((c) => c.insertContent(dateText(new Date()))))}
-        </ToolbarControls>
-        <ToolbarControls label="Notes" tab="insert">
-          {text('Footnote', `A number here and a note at the end; in Word, at the foot of the page (Ctrl+Alt+F)`, run((c) => c.insertFootnote()))}
-        </ToolbarControls>
-        <ToolbarControls label="Captions and equations" tab="insert">
-          {text('Caption', 'A numbered caption: under a picture (Figure 1), over a table (Table 1). Numbered again as they move, and in Word too', run((c) => c.insertCaption()))}
-          {text('Equation', 'An equation in LaTeX, in the line (Alt+=, as Word); type $x^2$ for one, or $$ and a space on an empty line for one on its own line. In Word, a Word equation', run((c) => c.insertMath(false)))}
-        </ToolbarControls>
-      </>}
-      <ToolbarControls label="Page" tab="layout">
-        {extras.onPageSetup && text('Page setup…', 'The paper size and margins the page is as wide as and prints on', extras.onPageSetup)}
-        <Segmented label="Font" value={extras.font} onChange={extras.onFont} choices={[{ value: 'sans', label: 'Sans serif' }, { value: 'serif', label: 'Serif' }]} />
-      </ToolbarControls>
-      <ToolbarControls label="Outline" tab="layout">
-        {text('Outline', extras.outline ? 'Hide the outline' : 'Show the outline of headings', extras.onOutline, { pressed: extras.outline })}
-      </ToolbarControls>
-      {/* Editing, Suggesting or Viewing, as Google Docs names them: the mode's name, with the other two under it. */}
-      {extras.mode && extras.onMode && (() => {
-        const onMode = extras.onMode;
-        const now = DOC_MODES.find((m) => m.id === extras.mode) ?? DOC_MODES[0]!;
-        const rows = DOC_MODES.map((m) => ({ label: m.label, detail: m.line, checked: m.id === now.id, run: () => onMode(m.id) }));
-        return (
-          <ToolbarControls label="Mode" tab="review">
-            <ToolbarItem priority="keep" menu={rows}>
-              <Menu label="Document mode" entries={rows}
-                trigger={<button type="button" className="doc-bar-style doc-bar-mode" data-mode={now.id} aria-label={`Document mode: ${now.label}`} title="Editing, Suggesting or Viewing"><span>{now.label}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 5 6 7.5 8.5 5" /></svg></button>} />
-            </ToolbarItem>
-          </ToolbarControls>
-        );
-      })()}
-      <ToolbarControls label="Suggestions" tab="review">
-        {text(state.suggestions > 0 ? `Accept all (${state.suggestions})` : 'Accept all', 'Keep every suggestion as written', () => { settleAll(editor, true); }, { disabled: state.suggestions === 0 })}
-        {text('Reject all', 'Take every suggestion back', () => { settleAll(editor, false); }, { disabled: state.suggestions === 0 })}
-      </ToolbarControls>
-      <ToolbarControls label="Comments and versions" tab="review">
-        {extras.onComments && text(extras.comments ? `Comments (${extras.comments})` : 'Comments', extras.commentsOpen ? 'Hide comments in the margin' : 'Show comments in the margin', extras.onComments, { pressed: extras.commentsOpen })}
-        {extras.onHistory && text('Earlier versions…', `Earlier versions of this document (${HISTORY_KEYS})`, extras.onHistory)}
-        {extras.count && <ToolbarItem priority="low">{text(extras.count.label, `Show ${extras.count.next} instead`, extras.count.onNext)}</ToolbarItem>}
-        {extras.onGoal && <ToolbarItem priority="low">{text('Word goal…', 'A number of words to write toward: the count shows how far along you are', extras.onGoal)}</ToolbarItem>}
-        <ListenButton id="docs" text={() => editor.getText({ blockSeparator: '\n\n' })} className="strip-btn doc-bar-btn" />
-      </ToolbarControls>
-      {onTool && !viewing && (
-        <ToolbarControls label="Mobius" tab="review">
-          {WRITING_TOOLS.map((t) => (
-            <ToolbarItem key={t.id} priority="low">
-              <button type="button" className="strip-btn bar-text-btn" disabled={busy} title={t.id === 'summarise' ? 'Have Mobius summarize the document' : `Have Mobius ${t.label.toLowerCase()}: the chosen words, or the whole document`}
-                onPointerDown={keep} onClick={() => onTool(t.id, t.id === 'summarise' ? null : selectedText())}>{t.label}</button>
-            </ToolbarItem>
-          ))}
-        </ToolbarControls>
-      )}
-      {/* The Picture tab, while a picture is chosen: what it says to someone who can't see it, and taking it out. */}
-      {state.image && !viewing && (
-        <ToolbarControls label="Picture" tab="image">
-          <label className="doc-bar-alt">
-            <span>Description</span>
-            <input key={state.alt} defaultValue={state.alt} placeholder="What the picture shows" maxLength={300}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
-              onBlur={(e) => { const alt = e.currentTarget.value.trim(); if (alt !== state.alt) editor.chain().updateAttributes('image', { alt }).run(); }} />
-          </label>
-          {text('Crop', 'Choose the part of the picture that shows (double-click it)', run((c) => c.startCrop()))}
-          <Menu label="Picture size" entries={PICTURE_WIDTHS.map((w) => ({ label: w.label, checked: state.picture?.width === w.width, run: run((c) => c.setPictureLook({ width: w.width })) }))}
-            trigger={<button type="button" className="strip-btn bar-text-btn" title="How wide the picture is on the page">Size</button>} />
-          <Menu label="Picture place" entries={PICTURE_PLACES.map((p) => ({ label: p.label, checked: state.picture?.place === p.place, run: run((c) => c.setPictureLook(placedLook(state.picture, p.place))) }))}
-            trigger={<button type="button" className="strip-btn bar-text-btn" title="Where the picture stands, and whether words run beside it">Place</button>} />
-          {text('Remove picture', 'Take the picture out of the document', run((c) => c.deleteSelection()), { danger: true })}
-        </ToolbarControls>
-      )}
-      {/* The Table tab, while the caret is in a table: its rows and columns as buttons. */}
-      {state.table && (
-        <ToolbarControls label="Table" tab="table">
-          <div className="doc-toolbar doc-bar" data-frame role="toolbar" aria-label="Table">
-            <span className="doc-bar-group" role="group" aria-label="Rows and columns">
-              {(['Row above', 'Row below', 'Column before', 'Column after'] as const).map((label, i) => (
-                <button key={label} type="button" className="strip-btn bar-text-btn" title={tableRows[i]!.label} onMouseDown={(e) => e.preventDefault()} onClick={tableRows[i]!.run}>{label}</button>
-              ))}
-            </span>
-            <span className="doc-bar-group" role="group" aria-label="Delete">
-              {(['Delete row', 'Delete column', 'Delete table'] as const).map((label, i) => (
-                <button key={label} type="button" className="strip-btn bar-text-btn" data-danger={i === 2 || undefined} title={tableRows[4 + i]!.label} onMouseDown={(e) => e.preventDefault()} onClick={tableRows[4 + i]!.run}>{label}</button>
-              ))}
-            </span>
-          </div>
-        </ToolbarControls>
-      )}
-    </>);
   }
   const bar = (
     <div className="doc-toolbar" data-frame={inFrame || undefined} role="toolbar" aria-label="Format">

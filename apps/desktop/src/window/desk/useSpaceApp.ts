@@ -8,7 +8,6 @@ import { thingOf as kindOf } from '../../things';
 import { WORK_WINDOW } from '../parts';
 import type { WithOpening } from '../useOpening';
 import { byUse, readUsed, thingOf, type DeskThing } from './desk-view';
-import { useDeskOn } from './desk-on';
 import { closedAfter, closedThings, hasShelf, keepClosed, lastIn, showShelf } from './desk-shelf';
 import { folderForNew } from '../../common/pages/docs-view';
 import { projectOf } from '../work-tabs';

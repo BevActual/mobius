@@ -130,30 +130,6 @@ export function Section({ name, open, changed, onToggle, onReset, children }: { 
 }
 
 export const AREA_NAMES: Record<AreaKind, string> = { all: 'All of the photo', subject: 'The subject', sky: 'The sky', below: 'Below a line', above: 'Above a line', ellipse: 'Inside an ellipse', brush: 'Where you paint' };
-export function PhotoTabs({ first }: { first: typeof LIBRARY_TAB | typeof EDIT_TAB }) {
-  useToolbarTabs(useMemo(() => [first, OUTPUT_TAB], [first]));
-  return null;
-}
-/** The Export tab's tools: the same commands as the Photo menu, as buttons. */
-export function OutputTools({ entries, exporting }: { entries: readonly MenuEntry[]; exporting?: { label: string; title: string; disabled: boolean; run: () => void } | undefined }) {
-  return (
-    <>
-    {exporting && (
-      <ToolbarControls label="Save a copy" tab={OUTPUT_TAB.id}>
-        <button type="button" className="strip-btn bar-text-btn" disabled={exporting.disabled} title={exporting.title} onClick={exporting.run}>{exporting.label}</button>
-      </ToolbarControls>
-    )}
-    <ToolbarControls label="Make" tab={OUTPUT_TAB.id}>
-      {entries.map((e) => (
-        <ToolbarItem key={e.label}>
-          <button type="button" className="strip-btn bar-text-btn" disabled={e.disabled} title={e.keys ? `${e.label} (${e.keys})` : e.label} onClick={() => e.run?.()}>{e.label}</button>
-        </ToolbarItem>
-      ))}
-    </ToolbarControls>
-    </>
-  );
-}
-
 /** The open photo's album as a row of small pictures; the open one is marked, and a click opens another. */
 export function Filmstrip({ photos, changed }: { photos: PhotosState; changed?: ReadonlySet<string> | undefined }) {
   const everything = spansLibrary(photos.album);

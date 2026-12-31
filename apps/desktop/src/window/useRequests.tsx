@@ -8,7 +8,6 @@ import { useFreshCallback } from '../common/basics/useFreshCallback';
 import type { WritingTool } from '../apps/docs/Docs';
 import type { SlidesTool } from '../apps/slides/Slides';
 import { hiddenCalendars as calendarHidden } from '../common/time/calendar-view';
-import { NEW_LOOK_APPS } from '../new-look';
 import type { AskOffer } from '../mobius/AskBox';
 import { calendarDay, meetingStarting, meetingKey, OFFER_SHOWN_MS } from '../common/time/meeting-start';
 import { alertDue, alertSaid } from '../apps/calendar/calendar-alerts';
@@ -72,10 +71,8 @@ export function useRequests(w: WithMenus) {
   /** Docs' writing tools: a request to the agent about the selection (or the whole document), changes made in place. */
   /** A new thread kept in a space, and open. */
   const threadIn = (space: string) => { const id = conversationIdFor(MAIN_BOT_ID, crypto.randomUUID()); void projects.addThread(space, id).then((ok) => { if (ok) { conversation.select(id); openApp('agent'); } }); };
-  // Settings has it from every app: opening it must not change the window's frame.
-  const onOneBar = (settingsOpen || NEW_LOOK_APPS.has(app)) && !split && other === null;
   // The open app's own tools, by name (the one-row bar shows only a few of them).
-  const findTool = useFreshCallback((query: string) => (onOneBar && query.trim().length >= 2 ? findTools(oneBarNow().tools, query).slice(0, 5).map(({ group, entry }) => ({ id: `tool-${group}-${entry.label}`, app, label: entry.label.replace(/…$/, ''), detail: entry.keys ? `${group} · ${entry.keys}` : group, run: entry.run })) : []), [onOneBar, app]);
+  const findTool = useFreshCallback((query: string) => (query.trim().length >= 2 ? findTools(oneBarNow().tools, query).slice(0, 5).map(({ group, entry }) => ({ id: `tool-${group}-${entry.label}`, app, label: entry.label.replace(/…$/, ''), detail: entry.keys ? `${group} · ${entry.keys}` : group, run: entry.run })) : []), [app]);
   /** A question from the Ask box, with the open document and the words chosen in it; the answer and its steps show in the box. */
   const askFromBox = (question: string, words: string | null) => {
     const here = hereOf(surface);
@@ -109,11 +106,11 @@ export function useRequests(w: WithMenus) {
     }[tool];
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
     // On the one-row bar the steps show in the Ask box and the change in the page: the panel opens only when it has to.
-    if (!shows('agent') && (!onOneBar || !ready)) setChatOpen(true);
+    if (!shows('agent') && !ready) setChatOpen(true);
     if (!ready) { setIncoming({ token: Date.now(), item, text: prompt }); return; }
     // In the Ask box the short name of what was asked is its title; the steps go with it.
     const label = { proofread: 'Check the spelling', friendlier: 'Make it friendlier', shorter: 'Make it shorter', summarise: 'Sum it up', comment: 'Answer a comment' }[tool];
-    void conversation.send(onOneBar ? withSteps(label, prompt) : prompt, [item]);
+    void conversation.send(withSteps(label, prompt), [item]);
   };
   /** Slides' Ask Mobius menu: a request about the deck; the slides it changes come back dashed to keep or discard. */
   const onSlidesTool = (tool: SlidesTool, slide: number) => {
@@ -266,7 +263,7 @@ export function useRequests(w: WithMenus) {
     void conversation.send(prompt, [item]);
   };
   return {
-    clipPages, clipTarget, clipToPage, webSelection, threadIn, onOneBar, findTool, askFromBox, askOffers,
+    clipPages, clipTarget, clipToPage, webSelection, threadIn, findTool, askFromBox, askOffers,
     onWritingTool, onSlidesTool, onDraftReply, askWiki, onResearch, meetingToken, recordMeeting, starting, setStarting,
     alerting, setAlerting, reminding, setReminding, onNoteSelection,
   };

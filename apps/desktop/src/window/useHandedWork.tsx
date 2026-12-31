@@ -1,5 +1,4 @@
 // The main window, part 7: work handed to Mobius (tasks and code tasks), what waits for an answer, and the launcher's home.
-import { deskOn } from './desk/desk-on';
 import { useState, useEffect, useRef, type ReactNode, useCallback } from 'react';
 import { withSteps, botOfConversation, MAIN_BOT_ID, type UsageRow, type CodeCheck, isNotesFailure } from '@mobius/shared';
 import { keepTurn } from '../review/ReviewStrip';
@@ -15,7 +14,6 @@ import type { OwnApp } from '../common/basics/Rail';
 import { smartView } from '../common/time/tasks-view';
 import type { WithLayout } from './useLayout';
 import type { Later } from './later';
-import { useDeskOn } from './desk/desk-on';
 
 export function useHandedWork(w: WithLayout, later: Later) {
   const {

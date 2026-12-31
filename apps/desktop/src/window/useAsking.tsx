@@ -18,7 +18,6 @@ import { usePhone } from '../mobius/usePhone';
 import { type Assignment, setAssignAgents, ASSIGN_EVENT } from '../common/people/assign';
 import { START_BRANCH_EVENT } from '../apps/code/code-branch';
 import { type Picked, pickedNow, plainAnswer, inlineAnswer } from '../mobius/AskHere';
-import { deskOn } from './desk/desk-on';
 import { freeChat, useItemChats, itemChatFor } from '../mobius/itemChats';
 import { pressIs } from '../ui/PanelLayout';
 import { stopReading } from '../mobius/useSpeech';

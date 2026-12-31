@@ -13,7 +13,6 @@ import { photoName } from '../apps/photo/photo-view';
 import { placeOf } from '../things';
 import { pageRef as workPageRef, type WorkItem, showing as workShowing, pagesKept as workPagesKept, withPages as workWithPages, withoutUnused, withoutLookedAt, PREVIEW_APPS as workPreviewApps, settled as workSettled, pageOf as workPageOf, closed as workClosed, closedBut as workClosedBut, inSpace as workInSpace, projectOf as workProjectOf, stepped as workStepped, sentAway as workSentAway, backHome as workBackHome, awayShows as workAwayShows, awayTab as workAwayTab } from './work-tabs';
 import { ALONE_APPS } from '../common/work/work-window';
-import { loadBar } from '../ui/toolbarTabs';
 import { channelLabel } from '../apps/messages/messages-view';
 import { smartName } from '../common/time/tasks-view';
 import { targetOfRef } from '../common/work/search-hub';
@@ -22,7 +21,6 @@ import { sayWorkGone } from '../common/library/useNotes';
 import { WORK_WINDOW, ALONE } from './parts';
 import type { WithMobiusState } from './useMobiusState';
 import type { Later } from './later';
-import { deskOn } from './desk/desk-on';
 
 export function useWorkTabs(w: WithMobiusState, later: Later) {
   const {
@@ -242,17 +240,15 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
     // Ctrl+Tab goes down the list as it is shown: at the left, the space's tabs, those under no space first and then
     // each space's under its name (as the list draws them).
     step: (by) => {
-      const bar = loadBar();
-      if (!bar.work) return false;
-      const listed = bar.workAt === 'left' ? workInSpace(work.tabs, later.current.workProjects, later.current.space, work.active) : work.tabs;
+      const listed = workInSpace(work.tabs, later.current.workProjects, later.current.space, work.active);
       const of = (t: WorkItem) => workProjectOf(t, later.current.workProjects);
-      const among = bar.workAt === 'left' && later.current.workProjects.length > 0 ? [...listed.filter((t) => of(t) === null), ...later.current.workProjects.flatMap((p) => listed.filter((t) => of(t) === p.id))] : listed;
+      const among = later.current.workProjects.length > 0 ? [...listed.filter((t) => of(t) === null), ...later.current.workProjects.flatMap((p) => listed.filter((t) => of(t) === p.id))] : listed;
       const to = workStepped(work, by, among);
       if (to) chooseWork(to.id);
       return true;
     },
-    close: () => { if (!loadBar().work || !work.active) return false; closeWork(work.active); return true; },
-    reopen: () => loadBar().work && app !== 'browser' && reopenWork(),
+    close: () => { if (!work.active) return false; closeWork(work.active); return true; },
+    reopen: () => app !== 'browser' && reopenWork(),
   };
   return {
     filed, place, chooseWork, closedWork, goToWork, workInWindow, workToMain, reopenWork, closeWork, closeWorkBut,
