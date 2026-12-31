@@ -21,11 +21,22 @@ export interface Parcel {
   table?: () => Promise<HandTable>;
   /** Formatted words in Markdown, with their headings, lists and tables: an answer from Mobius. */
   words?: string;
+  /** A film with its sound, or a sound alone, as a file others play. */
+  film?: Make;
+  sound?: Make;
+  /** A shape in 3D as one .glb file: in metres, with y up, as every 3D app reads it. */
+  shape?: Make;
 }
+/** What takes a while to make: it says how far it is (0 to 1), and can be stopped. */
+export interface Making { progress: (u: number) => void; signal: AbortSignal }
+export type Make = (how: Making) => Promise<File>;
+/** The forms that go as a file. */
+export type FileForm = 'picture' | 'film' | 'sound' | 'shape';
+export const isFileForm = (form: HandForm): form is FileForm => form === 'picture' || form === 'film' || form === 'sound' || form === 'shape';
 /** The forms these parcels all have, the one that keeps the most first: an app is given the first it takes. */
 export function formsOf(parcels: readonly Parcel[]): HandForm[] {
   const all = (has: (p: Parcel) => unknown, form: HandForm): HandForm[] => (parcels.every(has) ? [form] : []);
-  return [...all((p) => p.words?.trim(), 'words'), ...all((p) => p.table, 'table'), ...all((p) => p.lines?.length, 'lines'), ...all((p) => p.picture, 'picture')];
+  return [...all((p) => p.words?.trim(), 'words'), ...all((p) => p.table, 'table'), ...all((p) => p.lines?.length, 'lines'), ...all((p) => p.picture, 'picture'), ...all((p) => p.film, 'film'), ...all((p) => p.sound, 'sound'), ...all((p) => p.shape, 'shape')];
 }
 export const formOf = (parcels: readonly Parcel[]): HandForm => formsOf(parcels)[0] ?? 'picture';
 /** What each app that takes one of these is given, one row an app. */
@@ -54,11 +65,19 @@ export interface Takes { app: AppId; form: HandForm; as: string; fresh: string }
 const TAKES: readonly Takes[] = APP_CARDS.flatMap((c) => (c.takes ?? []).map((t) => ({ app: c.id as AppId, form: t.form as HandForm, as: t.as, fresh: t.new })));
 /** The apps that take something in one of these forms. Known from the cards alone: a drag asks while it passes over. */
 export const takersOf = (forms: readonly HandForm[]): readonly Takes[] => TAKES.filter((t) => forms.includes(t.form));
+/** What a file is that is no app's own, by its ending. */
+export function formOfFile(name: string): FileForm | null {
+  if (/\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(name)) return 'picture';
+  if (/\.(mp4|m4v|mov|webm)$/i.test(name)) return 'film';
+  if (/\.(mp3|wav|m4a|flac|ogg|opus)$/i.test(name)) return 'sound';
+  return /\.glb$/i.test(name) ? 'shape' : null;
+}
 /** What the app of a workspace file gives. A picture that is no app's own gives itself. */
 export function givesOf(path: string): readonly HandForm[] {
   const app = thingOf(path)?.app;
   if (app) return (APP_CARDS.find((c) => c.id === app)?.gives ?? []) as HandForm[];
-  return /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(path) ? ['picture'] : [];
+  const kind = formOfFile(path);
+  return kind ? [kind] : [];
 }
 /** Whether what is at `path` can be used in the thing at `into`, and how that is said: "On a new slide". */
 export function fits(path: string, into: string): string | null {
@@ -82,14 +101,18 @@ export function onUseIn(run: (asked: Asked) => void): () => void {
   return () => window.removeEventListener(ASK_EVENT, on);
 }
 /** The row in an app's Share, and on a card. */
-export const useInEntry = (parcel: () => Parcel | null, more: Partial<MenuEntry> = {}): MenuEntry => ({ label: 'Use in…', detail: 'A document, slide, note, whiteboard or email', run: () => { const p = parcel(); if (p) useIn([p]); }, ...more });
+export const useInEntry = (parcel: () => Parcel | null, more: Partial<MenuEntry> = {}): MenuEntry => ({ label: 'Use in…', detail: 'Another document, slide, film or whatever takes it', run: () => { const p = parcel(); if (p) useIn([p]); }, ...more });
 
+/** What a file of a thing is called: its name, without what a file name can't have. */
+export const fileNamed = (title: string, ending: string, otherwise: string): string => `${title.replace(/[<>:"/\\|?*\s]+/g, ' ').trim() || otherwise}.${ending}`;
+/** What was recorded or made, as a file named after the thing. */
+export const madeFile = (blob: Blob, title: string, ending: string, otherwise = 'Film'): File => new File([blob], fileNamed(title, ending, otherwise), { type: blob.type.split(';')[0] ?? '' });
 /** A canvas or its data: address as a picture file named after the thing. */
 export async function pictureFile(from: Blob | string | HTMLCanvasElement, title: string): Promise<File> {
   const url = typeof from === 'object' && 'toDataURL' in from ? from.toDataURL('image/png') : from;
   const blob = typeof url === 'string' ? new Blob([Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0))], { type: /^data:([^;,]+)/.exec(url)?.[1] ?? 'image/png' }) : url;
   const ending = { 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'image/gif': 'gif' }[blob.type] ?? 'png';
-  return new File([blob], `${title.replace(/[<>:"/\\|?*\s]+/g, ' ').trim() || 'Picture'}.${ending}`, { type: blob.type });
+  return new File([blob], fileNamed(title, ending, 'Picture'), { type: blob.type });
 }
 
 /* What waits for the thing it was sent to, until that is open. */

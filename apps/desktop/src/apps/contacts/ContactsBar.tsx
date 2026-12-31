@@ -1,4 +1,4 @@
-import { BAR_ICONS as I, barIcon, OneBarTools, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
  * Contacts' tools in the one-row bar (docs/design/guide.md, The top bar): adding first, then what can be done with the
@@ -29,7 +29,18 @@ export interface PeoplePicked {
   onClear: () => void;
 }
 
-export function ContactsBar({ onAdd, onBringIn, onExport, exportWords, picked }: {
+/** What the bar has with the Desk on, where the card itself has Email and the rest (docs/design/contacts-app.md). */
+export interface CalmBar {
+  onFind: () => void;
+  /** Everyone, Birthdays soon, the groups: where to look, under the name. */
+  places: readonly MenuEntry[];
+  onEmailCard: () => void;
+  onSaveCard: () => void;
+}
+
+export function ContactsBar({ calm, onAdd, onBringIn, onExport, exportWords, picked }: {
+  /** Null with the Desk off. */
+  calm: CalmBar | null;
   onAdd: () => void;
   onBringIn: () => void;
   /** Null when there is nobody to export. */
@@ -52,10 +63,25 @@ export function ContactsBar({ onAdd, onBringIn, onExport, exportWords, picked }:
     { label: exportWords, icon: ICONS.export, disabled: !onExport, run: onExport ?? (() => undefined) },
   ];
   const clear: BarTool[] = picked && many ? [{ label: 'Clear', name: 'Clear: choose none', title: 'Choose none', icon: I.cross, run: picked.onClear }] : [];
+  const find: BarTool = { label: 'Search', name: 'Search contacts', title: 'Search contacts (Ctrl+F)', icon: I.find, run: () => calm?.onFind() };
+  const share: MenuEntry[] = [
+    { label: 'Email this card…', icon: ICONS.email, run: () => calm?.onEmailCard() },
+    { label: 'Save this card as a file', icon: ICONS.export, run: () => calm?.onSaveCard() },
+  ];
   const entry = (t: BarTool): MenuEntry[] => t.run ? [{ label: t.name ?? t.label, icon: t.icon, run: t.run }] : (t.menu ?? []).map((e) => ({ ...e, label: `Move to ${e.label}` }));
   const tools: ToolList[] = [
     ...(picked ? [{ label: many ? `${picked.count} chosen` : 'Person', entries: [...email, ...act].flatMap(entry) }] : []),
     { label: 'Contacts', entries: [{ label: 'New person', icon: ICONS.person, keys: 'Ctrl+N', run: onAdd }] },
   ];
+  if (calm) {
+    // One person has their card for the rest; several chosen have the bar, as nothing else is about all of them.
+    const named = [...calm.places, ...files.map((e, i) => (i === 0 ? { ...e, separated: true } : e))];
+    return <>
+      {picked && !many && <OneBarEnd>{picked.onEdit && <OneTool align="end" tool={{ label: 'Edit', title: 'Change their details (Enter)', icon: I.rename, run: picked.onEdit }} />}</OneBarEnd>}
+      {picked && !many && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: email or save this card', icon: I.share, menu: share }} /></OneBarEnd>}
+      <OneBarTools app="contacts" first={add} {...(many ? { note: `${picked.count} chosen` } : {})} groups={many ? [email, act, clear] : [[find]]} name={named}
+        tools={[...tools, { label: 'Look', entries: [{ label: 'Search contacts', icon: I.find, keys: 'Ctrl+F', run: calm.onFind }] }, ...(picked && !many ? [{ label: 'Share', entries: share }] : [])]} />
+    </>;
+  }
   return <OneBarTools app="contacts" first={add} {...(many ? { note: `${picked.count} chosen` } : {})} groups={[email, act, clear]} name={files} tools={tools} />;
 }

@@ -1,4 +1,5 @@
-import { boundsOf, type Board } from './board-format';
+import { tasksSaid, type SaidTask } from '../../common/time/said-tasks';
+import { boundsOf, insideSection, type Board } from './board-format';
 
 /** One chosen note's words, a line for each thing to do in it. */
 export interface NoteWords { item: string; words: string }
@@ -23,5 +24,20 @@ export function wordsToDo(board: Board, chosen: ReadonlySet<string>): NoteWords[
   return rows.flatMap((r) => r.sort((a, b) => a.at.x - b.at.x)).map(({ item, text }) => {
     const lines = text.split('\n').filter((l) => l.trim());
     return { item, words: lines.length > 1 && lines.filter((l) => LISTED.test(l)).length < 2 ? lines.map((l) => l.trim()).join(' ') : lines.join('\n') };
+  });
+}
+
+const TO_DO = /^(?:to[\s-]?dos?|things to do|actions?|action items?|next steps?)$/i;
+const BOX = /^\s*(?:[-*+•]\s+)?(?:\[ ?\]|☐)\s*\S/u;
+
+/**
+ * What a whole board says is to be done, found only where the board itself says so: a note with a day Tasks can read, a
+ * box to tick, or a place in a section called To do. Every other note is an idea, and stays one.
+ */
+export function thingsToDo(board: Board, now: Date): (SaidTask & { item: string })[] {
+  const held = new Set(board.items.flatMap((x) => (x.type === 'section' && TO_DO.test(x.text.trim()) ? insideSection(board, x) : [])));
+  return wordsToDo(board, new Set(board.items.map((x) => x.id))).flatMap(({ item, words }) => {
+    if (held.has(item)) return tasksSaid(words, now).map((t) => ({ ...t, item }));
+    return words.split('\n').flatMap((line) => tasksSaid(line, now).filter((t) => t.due !== null || BOX.test(line)).map((t) => ({ ...t, item })));
   });
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { loadBar } from '../../ui/toolbarTabs';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { describeCombo } from '@mobius/shared';
@@ -12,15 +12,17 @@ import { MobiusMark } from '../../common/basics/MobiusMark';
 import { quick } from '../../common/basics/motion';
 import { SelectionMenu, type ClipPage, type WebSelectionAction } from '../../common/between/SelectionMenu';
 import { StartPage } from './StartPage';
-import { addressParts, dropPlan, historyByDay, hostOf, nextTabId, sidebarMatch, stepZoom, suggestionsFor, tileLetter, type Suggestion } from './browser-view';
-import { addFolder, addRoute, addSpace, forProject, withoutProjects, projectOfSpace, removeRoute, routeFor, siteOf, CLEAR_AFTER, favouriteTab, foldersIn, putInFolder, removeFolder, renameFolder, toggleFolder, type Folder, inSpace, isFavourite, MAX_FAVOURITES, moveTab, readSpaces, removeSpace, renameSpace, siteHue, staleTabs, syncSpaces, tabToShow, toggleFavourite, type SpacesState } from './browser-spaces';
-import { AppSidebar, Confirm, IconButton, KeyCaps, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry, BAR_ICONS, ONE_BAR, OneBarEnd, OneBarTools, OneTool } from '../../ui';
+import { addressParts, historyByDay, hostOf, nextTabId, sidebarMatch, stepZoom, suggestionsFor, tileLetter, type Suggestion } from './browser-view';
+import { addFolder, addRoute, addSpace, forProject, withoutProjects, projectOfSpace, removeRoute, routeFor, siteOf, CLEAR_AFTER, favouriteTab, foldersIn, putInFolder, removeFolder, renameFolder, toggleFolder, type Folder, inSpace, isFavourite, MAX_FAVOURITES, moveTab, readSpaces, removeSpace, renameSpace, staleTabs, syncSpaces, tabToShow, toggleFavourite, type SpacesState } from './browser-spaces';
+import { AppSidebar, Confirm, IconButton, KeyCaps, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useNoSide, useOneBarShell, type MenuEntry, BAR_ICONS, ONE_BAR, OneBarEnd, OneBarTools, OneTool } from '../../ui';
 import { timeLabel } from '../../common/time/dates';
 import { SurfaceSlot } from './SurfaceSlot';
 import { isShellShortcut } from '../../common/basics/early-keys';
 import { BookmarksBar, OPEN_BOOKMARKS_MANAGER, useAllBookmarks, useBarShown } from './BookmarksBar';
 import { barShown, loadBarChoice, saveBarChoice } from './bookmark-folders';
 import { TOOL_ICONS } from '../../ui/ToolIcons';
+import { PageIcon, PageRow } from './PageRow';
+import { PRIVATE_ICON, SiteChip, TAB_DRIVER, TAB_DRIVER_TITLE, useTabDrag, type TabDrag } from './tab-bits';
 import './browser.css';
 import { afterPaint } from '../../ui/frame';
 
@@ -29,14 +31,6 @@ import { afterPaint } from '../../ui/frame';
  * and the page itself, which is Mobius's start page for a new tab and otherwise the native page's slot. The shell
  * keeps the native page glued to that slot (SurfaceSlot and the window's bounds code); this file only draws.
  */
-
-const TAB_DRIVER = { reading: 'Mobius reading', mobius: 'Mobius', yours: 'Yours' } as const;
-/** A private tab's mark: a mask, as browsers mark their private windows. */
-const PRIVATE_ICON = (
-  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8c2.2-1.3 4.5-2 7-2s4.8.7 7 2c0 3.6-1.7 6-4 6-1.4 0-2.1-1.3-3-1.3S8.4 14 7 14c-2.3 0-4-2.4-4-6Z" /><circle cx="7" cy="9.6" r="1.1" /><circle cx="13" cy="9.6" r="1.1" /></svg>
-);
-
-const TAB_DRIVER_TITLE = { reading: 'Mobius is reading this tab', mobius: 'Mobius is using this tab', yours: 'You took over this tab from Mobius' } as const;
 
 /** One tab's row: a click shows it, a middle click closes it, a right click opens its menu, and it can be dragged. */
 function TabRow({ tab, onMenu, drag, onShow, reading = false }: { tab: BrowserTabState; onMenu: (tab: BrowserTabState, x: number, y: number) => void; drag: TabDrag; onShow?: () => void; reading?: boolean }) {
@@ -115,54 +109,11 @@ function TabRow({ tab, onMenu, drag, onShow, reading = false }: { tab: BrowserTa
   );
 }
 
-interface TabDrag {
-  enabled: boolean;
-  dragging: string | null;
-  over: { id: string; after: boolean } | null;
-  start: (e: DragEvent, id: string) => void;
-  overTab: (e: DragEvent, id: string) => void;
-  drop: (e: DragEvent) => void;
-  end: () => void;
-}
-
-/** Dragging tabs to put them in another order, or across the line to pin or unpin them. */
-function useTabDrag(tabs: readonly BrowserTabState[]): TabDrag {
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [over, setOver] = useState<{ id: string; after: boolean } | null>(null);
-  const enabled = typeof window.mobius.browser.moveTab === 'function';
-  return {
-    enabled,
-    dragging,
-    over,
-    start: (e, id) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/x-mobius-tab', id); setDragging(id); },
-    overTab: (e, id) => {
-      if (!dragging) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      const r = e.currentTarget.getBoundingClientRect();
-      const after = e.clientY > r.top + r.height / 2;
-      if (over?.id !== id || over.after !== after) setOver({ id, after });
-    },
-    drop: (e) => {
-      e.preventDefault();
-      const plan = dragging && over ? dropPlan(tabs, dragging, over.id, over.after) : null;
-      const moving = tabs.find((t) => t.id === dragging);
-      if (plan && moving) {
-        if ((moving.pinned === true) !== plan.pinned) window.mobius.browser.pin?.(moving.id, plan.pinned);
-        window.mobius.browser.moveTab?.(moving.id, plan.index);
-      }
-      setDragging(null);
-      setOver(null);
-    },
-    end: () => { setDragging(null); setOver(null); },
-  };
-}
-
 /**
  * A tab's right-click menu, the shared one. It is kept inside the sidebar, since the page is drawn over everything beside
  * it, so it opens from a point that leaves room for it there.
  */
-function TabMenu({ tab, x, y, tabs, spaces: sp, pinnedPages, onPinPage, onNewFolder, onSay, onClose }: { tab: BrowserTabState; x: number; y: number; tabs: readonly BrowserTabState[]; spaces: SpacesState; pinnedPages: ReadonlySet<string>; onPinPage: (tab: BrowserTabState) => void; onNewFolder: (tab: BrowserTabState) => void; onSay: (notice: string) => void; onClose: () => void }) {
+function TabMenu({ tab, x, y, tabs, spaces: sp, pinnedPages, onPinPage, onNewFolder, onSay, onClose }: { tab: BrowserTabState; x: number; y: number; tabs: readonly BrowserTabState[]; spaces: SpacesState; /** Not from the bar, where Pin is in the open page's own menu. */ pinnedPages?: ReadonlySet<string>; onPinPage?: (tab: BrowserTabState) => void; onNewFolder: (tab: BrowserTabState) => void; onSay: (notice: string) => void; onClose: () => void }) {
   const side = document.querySelector('.side')?.getBoundingClientRect();
   const left = side ? Math.max(side.left + 4, Math.min(x, side.right - TAB_MENU_W - 4)) : x;
   const others = tabs.filter((t) => t.id !== tab.id && !t.pinned);
@@ -185,7 +136,7 @@ function TabMenu({ tab, x, y, tabs, spaces: sp, pinnedPages, onPinPage, onNewFol
     ...(api.openElsewhere ? [{ label: 'Open in your usual browser', run: () => void api.openElsewhere?.(tab.id).then((r) => { if (!r.ok) onSay(r.message ?? 'Your usual browser did not open.'); }), disabled: !web }] : []),
     { label: 'Bookmark…', keys: tab.active ? 'Ctrl+D' : undefined, run: () => { api.activate(tab.id); void window.mobius.bookmarks.toggle(); }, disabled: !web || !tab.active || tab.private === true },
     // Kept with the page's other ways to keep it, rather than as a second pin beside the address.
-    { label: pinnedPages.has(tab.url) ? 'Unpin page' : 'Pin page', run: () => onPinPage(tab), disabled: !web || tab.private === true },
+    ...(onPinPage ? [{ label: pinnedPages?.has(tab.url) ? 'Unpin page' : 'Pin page', run: () => onPinPage(tab), disabled: !web || tab.private === true }] : []),
     ...(api.print ? [{ label: 'Print…', keys: tab.active ? 'Ctrl+P' : undefined, run: () => pageOutput('print', tab, onSay), disabled: !web, separated: true }] : []),
     ...(api.savePdf ? [{ label: 'Save as PDF', run: () => pageOutput('pdf', tab, onSay), disabled: !web }] : []),
     ...(api.capture ? [{ label: 'Save a picture of the page', run: () => pageOutput('picture', tab, onSay), disabled: !web }] : []),
@@ -363,11 +314,40 @@ export function stepSpace(step: 1 | -1, tabs: readonly BrowserTabState[], onNewT
   if (to && to.id !== spaces.current) goToSpace(to.id, tabs, onNewTab);
 }
 
-/** A site's letter on a chip in its colour (one of a few muted hues), or its own icon when it has one. */
-function SiteChip({ url, icon, big = false }: { url: string; icon?: string | null; big?: boolean }) {
-  const site = hostOf(url);
-  if (icon) return <img className="tab-icon" src={icon} alt="" width={16} height={16} draggable={false} />;
-  return <span className={big ? 'tab-icon placeholder site-chip big' : 'tab-icon placeholder site-chip'} data-hue={url ? siteHue(site) : undefined} aria-hidden="true">{url ? tileLetter(site) : ''}</span>;
+/** Spaces made in the Browser alone, not with the window's switcher: only then does the list of pages need its own. */
+const hasOwnSpaces = (sp: SpacesState) => sp.spaces.filter((s) => !s.project).length > 1;
+/** The pages of the space on screen, on the one-row bar: Everything means every page, as it does for the window's switcher. */
+const pagesHere = (sp: SpacesState, tabs: readonly BrowserTabState[]) => (!hasOwnSpaces(sp) && !projectOfSpace(sp) ? [...tabs] : inSpace(sp, tabs));
+/** What holds for the pages whether their list shows or not: the spaces, Today's clock, each site's zoom and the split. */
+function usePagesKept(tabs: readonly BrowserTabState[], split: { first: string; second: string } | null) {
+  splitNow = split;
+  useSpacesSync(tabs);
+  useSiteZoom(tabs);
+}
+/** Ctrl+H while the list is away: it opens on History. */
+let historyAsked = false;
+
+/**
+ * Where the list of pages opens over the page, it is only there while it is open. What it does beside drawing (above) and
+ * its keys go on here meanwhile: Ctrl+Shift+A finds a page, Ctrl+H opens History, Ctrl+Alt+Left and Right change the space.
+ */
+function ListAway({ tabs, split, onList, onNewTab }: { tabs: readonly BrowserTabState[]; split: { first: string; second: string } | null; onList: () => void; onNewTab: () => void }) {
+  usePagesKept(tabs, split);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || !(e.ctrlKey || e.metaKey)) return;
+      if (e.shiftKey && !e.altKey && e.code === 'KeyA') { e.preventDefault(); onList(); }
+      else if (!e.shiftKey && !e.altKey && e.code === 'KeyH') { e.preventDefault(); historyAsked = true; onList(); }
+      else if (e.altKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
+        e.preventDefault();
+        stepSpace(e.key === 'ArrowLeft' ? -1 : 1, tabs, onNewTab);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  return null;
 }
 
 /**
@@ -434,9 +414,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
    * the spaces and the bar has Ask. */
   one?: boolean;
 }) {
-  splitNow = split;
-  useSpacesSync(tabs);
-  useSiteZoom(tabs);
+  usePagesKept(tabs, split);
   const sp = useSpaces();
   const [menu, setMenu] = useState<{ tab: BrowserTabState; x: number; y: number } | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -444,13 +422,12 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
   const [renaming, setRenaming] = useState(false);
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
   const [folderMenu, setFolderMenu] = useState<{ id: string; x: number; y: number } | null>(null);
-  const [showHistory, setShowHistory] = useState(false);
+  const [showHistory, setShowHistory] = useState(() => historyAsked);
+  useEffect(() => { historyAsked = false; }, []);
   const search = useRef<HTMLInputElement>(null);
   const bookmarks = useBookmarks();
-  // Spaces made in the Browser alone, not with the window's switcher: only then does this list need its own.
-  const ownSpaces = !one || sp.spaces.filter((s) => !s.project).length > 1;
-  // Everything means every page, as it does for the icons above.
-  const mine = one && !ownSpaces && !projectOfSpace(sp) ? [...tabs] : inSpace(sp, tabs);
+  const ownSpaces = !one || hasOwnSpaces(sp);
+  const mine = one ? pagesHere(sp, tabs) : inSpace(sp, tabs);
   const drag = useTabDrag(mine);
   const matches = (title: string, url: string) => sidebarMatch(query, title, url);
   // Tabs Mobius is reading or using for its work; "From Mobius" can narrow the list to them.
@@ -583,6 +560,8 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
           </ul>
         )}
         <div className="tab-lists" onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) drag.end(); }}>
+          {/* Two halves, side by side where the list opens under the address: the pages, then what is kept. */}
+          <div className="tab-half">
           {(pinned.length > 0 || folders.length > 0) && (
             <section className="ui-side-section">
               <div className="side-head"><span className="side-title">Pinned</span></div>
@@ -616,6 +595,8 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
             {searching && open.length === 0 && pinned.length === 0 && saved.length === 0 && pastPages.length === 0 && <p className="tabs-empty">Nothing matches.</p>}
             {!searching && !one && newTabRow}
           </section>}
+          </div>
+          <div className="tab-half">
           {beside && !searching && pinned.length === 0 && folders.length === 0 && sp.favourites.length === 0 && later.length === 0 && reading === null && (
             <p className="saved-empty">Open pages are in the list of open work. Pin a tab or keep an article to read later, and it is kept here.</p>
           )}
@@ -670,6 +651,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
               </button>
             </section>
           )}
+          </div>
         </div>
         <div className="tabs-foot">
           {onAsk && !one && (
@@ -1045,14 +1027,28 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
       {TOOL_ICONS.reader}
     </button>
   );
+  // With no side bar the pages stand in the bar, and the open one is its address (PageRow.tsx).
+  const inRow = useNoSide() && one !== undefined;
+  const reload = (
+      <button type="button" className="strip-btn" aria-label="Reload" title="Reload (Ctrl+R)" disabled={!active} onClick={() => active && window.mobius.browser.reload(active.id)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4" /></svg>
+      </button>
+  );
+  const canStar = active !== undefined && /^https?:/.test(active.url) && active.private !== true;
   const share = !one ? [] : !reading ? pageShare(active, setNotice) : shownUrl ? [copyLink(shownUrl, setNotice)] : [];
+  const asked = pageAsk ? <PageAskPrompt key={pageAsk.id} ask={pageAsk} onMenu={onSuggesting} /> : asking ? <SitePrompt ask={asking} /> : null;
+  const finder = findOpen && active && <FindBar key={active.id} tabId={active.id} focusToken={finding} onClose={onCloseFind} />;
+  const bar = { active, shownUrl, address, draft, setDraft, setNotice, onSubmit, onSuggesting };
   return (
   <>
-  {one && <OneBarTools app={one.app} name={pageEntries(active, one, reading, onRead)} omit={share.length ? [...IN_SHARE, ...SPACE_ROWS] : SPACE_ROWS} tools={share.length ? [{ label: 'Share', entries: share }] : []} />}
-  {share.length > 0 && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: copy the link, save or print', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>}
+  {one && (inRow
+    ? <OneBarTools app={one.app} name={[...pageEntries(active, one, reading, onRead), ...share.map((e, i) => (i === 0 ? { ...e, separated: true } : e)), ...(active && !reading ? [{ label: 'Close tab', keys: 'Ctrl+W', separated: true, run: () => window.mobius.browser.close(active.id) }] : [])]} omit={SPACE_ROWS} />
+    : <OneBarTools app={one.app} name={pageEntries(active, one, reading, onRead)} omit={share.length ? [...IN_SHARE, ...SPACE_ROWS] : SPACE_ROWS} tools={share.length ? [{ label: 'Share', entries: share }] : []} />)}
+  {inRow && <OneBarEnd><OneTool tool={{ label: 'Bookmark', name: saved ? 'Remove bookmark' : 'Bookmark this page', title: saved ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)', icon: STAR, pressed: saved, disabled: !canStar, run: () => void window.mobius.bookmarks.toggle() }} /></OneBarEnd>}
+  {!inRow && share.length > 0 && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: copy the link, save or print', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>}
   <ToolbarControls label="Browser" {...(one ? { tab: ONE_BAR } : {})}>
   <PageMenuLayer />
-  <div className="strip-middle browser-chrome" data-tauri-drag-region>
+  <div className="strip-middle browser-chrome" data-pages={inRow || undefined} data-tauri-drag-region>
         <div className="cap-group">
           <button type="button" className="strip-btn" aria-label="Back" title="Back (Alt+Left)" disabled={!active?.canGoBack} onClick={() => active && window.mobius.browser.back(active.id)}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4 6 10l6 6" /></svg>
@@ -1060,9 +1056,7 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
           <button type="button" className="strip-btn" aria-label="Forward" title="Forward (Alt+Right)" disabled={!active?.canGoForward} onClick={() => active && window.mobius.browser.forward(active.id)}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4 6 6-6 6" /></svg>
           </button>
-          <button type="button" className="strip-btn" aria-label="Reload" title="Reload (Ctrl+R)" disabled={!active} onClick={() => active && window.mobius.browser.reload(active.id)}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4" /></svg>
-          </button>
+          {!inRow && reload}
         </div>
         {active?.private && !asking && !pageAsk && (
           <span className="private-chip" title="A private tab: no history, nothing kept for the next start, and its cookies and site data are forgotten when the last private tab closes">
@@ -1070,13 +1064,17 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
             Private
           </span>
         )}
-        {pageAsk ? <PageAskPrompt key={pageAsk.id} ask={pageAsk} onMenu={onSuggesting} /> : asking ? <SitePrompt ask={asking} /> : <AddressBar active={active} shownUrl={shownUrl} address={address} draft={draft} setDraft={setDraft} setNotice={setNotice} onSubmit={onSubmit} onSuggesting={onSuggesting}
+        {inRow ? (
+          <BrowserPages app={one.app} url={shownUrl ?? active?.url ?? ''} active={active} tabs={one.tabs} split={one.split} reading={reading} onRead={onRead} alone={asked !== null} address={address} say={setNotice}>
+            {asked ?? (finder || <AddressBar {...bar} inRow star={<span className="address-end"><AdsButton active={active} say={setNotice} />{reader}{reload}</span>} />)}
+          </BrowserPages>
+        ) : asked ?? <AddressBar {...bar}
           star={<>
             {one && reader}
             <AdsButton active={active} say={setNotice} />
             {/* The star inside the address's end, as Chrome and Arc keep it. */}
-            <button type="button" className="strip-btn address-star" aria-pressed={saved} aria-label={saved ? 'Remove bookmark' : 'Bookmark this page'} title={saved ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)'} disabled={!active || !/^https?:/.test(active.url) || active.private === true} onClick={() => void window.mobius.bookmarks.toggle()}>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2.1 4.4 4.9.6-3.6 3.4.9 4.8L10 13.8 5.7 16.2l.9-4.8L3 8l4.9-.6z" /></svg>
+            <button type="button" className="strip-btn address-star" aria-pressed={saved} aria-label={saved ? 'Remove bookmark' : 'Bookmark this page'} title={saved ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)'} disabled={!canStar} onClick={() => void window.mobius.bookmarks.toggle()}>
+              {STAR}
             </button>
           </>} />}
         {!one && <div className="cap-group" role="group" aria-label="This page">
@@ -1093,10 +1091,45 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
           )}
         </div>
         {notice && <span className="notice" role="status">{notice}</span>}
-        {findOpen && active && <FindBar key={active.id} tabId={active.id} focusToken={finding} onClose={onCloseFind} />}
+        {!inRow && finder}
       </div>
   </ToolbarControls>
   </>
+  );
+}
+
+const STAR = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2.1 4.4 4.9.6-3.6 3.4.9 4.8L10 13.8 5.7 16.2l.9-4.8L3 8l4.9-.6z" /></svg>;
+
+/** The row of pages with what it needs of the Browser: the space's pages, a page's menu, New tab and the list of them all. */
+function BrowserPages({ app, url, active, tabs, split, reading, onRead, alone, address, say, children }: {
+  app: string; /** The address on screen: the article's own while reading. */ url: string; active: BrowserTabState | undefined; tabs: readonly BrowserTabState[]; split: { first: string; second: string } | null; reading: boolean; onRead: (() => void) | undefined;
+  alone: boolean; address: RefObject<HTMLInputElement | null>; say: (notice: string) => void; children: ReactNode;
+}) {
+  const sp = useSpaces();
+  const { panels } = useOneBarShell();
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const pages = pagesHere(sp, tabs);
+  const list = panels?.panels.find((p) => p.id === 'list');
+  const openList = () => { if (list) panels?.toggle(list.id); };
+  const show = (t: BrowserTabState) => { window.mobius.browser.activate(t.id); if (reading) onRead?.(); };
+  const newTab = () => {
+    void window.mobius.browser.open().then((id) => {
+      ownTab(id);
+      if (reading) onRead?.();
+      afterPaint(() => address.current?.focus());
+    });
+  };
+  const chosen = menu && tabs.find((t) => t.id === menu.id);
+  const title = url !== (active?.url ?? '') ? hostOf(url) : active?.title || (url ? hostOf(url) : 'New tab');
+  return (
+    <>
+      {!list?.shown && <ListAway tabs={tabs} split={split} onList={openList} onNewTab={newTab} />}
+      <PageRow pages={pages} active={active} alone={alone} onShow={show} onMenu={(t, x, y) => setMenu({ id: t.id, x, y })} onNewTab={newTab} onList={openList} listKeys={list?.keys ? describeCombo(list.keys, window.mobius.platform) : 'Alt+L'}
+        icon={<PageIcon app={app} tab={active} url={url} title={title} onMenu={(x, y) => { if (active) setMenu({ id: active.id, x, y }); }} />}>
+        {children}
+      </PageRow>
+      {menu && chosen && <TabMenu tab={chosen} x={menu.x} y={menu.y} tabs={pages} spaces={sp} onNewFolder={(t) => { if (!t.pinned) window.mobius.browser.pin?.(t.id, true); setSpaces((s) => addFolder(s, 'New folder', [t.id])); }} onSay={say} onClose={() => setMenu(null)} />}
+    </>
   );
 }
 
@@ -1431,7 +1464,7 @@ const SUGGESTION_ICON = {
  * edit, and suggests open tabs, bookmarks and pages from history as you type. A suggestion is only taken when it is
  * picked with the arrows or the pointer; otherwise Enter goes, or asks, as before.
  */
-function AddressBar({ active, shownUrl, address, draft, setDraft, setNotice, onSubmit, onSuggesting, star }: Pick<BrowserChromeProps, 'active' | 'address' | 'draft' | 'setDraft' | 'setNotice' | 'onSubmit' | 'onSuggesting'> & { star?: ReactNode; shownUrl?: string | null }) {
+function AddressBar({ active, shownUrl, address, draft, setDraft, setNotice, onSubmit, onSuggesting, star, inRow = false }: Pick<BrowserChromeProps, 'active' | 'address' | 'draft' | 'setDraft' | 'setNotice' | 'onSubmit' | 'onSuggesting'> & { star?: ReactNode; /** In the row of pages, beside the page's icon: its site, then its title. */ inRow?: boolean; shownUrl?: string | null }) {
   // While reading, the address is the article's own, never the tab's behind it.
   const url = shownUrl ?? active?.url ?? '';
   const [list, setList] = useState<Suggestion[]>([]);
@@ -1492,9 +1525,12 @@ function AddressBar({ active, shownUrl, address, draft, setDraft, setNotice, onS
       />
       {parts && (
         <span className="address-rest" aria-hidden="true">
-          {parts.secure && <svg viewBox="0 0 20 20"><path d="M6 9V7a4 4 0 0 1 8 0v2M5 9h10v8H5z" /></svg>}
+          {/* Beside the page's icon a page that is safe to read says nothing; one that is not says so. */}
+          {inRow && !parts.secure && /^http:/i.test(url) && <span className="address-unsafe">Not secure</span>}
+          {!inRow && parts.secure && <svg viewBox="0 0 20 20"><path d="M6 9V7a4 4 0 0 1 8 0v2M5 9h10v8H5z" /></svg>}
           <span className="address-host">{parts.host}</span>
-          {parts.path && <span className="address-path">/ {parts.path}</span>}
+          {/* An article in Reader has its title on the page; the tab's behind it is another page's. */}
+          {inRow ? active?.title && active.title !== parts.host && url === active.url && <span className="address-path">{active.title}</span> : parts.path && <span className="address-path">/ {parts.path}</span>}
         </span>
       )}
       {!editing && active?.zoom !== undefined && Math.abs(active.zoom - 1) > 0.001 && (

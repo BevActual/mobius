@@ -18,6 +18,7 @@ import type { Later } from './later';
 
 export function useTyping(w: WithSuggestions, later: Later) {
   const {
+    footRoom,
     starts, primary, breaks, lines, TAB, hintCells, cw, complete, state, text, nextEdit, focused, inline, ghost,
     caretAt, selfEdit, doc, history, setNextEdit, input, composing, scroller, geo, LINE, hintsRef, folds, openAround,
     goals, code, redraw, setHover, completes, completeAsk, setComplete, completeTimer, smart, sig, setGhost, UNIT,
@@ -74,7 +75,7 @@ export function useTyping(w: WithSuggestions, later: Later) {
     const top = PAD_TOP + (Math.max(0, geo.current.rowOf[line] ?? line) + segmentOf(geo.current.breaks.get(line), s.head - st[line]!)) * LINE;
     if (middle) { if (top < el.scrollTop + LINE || top > el.scrollTop + el.clientHeight - 3 * LINE) el.scrollTop = Math.max(0, top - el.clientHeight / 3); }
     else if (top < el.scrollTop) el.scrollTop = top - PAD_TOP;
-    else if (top + LINE > el.scrollTop + el.clientHeight) el.scrollTop = top + LINE - el.clientHeight + PAD_TOP;
+    else if (top + LINE > el.scrollTop + el.clientHeight - footRoom) el.scrollTop = top + LINE - el.clientHeight + footRoom + PAD_TOP;
     const lineText = doc.current.text.slice(st[line], lineEnd(doc.current.text, st, line));
     if (geo.current.breaks.size > 0) return;
     const x = PAD_LEFT + visualCol(lineText, s.head - st[line]!, TAB, hintsRef.current.get(line)) * cw;

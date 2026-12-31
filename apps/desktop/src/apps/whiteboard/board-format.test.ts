@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrowPath, tidyItems, pasteItems, arrowEnds, boardBounds, boardOutline, changedItems, edgePoint, freshItemId, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard, type Board } from './board-format';
+import { leanOf, arrowPath, tidyItems, pasteItems, arrowEnds, boardBounds, boardOutline, changedItems, edgePoint, freshItemId, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard, type Board } from './board-format';
 
 const SAMPLE = {
   version: 1,
@@ -115,4 +115,13 @@ describe('arrow routes', () => {
     expect('board' in got && got.board.items[2]).toMatchObject({ route: 'curve' });
   });
 });
+});
+
+it('a note keeps who wrote it, and leans a little, always the same way', () => {
+  const text = JSON.stringify({ items: [{ id: 'a', type: 'sticky', text: 'Demo day', by: ' Priya ' }, { id: 'b', type: 'sticky', by: 7 }] });
+  const read = parseBoard(text);
+  const again = 'board' in read ? parseBoard(writeBoard(read.board)) : read;
+  expect('board' in again && again.board.items.map((x) => (x as { by?: string }).by)).toEqual(['Priya', undefined]);
+  expect(leanOf('a')).toBe(leanOf('a'));
+  for (const id of ['a', 'b', 'sticky-12']) expect(Math.abs(leanOf(id))).toBeLessThanOrEqual(1);
 });

@@ -406,9 +406,9 @@ const DAYS_LONG = /\s+for\s+(\d{1,2}|two|three|four|five|six|seven)\s+(days|week
 const SMALL: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
 
 /** Reads a day said at the end of some words (parseWhen in when-said.ts). */
-export type DaySaid = (text: string, now: Date) => Pick<WhenSaid, 'text' | 'due' | 'to' | 'repeat'> | null;
+export type DaySaid = (text: string, now: Date) => Pick<WhenSaid, 'text' | 'due' | 'to' | 'repeat' | 'gone' | 'odd'> | null;
 /** An event said in words. An all-day event's `end` is its last day; `repeat` is as the editor and the host name it. */
-export interface EventSaid { title: string; start: string; end: string; allDay: boolean; repeat?: string }
+export interface EventSaid { title: string; start: string; end: string; allDay: boolean; repeat?: string; /** As in WhenSaid. */ gone?: true; odd?: string }
 
 /** A task's way of repeating as an event's: "mon, wed" is `FREQ=WEEKLY;BYDAY=MO,WE`. The event's own day says a weekly one's. */
 export function eventRepeat(said: string): string {
@@ -499,16 +499,16 @@ export function parseEventWords(text: string, now: Date, parseDay: DaySaid, on?:
   if (!rest || parseDay(`x ${rest}`, now)?.text === 'x') return null;
   const said = day as ReturnType<DaySaid>;
   if (start === null && said === null) return null;
-  const repeat = said?.repeat ? { repeat: eventRepeat(said.repeat) } : {};
+  const more = { ...(said?.repeat ? { repeat: eventRepeat(said.repeat) } : {}), ...(said?.gone ? { gone: said.gone } : {}), ...(said?.odd ? { odd: said.odd } : {}) };
   const lastOf = (from: string) => said?.to ?? (days > 1 ? isoDay(addDays(localDate(from), days - 1)) : from);
-  if (start === null) return { title: rest, start: said!.due, end: lastOf(said!.due), allDay: true, ...repeat };
+  if (start === null) return { title: rest, start: said!.due, end: lastOf(said!.due), allDay: true, ...more };
   const passed = start < now.getHours() * 60 + now.getMinutes();
   let date = said?.due ?? on ?? isoDay(passed ? addDays(now, 1) : now);
   // A repeat whose time today has passed starts the next time it comes.
   if (said?.repeat && passed && date === isoDay(now)) date = parseDay(beforeDay, addDays(now, 1))?.due ?? date;
   const base = localDate(date);
   const finish = end !== null && end > start ? end : start + (length ?? calendarPrefs().length);
-  return { title: rest, start: atMinutes(base, start), end: atMinutes(localDate(lastOf(date)), finish), allDay: false, ...repeat };
+  return { title: rest, start: atMinutes(base, start), end: atMinutes(localDate(lastOf(date)), finish), allDay: false, ...more };
 }
 
 /** An event as the editor sends it back: an all-day event's end is its last day, not the day after. */

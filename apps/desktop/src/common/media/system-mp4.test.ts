@@ -184,7 +184,7 @@ describe('a finished film', () => {
     await expect(make(79)).rejects.toThrow('The film came out 2.6 seconds long instead of 6.0.');
   });
 
-  it('from the window\u2019s own recorder is checked too, and a WebM is left as it is', async () => {
+  it('from the window\u2019s own recorder is checked too, and one whose length cannot be read is left as it is', async () => {
     const film = (type: string) => new Blob([fakeParts([79]) as BlobPart], { type });
     await expect(wholeFilm(film('video/mp4'), 6)).rejects.toBeInstanceOf(RecorderFailed);
     expect((await wholeFilm(film('video/mp4'), 2.7)).size).toBeGreaterThan(0);

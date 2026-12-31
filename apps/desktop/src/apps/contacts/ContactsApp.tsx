@@ -6,33 +6,26 @@
  */
 import { useArrivals } from '../../common/basics/arrive';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { isNotesFailure, type CalendarEvent, type Contact, type ContactDraft, type ContactValue, type MailMessage } from '@mobius/shared';
 import type { ContactsState } from './contacts-state';
+import type { ContactsPlace } from '../../common/people/contacts-logic';
 import {
-  callThem,  birthdaysSoon, birthdayWords, changedFields, daysToBirthday, draftOf, duplicates, groupsOf, keeperOf, keyOf, letterOf, nameFromEmail, shownIn, subOf, suggestionsFrom, timeThere, turning, yearsOn,
+  callThem, birthdaysSoon, changedFields, daysToBirthday, draftOf, duplicates, groupsOf, keeperOf, keyOf, letterOf, nameFromEmail, shownIn, subOf, suggestionsFrom, timeThere, turning,
   type Correspondent,
 } from '../../common/people/contacts-logic';
 import { useMeetingsWith } from '../../common/people/ContactPanel';
 import { localDate } from '../../common/time/calendar-view';
 import { EmptyState } from '../../common/basics/EmptyState';
-import { onNewKey } from '../../ui/find-box';
-import { AppSidebar, Button, Confirm, Dialog, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarUndoFrom, useOneBar, type MenuEntry } from '../../ui';
-import { Face, hueOf } from '../../common/people/Face';
+import { onFindKey, onNewKey } from '../../ui/find-box';
+import { AppSidebar, BAR_ICONS, Button, Confirm, Dialog, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarUndoFrom, useNoSide, useOneBar, type MenuEntry } from '../../ui';
+import { hueOf } from '../../common/people/Face';
+import { emailFile } from '../../common/between/email-file';
 import { ContactsBar } from './ContactsBar';
+import { Avatar, Details, ICON, labelWords, svg } from './card-parts';
+import { useLately } from './lately';
+import { PersonCard, useChats } from './PersonCard';
 import './contacts-app.css';
-
-const ICON = {
-  person: <><circle cx="10" cy="7" r="3" /><path d="M4 16.5c.8-3 3.2-4.5 6-4.5s5.2 1.5 6 4.5" /><path d="M15.5 3.5v4M13.5 5.5h4" /></>,
-  bringIn: <><path d="M10 3v9M6.5 8.5 10 12l3.5-3.5" /><path d="M4 13.5V16h12v-2.5" /></>,
-  exportCards: <><path d="M10 12V3M6.5 6.5 10 3l3.5 3.5" /><path d="M4 13.5V16h12v-2.5" /></>,
-  plus: <path d="M10 5v10M5 10h10" />,
-  mail: <><rect x="3" y="5" width="14" height="10.5" rx="2" /><path d="m3.5 6.5 6.5 5 6.5-5" /></>,
-  phone: <path d="M5 3.5h2.5l1.2 3.3-1.7 1.2a9 9 0 0 0 5 5l1.2-1.7 3.3 1.2V15a1.8 1.8 0 0 1-1.8 1.8A12 12 0 0 1 3.2 5.3 1.8 1.8 0 0 1 5 3.5z" />,
-  meet: <><rect x="3.5" y="4.5" width="13" height="12" rx="2" /><path d="M3.5 8.5h13M7 3v3M13 3v3M10 10.5v4M8 12.5h4" /></>,
-  web: <><circle cx="10" cy="10" r="6.5" /><path d="M3.5 10h13M10 3.5c4 4 4 9 0 13M10 3.5c-4 4-4 9 0 13" /></>,
-  gift: <><path d="M4 9.5h12V16H4zM3.5 6.5h13v3h-13zM10 6.5V16" /><path d="M10 6.5C8 6.5 6.5 5.5 6.5 4.3S9 2.8 10 6.5c1-3.7 3.5-3.4 3.5-2.2S12 6.5 10 6.5z" /></>,
-};
-const svg = (d: React.ReactNode) => <svg viewBox="0 0 20 20" aria-hidden="true">{d}</svg>;
 
 const LABELS: Record<'emails' | 'phones' | 'addresses' | 'urls' | 'related', string[]> = {
   related: ['', 'spouse', 'partner', 'child', 'parent', 'sibling', 'friend', 'assistant', 'manager', 'other'],
@@ -41,7 +34,6 @@ const LABELS: Record<'emails' | 'phones' | 'addresses' | 'urls' | 'related', str
   addresses: ['', 'home', 'work', 'other'],
   urls: ['', 'work', 'home', 'profile', 'other'],
 };
-const labelWords = (label: string, fallback: string) => (label ? label.charAt(0).toUpperCase() + label.slice(1) : fallback);
 
 export function ContactsSidebar({ c }: { c: ContactsState }) {
   const [adding, setAdding] = useState(false);
@@ -91,8 +83,8 @@ function NameDialog({ open, title, field, action, onClose, onDone }: { open: boo
   );
 }
 
-/** A round mark: the card's photo, else the name's initials on a colour of its own. */
-const Avatar = ({ c, size }: { c: Pick<Contact, 'name' | 'photo'>; size?: number }) => <Face name={c.name} photo={c.photo} size={size} className="ct-avatar" />;
+/** With more people than this, letters stand between them in the calm list too. */
+const LETTERS = 40;
 
 export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   /** Starts an event with someone already invited. */ onMeet?: (invite: string) => void;
@@ -102,10 +94,26 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   onOpenEvent: (event: CalendarEvent) => void;
 }) {
   const one = useOneBar();
+  // With the Desk on: the calm card, and the people used lately first (docs/design/contacts-app.md).
+  const calm = useNoSide() && one;
   const people = c.people;
   const fromMail = useSuggestions(people ?? NOBODY).length;
   const now = useMemo(() => new Date(), [people]);
-  const shown = useMemo(() => shownIn(people ?? [], c.place, c.query, now), [people, c.place, c.query, now]);
+  const found = useMemo(() => shownIn(people ?? [], c.place, c.query, now), [people, c.place, c.query, now]);
+  const used = useLately(people, calm), chats = useChats(calm);
+  const recent = useMemo(() => (c.place !== 'all' || c.query.trim() ? [] : (used ?? []).flatMap((k) => found.find((p) => keyOf(p) === k) ?? [])), [used, found, c.place, c.query]);
+  const shown = useMemo(() => (recent.length ? [...recent, ...found.filter((p) => !recent.includes(p))] : found), [recent, found]);
+  // In a small window the list and the card take turns: a person chosen shows their card, and Back the list.
+  const [reading, setReading] = useState(false);
+  const byItself = useRef<string | null>(null);
+  useEffect(() => { if (c.chosen && c.chosen !== byItself.current) setReading(true); }, [c.chosen]);
+  const [finding, setFinding] = useState(false);
+  const findField = useRef<HTMLInputElement>(null);
+  // Drawn at once, so what is typed right after Ctrl+F is in the field.
+  const find = () => { flushSync(() => { setReading(false); setFinding(true); }); findField.current?.focus(); };
+  const findNow = useRef(find);
+  findNow.current = find;
+  useEffect(() => (calm ? onFindKey(() => document.querySelector('.ct-view'), () => findNow.current()) : undefined), [calm]);
   const chosen = people?.find((p) => keyOf(p) === c.chosen) ?? null;
   const picked = (people ?? []).filter((p) => c.picked.has(keyOf(p)));
   const [editing, setEditing] = useState<{ before: Contact | null; book: string } | null>(null);
@@ -113,15 +121,16 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   const [menu, setMenu] = useState<{ x: number; y: number; entries: MenuEntry[] } | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
   useArrivals(list, `${c.place} ${c.query}`, c.made, 'row', (root, key) => root.querySelector(`[data-row="${CSS.escape(key)}"]`));
   const anchor = useRef<string | null>(null);
   const placeBook = c.place.startsWith('book:') ? c.place.slice(5) : '';
 
   // A place without the chosen one in it chooses its first person.
   useEffect(() => {
-    if (!people || editing || c.place === 'duplicates' || c.place === 'suggested') return;
-    if (!c.chosen || !shown.some((p) => keyOf(p) === c.chosen)) c.setChosen(shown[0] ? keyOf(shown[0]) : null);
-  }, [shown, people, editing, c]);
+    if (!people || used === null || editing || c.place === 'duplicates' || c.place === 'suggested') return;
+    if (!c.chosen || !shown.some((p) => keyOf(p) === c.chosen)) { byItself.current = shown[0] ? keyOf(shown[0]) : null; c.setChosen(byItself.current); }
+  }, [shown, people, used, editing, c]);
 
   useEffect(() => { if (!c.message) return undefined; const t = window.setTimeout(() => c.setMessage(''), 6000); return () => window.clearTimeout(t); }, [c, c.message]);
 
@@ -131,9 +140,9 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   // Whoever is chosen from elsewhere (a sender's name in Mail) is in sight in the list too.
   const listed = people !== null;
   useEffect(() => { list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }); }, [c.chosen, listed]);
-  if (!people) return <section className="ct-view" aria-label="Contacts" />;
+  if (!people || used === null) return <section className="ct-view" aria-label="Contacts" />;
 
-  const startNew = () => setEditing({ before: null, book: placeBook || c.books[0] || 'Contacts' });
+  const startNew = () => { setReading(true); setEditing({ before: null, book: placeBook || c.books[0] || 'Contacts' }); };
   newNow.current = startNew;
   const pick = (p: Contact, e: ReactMouseEvent) => {
     const key = keyOf(p);
@@ -154,6 +163,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
       return;
     }
     anchor.current = key;
+    setReading(true);
     c.setChosen(key);
   };
   const bringIn = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -164,7 +174,8 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   const exportName = picked.length === 1 && picked[0] ? picked[0].name : placeBook || (c.place.startsWith('group:') ? c.place.slice(6) : 'Contacts');
   const exportWho = picked.length > 1 ? picked : shown;
   const emailThem = (list: readonly Contact[]) => onEmail(list.flatMap((p) => p.emails.slice(0, 1).map((m) => m.value)).join(', '));
-  const editOne = (p: Contact) => setEditing({ before: p, book: p.book });
+  const call = (phone: string) => void callThem(phone).then((said) => { if (said) c.setMessage(said); });
+  const editOne = (p: Contact) => { setReading(true); setEditing({ before: p, book: p.book }); };
   // Whom the bar's tools act on: everyone chosen, or the person who is open. Nobody while looking at duplicates or suggestions.
   const acting = c.place === 'duplicates' || c.place === 'suggested' ? [] : picked.length > 1 ? picked : chosen ? [chosen] : [];
   const manyEntries = (list: Contact[]): MenuEntry[] => { const [first] = list; return [
@@ -186,16 +197,36 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const next = shown[Math.max(0, Math.min(shown.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
-      if (next) { c.setChosen(keyOf(next)); anchor.current = keyOf(next); }
+      if (next) { byItself.current = keyOf(next); c.setChosen(keyOf(next)); anchor.current = keyOf(next); }
     } else if (e.key === 'Delete' && picked.length) { e.preventDefault(); setAsking(picked); }
-    else if (e.key === 'Enter' && chosen) { e.preventDefault(); setEditing({ before: chosen, book: chosen.book }); }
+    else if (e.key === 'Enter' && chosen) {
+      e.preventDefault();
+      // With the card out of sight, Enter shows it; beside the list it changes their details, as ever.
+      if (pane.current && pane.current.getClientRects().length === 0) setReading(true); else editOne(chosen);
+    }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); c.setPicked(new Set(shown.map(keyOf))); }
   };
+
+  // Where to look, under the name: the address books and every group are in the list that opens from there too.
+  const place = (label: string, to: ContactsPlace): MenuEntry => ({ label, checked: c.place.toLowerCase() === to.toLowerCase(), run: () => { setReading(false); c.setPlace(to); } });
+  const places: MenuEntry[] = !calm ? [] : [
+    place('Everyone', 'all'), place('Birthdays soon', 'birthdays'),
+    ...(duplicates(people).length ? [place('Duplicates', 'duplicates')] : []), ...(fromMail ? [place('From Mail', 'suggested')] : []),
+    ...groupsOf(people).slice(0, 8).map((g, i) => ({ ...place(g.name, `group:${g.name}`), separated: i === 0 })),
+  ];
+  const emailCard = async () => {
+    const [who] = acting;
+    if (!who) return;
+    const made = await window.mobius.contacts?.exportCards(who.name, [[who.book, who.id]]).catch(() => null);
+    if (!made || isNotesFailure(made)) c.setMessage(made?.message ?? 'The card could not be made.'); else emailFile({ file: made.path, title: who.name });
+  };
+  const back = <button type="button" className="btn ct-back" onClick={() => setReading(false)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5" /></svg>People</button>;
+  const placeName = c.place === 'birthdays' ? 'Birthdays soon' : c.place.startsWith('group:') ? c.place.slice(6) : placeBook;
 
   const toolbar = (
     <>
       {one ? (
-        <ContactsBar onAdd={startNew} onBringIn={() => filePicker.current?.click()} onExport={exportWho.length ? () => void c.exportCards(exportWho, exportName) : null}
+        <ContactsBar calm={calm ? { onFind: find, places, onSaveCard: () => void c.exportCards(acting, acting[0]?.name ?? 'Contact'), onEmailCard: () => void emailCard() } : null} onAdd={startNew} onBringIn={() => filePicker.current?.click()} onExport={exportWho.length ? () => void c.exportCards(exportWho, exportName) : null}
           exportWords={exportWho.length === 1 ? 'Export 1 person' : `Export ${exportWho.length} people`}
           picked={editing || !acting.length ? null : {
             count: acting.length, onEmail: acting.some((p) => p.emails.length) ? () => emailThem(acting) : null,
@@ -229,28 +260,36 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
 
   let letter = '';
   return (
-    <section className="ct-view" aria-label="Contacts" data-poster={(!editing && picked.length < 2 && !!chosen && c.place !== 'duplicates' && c.place !== 'suggested') || undefined}>
+    <section className="ct-view" aria-label="Contacts" data-calm={calm || undefined} data-poster={(!calm && !editing && picked.length < 2 && !!chosen && c.place !== 'duplicates' && c.place !== 'suggested') || undefined}>
       {toolbar}
       {c.place === 'duplicates' ? <Duplicates c={c} /> : c.place === 'suggested' ? <Suggestions c={c} /> : (
-        <div className="ct-body">
+        <div className="ct-body" data-reading={(calm && reading) || undefined}>
+          <div className="ct-people">
+          {calm && (finding || c.query) && <div className="ct-find"><SidebarSearch label="Search contacts" value={c.query} onChange={c.setQuery} field={findField} onEnter={() => list.current?.focus()} /><button type="button" className="strip-btn" aria-label="Close search" title="Close search" onClick={() => { c.setQuery(''); setFinding(false); }}>{BAR_ICONS.cross}</button></div>}
+          {calm && placeName && <div className="ct-place"><h2>{placeName}</h2><button type="button" className="ct-link" onClick={() => c.setPlace('all')}>Everyone</button></div>}
           <ul ref={list} className="ct-list" role="listbox" aria-label="People" aria-multiselectable="true" tabIndex={0} onKeyDown={listKeys}>
             {shown.length === 0 && <li className="ct-empty">{c.query ? 'Nobody matches.' : c.place === 'birthdays' ? 'No birthdays in the next 30 days.' : 'Nobody here yet.'}</li>}
-            {shown.map((p) => {
-              const l = c.place === 'all' || c.place.startsWith('book:') ? letterOf(p.name) : '';
+            {shown.map((p, i) => {
+              const lately = i < recent.length;
+              const l = !lately && (!calm || found.length > LETTERS) && (c.place === 'all' || c.place.startsWith('book:')) ? letterOf(p.name) : '';
               const head = l && l !== letter ? (letter = l) : '';
-              const days = c.place === 'birthdays' ? daysToBirthday(p.birthday, now) : null;
+              const group = !recent.length ? '' : i === 0 ? 'Lately' : i === recent.length ? 'Everyone' : '';
+              const days = c.place === 'birthdays' || (calm && daysToBirthday(p.birthday, now) === 0) ? daysToBirthday(p.birthday, now) : null;
               return (
                 <li key={keyOf(p)} role="presentation">
+                  {group && <div className="ct-group" aria-hidden="true">{group}</div>}
                   {head && <div className="ct-letter" aria-hidden="true">{head}</div>}
                   <div role="option" aria-selected={c.picked.has(keyOf(p))} aria-current={c.chosen === keyOf(p) || undefined} className="ct-row" data-row={keyOf(p)} onClick={(e) => pick(p, e)} onContextMenu={rowMenu(p)}>
                     <Avatar c={p} />
-                    <span className="ct-row-text"><span className="ct-row-name">{p.name}</span><span className="ct-row-sub">{days !== null ? (days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`) : subOf(p)}</span></span>
+                    <span className="ct-row-text"><span className="ct-row-name">{p.name}</span><span className="ct-row-sub">{days !== null ? (days === 0 ? (calm ? 'Birthday today' : 'Today') : days === 1 ? 'Tomorrow' : `In ${days} days`) : subOf(p)}</span></span>
                   </div>
                 </li>
               );
             })}
           </ul>
-          <div className="ct-pane">
+          </div>
+          <div ref={pane} className="ct-pane">
+            {calm && (editing || picked.length > 1 || !chosen) && back}
             {editing ? (
               <EditCard key={editing.before ? keyOf(editing.before) : 'new'} before={editing.before} books={c.books} book={editing.book} groups={groupsOf(people).map((g) => g.name)}
                 onCancel={() => setEditing(null)}
@@ -268,8 +307,11 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
                 {!one && <div className="ct-actions">{manyEntries(picked).filter((e) => !e.danger && !e.label.startsWith('Move')).map((e) => <Button key={e.label} onClick={e.run}>{e.label}</Button>)}
                   <Button onClick={() => setAsking(picked)}>Delete</Button></div>}
               </div>
+            ) : chosen && calm ? (
+              <PersonCard key={keyOf(chosen)} p={chosen} now={now} people={people} chats={chats} back={back} onPick={(p) => c.setChosen(keyOf(p))} onEmail={onEmail} onCall={call} onMeet={onMeet} onOpenMail={onOpenMail} onOpenEvent={onOpenEvent}
+                onGroup={(g) => { setReading(false); c.setPlace(`group:${g}`); }} more={manyEntries([chosen]).filter((e) => e.label !== 'Email')} />
             ) : chosen ? (
-              <CardView p={chosen} now={now} people={people} onPick={(p) => c.setChosen(keyOf(p))} onEdit={() => editOne(chosen)} tools={!one} onEmail={onEmail} onCall={(phone) => void callThem(phone).then((said) => { if (said) c.setMessage(said); })} onOpenMail={onOpenMail} onOpenEvent={onOpenEvent} onMeet={onMeet} more={manyEntries([chosen]).filter((e) => e.label !== 'Edit' && e.label !== 'Email')} onGroup={(g) => c.setPlace(`group:${g}`)} />
+              <CardView p={chosen} now={now} people={people} onPick={(p) => c.setChosen(keyOf(p))} onEdit={() => editOne(chosen)} tools={!one} onEmail={onEmail} onCall={call} onOpenMail={onOpenMail} onOpenEvent={onOpenEvent} onMeet={onMeet} more={manyEntries([chosen]).filter((e) => e.label !== 'Edit' && e.label !== 'Email')} onGroup={(g) => c.setPlace(`group:${g}`)} />
             ) : null}
           </div>
         </div>
@@ -343,19 +385,7 @@ function CardView({ p, now, people, onPick, onEdit, onEmail, onCall, onMeet, onO
       <div className="ct-about">
       {days !== null && days <= 30 && <p className="ct-bday">{svg(ICON.gift)}<span><b>{days === 0 ? 'Birthday today' : days === 1 ? 'Birthday tomorrow' : `Birthday in ${days} days`}</b>{age ? `, turning ${age}` : ''}</span></p>}
       {(meetings.length > 0 || mail.length > 0) && <div className="ct-lately">{lately}</div>}
-      <dl className="ct-fields">
-        {p.emails.map((e) => <div key={`e:${e.value}`}><dt>{labelWords(e.label, 'Email')}</dt><dd><button type="button" className="ct-link" onClick={() => onEmail(e.value)}>{e.value}</button></dd></div>)}
-        {p.phones.map((t) => <div key={`p:${t.value}`}><dt>{labelWords(t.label, 'Phone')}</dt><dd><button type="button" className="ct-link" title="Call" onClick={() => onCall(t.value)}>{t.value}</button></dd></div>)}
-        {p.addresses.map((a) => <div key={`a:${a.value}`}><dt>{labelWords(a.label, 'Address')}</dt><dd className="ct-address">{a.value}</dd></div>)}
-        {p.urls.map((u) => <div key={`u:${u.value}`}><dt>{labelWords(u.label, 'Website')}</dt><dd><a className="ct-link" href={u.value} target="_blank" rel="noreferrer noopener">{u.value.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a></dd></div>)}
-        {p.birthday && <div><dt>Birthday</dt><dd>{birthdayWords(p.birthday)}{days !== null && days <= 30 && <span className="ct-soon">{days === 0 ? ' · today' : ` · in ${days} day${days === 1 ? '' : 's'}`}{age ? `, turning ${age}` : ''}</span>}</dd></div>}
-        {p.anniversary && <div><dt>Anniversary</dt><dd>{birthdayWords(p.anniversary)}{(() => { const d = daysToBirthday(p.anniversary, now); const y = yearsOn(p.anniversary, now); return d !== null && d <= 30 ? <span className="ct-soon">{d === 0 ? ' · today' : ` · in ${d} day${d === 1 ? '' : 's'}`}{y ? `, ${y} year${y === 1 ? '' : 's'}` : ''}</span> : null; })()}</dd></div>}
-        {(p.related ?? []).map((r) => {
-          const them = people.find((o) => o !== p && o.name.trim().toLowerCase() === r.value.trim().toLowerCase());
-          return <div key={`r:${r.label}:${r.value}`}><dt>{labelWords(r.label, 'Related')}</dt><dd>{them ? <button type="button" className="ct-link" onClick={() => onPick(them)}>{r.value}</button> : r.value}</dd></div>;
-        })}
-        <div><dt>Address book</dt><dd>{p.book}</dd></div>
-      </dl>
+      <Details p={p} now={now} people={people} onPick={onPick} onEmail={onEmail} onCall={onCall} />
       {p.groups.length > 0 && <div className="ct-chips" aria-label="Groups">{p.groups.map((g) => <button key={g} type="button" className="ct-chip" onClick={() => onGroup(g)}>{g}</button>)}</div>}
       {p.note && <p className="ct-note">{p.note}</p>}
       </div>
@@ -441,9 +471,10 @@ function askMail() {
 const FEW = 20;
 const NOBODY: readonly Contact[] = [];
 /** The people from Mail to suggest: written to, on no card, not put aside. */
+// Asking is itself said as a change by the person (bridge/people.rs), so one said right after an ask is that ask.
 function useSuggestions(people: readonly Contact[]): Correspondent[] {
   const [, setTick] = useState(0);
-  useEffect(() => { const f = () => setTick((n) => n + 1); heard.add(f); askMail(); const off = window.mobius.mail?.onChanged(askMail); return () => { heard.delete(f); off?.(); }; }, []);
+  useEffect(() => { const f = () => setTick((n) => n + 1); heard.add(f); askMail(); const off = window.mobius.mail?.onChanged((change) => { if (change.by !== 'person' || Date.now() - asked > 1000) askMail(); }); return () => { heard.delete(f); off?.(); }; }, []);
   return useMemo(() => suggestionsFrom(found, people, notNow, people.length < FEW ? 1 : 2), [people, found, notNow]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

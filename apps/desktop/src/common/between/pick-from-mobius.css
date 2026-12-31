@@ -11,3 +11,5 @@
 .pick-mobius-tile[aria-selected="true"] { background: var(--sel, var(--wash)); box-shadow: 0 0 0 2px var(--accent); }
 .pick-mobius-tile:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
 .use-in-new { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.use-in-making { margin-top: var(--sp-3); }
+.use-in-making p { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); color: var(--muted); }

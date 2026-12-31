@@ -36,27 +36,30 @@ export function useAreas(w: WithPlacedPictures) {
     return () => cancelAnimationFrame(id);
   }, [foundKey, img, geometry.crop.w, geometry.crop.h, geometry.turns]); // eslint-disable-line react-hooks/exhaustive-deps
   const [finding, setFinding] = useState<'subject' | 'sky' | null>(null);
-  /** Finds the subject or the sky in the picture as cropped and retouched, before any adjustment, and makes it where the
-   * chosen adjustment applies. */
+  /** Finds the subject or the sky in the picture as cropped and retouched, before any adjustment. */
+  const lookFor = async (kind: 'subject' | 'sky', quiet = false): Promise<MaskGrid | null> => {
+    if (!img) return null;
+    const pic = render(img, 320, { ...edits, adjustments: [] });
+    const { width: w, height: h } = pic;
+    const rgba = pic.getContext('2d')!.getImageData(0, 0, w, h).data;
+    let mask: Uint8Array | null;
+    if (kind === 'sky') mask = skyMask(rgba, w, h);
+    else {
+      const rgb = new Uint8Array(w * h * 3);
+      for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) { rgb[j] = rgba[i]!; rgb[j + 1] = rgba[i + 1]!; rgb[j + 2] = rgba[i + 2]!; }
+      const got = await photos.findSubject(toBase64(rgb), w, h, quiet);
+      mask = got ? base64ToBytes(got) : null;
+    }
+    return mask && mask.length === w * h ? toGrid(mask, w, h) : null;
+  };
+  /** Looks for it, and makes it where the chosen adjustment applies. */
   const findArea = async (kind: 'subject' | 'sky') => {
     if (!img || !sel) return;
     const id = sel.id;
     setFinding(kind);
     try {
-      const pic = render(img, 320, { ...edits, adjustments: [] });
-      const { width: w, height: h } = pic;
-      const rgba = pic.getContext('2d')!.getImageData(0, 0, w, h).data;
-      let mask: Uint8Array | null;
-      if (kind === 'sky') mask = skyMask(rgba, w, h);
-      else {
-        const rgb = new Uint8Array(w * h * 3);
-        for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) { rgb[j] = rgba[i]!; rgb[j + 1] = rgba[i + 1]!; rgb[j + 2] = rgba[i + 2]!; }
-        const got = await photos.findSubject(toBase64(rgb), w, h);
-        mask = got ? base64ToBytes(got) : null;
-        if (mask && mask.length !== w * h) mask = null;
-      }
-      if (!mask) return;
-      const grid: MaskGrid = toGrid(mask, w, h);
+      const grid = await lookFor(kind);
+      if (!grid) return;
       const next = structuredClone(edits);
       const a = next.adjustments.find((x) => x.id === id);
       if (!a) return;
@@ -117,7 +120,7 @@ export function useAreas(w: WithPlacedPictures) {
   };
   const brushUp = () => { stroke.current = null; };
   return {
-    painting, brushRing, maskCanvas, found, foundCanvas, finding, findArea, pickNeutral, brushAt, round4, brushDown,
+    painting, brushRing, maskCanvas, found, foundCanvas, finding, findArea, lookFor, pickNeutral, brushAt, round4, brushDown,
     brushMove, brushUp,
   };
 }

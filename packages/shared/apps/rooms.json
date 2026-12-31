@@ -6,6 +6,7 @@
   "things": [
     { "kind": "home", "label": "Home", "one": "home", "many": "homes", "folder": "rooms", "ends": [".json"], "page": true, "calls": "rooms", "tells": "path", "sync": true }
   ],
+  "gives": ["picture", "shape"],
   "mobius": {
     "read": [{ "can": "files.read", "in": "rooms/*" }],
     "change": [{ "can": "files.write", "in": "rooms/*" }],
