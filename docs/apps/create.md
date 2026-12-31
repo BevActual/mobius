@@ -354,6 +354,11 @@ library and for adjusting photos.
   goes to its place by itself; hold Space to move the picture about (or **H** for the hand).
 - Over the picture stand the settings of the tool in hand: the brush, the color, and sliders for **Size** (or **[** and
   **]**) and **Opacity**. The zoom is at their right.
+- With the Desk on, the picture runs to the window's edges and the tools lie over it. At the left stand the tools, and under
+  them the brush's size, strength and color (press the brush again for the brushes). **Adjust**, **Image** and **Guides**
+  are in the bar, and so is **Layers**, a small card at the lower right that **Keep open at the side** turns into a
+  column. What a tool needs beyond that shows at the foot while you hold it. **Ctrl+0** shows the whole picture; **Fill the
+  window**, under its name, goes back to the edges.
 - **Brush** opens the brushes, each with a sample stroke. **Brushes and pens**: Round, Pencil, Ink pen, Marker, Soft round,
   Airbrush, Chalk, Spatter and Pixel. **Paint**: Oil, Palette knife, Dry brush, Gouache and Watercolor. **Charcoal and
   pastel**: Charcoal, Pastel and Colored pencil.

@@ -274,3 +274,68 @@
 .app[data-one] .stage .paint-page .paint-foot { background: none; border: 0; }
 .app[data-one] .stage .paint-page .paint-over-end { background: var(--frame); }
 .app[data-one] .ui-panels-content:has(> .paint-page .paint-stage)::before { display: none; }
+
+/* With the Desk on (docs/design/paint.md): the picture to the window's edge under the bar, and over it two upright glass
+   capsules at the left (PaintHand.tsx), what the tool in hand needs at the foot, and the layers as a small card. */
+.app.app[data-one] .stage .paint-page[data-desk] { padding-top: 0; container: paint / size; --foot-at: var(--sp-3); }
+:is(.paint-hold, .paint-stroke).glass-over { position: absolute; z-index: 4; left: var(--sp-3); top: calc(var(--bar-h) + var(--sp-2)); display: flex; flex-direction: column; align-items: center; gap: 2px; width: 44px; height: auto; padding: 4px; border-radius: 22px; color: var(--ink); }
+.paint-stroke.glass-over { top: calc(var(--bar-h) + var(--sp-2) + 8 * 38px + 6px + 10px); padding: 10px 4px 6px; }
+:is(.paint-hold, .paint-stroke, .paint-now-part:not([data-words])) > button:not(.paint-color-trigger) { flex: none; display: grid; place-items: center; min-width: 36px; height: 36px; margin: 0; padding: 0; border: 0; border-radius: 18px; background: none; color: var(--ink); font: inherit; cursor: default; }
+:is(.paint-hold, .paint-stroke, .paint-now-part:not([data-words])) > button:not(.paint-color-trigger):is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+:is(.paint-hold, .paint-stroke, .paint-now-part:not([data-words])) > button:not(.paint-color-trigger):is([aria-pressed='true'], [aria-checked='true']) { background: var(--pick); color: var(--tint-ink); }
+:is(.paint-hold, .paint-stroke, .paint-now) button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+:is(.paint-hold, .paint-stroke, .paint-now) button:disabled { opacity: 0.4; }
+.paint-stroke .paint-color-trigger { flex: none; width: 28px; height: 28px; margin: 4px; padding: 0; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25); cursor: default; }
+.paint-upright { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 36px; padding-bottom: 4px; border-radius: 18px; touch-action: none; cursor: ns-resize; }
+.paint-upright:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.paint-upright[aria-disabled] { opacity: 0.35; cursor: default; }
+.paint-upright-track { position: relative; width: 4px; height: 72px; margin: 9px 0 6px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 30%, transparent); }
+.paint-upright-track > span { position: absolute; left: 50%; width: 18px; height: 18px; margin: 0 0 -9px -9px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), 0 1px 4px rgb(0 0 0 / 0.35); }
+.paint-upright svg { width: 16px; height: 16px; }
+.paint-upright .paint-half { fill: currentColor; stroke: none; }
+.paint-upright-now.glass-over { position: absolute; left: calc(100% + 12px); top: 24px; height: 28px; padding: 0 var(--sp-3); border-radius: 14px; color: var(--ink); font-size: var(--fs-sm); line-height: 28px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.paint-now.glass-over { position: absolute; z-index: 4; left: 50%; bottom: var(--foot-at); translate: -50% 0; display: flex; align-items: center; gap: var(--sp-1); max-width: calc(100% - var(--sp-6)); height: 44px; padding: 4px; border-radius: 22px; color: var(--ink); font-size: var(--fs-sm); overflow-x: auto; scrollbar-width: none; }
+.paint-now-part { flex: none; display: flex; align-items: center; gap: 2px; }
+.paint-now-part[data-words] { gap: var(--sp-3); padding: 0 var(--sp-3); }
+.paint-now-part + .paint-now-part { border-left: 1px solid color-mix(in srgb, var(--ink) 20%, transparent); padding-left: 6px; margin-left: 2px; }
+.paint-now-part[data-words]:not(:first-child) { padding-left: var(--sp-3); }
+.paint-now-part[data-words] .ui-segmented { height: 30px; }
+.paint-now-part[data-words] .ui-segment[aria-checked='true'] { background: var(--pick); color: var(--tint-ink); box-shadow: none; }
+.paint-now .paint-slider { width: 190px; grid-template-columns: max-content minmax(56px, 1fr) 46px; }
+.paint-now .paint-slider .ui-slider-name { color: var(--muted); }
+
+/* The layers: names and small pictures. What else a row has comes when it is pointed at. */
+.paint-layer-card { position: absolute; z-index: 5; right: var(--sp-3); bottom: var(--sp-3); box-sizing: border-box; display: flex; width: 224px; max-height: min(440px, calc(100% - var(--bar-h) - var(--sp-6))); border-radius: var(--radius-float); background: var(--page); color: var(--ink); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 14px 40px -16px rgb(0 0 0 / 0.45); overflow: hidden; }
+.paint-layers[data-card] { flex: 1; min-width: 0; height: auto; }
+.paint-layers[data-card] .paint-layer-list { flex: 0 1 auto; padding: 6px 6px 0; }
+.paint-layers[data-card] .paint-layer { position: relative; min-height: 46px; padding: 0 var(--sp-2) 0 6px; border-radius: 12px; font-size: var(--fs-md); }
+.paint-layers[data-card] .paint-layer-thumb { width: 44px; height: 32px; object-fit: cover; }
+.paint-layers[data-card] .paint-layer > .paint-eye { order: 9; margin-right: -4px; opacity: 0; }
+.paint-layers[data-card] .paint-layer:is(:hover, :focus-within, [data-hidden]) > .paint-eye { opacity: 1; }
+.paint-layers[data-card] .paint-layer-tools { flex: none; padding: 4px 6px 6px; }
+.paint-layers[data-card] .paint-layer-new { color: var(--muted); font-size: var(--fs-md); }
+.paint-layers[data-card] .paint-layer-props { flex: 0 1 auto; min-height: 0; margin-top: 6px; overflow: auto; }
+
+/* What matters while painting, at the lower left; the rest of the line is for screen readers. */
+.paint-notes { position: absolute; z-index: 4; left: var(--sp-3); bottom: var(--sp-3); display: flex; align-items: center; gap: var(--sp-2); pointer-events: none; }
+.paint-zoom-now.glass-over { height: 28px; border-radius: 14px; color: var(--ink); opacity: 0; transition: opacity var(--dur-med) var(--ease); }
+.paint-zoom-now.glass-over:is([data-shown], :focus-within) { opacity: 1; pointer-events: auto; }
+.paint-zoom-now .paint-zoom { width: auto; min-width: 44px; height: 26px; padding: 0 var(--sp-2); color: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.app[data-one] .stage .paint-page .paint-notes .paint-foot { height: auto; min-height: 1px; padding: 0; color: #f4f5f7; }
+.paint-notes .paint-foot > span:not([data-note]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.paint-notes .paint-foot > [data-note] { margin: 0; padding: 5px 12px; border-radius: 14px; background: rgb(29 31 36 / 0.72); }
+.paint-page[data-desk] .paint-message { z-index: 6; bottom: calc(var(--foot-at) + 52px); }
+.paint-page[data-desk] .paint-transform-bar { z-index: 5; bottom: var(--foot-at); }
+
+/* A small view: the tools lie along the foot, the brush's own stay at the left. */
+@container paint (max-width: 760px) or (max-height: 700px) {
+  .paint-hold.glass-over { left: 50%; top: auto; bottom: var(--sp-3); translate: -50% 0; flex-direction: row; width: auto; height: 44px; }
+  .paint-stroke.glass-over { top: calc(var(--bar-h) + var(--sp-2)); }
+  .paint-now.glass-over { bottom: 64px; }
+  .paint-page[data-desk] .paint-transform-bar { bottom: 64px; }
+  .paint-page[data-desk] .paint-message { bottom: 116px; }
+  .paint-notes, .paint-layer-card { bottom: 64px; }
+  .paint-layer-card { max-height: calc(100% - var(--bar-h) - 76px); }
+}
+@container paint (max-height: 460px) { .paint-upright-track { height: 44px; } .paint-stroke.glass-over { gap: 0; } }
+@media print { .paint-hold, .paint-stroke, .paint-now, .paint-notes, .paint-layer-card { display: none; } }
