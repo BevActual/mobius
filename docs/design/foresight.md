@@ -9,7 +9,7 @@ it. Andrew chose the name and the drawings on 23 December 2026, and asked for Ed
    chat's message box, and a person sends it.
 2. **A few useful things beat many weak ones.** At most three a day, never more than three on the Desk at once, and none
    when nothing is worth it. A writer with too little to go on says so, and nothing is shown.
-3. **It is asked for once.** Home offers it when mail is connected. Not now turns it off for good; Settings turns it on.
+3. **It is asked for once.** The Desk offers it when mail is connected. Not now turns it off for good; Settings turns it on.
 4. **It works with whatever the person has, and costs what they chose.** Any model from any service they added, a plan,
    their own server or this computer; no maker comes first. One model or two, named with about what a month comes to, and
    a stop for the month in dollars.
@@ -17,7 +17,7 @@ it. Andrew chose the name and the drawings on 23 December 2026, and asked for Ed
 
 It replaced the suggestions Mobius left the first time each day an app was opened. The morning brief stays.
 
-## On Home
+## On the Desk
 
 The group is right under the greeting, above Needs you, and is there only when something is ready. A row has the app's
 tile, the thing, why it is there, and **Edit, Discard, Keep** in that order. Keep is filled once the row is open.
@@ -27,7 +27,7 @@ tile, the thing, why it is there, and **Edit, Discard, Keep** in that order. Kee
 - Under it: what it was made from, and what Keep does.
 - After Discard the row asks "Less of this?": just this one, that kind, or anything from its app. Undo brings it back
   with the person's own words.
-- After Keep the row says where it went, with Open and Undo, until the person leaves Home.
+- After Keep the row says where it went, with Open and Undo, until the person leaves the Desk.
 - Three discards of a kind in a row, with none kept between, leave that kind out. If all three were about one thing (one
   meeting, one company), only that is left out.
 - An email that has an answer ready is not listed again under Needs you. It goes once the person replies themselves.
@@ -40,7 +40,7 @@ tile, the thing, why it is there, and **Edit, Discard, Keep** in that order. Kee
 | Read | `foresight-work.ts` | A small model reads each email left, one at a time. The sentence it points at must be in the email, or it is dropped. |
 | Write | `foresight-work.ts` | The best few are written from the thing itself, the person's own notes, documents and tasks, and for a meeting recent mail with the people in it. |
 | Check | `foresight-work.ts` | Links and any web or email address, passwords and codes, words that say something is attached or sent, places left to fill in, and numbers that are nowhere in what the writer was given turn it away. |
-| Show | `ForesightHome.tsx` | Held in the window's own storage (`foresight.ts`) until kept (`foresight-keep.ts`). |
+| Show | `DeskReady.tsx` | Held in the window's own storage (`foresight.ts`) until kept (`foresight-keep.ts`). |
 
 It looks the first time each morning from 5 o'clock, at most every 15 minutes when new mail comes, and when Look now is
 pressed. Only the main window looks, and only while Mobius is open. When the day's number is ready, no model is asked.

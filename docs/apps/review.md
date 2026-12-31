@@ -1,6 +1,6 @@
 # Review
 
-The Review app is now **Changes**, in Home beside Agents and Activity: see [Changes](assistant.md#changes).
+The Review app is now **Changes**, beside Agents and Activity: see [Changes](assistant.md#changes).
 
 ## Dashboards
 

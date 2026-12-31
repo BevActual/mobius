@@ -97,7 +97,7 @@ export type LauncherWidgetRow = LauncherWidget & { run: () => void };
 export interface LauncherTaskRow { id: string; label: string; detail: string; state: 'working' | 'needs-you' | 'done' | 'failed'; run: () => void }
 /** An agent at work, drawn as its dot character. */
 export interface LauncherAgentRow { id: string; name: string; state: CharacterState; detail?: string; run: () => void }
-const PLACE_NAMES: Record<Place, string> = { home: 'Home', activity: 'Activity', changes: 'Changes', abilities: 'Store', settings: 'Settings' };
+const PLACE_NAMES: Record<Place, string> = { home: 'Desk', activity: 'Activity', changes: 'Changes', abilities: 'Store', settings: 'Settings' };
 const HOME_ICON = <><path d="M3.5 9 10 3.5 16.5 9" /><path d="M5 7.8V16h10V7.8" /></>;
 const PLACE_ICONS: Record<Place, ReactNode> = { home: HOME_ICON, activity: OWN_ICONS.activity, changes: OWN_ICONS.changes, abilities: OWN_ICONS.extensions, settings: OWN_ICONS.settings };
 
@@ -131,7 +131,7 @@ interface Props {
   find?: (query: string) => readonly FoundItem[] | Promise<readonly FoundItem[]>;
   /** The open app's own tools that fit what was typed (window/useMenus.tsx, from the one-row bar): known at once, unlike `find`. */
   tools?: (query: string) => readonly FoundItem[];
-  /** Home, Activity, Abilities and Settings at the foot: each one shown when given. */
+  /** The Desk, Activity, Store and Settings at the foot: each one shown when given. */
   places?: Partial<Record<Place, () => void>>;
   /** Opens Settings at a setting found by name, as Raycast's settings search does. */
   onOpenSetting?: (hit: SearchHit) => void;
@@ -163,7 +163,7 @@ interface Props {
   home?: { waiting: readonly LauncherHomeRow[]; agents: readonly LauncherAgentRow[] };
   /** In the floating Mobius over other programs (FloatWindow.tsx): Mobius's mark leads the field, and these end it. */
   floating?: { mark: ReactNode; actions: (typed: string) => ReactNode; /** Above the field: what goes with the question. */ with?: ReactNode };
-  /** Opens as the field alone, with All apps, Home and Activity beside it; the down arrow brings the rest. */
+  /** Opens as the field alone, with All apps, the Desk and Activity beside it; the down arrow brings the rest. */
   fieldAlone?: boolean;
   /** Enter asks, unless what is typed is the name of something (the Desk's field, where asking is the first thing it is for). */
   asksFirst?: boolean;
@@ -796,7 +796,7 @@ export function Launcher({
       })),
       // As in Spotlight and Raycast: names that start with what was typed come before names that only contain it.
       // Settings and Store are places, not apps: their own group, above Apps.
-      ...(Object.keys(PLACE_NAMES) as Place[]).filter((p) => places[p] && has(p === 'abilities' ? `${PLACE_NAMES[p]} Abilities Extensions Skills Connectors Plugins` : p === 'changes' ? `${PLACE_NAMES[p]} Review History Put back` : PLACE_NAMES[p])).map<LauncherItem>((p) => ({
+      ...(Object.keys(PLACE_NAMES) as Place[]).filter((p) => places[p] && has(p === 'abilities' ? `${PLACE_NAMES[p]} Abilities Extensions Skills Connectors Plugins` : p === 'changes' ? `${PLACE_NAMES[p]} Review History Put back` : p === 'home' ? 'Desk Home' : PLACE_NAMES[p])).map<LauncherItem>((p) => ({
         id: `place-${p}`, kind: 'place', place: p, label: PLACE_NAMES[p], run: () => places[p]!(),
       })),
       ...appRows.filter((a) => named(a.label)),

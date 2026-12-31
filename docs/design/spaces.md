@@ -50,24 +50,23 @@ each part of the Projects app went:
 
 | In the Projects app | Now |
 |---|---|
-| The list of projects | The space switcher, at the head of the list of open work at the left |
+| The list of projects | The space switcher, at the top of the Desk |
 | New project, Rename, Delete | New space… in the switcher; the name and Delete space… in Space settings |
-| A project's page: threads, side threads, what waits, links, what Mobius made, memory | Home, while the space is showing: what it holds and what Mobius made are cards under Carry on, what waits is under Needs you, and its dated tasks, milestones and events are under Coming up. An event is the space's when its calendar has the space's name, or when one name begins with the other and they share at least two words. Empty parts are not drawn |
+| A project's page: threads, side threads, what waits, links, what Mobius made, memory | The Desk, while the space is showing: what it holds and what Mobius made are cards under Carry on, what waits is under Needs you, and its dated tasks, milestones and events are under Coming up. An event is the space's when its calendar has the space's name, or when one name begins with the other and they share at least two words. Empty parts are not drawn |
 | Rules, what it is for (about), links | Space settings |
 | Status, target day, progress, milestones, priority, start day | The head of the space's Tasks list (the list is chosen in Space settings, or "Use this list for <space>" in Tasks) |
 | Updates and their history | Details at the head of its Tasks list: Post update, and the earlier ones under the latest (each deleted from its menu) |
-| Inbox "No update yet" / "An update is due" | Opens the space's Tasks list, or its Home when it has no list |
-| Folder in Files, memory in Knowledge, pieces kept beside, trying it another way ([both ways](both-ways.md)) and the making of (docs/guide/the-making-of.md) | The ⋯ ("More for <space>") on the space's Home |
+| Inbox "No update yet" / "An update is due" | Opens the space's Tasks list, or its Desk when it has no list |
+| Folder in Files, memory in Knowledge, pieces kept beside, trying it another way ([both ways](both-ways.md)) and the making of (docs/guide/the-making-of.md) | The ⋯ ("More for <space>") on the space's Desk |
 
 Gone with the app: the timeline across projects, Mobius drafting an update, a milestone's count of the tasks under
-the heading of its name, and turning the list's headings into milestones. Someone who had projects is told once on
-Home ("Projects are spaces now"), with Show and Got it; making a space counts as having seen it.
+the heading of its name, and turning the list's headings into milestones.
 
 The Browser's own spaces are linked to these spaces: a space holds pages and documents together, with one switcher.
 
 ## Mobius knows the space
 
-Each turn in one of a space's threads (one begun on its Home or beside one of its documents), Mobius is told what
+Each turn in one of a space's threads (one begun on its Desk or beside one of its documents), Mobius is told what
 the space holds, next to what its memory page says (`space_context` in `crates/mobius-center/src/spaces/projects.rs`):
 
 - what it is for, where it stands (status, due day, priority, milestones not reached) and its Tasks list;
@@ -110,7 +109,7 @@ listed under the new one (`followed`). One deleted, or not listed yet, is left a
    Built on `WorkItem.group`, `projectOf` and `byProject`. The Projects app stays as it is.
 2. **A space holds things.** `ProjectInfo.items` (references, as the launcher's Recent keeps them); "Add to this
    space" on a tab and in each app's list menu; things made while a space shows join it.
-3. **Home in a space:** its things, what changed, what waits, its threads.
+3. **The Desk in a space:** its things, what changed, what waits, its threads.
 4. **Mobius in a space:** context and rules follow the space showing.
 5. **Apps' lists narrow to the space.** Docs, Notes, Sheets, Slides first.
 6. **Tracking into Tasks.** Then the Browser's spaces fold in.

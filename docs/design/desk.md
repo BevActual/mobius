@@ -5,9 +5,8 @@ the launcher's window, which each did a part of the same job. The Desk is also t
 which was called Everything.
 
 **State: what Mobius opens to, for everyone.** Andrew, 31 December 2026: "We dont need the old home". There is no way back to
-it, and a choice of it kept by an earlier version is not read. Its code goes next: only window tests not yet moved over
-still turn it on (`desk-on.ts`). What [Home](home.md), [the launcher](launcher.md), [spaces](spaces.md) and
-[work tabs](work-tabs.md) say of the old layout is history. The code is in `apps/desktop/src/window/desk`.
+it, and a choice of it kept by an earlier version is not read. Its code went on the same day, with the two-row toolbar.
+What came before is in [Home](../archive/home.md) and [work tabs](../archive/work-tabs.md). The Desk's code is in `apps/desktop/src/window/desk`.
 
 ## Rules
 

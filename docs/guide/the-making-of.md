@@ -13,7 +13,7 @@ used, and nothing is sent.
 
 ## Make one
 
-1. Go to a space's Home and press **⋯**, then **The making of…**.
+1. Go to the space on the Desk and press **⋯**, then **The making of…**.
 2. Choose how long it is, its shape, and what's in it. The small film shows what you'll get.
 3. Press **Make the film**. It plays at once.
 4. Press **Edit in Video**, **Discard** or **Keep**. Nothing is saved before you choose.
