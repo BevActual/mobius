@@ -86,7 +86,7 @@ export function DuringWorkout({ record, happened, live, open, onOpen, onLive, on
           <li key={i} className="health-exercise" aria-label={e.name}>
             <header><h3>{e.name}</h3>{best && <span>Best {setWords(best.lift, unit)}{best.today ? ', today' : ''}</span>}</header>
             <table><thead><tr><th>Set</th><th>Last time</th><th>{unit}</th><th>{timed ? 'Seconds' : 'Reps'}</th><th><span className="visually-hidden">Done</span></th></tr></thead>
-              <tbody>{e.sets.map((s, j) => { const was = s.warmup ? last?.warm[warm++] : last?.work[n++], name = s.warmup ? 'Warm-up' : String(n), next = current?.exercise === i && current.set === j; return (
+              <tbody>{e.sets.map((s, j) => { const at = s.warmup ? warm++ : n++, was = s.warmup ? last?.warm[at] : last?.work[at], name = s.warmup ? 'Warm-up' : String(n), next = current?.exercise === i && current.set === j; return (
                 <tr key={j} data-next={next || undefined} data-done={s.done || undefined}><td>{name}</td><td>{was ? setWords(was, '').replace(/\s+×/, ' ×') : ''}</td>
                   <td><Amount label={`Weight, set ${name}`} value={s.weight} placeholder="–" onSet={(v) => put(i, j, 'weight', v)} /></td><td><Amount label={`${timed ? 'Seconds' : 'Reps'}, set ${name}`} value={timed ? s.seconds : s.reps} placeholder="–" onSet={(v) => put(i, j, timed ? 'seconds' : 'reps', v)} /></td>
                   <td><button type="button" className="health-done" aria-pressed={!!s.done} aria-label={`Set ${name} done`} onClick={() => set(i, j, 'toggle')}><HealthIcon name="check" /></button></td></tr>
