@@ -338,6 +338,16 @@ in KeePassXC, KeePassDX on Android, Strongbox on iPhone and other KeePass apps.
   with a strong password already made; **Generate** makes another, as characters or as words, as long as you like.
 - **Show** a password to read it (it hides again by itself); the copy button puts it on the clipboard straight from
   the vault, marked so Windows' clipboard history and Mobius's own leave it out, and it is cleared after 30 seconds.
+- **With the Desk on**, the logins used lately are first in the list, then the rest by name, and the chosen one is a card:
+  **Open and sign in**, then its user name, password, code (with the seconds it has left) and note, each with **Copy**.
+  Lock is at the right of the bar and Search beside Add. Your vaults, **Weak or used twice**, one-time codes and the
+  Recycle bin are under **Passwords** at the top left; groups open from **Vaults** there. In a small window the list
+  and the login take turns.
+- **Open and sign in** opens the login's website in a new tab and fills in the user name and password once the form is
+  there, by the same rules as [filling in the Browser](#passwords): only its own site, only over https. You press Sign in
+  on the page. If the page asks for the password on a second page, press the key in the address bar there.
+- **Used lately** means shown, copied or filled in. When that was is written inside the encrypted vault, in the fields
+  KeePass has for it, and nowhere else. It is written when the vault locks, or after two minutes without use.
 - **One-time codes**: paste the setup key a site gives when you turn on two-step sign-in, and the entry shows its
   six-digit code, with how long it has left. **One-time codes** in the sidebar lists every entry that has one.
 - **Bring in from another app…** (under **Passwords** at the top left) moves you over from another password manager: export its sign-ins as CSV (Chrome or Edge,

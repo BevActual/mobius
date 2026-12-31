@@ -45,8 +45,16 @@ export interface PasswordsState {
   emptyBin(): Promise<void>;
   addGroup(name: string, parent: string | null): Promise<string | null>;
   setLockMinutes(minutes: number): Promise<void>;
-  copy(id: string, field: 'password' | 'username' | 'otp'): Promise<void>;
+  copy(id: string, field: CopyField): Promise<void>;
+  /** What the locked screen starts on: a vault by its place in the list, or making a new one. */
+  asked: number | 'new' | null;
+  /** Another vault, or a new one: the open one locks, and the locked screen asks for that one's main password. */
+  askFor(what: number | 'new'): Promise<void>;
 }
+
+/** What Copy takes from the host to the clipboard, without it passing through this page. */
+export type CopyField = 'password' | 'username' | 'otp' | 'notes';
+const COPIED: Record<CopyField, string> = { password: 'Password', username: 'User name', otp: 'Code', notes: 'Note' };
 
 type Failure = { ok: false; message: string; locked?: boolean };
 const failed = (r: unknown): r is Failure => !!r && typeof r === 'object' && (r as { ok?: unknown }).ok === false;
@@ -133,7 +141,9 @@ export function usePasswords(active: boolean): PasswordsState {
   const syncVault = useCallback(async (index: number) => { const p = await take(await api?.syncVault?.(index)); setMessage(p ?? 'This vault now syncs with your other computers. It opens there with the same main password.'); }, [api, take]);
   const addVault = useCallback(async () => { const p = await take(await api?.addVault()); if (p) setMessage(p); }, [api, take]);
   const forget = useCallback(async (index: number) => { const p = await take(await api?.forget(index)); if (p) setMessage(p); }, [api, take]);
-  const lock = useCallback(async () => { await api?.lock(); locked(); }, [api, locked]);
+  const [asked, setAsked] = useState<number | 'new' | null>(null);
+  const lock = useCallback(async () => { setAsked(vaults?.open ?? null); await api?.lock(); locked(); }, [api, locked, vaults?.open]);
+  const askFor = useCallback(async (what: number | 'new') => { await api?.lock(); locked(); setAsked(what); }, [api, locked]);
 
   const save = useCallback(async (change: EntryChange): Promise<string | null> => {
     const got = await api?.save(change as Record<string, unknown>);
@@ -168,17 +178,18 @@ export function usePasswords(active: boolean): PasswordsState {
     return got.id;
   }, [api, load, refused]);
   const setLockMinutes = useCallback(async (minutes: number) => { await take((await api?.setLockMinutes(minutes)) as Vaults | undefined); }, [api, take]);
-  const copy = useCallback(async (id: string, field: 'password' | 'username' | 'otp') => {
-    const got = await api?.copy(id, field);
+  const copy = useCallback(async (id: string, field: CopyField) => {
+    // The host copies notes too; the bridge's type names only the first three.
+    const got = await api?.copy(id, field as Exclude<CopyField, 'notes'>);
     if (!got) return;
     if (!got.ok) { setMessage(got.message ?? 'That could not be copied.'); return; }
-    const what = field === 'password' ? 'Password' : field === 'otp' ? 'Code' : 'User name';
+    const what = COPIED[field];
     setMessage(got.clearsIn ? `${what} copied. It leaves the clipboard in ${got.clearsIn} seconds.` : `${what} copied.`);
   }, [api]);
 
   return {
     vaults, contents, place, setPlace, query, setQuery, chosen, setChosen, message, setMessage,
     refresh, unlock, create, chooseKeyFile, forgetKeyFile, syncVault, addVault, forget, lock, save, remove, addGroup, setLockMinutes, copy,
-    checks, breachesChecked, checking, checkBreaches, binned, restore, emptyBin,
+    checks, breachesChecked, checking, checkBreaches, binned, restore, emptyBin, asked, askFor,
   };
 }
