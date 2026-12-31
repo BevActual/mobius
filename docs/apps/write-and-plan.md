@@ -72,6 +72,9 @@ Longer documents, with an outline and comments.
 - **Comments** stand beside the words they are about, and the page makes room for them only while there are some. The
   button at the top right says how many wait. **Ask Mobius** on a comment and its answer comes back in the thread; open
   comments are sent along with the document when you ask Mobius about it.
+- **With the Desk on**, short lines at the page's left edge stand for its title and headings, the one you are reading
+  darker: point at them for their names, and click one to go there. A comment stands in the margin, and the page stays
+  where it is when there is room for both.
 - **Mobius's writing tools** work on the selection or the whole document. Each change Mobius makes has a colored edge
   in the page where it is, with the words it took out struck through, and its own **Discard**, **Try another** and
   **Keep**.
