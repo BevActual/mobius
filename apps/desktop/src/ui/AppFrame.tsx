@@ -561,7 +561,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
     <ToolbarSlot.Provider value={slot}>
     <ModeSlot.Provider value={modeSlot}>
     <BarContext.Provider value={bar}>
-    <PanelTabsProvider open={openRight} mobiusAsked={mobiusAsked}>
+    <PanelTabsProvider app={appKey} open={openRight} mobiusAsked={mobiusAsked}>
       <div className="app" style={style} {...data} data-one={one ? '' : undefined} data-no-side={toolbar.noSide || undefined} data-work-side={(workSide && !sideSlot) || undefined} data-bar-names={prefs.names || undefined} data-bar-collapsed={(!one && tucked) || undefined} data-bar-plain={toolbar.plain || undefined} data-bar-letters={showLetters || undefined}>
         {/* The title row is the window's title bar: everything not a control in it drags the window. */}
         {workOn && (
@@ -594,6 +594,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
               <div ref={setSlot} className="one-slot" data-tauri-drag-region />
             </div>
             <div className="one-end" data-tauri-drag-region>
+              <span className="one-act" />
               <div className="one-tray" data-tauri-drag-region>
                 {toolbar.working}
                 {toolbar.status}
@@ -741,8 +742,9 @@ export function useToolbarUndo(undo: ToolbarUndo | null): void {
 }
 
 /** The app's mode, at the tool row's end before Comments (Docs: "Suggesting", only while it is on). */
-export function ToolbarMode({ children }: { children: ReactNode }) {
-  const slot = useContext(ModeSlot);
+export function ToolbarMode({ children, act = false }: { children: ReactNode; /** In a place of its own before the rest of the bar's end: the one filled button (`OneBarAct`). */ act?: boolean }) {
+  const mode = useContext(ModeSlot);
+  const slot = act ? mode?.closest('.one-end')?.querySelector('.one-act') : mode;
   if (!slot) return null;
   return createPortal(children, slot);
 }

@@ -335,9 +335,6 @@
 .slides-page .slides-strip-add:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 .slides-page .slides-strip-add:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .slides-page .slides-strip-add svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.slides-bar-play { display: inline-flex; align-items: center; gap: 4px; height: 30px; margin: 0 4px; padding: 0 12px 0 8px; border: 0; border-radius: var(--radius-pill); background: var(--ink); color: var(--bg); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); cursor: default; }
-.slides-bar-play svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
-.slides-bar-play:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .slides-page .slides-say { display: none; align-self: center; box-sizing: border-box; width: min(100% - 2 * var(--sp-3), var(--slide-w, 860px) + 20px); padding: 0 10px; color: var(--ink); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 @container (max-width: 760px) { .slides-page .slides-say { display: block; } }
 

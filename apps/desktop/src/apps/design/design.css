@@ -447,7 +447,6 @@
 .app[data-one] .design-body[data-foot] > .design-site { background: none; }
 @media (min-width: 1000px) { .app[data-one]:has(.dock.inspector[data-beside]:not([hidden])) .design-body[data-foot] > .design-site { margin-right: 280px; } }
 .dock.inspector[data-beside] .design-field:has([aria-label="Background blur"]) { grid-column: 1 / -1; }
-.one-pill.design-try { height: 36px; padding: 0 16px; border-radius: 18px; }
 .design-zoom-over { position: absolute; z-index: 4; right: var(--sp-4); bottom: var(--sp-4); display: flex; align-items: center; padding: 3px; border-radius: 12px; background: var(--raised); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 14%, transparent), 0 4px 14px rgb(0 0 0 / 0.08); }
 .design-zoom-over .design-tool { width: 30px; height: 30px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
 .app[data-one] .ui-dock[data-dock="left"] :is(.design-layer, .design-layer-row)[aria-current] { background: var(--pick); color: var(--tint-ink); }

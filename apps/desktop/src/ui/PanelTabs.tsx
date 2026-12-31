@@ -68,7 +68,9 @@ export function frontTab(tabs: readonly { id: string }[], kept: string | null): 
 export const besideShows = (kept: boolean, asked: boolean, chosen: string | null, away: string | null): boolean => kept || asked || (chosen !== null && chosen !== away);
 
 /** Held by the frame: the panels the open app has asked for, where each is drawn, and whether the inspector is open. */
-export function PanelTabsProvider({ children, open: openMobius, mobiusAsked }: {
+export function PanelTabsProvider({ children, app = '', open: openMobius, mobiusAsked }: {
+  /** The app they are of: two apps may name a panel the same and keep it differently. */
+  app?: string;
   children: ReactNode;
   /** Opens the Mobius panel (for `useShowPanelTab('mobius')`). */
   open?: () => void;
@@ -88,12 +90,13 @@ export function PanelTabsProvider({ children, open: openMobius, mobiusAsked }: {
   const standing = tabs.some((t) => t.beside !== undefined);
   const chosenNow = tabs.find((t) => typeof t.beside === 'string')?.beside ?? null;
   const [keptNow, setKeptNow] = useState<Record<string, boolean>>({});
-  const kept = standing && (keptNow[key] ?? read(KEPT_KEY + key) === '1');
+  const keptAs = `${app}.${key}`;
+  const kept = standing && (keptNow[keptAs] ?? read(KEPT_KEY + keptAs) === '1');
   const [askedFor, setAsked] = useState<string | null>(null);
   const [away, setAway] = useState<string | null>(null);
   // Put away for one thing, it comes again with the next, and with the same one chosen anew.
   useEffect(() => { setAway(null); }, [chosenNow]);
-  const keepBeside = useCallback((on: boolean) => { setKeptNow((all) => ({ ...all, [key]: on })); write(KEPT_KEY + key, on ? '1' : '0'); setAsked(on ? null : key); setAway(null); }, [key]);
+  const keepBeside = useCallback((on: boolean) => { setKeptNow((all) => ({ ...all, [keptAs]: on })); write(KEPT_KEY + keptAs, on ? '1' : '0'); setAsked(on ? null : key); setAway(null); }, [key, keptAs]);
   const open = key !== '' && (standing ? besideShows(kept, askedFor === key, chosenNow, away) : openNow[key] ?? inspectorStartsOpen(tabs, read(OPEN_KEY + key)));
   // In a narrow window the inspector and Mobius take turns: the one brought forward last is shown.
   const [front, setFront] = useState<'inspector' | 'mobius'>('mobius');
@@ -105,7 +108,7 @@ export function PanelTabsProvider({ children, open: openMobius, mobiusAsked }: {
   }, [mobiusAsked]);
   const setOpen = useCallback((next: boolean) => {
     if (key === '') return;
-    if (standing) { setAsked(next ? key : null); setAway(next ? null : chosenNow); if (!next && kept) { setKeptNow((all) => ({ ...all, [key]: false })); write(KEPT_KEY + key, '0'); } setFront(next ? 'inspector' : 'mobius'); return; }
+    if (standing) { setAsked(next ? key : null); setAway(next ? null : chosenNow); if (!next && kept) { setKeptNow((all) => ({ ...all, [keptAs]: false })); write(KEPT_KEY + keptAs, '0'); } setFront(next ? 'inspector' : 'mobius'); return; }
     setOpenNow((all) => ({ ...all, [key]: next }));
     setFront(next ? 'inspector' : 'mobius');
     write(OPEN_KEY + key, next ? 'open' : 'closed');

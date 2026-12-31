@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS as I, barIcon, OneBarAct, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
  * Design's tools in the one-row bar (docs/design/guide.md, The top bar): drawing, prototyping and handing off as words to
@@ -73,10 +73,8 @@ export function DesignBar({ part, onPart, draw, shapes, act, grouped, versions, 
     const onSite = part === 'site', go = onSite ? site.open : act.present;
     return <>
       <OneBarTools app="design" name={name} groups={onSite ? groups.site.slice(0, 1) : []} tools={[{ label: 'Add', entries: add }, ...every]} />
-      <OneBarEnd>
-        {desk.comments && <OneTool align="end" tool={desk.comments} />}
-        <button type="button" className="one-pill design-try" data-main disabled={go.off} title={onSite ? 'Save the website and open it in the Browser' : 'Try it: play the design, its links clickable (Ctrl+Alt+Enter)'} onClick={go.run}>Try it</button>
-      </OneBarEnd>
+      <OneBarAct label="Try it" title={onSite ? 'Save the website and open it in the Browser' : 'Try it: play the design, its links clickable (Ctrl+Alt+Enter)'} disabled={go.off} run={go.run} />
+      {desk.comments && <OneBarEnd><OneTool align="end" tool={desk.comments} /></OneBarEnd>}
       {exports}
     </>;
   }

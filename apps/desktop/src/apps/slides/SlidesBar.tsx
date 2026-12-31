@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS as I, barIcon, OneBarAct, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 import { SLIDE_FONTS, type BoxKind, type SlideFont } from './slides-format';
 import { FONT_NAMES } from './slides-theme';
 
@@ -106,7 +106,7 @@ export function SlidesBar({ strip = false, layouts, boxes, picture, video, backg
   ];
   const own: ToolList[] = !box ? [] : [{ label: 'Box', entries: strip ? besideRows(box) : [...box.own, ...box.arrange] }];
   return <>
-    <OneBarEnd>{strip ? <button type="button" className="slides-bar-play" title="Play (Ctrl+Enter)" onClick={onPlay}>{ICONS.play}<span>Play</span></button> : <OneTool tool={{ label: 'Play', title: 'Play (Ctrl+Enter)', icon: ICONS.play, run: onPlay }} />}</OneBarEnd>
+    {strip ? <OneBarAct label="Play" title="Play (Ctrl+Enter)" icon={ICONS.play} run={onPlay} /> : <OneBarEnd><OneTool tool={{ label: 'Play', title: 'Play (Ctrl+Enter)', icon: ICONS.play, run: onPlay }} /></OneBarEnd>}
     {share.length > 0 && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: export or print', icon: I.share, menu: share }} /></OneBarEnd>}
     <OneBarTools app="slides" add={add} fixed={strip ? [] : [{ label: 'Format', title: 'Format: the slide\u2019s style and layout, and the deck\u2019s theme', icon: ICONS.format, pressed: format.open, run: format.toggle }]}
       groups={strip ? [] : box ? boxTools(box) : [place]} name={strip ? [{ label: 'Format', checked: format.open, run: format.toggle }, ...name] : name} tools={[...own, ...tools]} />

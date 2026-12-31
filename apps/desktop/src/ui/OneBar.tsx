@@ -71,6 +71,11 @@ export function OneBarEnd({ children, last = false }: { children: ReactNode; /**
   return <ToolbarMode><span className="one-own" data-last={last || undefined}>{children}</span></ToolbarMode>;
 }
 
+/** The one filled button of an app that has one (Slides' Play, Design's Try it), apart from the capsule at the bar's end. */
+export function OneBarAct({ label, title, icon, disabled, run }: { label: string; title: string; icon?: ReactNode; disabled?: boolean; run: () => void }) {
+  return <ToolbarMode act><button type="button" className="one-pill" data-main title={title} disabled={disabled} onClick={run}>{icon}{label}</button></ToolbarMode>;
+}
+
 /**
  * The open thing's name where the app draws it in a place of its own (the Browser's address): `trigger` opens the menu
  * the name opens elsewhere, and while this is drawn the bar leaves its own name out, for the eye only. Mark what the
@@ -191,19 +196,21 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
     const listed = new Set(file.map((e) => e.label));
     // In Settings the panels are those of the app underneath, out of sight until it closes.
     const show = panels.length > 1 && app !== 'settings' ? panels.filter((e) => !listed.has(e.label) && !omit.includes(e.label)).map((e, i) => ({ ...e, separated: i === 0 })) : [];
-    const open = app === 'settings' ? [] : lists.map((p): MenuEntry => ({ label: `${p.name}…`, icon: BAR_ICONS.folder, keys: listKey(), run: () => shell.panels!.toggle(p.id) }));
+    const open = app === 'settings' ? [] : lists.map((p, i): MenuEntry => ({ label: `${p.name}…`, icon: BAR_ICONS.folder, ...(i === 0 ? { keys: listKey() } : {}), run: () => shell.panels!.toggle(p.id) }));
     const rows = [...file, ...show].map((e, i) => (i === 0 && open.length ? { ...e, separated: true } : e));
     setBar(id, { app, name: [...open, ...rows], tools: onceEach(open.length ? [{ label: 'File', entries: open }, ...own] : own, [...(show.length ? [{ label: 'Panels', entries: show }] : []), ...shell.more]) }, bare);
   });
   useEffect(() => () => dropBar(id), [id]);
   let at = 0;
+  // With nothing between them, the first tool and those that stay put are one group (Notes' New note and Search).
+  const joined = first && add.length === 0 ? fixed : NONE;
   return (
     <ToolbarControls label="Tools" tab={ONE_BAR}>
       <div ref={ref} className="one-tools" data-tauri-drag-region data-bare={bare || undefined} role="toolbar" aria-label="Tools">
         {note && <span className="one-note" role="status">{note}</span>}
-        {first && <div className="one-group" data-new><OneTool tool={first} /></div>}
+        {first && <div className="one-group" data-new><OneTool tool={first} />{joined.map((t) => <OneTool key={t.label} tool={t} />)}</div>}
         {add.length > 0 && <div className="one-group"><OneTool tool={{ label: 'Add', icon: PLUS, menu: add }} /></div>}
-        {fixed.length > 0 && <div className="one-group">{fixed.map((t) => <OneTool key={t.label} tool={t} />)}</div>}
+        {!joined.length && fixed.length > 0 && <div className="one-group">{fixed.map((t) => <OneTool key={t.label} tool={t} />)}</div>}
         {modes && (tight
           ? <Menu label={modes.label} entries={modes.items.map((m) => ({ label: m.label, checked: m.id === modes.now, run: () => modes.choose(m.id) }))} trigger={<button type="button" className="one-mode-now" aria-label={`${modes.label}: ${modes.items.find((m) => m.id === modes.now)?.label ?? ''}`}>{modes.items.find((m) => m.id === modes.now)?.label}{DOWN}</button>} />
           : <div className="one-modes" role="radiogroup" aria-label={modes.label}>{modes.items.map((m) => <button key={m.id} type="button" role="radio" aria-checked={m.id === modes.now} title={m.title} onPointerDown={keep} onClick={() => modes.choose(m.id)}>{m.label}</button>)}</div>)}
