@@ -8,7 +8,7 @@ import { changeTarget } from '../work/actions';
 import type { HubTarget } from '../work/search-hub';
 import { emailFile } from './email-file';
 import { MOST_ATTACHED_TO_PAGE, workbookOf } from './file-out';
-import { markdownTable, noRoom, onNewSheet, type HandTable } from './hand-table';
+import { markdownTable, noRoom, onNewSheets, type HandTable } from './hand-table';
 import { formOf, goesInto, handTo, NEW_EVENT, onUseIn, waysFor, type Asked, type Handed, type Parcel, type Takes } from './handing';
 import { WorkTiles } from './PickFromMobius';
 import './pick-from-mobius.css';
@@ -136,8 +136,8 @@ function Where({ parcels, space, onClose, onOpen }: { parcels: readonly Parcel[]
       if (app === 'calendar') { onClose(); onOpen({ app: 'calendar' }); handTo(NEW_EVENT, what); return; }
       // Sheets has nothing to put in: a sheet of its own is made with it, and nothing there is written over.
       const sheets = app === 'sheets' ? what.tables ?? [] : [];
-      let path = typeof place === 'string' ? place : app === 'sheets' ? '' : await made(place.app, title, recent ?? []);
-      for (const [i, t] of sheets.entries()) path = await onNewSheet(t, parcels[i]!.from.title || title, path ? workbookOf(path) ?? undefined : undefined);
+      const path = sheets.length ? await onNewSheets(sheets.map((table, i) => ({ table, title: parcels[i]!.from.title || title })), typeof place === 'string' ? workbookOf(place) ?? undefined : undefined)
+        : typeof place === 'string' ? place : await made(place.app, title, recent ?? []);
       const target = changeTarget(path);
       if (!target) throw new Error('That could not be opened.');
       onClose();

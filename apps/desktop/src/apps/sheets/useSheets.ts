@@ -9,6 +9,7 @@ import { withCells, withReached } from './sheets-change';
 import { filtersFollow } from './sheets-filtered';
 import { Went, nameAfter, onMoved } from '../../common/library/moved';
 import { KeptSteps } from '../../review/kept-steps';
+import { takeBack, type BroughtSheets } from '../../common/between/hand-table';
 
 const LAST_KEY = 'mobius.sheets.last';
 /** How long what Mobius just wrote counts as just come: long enough to be drawn once, too short to play on opening Sheets later. */
@@ -425,6 +426,19 @@ export function useSheets(active = true) {
     if (left) await open(d.workbook, left);
   }, [api, refresh, open]);
 
+  /** Undo of "Use in…": the sheets it made go out again, the open one last of them. False when they stay. */
+  const takeOut = useCallback((b: BroughtSheets) => inTurn(async () => {
+    const d = live.current;
+    if (!d) return false;
+    const done = await takeBack(b, d);
+    if ('why' in done) { setMessage(done.why); return false; }
+    for (const s of b.sheets) filtersFollow({ workbook: d.workbook, sheet: s.sheet }, null);
+    if (done.held) setJustTrashed({ name: d.workbook, held: done.held });
+    const left = (await refresh()).find((w) => w.name === d.workbook)?.sheets[0];
+    if (left) await open(d.workbook, left); else { live.current = null; setData(null); }
+    return true;
+  }), [inTurn, refresh, open]);
+
   /** A copy of a sheet, just after it, opened (the host names it "Budget copy"). */
   const duplicateSheet = useCallback(async (sheet: string) => {
     const d = live.current;
@@ -470,7 +484,7 @@ export function useSheets(active = true) {
     void open(workbook, sheet);
   }, [open]);
 
-  return { available: api !== undefined, settled, openIfIdle, clear, workbooks, data, nowAt, message, news, open, set, shift, justMade, createWorkbook, canRename: Boolean(api?.renameWorkbook), renamingWorkbook, setRenamingWorkbook, renameWorkbook, startWorkbook, trashWorkbook, justTrashed, clearJustTrashed, restoreWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
+  return { available: api !== undefined, settled, openIfIdle, clear, workbooks, data, nowAt, message, news, open, set, shift, justMade, createWorkbook, canRename: Boolean(api?.renameWorkbook), renamingWorkbook, setRenamingWorkbook, renameWorkbook, startWorkbook, trashWorkbook, justTrashed, clearJustTrashed, restoreWorkbook, addSheet, renameSheet, removeSheet, takeOut, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
 }
 
 export type SheetsState = ReturnType<typeof useSheets>;
