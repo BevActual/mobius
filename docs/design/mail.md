@@ -24,10 +24,10 @@ To, Cc, the subject and the message are saved to the draft on this computer 0.6 
 are read again only when a field is left. One message is one draft. Once it is sent or deleted, a save still on its way
 is dropped, so it can't bring the draft back. Drafts stay on this computer; the mail server gets none.
 
-**One reply to an email.** Reply (R) goes on with the reply already begun, if there is one, and Reply all adds the people
-it leaves out. A reply waiting for its Send later time is finished, so Reply starts a new one. **Write another reply**, in
-the email's ⋯, is there only while a begun one is. Under the email a kept reply shows what was written, with its quoted
-message folded.
+**Reply goes on.** Reply (R) goes on with the reply already begun, if there is one. Reply all is an answer of its own:
+each goes on with its own draft (`replyAll` on it), so Reply never opens one that goes to everyone. A reply waiting
+for its Send later time is finished, so Reply starts a new one. **Write another reply**, in the email's ⋯, is there
+only while a begun one is. Under the email a kept reply shows what was written, with its quoted message folded.
 
 ## What became of it
 

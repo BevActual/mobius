@@ -144,6 +144,9 @@ pub struct Draft {
     /// The message this answers, if it is a reply.
     #[serde(default)]
     pub reply_to: Option<String>,
+    /// Begun with Reply all, or with Reply: each goes on with its own. None for one that does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_all: Option<bool>,
     /// `you`, or `mobius` for a reply Mobius suggested: shown as a suggestion until the person opens it.
     pub by: String,
     #[serde(default)]
@@ -2312,7 +2315,8 @@ impl Mail {
             Some(v) => v.as_i64(),
             None => existing.and_then(|i| saved.drafts[i].remind_ms),
         };
-        let draft = Draft { id: existing.map_or_else(new_id, |i| saved.drafts[i].id.clone()), account, to, cc: s("cc").unwrap_or_default(), subject, body, reply_to, by: by.to_owned(), why: s("why").unwrap_or_default(), updated_ms: now_ms(), send_at_ms: existing.and_then(|i| saved.drafts[i].send_at_ms), remind_ms, files: existing.map(|i| saved.drafts[i].files.clone()).unwrap_or_default() };
+        let reply_all = draft.get("replyAll").and_then(Value::as_bool).or_else(|| existing.and_then(|i| saved.drafts[i].reply_all));
+        let draft = Draft { id: existing.map_or_else(new_id, |i| saved.drafts[i].id.clone()), account, to, cc: s("cc").unwrap_or_default(), subject, body, reply_to, reply_all, by: by.to_owned(), why: s("why").unwrap_or_default(), updated_ms: now_ms(), send_at_ms: existing.and_then(|i| saved.drafts[i].send_at_ms), remind_ms, files: existing.map(|i| saved.drafts[i].files.clone()).unwrap_or_default() };
         match existing {
             Some(i) => saved.drafts[i] = draft.clone(),
             None => {
@@ -3098,6 +3102,17 @@ mod tests {
         assert_eq!(subjects(&mail.list("inbox", "all", "", 50)).len(), 5, "everything is back");
         assert_eq!(mail.list("inbox", "all", "", 50)[0]["needsReply"], false);
         assert!(mail.undo_plan().is_err(), "once");
+    }
+
+    #[test]
+    fn a_draft_remembers_whether_it_was_begun_with_reply_all() {
+        let (mail, _dir) = local_mail();
+        let draft = mail.save_draft(&json!({ "to": "rui@example.com", "subject": "Re: Lunch", "body": "Yes", "replyAll": true }), "you").unwrap();
+        assert_eq!(draft["replyAll"], true);
+        let again = mail.save_draft(&json!({ "id": draft["id"], "to": "rui@example.com", "subject": "Re: Lunch", "body": "Yes, eight" }), "you").unwrap();
+        assert_eq!(again["replyAll"], true, "a change that does not say leaves it");
+        let new = mail.save_draft(&json!({ "to": "rui@example.com", "subject": "Lunch", "body": "Hi" }), "you").unwrap();
+        assert!(new.get("replyAll").is_none());
     }
 
     #[test]

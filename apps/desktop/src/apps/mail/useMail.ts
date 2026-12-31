@@ -108,17 +108,19 @@ export function sortSplits(splits: readonly MailSplit[], found: readonly (readon
 
 const NO_COUNTS: MailCounts = { primary: 0, transactions: 0, updates: 0, all: 0, drafts: 0, suggested: 0 };
 
-/** What a message not saved yet is known by: what it answers or forwards. */
-/** A draft with these people on it too: those it leaves out are added to Cc. */
-export function withPeople(draft: MailDraft, more: { to: string; cc: string }): MailDraft {
-  const each = (list: string) => list.split(/[,;]/).map((x) => x.trim()).filter(Boolean);
-  const address = (x: string) => (/<([^>]+)>/.exec(x)?.[1] ?? x).trim().toLowerCase();
-  const there = new Set([...each(draft.to), ...each(draft.cc)].map(address));
-  const missing = [...each(more.to), ...each(more.cc)].filter((x) => !there.has(address(x)));
-  return missing.length === 0 ? draft : { ...draft, cc: [...each(draft.cc), ...missing].join(', ') };
+/**
+ * Whether a reply was begun with Reply all. One kept before drafts said so, or made by Mobius, is taken for one when it goes
+ * to someone Reply would leave out: `all` is what Reply all gives.
+ */
+export function isToAll(draft: Pick<MailDraft, 'replyAll' | 'to' | 'cc'>, all: { to: string; cc: string }, one: string): boolean {
+  if (draft.replyAll !== undefined) return draft.replyAll;
+  const each = (list: string) => list.split(/[,;]/).map((x) => (/<([^>]+)>/.exec(x)?.[1] ?? x).trim().toLowerCase()).filter(Boolean);
+  const more = new Set([...each(all.to), ...each(all.cc)].filter((x) => x !== one.trim().toLowerCase()));
+  return [...each(draft.to), ...each(draft.cc)].some((x) => more.has(x));
 }
 
-const firstKey = (draft: Partial<MailDraft>): string => `new:${draft.replyTo ?? ''}:${draft.forwardOf ?? ''}`;
+/** What a message not saved yet is known by: what it answers, and whether to all, or what it forwards. */
+const firstKey = (draft: Partial<MailDraft>): string => `new:${draft.replyTo ?? ''}:${draft.replyAll ? 'all' : ''}:${draft.forwardOf ?? ''}`;
 
 /** The Mail app's state: accounts, the list on screen, the message open, and drafts. */
 export function useMail() {
@@ -447,11 +449,18 @@ export function useMail() {
   // Each account's signature, from Settings › Mail; a reply goes from the first account unless the host picks another.
   const signatures = prefs.mailSignatures;
   const signatureOf = useCallback((account: string) => signatures?.[account || accounts[0]?.id || ''] ?? '', [signatures, accounts]);
-  /** A reply to a message: goes on with the one already begun, if there is one, unless `another` is asked for. */
+  /**
+   * A reply to a message: goes on with the one already begun, if there is one, unless `another` is asked for. Reply and
+   * Reply all are two answers: each goes on with its own, so Reply never opens one that goes to everyone.
+   */
   const reply = useCallback(async (to: MailContent, all = false, another = false) => {
-    if (editingNow.current?.replyTo === to.id) return;
-    const people = all ? replyAllTo(to, accounts.map((a) => a.email)) : { to: to.from.email, cc: '' };
-    if (another) firstSaves.current.delete(firstKey({ replyTo: to.id }));
+    const everyone = replyAllTo(to, accounts.map((a) => a.email)), one = { to: to.from.email, cc: '' };
+    // With nobody more to add they are the same.
+    const same = !everyone.cc.trim() && everyone.to.trim().toLowerCase() === one.to.trim().toLowerCase();
+    const toAll = all && !same;
+    const ofThis = (d: MailDraft) => d.replyTo === to.id && (same || isToAll(d, everyone, one.to) === toAll);
+    if (editingNow.current && ofThis(editingNow.current)) return;
+    if (another) firstSaves.current.delete(firstKey({ replyTo: to.id, replyAll: toAll }));
     else {
       // The last words of one just closed may still be on their way.
       if (saves.current > 0) {
@@ -461,10 +470,10 @@ export function useMail() {
         if (opens.current !== at || editingNow.current !== was) return;
       }
       // One waiting for its Send later time is finished: that is not the one to go on with.
-      const begun = draftsNow.current.filter((d) => d.by === 'you' && d.replyTo === to.id && !d.sendAtMs && !gone.current.has(d.id)).sort((a, b) => b.updatedMs - a.updatedMs)[0];
-      if (begun) { setEditing(all ? withPeople(begun, people) : begun); return; }
+      const begun = draftsNow.current.filter((d) => d.by === 'you' && ofThis(d) && !d.sendAtMs && !gone.current.has(d.id)).sort((a, b) => b.updatedMs - a.updatedMs)[0];
+      if (begun) { setEditing(begun); return; }
     }
-    setEditing({ id: '', account: '', ...people, subject: reSubject(to.subject), body: withSignature(quoted(to), signatureOf('')), replyTo: to.id, by: 'you', why: '', updatedMs: 0 });
+    setEditing({ id: '', account: '', ...(toAll ? everyone : one), subject: reSubject(to.subject), body: withSignature(quoted(to), signatureOf('')), replyTo: to.id, replyAll: toAll, by: 'you', why: '', updatedMs: 0 });
   }, [accounts, signatureOf]);
   // A forward carries the message's files: kept at once with them, so they show on it straight away.
   const forward = useCallback((m: MailContent) => {
