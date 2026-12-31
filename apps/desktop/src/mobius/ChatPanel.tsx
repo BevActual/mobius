@@ -26,7 +26,8 @@ import { clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type Messag
 import { bringAlong, lookedAt, nextToSend, useMessageBox } from './message-box';
 import { STOPPED_NOTE, endedWithReply, isReadTool, lastModelOf, proposedPlan, ranSince, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type TurnSeen, type findToolResult } from './conversation';
 import { MadeAnswer } from '../common/made/MadeParts';
-import { madeIn, shownCard } from './made-in';
+import { ComparedAnswer } from '../common/made/MadeCompared';
+import { comparedIn, comparedNow, madeIn, shownCard } from './made-in';
 import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
 import { activityOf, sayOfTurn, sayWhileWaiting } from './activity';
@@ -1027,6 +1028,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                     <div className="msg assistant" data-streaming={item.streaming}><RichText text={withoutToolTags(item.text)} /></div>
                   </ClaimChecks.Provider>
                   {!item.streaming && madeIn(state.items, index).map((card, i) => <MadeAnswer key={i} card={card} onSay={(words) => onSend(words, [])} />)}
+                  {!(state.busy && index > lastUser) && state.conversation && comparedIn(state.items, index).map((call, i) => <ComparedAnswer key={i} conversation={state.conversation!} call={call} onSay={(words) => onSend(words, [])} />)}
                   {!item.streaming && item.text !== '' && (() => { const from = replySources(state.items, index); return from.length > 0 ? <p className="msg-sources" title="The apps Mobius used for this reply">Based on <AppLinks names={from} onOpenItem={onOpenItem} /></p> : null; })()}
                   {!item.streaming && item.text !== '' && onOpenMail && !state.busy && index === state.items.findLastIndex((i) => i.kind === 'assistant') && replySources(state.items, index).includes('Mail') && <MailSources conversation={state.conversation} version={state.items.length} onOpen={onOpenMail} />}
                   {!item.streaming && item.text !== '' && (
@@ -1092,6 +1094,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                 </Fragment>
               ),
             )}
+            {state.busy && state.conversation && comparedNow(state.items).map((call, i) => <ComparedAnswer key={`now-${i}`} conversation={state.conversation!} call={call} onSay={(words) => onSend(words, [])} />)}
             {state.items.length > 0 && <ReviewStrip conversation={state.conversation} busy={state.busy} onOpenItem={onOpenItem} onShown={onReviewShown} since={(() => { const last = state.items.findLast((item) => item.kind === 'user'); return last?.kind === 'user' ? last.at : undefined; })()} />}
             {actionProblem && <div className="msg error" role="alert">{actionProblem}</div>}
             {/* Paused (you have control): the control bar below says so, nothing here claims Mobius is working. */}

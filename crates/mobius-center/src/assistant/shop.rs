@@ -9,7 +9,7 @@ const CROSSED: [&str; 8] = ["strikethrough", "strikethru", "strike", "striked", 
 /// How shops name the element of a price from before a sale, without its dashes. Some shops use such a name for the only
 /// price too, so it counts only when another price comes right after it.
 const BEFORE_A_SALE: [&str; 6] = ["originalprice", "priceoriginal", "oldprice", "priceold", "wasprice", "pricewas"];
-const OLD: &str = "[old price: ";
+pub const OLD: &str = "[old price: ";
 /// Longer than this, a crossed-out part is not a price.
 const LONGEST: usize = 90;
 const MOST_LABELS: usize = 4;
@@ -113,7 +113,7 @@ pub fn has_price(line: &str) -> bool {
 }
 
 /// The amounts a text gives, in cents. `1,399.00`, `1.399,00`, `1 399,00` and `1399` are the same.
-fn amounts(text: &str) -> Vec<i64> {
+pub fn amounts(text: &str) -> Vec<i64> {
     let mut out = Vec::new();
     for word in text.split(|c: char| !(c.is_ascii_digit() || c == '.' || c == ',')) {
         out.extend(cents(word));
@@ -130,7 +130,7 @@ fn amounts(text: &str) -> Vec<i64> {
     out
 }
 
-fn cents(word: &str) -> Option<i64> {
+pub fn cents(word: &str) -> Option<i64> {
     let word = word.trim_matches(['.', ',']);
     let last = word.rfind(['.', ',']);
     let (whole, part) = match last {

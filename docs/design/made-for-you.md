@@ -1,7 +1,8 @@
 # Made for you: cards Mobius makes
 
 Status: being built since 30 December 2026. In: a card in the Desk's spot, a kept card as a widget, an answer with
-rows and buttons, choices side by side, and a what-if on a workbook. Not yet: [what comes next](#not-yet).
+rows and buttons, choices side by side, a what-if on a workbook, and things
+compared across web pages. Not yet: [what comes next](#not-yet).
 
 Asked "What are your thoughts on generative ui", Andrew wanted Mobius to make small interfaces for what is in hand.
 Mobius does not draw them. It fills in a form, and the window draws every card the same way from a few pieces.
@@ -16,7 +17,8 @@ Mobius does not draw them. It fills in a form, and the window draws every card t
   list, and a second press takes the tick back.
 - **A button says exactly its own words to Mobius**, as if the person had typed them, so nothing is hidden behind one
   and what it starts asks first as it always does. Pressed on the Desk, it starts a thread with the card along. A button
-  with something to open opens it instead. None opens a web address.
+  with something to open opens it instead. None opens a web address: only a
+  [comparison from the web](#comparing-on-the-web) does, whose links Mobius took from the pages it read itself.
 - **Mobius chooses what and never how it looks**: the order, sizes and colors are the same for every card.
 
 ## The form
@@ -73,6 +75,29 @@ at once (`mobius:tasks-on-disk`).
   the bars, the total and what is over the limit follow. "Put it in" writes the typed cells that were dragged, only if the
   sheet has not changed since, and Undo puts them back. A protected sheet can be tried and not written. The keys do all a
   drag does.
+
+## Comparing on the web
+
+Two to four things side by side (machines, fares, plans) with the page behind every fact. Mobius asks for it with
+`web.table` (`crates/mobius-center/src/assistant/compared.rs`): the things, the facts that matter, up to eight pages it
+found with web.search, and the limit the person gave, if any. It never gives the facts: small models write those down
+wrong, and mix up which page said what.
+
+- **One page at a time.** Each is fetched by itself and asked about by itself, with a form to fill in for the things it names.
+  The pages are fetched at once; a model on this computer is asked about one after the other. The card fills in as they land.
+- **What the model says is a lead.** A value is on the card only if it stands on the page for that thing, whole, and not only as
+  an old price. The words around it are kept and show when its number is pressed, with the page a press away in Browser.
+- **A price is the shop's own.** Where the shop's label for search engines and the page agree, that is the price, whatever else is
+  written there: a line planted for AI assistants changes nothing. Without that, one page's price says "Check this price".
+- **Pages that disagree are both shown**, the amounts turned into the same unit first (90 seconds and 3 minutes, 12.2 in and 31 cm).
+  A thing is within the limit only when every page has it so.
+- **Nothing is ordered from it.** "Choose" says the words to Mobius, as every button does.
+- In a thread it is kept in `compared.json`, by the call, until the thread is deleted; kept on the Desk the widget holds all
+  of it, and Read again reads the same pages anew.
+
+Tried on made-up pages with Qwen3.5 4B, 31 December 2026: it asked for the card by itself with the right pages and limit, and
+its reading was checked with `a_real_model_compares_saved_pages`. Not tried: live shops, and pages that need a script to show
+their words, which give nothing.
 
 ## Live parts
 
