@@ -18,7 +18,7 @@
  * question shows its choices in a new order to each person.
  */
 import { parseCsv } from '../../money/money-format';
-import { apartId } from '../../../apart-id';
+import { apartId } from '../../../common/basics/apart-id';
 
 export type Kind = 'text' | 'long' | 'one' | 'many' | 'scale' | 'date' | 'number' | 'file' | 'yesno' | 'rank' | 'times' | 'section';
 export const KINDS: readonly Kind[] = ['text', 'long', 'one', 'many', 'scale', 'date', 'number', 'file', 'yesno', 'rank', 'times', 'section'];

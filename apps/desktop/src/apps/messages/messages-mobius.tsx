@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TurnChanges } from '@mobius/shared';
 import { ReviewActions, TryAnotherContext } from '../../review/ReviewBar';
 import { KEPT_EVENT, appsOf, fileKept, keepTurn, keptTurns, reviewable, SUGGESTIONS_FILE, suggestedInTurn, turnId, discardTurn } from '../../review/ReviewStrip';
-import { MobiusMark } from '../../MobiusMark';
+import { MobiusMark } from '../../common/basics/MobiusMark';
 
 /**
  * Whether what the person wrote asks Mobius: it starts with "@Mobius" (any case), then a space, a comma, a colon or a

@@ -9,15 +9,15 @@ import { useDictation } from '../composer/useDictation';
 import { useClipboardHistory } from './launcher-clipboard';
 import { useSystemSearch } from './launcher-system';
 import { selectedItem, thingFrom, wordsToInsert, type Thing } from './float-things';
-import { MAX_PICTURES } from '../picture';
+import { MAX_PICTURES } from '../common/media/picture';
 import { isWidgetId } from './launcher-widgets';
 import { LivingTrefoil } from '../ui/DotMatrix';
 import { useAgentSettings } from '../mobius/useAgentSettings';
-import { useAppearance } from '../useAppearance';
+import { useAppearance } from '../common/basics/useAppearance';
 import { useBots } from '../apps/home/useBots';
 import { STORAGE_KEY, useConversation } from '../mobius/useConversation';
-import { useCoreStatus } from '../useCoreStatus';
-import { usePreferences } from '../usePreferences';
+import { useCoreStatus } from '../common/basics/useCoreStatus';
+import { usePreferences } from '../common/basics/usePreferences';
 import './float.css';
 
 /** True in the floating Mobius's window. The shell gives it the label `float`; `?view=float` shows it in a plain browser. */
@@ -139,7 +139,7 @@ function Field({ shown, onAsk, chips }: { shown: boolean; onAsk: (text: string) 
         onActivateTab={(id) => run({ kind: 'tab', id })}
         onOpenApp={(app: AppId) => run({ kind: 'app', app })}
         pinned={appearance.value.sidebarApps}
-        onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps as typeof appearance.value.sidebarApps })}
+        onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps })}
         onOpenRecent={(item) => run({ kind: 'recent', app: item.app, ref: item.ref, label: item.label })}
         places={{ home: place('home'), activity: place('activity'), abilities: place('abilities'), settings: place('settings') }}
         onOpenMobius={() => run({ kind: 'mobius' })}

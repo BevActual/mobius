@@ -141,10 +141,7 @@ fn quiet_profile(folder: &Path) {
         }
     }
     let Ok(text) = serde_json::to_string(&prefs) else { return };
-    let temp = folder.join("Preferences.mobius-tmp");
-    if std::fs::create_dir_all(folder).is_ok() && std::fs::write(&temp, text).is_ok() && std::fs::rename(&temp, &path).is_err() {
-        let _ = std::fs::remove_file(&temp);
-    }
+    let _ = mobius_save::whole(&path, text);
 }
 
 #[cfg(test)]

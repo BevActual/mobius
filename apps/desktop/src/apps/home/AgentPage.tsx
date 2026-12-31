@@ -2,13 +2,13 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { ServerJobsList, useServerJobs } from '../../mobius/server-jobs';
 import { MAIN_BOT_ID, MAX_BOT_INSTRUCTIONS, MAX_BOT_NAME, MAX_MAIL_FROM, botOfConversation, type Bot, type BotDraft, type BotResult, type ConversationInfo, type ScheduleInfo } from '@mobius/shared';
 import { describeWhen } from '../../settings/Schedules';
-import { relativeTime } from '../../relative-time';
-import { dateTimeLabel } from '../../dates';
+import { relativeTime } from '../../common/time/relative-time';
+import { dateTimeLabel } from '../../common/time/dates';
 import './activity.css';
 import { agentSchedules, mayTouch, modelChoices } from './bot-view';
 import { loadApply, permissionOf } from '../../mobius/chat-mode';
 import { DotCharacter, Segmented, TimeField, type CharacterState } from '../../ui';
-import { usePreferences } from '../../usePreferences';
+import { usePreferences } from '../../common/basics/usePreferences';
 import './agents.css';
 
 const STARTS = [{ value: 'ask', label: 'When you ask' }, { value: 'schedule', label: 'On a schedule' }, { value: 'mail', label: 'When mail comes' }] as const;

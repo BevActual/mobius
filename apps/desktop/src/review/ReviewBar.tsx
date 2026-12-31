@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import type { Message } from '@mobius/shared';
 import { plainAnswer } from '../mobius/AskHere';
 import { linkedFrom } from '../mobius/conversation';
-import { MobiusMark } from '../MobiusMark';
+import { MobiusMark } from '../common/basics/MobiusMark';
 import { noteDiscard } from './review-learn';
 
 /**

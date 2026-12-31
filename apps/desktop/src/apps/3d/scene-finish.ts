@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type ModelTake, type ShotTake, type VideoFollower } from '@mobius/shared';
-import { mediaUrl } from '../video/cut-format';
-import type { Reference } from '../photo/photo-make';
+import { mediaUrl } from '../../common/media/cut-format';
+import type { Reference } from '../../common/media/photo-make';
 
 /**
  * Finish this shot, in 3D: the scene's film sent to a video model that keeps the camera, the shapes and their timing and
- * makes the light and the surfaces (crates/mobius-host/src/shots.rs). The takes stay with the scene's files.
+ * makes the light and the surfaces (crates/mobius-center/src/making/shots.rs). The takes stay with the scene's files.
  */
 export interface FinishForm { real: boolean; words: string; pictures: Reference[] }
 const BLANK: FinishForm = { real: true, words: '', pictures: [] };

@@ -1,0 +1,88 @@
+# An app, with the Desk on
+
+The Desk is where work starts, is found and is picked up again. An app is the tool that opens around one thing, and
+hands you back to the Desk. Andrew, 30 December 2026: "with the desk now the centeral hub shouldnt that change things
+for apps?", then "go ahead" to the four parts below, for Docs, Sheets, Slides, Mail and Calendar first. The studio
+apps follow once those have been used.
+
+With the Desk off, every app stays as it is. Nothing an app can do goes away: what a page of its own offered has a place
+on the Desk or in the app before that page goes.
+
+## 1. Opening
+
+- **An app opens on a thing**, the one last used in the space showing. It has no page of its own for choosing.
+- **With nothing to open, the Desk shows the app's shelf** (`window/desk/DeskShelf.tsx`) and the app stays closed: a new
+  one, what a new one can start from, and what there is, with the field finding among them. The shelf is also one press
+  away in All apps, under New, and each start is found by its name in the field ("Invoice").
+- **What is made in a space is the space's**, and is made only when chosen, so looking in an app leaves nothing behind.
+- **An app whose list is the work opens on the list**: Mail, Messages, Calendar, Files, Contacts and Passwords. New email and
+  New event are in All apps beside the others.
+- **In a split, and in a window of its own**, an app with nothing open still says so in its half, as there is no Desk to
+  go to without losing the other side. So it does when the thing open was just put in the Trash, where Undo is.
+
+To give an app a shelf: its name in `SHELVES` (`desk-shelf.ts`), its starts and its list in `DeskShelf.tsx`, how one is
+made in `startFrom` (`useShortcuts.tsx`), and a row in `desk.spec.ts`.
+
+## 2. Its cards on the Desk
+
+- **The thing itself is the first card**: its picture under Carry on and Open. Every app has that already.
+- **A widget is for what is looked at often and rarely opened**: today's events, mail to answer, a list to tick, the numbers
+  that matter. It is live, opens the real place, and does the one small thing there is to do (a tick) in place.
+- **Only the person puts one there**: by adding it on the Desk, by "Keep on the Desk" in the app, or by keeping a card
+  Mobius made. No app adds one by itself, and none moves by itself.
+- **Each thing is said once.** What waits for an answer is in Needs you, and what is next is in Today, so a widget is not a
+  second copy of those until the person wants one.
+- **Add a widget** is in the space's menu and at the end of the row of widgets. It offers what each app can show, then which
+  one: which list, whose mail, which day. A widget's menu changes that later, and its name opens the real place.
+- **Kept from inside an app**, where the thing is: "Keep its checklist on the Desk" under a document's name, "Keep on the
+  Desk" on chosen cells in a sheet. It follows its file when that is renamed or moved, and its cells when rows or columns
+  come or go. A tick or a number changed on either side shows on the other. These need a place, so a model can't ask for
+  them (`"by": "person"`); it has its own cards.
+- **An app says what it can show** on its card, `shows` in `packages/shared/apps/<id>.json`; it is drawn in
+  `common/made/MadeParts.tsx`. The same parts serve a widget and a card Mobius makes ([Made for you](made-for-you.md)).
+
+## 3. Passing work on
+
+What is picked in one app goes straight to another: "Use in…", "Make an event…". The rules are in
+[Handing work over](handing-over.md). Here it matters that what was handed over opens around the thing it went into, in
+the same space, with Undo.
+
+## 4. The tools inside
+
+- **The bar has what is used all day**, as icons, in the one order ([Apps without a side bar](desk.md#apps-without-a-side-bar)).
+- **What fits the thing picked stands beside it** and goes with it: words, a picture, a table, a cell, a slide's box.
+- **The full set is one press away and can stay open** at the side for heavy work. The app remembers that. A tool's small
+  panel says "Keep open at the side" (`side` on a `BarTool`): there it is one column with everything the panel had
+  behind a second step, it stays through any number of choices, and the keys stay in the page or the cells. The same tool
+  puts it away.
+- **What is done to the whole thing is under its name**: other things of the kind, earlier versions, page, other formats.
+
+### The parts
+
+Shared by every app (`src/ui`), so none makes its own:
+
+- **Settings beside what is chosen** (`beside` on `PanelTab`): a card over the work at its right that comes with the choice,
+  has the thing's name on it and goes when nothing is chosen. Put away, it comes again with the next thing. Its first
+  button keeps it in a column at the side, where it stays and shows what the whole file has while nothing is chosen.
+- **Tools at the foot** (`FootTools`) on a canvas: what makes things. People look for these there, and the bar keeps what
+  is for the whole file. With `words`, names stand under things few know by their picture (a resistor, a shelf).
+- **One field at the foot** (`FootField`) where an app takes words: to add in Tasks and Calendar, to find in Files and
+  Database. In it stands an example of what can be said. The last row ends above it (`--foot-room`).
+- **A step back of the app's own** (`useStepBack`): an open note goes back to all notes first. The button at the top left
+  then has that name; the keys for the Desk still go to the Desk, and the arrow beside it has the way back to the space.
+- **A name the app draws itself** (`OneBarName`): the Browser's address stands where the name does, and opens the same menu.
+  The app's list then opens under what is marked `data-list-from`, as wide as its panel's `overWidth`.
+
+A tool that moves to the foot stays in the list Ctrl+K finds tools in. With the Desk off (`useNoSide()` is false) the tools are in the bar and
+the settings in their column, as before.
+
+## Where each app is
+
+| App | Opening | Cards | Tools |
+| --- | --- | --- | --- |
+| Docs | Shelf | A document's list to tick | Style can stay open at the side |
+| Sheets | Shelf | Chosen cells | Style can stay open at the side |
+| Slides | Shelf | The deck itself | Format can stay open at the side |
+| Mail | On its list | Mail to answer | As before |
+| Rooms | On its last home | The home itself | Tools and furniture at the foot, settings beside the piece |
+| Calendar | On its days | A day, the next seven days | As before |

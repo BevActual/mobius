@@ -4,18 +4,19 @@ import type { MobiusBridge } from '@mobius/shared';
 import { installTauriBridge } from './bridge/tauri';
 import { installPreviewBridge } from './bridge/preview';
 import { App } from './App';
-import { WindowBoundary } from './AppBoundary';
+import { WindowBoundary } from './window/AppBoundary';
 import { FloatWindow, isFloatWindow } from './launcher/FloatWindow';
 import { LiveWindow, isLiveBarWindow } from './live/LiveWindow';
 import { RecorderBar, isRecorderBarWindow } from './apps/recorder/RecorderBar';
 import { RecorderPin, isRecorderPinWindow } from './apps/recorder/RecorderPin';
-import { MotionRoot } from './motion';
-import { startKeepingEarlyKeys } from './early-keys';
-import { preloadPreferences } from './usePreferences';
-import { settleOpenViewState } from './viewState';
-import { carryOverViewState, keepViewStateCopy } from './view-state-carry';
-import { noteEngine } from './clip-play';
-import { followSync } from './apart-id';
+import { MotionRoot } from './common/basics/motion';
+import { startKeepingEarlyKeys } from './common/basics/early-keys';
+import { preloadPreferences } from './common/basics/usePreferences';
+import { settleOpenViewState } from './common/basics/viewState';
+import { carryOverViewState, keepViewStateCopy } from './window/view-state-carry';
+import { followKept } from './review/ReviewStrip';
+import { noteEngine } from './common/media/clip-play';
+import { followSync } from './common/basics/apart-id';
 // Inter, bundled so every platform draws the same letters; its optical sizes give the display cut at large sizes.
 import '@fontsource-variable/inter/opsz.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
@@ -25,6 +26,7 @@ import './styles.css';
 import './app-tiles.css';
 import './live/live.css';
 import './new-look.css';
+import './foot.css';
 
 declare global {
   interface Window {
@@ -71,6 +73,8 @@ async function start(): Promise<void> {
 
   // This profile's own view state (hidden calendars, the last sheet), before anything reads it.
   settleOpenViewState();
+  // What was kept of Mobius's changes, so no review is offered twice.
+  await followKept();
   if (mainWindow) keepViewStateCopy();
   // Whether films can show their picture in this window (Chromium without the GPU cannot), before an app asks.
   // Glass is drawn solid when Chromium has no GPU: blurring in software slowed scrolling to about 22 frames a second.

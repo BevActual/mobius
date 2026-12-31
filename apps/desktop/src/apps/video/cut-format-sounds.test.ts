@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addSound, changeSound, parseCut, removeSound, soundTimeAt, writeCut, MAX_SOUNDS, type Cut } from './cut-format';
+import { addSound, changeSound, parseCut, removeSound, soundTimeAt, writeCut, MAX_SOUNDS, type Cut } from '../../common/media/cut-format';
 
 const base: Cut = { version: 1, shots: [{ id: 's1', clip: 'a.mp4', in: 0, out: 10, title: '' }] };
 

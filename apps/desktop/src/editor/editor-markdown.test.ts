@@ -12,8 +12,8 @@ import { docMarks } from '../apps/docs/doc-marks';
 import { docMath } from '../apps/docs/doc-math';
 import { DocTableKit, DocTableLook } from '../apps/docs/doc-table';
 import { headingsOf, pageMarkdown } from './editor-markdown';
-import { ownMarked } from '../apps/notes/note-files';
-import { Footnote, FootnoteRef } from '../apps/notes/note-kept';
+import { ownMarked } from '../common/library/note-files';
+import { Footnote, FootnoteRef } from '../common/pages/note-kept';
 
 // Docs' own blocks, as the editor there has them.
 const extensions = [StarterKit.configure({ paragraph: false, heading: false, orderedList: false }), DocOrderedList, DocListLook, AlignedParagraph, AlignedHeading, DocAlignment,

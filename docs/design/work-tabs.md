@@ -4,6 +4,8 @@ Status: on unless turned off (**View › Show Work Tabs**). Decided 2026-12-14: 
 the title row. The other arrangement tried (tabs in the title row, with File and the app's tabs sent down beside the
 tools) was dropped: it cost the tool row about 330 px in Docs and lost the grey status line.
 
+The [Desk](desk.md) is being built to take this over. It is off, and until it is on for everyone this page stands.
+
 ## The idea
 
 People move between pieces of work (a budget, an inbox, a draft), not between apps. Work tabs give each thing open a
@@ -63,7 +65,7 @@ Pictures: `/mnt/project-files/screens/shell/work-tabs/` (`work-tabs-own-row.png`
 - **Kept.** The tabs, their order and their pins are there the next time Mobius opens (`localStorage`,
   `mobius.work.tabs`). None goes by itself to make room. A page has one pin: pinned in the Browser or in the open work, it is pinned in both.
 
-Rules in `apps/desktop/src/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTabs`); the switch in
+Rules in `apps/desktop/src/window/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTabs`); the switch in
 `ui/toolbarTabs.ts` (`BarPrefs.work`); what each app says it shows in `window/useWorkTabs.tsx` (`workRef`).
 
 ## Tabs on the left
@@ -386,6 +388,8 @@ Andrew agreed the rule on 16 December 2026. If you'd say "I'm working on this fi
 
 - **Document apps** (Docs, Slides, Design, Board, Publish) already gave each document chosen from their list a tab of its own, apart from the one the app opens on its own (`passing`).
 - **Notes** looked through its notes in one tab that changed file. It now has a **temporary tab** (`PREVIEW_APPS` in `work-tabs.ts`), like VS Code's preview tab. Clicking through notes reuses that one tab, which shows its name in italics. Typing in it or pinning it keeps it, and the next note chosen gets a new temporary tab. Choosing the temporary tab in the row doesn't keep it.
+- **Photo** and **Reader** are looked through the same way, so they have a temporary tab too: going through an album leaves one tab, and changing a photo keeps it.
+- **Paint, Video, Music, Database, Research and Dashboards** say what they show, so each picture, project, song or database has a tab of its own, and goes back to it.
 - **Sheets** keeps one tab per workbook, since its sheets belong together. **Code** now keeps one tab per project, named after the project. A project is many files, and they stay in Code's own tabs.
 - **Collection apps** (Mail, Calendar, Tasks, Contacts, Files and the rest) stay one tab each.
 

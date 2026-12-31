@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { Notebook } from '@mobius/shared';
-import { onCommand } from '../../commands';
+import { onCommand } from '../../common/basics/commands';
 
 export interface RecentNote { path: string; title: string; notebook: string }
 

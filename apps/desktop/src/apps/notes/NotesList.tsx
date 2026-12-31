@@ -1,12 +1,12 @@
 import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import type { MenuEntry } from '../../ui';
-import type { Guest } from '../../guest-pages';
-import type { NotesState } from './useNotes';
-import { NotesSidebar, type SidebarWords } from './NotesSidebar';
+import type { Guest } from '../../common/people/guest-pages';
+import type { NotesState } from '../../common/library/useNotes';
+import { NotesSidebar, type SidebarWords } from '../../common/library/NotesSidebar';
 import { DRAFTS, PAGE_KINDS } from './knowledge/knowledge-page';
 import { PAGE_TEMPLATES, templateText, wikiFolders } from './knowledge/knowledge-view';
 import { wantedPages } from './knowledge/wiki-links';
-import { MobiusMark } from '../../MobiusMark';
+import { MobiusMark } from '../../common/basics/MobiusMark';
 import { randomPick, type WikiIncoming, type WikiPlace } from './knowledge/Wiki';
 import './knowledge/knowledge.css';
 

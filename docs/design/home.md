@@ -1,7 +1,9 @@
 # Home: what needs you, then today
 
-Home is what an empty conversation shows (`apps/desktop/src/apps/home/Desk.tsx`). It answers two questions in order: what needs
+Home is what an empty conversation shows (`apps/desktop/src/apps/home/Home.tsx`). It answers two questions in order: what needs
 me, and what is on today. Everything else comes under those, and each thing is said once.
+
+The [Desk](desk.md) is being built to take this over. It is off, and until it is on for everyone this page stands.
 
 ## The order
 

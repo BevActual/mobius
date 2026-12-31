@@ -3,7 +3,7 @@ import { useRef, useEffect, useState, useCallback } from 'react';
 import { type CalendarMeeting, isNotesFailure } from '@mobius/shared';
 import { type AppId, findApp, isAvailable, noteOpened } from '../apps';
 import { openStoreItem } from '../apps/store/Extensions';
-import { type WorkState, restored as workRestored, kept as workKept } from '../work-tabs';
+import { type WorkState, restored as workRestored, kept as workKept } from './work-tabs';
 import { joinCall } from '../apps/messages/messages-call';
 import { WORK_WINDOW, WORK_KEY, SPACE_KEY, ALONE } from './parts';
 import type { WithPanes } from './usePanes';
@@ -11,7 +11,7 @@ import type { WithPanes } from './usePanes';
 export function useOpenApp(w: WithPanes) {
   const {
     notes, docs, slides, calendar, sheets, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books,
-    formsList, decks, faces, views, research, reading, databases, tasks, here, setChanged, showBeside, setApp,
+    formsList, decks, faces, views, research, reading, databases, tasks, here, setChanged, setMobiusChanged, showBeside, setApp,
     setSettingsOpen, setExtPlace, chat, code, app,
   } = w;
   const notesNow = useRef(notes);
@@ -62,123 +62,123 @@ export function useOpenApp(w: WithPanes) {
   tasksNow.current = tasks;
   useEffect(() => {
     const visible = (id: AppId) => here.current.app === id || here.current.other === id;
-    const mark = (id: AppId) => { if (!visible(id)) setChanged((s) => new Set(s).add(id)); };
+    const mark = (id: AppId, by: string) => { if (visible(id)) return; setChanged((s) => new Set(s).add(id)); if (by === 'assistant') setMobiusChanged((s) => new Set(s).add(id)); };
     const offNotes = window.mobius.notes?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('notes')) { void notesNow.current.open(c.path); return; }
-      mark('notes');
+      mark('notes', c.by);
     });
     const offTasks = window.mobius.tasks?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.list && showBeside('tasks')) { tasksNow.current.setView({ kind: 'list', name: c.list }); return; }
-      mark('tasks');
+      mark('tasks', c.by);
     });
     const offDesigns = window.mobius.designs?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('design')) { void designsNow.current.open(c.path); return; }
-      mark('design');
+      mark('design', c.by);
     });
     const offBoards = window.mobius.boards?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('board')) { void boardsNow.current.open(c.path); return; }
-      mark('board');
+      mark('board', c.by);
     });
     const offPublish = window.mobius.publish?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('publish')) { void publishNow.current.open(c.path); return; }
-      mark('publish');
+      mark('publish', c.by);
     });
     const offMotion = window.mobius.motion?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('motion')) { void motionNow.current.open(c.path); return; }
-      mark('motion');
+      mark('motion', c.by);
     });
     const offCad = window.mobius.cad?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('cad')) { void cadNow.current.open(c.path); return; }
-      mark('cad');
+      mark('cad', c.by);
     });
     const offScene = window.mobius.scene?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('scene')) { void scenesNow.current.open(c.path); return; }
-      mark('scene');
+      mark('scene', c.by);
     });
     const offRooms = window.mobius.rooms?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('rooms')) { void homesNow.current.open(c.path); return; }
-      mark('rooms');
+      mark('rooms', c.by);
     });
     const offCircuits = window.mobius.circuits?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('circuits')) { void circuitsNow.current.open(c.path); return; }
-      mark('circuits');
+      mark('circuits', c.by);
     });
     const offNotebooks = window.mobius.notebooks?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('notebook')) { void nbooksNow.current.open(c.path); return; }
-      mark('notebook');
+      mark('notebook', c.by);
     });
     const offMoney = window.mobius.money?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       // A year's transactions (`<book> files/<year>.csv`) changed: the book they belong to.
       const book = c.path?.replace(/ files\/[^/]*$/, '.json');
       if (c.by === 'assistant' && book && showBeside('money')) { void booksNow.current.open(book); return; }
-      mark('money');
+      mark('money', c.by);
     });
     const offForms = window.mobius.forms?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       // The answers file (`<form> files/answers.csv`) changed: the form it belongs to.
       const form = c.path?.replace(/ files\/[^/]*$/, '.json');
       if (c.by === 'assistant' && form && showBeside('forms')) { void formsNow.current.open(form); return; }
-      mark('forms');
+      mark('forms', c.by);
     });
     const offCards = window.mobius.cards?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       // The review history (`<deck> files/reviews.csv`) changed: the deck it belongs to.
       const deck = c.path?.replace(/ files\/[^/]*$/, '.json');
       if (c.by === 'assistant' && deck && showBeside('cards')) { void decksNow.current.open(deck); return; }
-      mark('cards');
+      mark('cards', c.by);
     });
     const offPdf = window.mobius.pdf?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
-      mark('pdf');
+      mark('pdf', c.by);
     });
     const offType = window.mobius.type?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       // A file exported beside a typeface (`<family> files/…`) changed: the typeface it belongs to.
       const face = c.path?.replace(/ files\/.*$/, '.json');
       if (c.by === 'assistant' && face && showBeside('type')) { void facesNow.current.open(face); return; }
-      mark('type');
+      mark('type', c.by);
     });
     const offViews = window.mobius.views?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('views')) { void viewsNow.current.open(c.path); return; }
-      mark('views');
+      mark('views', c.by);
     });
     const offResearch = window.mobius.research?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('research')) { void researchNow.current.open(c.path); return; }
-      mark('research');
+      mark('research', c.by);
     });
     const offDatabases = window.mobius.databases?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.name && showBeside('database')) { if (databasesNow.current.open !== c.name) void databasesNow.current.choose(c.name); return; }
-      mark('database');
+      mark('database', c.by);
     });
     const offReading = window.mobius.reading?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('reader')) { void readingNow.current.open(c.path); return; }
-      mark('reader');
+      mark('reader', c.by);
     });
     const offDocs = window.mobius.docs?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('docs')) { void docsNow.current.open(c.path); return; }
-      mark('docs');
+      mark('docs', c.by);
     });
     const offSlides = window.mobius.slides?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('slides')) { void slidesNow.current.open(c.path); return; }
-      mark('slides');
+      mark('slides', c.by);
     });
     const offSheets = window.mobius.sheets?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
@@ -187,17 +187,17 @@ export function useOpenApp(w: WithPanes) {
         if (sheetsNow.current.data?.workbook !== workbook) void sheetsNow.current.refresh().then((list) => { const first = list.find((w) => w.name === workbook)?.sheets[0]; if (first) void sheetsNow.current.open(workbook, first); });
         return;
       }
-      mark('sheets');
+      mark('sheets', c.by);
     });
     const offMail = window.mobius.mail?.onChanged((c) => {
-      if (c.by === 'assistant') { if (!showBeside('mail')) mark('mail'); return; }
-      if (c.by === 'another app') mark('mail');
+      if (c.by === 'assistant') { if (!showBeside('mail')) mark('mail', c.by); return; }
+      if (c.by === 'another app') mark('mail', c.by);
     });
     const offCalendar = window.mobius.calendar?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       // Beside the chat a week is too narrow to read (titles cut mid-word), so Mobius's changes show on today's Day view.
       if (c.by === 'assistant' && showBeside('calendar')) { calendarNow.current.showDay(new Date()); return; }
-      mark('calendar');
+      mark('calendar', c.by);
     });
     return () => { offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offMail?.(); offCalendar?.(); offDesigns?.(); offBoards?.(); offPublish?.(); offMotion?.(); offCad?.(); offScene?.(); offRooms?.(); offCircuits?.(); offNotebooks?.(); offMoney?.(); offForms?.(); offCards?.(); offType?.(); offPdf?.(); offViews?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
   }, [showBeside]);

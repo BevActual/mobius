@@ -1,25 +1,26 @@
 // The main window, part 12: each app's own list at the side, and the pieces of other apps beside the work.
+import { deskOn } from './desk/desk-on';
 import { type ReactNode, useRef, useMemo, useState, useEffect } from 'react';
 import { botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
 import { type AppId, homeApp } from '../apps';
 import { ConversationSidebar } from '../apps/home/ConversationSidebar';
 import { ActivitySidebar } from '../apps/home/ActivityApp';
-import { CommentsGroup } from '../Comments';
+import { CommentsGroup } from '../common/pages/Comments';
 import { TasksSidebar, TasksListPiece } from '../apps/tasks/Tasks';
 import { CalendarSidebar, CalendarDayPiece } from '../apps/calendar/Calendar';
 import { NotePiece } from '../apps/notes/NotePiece';
-import { usePieces, type OpenPiece, showPiece, putAway, PIECE_APP, pieceName, piecePanelId, pieceFitsBeside, type MobiusWork, workToShow, pieceKey, putAwayMobius, workOpenIn } from '../pieces';
+import { usePieces, type OpenPiece, showPiece, putAway, PIECE_APP, pieceName, piecePanelId, pieceFitsBeside, type MobiusWork, workToShow, pieceKey, putAwayMobius, workOpenIn } from '../common/between/pieces';
 import { DocsSidebar } from '../apps/docs/Docs';
 import { SheetsSidebar } from '../apps/sheets/Sheets';
 import { MailSidebar, MailThreadPiece } from '../apps/mail/Mail';
 import { MessagesSidebar } from '../apps/messages/Messages';
 import { SlidesSidebar } from '../apps/slides/Slides';
 import { CodeSidebar } from '../apps/code/Code';
-import { VideoSidebar, StudioSidebar, PhotoSidebar, PaintSidebar, CanvasSidebar, ModelSidebar, SceneSidebar, RoomsSidebar, CircuitsSidebar, MediaSidebar, RecorderSidebar, PasswordsSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
+import { VideoSidebar, MusicSidebar, PhotoSidebar, PaintSidebar, WhiteboardSidebar, CadSidebar, ThreeDSidebar, RoomsSidebar, CircuitsSidebar, MediaSidebar, RecorderSidebar, PasswordsSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
 import { newView } from '../apps/database/views/Views';
 import { ResearchSidebar } from '../apps/docs/research/Research';
 import { feeds as readerFeeds, FeedsSection } from '../apps/browser/reader/ReaderFeeds';
-import { READING_LIST } from '../apps/browser/reader/reader-format';
+import { ARCHIVE } from '../apps/browser/reader/reader-format';
 import { DatabaseSidebar } from '../apps/database/Database';
 import { TerminalSidebar } from '../apps/code/terminal/Terminal';
 import { ReviewSidebar } from '../review/Review';
@@ -27,10 +28,10 @@ import { BrowserSidebar } from '../apps/browser/Browser';
 import { ExtensionsSidebar } from '../apps/store/Extensions';
 import { FilesSidebar, FilePiece } from '../apps/files/Files';
 import { NotesList } from '../apps/notes/NotesList';
-import { EDGE_W } from '../dock-fit';
-import { MOTION_WORDS, NOTEBOOK_WORDS, TYPE_WORDS } from '../guest-words';
+import { EDGE_W } from './dock-fit';
+import { MOTION_WORDS, NOTEBOOK_WORDS, TYPE_WORDS } from '../common/people/guest-words';
 import { ContactsSidebar } from '../apps/contacts/ContactsApp';
-import { SidebarHead } from '../SidebarHead';
+import { SidebarHead } from './SidebarHead';
 import { PieceResults } from '../mobius/PieceResult';
 import { type PanelSpec, PanelLayout } from '../ui';
 import { sideIcon, NO_PANELS, LIST_HANDED, ALONE } from './parts';
@@ -50,9 +51,9 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
     split, panes, windowWidth, rightOpen, rightFloating, rightWidth, setSettingsSlot, settingsOpen, ownListPanels,
   } = w;
   // An app's own list (OWN_LIST): the same list as before, under the panel's header, with New and the pinned items.
-  // Read later (Reader folded into the Browser): the Reading list's articles, newest first.
+  // Read later (Reader folded into the Browser): the articles in every list, newest first.
   // Finished ones (the Archive) are found by searching the panel.
-  const readLater = reading.notebooks.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title, modified: pg.modified, done: nb.name !== READING_LIST })))
+  const readLater = reading.notebooks.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title, modified: pg.modified, done: nb.name === ARCHIVE })))
     .sort((x, y) => Number(x.done) - Number(y.done) || y.modified - x.modified).map(({ path, title, done }) => ({ path, title, done }));
   const ownListBody = (id: AppId): ReactNode => {
     const browserSidebar = <BrowserSidebar tabs={browser.tabs} pin={null} onNewTab={newTab} onAsk={surface.hasPage ? () => { openRight(); setFocusToken((n) => n + 1); } : undefined} downloads={downloads} pinnedPages={pinnedPages} onPinPage={(t) => later.current.togglePin({ kind: 'page', id: t.url, title: t.title || t.url })} onOpenBookmark={(url) => { if (active) void window.mobius.browser.navigate(active.id, url); else void window.mobius.browser.open(url); }} readLater={readLater} reading={inReader ? (reading.page?.path ?? null) : null} onRead={(a) => { readerFeeds.show(null); openApp('reader'); void reading.open(a.path, a.title); }} onShowTab={inReader ? () => openApp('browser') : undefined} split={browser.split ?? null} onSay={setNotice} feeds={<FeedsSection inReader={inReader} onShow={() => openApp('reader')} />} beside={workBeside && !newLook} one={newLook} />;
@@ -111,7 +112,7 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
         case 'motion':
           return <VideoSidebar video={video} animations={guest('motion', motion, MOTION_WORDS)} onVideo={inMotion ? () => openApp('video') : undefined} pin={null} changed={liveMarks.video} />
         case 'studio':
-          return <StudioSidebar songs={songs} pin={null} changed={liveMarks.songs} starts={later.current.startsFor('studio')} onStart={later.current.startWithMobius} />
+          return <MusicSidebar songs={songs} pin={null} changed={liveMarks.songs} starts={later.current.startsFor('studio')} onStart={later.current.startWithMobius} />
         case 'photo':
           return <PhotoSidebar photos={photos} pin={null} changed={liveMarks.photos} />
         case 'canvas':
@@ -130,11 +131,11 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
         case 'research':
           return <ResearchSidebar research={research} pin={null} changed={liveMarks.research} starts={later.current.startsFor('research')} onStart={later.current.startWithMobius} />
         case 'board':
-          return <CanvasSidebar boards={boards} pin={null} changed={liveMarks.boards} starts={later.current.startsFor('board')} onStart={later.current.startWithMobius} />
+          return <WhiteboardSidebar boards={boards} pin={null} changed={liveMarks.boards} starts={later.current.startsFor('board')} onStart={later.current.startWithMobius} />
         case 'cad':
-          return <ModelSidebar cad={cad} pin={null} starts={later.current.startsFor('cad')} onStart={later.current.startWithMobius} />
+          return <CadSidebar cad={cad} pin={null} starts={later.current.startsFor('cad')} onStart={later.current.startWithMobius} />
         case 'scene':
-          return <SceneSidebar scene={scenes} pin={null} starts={later.current.startsFor('scene')} onStart={later.current.startWithMobius} />
+          return <ThreeDSidebar scene={scenes} pin={null} starts={later.current.startsFor('scene')} onStart={later.current.startWithMobius} />
         case 'circuits':
           return <CircuitsSidebar circuits={circuits} pin={null} starts={later.current.startsFor('circuits')} onStart={later.current.startWithMobius} />;
         case 'rooms':
@@ -240,7 +241,8 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
   const notesOnScreen = app === 'notes' || (split && panes.includes('notes'));
   const docsOnScreen = app === 'docs' || (split && panes.includes('docs'));
   // How wide the page is beside the Mobius dock decides where a piece Mobius brings goes (pieces.ts, PIECE_ROOM).
-  const piecesAsCards = !pieceFitsBeside(windowWidth - EDGE_W - (rightOpen && !rightFloating ? rightWidth : 0));
+  // On the Desk a thread is a page of its own, with no panels beside it (docs/design/desk.md).
+  const piecesAsCards = (deskOn() && app === 'agent' && !split) || !pieceFitsBeside(windowWidth - EDGE_W - (rightOpen && !rightFloating ? rightWidth : 0));
   const shownPieces = useMemo(() => {
     const same = new Set<string>();
     if (mailOnScreen && mail.open) same.add(piecePanelId({ kind: 'mail.thread', item: mail.open.id }));

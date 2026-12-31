@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCut } from '../cut-format';
+import { parseCut } from '../../../common/media/cut-format';
 import { cutWithClip, filmSize } from './motion-render';
 
 describe('Motion into Video', () => {

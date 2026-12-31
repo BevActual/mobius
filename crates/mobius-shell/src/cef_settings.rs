@@ -1,4 +1,4 @@
-//! The Browser's settings (mobius_host::browser_settings) in Chromium's profile, on disk: written into the profile's
+//! The Browser's settings (mobius_host::apps::browser::browser_settings) in Chromium's profile, on disk: written into the profile's
 //! Preferences file before Chromium starts, and the person's cookies, site data and cached files removed while Chromium
 //! is not running (clear on exit; Clear browsing data before Chromium has started).
 #![cfg_attr(not(windows), allow(dead_code))]
@@ -27,10 +27,7 @@ pub fn write_prefs_on_disk(cache: &Path, prefs: &[(String, Value)]) {
         return;
     }
     let Ok(text) = serde_json::to_string(&root) else { return };
-    let temp = folder.join("Preferences.mobius-tmp");
-    if std::fs::create_dir_all(&folder).is_ok() && std::fs::write(&temp, text).is_ok() && std::fs::rename(&temp, &path).is_err() {
-        let _ = std::fs::remove_file(&temp);
-    }
+    let _ = mobius_save::whole(&path, text);
 }
 
 fn set_dotted(root: &mut Value, name: &str, value: Value) {

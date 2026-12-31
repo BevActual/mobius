@@ -1,11 +1,11 @@
 // The main window, part 13: Ask from anywhere, assigning work, pinned favorites, setup and Learn.
 import { plainText } from '../apps/code/terminal/terminal-ansi';
 import { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
-import { sendCommand } from '../commands';
+import { sendCommand } from '../common/basics/commands';
 import { type SettingByMobius, conversationIdFor, MAIN_BOT_ID, botOfConversation, type ContextItem, withSteps, type Favourite, MAX_FAVOURITES } from '@mobius/shared';
 import type { AppId } from '../apps';
 import { hereOf, DEBUG_TEST, sheetItem, noteContext, suggestionsFor } from '../mobius/surface';
-import { saveTyped } from '../saveBeforeQuit';
+import { saveTyped } from '../common/basics/saveBeforeQuit';
 import { usePinnedView } from '../apps/database/views/Views';
 import type { TileTarget } from '../apps/database/views/views-data';
 import type { TerminalEntry } from '../apps/code/terminal/useTerminal';
@@ -15,9 +15,10 @@ import { setChatMode } from '../mobius/chat-mode';
 import { useMorningBrief, BRIEF_TOOLS, BRIEF_TITLE } from '../apps/home/brief';
 import { useForesight } from '../apps/home/useForesight';
 import { usePhone } from '../mobius/usePhone';
-import { type Assignment, setAssignAgents, ASSIGN_EVENT } from '../assign';
+import { type Assignment, setAssignAgents, ASSIGN_EVENT } from '../common/people/assign';
 import { START_BRANCH_EVENT } from '../apps/code/code-branch';
 import { type Picked, pickedNow, plainAnswer, inlineAnswer } from '../mobius/AskHere';
+import { deskOn } from './desk/desk-on';
 import { freeChat, useItemChats, itemChatFor } from '../mobius/itemChats';
 import { pressIs } from '../ui/PanelLayout';
 import { stopReading } from '../mobius/useSpeech';
@@ -25,7 +26,7 @@ import { OPEN_SPEAKING_SETTINGS } from '../ui';
 import { appOfTurn } from '../mobius/activity';
 import { usePauseOnTyping } from '../mobius/pauseOnTyping';
 import type { SearchHit } from '../settings/manifest';
-import { setupOpens } from '../setup-steps';
+import { setupOpens } from './setup/setup-steps';
 import { WORK_WINDOW } from './parts';
 import type { WithSidePanels } from './useSidePanels';
 import { NOT_DISCARDED } from '../review/discard-file';
@@ -34,8 +35,8 @@ export function useAsking(w: WithSidePanels) {
   const {
     toast, setToast, surface, app, other, settingsOpen, conversation, turnMarks, marksReading, handoffs, botIds, bots,
     preferences, openApp, activity, shows, setChatOpen, active, favourites, appearance, closeSettings, notes, tasks,
-    showPage, inBrowser, inNotes, inTasks, inCanvas, inPublish, inMotion, inModel, inScene, inRooms, inCircuits, inNotebook,
-    inMoney, inForms, inCards, inType, inDesign, inSlides, inSheets, inStudio, inVideo, inPaint, inPhoto, inFiles, settings, learnFrom, chatOpen,
+    showPage, inBrowser, inNotes, inTasks, inWhiteboard, inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits, inNotebook,
+    inMoney, inForms, inCards, inType, inDesign, inSlides, inSheets, inMusic, inVideo, inPaint, inPhoto, inFiles, settings, learnFrom, chatOpen,
     setLearnOpen, settingsSection, setSettingsSection, setSettingsOpen, calendar, mail, docs, openTarget, databases,
     terminal,
   } = w;
@@ -53,7 +54,7 @@ export function useAsking(w: WithSidePanels) {
   // Chats live on items: opening a note, document, sheet or list shows its own chat; elsewhere, the general one. Not
   // while the Agent page is on screen (alone or in split view), where the person picks the chat. Not
   // while the open chat's changes wait for Keep: going to look at them must not take them away.
-  useItemChats(hereOf(surface), app !== 'agent' && other !== 'agent' && !settingsOpen, { id: conversation.state.conversation, empty: conversation.state.items.length === 0, count: conversation.state.items.length, busy: conversation.state.busy, waiting: turnMarks.files.length > 0, sending: conversation.isSending }, marksReading, conversation.select);
+  useItemChats(hereOf(surface), app !== 'agent' && other !== 'agent' && !settingsOpen, { id: conversation.state.conversation, empty: conversation.state.items.length === 0, count: conversation.state.items.length, busy: conversation.state.busy, waiting: turnMarks.files.length > 0, sending: conversation.isSending }, marksReading, conversation.select, deskOn() && chatOpen && conversation.state.items.length > 0);
   // A chat begun from Home with nothing open beside it is about no item, though it may have been made for the last one:
   // it was empty here, and its first message has just gone. One begun in a page and only looked at from Home keeps it.
   const said = conversation.state;
@@ -220,7 +221,7 @@ export function useAsking(w: WithSidePanels) {
     // Apps that keep a history of their own: what the menu's Undo means there, outside a text field.
     // Tasks: Undo puts back the task just deleted or ticked off.
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement || (document.activeElement as HTMLElement | null)?.isContentEditable;
-    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inCircuits || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inSheets || inStudio || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && !typing) { sendCommand(command); return; }
+    if ((command === 'undo' || command === 'redo') && (inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inSheets || inMusic || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && !typing) { sendCommand(command); return; }
     document.execCommand(command);
   };
   // Setup (docs/getting-started/first-run.md): by itself for someone new, or from the Mobius menu and the launcher. `away` while an
@@ -272,6 +273,7 @@ export function useAsking(w: WithSidePanels) {
   const viewApps = { tasks: tasks.all, events: calendar.events, calendars: calendar.calendars, mail: { messages: mail.messages, unread: mail.counts.all, accounts: mail.accounts.length }, notes: notes.notebooks, conversations: conversation.list };
   const openViewTarget = (t: TileTarget) => {
     if (t.kind === 'app') openApp(t.app);
+    else if (t.kind === 'thing') openTarget(t.target);
     else if (t.kind === 'note') openTarget({ app: 'notes', path: t.path, title: t.title });
     else if (t.kind === 'conversation') openTarget({ app: 'agent', conversation: t.id });
     else if (t.kind === 'table') { openApp('database'); void databases.choose(t.database, t.table); }

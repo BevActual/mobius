@@ -7,7 +7,7 @@ song, what is read and the sounds, with who makes each and what it costs. Nothin
 ## How it goes
 
 1. Mobius looks at the project's clips, builds what it wants to show from Motion or 3D with its file tools, and calls
-   `video.plan_film` (`crates/mobius-host/src/film_plan.rs`). That checks every clip and file is there, and keeps the
+   `video.plan_film` (`crates/mobius-host/src/apps/video/film_plan.rs`). That checks every clip and file is there, and keeps the
    plan as `.film-plan.json` in the project's folder. The film itself is not touched. It costs nothing, so it needs no
    approval; the paid step is the person's own press.
 2. The window prices each part with what is connected and set up on this computer (`film-plan.ts`). Mobius gives no

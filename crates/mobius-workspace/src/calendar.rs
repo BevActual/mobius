@@ -1337,7 +1337,9 @@ impl Calendar {
         match fs::read_to_string(&file) {
             Ok(text) if text.len() <= MAX_FILE => Ok(parse(&text)),
             Ok(_) => Err("that calendar is too big".into()),
-            Err(_) => Ok((Vec::new(), Vec::new())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((Vec::new(), Vec::new())),
+            // Not taken for an empty calendar, which the next event would be written over.
+            Err(e) => Err(format!("that calendar can't be read: {e}")),
         }
     }
 
@@ -1345,12 +1347,7 @@ impl Calendar {
         let file = self.file(calendar)?;
         fs::create_dir_all(file.parent().unwrap_or(&self.root)).map_err(|e| e.to_string())?;
         let text = write(calendar, events, other);
-        let temp = file.with_extension("ics.mobius-tmp");
-        fs::write(&temp, text).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &file).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })
+        mobius_save::whole(&file, text).map_err(|e| e.to_string())
     }
 
     /// Every calendar by name: the person's own (Calendar is always there), then the ones kept elsewhere.
@@ -1405,7 +1402,7 @@ impl Calendar {
         if room {
             other.push(format!("{ROOM}:TRUE"));
         }
-        fs::write(dir.join(format!("{name}.ics")), write(&name, &[], &other)).map_err(|e| e.to_string())?;
+        mobius_save::whole(dir.join(format!("{name}.ics")), write(&name, &[], &other)).map_err(|e| e.to_string())?;
         Ok(json!({ "name": name, "folder": format!("calendar/{name}") }))
     }
 
@@ -1460,7 +1457,7 @@ impl Calendar {
         let (events, mut other) = self.load(from)?;
         other.retain(|l| !l.to_ascii_uppercase().starts_with("X-WR-CALNAME"));
         // The new name inside the file first, then the file renamed, so a change of case alone renames it too.
-        fs::write(&file, write(&to, &events, &other)).map_err(|e| e.to_string())?;
+        mobius_save::whole(&file, write(&to, &events, &other)).map_err(|e| e.to_string())?;
         fs::rename(&file, self.root.join(format!("{to}.ics"))).map_err(|e| e.to_string())?;
         Ok(json!({ "name": to, "was": from }))
     }
@@ -2030,12 +2027,12 @@ impl Calendar {
     }
 
     fn read_suggestions(&self) -> Vec<Value> {
-        fs::read_to_string(self.suggestions_file()).ok().and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).unwrap_or_default()
+        mobius_save::read_json::<Vec<Value>>(&self.suggestions_file()).unwrap_or_default()
     }
 
     fn write_suggestions(&self, list: &[Value]) -> Res<()> {
         fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
-        fs::write(self.suggestions_file(), Value::Array(list.to_vec()).to_string()).map_err(|e| e.to_string())
+        mobius_save::whole(self.suggestions_file(), Value::Array(list.to_vec()).to_string()).map_err(|e| e.to_string())
     }
 
     /// What the agent suggested and the person has not answered yet, soonest first.

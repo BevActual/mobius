@@ -1,0 +1,17 @@
+{
+  "id": "pdf",
+  "name": "PDF",
+  "group": "Business",
+  "modeOf": "docs",
+  "also": "PDFs Acrobat Adobe Reader Preview Sign Signature Fill form Forms Annotate Highlight Merge Combine Pages Rotate Extract Foxit",
+  "things": [
+    { "kind": "pdf", "label": "PDF", "one": "PDF", "many": "PDFs", "folder": "pdf", "ends": [".pdf"], "page": true, "calls": "pdf", "tells": "path", "sync": true }
+  ],
+  "mobius": {
+    "read": [{ "can": "files.read", "in": "pdf/*" }],
+    "change": [{ "can": "files.write", "in": "pdf/*" }],
+    "guideNone": "Mobius reads a PDF and fills its form with a tool; it does not write one",
+    "tools": { "own": ["pdf"], "with": [] },
+    "checksNone": "What it fills in waits for the person to keep it"
+  }
+}

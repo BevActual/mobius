@@ -5,7 +5,7 @@
  */
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { ContextMenu, type ContextMenuItem } from '../../ContextMenu';
+import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
 import { Menu, Select } from '../../ui';
 import { MAX_HOLD, MAX_ONION, SPEEDS } from './paint-animation';
 import { MAX_LAYERS, roomIn } from './paint-doc';

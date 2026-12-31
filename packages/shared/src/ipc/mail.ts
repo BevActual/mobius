@@ -56,7 +56,8 @@ export interface MailBridge {
     flag(id: string, which: 'seen' | 'flagged', on: boolean): Promise<{ ok: true } | NotesFailure>;
     sort(id: string, category: MailCategory): Promise<{ ok: true } | NotesFailure>;
     drafts(): Promise<MailDraft[] | NotesFailure>;
-    saveDraft(draft: Partial<MailDraft>): Promise<MailDraft | NotesFailure>;
+    /** `typing`: saved while the person goes on writing, so Mail is not said to have changed (`onChanged`). */
+    saveDraft(draft: Partial<MailDraft>, typing?: boolean): Promise<MailDraft | NotesFailure>;
     deleteDraft(id: string): Promise<{ ok: true } | NotesFailure>;
     /** Attaches a file (as base64) to a kept draft; answers the draft. At most 25 MB in all. */
     attach?(id: string, name: string, base64: string): Promise<MailDraft | NotesFailure>;
@@ -107,5 +108,7 @@ export interface MailBridge {
     /** Puts the code from that message into the tab's page. Does not submit. */
     fillCode?(tab: string, id: string): Promise<{ ok: true } | NotesFailure>;
     onChanged(listener: (change: { by: string }) => void): () => void;
+    /** A message whose Send later time came: sent, or still a draft because of `problem`. */
+    onGone?(listener: (gone: { id: string; subject: string; problem?: string }) => void): () => void;
   };
 }

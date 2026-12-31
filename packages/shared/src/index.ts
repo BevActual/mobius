@@ -1,4 +1,5 @@
 export * from './address';
+export * from './apps';
 export * from './ipc';
 export * from './keys';
 export * from './language';

@@ -1,4 +1,4 @@
-import { showPiece } from '../../pieces';
+import { showPiece } from '../../common/between/pieces';
 import { DAY_ALERTS, TIMED_ALERTS, alertLabel } from './calendar-alerts';
 import { BIRTHDAYS } from './birthday-events';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboard, type ReactNode } from 'react';
@@ -6,23 +6,23 @@ import { createPortal } from 'react-dom';
 import type { CalendarDraft, CalendarEvent, CalendarMeeting, CalendarPerson, CalendarSuggestion, CalendarWith, RepeatScope } from '@mobius/shared';
 import { meetingKey, meetingOfKey, roomLabel, roomName, teamCallChoices, useTeamRooms, type TeamRoom } from './calendar-meeting';
 import { isNotesFailure } from '@mobius/shared';
-import { onCommand } from '../../commands';
-import { GROW_MS, growFrom } from '../../motion';
-import { slideIn } from '../../app-motion';
-import { formatWith } from '../../dates';
-import { settleBy, settleGone } from '../../settle';
-import { ContactPanel, useAddressSuggestions } from '../contacts/ContactPanel';
-import { addDays, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, keyOf, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, repeatLabel, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, suggestedId, type CalendarMode } from './calendar-view';
-import { DEFAULT_LIST_NAME, parseWhen } from '../tasks/tasks-view';
+import { onCommand } from '../../common/basics/commands';
+import { GROW_MS, growFrom } from '../../common/basics/motion';
+import { slideIn } from '../../common/basics/app-motion';
+import { formatWith } from '../../common/time/dates';
+import { settleBy, settleGone } from '../../common/pages/settle';
+import { ContactPanel, useAddressSuggestions } from '../../common/people/ContactPanel';
+import { addDays, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, endAfterStart, isoDay, isoTime, keyOf, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, repeatLabel, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, suggestedId, type CalendarMode } from '../../common/time/calendar-view';
+import { DEFAULT_LIST_NAME, parseWhen } from '../../common/time/tasks-view';
 import type { CalendarState, DueTask } from './useCalendar';
-import { landing, newIn, useArrivals } from '../../arrive';
+import { landing, newIn, useArrivals } from '../../common/basics/arrive';
 import './calendar.css';
-import { AppGlance, useGlanceSlot } from '../../PanelSlots';
-import { MobiusMark } from '../../MobiusMark';
+import { AppGlance, useGlanceSlot } from '../../common/basics/PanelSlots';
+import { MobiusMark } from '../../common/basics/MobiusMark';
 import { CalendarRepeatDialog } from './CalendarRepeatDialog';
 import { CalendarViewDialog } from './CalendarViewDialog';
 import { CalendarPrint } from './CalendarPrint';
-import { isRule, ruleWords } from './calendar-rule';
+import { isRule, ruleWords } from '../../common/time/calendar-rule';
 
 /** The Repeat menu's last choice: opens the custom repeat sheet. */
 const CUSTOM_REPEAT = '__custom';
@@ -46,19 +46,23 @@ export function CalendarGlance({ calendar }: { calendar: CalendarState }) {
 }
 import { ChangeBar, ReviewActions, WhyThis } from '../../review/ReviewBar';
 import { useCalendarReview, type CalendarReview } from './useCalendarReview';
-import type { Start } from '../../SideNew';
+import type { Start } from '../../common/library/SideNew';
 import { CalendarBar, CalendarOver } from './CalendarBar';
-import { ContextMenu, type ContextMenuItem } from '../../ContextMenu';
+import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMenu';
+import { useWideWindow } from '../../common/basics/wide-window';
 import { onPrintKey } from '../../ui/find-box';
-import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, ViewSwitch, ToolbarUndoFrom } from '../../ui';
-import { GoesWith } from '../../GoesWith';
-import { taskId } from '../../goes-with';
-import { guestsOf, prepareWords, type EventFor } from './calendar-view';
+import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, ONE_BAR, UndoToast, useNoSide, useOneBar, useToolbarTabs, ViewSwitch, ToolbarUndoFrom } from '../../ui';
+import { GoesWith } from '../../common/between/GoesWith';
+import { taskId } from '../../common/between/goes-with';
+import { useIn } from '../../common/between/handing';
+import { useHanded } from '../../common/between/useHanded';
+import { dayOf, eventOf, eventParcel } from './handed-event';
+import { guestsOf, prepareWords, type EventFor } from '../../common/time/calendar-view';
 import { EventCard, type EventField } from './EventCard';
-import type { HubTarget } from '../../search-hub';
-import { isMeeting } from '../../meeting-start';
+import type { HubTarget } from '../../common/work/search-hub';
+import { isMeeting } from '../../common/time/meeting-start';
 import { NewTeamCalendar, teamCalendarFolder, teamCalendarNote, useTeamCalendars } from './calendar-team';
-import { useFolderSharing } from '../files/folder-sharing';
+import { useFolderSharing } from '../../common/people/folder-sharing';
 import { FindTime, busyNames, teamInvited, useBusy, useTeamPeople } from './calendar-busy';
 
 /** An hour's height: 64 in the comfortable density (a working day shows whole), 48 in the compact one. */
@@ -305,6 +309,8 @@ type Editing = ({ event: CalendarEvent } | { start: string; end?: string; allDay
   title?: string;
   /** What a new event goes with: the task its time is for. */
   goesWith?: CalendarWith[];
+  /** What else words from another app said of it. */
+  where?: string; notes?: string; repeat?: string;
   /** What was already said in the quick event: the form's title reads the time and place out of it, as it does typed there. */
   said?: { title: string; into: string };
   /** Where it was opened from: the editor opens beside it, as Calendar's popover does. Without it, a sheet in the middle. */
@@ -1006,8 +1012,8 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
   const [startTime, setStartTime] = useState(initialAllDay ? '09:00' : startText.slice(11, 16));
   const [endDay, setEndDay] = useState(endText.slice(0, 10));
   const [endTime, setEndTime] = useState(initialAllDay ? '10:00' : endText.slice(11, 16));
-  const [where, setWhere] = useState(original?.location ?? '');
-  const [notes, setNotes] = useState(original?.notes ?? '');
+  const [where, setWhere] = useState(original?.location ?? editing.where ?? '');
+  const [notes, setNotes] = useState(original?.notes ?? editing.notes ?? '');
   // A new event's title can say when, as Quick add does ("Coffee with Ana tomorrow 10-10:30"): the fields below follow it
   // while it is typed, and it is kept without those words. The chip under it leaves the words in the title instead.
   const [asWords, setAsWords] = useState(editing.title !== undefined);
@@ -1025,7 +1031,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
   const othersBusy = useBusy(othersInvited.map((p) => p.id), startDay);
   const [finding, setFinding] = useState(false);
   // A custom repeat is kept as its rule (calendar-rule.ts), so it can be shown and changed here.
-  const initialRepeat = original?.repeat === 'custom' && isRule(original.rule) ? original.rule : original?.repeat ?? (original?.repeats ? 'custom' : '');
+  const initialRepeat = original?.repeat === 'custom' && isRule(original.rule) ? original.rule : original?.repeat ?? (original?.repeats ? 'custom' : editing.repeat ?? '');
   const [customRepeat, setCustomRepeat] = useState(false);
   const [repeat, setRepeat] = useState(initialRepeat);
   useEffect(() => {
@@ -1295,7 +1301,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onAdded, onPlaced,
           <div className="cal-editor-row">
             <span>Starts</span>
             <DateField label="Start day" hideLabel short quick={DAY_PICKS} value={localDate(startDay)} onChange={(d) => { if (!d) return; const v = isoDay(d); const was = localDate(startDay).getTime(); setStartDay(v); setEndDay(isoDay(new Date(localDate(endDay).getTime() + localDate(v).getTime() - was))); }} />
-            {!allDay && <TimeField label="Start time" hideLabel placeholder="Time" value={minutesOf(startTime)} onChange={(m) => { if (m === null) return; const v = fromMinutes(m % 1440); const length = minutesOf(endTime) - minutesOf(startTime); setStartTime(v); if (startDay === endDay && length > 0) setEndTime(fromMinutes(Math.min(23 * 60 + 59, minutesOf(v) + length))); }} />}
+            {!allDay && <TimeField label="Start time" hideLabel placeholder="Time" value={minutesOf(startTime)} onChange={(m) => { if (m === null) return; const end = endAfterStart({ day: startDay, minutes: minutesOf(startTime) }, { day: endDay, minutes: minutesOf(endTime) }, m % 1440); setStartTime(fromMinutes(m % 1440)); setEndDay(end.day); setEndTime(fromMinutes(end.minutes)); }} />}
           </div>
           <div className="cal-editor-row">
             <span>Ends</span>
@@ -1594,6 +1600,8 @@ let madeFor = 0;
 
 export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, working = false, onMeeting, show = null, me = [], onJoinCall, onOpen, onEmail }: { /** A new event asked for elsewhere: someone to invite, from Contacts, or time for a task. */ meetWith?: EventFor; /** Starts an email to these addresses. */ onEmail?: (to: string) => void; /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Joins an event's team call: opens Messages there. */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; newToken?: number; /** An event to open, by its id and day (from the Inbox's Answer); n changes to open it again. */ show?: { id: string; date: string; n: number } | null; /** The person's own addresses, to answer invitations they are on. */ me?: readonly string[]; /** Record an event's meeting: a note for it, listening. */ onMeeting?: (event: CalendarEvent) => void; /** Mobius's last turn changed these calendars, and it waits to be kept. */ review?: CalendarReview | null; /** Mobius's turn is still running: its changes are drawn as they come, and Keep waits for the end. */ working?: boolean }) {
   const one = useOneBar();
+  // With no side bar (docs/design/desk.md) where you are in time and the views stand in the bar, where there is room.
+  const viewsInBar = useWideWindow(1000) && useNoSide() && one;
   const rooms = useTeamRooms();
   const [editing, setEditing] = useState<Editing | null>(null);
   // Person (right, hidden until someone on an event is picked): who they are, and their coming meetings.
@@ -1661,6 +1669,12 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     if (meetWith.day) calendar.setAnchor(on);
     setEditing({ start: newStart(on), allDay: false, ...(meetWith.who ? { invite: meetWith.who } : {}), ...(meetWith.title ? { title: meetWith.title } : {}), ...(meetWith.with ? { goesWith: meetWith.with } : {}) });
   }, [meetWith?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Lines from another app ("Use in…"): a new event with what they say, for the person to look over and add.
+  useHanded('calendar', 'new', calendar.calendars.length > 0, (what) => {
+    const { start, end, ...said } = eventOf(what);
+    if (start) calendar.setAnchor(dayOf(start));
+    setEditing({ start: start ?? newStart(calendar.anchor), ...(start ? { end } : {}), ...said });
+  });
   // Open the event asked for once its day has been read.
   const shownFor = useRef(0);
   useEffect(() => {
@@ -1738,6 +1752,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
         ...(onMeeting ? [{ label: 'Record meeting', run: () => onMeeting(event) }] : []),
         ...(onEmail && guests.length > 0 ? [{ label: guests.length === 1 ? `Email ${guests[0]!.name || guests[0]!.email}` : `Email all ${guests.length} guests`, run: () => onEmail(guests.map((p) => p.email).join(', ')) }] : []),
         ...(window.mobius.tasks && event.start.slice(0, 10) >= isoDay(new Date()) && !event.with?.some((w) => w.kind === 'task' && w.id === taskId(DEFAULT_LIST_NAME, prepareWords(event.title))) ? [{ label: 'Make a task to prepare', run: () => void prepare(event) }] : []),
+        { label: 'Use in…', run: () => useIn([eventParcel(event)]) },
         { label: 'Show day beside', run: () => showPiece('calendar.day', event.start.slice(0, 10) === isoDay(new Date()) ? 'today' : event.start.slice(0, 10)) },
         ...(movable(calendar, event) && !event.repeats
           ? writable.filter((c) => c !== event.calendar).map((c, i) => ({ action: 'move' as const, label: `Move to ${c}`, separated: i === 0, run: () => void moveTo(event, c) }))
@@ -1846,12 +1861,13 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
       {one ? (
         <>
           <CalendarBar onAdd={() => setQuick(true)} onAddDetails={create} picked={pickedEvent && !pickedEvent.suggestion ? {
-            readOnly: !movable(calendar, pickedEvent), onOpen: () => open(pickedEvent, rectOf(keyOf(pickedEvent)), movable(calendar, pickedEvent)), onDuplicate: () => void duplicate(pickedEvent),
+            readOnly: !movable(calendar, pickedEvent), onOpen: () => open(pickedEvent, rectOf(keyOf(pickedEvent)), movable(calendar, pickedEvent)), onDuplicate: () => void duplicate(pickedEvent), onUse: () => useIn([eventParcel(pickedEvent)]),
             calendars: movable(calendar, pickedEvent) && !pickedEvent.repeats ? writable.filter((c) => c !== pickedEvent.calendar) : [], onMove: (to) => void moveTo(pickedEvent, to),
             onRecord: onMeeting ? () => onMeeting(pickedEvent) : null, onDelete: () => void removeEvent(pickedEvent),
             call: pickedEvent.meeting && onJoinCall ? { room: roomLabel(rooms, pickedEvent.meeting), run: () => onJoinCall(pickedEvent.meeting!, roomName(rooms, pickedEvent.meeting!)) } : null,
           } : null} />
-          <CalendarOver>{steps}{views}{quickEntry}</CalendarOver>
+          {viewsInBar && <ToolbarControls label="Calendar view" tab={ONE_BAR}><div className="one-bar-field cal-bar" data-least="520">{steps}{views}</div></ToolbarControls>}
+          {(!viewsInBar || quickEntry) && <CalendarOver bare={viewsInBar}>{!viewsInBar && steps}{!viewsInBar && views}{quickEntry}</CalendarOver>}
         </>
       ) : (
         <>

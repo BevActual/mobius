@@ -131,7 +131,27 @@ fn is_comment_line(line: &str) -> bool {
 }
 
 pub fn title_of(content: &str, file_stem: &str) -> String {
-    content.lines().map(str::trim).find_map(|l| l.strip_prefix("# ").map(str::trim).filter(|t| !t.is_empty())).unwrap_or(file_stem).chars().take(200).collect()
+    let heading = content.lines().map(str::trim).find_map(|l| l.strip_prefix("# ").map(without_look).filter(|t| !t.is_empty()));
+    heading.as_deref().unwrap_or(file_stem).chars().take(200).collect()
+}
+
+/// A title's words when the whole of it was given a look in Docs (italic, a color, a size): `*Plan*` is called "Plan".
+/// Marks inside it stay, since `snake_case` and `2 * 3` are words too.
+fn without_look(title: &str) -> String {
+    let mut t = title.trim();
+    'peel: loop {
+        if let Some(inner) = t.strip_prefix("<span style=\"").and_then(|r| r.split_once("\">")).and_then(|(_, r)| r.strip_suffix("</span>")).filter(|r| !r.contains("<span")) {
+            t = inner.trim();
+            continue;
+        }
+        for mark in ["**", "~~", "==", "++", "*", "_"] {
+            if let Some(inner) = t.strip_prefix(mark).and_then(|r| r.strip_suffix(mark)).filter(|r| !r.is_empty() && !r.trim_matches('*').contains(mark)) {
+                t = inner.trim();
+                continue 'peel;
+            }
+        }
+        return t.to_owned();
+    }
 }
 
 /// A new deck: one slide with nothing on it, or its title once it was given one.
@@ -148,7 +168,7 @@ fn deck_unnamed(stem: &str) -> bool {
 }
 
 /// A deck's title: its file's name, or what its first slide says while nobody has named it (`deckTitle` in
-/// `apps/desktop/src/apps/notes/notes-state.ts` says the same of the open one).
+/// `apps/desktop/src/common/library/notes-state.ts` says the same of the open one).
 pub(crate) fn deck_title(content: &str, stem: &str) -> String {
     let heading = |l: &str| l.strip_prefix("## ").or_else(|| l.strip_prefix("# ")).map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
     let found = deck_unnamed(stem).then(|| content.lines().map(str::trim_end).skip_while(|l| l.is_empty() || *l == "---").take_while(|l| *l != "---").find_map(heading)).flatten();
@@ -161,7 +181,7 @@ const MAX_LINKS: usize = 100;
 /// The other pages a page links to, as Markdown links that work in any editor: `[Plan](Plan.md)` in the same
 /// notebook, `[Plan](../Home/Plan.md)` in another, spaces written `%20`. Given as `notebook/page.md`, each once, in
 /// the order they come. Web links, pictures, files and links in code are not pages. The same rules as `linksIn` in
-/// `apps/desktop/src/apps/notes/note-links.ts`.
+/// `apps/desktop/src/common/pages/note-links.ts`.
 pub fn links_in(content: &str, from: &str) -> Vec<String> {
     let Some((notebook, _)) = from.split_once('/') else { return Vec::new() };
     let mut out: Vec<String> = Vec::new();
@@ -226,7 +246,7 @@ const MAX_TAGS: usize = 50;
 /// The `#tags` in a page, as Bear writes them: a `#` at the start of a word, then a letter, then letters, digits, `_`,
 /// `-` or `/` (`#kestrel/p2`). Headings (`# Title`), `\#`, links (`page#part`) and code are not tags. The first spelling
 /// is kept, a tag written twice in other case is one tag, and they come sorted. The same rules as `tagsIn` in
-/// `apps/desktop/src/apps/notes/note-tags.ts`.
+/// `apps/desktop/src/common/pages/note-tags.ts`.
 pub fn tags_in(content: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut fenced = false;
@@ -265,7 +285,7 @@ pub fn tags_in(content: &str) -> Vec<String> {
 }
 
 /// Whether a page is locked with a password: its words are sealed in a `<!-- mobius-locked: {...} -->` line under its
-/// title (`apps/desktop/src/apps/notes/note-lock.ts`), and only the window that knows the password reads them.
+/// title (`apps/desktop/src/common/library/note-lock.ts`), and only the window that knows the password reads them.
 pub fn is_locked(content: &str) -> bool {
     content.lines().any(|l| l.trim_start().starts_with("<!-- mobius-locked:"))
 }
@@ -362,7 +382,7 @@ pub fn kind_of(content: &str) -> Option<String> {
 }
 
 /// How many lines front matter takes at the top of a page (`---`, `key: value` lines, `---`), else 0: it is the
-/// page's settings for other apps, not its words. The same test as `FRONT_MATTER` in `apps/desktop/src/apps/notes/note-kept.ts`.
+/// page's settings for other apps, not its words. The same test as `FRONT_MATTER` in `apps/desktop/src/common/pages/note-kept.ts`.
 fn front_matter_lines(content: &str) -> usize {
     let mut lines = content.lines();
     if lines.next().map(str::trim_end) != Some("---") {
@@ -807,12 +827,7 @@ impl Notes {
         {
             self.keep_version(path, &before, modified_ms(&file));
         }
-        let temp = file.with_extension("md.mobius-tmp");
-        fs::write(&temp, content).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &file).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })?;
+        mobius_save::whole(&file, content).map_err(|e| e.to_string())?;
         Ok(json!({ "path": path, "modified": modified_ms(&file) }))
     }
 
@@ -858,12 +873,7 @@ impl Notes {
         {
             return Err("changed elsewhere".into());
         }
-        let temp = file.with_extension(format!("{}.mobius-tmp", self.ext));
-        fs::write(&temp, bytes).map_err(|e| e.to_string())?;
-        fs::rename(&temp, &file).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })?;
+        mobius_save::whole(&file, bytes).map_err(|e| e.to_string())?;
         Ok(json!({ "path": path, "modified": modified_ms(&file) }))
     }
 
@@ -992,7 +1002,7 @@ impl Notes {
     }
 
     fn version_names(folder: &Path) -> serde_json::Map<String, Value> {
-        fs::read_to_string(folder.join(NAMES)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+        mobius_save::read_json::<Value>(&folder.join(NAMES)).and_then(|v| v.as_object().cloned()).unwrap_or_default()
     }
 
     /// Name a version so it is kept for good: the page as it is now (`when` left out), or one already kept. An empty name
@@ -1022,7 +1032,7 @@ impl Notes {
                     w += 1;
                 }
                 fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-                fs::write(folder.join(format!("{w}.{}", self.ext)), now).map_err(|e| e.to_string())?;
+                mobius_save::whole(folder.join(format!("{w}.{}", self.ext)), now).map_err(|e| e.to_string())?;
                 w
             }
         };
@@ -1032,7 +1042,7 @@ impl Notes {
             names.insert(when.to_string(), Value::String(name.clone()));
         }
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        fs::write(folder.join(NAMES), Value::Object(names).to_string()).map_err(|e| e.to_string())?;
+        mobius_save::whole(folder.join(NAMES), Value::Object(names).to_string()).map_err(|e| e.to_string())?;
         Ok(json!({ "whenMs": when, "name": name }))
     }
 
@@ -1046,7 +1056,7 @@ impl Notes {
         if kept.last().is_some_and(|last| when_ms.saturating_sub(*last) < KEEP_EVERY_MS) || folder.join(format!("{when_ms}.{}", self.ext)).exists() {
             return;
         }
-        if fs::create_dir_all(&folder).is_err() || fs::write(folder.join(format!("{when_ms}.{}", self.ext)), before).is_err() {
+        if fs::create_dir_all(&folder).is_err() || mobius_save::whole(folder.join(format!("{when_ms}.{}", self.ext)), before).is_err() {
             return;
         }
         kept.push(when_ms);
@@ -1072,7 +1082,7 @@ impl Notes {
             when += 1;
         }
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        fs::write(folder.join(format!("{when}.{}", self.ext)), text).map_err(|e| e.to_string())?;
+        mobius_save::whole(folder.join(format!("{when}.{}", self.ext)), text).map_err(|e| e.to_string())?;
         Ok(json!({ "whenMs": when }))
     }
 
@@ -1252,12 +1262,7 @@ impl Notes {
         }
         let folder = self.files_folder(path).ok_or("that is not a page")?;
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        let part = folder.join(format!(".{file}.part"));
-        fs::write(&part, text).map_err(|e| e.to_string())?;
-        fs::rename(&part, folder.join(file)).map_err(|e| {
-            let _ = fs::remove_file(&part);
-            e.to_string()
-        })?;
+        mobius_save::whole(folder.join(file), text).map_err(|e| e.to_string())?;
         Ok(json!({ "ok": true, "path": path }))
     }
 
@@ -1290,7 +1295,7 @@ impl Notes {
                 if let Some(dir) = to.parent() {
                     fs::create_dir_all(dir)?;
                 }
-                fs::write(to, text)?;
+                mobius_save::whole(to, text)?;
             }
             fs::create_dir_all(&part)
         })();
@@ -1354,10 +1359,7 @@ impl Notes {
     pub fn comments(&self, path: &str) -> Res<Value> {
         self.page(path)?;
         let file = self.comments_file(path).ok_or("that is not a page")?;
-        match fs::read_to_string(&file) {
-            Ok(text) => serde_json::from_str::<Value>(&text).ok().filter(Value::is_array).map_or_else(|| Ok(json!([])), Ok),
-            Err(_) => Ok(json!([])),
-        }
+        Ok(mobius_save::read_json::<Vec<Value>>(&file).unwrap_or_default().into())
     }
 
     /// Keep a page's comments. Each is checked: a short id, the quoted words it is about, what was said, who said it.
@@ -1395,9 +1397,7 @@ impl Notes {
             }
         } else {
             fs::create_dir_all(file.parent().ok_or("that is not a page")?).map_err(|e| e.to_string())?;
-            let temp = file.with_extension("json.mobius-tmp");
-            fs::write(&temp, serde_json::to_string_pretty(&kept).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-            fs::rename(&temp, &file).map_err(|e| e.to_string())?;
+            mobius_save::whole(&file, serde_json::to_string_pretty(&kept).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         }
         Ok(json!({ "path": path, "comments": kept }))
     }
@@ -1526,7 +1526,7 @@ impl Notes {
                 let from = files_folder_name(&stem).replace(' ', "%20");
                 let to = files_folder_name(made_stem).replace(' ', "%20");
                 let fixed = fs::read_to_string(folder.join(&name)).map_err(|e| e.to_string())?.replace(&format!("]({from}/"), &format!("]({to}/"));
-                fs::write(folder.join(&name), fixed).map_err(|e| e.to_string())?;
+                mobius_save::whole(folder.join(&name), fixed).map_err(|e| e.to_string())?;
             }
         }
         Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }))
@@ -1578,14 +1578,14 @@ impl Notes {
             if !read.pictures.is_empty() {
                 fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
                 for (picture, data) in &read.pictures {
-                    fs::write(folder.join(picture), data).map_err(|e| e.to_string())?;
+                    mobius_save::whole(folder.join(picture), data).map_err(|e| e.to_string())?;
                 }
             }
             *word_comments.borrow_mut() = read.comments.clone();
             // The file's own look is kept beside the page, for when it goes back to Word.
             if let Some(look) = crate::docx::keep_look(&bytes) {
                 fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-                fs::write(folder.join(WORD_LOOK), look).map_err(|e| e.to_string())?;
+                mobius_save::whole(folder.join(WORD_LOOK), look).map_err(|e| e.to_string())?;
             }
             // The page's title is its first heading: a Word file that starts with none gets its file name.
             let starts_titled = read.markdown.lines().find(|l| !l.trim().is_empty() && !is_comment_line(l)).is_some_and(|l| l.starts_with("# "));
@@ -1664,7 +1664,7 @@ impl Notes {
             if !read.pictures.is_empty() {
                 fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
                 for (picture, data) in &read.pictures {
-                    fs::write(folder.join(picture), data).map_err(|e| e.to_string())?;
+                    mobius_save::whole(folder.join(picture), data).map_err(|e| e.to_string())?;
                 }
             }
             Ok(read.markdown(&dir))
@@ -1932,6 +1932,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn comments_that_cannot_be_read_are_kept_when_new_ones_are() {
+        let dir = tempfile::tempdir().unwrap();
+        let notes = Notes::new(dir.path().join("work"), dir.path().join("store"));
+        notes.create_notebook("Work").unwrap();
+        let path = notes.create_page("Work", "Plan").unwrap()["path"].as_str().unwrap().to_owned();
+        let one = json!([{ "id": "a", "quote": "", "text": "Blue?", "by": "you", "whenMs": 1, "resolved": false }]);
+        notes.set_comments(&path, &one).unwrap();
+        let file = notes.comments_file(&path).unwrap();
+        fs::write(&file, "[{ half").unwrap();
+        assert_eq!(notes.comments(&path).unwrap(), json!([]));
+        notes.set_comments(&path, &one).unwrap();
+        assert_eq!(notes.comments(&path).unwrap()[0]["text"], "Blue?");
+        let kept: Vec<_> = fs::read_dir(file.parent().unwrap()).unwrap().flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().contains(".unreadable-")).collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs::read_to_string(&kept[0]).unwrap(), "[{ half");
+    }
+
+    #[test]
     fn a_documents_copies_say_its_citations_in_words_and_word_gets_a_bibliography() {
         let dir = std::env::temp_dir().join(format!("mobius-cited-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -2173,6 +2191,12 @@ mod tests {
     fn the_title_is_the_first_heading_or_the_file_name() {
         assert_eq!(title_of("intro\n# Real title\n# Second", "file"), "Real title");
         assert_eq!(title_of("no heading", "file"), "file");
+        for looks in ["*Plan*", "***Plan***", "**Plan**", "_Plan_", "==Plan==", "<span style=\"color:#c00000\">*Plan*</span>", "*<span style=\"font-size:18pt\">Plan</span>*"] {
+            assert_eq!(title_of(&format!("# {looks}"), "file"), "Plan", "{looks}");
+        }
+        for kept in ["snake_case_name", "**Plan** and **more**", "2 * 3 * 4", "__init__ and __all__"] {
+            assert_eq!(title_of(&format!("# {kept}"), "file"), kept);
+        }
         assert_eq!(title_of("#   \n", "file"), "file");
         assert_eq!(deck_title("### Q4\n## Results\n\n---\n\n## Next\n", "Untitled deck 2"), "Results");
         assert_eq!(deck_title("<!-- slide -->\n\n---\n\n## Next\n", "Untitled deck"), "Untitled deck");

@@ -1,5 +1,5 @@
 import { hoursText, whenIn, type When } from './sheets-when';
-import { systemLocale } from '../../dates';
+import { systemLocale } from '../../common/time/dates';
 import type { CellStyle } from '@mobius/shared';
 /** Column letters as spreadsheets name them: A..Z, AA..AZ, and on. */
 export function columnName(col: number): string {
@@ -222,6 +222,17 @@ export function formatted(shown: string, format: NumberFormat | undefined, local
     if (format === 'currency') return n.toLocaleString(locale, { style: 'currency', currency: localCurrency(locale) });
     return n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   } catch { return shown; }
+}
+
+/** What a cell shows: what it came to, in its column's number format, or as it was typed where that says more. */
+export function cellShown(raw: string, shown: string, format: NumberFormat | undefined, groups: boolean): string {
+  if ((format ?? 'auto') === 'auto') {
+    // A share typed as 10% stays 10%, not the 0.1 formulas count with.
+    if (/^-?[\d.,]+%$/.test(raw)) return raw;
+    // A day a formula came to reads as one; one that was typed stays as it was.
+    if (raw.startsWith('=') && /^\d{4}-/.test(shown)) return formatted(shown, 'date');
+  }
+  return groups ? grouped(shown) : formatted(shown, format);
 }
 
 /** A column of years (2024, 2025) keeps its numbers as typed; any other column groups its thousands (48,000). */

@@ -1,0 +1,41 @@
+[package]
+name = "mobius-center"
+description = "What every app of Mobius shares and none owns: the assistant, spaces, models, sound, signing in (docs/design/app-cards.md)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mobius-agent = { path = "../mobius-agent" }
+mobius-apps = { path = "../mobius-apps" }
+mobius-audio = { path = "../mobius-audio" }
+mobius-claude = { path = "../mobius-claude" }
+mobius-core = { path = "../mobius-core" }
+mobius-mcp = { path = "../mobius-mcp" }
+# Reaping a leftover process and finding a free port, for the programs that run models.
+mobius-runtime = { path = "../mobius-runtime" }
+mobius-save = { path = "../mobius-save" }
+mobius-store = { path = "../mobius-store" }
+mobius-workspace = { path = "../mobius-workspace" }
+serde.workspace = true
+serde_json.workspace = true
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# Unpacking the sound programs' downloads.
+flate2 = "1"
+getrandom = "0.3"
+# computer.look: a picture of another program's window, sent to the model (MIT/Apache, already in the build).
+png = "0.18"
+sha2 = "0.11"
+ureq.workspace = true
+url = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure, type ImageModelChoice, type ModelTake } from '@mobius/shared';
-import { useDeviceMaker } from '../../OnThisComputer';
-import { HERE, modelKey } from '../photo/photo-make';
+import { useDeviceMaker } from '../../common/media/OnThisComputer';
+import { HERE, modelKey } from '../../common/media/photo-make';
 import { freshId, freshName, worldBox, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { guessFor, joinedTo, type Character } from './scene-character';
 import { GLTF_PICTURE, fromGltf, type PictureBytes } from './scene-gltf';
@@ -9,7 +9,7 @@ import { shapeOf } from './scene-modifiers';
 
 /**
  * Make a model, in 3D: a photo, a drawing or a few sides of one thing turned into a shape with its colors, on this
- * computer (crates/mobius-host/src/model_make.rs). Words, or a change to the picture, first become a picture. The takes
+ * computer (crates/mobius-host/src/apps/three_d/model_make.rs). Words, or a change to the picture, first become a picture. The takes
  * stay with the scene's files until one is kept or they are discarded.
  */
 export const SIDES = [{ value: 'front', label: 'Front' }, { value: 'left', label: 'Left' }, { value: 'back', label: 'Back' }, { value: 'right', label: 'Right' }] as const;

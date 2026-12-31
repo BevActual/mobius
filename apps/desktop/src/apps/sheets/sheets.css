@@ -305,6 +305,7 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-page button.sheet-fx { align-self: stretch; border: 0; background: none; cursor: default; font: inherit; font-style: italic; }
 .sheet-page button.sheet-fx:is(:hover, [data-popup-open]) { background: var(--sel); color: var(--ink); }
 .sheet-style { width: 268px; }
+.sheet-style[data-kept] { width: auto; padding-bottom: 8px; border-bottom: var(--hairline-w) solid var(--line); }
 .sheet-style .doc-style-kinds { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
 .sheet-style-line { display: grid; grid-template-columns: 44px 1fr; align-items: start; padding: 2px 4px 2px 8px; }
 .sheet-style-line > span { padding-top: 5px; color: var(--muted); font-size: var(--fs-sm); }
@@ -321,3 +322,22 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-pivot-dialog .ui-segmented, .sheet-pivot-dialog .sheet-rule-form > .ui-check, .sheet-compare-columns { grid-column: 1 / -1; }
 .sheet-compare-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-3); max-height: 200px; overflow: auto; }
 .sheet-compare-columns p { margin: 0; color: var(--muted); }
+
+/* No side bar (docs/design/desk.md): the grid fills the window. The cell and what is in it stand in the bar, and the
+   sheets and the sums float over the grid's foot. */
+.one-bar-field .sheet-formula-row { display: flex; align-items: center; height: 34px; border-radius: var(--radius-pill); background: var(--fill); overflow: hidden; }
+.one-bar-field .sheet-formula-row:focus-within { box-shadow: 0 0 0 2px var(--ink); }
+.one-bar-field .sheet-address { flex: none; box-sizing: border-box; min-width: 52px; height: 34px; padding: 0 4px 0 14px; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; text-align: left; white-space: nowrap; }
+.one-bar-field input.sheet-name-box { width: 120px; outline: none; }
+.one-bar-field .sheet-fx { flex: none; width: 28px; height: 34px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); font-style: italic; }
+.one-bar-field .sheet-formula { flex: 1; min-width: 0; height: 34px; padding: 0 14px 0 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); outline: none; }
+.one-bar-field :is(.sheet-formula, .sheet-name-box):focus { outline: none; box-shadow: none; }
+.one-bar-field .sheet-formula[data-formula] { font-family: var(--font-mono); font-size: var(--fs-sm); }
+.sheet-page[data-no-side] .sheet-foot { position: absolute; z-index: 5; inset: auto 12px 12px; justify-content: space-between; min-height: 0; padding: 0; border: 0; background: none; container-type: normal; pointer-events: none; }
+.sheet-page[data-no-side] :is(.sheet-tabs, .sheet-status) { box-sizing: border-box; flex: 0 1 auto; min-height: 36px; padding: 4px; border-radius: var(--radius-pill); background: var(--raised); box-shadow: var(--shadow-2); pointer-events: auto; }
+.sheet-page[data-no-side] .sheet-status { flex: none; align-items: center; padding: 4px 14px; }
+.sheet-page[data-no-side] :is(.sheet-tab-wrap, .sheet-tab, .sheet-tab-add, .sheet-tab-name) { border-radius: var(--radius-pill); }
+.sheet-page[data-no-side] .sheet-tab-wrap[data-current] { background: var(--fill); }
+/* The last rows can be scrolled clear of what floats there. */
+.sheet-page[data-no-side] .sheet-scroll { padding-bottom: 60px; }
+.sheet-page[data-no-side] .sheet-body[data-charts="below"] > .sheet-charts { padding-bottom: 60px; }

@@ -7,8 +7,8 @@ use mobius_audio::hear::{self, Focus};
 use mobius_audio::wav::Sound;
 
 use super::*;
-use crate::song_make::{self, Ask, DEVICE, Made, Said};
-use crate::sound_loop::ReworkAsk;
+use crate::apps::music::song_make::{self, Ask, DEVICE, Made, Said};
+use crate::apps::music::sound_loop::ReworkAsk;
 
 /// How much of the voice the listener is given at once, in seconds.
 const HEARD: f64 = 28.0;
@@ -34,7 +34,7 @@ impl Bridge {
             let makers: Vec<Value> = song_make::MAKERS
                 .iter()
                 .filter(|m| self.providers.key(m.gateway).is_some())
-                .map(|m| json!({ "with": format!("{}|{}", m.gateway, m.id), "label": m.label, "service": crate::providers::find(m.gateway).map_or(m.gateway, |g| g.name), "song": m.song }))
+                .map(|m| json!({ "with": format!("{}|{}", m.gateway, m.id), "label": m.label, "service": crate::model::providers::find(m.gateway).map_or(m.gateway, |g| g.name), "song": m.song }))
                 .collect();
             return json!({ "ok": true, "here": self.sings_here(), "makers": makers });
         }
@@ -44,6 +44,20 @@ impl Bridge {
             if method == "makeSong" { self.make_song(p, &folder, ask) } else { self.sing_again(p, &folder, ask) }
         });
         done.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
+    }
+
+    /// Where a sound is made from words: on this computer, or the server the person named, if it may be asked.
+    pub(super) fn sound_at(&self) -> Result<String, String> {
+        let preference = self.preference("soundUrl").as_str().unwrap_or("").to_owned();
+        let url = crate::apps::music::sound_make::address_on(&self.device_sound, &preference)?;
+        self.only_here.may_ask(&url, "the sound server at another address").map(|()| url)
+    }
+
+    /// Where loops and songs are made on the person's side, in the same way.
+    pub(super) fn loop_at(&self) -> Result<String, String> {
+        let preference = self.preference("loopUrl").as_str().unwrap_or("").to_owned();
+        let url = crate::apps::music::sound_loop::address_on(&self.device_loop, &preference)?;
+        self.only_here.may_ask(&url, "the loop server at another address").map(|()| url)
     }
 
     fn song_step(&self, path: &str, step: &str) {
@@ -56,8 +70,7 @@ impl Bridge {
         let asked = Ask::of(ask)?;
         self.song_step(path, "making");
         let (made, by) = if with == DEVICE {
-            let preference = lock(&self.preferences).get()["loopUrl"].as_str().unwrap_or("").to_owned();
-            let url = crate::sound_local::loop_address(&self.device_loop, &preference)?;
+            let url = self.loop_at()?;
             let made = song_make::here(&url, &asked);
             self.device_loop.touch();
             match made {
@@ -75,9 +88,9 @@ impl Bridge {
     /// Keeps a song just made: its sound first, so nothing later can lose it, then its tracks and its parts.
     fn keep_song(&self, path: &str, folder: &Path, ask: &Ask, made: Made, by: &str, with: &str) -> Result<Value, String> {
         let dir = folder.join("Samples").join("Made");
-        let stem = mobius_audio::record::file_stem(&crate::sound_make::stem_of(&ask.prompt), "Song");
+        let stem = mobius_audio::record::file_stem(&crate::apps::music::sound_make::stem_of(&ask.prompt), "Song");
         let mut about = json!({ "prompt": ask.prompt, "words": song_make::tagged(&made.words), "model": by, "with": with, "seed": ask.seed, "cost": made.cost });
-        let file = crate::sound_make::save(&dir, &stem, &song_make::wav(&made.sound)?, &about)?;
+        let file = crate::apps::music::sound_make::save(&dir, &stem, &song_make::wav(&made.sound)?, &about)?;
         let rel = format!("Samples/Made/{file}");
         let seconds = made.sound.left.len() as f64 / made.sound.rate;
         let name = file.trim_end_matches(".wav").to_owned();
@@ -100,7 +113,7 @@ impl Bridge {
         for (k, v) in [("tempo", json!(tempo)), ("key", json!(key)), ("signature", json!([signature.0, signature.1])), ("seconds", json!(seconds)), ("sections", song_make::listed(&parts))] {
             about[k] = v;
         }
-        let _ = std::fs::write(dir.join(format!("{file}.json")), about.to_string());
+        let _ = mobius_save::whole(dir.join(format!("{file}.json")), about.to_string());
         Ok(json!({
             "ok": true, "file": rel, "name": name, "seconds": seconds, "tempo": (tempo * 100.0).round() / 100.0, "key": key, "signature": [signature.0, signature.1], "downbeat": downbeat,
             "sections": song_make::listed(&parts), "placed": placed, "stems": stems, "splits": self.splits(), "by": by, "with": with, "cost": made.cost, "prompt": ask.prompt,
@@ -113,7 +126,7 @@ impl Bridge {
             return Vec::new();
         }
         self.song_step(path, "splitting");
-        let done = crate::stems::separate(&self.device_stems, folder, &crate::stems::Ask { file: file.to_owned(), start: 0.0, seconds: None, name: name.to_owned() });
+        let done = crate::apps::music::stems::separate(&self.device_stems, folder, &crate::apps::music::stems::Ask { file: file.to_owned(), start: 0.0, seconds: None, name: name.to_owned() });
         done["stems"].as_array().cloned().unwrap_or_default()
     }
 
@@ -150,13 +163,12 @@ impl Bridge {
         let length = old.left.len() as f64 / old.rate;
         let to = again.to.min(length);
         let from = again.from.min(to);
-        let preference = lock(&self.preferences).get()["loopUrl"].as_str().unwrap_or("").to_owned();
-        let url = crate::sound_local::loop_address(&self.device_loop, &preference)?;
+        let url = self.loop_at()?;
         if url.is_empty() {
             return Ok(json!({ "ok": false, "setup": true, "message": "Singing a part again happens on this computer, which is not set up for it yet." }));
         }
         self.song_step(path, "making");
-        let sung = crate::sound_loop::repaint(&url, &ReworkAsk { to, ..again.clone() }, words, from, &song_make::wav(&old)?, length);
+        let sung = crate::apps::music::sound_loop::repaint(&url, &ReworkAsk { to, ..again.clone() }, words, from, &song_make::wav(&old)?, length);
         self.device_loop.touch();
         let new = match sung {
             Ok(w) => mobius_audio::wav::read(&w)?,
@@ -166,7 +178,7 @@ impl Bridge {
         let name = again.file.rsplit('/').next().unwrap_or("Song").trim_end_matches(".wav").to_owned();
         let stem = mobius_audio::record::file_stem(&name, "Song");
         let about = json!({ "prompt": again.prompt, "words": words, "source": again.file, "from": from, "to": to, "seed": again.seed, "model": "ACE-Step 1.5" });
-        let file = crate::sound_make::save(&folder.join("Samples").join("Made"), &stem, &song_make::wav(&whole)?, &about)?;
+        let file = crate::apps::music::sound_make::save(&folder.join("Samples").join("Made"), &stem, &song_make::wav(&whole)?, &about)?;
         let rel = format!("Samples/Made/{file}");
         // Each track keeps its own sound outside the part too.
         let mut stems = self.split_song(path, folder, &rel, file.trim_end_matches(".wav"));
@@ -174,7 +186,7 @@ impl Bridge {
             let (Some(kind), Some(made)) = (s["stem"].as_str(), s["file"].as_str()) else { continue };
             let Some(was) = ask["stems"][kind].as_str() else { continue };
             let spliced = song_make::splice(&sound_of(folder, was)?, &sound_of(folder, made)?, from, to);
-            std::fs::write(folder.join(made), song_make::wav(&spliced)?).map_err(|e| format!("The part could not be saved: {e}"))?;
+            mobius_save::whole(folder.join(made), song_make::wav(&spliced)?).map_err(|e| format!("The part could not be saved: {e}"))?;
         }
         stems.retain(|s| s["file"].is_string());
         Ok(json!({ "ok": true, "file": rel, "from": from, "to": to, "stems": stems }))

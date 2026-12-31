@@ -3,7 +3,7 @@ import { getSchema } from '@tiptap/core';
 import { EditorState } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { MarkdownManager } from '@tiptap/markdown';
-import { ownMarked } from '../notes/note-files';
+import { ownMarked } from '../../common/library/note-files';
 import { DocCaption, captionNumbering, captionNumbers } from './doc-caption';
 
 const extensions = [StarterKit, DocCaption];

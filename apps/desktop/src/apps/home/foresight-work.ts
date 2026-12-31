@@ -7,7 +7,7 @@
  * shows; where they go is decided here from the email's own headers, never by a model.
  */
 import { isNotesFailure, type CalendarEvent, type ForesightLooks, type MailContent, type MobiusBridge, type NotesFailure } from '@mobius/shared';
-import { formatWith } from '../../dates';
+import { formatWith } from '../../common/time/dates';
 import { dayOf } from './brief';
 import { parseBook, readYear } from '../money/money-format';
 import { answered, asksIn, chargesFound, firstName, mailFound, mailToRead, meetingsFound, ownWords, peopleOf, promiseIn, whenSaid } from './foresight-find';

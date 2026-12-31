@@ -13,7 +13,7 @@ export interface TaskItem { /** What it was made from; absent when nothing. */ f
 export interface TaskFrom { kind: 'mail' | 'note' | 'doc' | 'page' | 'message' | 'board' | 'event'; id: string; title: string }
 /** How a task comes back once ticked off: its due date moves to the next one and it stays open. 'day', 'weekday',
  *  'week', 'month' or 'year'; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; any but
- *  chosen days may end ' after done' (counted from when it is ticked off). See apps/desktop/src/apps/tasks/task-repeat.ts. */
+ *  chosen days may end ' after done' (counted from when it is ticked off). See apps/desktop/src/common/time/task-repeat.ts. */
 export type TaskRepeat = string;
 /** A heading in a list (`## Packing`): the tasks after it, up to the next one, are its section. */
 export interface TaskHeading { line: number; text: string }
@@ -120,6 +120,8 @@ export interface CalendarBridge {
     restoreList?(list: string, text: string): Promise<{ name: string } | NotesFailure>;
     clearDone(list: string): Promise<TaskList | NotesFailure>;
     onChanged(listener: (change: TasksChanged) => void): () => void;
+    /** A list's file was saved, by another program or by Mobius itself: the lists may read differently now. */
+    onDisk?(listener: () => void): () => void;
   };
   /** The address book: the Contacts app, and the person cards in Mail and Calendar. Only the Tauri shell has it. */
   contacts?: {

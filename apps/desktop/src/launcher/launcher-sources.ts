@@ -59,7 +59,9 @@ export function findInSources(query: string, first: readonly FoundItem[] = []): 
   });
   // A command that read the whole line ("event lunch fri 1pm") is what was meant: it comes before anything found.
   const tagged = (lists: readonly (readonly FoundItem[])[]) => {
-    const all = [...first, ...lists.flatMap((list) => list)];
+    // The same thing found twice (by an open app, and by its file's name) is listed once, where it came first.
+    const seen = new Set<string>();
+    const all = [...first, ...lists.flatMap((list) => list)].filter((item) => { const key = `${item.app}:${item.id}`; return !seen.has(key) && Boolean(seen.add(key)); });
     return [...all.filter((item) => item.fields?.length), ...all.filter((item) => !item.fields?.length)];
   };
   if (answers.every((a) => !(a instanceof Promise))) return tagged(answers.map(listOf));

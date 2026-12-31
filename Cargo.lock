@@ -5206,6 +5206,7 @@ dependencies = [
 name = "mobius-agent"
 version = "0.0.0"
 dependencies = [
+ "mobius-apps",
  "mobius-core",
  "rusqlite",
  "serde",
@@ -5213,6 +5214,16 @@ dependencies = [
  "thiserror 2.0.21",
  "ts-rs",
  "ureq",
+]
+
+[[package]]
+name = "mobius-apps"
+version = "0.0.0"
+dependencies = [
+ "mobius-save",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -5248,6 +5259,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobius-center"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "flate2",
+ "getrandom 0.3.4",
+ "mobius-agent",
+ "mobius-apps",
+ "mobius-audio",
+ "mobius-claude",
+ "mobius-core",
+ "mobius-mcp",
+ "mobius-runtime",
+ "mobius-save",
+ "mobius-store",
+ "mobius-workspace",
+ "png",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "ureq",
+ "url",
+ "zip 2.6.1",
+]
+
+[[package]]
 name = "mobius-circuit"
 version = "0.0.0"
 dependencies = [
@@ -5265,6 +5304,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobius-code"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "mobius-apps",
+ "mobius-mcp",
+ "mobius-save",
+ "mobius-workspace",
+ "notify",
+ "portable-pty",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "ureq",
+ "url",
+ "zip 2.6.1",
+]
+
+[[package]]
 name = "mobius-computers"
 version = "0.0.0"
 dependencies = [
@@ -5273,6 +5332,7 @@ dependencies = [
  "getrandom 0.3.4",
  "iroh",
  "iroh-mdns-address-lookup",
+ "mobius-save",
  "mobius-sync",
  "serde",
  "serde_json",
@@ -5307,6 +5367,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobius-database"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "mobius-apps",
+ "mobius-save",
+ "mobius-sync",
+ "mobius-workspace",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "mobius-host"
 version = "0.0.0"
 dependencies = [
@@ -5320,21 +5395,25 @@ dependencies = [
  "grammers-client",
  "grammers-session",
  "keepass",
- "lettre",
- "mail-parser",
  "matrix-sdk-crypto",
  "matrix-sdk-sqlite",
  "mobius-agent",
+ "mobius-apps",
  "mobius-audio",
  "mobius-browser",
+ "mobius-center",
  "mobius-circuit",
  "mobius-claude",
+ "mobius-code",
  "mobius-computers",
  "mobius-core",
+ "mobius-database",
+ "mobius-mail",
  "mobius-mcp",
  "mobius-phone",
  "mobius-plugin-link",
  "mobius-runtime",
+ "mobius-save",
  "mobius-server",
  "mobius-store",
  "mobius-sync",
@@ -5342,10 +5421,7 @@ dependencies = [
  "notify",
  "percent-encoding",
  "png",
- "portable-pty",
  "psl",
- "pulldown-cmark",
- "regex",
  "ring",
  "ruma",
  "rusqlite",
@@ -5364,9 +5440,32 @@ dependencies = [
  "ureq",
  "url",
  "uuid",
- "webpki-roots",
  "zeroize",
  "zip 2.6.1",
+]
+
+[[package]]
+name = "mobius-mail"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "getrandom 0.3.4",
+ "lettre",
+ "mail-parser",
+ "mobius-apps",
+ "mobius-save",
+ "mobius-workspace",
+ "psl",
+ "pulldown-cmark",
+ "regex",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "ureq",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -5391,6 +5490,7 @@ dependencies = [
  "getrandom 0.3.4",
  "iroh",
  "iroh-relay",
+ "mobius-save",
  "serde",
  "serde_json",
  "tempfile",
@@ -5424,6 +5524,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobius-save"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "mobius-server"
 version = "0.0.0"
 dependencies = [
@@ -5436,6 +5545,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "mobius-save",
  "mobius-sync",
  "rcgen",
  "rusqlite",
@@ -5466,6 +5576,7 @@ dependencies = [
  "libloading 0.7.4",
  "mobius-browser",
  "mobius-host",
+ "mobius-save",
  "mobius-store",
  "mobius-workspace",
  "notify-rust",
@@ -5491,6 +5602,8 @@ name = "mobius-store"
 version = "0.0.0"
 dependencies = [
  "getrandom 0.3.4",
+ "mobius-apps",
+ "mobius-save",
  "serde",
  "serde_json",
  "tempfile",
@@ -5510,6 +5623,8 @@ dependencies = [
  "chacha20poly1305",
  "getrandom 0.3.4",
  "hkdf",
+ "mobius-apps",
+ "mobius-save",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -5533,7 +5648,9 @@ dependencies = [
  "hayagriva",
  "kamadak-exif",
  "manifold3d",
+ "mobius-apps",
  "mobius-occt",
+ "mobius-save",
  "mobius-stress",
  "mobius-worlds",
  "pdf-extract",

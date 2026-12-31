@@ -4,10 +4,10 @@ use super::*;
 impl Bridge {
     /// Tells the core about the tools this application runs. Called each time the core becomes ready.
     /// Starts one scheduled request: a new conversation, reviewable like any turn. Says which conversation it is.
-    pub(super) fn run_schedule(&self, schedule: &crate::schedules::Schedule) -> Value {
+    pub(super) fn run_schedule(&self, schedule: &crate::assistant::schedules::Schedule) -> Value {
         // An agent that was removed since: the run is Mobius's own.
         let bot = schedule.bot.as_deref().filter(|b| lock(&self.bots).get(b).is_some());
-        let conversation = crate::schedules::conversation_for_run(bot);
+        let conversation = crate::assistant::schedules::conversation_for_run(bot);
         let Some(request) = agent::parse_send(&json!({ "conversation": conversation, "text": schedule.prompt })) else {
             return failed("That request cannot be sent.");
         };
@@ -39,14 +39,14 @@ impl Bridge {
         static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _one = lock(&ONE);
         let file = self.data_dir.join("agent-triggers.json");
-        let saved: Option<Value> = mobius_store::file::read_json(&file);
+        let saved: Option<Value> = mobius_save::read_json(&file);
         // The inbox messages already looked at, by id: mail is new when its id is, whatever date it carries.
         let known: Option<std::collections::HashSet<String>> = saved.as_ref().and_then(|v| v.get("mailSeen")).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect());
         let inbox = self.mail.list("inbox", "all", "", 200);
         let messages: Vec<&Value> = inbox.as_array().map(|a| a.iter().collect()).unwrap_or_default();
         let ids: Vec<String> = messages.iter().filter_map(|m| m["id"].as_str()).map(str::to_owned).collect();
         let Some(known) = known else {
-            mobius_store::file::write_json(&file, &json!({ "mailSeen": ids }));
+            mobius_save::keep(&file, &json!({ "mailSeen": ids }));
             return;
         };
         let fresh: Vec<&Value> = messages.into_iter().filter(|m| m["id"].as_str().is_some_and(|id| !known.contains(id))).collect();
@@ -71,7 +71,7 @@ impl Bridge {
             }
         }
         let seen_now: Vec<&String> = ids.iter().filter(|id| !later.contains(*id)).collect();
-        mobius_store::file::write_json(&file, &json!({ "mailSeen": seen_now }));
+        mobius_save::keep(&file, &json!({ "mailSeen": seen_now }));
         // Oldest first, so runs start in the order the mail came.
         for m in fresh.iter().rev() {
             if later.contains(m["id"].as_str().unwrap_or("")) {
@@ -91,7 +91,7 @@ impl Bridge {
     /// Starts `bot` on `ask` in a chat of its own, as a schedule does, and tells the window so the run lands in Home's
     /// Inbox.
     pub(super) fn start_agent_run(&self, bot: &str, title: &str, ask: &str) -> bool {
-        let conversation = crate::schedules::conversation_for_run(Some(bot));
+        let conversation = crate::assistant::schedules::conversation_for_run(Some(bot));
         let Some(request) = agent::parse_send(&json!({ "conversation": conversation, "text": ask })) else {
             return false;
         };
@@ -120,7 +120,7 @@ impl Bridge {
         if self.core.status() != Status::Ready || !self.agent.settings()["configured"].as_bool().unwrap_or(false) {
             return Err("The runner's agent isn't set up.".into());
         }
-        let conversation = crate::schedules::conversation_for_run(None);
+        let conversation = crate::assistant::schedules::conversation_for_run(None);
         let ask = match &job.app {
             Some(app) => format!("{}\n\n(Sent from {} about {app}. Nobody is watching this run: never send, buy, pay or delete for good; stop and say what needs the person instead.)", job.ask, job.from),
             None => format!("{}\n\n(Sent from {}. Nobody is watching this run: never send, buy, pay or delete for good; stop and say what needs the person instead.)", job.ask, job.from),
@@ -217,9 +217,11 @@ impl Bridge {
                 if bridge.mail.later_due() {
                     (bridge.emit)("mobius:mail-changed", json!({ "by": "person" }));
                 }
-                if bridge.mail.send_due() > 0 {
-                    bridge.mail.sync(None);
+                let gone = bridge.mail.send_due();
+                if !gone.is_empty() {
+                    if gone.iter().any(|g| g["problem"].is_null()) { bridge.mail.sync(None); }
                     (bridge.emit)("mobius:mail-changed", json!({ "by": "person" }));
+                    for one in gone { (bridge.emit)("mobius:mail-gone", one); }
                 }
                 // Remind if no reply: an answer that came marks its follow-up; one whose time came unanswered is
                 // raised once, for Mail to show.
@@ -296,7 +298,7 @@ fn listen_for_mail(weak: &std::sync::Weak<Bridge>, account: &str) -> bool {
                 bridge.mail_came(account);
                 drop(bridge);
                 let began = std::time::Instant::now();
-                while let Ok(came) = server.wait_for_mail(&mut count, crate::mail::watch::WAIT, &mut || wanted()) {
+                while let Ok(came) = server.wait_for_mail(&mut count, crate::apps::mail::watch::WAIT, &mut || wanted()) {
                     failed = 0;
                     if !wanted() {
                         server.logout();
@@ -306,11 +308,16 @@ fn listen_for_mail(weak: &std::sync::Weak<Bridge>, account: &str) -> bool {
                         bridge.mail_came(account);
                     }
                 }
-                failed = crate::mail::watch::failed_after(failed, began.elapsed());
+                failed = crate::apps::mail::watch::failed_after(failed, began.elapsed());
             }
-            Err(_) => drop(bridge),
+            Err(said) => {
+                if crate::apps::mail::store::Mail::was_refused(&said) {
+                    bridge.mail_came(account);
+                }
+                drop(bridge);
+            }
         }
-        std::thread::sleep(crate::mail::watch::rest_after(failed));
+        std::thread::sleep(crate::apps::mail::watch::rest_after(failed));
         failed += 1;
     }
     true

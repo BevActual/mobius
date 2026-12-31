@@ -1,10 +1,16 @@
 //! What changed: a checkpoint for each step, the person's own stretches, taking control, and keeping or undoing changes.
 use super::*;
+use crate::assistant::turn_history::Turn;
+use crate::assistant::under_way::Back;
+use mobius_workspace::files::Workspace;
+
+/// So many turns a window is told were kept as it opens: more than a person has reviews open for.
+const KEPT_TURNS: usize = 300;
 
 impl Bridge {
     /// Let Mobius use the computer through the window system. Its tools are offered only while the person has
     /// "Let Mobius use this computer" on.
-    pub fn set_computer(self: &Arc<Self>, computer: Arc<dyn crate::computer::Computer>) {
+    pub fn set_computer(self: &Arc<Self>, computer: Arc<dyn crate::computer_use::computer::Computer>) {
         if self.computer.set(computer.clone()).is_ok() {
             self.offer_computer(self.preference("computerUse") == Value::Bool(true));
             let bridge = Arc::downgrade(self);
@@ -18,7 +24,7 @@ impl Bridge {
 
     /// The person used their own mouse or keyboard while Mobius was acting in another program: the turn that was
     /// acting pauses (they took over), or stops (Esc twice). Input long after Mobius last acted is theirs alone.
-    pub(super) fn person_acted(&self, person: crate::computer::Person) {
+    pub(super) fn person_acted(&self, person: crate::computer_use::computer::Person) {
         let conversation = {
             let mut acting = lock(&self.computer_acting);
             let Some((conversation, at, paused)) = acting.as_mut() else { return };
@@ -27,12 +33,12 @@ impl Bridge {
                 return;
             }
             match person {
-                crate::computer::Person::TookOver if *paused => return,
-                crate::computer::Person::TookOver => *paused = true,
-                crate::computer::Person::Stopped => {}
+                crate::computer_use::computer::Person::TookOver if *paused => return,
+                crate::computer_use::computer::Person::TookOver => *paused = true,
+                crate::computer_use::computer::Person::Stopped => {}
             }
             let conversation = conversation.clone();
-            if person == crate::computer::Person::Stopped {
+            if person == crate::computer_use::computer::Person::Stopped {
                 *acting = None;
             }
             conversation
@@ -41,10 +47,10 @@ impl Bridge {
             computer.show(None);
         }
         match person {
-            crate::computer::Person::TookOver => {
+            crate::computer_use::computer::Person::TookOver => {
                 let _ = self.agent.control(&conversation, true, None);
             }
-            crate::computer::Person::Stopped => self.agent.cancel(&conversation),
+            crate::computer_use::computer::Person::Stopped => self.agent.cancel(&conversation),
         }
     }
 
@@ -53,7 +59,7 @@ impl Bridge {
         if self.computer.get().is_none() {
             return;
         }
-        for tool in crate::computer::tool_descriptions() {
+        for tool in crate::computer_use::computer::tool_descriptions() {
             if on {
                 let _ = self.core.call("tools.register_external", tool, Duration::from_secs(5));
             } else {
@@ -62,49 +68,93 @@ impl Bridge {
         }
     }
 
-    /// After a call that may have changed the workspace: a checkpoint, so what that one step changed can be listed and
-    /// put back on its own. Reading calls, the browser's and the web's change nothing there and take none.
+    /// A call that may change the workspace starts: the chat is at work there from now on, and a checkpoint is taken
+    /// of what is there before it, so nothing done since its last step (by the person, another chat or another
+    /// program) is counted as this one's. When a quick look sees that nothing was done, the last checkpoint is it.
+    pub(super) fn begin_step(&self, params: &Value, tool: &str) -> Option<StepBegun> {
+        if !(may_change_workspace(tool) || mobius_mcp::hub::is_mcp_tool(tool)) {
+            return None;
+        }
+        let conversation = params["conversation"].as_str()?;
+        wait_for_marks(&self.marking);
+        let turn = self.turn_history.running_start(conversation)?;
+        let id = self.hands.begin(Some(conversation), &params["arguments"], hands::area_of(tool));
+        match self.hands.mark(&self.workspace, "before a step of the assistant's turn", false) {
+            Ok(Some(before)) => {
+                let step = crate::assistant::under_way::Step { conversation: conversation.to_owned(), turn: turn.clone(), before: before.clone(), began: SystemTime::now() };
+                let noted = self.under_way.step(id, step);
+                Some(StepBegun { id, turn, before, noted })
+            }
+            other => {
+                if let Err(error) = other {
+                    eprintln!("[changes] no mark before {tool}: {error}");
+                }
+                self.hands.end(id);
+                None
+            }
+        }
+    }
+
+    /// The call ended (`ok`, or refused or failed part of the way): a checkpoint, so what that one step changed can be
+    /// listed and put back on its own. Reading calls, the browser's and the web's change nothing there and take none.
     ///
     /// The checkpoint is taken in the background, beside the model's next answer: on the PC each took about half a
-    /// second, and every write waited for it before its result went back. The step is noted at once, in order; its
-    /// checkpoint is filled in when taken. Whatever needs it waits for it as for the turn's first (`wait_for_marks`):
-    /// the next call that may change the workspace, the turn's end, the changes window and the person taking over.
-    pub(super) fn mark_step(&self, params: &Value, tool: &str) {
-        let (Some(conversation), Some(call)) = (params["conversation"].as_str(), params["call_id"].as_str()) else {
-            return;
-        };
-        let Some(turn) = lock(&self.turn_marks).get(conversation).cloned() else {
-            return;
-        };
+    /// second, and every write waited for it before its result went back. The step is noted at once, in order; what it
+    /// changed is filled in when taken. Whatever needs it waits for it as for the turn's first (`wait_for_marks`):
+    /// the next call that may change the workspace, the turn's end and the changes window.
+    pub(super) fn mark_step(&self, params: &Value, tool: &str, ok: bool, begun: Option<StepBegun>) {
+        let conversation = params["conversation"].as_str().unwrap_or("").to_owned();
+        let call = params["call_id"].as_str().unwrap_or("").to_owned();
+        let turn = begun.as_ref().map(|b| b.turn.clone()).or_else(|| lock(&self.turn_marks).get(&conversation).cloned());
         // Every call is noted, a reading one without a checkpoint, so a call is told apart from an earlier one with the
         // same id (some models number their calls afresh in each answer) by how many came before it.
-        let nth = {
+        let mut nth = 0;
+        if let (true, false, Some(turn)) = (ok, call.is_empty(), &turn) {
             let mut steps = lock(&self.step_marks);
-            let list = steps.entry(conversation.to_owned()).or_default();
+            let list = steps.entry(conversation.clone()).or_default();
             // Only the last turn's steps are kept.
-            list.retain(|s| s.turn == turn);
-            let nth = list.iter().filter(|s| s.call == call && s.tool == tool).count();
-            list.push(StepMark { turn: turn.clone(), call: call.to_owned(), tool: tool.to_owned(), nth, after: None, undone: false, put_back: Vec::new() });
-            nth
-        };
-        if !may_change_workspace(tool) {
-            return;
+            list.retain(|s| s.turn == *turn);
+            nth = list.iter().filter(|s| s.call == call && s.tool == tool).count();
+            list.push(StepMark { turn: turn.clone(), call: call.clone(), tool: tool.to_owned(), nth, undone: false, wrote: Vec::new() });
         }
+        let Some(StepBegun { id, turn, before, noted }) = begun else { return };
         let workspace = mobius_workspace::files::Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
-        let steps = Arc::clone(&self.step_marks);
-        let (conversation, call, tool) = (conversation.to_owned(), call.to_owned(), tool.to_owned());
+        let (steps, hands, history) = (Arc::clone(&self.step_marks), Arc::clone(&self.hands), Arc::clone(&self.turn_history));
+        let (tool, ended) = (tool.to_owned(), SystemTime::now());
         self.queue_mark(move || {
+            let _noted = noted;
             let started = std::time::Instant::now();
-            let after = match workspace.mark("after a step of the assistant's turn") {
-                Ok(after) => after,
+            // A step that is there to change something is looked at file by file; one that failed or that another
+            // program did only when a quick look sees a change.
+            let sure = ok && may_change_workspace(&tool);
+            let settled = hands.mark(&workspace, "after a step of the assistant's turn", sure).and_then(|after| {
+                let after = after.ok_or("nothing was saved")?;
+                let settled = if after == before { hands::Settled::default() } else { hands.settle(&workspace, id, &before, &after, ended)? };
+                Ok((after, settled))
+            });
+            slow("tool", "checkpoint after the step", started);
+            let (after, settled) = match settled {
+                Ok(done) => done,
                 Err(error) => {
-                    eprintln!("[changes] no mark after {tool}: {error}");
-                    None
+                    eprintln!("[changes] what {tool} changed is not known: {error}");
+                    hands.end(id);
+                    return;
                 }
             };
-            slow("tool", "checkpoint after the step", started);
-            if let Some(step) = lock(&steps).get_mut(&conversation).and_then(|l| l.iter_mut().find(|s| s.turn == turn && s.call == call && s.tool == tool && s.nth == nth)) {
-                step.after = after;
+            // A command left running goes on writing in its project, until the turn ends.
+            if tool == "code.start" && ok { hands.linger(&conversation, id, &after, true) } else { hands.end(id) }
+            let moved = if matches!(tool.as_str(), "files.move" | "files.rename") {
+                let files: Vec<String> = settled.wrote.iter().map(|w| w.path.clone()).collect();
+                workspace.left_out_moves(&before, Some(&after), &files).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            hands.knows(&conversation, &settled.wrote);
+            if !settled.wrote.is_empty() || !moved.is_empty() {
+                history.wrote(&conversation, &turn, &settled.wrote, moved, settled.together);
+            }
+            if let Some(step) = lock(&steps).get_mut(&conversation).and_then(|l| l.iter_mut().find(|s| ok && s.turn == turn && s.call == call && s.tool == tool && s.nth == nth)) {
+                step.wrote = settled.wrote;
             }
         });
     }
@@ -121,101 +171,6 @@ impl Bridge {
         if let Err(std::sync::mpsc::SendError(job)) = self.mark_queue.send(job) {
             job();
         }
-    }
-
-    /// How many of the last turn's steps took a checkpoint so far.
-    pub(super) fn steps_taken(&self, conversation: &str) -> usize {
-        lock(&self.turn_marks).get(conversation).cloned().map_or(0, |turn| self.steps_of(conversation, &turn).len())
-    }
-
-    /// The checkpoint as the person takes over (`theirs`) or hands back, when the conversation has a turn: it opens or
-    /// closes their stretch of the turn.
-    pub(super) fn control_mark(&self, conversation: &str, theirs: bool) -> Option<String> {
-        lock(&self.turn_marks).get(conversation)?;
-        // A step's checkpoint still being taken comes first, so the person's stretch starts (or ends) after it.
-        wait_for_marks(&self.marking);
-        match self.workspace.mark(if theirs { "the person took over" } else { "the person handed back" }) {
-            Ok(at) => at,
-            Err(error) => {
-                eprintln!("[changes] no mark as control changed: {error}");
-                None
-            }
-        }
-    }
-
-    pub(super) fn open_yours(&self, conversation: &str, at: String) {
-        self.control_window(conversation, at, None);
-    }
-
-    /// Closes the person's stretch at `at`, after `steps` of Mobius's steps.
-    pub(super) fn close_yours(&self, conversation: &str, at: String, steps: usize) {
-        self.control_window(conversation, at, Some(steps));
-    }
-
-    pub(super) fn control_window(&self, conversation: &str, at: String, back_after: Option<usize>) {
-        let Some(turn) = lock(&self.turn_marks).get(conversation).cloned() else { return };
-        let mut all = lock(&self.yours);
-        let list = all.entry(conversation.to_owned()).or_default();
-        list.retain(|y| y.turn == turn);
-        match back_after {
-            None => {
-                if !list.iter().any(|y| y.to.is_none()) {
-                    list.push(Yours { turn, from: at, to: None, steps_before_back: 0 });
-                }
-            }
-            Some(steps) => {
-                if let Some(open) = list.iter_mut().find(|y| y.to.is_none()) {
-                    open.to = Some(at);
-                    open.steps_before_back = steps;
-                }
-            }
-        }
-    }
-
-    /// Files only the person changed during the turn (while they had control) and no step of Mobius's touched: theirs,
-    /// so the turn neither lists them nor puts them back. `end` is the turn's end, or None while it runs.
-    pub(super) fn yours_only(&self, conversation: &str, turn: &str, end: Option<&str>) -> std::collections::HashSet<String> {
-        let (windows, resumes): (Vec<(String, Option<String>)>, std::collections::HashMap<usize, String>) = {
-            let all = lock(&self.yours);
-            let mine: Vec<&Yours> = all.get(conversation).into_iter().flatten().filter(|y| y.turn == turn).collect();
-            (
-                mine.iter().map(|y| (y.from.clone(), y.to.clone().or_else(|| end.map(str::to_owned)))).collect(),
-                mine.iter().filter_map(|y| y.to.clone().map(|to| (y.steps_before_back, to))).collect(),
-            )
-        };
-        if windows.is_empty() {
-            return std::collections::HashSet::new();
-        }
-        let mut theirs: std::collections::HashSet<String> = std::collections::HashSet::new();
-        for (from, to) in windows {
-            let changed = match &to {
-                Some(to) => self.workspace.changed_between(&from, to),
-                None => self.workspace.changed_since(&from),
-            };
-            theirs.extend(changed.unwrap_or_default());
-        }
-        for (i, (_, before, after)) in self.steps_of(conversation, turn).into_iter().enumerate() {
-            // The first step after a hand back counts from there.
-            let before = resumes.get(&i).cloned().unwrap_or(before);
-            for path in self.workspace.changed_between(&before, &after).unwrap_or_default() {
-                theirs.remove(&path);
-            }
-        }
-        theirs
-    }
-
-    /// The last turn's steps (begun at `turn`) that took a checkpoint, with the checkpoint before each.
-    pub(super) fn steps_of(&self, conversation: &str, turn: &str) -> Vec<(StepMark, String, String)> {
-        let steps = lock(&self.step_marks);
-        let mut before = turn.to_owned();
-        let mut out = Vec::new();
-        for step in steps.get(conversation).into_iter().flatten().filter(|s| s.turn == turn) {
-            if let Some(after) = &step.after {
-                out.push((step.clone(), before.clone(), after.clone()));
-                before = after.clone();
-            }
-        }
-        out
     }
 
     /// The tab a browser tool used is the task's while it runs: read by Mobius, or driven by it (opening, clicking,
@@ -242,7 +197,7 @@ impl Bridge {
             Ok(Some(mark)) => {
                 let mut marks = lock(&self.turn_marks);
                 marks.insert(conversation.to_owned(), mark.clone());
-                mobius_store::file::write_json(&self.data_dir.join("turn-marks.json"), &json!(*marks));
+                mobius_save::keep(&self.data_dir.join("turn-marks.json"), &json!(*marks));
                 self.turn_history.started(conversation, &mark, ask);
             }
             Ok(None) => {}
@@ -253,48 +208,25 @@ impl Bridge {
     /// What the last agent turn of a conversation changed in the workspace, and putting it back.
     /// Open pages and lists reload with what was put back; `undo` adds no new marks.
     pub(super) fn reload_after_undo(&self, path: Option<&str>) {
-        let note = path.and_then(|p| p.strip_prefix("notes/"));
-        let list = path.and_then(|p| p.strip_prefix("tasks/")).and_then(|p| p.strip_suffix(".md"));
-        (self.emit)("mobius:notes-changed", json!({ "path": note, "by": "undo" }));
-        (self.emit)("mobius:docs-changed", json!({ "path": path.and_then(|p| p.strip_prefix("docs/")), "by": "undo" }));
-        (self.emit)("mobius:slides-changed", json!({ "path": path.and_then(|p| p.strip_prefix("slides/")), "by": "undo" }));
-        (self.emit)("mobius:designs-changed", json!({ "path": path.and_then(|p| p.strip_prefix("designs/")), "by": "undo" }));
-        (self.emit)("mobius:boards-changed", json!({ "path": path.and_then(|p| p.strip_prefix("boards/")), "by": "undo" }));
-        (self.emit)("mobius:publish-changed", json!({ "path": path.and_then(|p| p.strip_prefix("publish/")), "by": "undo" }));
-        (self.emit)("mobius:motion-changed", json!({ "path": path.and_then(|p| p.strip_prefix("motion/")), "by": "undo" }));
-        (self.emit)("mobius:cad-changed", json!({ "path": path.and_then(|p| p.strip_prefix("cad/")), "by": "undo" }));
-        (self.emit)("mobius:scene-changed", json!({ "path": path.and_then(|p| p.strip_prefix("scene/")), "by": "undo" }));
-        (self.emit)("mobius:circuits-changed", json!({ "path": path.and_then(|p| p.strip_prefix("circuits/")), "by": "undo" }));
-        (self.emit)("mobius:rooms-changed", json!({ "path": path.and_then(|p| p.strip_prefix("rooms/")), "by": "undo" }));
-        (self.emit)("mobius:notebooks-changed", json!({ "path": path.and_then(|p| p.strip_prefix("notebooks/")), "by": "undo" }));
-        (self.emit)("mobius:money-changed", json!({ "path": path.and_then(|p| p.strip_prefix("money/")), "by": "undo" }));
-        (self.emit)("mobius:forms-changed", json!({ "path": path.and_then(|p| p.strip_prefix("forms/")), "by": "undo" }));
-        (self.emit)("mobius:cards-changed", json!({ "path": path.and_then(|p| p.strip_prefix("cards/")), "by": "undo" }));
-        (self.emit)("mobius:type-changed", json!({ "path": path.and_then(|p| p.strip_prefix("type/")), "by": "undo" }));
-        (self.emit)("mobius:media-changed", json!({ "path": path.and_then(|p| p.strip_prefix("media/")), "by": "undo" }));
-        (self.emit)("mobius:pdf-changed", json!({ "path": path.and_then(|p| p.strip_prefix("pdf/")), "by": "undo" }));
-        (self.emit)("mobius:views-changed", json!({ "path": path.and_then(|p| p.strip_prefix("views/")), "by": "undo" }));
-        (self.emit)("mobius:research-changed", json!({ "path": path.and_then(|p| p.strip_prefix("research/")), "by": "undo" }));
-        (self.emit)("mobius:reading-changed", json!({ "path": path.and_then(|p| p.strip_prefix("reading/")), "by": "undo" }));
-        (self.emit)("mobius:wiki-changed", json!({ "path": path.and_then(|p| p.strip_prefix("wiki/")), "by": "undo" }));
-        (self.emit)("mobius:databases-changed", json!({ "name": path.and_then(|p| p.strip_prefix("databases/")).and_then(|p| p.strip_suffix(".sqlite").or(p.strip_suffix(".list.json"))), "by": "undo" }));
-        (self.emit)("mobius:songs-changed", json!({ "path": path.and_then(|p| p.strip_prefix("studio/")), "by": "undo" }));
-        (self.emit)("mobius:skills-changed", json!({ "name": path.and_then(|p| p.strip_prefix("skills/")).and_then(|p| p.split('/').next()), "by": "undo" }));
-        (self.emit)("mobius:video-changed", json!({ "project": path.and_then(|p| p.strip_prefix("video/")).and_then(|p| p.split('/').next()), "by": "undo" }));
-        (self.emit)("mobius:photos-changed", json!({ "path": path.and_then(|p| p.strip_prefix("photos/")).map(|p| p.strip_suffix(mobius_workspace::photos::EDITS_SUFFIX).unwrap_or(p)), "by": "undo" }));
-        (self.emit)("mobius:sheets-changed", json!({ "workbook": path.and_then(|p| p.strip_prefix("sheets/")).and_then(|p| p.split('/').next()), "by": "undo" }));
-        (self.emit)("mobius:tasks-changed", json!({ "list": list, "by": "undo" }));
-        if path.is_none_or(|p| p.starts_with("code/")) {
-            let inner = path.and_then(|p| p.strip_prefix("code/")).and_then(|p| p.split_once('/'));
-            (self.emit)("mobius:code-changed", json!({ "project": inner.map(|i| i.0), "path": inner.map(|i| i.1), "by": "undo" }));
-        }
-        if path.is_none_or(|p| p.starts_with("calendar/")) {
-            (self.emit)("mobius:calendar-changed", json!({ "calendar": path.and_then(calendar_of_path), "by": "undo" }));
+        // One file is told to the app that keeps it; a whole turn, or a file of no app, to every app.
+        let of_one = path.is_some_and(|p| mobius_apps::things().any(|t| t.holds(p)));
+        for thing in mobius_apps::things().filter(|t| !of_one || path.is_some_and(|p| t.holds(p))) {
+            let (event, said) = thing.changed(path, "undo");
+            (self.emit)(&event, said);
         }
     }
 
     pub(super) fn changes_call(&self, method: &str, args: &[Value]) -> Out {
         let arg = |i: usize| args.get(i).unwrap_or(&Value::Null);
+        // What the person kept, for a window as it opens. It waits for nothing: no turn being saved changes it.
+        if method == "keptTurns" {
+            let turns: Vec<Value> = self.turn_history.kept_turns(KEPT_TURNS).into_iter().map(|(c, t)| json!({ "conversation": c, "start": t.start, "kept": t.kept })).collect();
+            return Ok(json!({ "ok": true, "turns": turns }));
+        }
+        if method == "waiting" {
+            wait_for_marks(&self.ending);
+            return Ok(json!({ "ok": true, "waiting": self.waiting_for_keep(arg(0).as_u64().unwrap_or(0)) }));
+        }
         let Some(conversation) = arg(0).as_str().filter(|c| is_conversation_id(c)) else {
             return Ok(failed("That conversation is not known."));
         };
@@ -308,168 +240,183 @@ impl Bridge {
         let started = std::time::Instant::now();
         // Putting something back writes files here; in a remote project (code_remote.rs) they go to its remote too.
         let writes = matches!(method, "undo" | "undoFile" | "undoFiles" | "undoStep" | "undoTurnFile" | "rewind" | "undoRewind");
-        let before = if writes && crate::code_remote::any(self.workspace.root()) { self.workspace.mark("before putting back").ok().flatten() } else { None };
+        let before = if writes && crate::apps::code::code_remote::any(self.workspace.root()) { self.workspace.mark("before putting back").ok().flatten() } else { None };
+        // Several files at once: finished at the next start, should this one be cut off half way.
+        let long = matches!(method, "undo" | "undoFiles" | "rewind" | "undoRewind");
+        if long {
+            let rewound = lock(&self.rewound).as_ref().filter(|_| method == "undoRewind").and_then(|r| serde_json::to_value(r).ok());
+            self.under_way.back(Some(Back { method: method.to_owned(), args: args.to_vec(), turn: lock(&self.turn_marks).get(conversation).cloned(), rewound, tries: 0 }));
+        }
         let out = self.changes_answer(method, conversation, args);
+        if long {
+            self.under_way.back(None);
+        }
         if let Some(before) = before
             && let Ok(Some(after)) = self.workspace.mark("after putting back")
             && let Ok(changed) = self.workspace.changed_between(&before, &after)
         {
-            crate::code_remote::send_changes(self.workspace.root(), &changed);
+            crate::apps::code::code_remote::send_changes(self.workspace.root(), &changed);
         }
         slow("changes", method, started);
         out
     }
 
+    /// What the last run was in the middle of when it was cut off (a power cut, a crash): its turns end, with all they
+    /// wrote on their lists, and what it was putting back goes back whole.
+    pub(super) fn finish_cut_off(&self) {
+        let workspace = Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
+        let (under_way, history) = (Arc::clone(&self.under_way), Arc::clone(&self.turn_history));
+        if !history.unfinished().is_empty() {
+            let ending = Arc::clone(&self.ending);
+            *lock(&ending.0) += 1;
+            self.queue_mark(move || {
+                if let Err(error) = under_way.end_turns(&history, &workspace) {
+                    eprintln!("[changes] what a turn that was cut off changed is not known: {error}");
+                }
+                marked(&ending);
+            });
+        }
+        let Some(back) = self.under_way.left_back() else { return };
+        let Some(conversation) = back.args.first().and_then(Value::as_str).filter(|c| is_conversation_id(c)).map(str::to_owned) else { return };
+        // The last turn is another one now: what was asked is not about it.
+        if lock(&self.turn_marks).get(&conversation) != back.turn.as_ref() {
+            return;
+        }
+        wait_for_marks(&self.marking);
+        if let Some(rewound) = back.rewound.clone().and_then(|r| serde_json::from_value(r).ok()) {
+            *lock(&self.rewound) = Some(rewound);
+        }
+        self.under_way.back(Some(back.clone()));
+        if let Err(error) = self.changes_answer(&back.method, &conversation, &back.args) {
+            eprintln!("[changes] a {} that was cut off could not be finished: {error:?}", back.method);
+        }
+        self.under_way.back(None);
+    }
+
+    /// The files a turn changed that are not back as they were before it, and its moves. A file put back (by a step's
+    /// Undo, or one file's) is no longer its change: it leaves the list, and an app's review bar goes with its last file.
+    /// It stays out after the person edits it again: it is theirs now.
+    fn still_changed(&self, turn: &Turn, changes: &hands::Changes) -> Result<(Vec<String>, Vec<(String, String)>), String> {
+        let (mut files, mut moves) = hands::listed(&self.workspace, turn, changes);
+        let now = self.workspace.versions_now(&changes.files())?;
+        let gone: std::collections::HashSet<&str> = changes.wrote.iter().filter(|w| !w.stands() || now.get(&w.path) == w.was.as_ref()).map(|w| w.path.as_str()).collect();
+        files.retain(|f| !gone.contains(f.as_str()));
+        moves.retain(|(from, to)| !(gone.contains(from.as_str()) && gone.contains(to.as_str())));
+        Ok((files, moves))
+    }
+
+    /// What waits for the person's Keep, a file at a time: each conversation's last finished turn that began at or
+    /// after `since`, and what it changed that is neither kept nor put back. Newest first.
+    fn waiting_for_keep(&self, since: u64) -> Vec<Value> {
+        let mut turns = self.turn_history.waiting(since);
+        turns.sort_by_key(|(_, t)| std::cmp::Reverse(t.when));
+        let mut out = Vec::new();
+        for (conversation, turn) in turns.iter().filter(|(_, t)| t.end.is_some()) {
+            let files = match hands::changes_of(&self.workspace, turn).and_then(|changes| self.still_changed(turn, &changes)) {
+                Ok((files, _)) => files,
+                Err(e) => {
+                    eprintln!("[changes] what waits for Keep in one conversation could not be read: {e}");
+                    continue;
+                }
+            };
+            out.extend(files.iter().filter(|f| !turn.kept(f)).map(|f| json!({ "path": f, "conversation": conversation, "start": turn.start, "when": turn.when })));
+        }
+        out
+    }
+
     pub(super) fn changes_answer(&self, method: &str, conversation: &str, args: &[Value]) -> Out {
         let arg = |i: usize| args.get(i).unwrap_or(&Value::Null);
-        // The person kept a turn's changes (all of them, or one app's folder): sync may send them now.
+        // The person kept a turn's changes (all of them, one app's folder or one file): sync may send them now, and every
+        // window hears of it.
         if method == "kept" {
             let (Some(start), folder) = (arg(1).as_str().filter(|c| mobius_workspace::checkpoints::is_checkpoint_id(c)), arg(2).as_str().unwrap_or("")) else {
                 return Ok(failed("Which turn?"));
             };
-            if !folder.is_empty() && !is_app_folder(folder) {
-                return Ok(failed("That is not a workspace folder."));
+            if !folder.is_empty() && !is_app_folder(folder) && !mobius_workspace::checkpoints::is_inner_path(folder) {
+                return Ok(failed("That is not in the workspace."));
             }
             if !self.turn_history.keep(conversation, start, folder) {
                 return Ok(failed("That turn is not known."));
             }
             self.syncs.kept();
             self.server_sync.saved();
+            (self.emit)("mobius:kept", json!({ "conversation": conversation, "start": start, "kept": folder }));
             return Ok(json!({ "ok": true }));
         }
         if let Some(out) = self.older_turns_call(method, conversation, args) {
             return Ok(out);
         }
         let mark = lock(&self.turn_marks).get(conversation).cloned();
-        let Some(mark) = mark else {
+        let Some(turn) = mark.and_then(|mark| self.turn_history.find(conversation, &mark)) else {
             return Ok(match method {
                 "lastTurn" => json!({ "checkpoint": null, "files": [] }),
                 "steps" => json!({ "ok": true, "steps": [] }),
                 _ => failed("There is nothing to undo."),
             });
         };
-        // Once the turn has ended, only what it changed is its own: what the person (or anything else) changed after
-        // its end is theirs, never listed with the turn and never put back by its Undo.
-        let end = self.turn_history.find(conversation, &mark).and_then(|t| t.end);
-        let turn_files = || match &end {
-            Some(end) => self.workspace.changed_between(&mark, end),
-            None => self.workspace.changed_since(&mark),
+        let turn = self.up_to_now(conversation, turn);
+        // Only what its own steps changed is the turn's: what the person, another chat or another program changed
+        // meanwhile or since is theirs, never listed with the turn and never put back by its Undo.
+        let changes = match hands::changes_of(&self.workspace, &turn) {
+            Ok(changes) => changes,
+            Err(e) => return Ok(failed(e)),
         };
-        let changed_later = |path: &str| end.as_deref().and_then(|e| self.workspace.changed_since(e).ok()).is_some_and(|f| f.iter().any(|p| p == path));
+        let mine = |path: &str| changes.wrote.iter().find(|w| w.path == path);
+        const RUNNING: &str = "Mobius is still working on that turn.";
+        let read = |text: Result<Option<String>, String>| match text {
+            Ok(text) => json!({ "ok": true, "text": text }),
+            Err(e) => failed(e),
+        };
         Ok(match method {
             // A move is listed as both its paths in `files`, and paired in `moves`, so the window counts it once.
-            "lastTurn" => match self.workspace.turn_diff(&mark, end.as_deref()) {
-                Ok(mut diff) => {
-                    let left_out = self.workspace.left_out_moves(&mark, end.as_deref(), &diff.files).unwrap_or_default();
-                    // Once the turn has ended, a file put back as it was before it (by a step's Undo, or one file's) is
-                    // no longer its change: it leaves the list, and an app's review bar goes with its last file.
-                    if end.is_some()
-                        && let Ok(now) = self.workspace.changed_since(&mark)
-                    {
-                        let now: std::collections::HashSet<String> = now.into_iter().collect();
-                        // A file a step's Undo put back stays out after the person edits it again: it is theirs now.
-                        let put_back: std::collections::HashSet<String> = lock(&self.step_marks)
-                            .get(conversation)
-                            .map(|l| l.iter().filter(|s| s.turn == mark).flat_map(|s| s.put_back.iter().cloned()).collect())
-                            .unwrap_or_default();
-                        let now: std::collections::HashSet<String> = now.into_iter().filter(|f| !put_back.contains(f)).collect();
-                        diff.files.retain(|f| now.contains(f));
-                        diff.moves.retain(|(from, to)| now.contains(from) || now.contains(to));
-                    }
-                    // What the person changed while they had control is theirs.
-                    let yours = self.yours_only(conversation, &mark, end.as_deref());
-                    diff.files.retain(|f| !yours.contains(f));
-                    diff.moves.retain(|(from, to)| !(yours.contains(from) && yours.contains(to)));
-                    let (files, moves) = turn_changes(diff, left_out);
-                    json!({ "checkpoint": mark, "files": files, "moves": moves })
-                }
-                Err(e) => failed(e),
-            },
-            "undo" => match (&end, turn_files()) {
-                // Still running: everything since its start is the turn's.
-                (None, _) => match self.workspace.restore(&mark) {
-                    Ok(()) => {
-                        self.reload_after_undo(None);
-                        json!({ "ok": true })
-                    }
+            "lastTurn" => {
+                match self.still_changed(&turn, &changes) {
+                    Ok((files, moves)) => json!({ "checkpoint": turn.start, "files": files, "moves": moves_json(&moves) }),
                     Err(e) => failed(e),
-                },
-                (Some(end), Ok(files)) => {
-                    // The turn's files only; one changed again since is left as it is, and said.
-                    // What the person changed while they had control stays as they left it.
-                    let yours = self.yours_only(conversation, &mark, Some(end));
-                    let (kept, back): (Vec<String>, Vec<String>) = files.into_iter().filter(|path| !yours.contains(path)).partition(|path| changed_later(path));
-                    // All at once: one by one, each took a checkpoint of its own, and a tidy of a hundred files took
-                    // most of a minute to undo.
-                    if let Err(e) = self.workspace.restore_turn(&mark, end, &back) {
-                        return Ok(failed(e));
-                    }
-                    self.reload_after_undo(None);
-                    json!({ "ok": true, "kept": kept })
                 }
-                (Some(_), Err(e)) => failed(e),
-            },
+            }
+            // The turn's files only; one changed again since is left as it is, and said.
+            "undo" => self.put_turn_back(conversation, &turn, &changes, None),
             // Several of the turn's files back at once (a Discard), with one checkpoint rather than one each. When they are
             // all its files, what its moves left behind (archives, the folders it made) goes back too, as Undo does.
             "undoFiles" => {
                 let asked: Vec<String> = arg(1).as_array().map(|l| l.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
-                match (&end, turn_files()) {
-                    // None of them is this turn's (another was asked since): nothing would go back, so it isn't said to.
-                    (Some(end), Ok(files))
-                        if !asked.is_empty()
-                            && !files.iter().any(|f| asked.contains(f))
-                            && !self.workspace.left_out_moves(&mark, Some(end), &files).unwrap_or_default().iter().any(|(from, to)| asked.contains(from) || asked.contains(to)) =>
-                    {
-                        failed("That turn did not change it.")
-                    }
-                    (Some(end), Ok(files)) => {
-                        let (kept, back): (Vec<String>, Vec<String>) = files.iter().filter(|f| asked.contains(f)).cloned().partition(|path| changed_later(path));
-                        let whole = files.iter().all(|f| asked.contains(f) || changed_later(f) || f.starts_with(".comments/"));
-                        // A move of a file checkpoints leave out goes back by its own paths when only it was asked for;
-                        // when the whole turn goes back, the noted moves bring it back with the rest.
-                        let left_out: Vec<(String, String)> = if whole { Vec::new() } else { self.workspace.left_out_moves(&mark, Some(end), &files).unwrap_or_default().into_iter().filter(|(from, to)| asked.contains(from) && asked.contains(to)).collect() };
-                        let done = if whole { self.workspace.restore_turn(&mark, end, &back) } else { self.workspace.restore_paths(&mark, &back).and_then(|()| self.workspace.move_back(&left_out)) };
-                        match done {
-                            Ok(()) => {
-                                self.reload_after_undo(None);
-                                json!({ "ok": true, "kept": kept })
-                            }
-                            Err(e) => failed(e),
-                        }
-                    }
-                    (None, _) => failed("Mobius is still working on that turn."),
-                    (Some(_), Err(e)) => failed(e),
+                if turn.end.is_none() {
+                    return Ok(failed(RUNNING));
                 }
+                // None of them is this turn's (another was asked since): nothing would go back, so it isn't said to.
+                if !asked.is_empty() && !asked.iter().any(|a| mine(a).is_some() || changes.moved.iter().any(|(from, to)| from == a || to == a)) {
+                    return Ok(failed("That turn did not change it."));
+                }
+                self.put_turn_back(conversation, &turn, &changes, Some(&asked))
             }
             // The file as it was before the turn, to show what changed. `null` when the turn made it.
             "before" => match arg(1).as_str() {
-                Some(path) => match self.workspace.read_at(&mark, path) {
-                    Ok(text) => json!({ "ok": true, "text": text }),
-                    Err(e) => failed(e),
-                },
+                Some(path) => read(self.read_before(&turn, path)),
                 None => failed("Which file?"),
             },
             // The file as the turn left it, so an app can tell what the person changed since from what the turn did.
-            "after" => match (arg(1).as_str(), &end) {
-                (Some(path), Some(end)) => match self.workspace.read_at(end, path) {
-                    Ok(text) => json!({ "ok": true, "text": text }),
-                    Err(e) => failed(e),
-                },
-                (Some(_), None) => failed("Mobius is still working on that turn."),
+            "after" => match (arg(1).as_str(), &turn.end) {
+                (Some(path), Some(end)) => read(match mine(path) {
+                    Some(w) => w.left.as_deref().map_or(Ok(None), |v| self.workspace.read_version(v)),
+                    None => self.workspace.read_at(end, path),
+                }),
+                (Some(_), None) => failed(RUNNING),
                 (None, _) => failed("Which file?"),
             },
             // Each step of the turn that changed something: its call, its files, and whether it was put back already.
             "steps" => {
-                let steps: Vec<Value> = self
-                    .steps_of(conversation, &mark)
+                let steps = self.steps_of(conversation, &turn.start);
+                let all: Vec<String> = steps.iter().filter(|s| !s.undone).flat_map(|s| s.wrote.iter().map(|w| w.path.clone())).collect();
+                let now = self.workspace.versions_now(&all).unwrap_or_default();
+                let steps: Vec<Value> = steps
                     .into_iter()
-                    .filter_map(|(step, before, after)| {
-                        let files = self.workspace.changed_between(&before, &after).ok()?;
+                    .map(|step| {
+                        let files: Vec<&str> = step.wrote.iter().map(|w| w.path.as_str()).collect();
                         // Every file it changed was changed again after it (by a later step, or by the person): its Undo
                         // would put nothing back, and says so before it is pressed.
-                        let since = if step.undone || files.is_empty() { Vec::new() } else { self.workspace.changed_since(&after).unwrap_or_default() };
-                        let later = !step.undone && !files.is_empty() && files.iter().all(|f| since.contains(f));
-                        (!files.is_empty()).then(|| json!({ "callId": step.call, "tool": step.tool, "nth": step.nth, "files": files, "undone": step.undone, "later": later }))
+                        let later = !step.undone && step.wrote.iter().all(|w| now.get(&w.path) != w.left.as_ref());
+                        json!({ "callId": step.call, "tool": step.tool, "nth": step.nth, "files": files, "undone": step.undone, "later": later })
                     })
                     .collect();
                 json!({ "ok": true, "steps": steps })
@@ -477,53 +424,223 @@ impl Bridge {
             // One step's files back as they were before it. A file changed again since (by a later step, or by the
             // person) is left as it is, and said; when all of them were, nothing goes back.
             "undoStep" => {
-                if end.is_none() {
-                    return Ok(failed("Mobius is still working on that turn."));
+                if turn.end.is_none() {
+                    return Ok(failed(RUNNING));
                 }
                 let (Some(call), Some(tool), nth) = (arg(1).as_str(), arg(2).as_str(), arg(3).as_u64().unwrap_or(0) as usize) else {
                     return Ok(failed("Which step?"));
                 };
-                let Some((step, before, after)) = self.steps_of(conversation, &mark).into_iter().find(|(s, _, _)| s.call == call && s.tool == tool && s.nth == nth) else {
+                let Some(step) = self.steps_of(conversation, &turn.start).into_iter().find(|s| s.call == call && s.tool == tool && s.nth == nth) else {
                     return Ok(failed("That step changed nothing that can be put back."));
                 };
                 if step.undone {
                     return Ok(failed("That step was put back already."));
                 }
-                let files = match self.workspace.changed_between(&before, &after) {
-                    Ok(files) => files,
+                let moves = self.went_on(going_back::moves_between(&self.workspace, &[(turn.start.clone(), turn.end.clone())], &step.wrote, true), &turn.start);
+                let (back, kept, moved, said) = match going_back::put_back(&self.workspace, &step.wrote, &moves, &[], &|_| true) {
+                    Ok(done) => (done.back, done.kept, done.moved, done.said),
                     Err(e) => return Ok(failed(e)),
                 };
-                let since = self.workspace.changed_since(&after).unwrap_or_default();
-                let (kept, back): (Vec<String>, Vec<String>) = files.into_iter().partition(|f| since.contains(f));
                 if back.is_empty() {
-                    return Ok(json!({ "ok": false, "later": true, "error": "That changed again after this step. Putting it back would lose those changes too." }));
+                    if let Some(said) = said {
+                        return Ok(failed(said));
+                    }
+                    return Ok(json!({ "ok": false, "later": true, "error": CHANGED_LATER.replace("that turn", "this step") }));
                 }
-                if let Err(e) = self.workspace.restore_paths(&before, &back) {
-                    return Ok(failed(e));
+                if let Some(s) = lock(&self.step_marks).get_mut(conversation).and_then(|l| l.iter_mut().find(|s| s.turn == turn.start && s.call == call && s.tool == tool && s.nth == nth)) {
+                    s.undone = true;
                 }
                 // Only a file now as it was before the turn is put back for good: one an earlier step changed too is
                 // still the turn's.
-                let now = self.workspace.changed_since(&mark).unwrap_or_default();
-                if let Some(s) = lock(&self.step_marks).get_mut(conversation).and_then(|l| l.iter_mut().find(|s| s.turn == mark && s.call == call && s.tool == tool && s.nth == nth)) {
-                    s.undone = true;
-                    s.put_back = back.iter().filter(|f| !now.contains(f)).cloned().collect();
-                }
+                self.turn_history.change(conversation, &turn.start, |t| {
+                    for w in t.wrote.iter_mut().flatten() {
+                        if let Some(s) = step.wrote.iter().find(|s| s.path == w.path && back.contains(&s.path)) {
+                            w.left.clone_from(&s.was);
+                            w.back = w.left == w.was;
+                        }
+                    }
+                });
+                self.follow_back(&moved);
                 self.reload_after_undo(None);
-                json!({ "ok": true, "files": back, "kept": kept })
+                with_said(json!({ "ok": true, "files": back, "kept": kept }), said)
             }
             "undoFile" => match arg(1).as_str() {
-                Some(path) if changed_later(path) && arg(2).as_bool() != Some(true) => json!({ "ok": false, "later": true, "error": "This changed again after that turn. Putting it back would lose those changes too." }),
-                Some(path) if end.is_some() && !turn_files().is_ok_and(|f| f.iter().any(|p| p == path)) => failed("That turn did not change it."),
-                Some(path) => match self.workspace.restore_file(&mark, path) {
-                    Ok(()) => {
-                        self.reload_after_undo(Some(path));
-                        json!({ "ok": true })
-                    }
-                    Err(e) => failed(e),
-                },
+                Some(path) => self.put_file_back(conversation, &turn, path, arg(2).as_bool() == Some(true)),
                 None => failed("Which file?"),
             },
             _ => return Err(BridgeError::NotAvailable(format!("changes.{method}"))),
         })
+    }
+
+    /// The last turn's steps (begun at `turn`) that changed something.
+    fn steps_of(&self, conversation: &str, turn: &str) -> Vec<StepMark> {
+        lock(&self.step_marks).get(conversation).into_iter().flatten().filter(|s| s.turn == turn && !s.wrote.is_empty()).cloned().collect()
+    }
+
+    /// A turn still running, with what its work that goes on after a step (a command, a program) has done so far.
+    fn up_to_now(&self, conversation: &str, turn: Turn) -> Turn {
+        if turn.end.is_some() || !self.hands.lingers(conversation) {
+            return turn;
+        }
+        match self.hands.mark(&self.workspace, "a look at the turn so far", false) {
+            Ok(Some(now)) => {
+                finish_lingering(&self.hands, &self.turn_history, &self.workspace, conversation, &turn.start, &now, false);
+                self.turn_history.find(conversation, &turn.start).unwrap_or(turn)
+            }
+            _ => turn,
+        }
+    }
+
+    /// A file's text before a turn changed it: before its own first change, so what someone else wrote in it after the
+    /// turn began is not shown as the turn's.
+    pub(super) fn read_before(&self, turn: &Turn, path: &str) -> Result<Option<String>, String> {
+        match turn.wrote.iter().flatten().find(|w| w.path == path) {
+            Some(w) => w.was.as_deref().map_or(Ok(None), |v| self.workspace.read_version(v)),
+            None => self.workspace.read_at(&turn.start, path),
+        }
+    }
+
+    /// Puts a turn's files back, all of them or the ones `asked` for, all at once: one by one, each took a checkpoint of
+    /// its own, and a tidy of a hundred files took most of a minute to undo.
+    fn put_turn_back(&self, conversation: &str, turn: &Turn, changes: &hands::Changes, asked: Option<&[String]>) -> Value {
+        let wanted = |path: &str| asked.is_none_or(|a| a.iter().any(|p| p == path));
+        let moves = self.went_on(going_back::moves_of(&self.workspace, turn, changes), &turn.start);
+        // A move of a file checkpoints leave out goes back by its own paths when only it was asked for; when the whole
+        // turn goes back, they all do.
+        let rest: Vec<Wrote> = changes.wrote.iter().filter(|w| w.stands() && !wanted(&w.path) && !w.path.starts_with(".comments/")).cloned().collect();
+        let done = self.still_free(&rest).and_then(|(free, _)| {
+            let whole = asked.is_none() || free.is_empty();
+            let moved: Vec<(String, String)> = changes.moved.iter().filter(|(from, to)| whole || (wanted(from) && wanted(to))).cloned().collect();
+            going_back::put_back(&self.workspace, &changes.wrote, &moves, &moved, &wanted)
+        });
+        match done {
+            Ok(done) if asked.is_none() && done.back.is_empty() && done.kept.is_empty() && all_back_already(changes) => failed("That was put back already."),
+            Ok(done) => {
+                self.went_back(conversation, turn, &done.back);
+                self.follow_back(&done.moved);
+                self.reload_after_undo(None);
+                let said = done.said.or_else(|| asked.is_none().then(|| going_back::why_left_out_stays(&self.workspace, &turn.moved)).flatten());
+                with_said(json!({ "ok": true, "kept": done.kept }), said)
+            }
+            Err(e) => failed(e),
+        }
+    }
+
+    /// What went back to its old place is followed there.
+    pub(super) fn follow_back(&self, moved: &[(String, String)]) {
+        self.remember_moved(moved);
+        self.moved(moved);
+    }
+
+    /// Puts one file of a turn back. One changed again since only when the person says so (`force`), once they know.
+    pub(super) fn put_file_back(&self, conversation: &str, turn: &Turn, path: &str, force: bool) -> Value {
+        let (mut moved, mut said) = (Vec::new(), None);
+        let done = hands::changes_of(&self.workspace, turn).and_then(|changes| {
+            // A file the turn renamed or moved is one file, by either of its names: both go back together, or its new
+            // name would go and the old one not come back.
+            let moves = self.went_on(going_back::moves_of(&self.workspace, turn, &changes), &turn.start);
+            if let Some((from, _)) = moves.files.iter().find(|(from, to)| (from == path || to == path) && !changes.moved.iter().any(|m| m.0 == *from)) {
+                let old = changes.wrote.iter().find(|w| w.path == *from);
+                // Asked for by its other name before: both went back then.
+                if !force && old.is_some_and(|w| w.back) {
+                    return Ok(vec![path.to_owned()]);
+                }
+                return match going_back::way_back(&self.workspace, &changes.wrote, &moves, from)? {
+                    // One whose old name is taken stays; asked for even so, too.
+                    going_back::Way::Free | going_back::Way::Taken => {
+                        let done = going_back::put_back(&self.workspace, &changes.wrote, &moves, &[], &|p| p == path)?;
+                        (moved, said) = (done.moved, done.said);
+                        Ok(done.back)
+                    }
+                    // Asked for even so, the old one comes back; the new one is never taken away for it.
+                    going_back::Way::Beside if force => self.workspace.put_versions(&[(from.clone(), old.and_then(|w| w.was.clone()))]).map(|()| vec![from.clone()]),
+                    _ => Ok(Vec::new()),
+                };
+            }
+            let one = vec![path.to_owned()];
+            let Some(w) = changes.wrote.iter().find(|w| w.path == path).cloned() else {
+                return match changes.moved.iter().find(|(from, to)| from == path || to == path) {
+                    Some(pair) => self.workspace.move_back(std::slice::from_ref(pair)).map(|()| one),
+                    None => Err("That turn did not change it.".into()),
+                };
+            };
+            if force {
+                return self.workspace.put_versions(&[(w.path, w.was)]).map(|()| one);
+            }
+            hands::put_back(&self.workspace, [&w]).map(|(back, _)| back)
+        });
+        match done {
+            Ok(back) if !back.is_empty() => {
+                self.went_back(conversation, turn, &back);
+                self.follow_back(&moved);
+                self.reload_after_undo(Some(path));
+                json!({ "ok": true })
+            }
+            Ok(_) => said.map_or_else(|| json!({ "ok": false, "later": true, "error": CHANGED_LATER }), failed),
+            Err(e) => failed(e),
+        }
+    }
+
+    /// Notes that these files of a turn were put back: no longer its change, even once the person edits them after.
+    fn went_back(&self, conversation: &str, turn: &Turn, files: &[String]) {
+        self.turn_history.change(conversation, &turn.start, |t| {
+            t.wrote.iter_mut().flatten().filter(|w| files.contains(&w.path)).for_each(|w| w.back = true);
+        });
+    }
+
+    /// Which of these would go back, and which stay as someone changed them since.
+    pub(super) fn still_free(&self, wrote: &[Wrote]) -> Result<(Vec<String>, Vec<String>), String> {
+        let standing: Vec<&Wrote> = wrote.iter().filter(|w| w.stands()).collect();
+        let now = self.workspace.versions_now(&standing.iter().map(|w| w.path.clone()).collect::<Vec<_>>())?;
+        let (free, kept): (Vec<&Wrote>, Vec<&Wrote>) = standing.into_iter().partition(|w| w.free(now.get(&w.path)));
+        let paths = |l: Vec<&Wrote>| l.into_iter().map(|w| w.path.clone()).collect();
+        Ok((paths(free), paths(kept)))
+    }
+
+    /// What a chat's turns after the one that began at `start` changed, as one change.
+    pub(super) fn after_turn(&self, conversation: &str, start: &str) -> Result<hands::Changes, String> {
+        let turns = self.turn_history.turns(conversation);
+        let mut all = hands::Changes::default();
+        for turn in turns.iter().take_while(|t| t.start != start).collect::<Vec<_>>().into_iter().rev() {
+            let changes = hands::changes_of(&self.workspace, &self.up_to_now(conversation, turn.clone()))?;
+            hands::add(&mut all.wrote, &changes.wrote.into_iter().filter(Wrote::stands).collect::<Vec<_>>(), false);
+            all.moved.extend(changes.moved);
+        }
+        Ok(all)
+    }
+
+    /// What those turns moved, from the first to the last.
+    pub(super) fn moves_after(&self, conversation: &str, start: &str, changes: &hands::Changes) -> going_back::Moves {
+        let turns = self.turn_history.turns(conversation);
+        let mut spans: Vec<_> = turns.iter().take_while(|t| t.start != start).map(|t| (t.start.clone(), t.end.clone())).collect();
+        spans.reverse();
+        self.went_on(going_back::moves_between(&self.workspace, &spans, &changes.wrote, false), start)
+    }
+}
+
+/// An answer with the sentence for the person, when there is one: why something renamed stays where it is.
+pub(super) fn with_said(mut answer: Value, said: Option<String>) -> Value {
+    if let Some(said) = said {
+        answer["said"] = said.into();
+    }
+    answer
+}
+
+/// Whether a turn changed something, all of which went back before.
+fn all_back_already(changes: &hands::Changes) -> bool {
+    changes.wrote.iter().any(|w| w.back) && !changes.wrote.iter().any(Wrote::stands) && changes.moved.is_empty()
+}
+
+const CHANGED_LATER: &str = "This changed again after that turn. Putting it back would lose those changes too.";
+
+/// Adds what a turn's work that went on after its steps wrote up to `to` to the turn; that work is over when the turn is.
+pub(super) fn finish_lingering(hands: &Hands, history: &crate::assistant::turn_history::TurnHistory, workspace: &mobius_workspace::files::Workspace, conversation: &str, turn: &str, to: &str, done: bool) {
+    if !hands.lingers(conversation) {
+        return;
+    }
+    let known = history.find(conversation, turn).and_then(|t| t.wrote).unwrap_or_default();
+    let wrote = hands.settle_lingering(workspace, conversation, to, &known, done);
+    if !wrote.is_empty() {
+        history.wrote(conversation, turn, &wrote, Vec::new(), true);
     }
 }

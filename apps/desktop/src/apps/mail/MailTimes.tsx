@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { isNotesFailure, type CalendarEvent, type CalendarSource, type CalendarWith, type MailContent } from '@mobius/shared';
-import { calendarColor, clock, eventsOn, isoDay, localDate } from '../calendar/calendar-view';
-import { DaySlice } from '../../DaySlice';
-import { formatWith, longDateLabel } from '../../dates';
-import { eventNameFor, eventNameFrom, type SaidTime } from '../../said-times';
+import { EVENT_GONE, EVENT_MADE } from '../../common/work/projects-view';
+import { calendarColor, clock, eventsOn, isoDay, localDate } from '../../common/time/calendar-view';
+import { DaySlice } from '../../common/time/DaySlice';
+import { formatWith, longDateLabel } from '../../common/time/dates';
+import { eventNameFor, eventNameFrom, type SaidTime } from '../../common/time/said-times';
 import { askedBy, marksIn, type MailMark } from './mail-days';
-import { meetingSaid, placeFor } from '../../said-places';
-import { AnchoredPopover, Button } from '../../ui';
+import { meetingSaid, placeFor } from '../../common/time/said-places';
+import { AnchoredPopover, Button, DateField } from '../../ui';
 import './mail-times.css';
 
 /** A time in the open email that was picked, the text it stands in, and where its words are on screen now. */
@@ -111,14 +112,32 @@ export function timeInMail(content: MailContent, { time, text }: PickedTime): Ti
   };
 }
 
+/** The first time still to come that an email names, to make an event of the whole email; with none, no day is guessed. */
+export function firstTime(content: MailContent, where: () => DOMRect, now: Date = new Date()): PickedTime {
+  const { text } = content;
+  const time = marksIn(text, new Date(content.dateMs), now).flatMap((m) => ('time' in m && new Date(m.time.start) > now ? [m.time] : []))[0];
+  return { time: time ?? { from: 0, to: 0, start: '', end: '' }, text, where };
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+const stamp = (d: Date) => `${isoDay(d)}T${two(d.getHours())}:${two(d.getMinutes())}`;
+/** The same length at another time; an hour, at nine when only a day is given, when there was none. */
+export function movedTo<T extends { start: string; end: string }>(time: T, to: Date): T {
+  const long = time.start ? new Date(time.end).getTime() - new Date(time.start).getTime() : 3_600_000;
+  const start = !time.start && to.getHours() === 0 && to.getMinutes() === 0 ? new Date(to.getFullYear(), to.getMonth(), to.getDate(), 9) : to;
+  return { ...time, start: stamp(start), end: stamp(new Date(start.getTime() + long)) };
+}
+
 /** Addresses nobody reads: a booking's or a shop's, never a guest. */
 const NOBODY = /^(?:no-?reply|do-?not-?reply|notifications?|mailer-daemon|bounces?)\b/i;
 
 /** The day a time falls on, as it stands in Calendar, with the new event already in its place. Add keeps it there. */
-export function TimeGlance({ picked, source, onClose, onEvent }: { picked: PickedTime; source: TimeSource; onClose: () => void; onEvent?: ((e: CalendarEvent) => void) | undefined }) {
-  const { time, text, where } = picked;
+export function TimeGlance({ picked, source, choose = false, onClose, onEvent }: { picked: PickedTime; /** Its day and time can be changed here: it was asked for from a menu, not picked in the words. */ choose?: boolean; source: TimeSource; onClose: () => void; onEvent?: ((e: CalendarEvent) => void) | undefined }) {
+  const { text, where } = picked;
+  // `start` is empty until a day is chosen, when the words name none.
+  const [time, setTime] = useState(picked.time);
   const api = window.mobius.calendar;
-  const day = localDate(time.start.slice(0, 10));
+  const day = localDate(time.start.slice(0, 10) || isoDay(new Date()));
   const [events, setEvents] = useState<CalendarEvent[] | null>(null);
   const [calendars, setCalendars] = useState<CalendarSource[]>([]);
   const [name, setName] = useState(source.name);
@@ -134,7 +153,7 @@ export function TimeGlance({ picked, source, onClose, onEvent }: { picked: Picke
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => {
-    if (!api) return;
+    if (!api || !time.start) return;
     const on = isoDay(day);
     void Promise.all([api.events(on, on), api.sources()]).then(([list, from]) => {
       if (!live.current) return;
@@ -158,6 +177,8 @@ export function TimeGlance({ picked, source, onClose, onEvent }: { picked: Picke
     setBusy(true);
     setProblem(null);
     const made = await api.add(into?.name ?? 'Calendar', { title: name.trim() || 'Meeting', start: time.start, end: time.end, ...(place.trim() ? { location: place.trim() } : {}), ...(invited ? { attendees: [{ ...(offered.name ? { name: offered.name } : {}), email: offered.email }] } : {}), with: [source.with], notes: source.notes }).catch(() => null);
+    // Told also when this was closed meanwhile: the event is there.
+    if (made && !isNotesFailure(made)) window.dispatchEvent(new CustomEvent(EVENT_MADE, { detail: made }));
     if (!live.current) return;
     setBusy(false);
     if (!made || isNotesFailure(made)) { setProblem(made ? made.message : 'The event could not be added.'); return; }
@@ -167,20 +188,22 @@ export function TimeGlance({ picked, source, onClose, onEvent }: { picked: Picke
   const undo = async () => {
     if (!added || !api) return;
     const done = await api.remove(added.calendar, added.id).catch(() => null);
+    if (done && !isNotesFailure(done)) window.dispatchEvent(new CustomEvent(EVENT_GONE, { detail: added }));
     if (!live.current) return;
     if (!done || isNotesFailure(done)) { setProblem('The event could not be taken out.'); return; }
     setAdded(null);
   };
-  const free = events === null ? '' : there ? (added ? 'Added' : 'In your calendar') : clash.length ? `During ${clash[0]!.title}${clash.length > 1 ? ` and ${clash.length - 1} more` : ''}` : 'You’re free';
+  const free = events === null || !time.start ? '' : there ? (added ? 'Added' : 'In your calendar') : clash.length ? `During ${clash[0]!.title}${clash.length > 1 ? ` and ${clash.length - 1} more` : ''}` : 'You’re free';
   return (
-    <AnchoredPopover label={`${longDateLabel(day)}, ${clock(time.start)}`} where={where} onClose={onClose} className="mail-glance">
+    <AnchoredPopover label={time.start ? `${longDateLabel(day)}, ${clock(time.start)}` : 'New event'} where={where} onClose={onClose} className="mail-glance">
       <div className="mail-glance-head">
-        <b>{formatWith(day, { weekday: 'long', month: 'long', day: 'numeric' })}</b>
+        <b>{time.start ? formatWith(day, { weekday: 'long', month: 'long', day: 'numeric' }) : 'New event'}</b>
         <span role="status" data-clash={(!there && clash.length > 0) || undefined}>{free}</span>
       </div>
-      <DaySlice day={day} mine={mine} others={others} color={(e) => calendarColor(calendars.map((c) => c.name), e.calendar)} ready={events !== null} />
+      {time.start && <DaySlice day={day} mine={mine} others={others} color={(e) => calendarColor(calendars.map((c) => c.name), e.calendar)} ready={events !== null} />}
       {!there && (
         <div className="mail-glance-fields">
+          {choose && <DateField label="When" hideLabel showTime placeholder="Choose a day and time" value={time.start ? new Date(time.start) : null} onChange={(to) => setTime(to ? movedTo(time, to) : { ...time, start: '', end: '' })} />}
           <input className="mail-glance-name" aria-label="Event name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} onKeyDown={onEnter} />
           <input className="mail-glance-name" aria-label="Place" placeholder="Place" value={place} maxLength={200} onChange={(e) => setPlace(e.target.value)} onKeyDown={onEnter} />
           {offered && (
@@ -195,7 +218,7 @@ export function TimeGlance({ picked, source, onClose, onEvent }: { picked: Picke
       <div className="mail-glance-acts">
         {there
           ? <>{onEvent && <Button kind="primary" onClick={() => { onClose(); onEvent(there); }}>Show in Calendar</Button>}{added && <Button onClick={() => void undo()}>Undo</Button>}</>
-          : <Button kind="primary" disabled={busy || events === null} onClick={() => void add()}>Add to Calendar</Button>}
+          : <Button kind="primary" disabled={busy || events === null || !time.start} onClick={() => void add()}>Add to Calendar</Button>}
       </div>
     </AnchoredPopover>
   );

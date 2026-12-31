@@ -1,5 +1,5 @@
 import { isNotesFailure, type FilmPart, type FilmPlan, type NotesFailure, type ShotTake } from '@mobius/shared';
-import { mediaUrl, parseCut, writeCut, type Cut, type Shape } from './cut-format';
+import { mediaUrl, parseCut, writeCut, type Cut, type Shape } from '../../common/media/cut-format';
 import { beforeOf, followerFor, isShown, kept, lengthOf, planCut, putMusic, putShot, putSound, quoteOf, songMaker, willMake, withPart, withoutCards, type FilmMeans } from './film-plan';
 import { followerKey, isShot, SENT } from '../3d/scene-finish';
 import { lengthAt, nearestSeconds, pictureAt, shotShape } from './video-shots';
@@ -54,16 +54,24 @@ const lockName = (project: string) => `mobius.film.${project}`;
 export const stopFilm = (project: string): void => RUNS.get(project)?.stop.abort();
 
 let keeping: Promise<unknown> = Promise.resolve();
-function keep(run: Run, plan: FilmPlan): Promise<void> {
-  run.plan = plan;
-  const next = keeping.then(async () => { await window.mobius.video?.savePlan?.(run.project, plan); });
+/** Keeps a plan as it is now. One after the other, so the last one said is the one that stays. */
+export function keepPlan(project: string, plan: FilmPlan): Promise<void> {
+  const next = keeping.then(async () => { await window.mobius.video?.savePlan?.(project, plan); });
   keeping = next.catch(() => undefined);
   return next.catch(() => undefined);
 }
+function keep(run: Run, plan: FilmPlan): Promise<void> {
+  run.plan = plan;
+  return keepPlan(run.project, plan);
+}
 
 /** Puts the plan's film in the project and makes its parts. Resolves once it has begun. */
-export async function makeFilm(project: string, plan: FilmPlan, means: FilmMeans): Promise<void> {
+export async function makeFilm(project: string, shown: FilmPlan, means: FilmMeans): Promise<void> {
   if (await isMaking(project)) return;
+  // The choices as they are kept, not as they were drawn when Make it was pressed: the last one may still be on its way.
+  await keeping;
+  const now = await window.mobius.video?.plan?.(project).catch(() => null);
+  const plan = now && !isNotesFailure(now) && now.plan ? now.plan : shown;
   const parts = willMake(plan, means), left = kept(plan).filter((p) => !parts.includes(p));
   if (!parts.some(isShown)) throw new Error('There is no shot left to make a film of.');
   const was = open?.project === project ? writeCut(open.cut()) : (await need(window.mobius.video?.readCut(project), 'The film could not be read.')).text;

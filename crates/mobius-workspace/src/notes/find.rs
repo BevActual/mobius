@@ -57,6 +57,11 @@ impl Notes {
     /// equals; at most `most`. Each with its path in the workspace (for files.read), title, notebook, the words it
     /// holds and up to three lines with them, by number. A short first note has its whole text instead of lines.
     pub fn find(&self, query: &str, most: usize) -> Res<Value> {
+        self.find_in(query, most, &crate::files::Closed::default())
+    }
+
+    /// As `find`, but for the notes kept in another space.
+    pub fn find_in(&self, query: &str, most: usize, closed: &crate::files::Closed) -> Res<Value> {
         let words = words_of(query);
         if words.is_empty() {
             return Err("give the words to look for".into());
@@ -65,6 +70,9 @@ impl Notes {
         for notebook in self.list()?.as_array().into_iter().flatten() {
             for page in notebook["pages"].as_array().into_iter().flatten() {
                 let path = page["path"].as_str().unwrap_or("");
+                if closed.space_of(&format!("notes/{path}")).is_some() {
+                    continue;
+                }
                 let Ok(text) = fs::read_to_string(self.root.join(path)) else {
                     continue;
                 };

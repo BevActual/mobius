@@ -1,5 +1,5 @@
 import { attachmentApp } from './surface';
-import { splitContext, splitReads, type AgentNotification, type AgentWaiting, type ContextItem, type Message, type TodoItem } from '@mobius/shared';
+import { splitContext, splitReads, type AgentNotification, type AgentWaiting, type ContextItem, type ConversationInfo, type Message, type TodoItem } from '@mobius/shared';
 
 /** Tools the agent answers itself: shown as a plan or a question, never as tool steps. */
 export const TODO_TOOL = 'todo.write';
@@ -67,7 +67,7 @@ export type ConversationAction =
    * `conversation`: the one it was read for. A read started for the conversation shown before a switch can come back
    * after it, and must not fill the new one (it once kept a blank start showing the last conversation).
    */
-  | { type: 'loaded'; messages: Message[]; onOpen?: boolean; conversation?: string }
+  | { type: 'loaded'; messages: Message[]; onOpen?: boolean; conversation?: string; unanswered?: Unanswered }
   | { type: 'pending'; requests: AgentWaiting[] }
   | { type: 'answer-failed'; requestId: number }
   | { type: 'question-open'; question: { callId: string; question: string; choices: string[] } | null }
@@ -85,6 +85,30 @@ export type TurnSeen = Pick<ConversationState, 'conversation' | 'busy' | 'over'>
 
 /** Whether a turn was running then, or has come and gone since. Another conversation's turns don't count. */
 export const ranSince = (seen: TurnSeen, now: TurnSeen): boolean => seen.busy || (seen.conversation === now.conversation && (now.over ?? 0) > (seen.over ?? 0));
+
+/**
+ * Which answers to "what chats are there?" still hold. One asked for before a turn ended can arrive, or be acted on,
+ * after the news that it did, still calling that chat working: the chat was busy again for a moment, and the voice reading
+ * its reply stopped before it began. Another is always asked for when a turn ends, so the old one is dropped.
+ */
+export function listOrder(): { ask(): number; ended(): void; mayShow(asked: number): boolean; holds(): boolean } {
+  let last = 0;
+  let old = 0;
+  let holds = true;
+  return {
+    ask: () => ++last,
+    ended: () => { old = last; holds = false; },
+    mayShow: (asked) => {
+      // Asked for before a turn ended, or before the one that is shown.
+      if (asked <= old) return false;
+      old = asked;
+      holds = true;
+      return true;
+    },
+    /** Whether the list shown was asked for after the last turn that ended. */
+    holds: () => holds,
+  };
+}
 
 export const initialConversation = (conversation: string): ConversationState => ({ conversation, items: [], busy: false, turn: null, nextId: 1 });
 
@@ -134,12 +158,35 @@ const cancelOpenTools = (items: Item[]): Item[] =>
 
 const finished = (state: ConversationState, ended: 'done' | 'failed' | 'cancelled'): ConversationState => ({ ...state, busy: false, turn: null, control: null, ended, over: (state.over ?? 0) + 1, items: settleStreaming(state.items) });
 
+/** A question whose turn failed: what was asked, whole, and why no answer came. */
+export interface Unanswered { asked: string; why?: string }
+
+/** The question the list says this conversation got no answer to: it is not in what was said, so it is read from there. */
+export function unansweredIn(list: readonly ConversationInfo[] | undefined, id: string): { unanswered?: Unanswered } {
+  const open = list?.find((c) => c.id === id);
+  return open?.activity === 'failed' && open.retry ? { unanswered: { asked: open.retry, ...(open.why ? { why: open.why } : {}) } } : {};
+}
+
+/** The question that got no answer, below what was said, with the reason, so Try again and Edit work on it as when it failed. */
+function withUnanswered(state: ConversationState, unanswered: Unanswered | undefined): ConversationState {
+  if (!unanswered) return state;
+  const parts = splitContext(splitReads(unanswered.asked));
+  const asked = withItem(state, (id) => ({ kind: 'user', id, text: parts.text, ...(parts.items.length > 0 ? { attachments: parts.items } : {}) }));
+  return { ...withItem(asked, (id) => ({ kind: 'error', id, text: unanswered.why ?? 'No answer came to this.', failed: true })), ended: 'failed' };
+}
+
+/** Says that another model answers in the chat model's place. */
+function withSwitch(state: ConversationState, model: string, why: string): ConversationState {
+  return withItem(state, (id) => ({ kind: 'notice', id, text: `Switched to ${model} because ${why}.` }));
+}
+
 function fromHistory(state: ConversationState, messages: Message[]): ConversationState {
   let next: ConversationState = { ...state, items: [], nextId: 1 };
   for (const message of messages) {
     if (message.role === 'user') {
       const parts = splitContext(splitReads(message.text));
       next = withItem(next, (id) => ({ kind: 'user', id, text: parts.text, ...(parts.items.length > 0 ? { attachments: parts.items } : {}), ...(message.images && message.images.length > 0 ? { images: message.images } : {}), ...(message.at_ms !== undefined ? { at: message.at_ms } : {}) }));
+      if (message.stood_in) next = withSwitch(next, message.stood_in.model, message.stood_in.why);
     }
     else if (message.role === 'assistant') {
       if (message.text) next = withItem(next, (id) => ({ kind: 'assistant', id, text: message.text, streaming: false }));
@@ -197,7 +244,7 @@ export function reduce(state: ConversationState, action: ConversationAction): Co
     case 'loaded':
       if (action.conversation !== undefined && action.conversation !== state.conversation) return state;
       // Busy only on the list's word (nothing heard yet): what was said so far is still read in.
-      return (state.busy && !(state.adopted && state.turn === null)) || (action.onOpen && state.nextId !== 1) ? state : fromHistory(state, action.messages);
+      return (state.busy && !(state.adopted && state.turn === null)) || (action.onOpen && state.nextId !== 1) ? state : withUnanswered(fromHistory(state, action.messages), action.unanswered);
     case 'answer-failed':
       return updateTool(
         state,
@@ -227,7 +274,7 @@ export function reduce(state: ConversationState, action: ConversationAction): Co
       const base: ConversationState = state.turn === null ? { ...state, turn, busy: true } : state;
       if (notification.method === 'agent.notice') {
         const { model, why } = notification.params;
-        return withItem(base, (id) => ({ kind: 'notice', id, text: `Switched to ${model} because ${why}.` }));
+        return withSwitch(base, model, why);
       }
       if (notification.method === 'agent.delta') {
         const last = base.items.at(-1);

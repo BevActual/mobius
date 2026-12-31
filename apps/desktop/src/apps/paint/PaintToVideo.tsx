@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { VideoDialog } from '../video/VideoDialog';
-import { addOverlay, addSound, cutLength, parseCut, writeCut } from '../video/cut-format';
-import { paintClip } from './paint-link';
+import { VideoDialog } from '../../common/media/VideoDialog';
+import { addOverlay, addSound, cutLength, parseCut, writeCut } from '../../common/media/cut-format';
+import { paintClip } from '../../common/media/paint-link';
 import { Button, Dialog, Segmented } from '../../ui';
 import { cutWithClip, filmSize, recordDrawn } from '../video/motion/motion-render';
-import { drawPicture } from '../video/clip-picture';
-import { toBase64 } from '../video/video-export';
+import { drawPicture } from '../../common/media/clip-picture';
+import { toBase64 } from '../../common/media/video-export';
 
 /** Where Paint sends an animation: how far the film is in Video, and showing it once it is there. */
 export interface ToVideo { at: (project: string) => number; sent: (project: string, show: boolean) => void }

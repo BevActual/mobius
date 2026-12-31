@@ -1,4 +1,4 @@
-import { cutLength, freshShotId, isCard, moveToPoints, shotLength, speedOf, type Cut, type Shot } from './cut-format';
+import { cutLength, freshShotId, isCard, moveToPoints, shotLength, speedOf, type Cut, type Shot } from '../../common/media/cut-format';
 
 /**
  * Taking stretches out of the film's shots and closing it up: what "Cut the pauses" does. Everything placed on the film

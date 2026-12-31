@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::UNIX_EPOCH;
 
 use base64::Engine;
@@ -24,11 +24,9 @@ use crate::{Res, seal};
 
 /// The folders synced, inside the workspace: every app's own folder (stage 2). Left out: Code (repositories, with
 /// their own sync) and the terminal's.
-pub const FOLDERS: [&str; 36] = [
-    "boards", "browser", "cad", "calendar", "canvas", "cards", "circuits", "contacts", "databases", "designs", "docs", "forms", "media", "money", "motion", "notebooks",
-    "notes", "passwords", "pdf", "photos", "projects", "publish", "reading", "recordings", "research", "rooms", "scene", "sheets", "skills", "slides", "studio", "tasks", "type", "video",
-    "views", "wiki",
-];
+const FOLDERS_OF_NO_APP: [&str; 3] = ["browser", "passwords", "projects"];
+/// Those above, and what the cards say syncs.
+pub static FOLDERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| FOLDERS_OF_NO_APP.into_iter().chain(mobius_apps::things().filter(|t| t.sync).map(|t| t.folder.as_str())).collect());
 /// What a file being written is called until it is whole; never synced.
 const TMP: &str = ".mobius-tmp";
 /// A document gets a snapshot once it has this many changes on the server, or this many bytes of them.
@@ -277,11 +275,13 @@ impl Device {
         let (workspace, state_dir) = (workspace.into(), state_dir.into());
         let state: State = match fs::read(state_dir.join("state.json")) {
             Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("sync state unreadable: {e}"))?,
-            Err(_) => State::default(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => State::default(),
+            Err(e) => return Err(format!("sync state unreadable: {e}")),
         };
         let index = match fs::read(state_dir.join("index.y")) {
             Ok(b) => IndexDoc::load(&b)?,
-            Err(_) => IndexDoc::new(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => IndexDoc::new(),
+            Err(e) => return Err(format!("sync state unreadable: {e}")),
         };
         let docs = Docs::open(state_dir.join("docs"));
         // Read now, so a damaged list says so here and isn't taken for an empty one.
@@ -429,13 +429,11 @@ impl Device {
         fs::create_dir_all(&docs_dir).map_err(|e| format!("could not save sync state: {e}"))?;
         for id in std::mem::take(&mut self.dirty) {
             if let Some(d) = self.docs.get(&id)? {
-                fs::write(self.docs.file(&id), d.state()).map_err(|e| format!("could not save sync state: {e}"))?;
+                mobius_save::whole(self.docs.file(&id), d.state()).map_err(|e| format!("could not save sync state: {e}"))?;
             }
         }
-        fs::write(self.state_dir.join("index.y"), self.index.state()).map_err(|e| format!("could not save sync state: {e}"))?;
-        let json = serde_json::to_vec(&self.state).map_err(|e| e.to_string())?;
-        let tmp = self.state_dir.join("state.json.tmp");
-        fs::write(&tmp, json).and_then(|_| fs::rename(&tmp, self.state_dir.join("state.json"))).map_err(|e| format!("could not save sync state: {e}"))
+        mobius_save::whole(self.state_dir.join("index.y"), self.index.state()).map_err(|e| format!("could not save sync state: {e}"))?;
+        mobius_save::json(&self.state_dir.join("state.json"), &self.state).map_err(|e| format!("could not save sync state: {e}"))
     }
 
     fn queue(&mut self, doc: &str, update: Vec<u8>) {
@@ -504,7 +502,7 @@ impl Device {
         match &self.scope.folder {
             Some(f) => walk(self, &self.workspace.join(f), "", &mut out),
             None => {
-                for f in FOLDERS {
+                for f in FOLDERS.iter() {
                     walk(self, &self.workspace.join(f), f, &mut out);
                 }
             }
@@ -919,6 +917,12 @@ impl Device {
                         }
                     }
                     None => fs::write(&tmp, &bytes).map_err(cant)?,
+                }
+                // On the disk before it takes the page's name: a power cut must not leave an empty page, which the next
+                // round would send on as an edit.
+                if let Err(e) = fs::OpenOptions::new().write(true).open(&tmp).and_then(|f| f.sync_data()) {
+                    let _ = fs::remove_file(&tmp);
+                    return Err(cant(e));
                 }
                 // The checkpoint and the writing took a moment: saved here meanwhile, the next round merges that first.
                 let _turn = opts.turn.map(|t| t());

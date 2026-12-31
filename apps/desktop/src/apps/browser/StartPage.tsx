@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isNotesFailure, type BookmarkEntry, type HistoryEntry } from '@mobius/shared';
 import { tileLetter } from './browser-view';
+import { toRead } from './reader/reader-format';
 
 const host = (url: string): string => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
 
@@ -47,7 +48,7 @@ export function StartPage({ onOpen, onRead }: { onOpen: (url: string) => void; o
     void Promise.all([favs, seen]).then(() => { if (live) setLoaded(true); });
     void window.mobius.reading?.list().then((lists) => {
       if (!live || isNotesFailure(lists)) return;
-      setReading(lists.filter((nb) => nb.name !== 'Archive').flatMap((nb) => nb.pages).sort((a, b) => b.modified - a.modified).slice(0, 4).map((p) => ({ path: p.path, title: p.title })));
+      setReading(toRead(lists).slice(0, 4).map((p) => ({ path: p.path, title: p.title })));
     }).catch(() => {});
     return () => { live = false; };
   }, []);

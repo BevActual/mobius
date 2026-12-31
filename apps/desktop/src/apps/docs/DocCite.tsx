@@ -4,10 +4,10 @@ import { isNotesFailure, type NotesFailure, type Paper, type PaperFound, type Pa
 import type { Editor } from '@tiptap/react';
 import { AnchoredPopover, Button, Confirm, Dialog, PointMenu, PopoverTitle, Select, TextField } from '../../ui';
 import { citeHere, citeParts, citeSource, keepStyle, namesOnePaper, paperLine, paperLink, papersMatching, paperTitle, placeShown, placeWritten, styleToStart, yearOf, type CiteBook, type CitePart } from './doc-cite';
-import { readFile } from '../notes/note-files';
-import { OPEN_PDF_EVENT, type OpenPdf } from '../../save-pdf';
-import { useWhenPaused } from '../../use-when-paused';
-import { openWebLink } from '../../web-link';
+import { readFile } from '../../common/library/note-files';
+import { OPEN_PDF_EVENT, type OpenPdf } from '../../common/pages/save-pdf';
+import { useWhenPaused } from '../../common/basics/use-when-paused';
+import { openWebLink } from '../../common/between/web-link';
 import './doc-cite.css';
 
 /**

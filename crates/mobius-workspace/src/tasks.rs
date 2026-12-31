@@ -715,12 +715,7 @@ impl Tasks {
         if content.len() > MAX_LIST {
             return Err("that list is too long".into());
         }
-        let temp = file.with_extension("md.mobius-tmp");
-        fs::write(&temp, content).map_err(|e| e.to_string())?;
-        fs::rename(&temp, file).map_err(|e| {
-            let _ = fs::remove_file(&temp);
-            e.to_string()
-        })
+        mobius_save::whole(file, content).map_err(|e| e.to_string())
     }
 
     /// Every list by name, each with how many tasks are open and done. Inbox is always there.

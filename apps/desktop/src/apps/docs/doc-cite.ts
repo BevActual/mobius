@@ -10,7 +10,7 @@ import { InputRule, Node, type JSONContent } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import type { DOMOutputSpec, Node as PmNode } from '@tiptap/pm/model';
 import type { EditorView, NodeView } from '@tiptap/pm/view';
-import { openWebLink } from '../../web-link';
+import { openWebLink } from '../../common/between/web-link';
 import type { CiteRun, Paper, ShownCites } from '@mobius/shared';
 
 export const FIRST_STYLE = 'apa';

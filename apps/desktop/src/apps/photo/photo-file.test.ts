@@ -3,7 +3,7 @@ import { editedPhoto } from './photo-file';
 
 afterEach(() => vi.unstubAllGlobals());
 
-// Drawing needs a real canvas: a photo with edits is tried in e2e/photo.spec.ts.
+// Drawing needs a real canvas: a photo with edits is tried in e2e/apps/photo/photo.spec.ts.
 describe('a photo for another app', () => {
   it('with no edits is its own file, byte for byte', async () => {
     const read = vi.fn(async () => ({ dataUrl: `data:image/png;base64,${btoa('the picture')}`, edits: null, editsModified: null }));

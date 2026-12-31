@@ -1,28 +1,29 @@
+import { linesOf, useIn } from '../../common/between/handing';
 import { Fragment, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { AppSidebar, BAR_ICONS, OneBarEnd, OneBarTools, OneTool, useOneBar, Confirm, Menu, PanelLayout, PointMenu, Popover, UndoToast, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry, type PanelSpec } from '../../ui';
-import { EmptyState } from '../../EmptyState';
+import { EmptyState } from '../../common/basics/EmptyState';
 import { MAX_FILE, type MessagesState } from './useMessages';
-import { pickFromMobius } from '../../PickFromMobius';
+import { pickFromMobius } from '../../common/between/PickFromMobius';
 import { TeamChatAdd } from './messages-team';
 import { CallBar, CallElsewhere, joinCall, useCall, useCallPeople } from './messages-call';
 import { SERVICE_NAMES, accountsFor, channelGroups, isSpaceAccount, railEntries, spaceSizeText, spaceStatusText, type RailEntry, channelLabel, firstUnread, lastReplyLabel, mentionParts, myName, runs, unreadLabel } from './messages-view';
-import { dayLabel, nearDayLabel, timeLabel } from '../../dates';
+import { dayLabel, nearDayLabel, timeLabel } from '../../common/time/dates';
 import { type ChatChannel, type ChatFile, type ChatMessage, type SpaceStatus } from '@mobius/shared';
 import { conversationKey, hasDraft, setDraft as keepDraft, setMuted, setPinned, useMessagesPrefs, messagesPrefs, type MessagesPrefs } from './messages-prefs';
-import { MobiusMark } from '../../MobiusMark';
+import { MobiusMark } from '../../common/basics/MobiusMark';
 import { MobiusAnswerReview, MobiusWorking } from './messages-mobius';
 import { siteHue } from '../browser/browser-spaces';
 import { useSpace } from './useSpace';
-import { ContactPanel } from '../contacts/ContactPanel';
-import { Asked, AskedText, FreeFor, type PickedAsk, type PickedTask } from '../../FreeFor';
-import { TaskOffer } from '../tasks/TaskOffer';
-import { taskSaid } from '../../days-said';
-import { makeTasks } from '../../make-tasks';
+import { ContactPanel } from '../../common/people/ContactPanel';
+import { Asked, AskedText, FreeFor, type PickedAsk, type PickedTask } from './FreeFor';
+import { TaskOffer } from '../../common/time/TaskOffer';
+import { taskSaid } from '../../common/time/days-said';
+import { makeTasks } from '../../common/time/make-tasks';
 import { messagePieces, plainText, type TextPiece } from './messages-text';
 import { complete, completingAt, emojiFor, peopleFor } from './messages-complete';
-import { Face, hueOf } from '../../Face';
+import { Face, hueOf } from '../../common/people/Face';
 import { ForwardDialog, forwardedText } from './messages-forward';
-import type { HubTarget } from '../../search-hub';
+import type { HubTarget } from '../../common/work/search-hub';
 import { clipToNotes } from '../browser/reader/clip';
 import './messages.css';
 
@@ -235,6 +236,8 @@ export interface MessageActions {
   task?: (m: ChatMessage) => void;
   /** Its words on a page in Notes. */
   note?: (m: ChatMessage) => void;
+  /** Its lines in a document, a slide, a note or a whiteboard. */
+  use?: (m: ChatMessage) => void;
   /** Its words in another conversation's box, for the person to send. */
   forward?: (m: ChatMessage) => void;
   /** The person's own messages only. */
@@ -255,6 +258,7 @@ function moreEntries(m: ChatMessage, actions: MessageActions | undefined, copyLi
   return [
     ...(words && actions?.task ? [{ label: 'Make a task', run: () => actions.task!(m) }] : []),
     ...(words && actions?.note ? [{ label: 'Save to Notes', run: () => actions.note!(m) }] : []),
+    ...(words && actions?.use ? [{ label: 'Use in…', run: () => actions.use!(m) }] : []),
     ...(words && actions?.forward ? [{ label: 'Forward…', run: () => actions.forward!(m) }] : []),
     ...(actions?.link ? [copyLink] : []),
     ...(actions?.unread ? [{ label: 'Mark unread', run: () => actions.unread!(m) }] : []),
@@ -763,6 +767,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [], onOpen, 
     ...(messages.can.link ? { link: messages.permalink } : {}),
     ...(window.mobius.tasks ? { task: (m: ChatMessage) => void makeTask(m) } : {}),
     ...(window.mobius.notes ? { note: (m: ChatMessage) => void saveNote(m) } : {}),
+    use: (m: ChatMessage) => { const lines = linesOf(wordsOf(m)); if (lines.length) useIn([{ from: { title: `${m.author.name} in ${name}` }, lines }]); },
     ...(messages.channels.some((c) => canForwardTo(c, channel)) ? { forward: setForwarding } : {}),
     ...(messages.can.markUnread ? { unread: (m: ChatMessage) => { void messages.markUnread(m); } } : {}),
     ...(messages.can.edit ? { edit: (m: ChatMessage) => setEditing({ m, inThread: false }) } : {}),

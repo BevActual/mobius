@@ -18,7 +18,7 @@ the lesson's card, and the bold lead-ins of its list (`- **Smart lists**: …`) 
 - Name an app's section exactly as the app is named in the app (Knowledge, Music, Store), or Learn cannot match it.
 - Pictures are left out in Learn (the app is beside it), tables become lists, and links between pages read as words.
 
-`apps/desktop/src/learn.test.ts` reads the real pages and **fails** when an app in the app list has no section, so a new or
+`apps/desktop/src/window/learn/learn.test.ts` reads the real pages and **fails** when an app in the app list has no section, so a new or
 renamed app adds its `## <App name>` section in the same pull request.
 
 ## Where a page goes
@@ -117,7 +117,7 @@ Headings are sentence case. Keep to `##` and `###`; deeper headings mean the pag
 - Show real-looking work (the sample data's Kestrel build at Northway Motors), never personal data.
 - Every image has alt text that says what it shows.
 - Retake a screenshot in the same pull request that changes what it shows. The Windows end-to-end run also captures
-  every app in light and dark (`e2e/screens.spec.ts`, published on the `ci-screens/<branch>` branch), which is a quick
+  every app in light and dark (`e2e/window/screens.spec.ts`, published on the `ci-screens/<branch>` branch), which is a quick
   way to see which pictures are out of date.
 
 ## Checking a docs change

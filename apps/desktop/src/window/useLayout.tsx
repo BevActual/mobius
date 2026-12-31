@@ -1,19 +1,22 @@
 // The main window, part 6: the panels at the sides, how wide they are, and which of them show.
+import { deskOn, NO_SIDE_APPS, useDeskOn } from './desk/desk-on';
 import { useRef, useEffect, useState, type ReactNode, useMemo, useLayoutEffect, useCallback } from 'react';
 import type { AppId } from '../apps';
 import { suggestionsFor, isStarter } from '../mobius/surface';
-import { switchIn, morphOut } from '../motion';
-import type { Side } from '../resize';
-import { eventsOn } from '../apps/calendar/calendar-view';
+import { switchIn, morphOut } from '../common/basics/motion';
+import type { Side } from '../common/basics/resize';
+import { eventsOn } from '../common/time/calendar-view';
 import { NEW_LOOK_APPS } from '../new-look';
-import { fitDocks } from '../dock-fit';
+import { fitDocks } from './dock-fit';
 import type { AppMenuState, PanelSpec } from '../ui';
 import { loadBar, BAR_CHANGED } from '../ui/toolbarTabs';
-import { nest, smartView } from '../apps/tasks/tasks-view';
+import { nest, smartView } from '../common/time/tasks-view';
+import { toRead } from '../apps/browser/reader/reader-format';
 import { appOfTurn, appOfTool } from '../mobius/activity';
-import { asksForSheet } from '../shortcut-sheet';
+import { asksForSheet } from './shortcut-sheet';
 import { useWorkingLook } from '../mobius/working-look';
-import { useWideWindow, OWN_LIST, useWindowWidth } from './parts';
+import { useWideWindow } from '../common/basics/wide-window';
+import { deskList, OWN_LIST, useWindowWidth, ALONE, WORK_WINDOW } from './parts';
 import type { WithWorkTabs } from './useWorkTabs';
 
 export function useLayout(w: WithWorkTabs) {
@@ -21,10 +24,10 @@ export function useLayout(w: WithWorkTabs) {
     inTasks, tasks, notes, calendar, activity, needsYou, conversation, browser, docs, sheets, slides, code, video,
     skills, songs, photos, recorder, paint, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, formsList,
     decks, faces, pdfs, views, databases, terminal, research, reading, mail, chatOpen, app, setChatOpen, panes,
-    turnMarks, sideMode, appearance, newLook, split, inBrowser, inMail, inMessages, inCode, inDesign, inCanvas,
-    inPublish, inMotion, inModel, inScene, inRooms, inCircuits, inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch,
-    inReader, inDatabase, inTerminal, inFiles, inWiki, inPhoto, inPaint, inStudio, inVideo, inSkills, inNotes, inDocs,
-    inSheets, inSlides, inCalendar, shows, inActivity, inChanges, settings, surface, miniOpen, settingsOpen,
+    turnMarks, sideMode, appearance, newLook, split, inBrowser, inMail, inMessages, inCode, inDesign, inWhiteboard,
+    inPublish, inMotion, inCad, inThreeD, inRooms, inCircuits, inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch,
+    inReader, inDatabase, inTerminal, inFiles, inWiki, inPhoto, inPaint, inMusic, inVideo, inSkills, inNotes, inDocs,
+    inSheets, inSlides, inCalendar, shows, inActivity, inChanges, settings, surface, miniOpen, settingsOpen, openHere,
   } = w;
   // A list counts its tasks as it shows them: subtasks sit under their task and are not counted on their own.
   const tasksHere = inTasks ? (tasks.view.kind === 'list' ? nest(tasks.all[tasks.view.name] ?? []).map((n) => n.task) : smartView(tasks.view.id, tasks.all, new Date()).map((x) => x.task)) : [];
@@ -69,7 +72,7 @@ export function useLayout(w: WithWorkTabs) {
     database: some(databases.list.length, 'database'),
     terminal: terminal.processes.some((p) => p.running) ? `${plural(terminal.processes.filter((p) => p.running).length, 'command')} running` : 'Your workspace',
     research: some(research.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'report'),
-    reader: some(reading.notebooks.filter((nb) => nb.name !== 'Archive').reduce((sum, nb) => sum + nb.pages.length, 0), 'article', ' to read'),
+    reader: some(toRead(reading.notebooks).length, 'article', ' to read'),
     mail: mail.accounts.length === 0 ? 'Add an account' : mail.counts.all > 0 ? `${mail.counts.all} unread` : 'All read',
     tasks: dueToday > 0 ? `${dueToday} due today` : openTasks > 0 ? `${openTasks} to do` : 'All done',
     calendar: eventsToday > 0 ? `${plural(eventsToday, 'event')} today` : 'Nothing today',
@@ -88,7 +91,9 @@ export function useLayout(w: WithWorkTabs) {
     // Browser and Store (a place, marked) open with Mobius closed; it comes back as it was on leaving. Coming from the
     // Agent app, where the conversation filled the window and the panel had no place, the panel is left as it was in
     // the Browser before, so going back there restores it.
-    if (app === 'browser' || app === 'reader' || app === 'skills') { if (chatBeforeBrowser.current === null && from !== 'agent') { chatBeforeBrowser.current = chatOpenNow.current; setChatOpen(false); } }
+    // With the Desk on, the thread in hand comes along to a page too (docs/design/desk.md).
+    const threadComes = deskOn() && conversation.state.items.length > 0;
+    if (app === 'browser' || app === 'reader' || app === 'skills') { if (chatBeforeBrowser.current === null && from !== 'agent' && !threadComes) { chatBeforeBrowser.current = chatOpenNow.current; setChatOpen(false); } }
     else if (chatBeforeBrowser.current !== null) { if (chatBeforeBrowser.current) setChatOpen(true); chatBeforeBrowser.current = null; }
   }, [app]);
   // Learn (shell/learn-view): lessons beside the page, in the slot Mobius uses when pinned beside. One at a time.
@@ -164,12 +169,17 @@ export function useLayout(w: WithWorkTabs) {
   const [listAsked, setListAsked] = useState(0);
   const listShown = (id: string): boolean => (id === 'agent' ? true : id === 'browser' && (split || (workBeside && !newLook)) ? false : tucked(id) ? false : id === 'mail' || id === 'calendar' ? roomy : roomy || !mobiusDocked);
   const tuckedNow = { docs: tucked('docs'), notes: tucked('notes'), sheets: tucked('sheets') };
+  // With the Desk on, these apps have no side bar: their list opens over the page, from the file's name (docs/design/desk.md).
+  // Messages keeps its conversations beside the open one: going from one to the next is the work.
+  const deskNow = useDeskOn() && !ALONE && !WORK_WINDOW;
+  const noSide = (id: string): boolean => deskNow && newLook && NO_SIDE_APPS.has(id);
+  const openIn: Partial<Record<string, string>> = { [app]: openHere, mail: JSON.stringify(mail.view), photo: `${photos.album ?? ''}|${photos.open?.path ?? ''}|${photos.browsing}` };
   const ownListPanels = useMemo(() => Object.fromEntries(Object.entries(OWN_LIST).map(([id, name]) => [id, [
     { id: 'list', name: id === 'agent' ? homeListName : id === 'browser' && workBeside && !newLook ? 'Saved' : name, dock: 'left', shown: listShown(id), ...(id in tuckedNow ? { reveal: listAsked } : {}), render: () => ownListRef.current(id as AppId) },
-  ] satisfies PanelSpec[]])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, workBeside, newLook, tuckedNow.docs, tuckedNow.notes, tuckedNow.sheets, listAsked]); // eslint-disable-line react-hooks/exhaustive-deps
+  ].map((p): PanelSpec => (noSide(id) ? { ...p, dock: 'left', name: deskList(id as AppId, name), ...(id === 'messages' ? {} : { over: openIn[id] ?? '' }) } : p as PanelSpec))])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, workBeside, newLook, tuckedNow.docs, tuckedNow.notes, tuckedNow.sheets, listAsked, deskNow, app, openHere, openIn.mail, openIn.photo]); // eslint-disable-line react-hooks/exhaustive-deps
   // The agent panel sits beside the Browser and Notes; the Agent app is the conversation itself.
   // With the Agent app open in a pane, the conversation is already on screen.
-  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inCircuits || inNotebook || inMoney || inForms || inCards || inType || app === 'pdf' || app === 'contacts' || app === 'media' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inStudio || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
+  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inWhiteboard || inPublish || inMotion || inCad || inThreeD || inRooms || inCircuits || inNotebook || inMoney || inForms || inCards || inType || app === 'pdf' || app === 'contacts' || app === 'media' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inMusic || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
     || ((inActivity || inChanges) && !split); // Activity and Changes (marked): its page fills the stage, so Mobius sits beside it as in every app
   const rightFloating = appearance.value.rightSidebar === 'floating';
   const rightOpen = hasRight && chatOpen && !learnOpen;
@@ -213,7 +223,7 @@ export function useLayout(w: WithWorkTabs) {
   return {
     tasksDone, hubStatus, chatBeforeBrowser, learnOpen, setLearnOpen, sheetOpen, setSheetOpen, look, busyIn,
     mobiusHere, workingElsewhere, sheetOwn, learnFrom, focusToken, setFocusToken, talkToken, setTalkToken,
-    launcherOpen, setLauncherOpen, addressDraft, setAddressDraft, notice, setNotice, address, opener, ownListRef, workBeside, tucked,
+    launcherOpen, setLauncherOpen, addressDraft, setAddressDraft, notice, setNotice, address, opener, ownListRef, workBeside, tucked, noSide,
     setListAsked, ownListPanels, hasRight, rightFloating, rightOpen, taking, setTaking, setNotNow, barOffer, drag,
     setDrag, hovering, setHovering, windowWidth, rightWidth, rightDock, hides, hideRight,
   };

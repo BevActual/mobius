@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isNotesFailure, type NoteContent } from '@mobius/shared';
 import { RichText } from '../../mobius/RichText';
-import { NOTE_ADDED_EVENT } from '../../pieces';
+import { NOTE_ADDED_EVENT } from '../../common/between/pieces';
 
 /** The page without its front matter, nor its title line (the piece's header names it): what a person reads. */
 export function pageBody(content: string): string {

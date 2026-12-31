@@ -1,4 +1,5 @@
 // The main window, part 7: work handed to Mobius (tasks and code tasks), what waits for an answer, and the launcher's home.
+import { deskOn } from './desk/desk-on';
 import { useState, useEffect, useRef, type ReactNode, useCallback } from 'react';
 import { botOfConversation, MAIN_BOT_ID, type UsageRow, type CodeCheck, isNotesFailure } from '@mobius/shared';
 import { keepTurn } from '../review/ReviewStrip';
@@ -8,12 +9,13 @@ import { useTaskProgress, progressText, STARTING } from '../apps/tasks/task-prog
 import type { CodeTaskRow } from '../apps/code/CodeTasks';
 import { type CodeTask, codeTaskPrompt, CODE_TASK_ITEM, codeTaskOf, codeTaskStep, fixCiPrompt, codeTaskText } from '../apps/code/code-task';
 import { readWidgets, onWidgetsChanged, type LauncherWidget, launcherWidgets } from '../launcher/launcher-widgets';
-import { useSame } from '../use-same';
+import { useSame } from './use-same';
 import { dayOf } from '../settings/usage-data';
-import type { OwnApp } from '../Rail';
-import { smartView } from '../apps/tasks/tasks-view';
+import type { OwnApp } from '../common/basics/Rail';
+import { smartView } from '../common/time/tasks-view';
 import type { WithLayout } from './useLayout';
 import type { Later } from './later';
+import { useDeskOn } from './desk/desk-on';
 
 export function useHandedWork(w: WithLayout, later: Later) {
   const {
@@ -71,7 +73,9 @@ export function useHandedWork(w: WithLayout, later: Later) {
   // launcher's Tasks and the Inbox's Working rows. Briefs and the person's own agents are listed elsewhere.
   const taskRuns = handoffs.runs.filter((r) => !r.kind && botOfConversation(r.conversation, botIds) === MAIN_BOT_ID);
   const runningTasks = taskRuns.filter((r) => conversation.list.some((c) => c.id === r.conversation && (c.activity === 'working' || c.waiting > 0)));
-  const taskProgress = useTaskProgress(runningTasks.map((r) => r.conversation));
+  // The Desk lists everything Mobius is working on, wherever it was asked.
+  const desk = useDeskOn();
+  const taskProgress = useTaskProgress(desk ? conversation.list.filter((c) => c.activity === 'working' || c.waiting > 0).map((c) => c.id) : runningTasks.map((r) => r.conversation));
   const openTask = useRef<(id: string | null) => void>(() => undefined);
   openTask.current = (id) => { if (id === null) { later.current.launch.places.home(); return; } conversation.select(id); later.current.launch.openMobius(); };
   const launcherTasks = useSame(launcherOpen ? [
@@ -108,7 +112,9 @@ export function useHandedWork(w: WithLayout, later: Later) {
     void conversation.assign(ask, [], 'home').then((result) => {
       if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
       handoffs.start(result.id, title);
-      setToast('Started. Its progress is in the launcher, and it will be on Home when done.');
+      // Begun in a space, it is that space's, so what comes of it waits there.
+      if (deskOn() && w.spaceChosen && w.projects.list.some((p) => p.id === w.spaceChosen)) void w.projects.addThread(w.spaceChosen, result.id);
+      setToast(deskOn() ? 'Started. You can follow it on the Desk.' : 'Started. Its progress is in the launcher, and it will be on Home when done.');
     });
   };
   // The Code project a task started now works in: the open one, when it is a git repository and not a task's own worktree.

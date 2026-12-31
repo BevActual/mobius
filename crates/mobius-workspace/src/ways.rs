@@ -182,12 +182,7 @@ fn is_attached(thing: &str, path: &str) -> bool {
 fn put(root: &Path, path: &str, bytes: &[u8]) -> Res<()> {
     let to = root.join(path);
     fs::create_dir_all(to.parent().ok_or("that is not a file")?).map_err(|e| e.to_string())?;
-    let temp = to.with_file_name(format!("{}.mobius-tmp", to.file_name().and_then(|n| n.to_str()).unwrap_or("file")));
-    fs::write(&temp, bytes).map_err(|e| e.to_string())?;
-    fs::rename(&temp, &to).map_err(|e| {
-        let _ = fs::remove_file(&temp);
-        e.to_string()
-    })
+    mobius_save::whole(&to, bytes).map_err(|e| e.to_string())
 }
 
 /// Lines with their breaks, the last one given a break too, so it can be told apart from others.
@@ -344,7 +339,7 @@ impl Ways {
     /// `workspace` is the real one, whose checkpoints are beside it in `checkpoints`.
     pub fn new(dir: impl Into<PathBuf>, workspace: impl Into<PathBuf>) -> Ways {
         let (dir, workspace) = (dir.into(), workspace.into());
-        let list = fs::read_to_string(dir.join("ways.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let list = mobius_save::read_json(&dir.join("ways.json")).unwrap_or_default();
         Ways { dir, checkpoints: workspace.with_file_name("checkpoints"), workspace, list: Mutex::new(list) }
     }
 

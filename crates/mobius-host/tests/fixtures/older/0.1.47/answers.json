@@ -1,0 +1,906 @@
+[
+ {
+  "namespace": "appearance",
+  "method": "get",
+  "args": [],
+  "answer": {
+   "agentPlace": "beside",
+   "chatFont": "system",
+   "chatTextScale": 1,
+   "clippingsPage": "",
+   "density": "comfortable",
+   "favourites": [],
+   "keyHints": true,
+   "panelGaps": true,
+   "resumeLast": true,
+   "rightSidebar": "attached",
+   "rightWidth": 340,
+   "sidebarApps": [
+    "agent",
+    "browser",
+    "mail",
+    "notes",
+    "docs",
+    "sheets",
+    "slides",
+    "tasks",
+    "calendar"
+   ],
+   "textDirection": "auto",
+   "theme": "dark",
+   "toolSteps": "show",
+   "zoom": 1
+  }
+ },
+ {
+  "namespace": "preferences",
+  "method": "get",
+  "args": [],
+  "answer": {
+   "agentPrivateUrls": false,
+   "appAccess": {
+    "board": "follow",
+    "browser": "follow",
+    "cad": "follow",
+    "calendar": "follow",
+    "cards": "follow",
+    "circuits": "follow",
+    "code": "follow",
+    "contacts": "follow",
+    "database": "follow",
+    "design": "follow",
+    "docs": "follow",
+    "forms": "follow",
+    "mail": "follow",
+    "media": "follow",
+    "money": "follow",
+    "motion": "follow",
+    "notebook": "follow",
+    "notes": "follow",
+    "pdf": "follow",
+    "photo": "follow",
+    "publish": "follow",
+    "reader": "follow",
+    "recorder": "follow",
+    "research": "follow",
+    "rooms": "follow",
+    "scene": "follow",
+    "sheets": "follow",
+    "skills": "follow",
+    "slides": "follow",
+    "studio": "follow",
+    "tasks": "follow",
+    "type": "follow",
+    "video": "follow"
+   },
+   "appIdsRenamed": true,
+   "approvalMode": "smart",
+   "autoUpdate": true,
+   "clock": "auto",
+   "computerUse": false,
+   "dictationModel": "whisper-1",
+   "foresight": "",
+   "foresightLooks": {
+    "calendar": true,
+    "mail": true,
+    "messages": false,
+    "money": true,
+    "pages": true
+   },
+   "foresightModel": "",
+   "foresightMost": 3,
+   "foresightStop": 5,
+   "foresightWriter": "",
+   "hearingModel": "",
+   "hearingUrl": "http://127.0.0.1:30000/v1",
+   "imageModel": "",
+   "installedApps": null,
+   "keepAwake": false,
+   "keybindings": {
+    "address": "mod+l",
+    "closeTab": "mod+w",
+    "find": "mod+f",
+    "holdToTalk": "mod+shift+space",
+    "launcher": "mod+k",
+    "launcherAnywhere": "mod+space",
+    "littleMobius": "mod+shift+m",
+    "liveAnywhere": "mod+alt+o",
+    "newTab": "mod+t",
+    "quickEntry": "",
+    "settings": "mod+,",
+    "splitView": "mod+shift+\\",
+    "talkAnywhere": "mod+alt+m"
+   },
+   "language": "en",
+   "listenFallback": "off",
+   "listenModel": "moonshine",
+   "listenUrl": "http://127.0.0.1:8000/v1",
+   "listenWith": "chat",
+   "liveStartWord": false,
+   "localContext": 16384,
+   "loopUrl": "http://127.0.0.1:8085",
+   "mailImagesFrom": [],
+   "mailSignatures": {},
+   "mailSplits": [],
+   "minimizeToTray": false,
+   "morningBrief": true,
+   "muteSounds": false,
+   "myVoices": [],
+   "notifyDownloads": true,
+   "notifyFinished": true,
+   "notifyNeedsYou": true,
+   "quickModel": "",
+   "quietFrom": "",
+   "quietTo": "",
+   "readAloud": false,
+   "reasoningEffort": "",
+   "setupDone": false,
+   "soundUrl": "http://127.0.0.1:8080",
+   "speakCheck": true,
+   "speakFallback": "off",
+   "speakModel": "kokoro",
+   "speakReplies": "auto",
+   "speakSayAs": [],
+   "speakSpeed": 1,
+   "speakTune": {},
+   "speakUrl": "http://127.0.0.1:8880/v1",
+   "speakVoice": "",
+   "speakWith": "off",
+   "stayAwake": "plugged",
+   "weekStart": "auto"
+  }
+ },
+ {
+  "namespace": "memory",
+  "method": "items",
+  "args": [],
+  "answer": [
+   {
+    "category": "prefs",
+    "learned": false,
+    "source": "you added it",
+    "text": "Takes the nine o’clock ferry"
+   }
+  ]
+ },
+ {
+  "namespace": "bots",
+  "method": "get",
+  "args": [],
+  "answer": {
+   "bots": [
+    {
+     "createdMs": 0,
+     "id": "main",
+     "instructions": "",
+     "mailFrom": "",
+     "model": "",
+     "name": "Mobius"
+    },
+    {
+     "createdMs": 1798529742580,
+     "id": "rfqrqj",
+     "instructions": "Answer about boats.",
+     "mailFrom": "",
+     "model": "",
+     "name": "Harbour"
+    }
+   ]
+  }
+ },
+ {
+  "namespace": "schedules",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "days": [
+     1,
+     2,
+     3
+    ],
+    "enabled": false,
+    "id": "59b13a1127c4",
+    "lastRunMs": 1798529742582,
+    "prompt": "What is on today?",
+    "time": "08:00",
+    "title": "Morning"
+   }
+  ]
+ },
+ {
+  "namespace": "projects",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "id": "pb0d5757c",
+    "links": [
+     {
+      "id": "l8e77534d",
+      "title": "Timetable",
+      "url": "https://example.org/ferry"
+     }
+    ],
+    "milestones": [
+     {
+      "done": false,
+      "id": "m9e6c5745",
+      "name": "Boat sold",
+      "target": "2027-03-01"
+     }
+    ],
+    "name": "Harbour move",
+    "rules": {
+     "mail": "ask"
+    },
+    "sides": [],
+    "threads": []
+   }
+  ]
+ },
+ {
+  "namespace": "notes",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "name": "Boat",
+    "pages": [
+     {
+      "created": 1798529742593,
+      "links": [],
+      "modified": 1798529742600,
+      "path": "Boat/Repairs.md",
+      "preview": "The hull needs paint.",
+      "tags": [],
+      "title": "Repairs"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "namespace": "docs",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "name": "Letters",
+    "pages": [
+     {
+      "created": 1798529742602,
+      "links": [],
+      "modified": 1798529742605,
+      "path": "Letters/To the harbour.md",
+      "preview": "We leave in March.",
+      "tags": [],
+      "title": "To the harbour"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "namespace": "slides",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "name": "Talks",
+    "pages": [
+     {
+      "created": 1798529742605,
+      "modified": 1798529742611,
+      "path": "Talks/The move.md",
+      "title": "The move"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "namespace": "wiki",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "name": "People",
+    "pages": [
+     {
+      "created": 1798529742614,
+      "links": [],
+      "modified": 1798529742617,
+      "path": "People/Ana.md",
+      "preview": "Runs the ferry.",
+      "tags": [],
+      "title": "Ana"
+     }
+    ]
+   },
+   {
+    "name": "Projects",
+    "pages": [
+     {
+      "created": 1798529742584,
+      "links": [],
+      "modified": 1798529742584,
+      "path": "Projects/Harbour move.md",
+      "preview": "",
+      "tags": [],
+      "title": "Harbour move"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "namespace": "money",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "name": "Boat",
+    "pages": [
+     {
+      "created": 1798529742617,
+      "modified": 1798529742619,
+      "path": "Boat/Costs.json",
+      "title": "Costs"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "namespace": "forms",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "name": "Crew",
+    "pages": [
+     {
+      "created": 1798529742621,
+      "modified": 1798529742622,
+      "path": "Crew/Sign up.json",
+      "title": "Sign up"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "namespace": "cards",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "name": "Knots",
+    "pages": [
+     {
+      "created": 1798529742622,
+      "modified": 1798529742624,
+      "path": "Knots/Bowline.json",
+      "title": "Bowline"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "namespace": "circuits",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "name": "Boat",
+    "pages": [
+     {
+      "created": 1798529742624,
+      "modified": 1798529742627,
+      "path": "Boat/Bilge light.json",
+      "title": "Bilge light"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "namespace": "cad",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "name": "Boat",
+    "pages": [
+     {
+      "created": 1798529742627,
+      "modified": 1798529742629,
+      "path": "Boat/Bracket.json",
+      "title": "Bracket"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "namespace": "scene",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "name": "Boat",
+    "pages": [
+     {
+      "created": 1798529742629,
+      "modified": 1798529742631,
+      "path": "Boat/Hull.json",
+      "title": "Hull"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "namespace": "views",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "name": "Boat",
+    "pages": [
+     {
+      "created": 1798529742631,
+      "modified": 1798529742634,
+      "path": "Boat/Overview.json",
+      "title": "Overview"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "namespace": "paint",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "height": 4,
+    "modified": 1798529742652,
+    "name": "Sketch",
+    "width": 4
+   }
+  ]
+ },
+ {
+  "namespace": "notes",
+  "method": "read",
+  "args": [
+   "Boat/Repairs.md"
+  ],
+  "answer": {
+   "content": "# Repairs\n\nThe hull needs **paint**.\n",
+   "modified": 1798529742600,
+   "path": "Boat/Repairs.md"
+  }
+ },
+ {
+  "namespace": "docs",
+  "method": "read",
+  "args": [
+   "Letters/To the harbour.md"
+  ],
+  "answer": {
+   "content": "# To the harbour\n\nWe leave in March.\n",
+   "modified": 1798529742605,
+   "path": "Letters/To the harbour.md"
+  }
+ },
+ {
+  "namespace": "slides",
+  "method": "read",
+  "args": [
+   "Talks/The move.md"
+  ],
+  "answer": {
+   "content": "# The move\n\n---\n\n# When\n\nIn March\n",
+   "modified": 1798529742611,
+   "path": "Talks/The move.md"
+  }
+ },
+ {
+  "namespace": "wiki",
+  "method": "read",
+  "args": [
+   "People/Ana.md"
+  ],
+  "answer": {
+   "content": "# Ana\n\nRuns the ferry.\n",
+   "modified": 1798529742617,
+   "path": "People/Ana.md"
+  }
+ },
+ {
+  "namespace": "money",
+  "method": "read",
+  "args": [
+   "Boat/Costs.json"
+  ],
+  "answer": {
+   "content": "{\n  \"version\": 1,\n  \"currency\": \"USD\",\n  \"accounts\": [\n    {\"id\":\"a1\",\"name\":\"Everyday account\",\"kind\":\"checking\",\"opening\":0}\n  ],\n  \"categories\": [\n    {\"id\":\"salary\",\"name\":\"Salary\",\"group\":\"Income\",\"income\":true},\n    {\"id\":\"other-income\",\"name\":\"Other income\",\"group\":\"Income\",\"income\":true},\n    {\"id\":\"rent\",\"name\":\"Rent or mortgage\",\"group\":\"Home\"},\n    {\"id\":\"utilities\",\"name\":\"Utilities\",\"group\":\"Home\"},\n    {\"id\":\"groceries\",\"name\":\"Groceries\",\"group\":\"Food\"},\n    {\"id\":\"eating-out\",\"name\":\"Eating out\",\"group\":\"Food\"},\n    {\"id\":\"transport\",\"name\":\"Transport\",\"group\":\"Getting around\"},\n    {\"id\":\"shopping\",\"name\":\"Shopping\",\"group\":\"Life\"},\n    {\"id\":\"health\",\"name\":\"Health\",\"group\":\"Life\"},\n    {\"id\":\"fun\",\"name\":\"Fun\",\"group\":\"Life\"},\n    {\"id\":\"subscriptions\",\"name\":\"Subscriptions\",\"group\":\"Life\"},\n    {\"id\":\"travel\",\"name\":\"Travel\",\"group\":\"Life\"},\n    {\"id\":\"transfer\",\"name\":\"Transfers\",\"group\":\"Transfers\",\"transfer\":true}\n  ],\n  \"rules\": []\n}\n",
+   "modified": 1798529742619,
+   "path": "Boat/Costs.json"
+  }
+ },
+ {
+  "namespace": "forms",
+  "method": "read",
+  "args": [
+   "Crew/Sign up.json"
+  ],
+  "answer": {
+   "content": "{\n  \"version\": 1,\n  \"questions\": [\n    {\"id\":\"q1\",\"kind\":\"text\",\"title\":\"Your name\",\"required\":true},\n    {\"id\":\"q2\",\"kind\":\"text\",\"title\":\"Email\"}\n  ]\n}\n",
+   "modified": 1798529742622,
+   "path": "Crew/Sign up.json"
+  }
+ },
+ {
+  "namespace": "cards",
+  "method": "read",
+  "args": [
+   "Knots/Bowline.json"
+  ],
+  "answer": {
+   "content": "{\n  \"version\": 1,\n  \"cards\": [\n    {\"id\":\"c1\",\"front\":\"What does a card ask?\",\"back\":\"Its front. Its answer is on the back.\"},\n    {\"id\":\"c2\",\"front\":\"A cloze hides {{c1::a word}} in a sentence.\"}\n  ]\n}\n",
+   "modified": 1798529742624,
+   "path": "Knots/Bowline.json"
+  }
+ },
+ {
+  "namespace": "circuits",
+  "method": "read",
+  "args": [
+   "Boat/Bilge light.json"
+  ],
+  "answer": {
+   "content": "{\n  \"version\": 1,\n  \"parts\": [],\n  \"joints\": [],\n  \"wires\": []\n}\n",
+   "modified": 1798529742627,
+   "path": "Boat/Bilge light.json"
+  }
+ },
+ {
+  "namespace": "cad",
+  "method": "read",
+  "args": [
+   "Boat/Bracket.json"
+  ],
+  "answer": {
+   "content": "{\n  \"version\": 1,\n  \"shapes\": []\n}\n",
+   "modified": 1798529742629,
+   "path": "Boat/Bracket.json"
+  }
+ },
+ {
+  "namespace": "scene",
+  "method": "read",
+  "args": [
+   "Boat/Hull.json"
+  ],
+  "answer": {
+   "content": "{\n  \"version\": 1,\n  \"world\": {\"colour\":\"#30343c\",\"strength\":1},\n  \"camera\": \"camera\",\n  \"objects\": [\n    {\"id\":\"cube\",\"name\":\"Cube\",\"kind\":\"cube\",\"at\":[0,0,1],\"turn\":[0,0,0],\"scale\":[1,1,1],\"material\":{\"colour\":\"#c8c8c8\",\"metal\":0,\"rough\":0.5}},\n    {\"id\":\"light\",\"name\":\"Light\",\"kind\":\"light\",\"at\":[4.1,1,5.9],\"turn\":[0,0,0],\"scale\":[1,1,1],\"light\":{\"type\":\"point\",\"power\":1000,\"colour\":\"#ffffff\"}},\n    {\"id\":\"camera\",\"name\":\"Camera\",\"kind\":\"camera\",\"at\":[7.4,-6.9,5],\"turn\":[68.4,0,47],\"scale\":[1,1,1],\"camera\":{\"lens\":50}}\n  ]\n}\n",
+   "modified": 1798529742631,
+   "path": "Boat/Hull.json"
+  }
+ },
+ {
+  "namespace": "views",
+  "method": "read",
+  "args": [
+   "Boat/Overview.json"
+  ],
+  "answer": {
+   "content": "{\n  \"version\": 1,\n  \"tiles\": [\n    {\"id\":\"t1\",\"kind\":\"mobius\",\"size\":\"wide\"},\n    {\"id\":\"t2\",\"kind\":\"tasks\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t3\",\"kind\":\"calendar\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t4\",\"kind\":\"mail\",\"size\":\"small\"},\n    {\"id\":\"t5\",\"kind\":\"notes\",\"size\":\"small\"}\n  ]\n}\n",
+   "modified": 1798529742634,
+   "path": "Boat/Overview.json"
+  }
+ },
+ {
+  "namespace": "notes",
+  "method": "comments",
+  "args": [
+   "Boat/Repairs.md"
+  ],
+  "answer": [
+   {
+    "by": "person",
+    "id": "c1",
+    "quote": "paint",
+    "resolved": false,
+    "text": "Blue?",
+    "whenMs": 1766000000000
+   }
+  ]
+ },
+ {
+  "namespace": "tasks",
+  "method": "lists",
+  "args": [],
+  "answer": [
+   {
+    "done": 0,
+    "name": "Inbox",
+    "open": 0
+   },
+   {
+    "done": 0,
+    "name": "Boat",
+    "open": 2
+   }
+  ]
+ },
+ {
+  "namespace": "tasks",
+  "method": "read",
+  "args": [
+   "Boat"
+  ],
+  "answer": {
+   "headings": [],
+   "list": "Boat",
+   "tasks": [
+    {
+     "done": false,
+     "doneOn": null,
+     "due": "2027-01-10",
+     "flagged": false,
+     "line": 2,
+     "notes": "",
+     "parent": null,
+     "repeat": null,
+     "text": "Buy paint",
+     "time": null,
+     "when": null
+    },
+    {
+     "done": false,
+     "doneOn": null,
+     "due": null,
+     "flagged": false,
+     "line": 3,
+     "notes": "",
+     "parent": null,
+     "repeat": null,
+     "text": "Call Ana",
+     "time": null,
+     "when": null
+    }
+   ],
+   "version": "af22ea79a43b5bc4"
+  }
+ },
+ {
+  "namespace": "calendar",
+  "method": "calendars",
+  "args": [],
+  "answer": [
+   "Calendar",
+   "Boat"
+  ]
+ },
+ {
+  "namespace": "calendar",
+  "method": "events",
+  "args": [
+   "2027-01-01",
+   "2027-02-01"
+  ],
+  "answer": [
+   {
+    "alert": null,
+    "allDay": false,
+    "attendees": [],
+    "calendar": "Boat",
+    "end": "2027-01-12T10:00",
+    "id": "1a2c0b9f732-5b3e-0@mobius",
+    "location": "Quay 3",
+    "meeting": null,
+    "notes": "",
+    "organizer": null,
+    "readOnly": false,
+    "repeat": "",
+    "repeats": false,
+    "rule": null,
+    "start": "2027-01-12T09:00",
+    "title": "Survey",
+    "with": []
+   }
+  ]
+ },
+ {
+  "namespace": "contacts",
+  "method": "books",
+  "args": [],
+  "answer": [
+   "Contacts",
+   "Harbour"
+  ]
+ },
+ {
+  "namespace": "contacts",
+  "method": "list",
+  "args": [
+   "Harbour"
+  ],
+  "answer": [
+   {
+    "addresses": [],
+    "anniversary": "",
+    "birthday": "",
+    "book": "Harbour",
+    "emails": [
+     {
+      "label": "work",
+      "value": "ana@example.org"
+     }
+    ],
+    "groups": [],
+    "id": "1a2c0b9f736-5b3e-0",
+    "name": "Ana Silva",
+    "nickname": "",
+    "note": "",
+    "org": "",
+    "phones": [],
+    "photo": "",
+    "related": [],
+    "title": "",
+    "urls": [],
+    "version": "3d7c4712b659ab5f"
+   }
+  ]
+ },
+ {
+  "namespace": "sheets",
+  "method": "list",
+  "args": [],
+  "answer": [
+   {
+    "name": "Costs",
+    "sheets": [
+     "Sheet 1"
+    ]
+   }
+  ]
+ },
+ {
+  "namespace": "sheets",
+  "method": "read",
+  "args": [
+   "Costs",
+   "Sheet 1"
+  ],
+  "answer": {
+   "cells": [
+    [
+     "Paint",
+     "40"
+    ],
+    [
+     "Total",
+     "=SUM(B1:B1)*2"
+    ]
+   ],
+   "charts": [],
+   "names": [
+    {
+     "name": "paint",
+     "range": "B1:B1",
+     "sheet": "Sheet 1"
+    }
+   ],
+   "rules": [],
+   "sheet": "Sheet 1",
+   "sheets": [
+    "Sheet 1"
+   ],
+   "styles": {
+    "A1": {
+     "b": true
+    }
+   },
+   "values": [
+    [
+     "Paint",
+     "40"
+    ],
+    [
+     "Total",
+     "80"
+    ]
+   ],
+   "version": "1c1296fa84bceda2",
+   "workbook": "Costs"
+  }
+ },
+ {
+  "namespace": "paint",
+  "method": "read",
+  "args": [
+   "Sketch"
+  ],
+  "answer": {
+   "height": 4,
+   "layers": [
+    {
+     "blend": "src-over",
+     "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+     "locked": false,
+     "name": "Sky",
+     "opacity": 1,
+     "visible": true,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "modified": 1798529742652,
+   "name": "Sketch",
+   "ok": true,
+   "width": 4
+  }
+ },
+ {
+  "namespace": "photos",
+  "method": "albums",
+  "args": [],
+  "answer": [
+   {
+    "name": "Boat",
+    "photos": [
+     {
+      "edited": false,
+      "modified": 1798529742656,
+      "name": "hull.png",
+      "path": "Boat/hull.png"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "namespace": "video",
+  "method": "projects",
+  "args": [],
+  "answer": [
+   {
+    "clips": [],
+    "hasCut": false,
+    "name": "Launch day"
+   }
+  ]
+ },
+ {
+  "namespace": "code",
+  "method": "projects",
+  "args": [],
+  "answer": [
+   {
+    "modified": 1798529742657,
+    "name": "Tide table"
+   }
+  ]
+ },
+ {
+  "namespace": "code",
+  "method": "read",
+  "args": [
+   "Tide table",
+   "main.py"
+  ],
+  "answer": {
+   "modified": 1798529742657,
+   "path": "main.py",
+   "project": "Tide table",
+   "text": "print(\"high at nine\")\n"
+  }
+ }
+]

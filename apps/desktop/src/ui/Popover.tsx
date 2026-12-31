@@ -1,7 +1,7 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Popover as BasePopover } from '@base-ui/react/popover';
 import { useCallback, useId, useRef, type ReactElement, type ReactNode, type RefObject } from 'react';
-import { growFrom } from '../motion';
+import { growFrom } from '../common/basics/motion';
 import { KeyCaps } from './Tooltip';
 
 /**

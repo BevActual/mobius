@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { appsOf, rewindQuestion, turnOfLine } from './Rewind';
+import { rewindQuestion, turnOfLine } from './Rewind';
+import { appsOf } from './ReviewStrip';
 
 describe('rewind to here', () => {
   it('names the apps that will change, each once', () => {
@@ -11,6 +12,7 @@ describe('rewind to here', () => {
     expect(rewindQuestion(3, ['Mail', 'Sheets'])).toBe('Rewind 3 later turns? Mail, Sheets will change.');
     expect(rewindQuestion(1, ['Notes'])).toBe('Rewind 1 later turn? Notes will change.');
     expect(rewindQuestion(1, ['Notes'], 4)).toBe('Rewind 1 later turn? Notes will change. This also changes 4 files on your drive.');
+    expect(rewindQuestion(2, ['Docs'], 0, 1)).toBe('Rewind 2 later turns? Docs will change. 1 file you or another chat changed too stays as it is.');
     expect(rewindQuestion(0, [])).toBe('Rewind to here? Nothing in your apps will change.');
   });
 

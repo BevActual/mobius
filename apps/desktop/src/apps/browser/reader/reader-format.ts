@@ -11,10 +11,16 @@
  *
  * The line under the title says where it came from; everything after the rule is the article.
  */
-import { dayLabel, daysFrom, nearDayLabel, weekdayLabel } from '../../../dates';
+import { dayLabel, daysFrom, nearDayLabel, weekdayLabel } from '../../../common/time/dates';
 
 export const READING_LIST = 'Reading list';
 export const ARCHIVE = 'Archive';
+
+/** The pages still to read, newest first: every list but the Archive. A page can be in a list of another name (Mobius
+ *  or a sync made it, or the list was made twice), and it must never be out of reach for that. */
+export function toRead<P extends { modified: number }>(lists: readonly { name: string; pages: readonly P[] }[]): P[] {
+  return lists.filter((l) => l.name !== ARCHIVE).flatMap((l) => l.pages).sort((a, b) => b.modified - a.modified);
+}
 
 export const siteOf = (url: string): string => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
 

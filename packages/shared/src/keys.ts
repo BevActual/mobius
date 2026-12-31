@@ -6,7 +6,7 @@
  * from the character it types, so Alt on a Mac or a different keyboard layout does not change it.
  */
 
-export const SHORTCUT_ACTIONS = ['launcher', 'address', 'newTab', 'closeTab', 'settings', 'find', 'splitView', 'littleMobius', 'quickEntry', 'holdToTalk', 'launcherAnywhere', 'talkAnywhere', 'liveAnywhere'] as const;
+export const SHORTCUT_ACTIONS = ['launcher', 'desk', 'address', 'newTab', 'closeTab', 'settings', 'find', 'splitView', 'littleMobius', 'quickEntry', 'holdToTalk', 'launcherAnywhere', 'talkAnywhere', 'liveAnywhere'] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 /** An action's binding: a combination, or '' for none. */
 export type KeyBindings = Record<ShortcutAction, string>;
@@ -14,6 +14,7 @@ export type KeyBindings = Record<ShortcutAction, string>;
 /** What each action is called, and whether it works from anywhere on the computer. */
 export const SHORTCUT_INFO: Record<ShortcutAction, { label: string; global: boolean }> = {
   launcher: { label: 'Find apps, pages and commands', global: false },
+  desk: { label: 'Go Home, and back to where you were', global: false },
   address: { label: 'Go to the address bar', global: false },
   newTab: { label: 'Open a new tab', global: false },
   closeTab: { label: 'Close the current tab', global: false },
@@ -30,6 +31,8 @@ export const SHORTCUT_INFO: Record<ShortcutAction, { label: string; global: bool
 
 export const DEFAULT_KEYBINDINGS: KeyBindings = {
   launcher: 'mod+k',
+  // The key browsers use for home.
+  desk: 'alt+home',
   address: 'mod+l',
   newTab: 'mod+t',
   closeTab: 'mod+w',
@@ -52,7 +55,7 @@ const LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('');
 const DIGITS = '0123456789'.split('');
 const PUNCTUATION = [',', '.', '/', ';', "'", '[', ']', '-', '=', '\\', '`'];
 const FUNCTION_KEYS = Array.from({ length: 12 }, (_, i) => `f${i + 1}`);
-const NAMED = ['space', 'up', 'down', 'left', 'right'];
+const NAMED = ['space', 'up', 'down', 'left', 'right', 'home'];
 const KEYS: ReadonlySet<string> = new Set([...LETTERS, ...DIGITS, ...PUNCTUATION, ...FUNCTION_KEYS, ...NAMED]);
 /** Pressed with only Control and Shift, these belong to editing and are never taken. */
 const EDITING_KEYS: ReadonlySet<string> = new Set(['c', 'v', 'x', 'a', 'z', 'y']);
@@ -94,7 +97,7 @@ export interface KeyPress { code: string; ctrl: boolean; meta: boolean; alt: boo
 
 const CODE_PUNCTUATION: Record<string, string> = {
   Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backslash: '\\', Backquote: '`',
-  Space: 'space', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  Space: 'space', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Home: 'home',
 };
 
 /** The combination a key press makes, or null when it is only a modifier or a key that cannot be bound. */
@@ -146,6 +149,7 @@ export function isKeyBindings(value: unknown): value is KeyBindings {
 export const FIXED_KEYS: ReadonlyArray<{ binding: string; label: string }> = [
   { binding: 'mod+shift+m', label: 'Show or hide Mobius beside the work' },
   { binding: 'mod+\\', label: 'Show or hide the panels on the left' },
+  { binding: 'alt+l', label: 'The same, where another program has taken that key' },
   { binding: 'mod+alt+\\', label: 'Show or hide the panels on the right' },
   { binding: 'mod+j', label: 'Show or hide the panels at the bottom' },
   { binding: 'mod+n', label: 'New, in the app that is open' },
@@ -177,7 +181,7 @@ export function describeCombo(binding: string, platform: string): string {
   const combo = parseCombo(binding) ?? parseCombo(binding.toLowerCase());
   if (!combo) return '';
   const mac = platform === 'darwin';
-  const names: Record<string, string> = { space: 'Space', up: 'Up', down: 'Down', left: 'Left', right: 'Right' };
+  const names: Record<string, string> = { space: 'Space', up: 'Up', down: 'Down', left: 'Left', right: 'Right', home: 'Home' };
   const key = names[combo.key] ?? (combo.key.length === 1 ? combo.key.toUpperCase() : combo.key.toUpperCase());
   return [combo.mod ? (mac ? 'Cmd' : 'Ctrl') : '', combo.alt ? (mac ? 'Option' : 'Alt') : '', combo.shift ? 'Shift' : '', key].filter(Boolean).join('+');
 }
@@ -187,7 +191,7 @@ export function toAccelerator(binding: string): string | null {
   const combo = parseCombo(binding);
   // A bare letter as a global shortcut would take that key from every program.
   if (!combo || !isBinding(binding)) return null;
-  const names: Record<string, string> = { space: 'Space', up: 'Up', down: 'Down', left: 'Left', right: 'Right' };
+  const names: Record<string, string> = { space: 'Space', up: 'Up', down: 'Down', left: 'Left', right: 'Right', home: 'Home' };
   const key = names[combo.key] ?? combo.key.toUpperCase();
   return [combo.mod ? 'CommandOrControl' : '', combo.alt ? 'Alt' : '', combo.shift ? 'Shift' : '', key].filter(Boolean).join('+');
 }

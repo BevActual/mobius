@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { isNotesFailure, type PhotoInfo, type ShotTake } from '@mobius/shared';
 import { isShot } from '../3d/scene-finish';
-import { shotStart, clipTimeAt, isCard, type Cut, type Shot } from './cut-format';
+import { shotStart, clipTimeAt, isCard, type Cut, type Shot } from '../../common/media/cut-format';
 import { FromLibrary } from '../photo/PhotoMake';
-import { SetUpHere } from '../../OnThisComputer';
-import { HERE, MADE_ALBUM, money, readPicture, shrunk } from '../photo/photo-make';
+import { SetUpHere } from '../../common/media/OnThisComputer';
+import { HERE, MADE_ALBUM, money, readPicture, shrunk } from '../../common/media/photo-make';
 import { draftOf, joined, MAX_AT_ONCE, nearestSeconds, pictureAt, SHAPE_WORDS, shotShape, shotsCost, type ShotFrom, type ShotsState } from './video-shots';
 import type { VideoState } from './useVideo';
 import { Button, Popover, PopoverTitle, Select, Switch } from '../../ui';

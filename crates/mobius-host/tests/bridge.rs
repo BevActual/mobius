@@ -6,6 +6,14 @@ use std::time::{Duration, Instant};
 use mobius_host::{Bridge, BridgeError, CoreProcess, Options, Status};
 use serde_json::json;
 
+// Beside this file, not test programs of their own.
+#[path = "bridge/drives.rs"]
+mod drives;
+#[path = "bridge/made.rs"]
+mod made;
+#[path = "bridge/together.rs"]
+mod together;
+
 type Events = Arc<std::sync::Mutex<Vec<(String, serde_json::Value)>>>;
 
 fn bridge() -> (Bridge, Arc<CoreProcess>) {
@@ -30,7 +38,7 @@ fn bridge_in(dir: tempfile::TempDir) -> (Bridge, Arc<CoreProcess>, Events, tempf
         std::thread::sleep(Duration::from_millis(20));
     }
     let emit: mobius_host::bridge::Emit = Arc::new(move |name, v| sink.lock().unwrap().push((name.to_owned(), v)));
-    (Bridge::new(core.clone(), dir.path().to_path_buf(), emit, Arc::new(mobius_host::secrets::MemorySecrets::new(true))), core, events, dir)
+    (Bridge::new(core.clone(), dir.path().to_path_buf(), emit, Arc::new(mobius_host::sign_in::secrets::MemorySecrets::new(true))), core, events, dir)
 }
 
 #[test]
@@ -815,6 +823,7 @@ mod browser {
         let (b, _core, events, _dir) = bridge_in(tempfile::tempdir().unwrap());
         assert!(b.page_key(0x4B, true, false, false), "ctrl+k");
         assert!(!b.page_key(0x4B, false, false, false), "k alone is typing");
+        assert!(!b.page_key(0x24, false, false, false), "home alone goes to the top of the page");
         assert!(!b.page_key(0x4A, true, false, false), "ctrl+j is not bound");
         assert!(!b.page_key(0x11, true, false, false), "a modifier alone");
         assert_eq!(events.lock().unwrap().clone(), vec![("mobius:shortcut".to_owned(), json!("launcher"))]);
@@ -1116,14 +1125,14 @@ mod browser {
         let outside = outer.path().join("keep.txt");
         std::fs::write(&outside, "mine").unwrap();
         let (_other, core, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
-        let secrets = Arc::new(mobius_host::secrets::MemorySecrets::new(true));
+        let secrets = Arc::new(mobius_host::sign_in::secrets::MemorySecrets::new(true));
         let bridge = Bridge::new(core.clone(), data.clone(), Arc::new(|_, _| {}), secrets.clone());
         let quits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counter = quits.clone();
         bridge.set_quit(Arc::new(move || {
             counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }));
-        use mobius_host::secrets::Secrets;
+        use mobius_host::sign_in::secrets::Secrets;
         secrets.put("model-key", "sk-secret");
         call(&bridge, "agent", "configure", json!([{ "baseUrl": "http://a.example/v1", "model": "m", "apiKey": "sk-secret" }]));
         call(&bridge, "agent", "saveServer", json!(["Kept"]));
@@ -1148,6 +1157,21 @@ mod browser {
         assert!(is_safe_to_empty(std::path::Path::new("C:/Users/me/AppData/Roaming/mobius")));
         #[cfg(not(windows))]
         assert!(is_safe_to_empty(std::path::Path::new("/home/me/.local/share/mobius")));
+    }
+
+    #[test]
+    fn choosing_a_gateway_keeps_your_own_server_and_its_key() {
+        let (b, _core, _events, _d) = bridge_in(tempfile::tempdir().unwrap());
+        assert_eq!(call(&b, "agent", "configure", json!([{ "baseUrl": "https://mine.example/v1", "model": "big", "apiKey": "sk-mine" }]))["ok"], true);
+        for model in ["gpt-5", "gpt-5-mini"] {
+            assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-other"]))["ok"], true);
+            assert_eq!(call(&b, "providers", "use", json!(["openai", model]))["ok"], true);
+            // The gateway's own key is kept with the gateway, so only the first change keeps a server.
+            assert_eq!(call(&b, "agent", "savedServers", json!([])), json!([{ "id": "e-1", "name": "big", "baseUrl": "https://mine.example/v1", "model": "big", "hasKey": true }]));
+        }
+        assert_eq!(call(&b, "agent", "useServer", json!(["e-1"]))["ok"], true);
+        let settings = call(&b, "agent", "getSettings", json!([]));
+        assert_eq!((settings["model"].clone(), settings["hasKey"].clone()), (json!("big"), json!(true)));
     }
 
     #[test]
@@ -2029,7 +2053,7 @@ fn a_change_made_the_moment_a_turn_ends_is_not_the_turns() {
         std::thread::sleep(Duration::from_millis(50));
     }
     let price = |name: &str| call(&b, "databases", "read", json!(["Data", format!("SELECT Price FROM hotels WHERE Name = '{name}'")])).to_string();
-    b.host_request("host.tool", &json!({ "tool": "db.execute", "arguments": { "database": "Data", "sql": "UPDATE hotels SET Price = 999 WHERE Name = 'Memmo'" } })).unwrap();
+    b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "db.execute", "arguments": { "database": "Data", "sql": "UPDATE hotels SET Price = 999 WHERE Name = 'Memmo'" } })).unwrap();
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
     // At once, as someone already at the keyboard does.
     call(&b, "databases", "query", json!(["Data", "UPDATE hotels SET Price = 250 WHERE Name = 'Amora'"]));
@@ -2057,20 +2081,20 @@ fn changes_after_a_turn_ends_do_not_join_it() {
     };
     // The turn's start is marked, then the turn writes its note and ends.
     wait(&|| call(&b, "changes", "turns", json!(["c-1"]))["turns"].as_array().is_some_and(|t| !t.is_empty()));
-    std::fs::write(ws.join("notes/Turn.md"), "# Turn\n").unwrap();
+    b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "files.write", "arguments": { "path": "notes/Work/Turn.md", "content": "# Turn\n" } })).unwrap();
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
     wait(&|| call(&b, "changes", "turns", json!(["c-1"]))["turns"][0]["ended"] == true);
     // The person writes their own doc afterwards, and in the turn's note, which can still be read as the turn left it.
     std::fs::write(ws.join("docs/Mine.md"), "# Mine\n").unwrap();
-    std::fs::write(ws.join("notes/Turn.md"), "# Turn\n\nMore\n").unwrap();
-    assert_eq!(call(&b, "changes", "after", json!(["c-1", "notes/Turn.md"])), json!({ "ok": true, "text": "# Turn\n" }));
-    assert_eq!(call(&b, "changes", "before", json!(["c-1", "notes/Turn.md"])), json!({ "ok": true, "text": null }));
-    std::fs::write(ws.join("notes/Turn.md"), "# Turn\n").unwrap();
-    assert_eq!(call(&b, "changes", "lastTurn", json!(["c-1"]))["files"], json!(["notes/Turn.md"]));
+    std::fs::write(ws.join("notes/Work/Turn.md"), "# Turn\n\nMore\n").unwrap();
+    assert_eq!(call(&b, "changes", "after", json!(["c-1", "notes/Work/Turn.md"])), json!({ "ok": true, "text": "# Turn\n" }));
+    assert_eq!(call(&b, "changes", "before", json!(["c-1", "notes/Work/Turn.md"])), json!({ "ok": true, "text": null }));
+    std::fs::write(ws.join("notes/Work/Turn.md"), "# Turn\n").unwrap();
+    assert_eq!(call(&b, "changes", "lastTurn", json!(["c-1"]))["files"], json!(["notes/Work/Turn.md"]));
     assert_eq!(call(&b, "changes", "undoFile", json!(["c-1", "docs/Mine.md"]))["ok"], false, "not the turn's to put back");
     let undone = call(&b, "changes", "undo", json!(["c-1"]));
     assert_eq!(undone["ok"], true, "{undone}");
-    assert!(!ws.join("notes/Turn.md").exists(), "the turn's note is put back");
+    assert!(!ws.join("notes/Work/Turn.md").exists(), "the turn's note is put back");
     assert_eq!(std::fs::read_to_string(ws.join("docs/Mine.md")).unwrap(), "# Mine\n", "the person's doc stays");
 }
 
@@ -2194,7 +2218,7 @@ fn a_turn_after_one_that_changed_no_files_starts_from_a_checkpoint_of_its_own() 
     assert_eq!(first["files"], json!([]), "{first}");
     assert_eq!(call(&b, "agent", "send", json!(["c-1", "triage"]))["ok"], true);
     wait(&|| turns(&b).len() == 2);
-    std::fs::write(ws.join("tasks/Inbox.md"), "# Inbox\n\n- [ ] Reply to Sam\n").unwrap();
+    b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "files.write", "arguments": { "path": "tasks/Inbox.md", "content": "# Inbox\n\n- [ ] Reply to Sam\n" } })).unwrap();
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 2, "event": { "kind": "done" } }));
     wait(&|| turns(&b).iter().all(|t| t["ended"] == true));
     let second = call(&b, "changes", "lastTurn", json!(["c-1"]));
@@ -2253,7 +2277,7 @@ fn discarding_a_tidy_puts_the_folder_back_exactly() {
         }
     };
     wait(&|| call(&b, "changes", "turns", json!(["c-1"]))["turns"].as_array().is_some_and(|t| !t.is_empty()));
-    let moved = b.host_request("host.tool", &json!({ "tool": "files.move", "arguments": { "folder": "Downloads", "moves": [
+    let moved = b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "files.move", "arguments": { "folder": "Downloads", "moves": [
         { "from": "quote.md", "to": "Finance/Quotes/quote.md" },
         { "from": "setup.zip", "to": "Installers/setup.zip" },
         { "from": "plan.md", "to": "Documents/plan.md" },
@@ -2292,8 +2316,7 @@ fn a_skill_is_discarded_by_the_turn_that_wrote_it() {
     };
     assert_eq!(call(&b, "agent", "send", json!(["c-1", "write what I showed you"]))["ok"], true);
     wait(&|t| t.as_array().is_some_and(|t| t.len() == 1));
-    std::fs::create_dir_all(skill.parent().unwrap()).unwrap();
-    std::fs::write(&skill, "# Friday report\n").unwrap();
+    b.host_request("host.tool", &json!({ "conversation": "c-1", "tool": "files.write", "arguments": { "path": "skills/friday-report/SKILL.md", "content": "# Friday report\n" } })).unwrap();
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
     wait(&|t| t[0]["ended"] == true);
     let wrote = call(&b, "changes", "lastTurn", json!(["c-1"]));
@@ -2428,7 +2451,7 @@ fn a_picture_is_made_with_the_chosen_image_model_and_kept_in_photo() {
 /// maker, and xAI's.
 #[test]
 fn openrouter_and_xai_are_asked_for_pictures_in_their_own_words() {
-    use mobius_host::images::{Service, fill, generate};
+    use mobius_host::making::images::{Service, fill, generate};
     use std::io::{BufRead, BufReader, Read, Write};
     const JPG: &str = "/9j/4AAQSkZJRg==";
     let site = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -2659,7 +2682,7 @@ fn video_makes_a_shot_and_fetches_it_even_after_mobius_was_closed() {
     }
     let video = mobius_workspace::video::Video::new(dir.path().join("workspace"));
     let take = loop {
-        let take = mobius_host::shots::takes(&video, "Trip").unwrap().remove(0);
+        let take = mobius_host::making::shots::takes(&video, "Trip").unwrap().remove(0);
         if take["state"] != "making" {
             break take;
         }
@@ -2670,11 +2693,11 @@ fn video_makes_a_shot_and_fetches_it_even_after_mobius_was_closed() {
     assert!(!project.join("Waves roll in 2.mp4").exists(), "kept once");
     assert_eq!(video.projects().unwrap()[0]["clips"].as_array().unwrap().len(), 1);
     // Not wanted: out of the footage and off the list, but not gone.
-    mobius_host::shots::keep(&video, "Trip", "t9").unwrap();
-    assert_eq!(mobius_host::shots::takes(&video, "Trip").unwrap()[0]["kept"], true);
-    mobius_host::shots::forget(&video, "Trip", "t9").unwrap();
+    mobius_host::making::shots::keep(&video, "Trip", "t9").unwrap();
+    assert_eq!(mobius_host::making::shots::takes(&video, "Trip").unwrap()[0]["kept"], true);
+    mobius_host::making::shots::forget(&video, "Trip", "t9").unwrap();
     assert!(project.join("Discarded/Waves roll in.mp4").is_file() && !project.join("Waves roll in.mp4").exists());
-    assert!(mobius_host::shots::takes(&video, "Trip").unwrap().is_empty());
+    assert!(mobius_host::making::shots::takes(&video, "Trip").unwrap().is_empty());
 }
 
 /// Generative fill in Photo: the picture and the part to change go to GPT Image's edits as a form, the answer comes
@@ -2770,74 +2793,6 @@ fn a_model_calls_tokens_are_counted_for_settings_usage_and_the_window_is_told() 
 }
 
 #[test]
-fn dropbox_says_it_is_not_set_up_until_mobius_is_registered() {
-    let (b, _c) = bridge();
-    let status = call(&b, "drives", "dropboxStatus", json!([]));
-    assert_eq!((status["setUp"].clone(), status["pending"].clone()), (json!(false), serde_json::Value::Null));
-    let add = call(&b, "drives", "addDropbox", json!([{ "folder": "Notes" }]));
-    assert_eq!((add["ok"].clone(), add["message"].clone()), (json!(false), json!(mobius_host::dropbox::NOT_SET_UP)));
-    assert_eq!(call(&b, "drives", "dropboxCancel", json!([]))["ok"], true);
-    assert_eq!(call(&b, "drives", "list", json!([])), json!([]));
-}
-
-#[test]
-fn google_drive_says_it_is_not_set_up_until_mobius_is_registered() {
-    let (b, _c) = bridge();
-    let status = call(&b, "googleDrive", "status", json!([]));
-    assert_eq!((status["setUp"].clone(), status["signedIn"].clone()), (json!(false), json!(false)));
-    let open = call(&b, "googleDrive", "open", json!([]));
-    assert_eq!((open["ok"].clone(), open["message"].clone()), (json!(false), json!(mobius_host::google_drive::NOT_SET_UP)));
-    assert_eq!(call(&b, "googleDrive", "links", json!([])), json!([]));
-    assert_eq!(call(&b, "googleDrive", "saveBack", json!(["a.md"]))["ok"], false);
-    assert_eq!(call(&b, "googleDrive", "linkOf", json!(["a.md"])), serde_json::Value::Null);
-}
-
-#[test]
-fn accounts_are_remembered_and_forgotten_and_say_when_a_provider_is_not_set_up() {
-    let (b, _c) = bridge();
-    assert_eq!(call(&b, "accounts", "list", json!([])), json!([]));
-    assert_eq!(call(&b, "accounts", "status", json!([]))["google"]["setUp"], false);
-    let ana = json!([{ "provider": "google", "email": "ana@gmail.com" }]);
-    assert_eq!(call(&b, "accounts", "remember", ana.clone())["ok"], true);
-    assert_eq!(call(&b, "accounts", "list", json!([])), json!([{ "provider": "google", "email": "ana@gmail.com" }]));
-    assert_eq!(call(&b, "accounts", "forget", ana)["ok"], true);
-    assert_eq!(call(&b, "accounts", "list", json!([])), json!([]));
-    let sign_in = call(&b, "accounts", "signIn", json!([{ "provider": "google", "apps": ["calendar", "files"] }]));
-    assert_eq!((sign_in["ok"].clone(), sign_in["message"].clone()), (json!(false), json!(mobius_host::calendar_sign_in::NOT_SET_UP)));
-    assert_eq!(call(&b, "accounts", "signIn", json!([{ "provider": "yahoo", "apps": ["calendar"] }]))["ok"], false);
-}
-
-#[test]
-fn onedrive_says_it_is_not_set_up_until_mobius_is_registered() {
-    let (b, _c) = bridge();
-    assert_eq!(call(&b, "drives", "onedriveStatus", json!([]))["setUp"], false);
-    let add = call(&b, "drives", "addOnedrive", json!([{ "link": "https://contoso.sharepoint.com/sites/Team" }]));
-    assert_eq!((add["ok"].clone(), add["message"].clone()), (json!(false), json!(mobius_host::onedrive::NOT_SET_UP)));
-    assert_eq!(call(&b, "drives", "onedriveCancel", json!([]))["ok"], true);
-}
-
-#[test]
-fn drives_are_listed_and_a_server_that_is_not_there_is_said_plainly() {
-    let (b, _c) = bridge();
-    assert_eq!(call(&b, "drives", "list", json!([])), json!([]));
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    drop(listener);
-    let added = call(&b, "drives", "add", json!([{ "name": "Cloud", "server": address, "username": "ana", "password": "p" }]));
-    assert_eq!(added["ok"], false);
-    assert!(added["message"].as_str().unwrap().starts_with("Could not reach"), "{added}");
-    let missing = call(&b, "drives", "browse", json!(["nope", ""]));
-    assert_eq!((missing["ok"].clone(), missing["message"].clone(), missing["conflict"].clone()), (json!(false), json!("That drive is gone."), json!(false)));
-    assert_eq!(call(&b, "drives", "browse", json!([]))["message"], "A drive is needed.");
-    assert_eq!(call(&b, "drives", "list", json!([])), json!([]));
-    // Sync: nothing is paired until the person pairs a folder, and only with a drive that is there.
-    assert_eq!(call(&b, "drives", "syncPairs", json!([])), json!([]));
-    assert_eq!(call(&b, "drives", "syncAdd", json!(["notes", "nope", "Notes"]))["message"], "That drive is gone.");
-    assert_eq!(call(&b, "drives", "syncNow", json!(["nope"]))["message"], "That folder is not synced any more.");
-    assert_eq!(call(&b, "drives", "signIn", json!(["nope", "p"]))["message"], "That drive is gone.");
-}
-
-#[test]
 fn a_connector_at_an_address_that_asks_for_a_sign_in_says_so_and_offers_one() {
     // A connector that refuses everyone until they sign in, pointing at where its sign-in is described.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -2882,6 +2837,40 @@ fn the_bass_and_pad_ask_finds_a_song_named_from_musics_folder() {
     assert!(done.is_ok(), "{done:?}");
     let song: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(ws.join("studio/Songs/Demo.json")).unwrap()).unwrap();
     assert!(song["tracks"].as_array().unwrap().iter().any(|t| t["instrument"] == "bass"), "{song}");
+}
+
+/// A circuit Mobius writes is looked at as it is written: what that change left wrong comes back with the answer, once.
+#[test]
+fn a_circuit_mobius_writes_is_checked_by_itself() {
+    let (b, _core, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
+    let write = |wires: serde_json::Value| {
+        let content = json!({ "version": 1, "parts": [{ "id": "J1", "kind": "supply", "value": 5 }, { "id": "R1", "kind": "resistor", "value": 330 }, { "id": "G1", "kind": "ground" }], "wires": wires }).to_string();
+        b.host_request("host.tool", &json!({ "tool": "files.write", "arguments": { "path": "circuits/Lights/Lamp.json", "content": content } })).unwrap().as_str().unwrap().to_owned()
+    };
+    let (up, back, ground) = (json!({ "id": "a", "from": "J1.+", "to": "R1.1" }), json!({ "id": "b", "from": "R1.2", "to": "J1.-" }), json!({ "id": "c", "from": "J1.-", "to": "G1.1" }));
+    assert!(!write(json!([up, back, ground])).contains("Circuit check"));
+    let short = json!([up, back, ground, { "id": "d", "from": "J1.+", "to": "J1.-" }]);
+    let said = write(short.clone());
+    assert!(said.contains("Circuit check") && said.contains("J1 is shorted"), "{said}");
+    assert!(!write(short).contains("Circuit check"), "it was so before this change");
+}
+
+/// A second name for an app's folder (another spelling of it, on Windows; a link here) opens nothing, in the tools that
+/// read a file themselves too.
+#[cfg(unix)]
+#[test]
+fn a_folder_s_second_name_opens_nothing_in_any_tool() {
+    let (b, _core, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let ws = dir.path().join("workspace");
+    std::fs::create_dir_all(ws.join("slides/Work")).unwrap();
+    std::fs::write(ws.join("slides/Work/Pitch.md"), "## One\n- a\n").unwrap();
+    std::os::unix::fs::symlink(ws.join("slides"), ws.join("other")).unwrap();
+    let look = |path: &str| b.host_request("host.tool", &json!({ "tool": "look.check", "arguments": { "path": path } }));
+    assert!(look("slides/Work/Pitch.md").is_ok());
+    for path in ["other/Work/Pitch.md", "./other/Work/Pitch.md", "Slides./Work/Pitch.md"] {
+        let said = look(path).unwrap_err();
+        assert!(said.contains("use slides/") || path.starts_with("Slides."), "{path}: {said}");
+    }
 }
 
 /// Plan my day is worked out in code and made in one call: the task gets its time today, and its block and the
@@ -3152,7 +3141,7 @@ fn mobius_reads_documents_and_refuses_what_it_cannot_read() {
 
 #[test]
 fn a_page_menu_shows_through_the_bridge_and_runs_only_what_was_picked() {
-    use mobius_host::page_menus::{Item, Menu};
+    use mobius_host::apps::browser::page_menus::{Item, Menu};
     use std::sync::Mutex;
     let (b, _c, events, _dir) = bridge_in(tempfile::tempdir().unwrap());
     let picked = Arc::new(Mutex::new(Vec::new()));

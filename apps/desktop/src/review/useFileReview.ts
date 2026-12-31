@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { KEPT_EVENT, fileKept, keepTurn, scopeOf, turnId } from './ReviewStrip';
+import { turnShown } from './shown-turn';
 import { readBefore } from './readBefore';
 import { discardFiles } from './discard-file';
 
@@ -30,8 +31,7 @@ export function useFileReview(review: { conversation: string } | null | undefine
   }, [review?.conversation, kept, file, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const keep = async () => {
     if (!review) return;
-    const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
-    const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
+    const id = await turnShown(review.conversation, file ? scopeOf(file) : 'all');
     // Only this app's part of the turn: what it changed elsewhere still waits in its own app.
     if (id) keepTurn(id, file ? scopeOf(file) : 'all');
     setKept(true);

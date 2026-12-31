@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { KEPT_EVENT, fileKept, keptTurns, turnId } from '../review/ReviewStrip';
+import { turnRead } from '../review/shown-turn';
 import { databaseOfFile } from '../apps/database/db-view';
 
 /** What the last agent turn changed, as note page paths and task list names, so Notes and Tasks can mark them. */
@@ -58,10 +59,10 @@ export interface TurnFiles { conversation: string; files: readonly string[] }
 export function useTurnChanges(conversation: string, busy: boolean, progress = 0, reading?: { current: boolean }): TurnMarks {
   const [marks, setMarks] = useState<TurnMarks>(NONE);
   // Only the latest read counts: one made before the turn (on opening, say) can come back after the one made when it
-  // ended on a busy computer, and would take every dashed edge away (canvas.spec:139 once saw that).
+  // ended on a busy computer, and would take every dashed edge away (whiteboard.spec:139 once saw that).
   const reads = useRef(0);
   // One read at a time: a read is a git diff, slow on a busy computer, and a burst of changes (Try another putting a
-  // song back, say) once started eight at once, which starved the turn's own tool calls (studio.spec:224 on Windows).
+  // song back, say) once started eight at once, which starved the turn's own tool calls (music.spec:224 on Windows).
   // Asked again while one is out, it reads once more when that one is back, which then is the latest.
   const out = useRef<Promise<void> | null>(null);
   const again = useRef(false);
@@ -76,6 +77,7 @@ export function useTurnChanges(conversation: string, busy: boolean, progress = 0
     if (reading) reading.current = false;
     // A kept turn's changes are the person's now: they lose their dashed edge.
     const id = result && 'files' in result ? turnId(conversation, result.checkpoint) : null;
+    if (result && 'files' in result) turnRead(conversation, result.checkpoint, result.files);
     // One app's Keep takes only its own files' dashed edges away.
     setMarks(result && 'files' in result && !(id && keptTurns().includes(id)) ? marksOf(result.files.filter((f) => !(id && fileKept(id, f)))) : NONE);
   }, [conversation, reading]);
@@ -102,6 +104,7 @@ export function useTurnChanges(conversation: string, busy: boolean, progress = 0
     const later = setTimeout(() => {
       void window.mobius.changes?.lastTurn(conversation).catch(() => null).then((result) => {
         if (!live || !result || !('files' in result)) return;
+        turnRead(conversation, result.checkpoint, result.files);
         window.dispatchEvent(new CustomEvent<TurnFiles>(TURN_FILES_EVENT, { detail: { conversation, files: result.files } }));
       });
     }, 150);

@@ -3,7 +3,7 @@ import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { MarkdownManager } from '@tiptap/markdown';
 import type { JSONContent } from '@tiptap/core';
-import { ownMarked } from '../notes/note-files';
+import { ownMarked } from '../../common/library/note-files';
 import { countingOf, DocListLook, DocOrderedList, listBlock } from './doc-list';
 
 const extensions = [StarterKit.configure({ orderedList: false }), DocOrderedList, DocListLook];

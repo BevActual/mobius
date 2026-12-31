@@ -1,0 +1,356 @@
+/* The Desk (docs/design/desk.md): it covers the window from under its messages, on the window's own quiet ground. */
+.app[data-desk] :is(.one-bar, .title-row, .context-strip, .work-row, .work-side, .stage > .pane, .stage > .settings-frame, .stage > .split-divider, .body > .dock) { visibility: hidden; }
+.dk { position: fixed; z-index: 20; inset: 0; display: flex; flex-direction: column; background: var(--frame); color: var(--ink); font-size: var(--fs-md); --dk-edge: 72px; --dk-gap: 32px; --dk-lift: #fff; --dk-card: 0 0 0 0.5px color-mix(in srgb, var(--ink) 14%, transparent), 0 1px 2px rgb(40 34 20 / 0.05), 0 8px 24px rgb(40 34 20 / 0.08); --dk-float: 0 0 0 0.5px color-mix(in srgb, var(--ink) 14%, transparent), 0 14px 40px rgb(40 34 20 / 0.16); }
+.dk button { font: inherit; color: inherit; text-align: left; }
+.dk :is(button, .ui-segment):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.dk-top { position: absolute; z-index: 2; top: 0; left: 0; right: 0; height: 40px; display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-3); background: linear-gradient(var(--frame) 34px, transparent); }
+.dk-core { color: var(--muted); font-size: var(--fs-sm); }
+.dk-scroll { flex: 1; min-height: 0; overflow: auto; padding: 48px var(--dk-edge) 132px; }
+.dk-page { max-width: 1296px; margin: 0 auto; container-type: inline-size; }
+.dk-head { display: flex; align-items: center; justify-content: space-between; height: 40px; margin-bottom: 34px; }
+.dk h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.dk h2 { margin: 0; font-size: 15px; font-weight: 600; line-height: 22px; }
+.dk-space { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 0; border: 0; border-radius: var(--radius-pill); background: none; }
+.dk-space svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.dk .dk-space:is(:hover, [aria-expanded="true"]) { background: none; }
+.dk-space:is(:hover, [aria-expanded="true"]) svg { stroke: var(--ink); }
+.dk .dk-views { height: 40px; padding: 3px; gap: 0; border-radius: var(--radius-pill); background: var(--fill); }
+.dk-views .ui-segment { justify-content: center; width: 98px; height: 34px; border-radius: 17px; font-size: var(--fs-md); font-weight: 500; }
+.dk .dk-views .ui-segment[aria-checked="true"] { background: color-mix(in srgb, var(--raised) 88%, var(--dk-lift)); box-shadow: 0 1px 4px rgb(40 34 20 / 0.14); }
+
+/* What has just gone, on its way out (desk-glide.ts). */
+.dk-ghost { position: absolute; z-index: 3; box-sizing: border-box; pointer-events: none; }
+.dk .dk-ghost > * { width: 100%; height: 100%; margin: 0; }
+.dk-ghost-answer { padding: 50px 24px 18px; border-radius: 28px; overflow: hidden; background: var(--raised); box-shadow: var(--dk-float); z-index: 4; }
+.app .dk .dk-ghost-answer .chat.full .chat-scroll { padding: 0; overflow: hidden; background: none; }
+.dk-ghost-all { z-index: 5; transform-origin: calc(50% + 280px) 100%; }
+.dk .dk-ghost-all > .dk-all { position: static; translate: none; max-height: none; animation: none; }
+[data-over] { position: relative; z-index: 4; }
+.dk-overview { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--dk-gap); align-items: stretch; }
+.dk-panel { box-sizing: border-box; min-width: 0; padding: 18px 20px 14px; border-radius: 14px; background: var(--raised); box-shadow: var(--dk-card); }
+:is(.dk-needs, .dk-day, .dk-doing) { min-height: 262px; }
+/* With widgets under them they are as tall as what they hold, so Carry on stays in sight. */
+.dk-overview[data-close] > :is(.dk-needs, .dk-day, .dk-doing) { min-height: 118px; }
+.dk-needs, .dk-day[data-wide] { grid-column: span 2; }
+.dk-carry { grid-column: span 3; min-width: 0; }
+.dk-carry[data-wide] { grid-column: 1 / -1; }
+:is(.dk-carry, .dk-made) > h2 { margin-bottom: 12px; }
+.dk-carry-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--dk-gap); }
+.dk-carry[data-wide] .dk-carry-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dk-widgets { grid-column: span 3; min-width: 0; }
+.dk-widgets[data-room="4"] { grid-column: 1 / -1; }
+.dk-widgets > header { display: flex; align-items: center; gap: 4px; height: 22px; margin-bottom: 12px; }
+.dk-widgets > header .dk-quiet { margin-left: auto; }
+.dk-widgets > ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(190px, auto); gap: var(--dk-gap); margin: 0; padding: 0; list-style: none; }
+.dk-widgets[data-room="4"] > ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dk-widget[data-size="wide"] { grid-column: span 2; }
+.dk-widget h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 16px; font-weight: 600; line-height: 22px; }
+.dk-widget h3 > :first-child { flex: 1; min-width: 0; padding: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.dk .dk-widget h3 > button:first-child { border: 0; background: none; font: inherit; }
+.dk-widget .dk-dots { margin: -3px 0; }
+.dk-widget .made-row > i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.dk-widget .made-row[data-late] .made-note { color: var(--danger); }
+/* What to go on with, once there are widgets: a line of small pictures, each with its name beside it. */
+.dk-carry[data-line] .dk-thing { position: relative; display: flex; align-items: center; gap: 14px; }
+.dk-carry[data-line] .dk-card { position: static; flex: none; width: 84px; height: 56px; border-radius: 8px; overflow: visible; }
+.dk-carry[data-line] .dk-card::after { content: ''; position: absolute; inset: 0; }
+.dk-carry[data-line] .dk-card > * { border-radius: 8px; overflow: hidden; }
+.dk-carry[data-line] .files-recent-page { width: 400%; height: 400%; transform: scale(0.25); }
+.dk-carry[data-line] .dk-two { min-width: 0; }
+.dk-made .dk-panel { min-height: 190px; }
+.dk ul:not(:where(.dk-thread *)) { list-style: none; margin: 0; padding: 0; }
+.dk-none { margin: 14px 0 0; color: var(--muted); }
+
+.dk-rows { margin-top: 6px !important; }
+/* All of a long list scrolls in its own panel, so what is under it stays in sight. */
+.dk-rows[data-all] { max-height: min(420px, 48vh); overflow-y: auto; }
+.dk-needs .dk-rows > li + li { box-shadow: inset 0 1px 0 var(--line-soft); }
+.dk-need { display: flex; align-items: center; gap: 6px; }
+.dk-need-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 0; border: 0; border-radius: 8px; background: none; }
+.dk-two { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 20px; }
+.dk-two > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-two b, .dk-work b { font-weight: 550; }
+.dk-two span, .dk-from { color: var(--muted); }
+.dk-two [data-late] { color: var(--danger); }
+.dk-from { flex: none; margin-right: 10px; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk .dk-pill { flex: none; min-width: 76px; height: 32px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--fill); font-size: 13.5px; font-weight: 500; text-align: center; }
+.dk-pill:hover:not(:disabled) { background: var(--fill-hover); }
+.dk .dk-dots { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); }
+.dk-dots svg { width: 18px; height: 18px; fill: currentColor; }
+.dk-dots:is(:hover, [aria-expanded="true"]) { background: var(--fill); color: var(--ink); }
+/* The rest of what a row can do comes up with it; it is always there for the keyboard and where nothing hovers. What
+   needs you always shows it, since putting it away is only there. */
+@media (hover: hover) { :not(.dk-need) > .dk-dots:not(:focus-visible, [aria-expanded="true"]) { opacity: 0; } :is(.dk-due, .dk-thing, .dk-line, .dk-work, .dk-widget, .dk-widgets > header):is(:hover, :focus-within) .dk-dots { opacity: 1; } }
+.dk .dk-quiet { height: 28px; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--fs-md); }
+.dk-quiet:hover { color: var(--ink); }
+
+.dk-time { display: flex; gap: 14px; width: 100%; min-width: 0; padding: 9px 0; border: 0; border-radius: 8px; background: none; line-height: 20px; }
+.dk-time > span:first-child:not(.dk-two) { flex: none; width: 92px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dk-due { display: flex; align-items: center; gap: 12px; }
+.dk-due .dk-time { flex: 1; }
+.dk .dk-tick { flex: none; position: relative; width: 18px; height: 18px; padding: 0; border: 1.5px solid var(--faint); border-radius: 50%; background: none; }
+.dk-tick::after { content: ''; position: absolute; inset: -6px; }
+.dk-tick:is(:hover, :disabled) { border-color: var(--ink); background: var(--fill); }
+.dk-work { display: flex; flex-wrap: wrap; align-items: center; padding: 9px 0 13px; }
+.dk-work-open { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0; border: 0; border-radius: 8px; background: none; line-height: 20px; }
+.dk-work-open > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-work-open span { color: var(--muted); }
+.dk-done { flex: 1 0 100%; height: 4px; margin-top: 9px; border-radius: 2px; background: var(--fill); }
+.dk-done > span { display: block; height: 100%; border-radius: 2px; background: var(--ink); }
+/* A job opened: its panel grows over what lies beside it, and nothing around it moves. */
+div.dk-doing { position: relative; min-width: 0; }
+.dk-doing > .dk-panel { min-height: 100%; }
+.dk-doing > .dk-panel[data-open] { position: absolute; z-index: 1; top: 0; right: 0; width: max(100%, 360px); box-shadow: var(--dk-float); }
+.dk-doing header { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 22px; }
+.dk-doing h3 { margin: 14px 0 0; padding-top: 14px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: var(--fs-md); font-weight: 500; }
+.dk-doing [data-open] .dk-work + .dk-work { border-top: 1px solid var(--line-soft); }
+.dk-work[data-open] .dk-work-open { flex: 1 0 100%; }
+.dk .dk-work-open[aria-expanded="true"] { background: none; }
+.dk-doing > .dk-panel[data-open] { scroll-margin: 60px 0 116px; }
+.dk-next .dk-two { flex-direction: row; justify-content: space-between; gap: 12px; }
+.dk-next .dk-two span { flex: none; }
+.dk-done[data-paused] > span { background: var(--faint); }
+.dk-steer { flex: 1 0 100%; min-width: 0; padding: 14px 0 6px; }
+.dk .dk-steps { max-height: 260px; margin: 0 0 14px; padding: 0; overflow: auto; list-style: none; }
+.dk-steps li { display: flex; gap: 10px; padding: 4px 0; color: var(--muted); line-height: 20px; }
+.dk-steps li[data-status="in_progress"] { color: var(--ink); font-weight: 500; }
+.dk-steps svg { flex: none; width: 16px; height: 16px; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.dk-steps [data-now] { fill: currentColor; }
+.dk-tell { display: flex; align-items: center; height: 40px; padding: 0 6px 0 16px; border-radius: 20px; background: var(--fill); }
+.dk-tell:focus-within { outline: 2px solid var(--ink); }
+.dk .dk-tell input:focus-visible { outline: 0; }
+.dk-tell input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
+.dk-tell input::placeholder { color: var(--muted); }
+.dk .dk-tell button { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; }
+.dk-tell button:disabled { color: var(--faint); }
+.dk-tell svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.dk-steer p { margin: 8px 0 0; color: var(--muted); }
+.dk-steer p[data-problem] { color: var(--danger); }
+.dk-steer-do { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+
+.dk-thing { min-width: 0; }
+.dk .dk-card { display: block; position: relative; box-sizing: border-box; width: 100%; height: 190px; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: var(--raised); box-shadow: var(--dk-card); }
+:is(.dk-card, .dk-start-face) .files-recent-look { width: 100%; height: 100%; margin: 0; }
+.dk-card .files-recent-page { inset: 0; width: 125%; height: 125%; margin: 0; padding: 22px 26px; border-radius: 0; background: none; box-shadow: none; transform: scale(0.8); }
+:is(.dk-card, .dk-start-face) .files-recent-look > .wall-cover { width: auto; min-width: 100%; height: 100%; }
+:is(.dk-card, .dk-start-face) .files-recent-look:has(> .files-recent-page) { background: var(--raised); }
+:is(.dk-card, .dk-start-face) .files-recent-page[data-cells] { padding: 0; }
+.dk-card .files-recent-look[data-kind="pdf"] > img { width: 60%; }
+.dk-name { display: flex; align-items: center; gap: 8px; height: 28px; margin-top: 8px; }
+.dk-name > span:not(.dk-waits) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.dk-name .dk-from { margin: 0 0 0 auto; font-style: normal; font-size: var(--fs-sm); max-width: 45%; }
+.dk-name .dk-dots { margin-left: auto; }
+.dk-pin { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.dk-waits { flex: none; display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: var(--fs-sm); font-weight: 550; }
+.dk-waits::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+.dk-waits + .dk-dots { margin-left: 0; }
+.dk-icon { box-sizing: border-box; flex: none; border-radius: 26%; background: var(--app-tile, var(--muted)); color: #fff; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.dk-mark { flex: none; }
+.dk-words { display: flex; flex-direction: column; gap: 5px; height: 100%; box-sizing: border-box; padding: 18px 20px; font-size: 14.5px; line-height: 21px; white-space: normal; }
+.dk-words b { font-size: 16px; font-weight: 600; line-height: 22px; }
+.dk-words span { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.dk-words span[data-lines="2"] { -webkit-line-clamp: 2; }
+.dk-web { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; height: 100%; color: var(--muted); }
+.dk-web img { width: 40px; height: 40px; border-radius: 10px; }
+
+.dk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px var(--dk-gap); }
+.dk-grid .dk-card { height: 240px; }
+/* The compact list: one line a thing, in two columns where there is room. */
+.dk .dk-shape { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: 0 8px 0 auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); }
+.dk-shape:hover { background: var(--fill); color: var(--ink); }
+.dk-shape svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.dk-lines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--dk-gap); }
+.dk-line { display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 8px 0 12px; border-radius: 12px; }
+.dk-line:is(:hover, :focus-within) { background: var(--raised); }
+.dk-line-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 100%; padding: 0; border: 0; border-radius: 8px; background: none; }
+.dk-line-open img { flex: none; width: 22px; height: 22px; border-radius: 6px; }
+.dk-line-open b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.dk-line-open span { flex: none; max-width: 40%; margin-left: auto; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.dk-also { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; margin: 24px 0 0; color: var(--muted); }
+.dk-also > span { color: var(--ink); font-weight: 550; }
+.dk-nothing { margin: 18vh 0 0; text-align: center; color: var(--muted); font-size: 16px; }
+
+.dk-made h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; line-height: 22px; }
+.dk-made-card h3 { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dk-made h3 button { padding: 0; border: 0; background: none; }
+.dk-made .dk-panel > ul > li { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding: 3px 0; line-height: 20px; }
+.dk-made-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.dk-panel + .dk-made-card { margin-top: 14px; }
+.dk .dk-pill[data-keep] { background: var(--ink); color: var(--on-ink); }
+.dk .dk-pill[data-keep]:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 86%, var(--paper)); }
+.dk-made-foot .desk-act { height: 32px; padding: 0 16px; border: 0; border-radius: 16px; }
+
+/* The bar at the foot, over whatever scrolls under it. */
+.dk-bar { position: absolute; z-index: 4; left: 48px; right: 48px; bottom: 36px; display: flex; align-items: flex-end; justify-content: center; gap: 14px; pointer-events: none; }
+.dk-bar > * { pointer-events: auto; }
+.dk-field, .dk-apps, .dk-all { background: color-mix(in srgb, var(--raised) 94%, transparent); -webkit-backdrop-filter: var(--float-blur); backdrop-filter: var(--float-blur); box-shadow: var(--dk-float); }
+.dk-field { flex: 0 1 520px; min-width: 0; border-radius: 32px; overflow: hidden; }
+.dk .dk-apps { flex: none; position: relative; display: grid; place-items: center; width: 64px; height: 64px; padding: 0; border: 0; border-radius: 50%; }
+.dk-apps:is(:hover, [aria-expanded="true"]) { background: var(--raised); }
+.dk-apps:is(:hover, [aria-expanded="true"]) .dk-all-mark { transform: scale(1.1); }
+.dk-apps .dk-dot { top: 4px; right: 4px; }
+.dk-all-mark { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.4; transition: transform var(--dur-med) var(--ease); }
+.dk-dot { position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--raised); }
+/* What is found opens upward out of the field: the launcher's own list, with the field at its foot. */
+html .dk-field .launcher.launcher:is([data-inline], [data-alone]) { display: flex; flex-direction: column; gap: 0; width: 100%; height: auto; max-height: min(560px, calc(100vh - 120px)); border: 0; border-radius: 0; overflow: hidden; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.dk-field .launcher .launcher-search { order: 3; flex: none; gap: 12px; height: 64px; padding: 0 14px 0 22px; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.dk-field .launcher .launcher-search input { font-size: 16.5px; }
+.dk-field .launcher .launcher-body { min-height: 0; padding-top: 12px; }
+.dk-field .launcher .launcher-foot { order: 2; }
+.dk-field .launcher .launcher-preview, .dk-field .launcher-places { display: none; }
+.dk-field .launcher .launcher-label { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-field .launcher .launcher-detail { margin-left: auto; }
+.dk-field-mark { flex: none; width: 26px; height: 26px; }
+.dk .dk-send { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--on-ink); }
+.dk-send svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.dk-find { display: flex; align-items: center; gap: 14px; height: 64px; padding: 0 24px; }
+.dk-find svg { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
+.dk-find input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; box-shadow: none; color: var(--ink); font: inherit; font-size: 16.5px; }
+.dk .dk-find input:not([type='checkbox'], [type='radio']):focus-visible { outline: 0; box-shadow: none; }
+.dk-find input::placeholder { color: var(--muted); }
+.dk-all { position: absolute; z-index: 5; left: 50%; bottom: 114px; translate: -50% 0; box-sizing: border-box; display: flex; flex-direction: column; width: min(970px, calc(100% - 32px)); max-height: calc(100% - 170px); padding: 30px 28px 18px; border-radius: 32px; transform-origin: calc(50% + 280px) 100%; animation: dk-rise var(--dur-glide) var(--ease); }
+@keyframes dk-rise { from { opacity: 0; transform: translateY(20px) scale(0.9); } }
+.dk-all-grid { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); row-gap: 14px; }
+.dk-all-body { overflow: auto; }
+.dk .dk-all-grid button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 8px 2px; border: 0; border-radius: 14px; background: none; font-size: 13.5px; text-align: center; }
+.dk-all-grid button:is(:hover, :focus-visible) { background: var(--fill); }
+.dk-all-grid button > span:not(.dk-dot) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-all-grid .dk-dot { top: 5px; right: calc(50% - 30px); }
+.dk-all-grid .dk-none { grid-column: 1 / -1; text-align: center; }
+.dk-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; padding: 0 8px; }
+.dk-new > span { margin-right: 6px; color: var(--muted); font-size: var(--fs-md); }
+/* An app's shelf: what a new one can start from, and what there is. */
+.dk-all-shelf { overflow: auto; margin: -8px; padding: 8px; }
+.dk-shelf h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; font-size: 20px; font-weight: 600; }
+.dk-shelf h3 { margin: 22px 0 12px; font-size: var(--fs-md); font-weight: 600; }
+.dk-shelf-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+.dk .dk-start { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 0; border: 0; border-radius: 12px; background: none; text-align: left; }
+.dk-start b { overflow: hidden; font-size: var(--fs-md); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.dk-start-face { position: relative; display: block; box-sizing: border-box; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 12px; background: var(--raised); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
+.dk-start-face > svg { position: absolute; inset: 0; width: 26px; height: 26px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.dk-start-face .files-recent-page { inset: 0; width: 100%; height: 100%; box-sizing: border-box; margin: 0; padding: 16px 18px; border-radius: 0; background: none; box-shadow: none; }
+.dk-start-face .dk-web { height: 100%; }
+.dk-start:is(:hover, :focus-visible) .dk-start-face { box-shadow: 0 0 0 1.5px var(--ink); }
+.dk-all-foot { display: flex; align-items: center; gap: 22px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); }
+.dk-all-foot > span { flex: 1; min-width: 0; font-size: 13.5px; }
+
+/* The first morning: a greeting, the field in the middle, and the apps. */
+.dk[data-empty] .dk-scroll { flex: none; height: 42%; box-sizing: border-box; padding-bottom: 40px; display: flex; align-items: flex-end; justify-content: center; overflow: visible; }
+.dk[data-empty] .dk-head { margin: 0; }
+.dk h1.dk-hello { font-size: 34px; font-weight: 600; text-align: center; white-space: nowrap; }
+.dk[data-empty] .dk-page { container-type: normal; }
+/* What was just done says so above the field, not on it. */
+.dk > .ui-undo, .dk ~ .ui-undo { bottom: 116px; }
+.dk:has(> .dk-all) > .ui-undo { visibility: hidden; }
+.dk[data-empty] .dk-bar { bottom: auto; top: 42%; }
+.dk-begin { position: absolute; left: 24px; right: 24px; top: calc(42% + 100px); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.dk-ready textarea { box-sizing: border-box; width: 100%; min-height: 240px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); font: inherit; line-height: 1.55; resize: vertical; }
+.dk-ready p { color: var(--muted); }
+
+@container (max-width: 1080px) {
+  .dk-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dk-carry { grid-column: 1 / -1; }
+  .dk-widgets { grid-column: 1 / -1; }
+  .dk-carry[data-wide] .dk-carry-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  :is(.dk-day, .dk-doing) { min-height: 0; }
+  .dk-carry:not([data-line]) .dk-card { height: 150px; }
+  .dk-grid .dk-card { height: 200px; }
+}
+@container (max-width: 760px) { .dk-lines { grid-template-columns: minmax(0, 1fr); } .dk-grid, .dk-carry .dk-carry-cards, .dk-carry[data-wide] .dk-carry-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 560px) {
+  .dk-overview { grid-template-columns: minmax(0, 1fr); }
+  :is(.dk-needs, .dk-day, .dk-day[data-wide], .dk-doing) { grid-column: auto; min-height: 0; }
+  .dk-from { display: none; }
+  .dk-doing > .dk-panel[data-open] { position: static; width: auto; }
+}
+@container (max-width: 760px) { .dk-widgets[data-room] > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 480px) { .dk-widgets[data-room] > ul { grid-template-columns: minmax(0, 1fr); } .dk-widget[data-size="wide"] { grid-column: auto; } }
+@media (max-width: 1100px) { .dk { --dk-edge: 40px; --dk-gap: 20px; } }
+@media (max-width: 760px) {
+  .dk { --dk-edge: 20px; --dk-gap: 16px; }
+  .dk-bar { left: 16px; right: 16px; bottom: 16px; gap: 10px; }
+  .dk-field { flex: 1; }
+  .dk-field .launcher .launcher-search, .dk-find { height: 56px; }
+  .dk .dk-apps { width: 56px; height: 56px; }
+  .dk-views .ui-segment { width: 82px; }
+  .dk-all { bottom: 86px; padding: 20px 14px 14px; }
+  .dk-all-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+  .dk-shelf-row { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+  .dk-all-foot { flex-wrap: wrap; gap: 4px 18px; }
+  .dk-all-foot > span { flex: 1 0 100%; }
+}
+/* An app giving way to the Desk: only its picture is taken, and it goes to its card (desk-motion.ts). */
+html[data-leaving] { view-transition-name: none; }
+::view-transition { pointer-events: none; }
+::view-transition-group(dk-app) { animation: none; transform-origin: 0 0; }
+::view-transition-old(dk-app) { animation: none; mix-blend-mode: normal; }
+/* A card growing into its app (desk-motion.ts). */
+.dk.dk-grown { z-index: 30; inset: auto; display: block; background: none; transform-origin: 0 0; pointer-events: none; will-change: transform; }
+.dk-grown .dk-card { height: 100%; border-radius: 8px; }
+/* An icon and an address say nothing at the size of a window: only their card grows. */
+.dk-grown .dk-web { animation: dk-away var(--dur-fast) both; }
+@keyframes dk-away { to { opacity: 0; } }
+
+/* The way back, at the top left of every app while the Desk is on. */
+.dk-back { flex: none; display: flex; align-items: center; height: 32px; min-width: 0; max-width: 190px; border-radius: var(--radius-pill); background: var(--fill); font-size: var(--fs-md); }
+.dk-back button { border: 0; background: none; color: inherit; font: inherit; }
+.dk-back-to { display: flex; align-items: center; gap: 4px; min-width: 0; height: 32px; padding: 0 4px 0 8px; border-radius: 16px 0 0 16px; font-weight: 500; }
+.dk-back-to > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The list at the left names the space already, and what is open needs the room. */
+.app[data-one]:has(.work-side) .dk-back-to > span { display: none; }
+.dk-back-to > i { flex: none; width: 7px; height: 7px; margin-left: 4px; border-radius: 50%; background: var(--ink); }
+.dk-back-list { flex: none; display: grid; place-items: center; width: 28px; height: 32px; padding: 0 4px 0 0; border-radius: 0 16px 16px 0; }
+.dk-back button:is(:hover, [aria-expanded="true"]) { background: var(--fill-hover); }
+.dk-back button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.dk-back svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { :is(.dk-field, .dk-apps, .dk-all) { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (forced-colors: active) { :is(.dk-panel, .dk-card, .dk-field, .dk-apps, .dk-all) { border: 1px solid CanvasText; } }
+/* The spaces in the name's list are few and pressed often, so its rows are taller than an ordinary menu's. */
+.ui-menu[aria-label="Spaces"] { min-width: 300px; padding: 8px; border-radius: 24px; }
+.ui-menu[aria-label="Spaces"] [role^="menuitem"] { min-height: 40px; padding-inline: 14px; border-radius: 16px; font-size: var(--fs-md); }
+
+/* A thread over the Desk where it was asked, or as a page of it. */
+.dk-page :is(.dk-head, .dk-panel, h2, .dk-thing, .dk-line, .dk-also) { transition: opacity var(--dur-glide) var(--ease); }
+.dk[data-hand="card"] .dk-page :is(.dk-head, .dk-panel, h2, .dk-thing:not([data-about]), .dk-line, .dk-also) { opacity: 0.4; }
+.dk-page [data-about] .dk-card { outline: 2px solid var(--ink); outline-offset: -1px; }
+.dk-under { position: absolute; z-index: 3; inset: 0; }
+.dk-hand { min-height: 0; }
+.dk-thread { display: flex; flex-direction: column; min-height: 0; }
+.app[data-one] .stage .dk-thread .chat.full { position: relative; flex: 1 1 auto; min-height: 0; padding: 0; background: none; animation: none; }
+html .app .dk .dk-thread .chat.full :is(.chat-scroll, .composer, .review-strip, .turn-summary, .turn-history) { max-width: none; }
+/* The bar has the thread's name, the Desk itself says what else is running, and an answer over it only what was asked. */
+.dk-thread .chat.full .chat-head, .dk-thread .running-jobs, .dk-hand[data-shape="card"] :is(.turn-history, .empty-starters) { display: none; }
+.dk .dk-round { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); }
+.dk-round:hover { background: var(--fill); color: var(--ink); }
+.dk-round svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+.dk-hand[data-shape="card"] { position: absolute; z-index: 4; left: 16px; right: 16px; bottom: 36px; display: flex; justify-content: center; pointer-events: none; }
+/* The answer lies above the message box, which stays where the Desk's field was. */
+.dk-hand[data-shape="card"] .dk-thread { position: relative; box-sizing: border-box; width: min(680px, 100%); max-height: min(660px, calc(100vh - 120px)); pointer-events: auto; }
+.dk-hand[data-shape="card"] .dk-thread-head { position: absolute; z-index: 5; left: 0; right: 0; top: 0; padding: 10px 14px 4px 24px; border-radius: 28px 28px 0 0; background: var(--raised); }
+.dk-thread-head { flex: none; display: flex; align-items: center; gap: 4px; min-height: 36px; }
+.dk-thread-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.app .dk .dk-hand[data-shape="card"] .chat.full .chat-scroll { box-sizing: border-box; min-height: 150px; margin-bottom: 10px; padding: 50px 24px 18px; border-radius: 28px; background: var(--raised); box-shadow: var(--dk-float); }
+.app[data-one] .dk-hand[data-shape="card"] .chat.full .composer { margin-bottom: 0; border-radius: 28px; background: var(--raised); box-shadow: var(--dk-float); }
+
+.dk-hand[data-shape="page"] { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 56px var(--dk-edge) 0; }
+.dk-hand[data-shape="page"] .dk-thread { width: min(720px, 100%); }
+.app .dk-hand[data-shape="page"] .chat.full .composer { margin-bottom: 28px; }
+.dk[data-hand="page"] .dk-top { height: 48px; }
+.dk-thread-bar { position: absolute; left: 12px; right: 150px; top: 8px; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.dk-thread-bar .convo { min-width: 0; }
+.dk-thread-bar > .dk-round { margin-left: auto; }
+.dk-thread-bar .chat-switch { height: 32px; border: 0; background: none; font-size: var(--fs-md); font-weight: 600; }
+.dk-beside { position: relative; z-index: 2; box-sizing: border-box; width: 100%; min-height: 0; overflow: auto; padding: 14px 4px 40px; }
+.dk-beside h2 { color: var(--muted); }
+.dk-beside-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px var(--dk-gap); margin-top: 12px; }
+.dk-changed { flex: none; margin-left: auto; color: var(--muted); }
+@media (min-width: 1100px) { .dk-hand[data-shape="page"]:has(.dk-beside) { grid-template-columns: minmax(0, 11fr) minmax(0, 10fr); gap: 56px; max-width: 1296px; width: 100%; box-sizing: border-box; margin: 0 auto; } }
+@media (max-width: 1099px) { .dk-beside { display: none; } }
+/* The list of threads, from a thread's name. */
+html .dk-thread-bar .convo-menu { width: min(380px, calc(100vw - 24px)); }
+html .convo-menu[data-threads] { padding: 10px; border-radius: var(--radius-float); }
+.convo-menu[data-threads] .convo-item { align-items: center; min-height: 36px; }
+/* What Mobius says in passing stands over the field and the row of apps, not on them. */
+.dk ~ .toast { bottom: 112px; }

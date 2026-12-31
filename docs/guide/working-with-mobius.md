@@ -125,6 +125,8 @@ changes with what Mobius is doing.
   which puts back only what that step changed; a file a later step changed again is left as it is.
 - **Failed.** A turn that failed is marked in red until the next one. In [Activity](../apps/assistant.md#activity)
   it is listed with what needs you, with **Try again**, which sends the same request once more.
+  A question Mobius was closed on, or stopped working on, is there the same way at the next start. It never goes on by
+  itself, because some of the work may already be done; the steps it had taken are not shown.
 
 **Send in the background** (Alt+Enter, or the plus menu) hands a message off: the panel steps aside while Mobius
 works, and when it is done the result waits on Home with **Keep all** and **Open**. Text you have selected in
@@ -150,6 +152,10 @@ What you typed after that turn is yours. In Sheets and Slides, **Discard** takes
 changed and leaves yours; if you changed a slide of its since, that slide stays and Slides says so. A database goes back
 whole or not at all, so once you have changed it too, it stays and says why.
 
+Several chats can work at once, and you beside them. Each chat's changes are its own: **Discard** in one never takes
+away what another chat wrote or what you saved meanwhile. A file that someone else changed too stays, and Mobius says
+so. If a page or a cell changed since Mobius read it, Mobius reads it again instead of writing over it.
+
 Where it makes sense the review is finer: Docs shows each edit as a proposal (old text struck, new text marked) with
 its own Discard, Code lets you keep or put back each changed line, and a note can be reviewed line by line. When a
 turn ends, a card in the conversation names every app it changed. Apps open on what is waiting for you.
@@ -158,9 +164,10 @@ turn ends, a card in the conversation names every app it changed. Apps open on w
 
 ## Rewind to here
 
-In [Activity](../apps/assistant.md#activity), every turn of the open conversation has **Rewind to here**. It puts every app back as it was right after that
-turn and removes the turns that came after. It asks once and names what will change ("Rewind 3 later turns? Mail,
-Sheets will change."), and it can be undone for a moment afterwards.
+In [Activity](../apps/assistant.md#activity), every turn of the open conversation has **Rewind to here**. It puts back what this
+conversation changed after that turn, in every app, and removes the turns that came after. What you or another chat
+changed stays. It asks once and names what will change ("Rewind 3 later turns? Mail, Sheets will change."), and it can
+be undone for a moment afterwards.
 
 Rewind works because Mobius takes a checkpoint of your workspace before every file change and before each turn. The
 checkpoints live in their own store and never touch a folder's own git history.

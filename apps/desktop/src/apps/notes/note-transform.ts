@@ -1,5 +1,5 @@
 import { keyPitches, type SongNote } from '../music/song-format';
-import { settle, snapNear, type Picked } from '../music/studio-view';
+import { settle, snapNear, type Picked } from '../music/music-view';
 
 /**
  * The notes editor's Transform menu, kept apart from the screen so it can be tested. Each tool works on the picked

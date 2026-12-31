@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isNotesFailure, type TeamCalendar } from '@mobius/shared';
-import { PALETTE, PALETTE_NAMES, hasChosenColor, setCalendarColor } from './calendar-view';
+import { PALETTE, PALETTE_NAMES, hasChosenColor, setCalendarColor } from '../../common/time/calendar-view';
 import { Button, Dialog, Switch, TextField } from '../../ui';
 
 /**

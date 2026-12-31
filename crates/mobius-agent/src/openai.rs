@@ -8,7 +8,7 @@ use crate::message::{Message, ToolCall};
 use std::io::Read;
 use std::time::Duration;
 
-use crate::provider::{ChatRequest, Completion, Provider, ProviderError, StopReason};
+use crate::provider::{ChatRequest, Completion, Provider, ProviderError, StopReason, unsent};
 use crate::sse::SseParser;
 
 /// Tool names contain dots (`browser.open`); the wire format allows only letters, digits, `_` and `-`.
@@ -269,14 +269,17 @@ impl OpenAiProvider {
         let api_key = api_key.filter(|k| !k.is_empty());
         let base_url = base_url.trim().trim_end_matches('/').to_owned();
         let local = check_base_url(&base_url, api_key.is_some())?;
-        let agent: ureq::Agent = ureq::Agent::config_builder()
+        let mut config = ureq::Agent::config_builder()
             .max_redirects(0)
             .max_redirects_will_error(false)
             .http_status_as_error(false)
             .timeout_connect(Some(Duration::from_secs(10)))
-            .timeout_global(Some(Duration::from_secs(20 * 60)))
-            .build()
-            .into();
+            .timeout_global(Some(Duration::from_secs(20 * 60)));
+        if local {
+            // A proxy set for the internet would be sent what is meant for this computer.
+            config = config.proxy(None);
+        }
+        let agent: ureq::Agent = config.build().into();
         Ok(OpenAiProvider { base_url, api_key, agent, max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES, local })
     }
 
@@ -397,12 +400,13 @@ impl Provider for OpenAiProvider {
 
 impl OpenAiProvider {
     fn complete_body(&self, body: &Value, on_text: &mut dyn FnMut(&str) -> bool) -> Result<Completion, ProviderError> {
+        let model = body["model"].as_str().unwrap_or("The model");
         let body = body.to_string();
         let mut call = self.agent.post(&format!("{}/chat/completions", self.base_url)).header("Content-Type", "application/json").header("Accept", "text/event-stream, application/json");
         if let Some(key) = &self.api_key {
             call = call.header("Authorization", &format!("Bearer {key}"));
         }
-        let mut response = call.send(body.as_bytes()).map_err(|e| ProviderError::Network(e.to_string()))?;
+        let mut response = call.send(body.as_bytes()).map_err(|e| unsent(&e, model, &self.base_url))?;
         let status = response.status().as_u16();
         let content_type = response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
         let mut reader = response.body_mut().as_reader();
@@ -710,7 +714,7 @@ mod tests {
     #[test]
     fn pictures_go_as_content_parts_after_the_words() {
         let picture = "data:image/png;base64,iVBORw0KGgo=".to_owned();
-        let request = ChatRequest { model: "m".into(), system: String::new(), messages: vec![Message::User { text: "what is this?".into(), images: vec![picture.clone()], at_ms: None }], tools: vec![], effort: None, max_tokens: None, format: None };
+        let request = ChatRequest { model: "m".into(), system: String::new(), messages: vec![Message::User { text: "what is this?".into(), images: vec![picture.clone()], at_ms: None, stood_in: None }], tools: vec![], effort: None, max_tokens: None, format: None };
         let body = body_for(&request, false);
         assert_eq!(body["messages"][0]["content"], json!([{ "type": "text", "text": "what is this?" }, { "type": "image_url", "image_url": { "url": picture } }]));
     }

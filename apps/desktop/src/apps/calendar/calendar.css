@@ -497,3 +497,7 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 /* An event opened to read: a little more room round it than the form has. */
 .cal-pop-layer > .cal-editor[data-pop][data-reading] { width: min(372px, calc(100vw - 24px)); outline: none; }
 .cal-editor[data-reading] .cal-invitees { display: none; }
+/* With no side bar the views stand in the bar; what is being added still opens under it. */
+.cal-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); max-width: none; padding: 0; }
+.cal-bar .cal-step { display: flex; flex-direction: row; align-items: center; }
+.cal-over[data-bare] { min-height: 0; }

@@ -52,6 +52,12 @@ need to maintain refinement as we keep building"). A new thing is held to these 
   line that is never cut off with "…"; longer help is behind it, not beside it.
 - **Judge it full.** Look at the screen with every app added, fifteen things open and a busy day, not with three.
 
+Three rules hold everywhere in Mobius, on any screen that shows a person their work (Andrew, 29 December 2026):
+
+1. **A person's own things never move or change size by themselves.** They move when the person moves, opens or pins them.
+2. **Mobius fills one spot only.** What it makes unasked has one place, and goes away unless it is kept.
+3. **Each thing is said once.** What is under Needs you is not repeated below it.
+
 Say in the pull request what the change adds to the screen at rest, and what it takes away.
 
 ## Setting up and getting help
@@ -143,6 +149,8 @@ tools fold into ⋯. The tabs never fold.
 Folding for width never changes the saved layout.
 
 ## Open work and spaces
+
+The [Desk](desk.md) is being built to take this over, and [how an app is with it on](apps-and-the-desk.md) is written down. It is off, and until it is on for everyone what is here stands.
 
 People move between pieces of work, not between apps, so what is open is one list across every app
 ([work tabs](work-tabs.md), [spaces](spaces.md)).
@@ -619,7 +627,7 @@ moved on to [the new look](#the-new-look).
   written one way. Names keep their capitals: apps, products, and places in Mobius (Trash, Inbox, Recently Deleted). So do
   the names of devices, presets and settings on them in Music. `ui/wording.test.ts` checks the commands.
 - An action that opens a dialog ends in one ellipsis character, "…", never three dots.
-- Dates and times go through `apps/desktop/src/dates.ts` and follow the computer's regional format. A screen never
+- Dates and times go through `apps/desktop/src/common/time/dates.ts` and follow the computer's regional format. A screen never
   mixes 13:00 with 1:00 PM.
 - Don't show file formats or storage details where a person's word will do.
 
@@ -715,7 +723,7 @@ Before a pull request that changes a screen, look at it in light and dark, at fu
 8. Is any word, line or button there that could go?
 9. Is it as calm as before with every app added and a busy day ([Keeping it calm](#keeping-it-calm))?
 
-Some of it is checked by tests: `ui/guards.test.ts`, `ui/wording.test.ts`, `style-names.test.ts`, `motion-css.test.ts` and `e2e/a11y.spec.ts`.
+Some of it is checked by tests: `ui/guards.test.ts`, `ui/wording.test.ts`, `style-names.test.ts`, `motion-css.test.ts` and `e2e/window/a11y.spec.ts`.
 A rule that a test can check should get one.
 
 ## What changed and why

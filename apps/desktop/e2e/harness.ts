@@ -107,7 +107,7 @@ export async function startFixture(): Promise<Fixture> {
 export type AppHandle = object;
 
 /** close() answers whether the app ended by itself when asked to quit (false: it hung and was killed). */
-export interface Launched { app: AppHandle; shell: Page; userData: string; close(options?: { keepUserData?: boolean }): Promise<boolean> }
+export interface Launched { app: AppHandle; shell: Page; userData: string; /** The program itself, on Windows: its window is drawn by processes of their own. */ pid?: number; /** Ends the program at once, as a crash or a power cut does: nothing gets to save. `close` still has to be called. */ endNow(): Promise<void>; close(options?: { keepUserData?: boolean }): Promise<boolean> }
 
 export async function launch(startUrl: string, options: { env?: Record<string, string>; userData?: string; /** Leave the agent's keep-out-of-local-addresses rule on, as a real person has it. */ realNetworkRules?: boolean; /** Start with the approval mode a new person gets (Propose), instead of Ask first, which most tests are written for, with setup's screens open over the window and the Mobius panel closed; with openMobius: true, setup is already done. */ newPerson?: boolean; /** Open the Mobius panel once the window is up, as most tests are about what Mobius does (the default). It starts closed for a person (Andrew, 24 November 2026); false leaves it so. */ openMobius?: boolean; /** The open work as a row at the top, for tests of an app's own list: with the open work at the left (the default) the Browser's list keeps only what is saved, and Docs, Notes and Sheets tuck theirs away while something is open. Chosen as View > Tabs > Top does, and kept for a restart. */ tabsAt?: 'top'; /** Docs, Notes and Sheets with their own list shown, as a person who has brought it back has them, for tests that pick documents from those lists with the open work at the left (where they start tucked away). */ lists?: 'shown' } = {}): Promise<Launched> {
   const userData = options.userData ?? fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-'));
@@ -218,6 +218,10 @@ async function launchLocal(userData: string, env: Record<string, string>): Promi
     app: handle,
     shell,
     userData,
+    endNow: async () => {
+      bridge.process.kill('SIGKILL');
+      while (bridge.process.exitCode === null && bridge.process.signalCode === null) await new Promise((resolve) => setTimeout(resolve, 20));
+    },
     close: async (closeOptions = {}) => {
       await context.close();
       await bridge.stop();
@@ -458,6 +462,12 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
     app: handle,
     shell,
     userData,
+    pid: child.pid,
+    endNow: async () => {
+      closed = true;
+      child.kill('SIGKILL');
+      while (child.exitCode === null && child.signalCode === null) await new Promise((resolve) => setTimeout(resolve, 20));
+    },
     close: async (closeOptions = {}) => {
       const closing = Date.now();
       closed = true;
@@ -619,6 +629,14 @@ function leftFiles(folder: string): string[] {
   };
   walk(folder);
   return out;
+}
+
+/** Mobius as it is with the Desk on, from its first start: call it before `launch`. */
+export function deskFrom(userData: string): void {
+  const file = path.join(userData, 'preferences.json');
+  const was = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>) : {};
+  fs.mkdirSync(userData, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ ...was, desk: 'on' }));
 }
 
 export function removeTestData(folder: string): void {

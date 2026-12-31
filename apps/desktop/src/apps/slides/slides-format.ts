@@ -39,7 +39,7 @@
  * `palette` sets the colours of all four slide styles; `heading` (kicker and title) and `body` are sans, serif or mono;
  * `accent` (`#rrggbb`, optional) replaces the palette's Accent style colour.
  */
-import { pictureCrop, type PictureCrop } from '../../picture-crop';
+import { pictureCrop, type PictureCrop } from '../../common/media/picture-crop';
 export type SlideStyle = 'light' | 'dark' | 'warm' | 'accent';
 export const SLIDE_STYLES: SlideStyle[] = ['light', 'dark', 'warm', 'accent'];
 export type Transition = 'dissolve' | 'none' | 'push' | 'move-in';
@@ -63,6 +63,13 @@ export function readTable(raw: unknown): TableData | null {
   const width = Math.max(0, ...rows.map((row) => row.length));
   if (rows.length === 0 || width === 0) return null;
   return { rows: rows.map((row) => [...row, ...Array<string>(width - row.length).fill('')]), header: r.header !== false };
+}
+/** A table under a slide's title, its words as big as it has room for: read across a room when it is small, all of it in view when it is not. */
+export function tableBox(table: TableData): Box {
+  const longest = Math.max(1, ...table.rows.flatMap((r) => r.map((c) => c.length))), cols = Math.max(1, ...table.rows.map((r) => r.length));
+  // At size 1 a row is about 5.3% of the slide's height, and a letter 1.15% of its width.
+  const size = Math.max(0.6, Math.min(1.8, 66 / (5.3 * table.rows.length), (84 / cols - 2) / (1.15 * longest)));
+  return { kind: 'table', x: 8, y: 26, w: 84, h: Math.round(Math.min(68, 5.5 * size * table.rows.length)), size: Math.round(size * 100) / 100, table };
 }
 /** A table as text to edit: a row a line, cells tab-separated. */
 export const tableText = (t: TableData): string => t.rows.map((row) => row.map((c) => c.replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
@@ -308,4 +315,12 @@ export function newOnSlide(before: Slide | null, now: Slide): { kicker: boolean;
 export function titleAtTop(s: Slide): boolean {
   if (!s.title.trim() || s.picture || s.text.trim() || s.bullets.some((b) => b.trim())) return false;
   return s.boxes.some((b) => ['chart', 'table', 'picture', 'video'].includes(b.kind) && b.x < 50 && b.y < 58 && b.y + b.h > 42);
+}
+
+/** The biggest a box can be on a 16:9 slide for something this wide for its height, in the middle. */
+export function boxFor(kind: 'video' | 'picture', src: string, ratio: number): Box {
+  const slide = 16 / 9, room = 88;
+  const w = ratio >= slide ? room : (room * ratio) / slide, h = ratio >= slide ? (room * slide) / ratio : room;
+  const tidy = (n: number) => Math.round(n * 10) / 10;
+  return { kind, x: tidy((100 - w) / 2), y: tidy((100 - h) / 2), w: tidy(w), h: tidy(h), src };
 }

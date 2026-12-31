@@ -591,6 +591,8 @@ under Projects in Knowledge keep their names.
 
 - **The making of…**, in the **⋯** on a space's Home, plays a short film of the space's work growing from nothing to what
   it is now, to keep or cut in Video. See [The making of](../guide/the-making-of.md).
+- **Other spaces stay their own.** A chat in one space reads something kept only in another once you attach it there, or
+  ask with it open. What is in no space is read everywhere, and so is everything by a chat outside spaces.
 - **Try it another way…**, in the same menu, asks Mobius to work a change through in a copy of what the space holds
   (documents, sheets, slides, designs, whiteboards, tasks), beside the real ones. See [Try it both ways](../guide/try-it-both-ways.md).
 - **New space…** and **Space settings…** are in the switcher's menu. Settings hold the name, what the space is for,

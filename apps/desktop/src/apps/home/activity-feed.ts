@@ -1,6 +1,6 @@
 import type { ActivityEntry } from '@mobius/shared';
 import type { AppId } from '../../apps';
-import { formatWith, weekdayLabel } from '../../dates';
+import { formatWith, weekdayLabel } from '../../common/time/dates';
 
 /** What the Activity app's sidebar can narrow the list to. */
 export type ActivityFilter = 'everything' | 'needs' | 'mobius' | 'you' | 'final' | `app:${AppId}`;

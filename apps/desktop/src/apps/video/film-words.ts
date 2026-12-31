@@ -1,7 +1,7 @@
-import { freshShotId, isCard, shotLength, shotStart, speedOf, type Cut, type Shot } from './cut-format';
+import { freshShotId, isCard, shotLength, shotStart, speedOf, type Cut, type Shot } from '../../common/media/cut-format';
 import { MOST_SHOTS, takeOut, talking, type Piece, type Span } from './film-cuts';
 import { CannotListen, saidIn, wordsOf, type Part } from './video-words';
-import { apartId } from '../../apart-id';
+import { apartId } from '../../common/basics/apart-id';
 
 /**
  * The film as its words: what is said in its shots, phrase by phrase, to read, and to cut by. A phrase is what is said

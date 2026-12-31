@@ -3,14 +3,18 @@ import type { DeviceSoundStatus, ImageModelChoice, VideoModelChoice, ModelCatalo
 import { asCatalog } from '../composer/model-catalog';
 import { Row } from './primitives';
 import { megabytes } from './voice-status';
-import { HereInSettings } from '../OnThisComputer';
-import { HERE } from '../apps/photo/photo-make';
+import { HereInSettings } from '../common/media/OnThisComputer';
+import { HERE } from '../common/media/photo-make';
 import { Button, Select, TextField } from '../ui';
 
 /** The value a pop-up keeps for one model: where it comes from, and its name. */
 const keyOf = (group: ModelGroup, model: string) => `${group.kind}|${group.id}|${model}`;
 /** Every gateway's models as choices, each under its gateway's name. */
 const grouped = (groups: readonly ModelGroup[]) => groups.flatMap((g) => g.models.map((m) => ({ value: keyOf(g, m.id), label: m.label, group: g.name })));
+
+/** The chosen model stays shown when its service lists nothing now: out of reach, or not asked with Only this computer on. */
+const andChosen = (choices: { value: string; label: string; group: string }[], value: string) =>
+  value.includes('|') && !choices.some((c) => c.value === value) ? [{ value, label: value.split('|').slice(2).join('|'), disabled: true }, ...choices] : choices;
 
 /** The model in use, as the pop-up shows it. */
 export function currentKey(catalog: ModelCatalog): string {
@@ -95,7 +99,7 @@ export function FallbackPopUp({ baseUrl, model, onChanged }: { baseUrl: string; 
   };
   return (
     <>
-      <Select label="Second model" hideLabel value={value} onChange={(v) => void choose(v)} choices={[{ value: 'none', label: 'None' }, ...(value === 'other' ? [{ value: 'other', label: `${model} (Custom server)`, disabled: true }] : []), ...grouped(groups)]} />
+      <Select label="Second model" hideLabel value={value} onChange={(v) => void choose(v)} choices={[{ value: 'none', label: 'None' }, ...(value === 'other' ? [{ value: 'other', label: `${model} (Custom server)`, disabled: true }] : []), ...andChosen(grouped(groups), value)]} />
       {problem && <span className="field-error" role="alert">{problem}</span>}
     </>
   );
@@ -137,7 +141,7 @@ export function QuickPopUp({ quick, onChanged }: { quick: string; onChanged?: ()
   };
   return (
     <>
-      <Select label="Quick model" hideLabel value={value} onChange={(v) => void choose(v)} choices={[{ value: 'none', label: 'Same as chat' }, ...grouped(groups)]} />
+      <Select label="Quick model" hideLabel value={value} onChange={(v) => void choose(v)} choices={[{ value: 'none', label: 'Same as chat' }, ...andChosen(grouped(groups), value)]} />
       {problem && <span className="field-error" role="alert">{problem}</span>}
     </>
   );

@@ -4,9 +4,9 @@
  */
 import type { ReactNode } from 'react';
 import type { CalendarEvent, CalendarPerson } from '@mobius/shared';
-import { answerWord } from './calendar-view';
+import { answerWord } from '../../common/time/calendar-view';
 import { eventSoon, eventWhen } from './event-words';
-import { Face } from '../../Face';
+import { Face } from '../../common/people/Face';
 import './event-card.css';
 
 /** The editor's field a part of the card opens on, by its label. */

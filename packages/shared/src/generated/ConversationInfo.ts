@@ -12,4 +12,8 @@ waiting: number,
 /**
  * When the last turn failed: what it asked, so Try again can send it once more.
  */
-retry?: string, };
+retry?: string, 
+/**
+ * When the last turn failed: why, as the person was told.
+ */
+why?: string, };

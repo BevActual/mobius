@@ -88,7 +88,7 @@ export const channels = {
 
 export type CoreStatus = 'starting' | 'ready' | 'restarting' | 'failed';
 
-export type Shortcut = 'launcher' | 'address' | 'new-tab' | 'close-tab' | 'settings' | 'find' | 'split-view' | 'little-mobius' | 'quick-entry' | 'talk' | 'live-card';
+export type Shortcut = 'launcher' | 'desk' | 'address' | 'new-tab' | 'close-tab' | 'settings' | 'find' | 'split-view' | 'little-mobius' | 'quick-entry' | 'talk' | 'live-card';
 
 export interface WindowState { maximized: boolean; fullScreen: boolean; focused: boolean; platform: string }
 
@@ -285,6 +285,8 @@ export interface AboutInfo {
   arch: string;
   core: { version: string; protocol: number } | null;
   dataFolder: string;
+  /** This start opened what an earlier version kept, and no copy of it could be made first. */
+  uncopied?: boolean;
 }
 
 const MAX_DIMENSION = 20000;

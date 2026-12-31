@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { MarkdownManager } from '@tiptap/markdown';
-import { ownMarked } from '../notes/note-files';
-import { Highlight } from '../notes/note-highlight';
+import { ownMarked } from '../../common/library/note-files';
+import { Highlight } from '../../common/pages/note-highlight';
 import { PageBreak, Subscript, Superscript, footnoteOrder, nextFootnote, shiftedAt } from './doc-marks';
-import { Footnote, FootnoteRef } from '../notes/note-kept';
+import { Footnote, FootnoteRef } from '../../common/pages/note-kept';
 
 const extensions = [StarterKit, Highlight, Superscript, Subscript, PageBreak, FootnoteRef, Footnote];
 getSchema(extensions);

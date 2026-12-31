@@ -9,6 +9,7 @@ rust-version = "1.91"
 description = "The computer's side of Mobius on a phone: connecting one with a code, and answering it through a relay that can't read (docs/design/phone.md)."
 
 [dependencies]
+mobius-save = { path = "../mobius-save" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # The link: QUIC between two keys, sealed end to end, through a relay when there is no direct way. MIT or Apache-2.0.

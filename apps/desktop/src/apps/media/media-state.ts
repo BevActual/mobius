@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { mediaUrl } from '../video/cut-format';
+import { mediaUrl } from '../../common/media/cut-format';
 import {
   EMPTY_LIBRARY, chapterAt, episodeFile, leftAt, nextChapterStart, parseFeed, parseLibrary, previousChapterStart, refreshed, sleepVolume,
   startAt, titleOf, writeLibrary, type Chapter, type Episode, type Sleep, type Library, type MediaFolder, type MediaItem, type Podcast,

@@ -14,15 +14,17 @@ export function writeKept<T>(key: string, place: string, value: T | undefined) {
 }
 /** Each sheet's filter: each filtered column with the values it hides. */
 export const FILTERS_KEY = 'mobius.sheets.filters';
+/** What was being typed in a cell when it couldn't be put in (the cell is protected, or the write failed): it is there, still being typed, when the sheet is next shown. */
+export const TYPING_KEY = 'mobius.sheets.typing';
 type Filter = Record<number, string[]>;
 
-/** The filters go along when a sheet or a workbook (no sheet given) is renamed, and go when it is taken away. */
+/** The filters, and words not yet put in, go along when a sheet or a workbook (no sheet given) is renamed, and go when it is taken away. */
 export function filtersFollow(from: { workbook: string; sheet?: string }, to: { workbook: string; sheet?: string } | null) {
-  for (const [place, filter] of Object.entries(readKept<Filter>(FILTERS_KEY))) {
+  for (const key of [FILTERS_KEY, TYPING_KEY]) for (const [place, kept] of Object.entries(readKept<unknown>(key))) {
     const sheet = place.startsWith(`${from.workbook}/`) ? place.slice(from.workbook.length + 1) : null;
     if (sheet === null || (from.sheet !== undefined && sheet !== from.sheet)) continue;
-    writeKept(FILTERS_KEY, place, undefined);
-    if (to) writeKept(FILTERS_KEY, `${to.workbook}/${to.sheet ?? sheet}`, filter);
+    writeKept(key, place, undefined);
+    if (to) writeKept(key, `${to.workbook}/${to.sheet ?? sheet}`, kept);
   }
 }
 

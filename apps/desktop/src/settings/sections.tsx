@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { MobiusMark } from '../MobiusMark';
-import { Select } from '../ui';
+import { MobiusMark } from '../common/basics/MobiusMark';
+import { Select, useKeyboardClaim } from '../ui';
 import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, VideoModelRow, QuickPopUp } from './ModelDefaults';
 import { SoftwareUpdate } from './SoftwareUpdate';
 import { keptLine, siteName } from '../apps/browser/site-permissions';
 import { type SavedServer, type SitePermissionKept, CHAT_TEXT_RANGE, SIDEBAR_WIDTH, SIDEBAR_APPS, type SidebarApp, DEFAULT_KEYBINDINGS, SHORTCUT_ACTIONS, SHORTCUT_INFO, ZOOM_RANGE, comboOfPress, comboProblem, conflictFor, FIXED_KEYS, fixedKeyFor, settleBindings, describeCombo, formatCombo, type AboutInfo, type ActivityEntry, type AgentConfigureRequest, type AgentGrant, type AgentResult, type AgentSettings, type AppearanceSettings, type BookmarkEntry, type ImportResult, type ImportSource, type ChatFont, type ConversationInfo, type EffortChoice, type Density, type CoreStatus, type HistoryView, type KeyBindings, type PreferencesSettings, type ShareStatus, type ShortcutAction, type SidebarMode, type TextDirection, type ThemeChoice, type ToolSteps, type AccessLevel, type AppAccess, LANGUAGES, isLanguage } from '@mobius/shared';
-import { APP_ICONS } from '../Rail';
-import { t } from '../i18n';
-import { appName } from '../apps';
-import { FIRST_ROWS, MORE_ROWS, MoreRows } from '../MoreRows';
-import { relativeTime } from '../relative-time';
-import { openWebLink } from '../web-link';
+import { APP_ICONS } from '../common/basics/Rail';
+import { t } from '../common/basics/i18n';
+import { appName, isAvailable, type AppId } from '../apps';
+import { FIRST_ROWS, MORE_ROWS, MoreRows } from '../common/library/MoreRows';
+import { relativeTime } from '../common/time/relative-time';
+import { openWebLink } from '../common/between/web-link';
 import { bringSearch, openBroughtTabs } from '../apps/browser/browser-import';
 import { BAR, OTHER, allFolders, barShown, cleanFolder, folderLabel, folderName, loadBarChoice, saveBarChoice } from '../apps/browser/bookmark-folders';
 import { readFallbacks, writeFallbacks } from '../launcher/launcher-fallbacks';
 import { readQuicklinks, writeQuicklinks } from '../launcher/launcher-commands';
-import { dateTimeLabel } from '../dates';
+import { dateTimeLabel } from '../common/time/dates';
 import { describeActivity } from './activity';
 import { privacyReport, whereItRuns } from './privacy';
 import { ProfilesPane } from './Profiles';
@@ -23,7 +23,7 @@ import { applyOptions, backupName, makeBackup, readBackup, resetOptions, resetPr
 import { Empty, Placeholder, Row } from './primitives';
 import { settingPath, type SectionId } from './manifest';
 import { APPLY_EVENT, PERMISSIONS, loadApply, loadBestFit, saveBestFit, permissionOf, saveApply, type Permission, type PermissionInfo } from '../mobius/chat-mode';
-import { Remembered } from '../Remembered';
+import { Remembered } from './Remembered';
 import type { Item } from '../mobius/conversation';
 import type { BrowserSettings, ClockChoice, StayAwake, WeekStartChoice } from '@mobius/shared';
 import { BROWSER_ZOOMS } from '@mobius/shared';
@@ -273,6 +273,27 @@ function BestFit({ path, highlight, ready }: { path: string; highlight: boolean;
   );
 }
 
+/** "Only this computer": the engine keeps it and enforces it; this row only shows it and asks for it. */
+function OnlyHere({ path, highlight, settings }: { path: string; highlight: boolean; settings: AgentSettings }) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const on = settings.onlyHere === true;
+  const turn = async (next: boolean) => {
+    setProblem(null);
+    const result = await window.mobius.agent.setOnlyHere?.(next);
+    if (!result?.ok) setProblem(result?.error ?? 'That cannot be set here.');
+  };
+  // Said under the switch once it is on, where there is room to read it.
+  const said = ['No AI model online is asked anything: not for answers, checks, suggestions, pictures or voice. Models on this computer answer, or Mobius says that none can. The web, mail and syncing still work.'];
+  if (on && settings.model !== '' && settings.chatHere === false) said.push(`${settings.model} is online, so it isn’t asked. The model you run on this computer answers in its place; choose one in Models on this computer.`);
+  if (on) said.push('A program on this computer that passes questions on to a service is one Mobius can’t see through.');
+  return (
+    <Row path={path} title="Only this computer" description={said.join(' ')} highlight={highlight}>
+      <Toggle label="Only this computer" checked={on} onChange={(next) => void turn(next)} />
+      {problem && <span className="field-error" role="alert">{problem}</span>}
+    </Row>
+  );
+}
+
 export function ModelSection({ subpage, highlight, settings, preferences, onPreferences }: SectionProps) {
   if (!settings) return <Placeholder />;
   if (subpage === 'tasks') return (
@@ -287,6 +308,7 @@ export function ModelSection({ subpage, highlight, settings, preferences, onPref
       <Row path={rowPath('model', subpage, 'chat-model')} title="Model Mobius uses" description="The one that answers you and does the work." highlight={highlight === 'chat-model'}>
         <ChatModelPopUp localContext={preferences.localContext} />
       </Row>
+      <OnlyHere path={rowPath('model', subpage, 'only-here')} highlight={highlight === 'only-here'} settings={settings} />
       <Row path={rowPath('model', subpage, 'second-model')} title="If it is unavailable" description="Another model answers when the first is busy, down or cannot be reached. Mobius says when it does." highlight={highlight === 'second-model'}>
         <FallbackPopUp baseUrl={settings.fallbackBaseUrl ?? ''} model={settings.fallbackModel ?? ''} />
       </Row>
@@ -361,14 +383,14 @@ function ActivityList() {
 }
 
 /** Settings › Privacy: the last seven days, read from the activity log. Nothing here leaves this computer. */
-function PrivacyReport({ baseUrl }: { baseUrl: string }) {
+function PrivacyReport({ baseUrl, onlyHere }: { baseUrl: string; onlyHere: boolean }) {
   const load = useCallback(() => window.mobius.agent.activity(200), []);
   const { value, loaded } = useLoaded<ActivityEntry[]>(load, []);
   const rows = privacyReport(value, Date.now() - 7 * 24 * 60 * 60 * 1000);
   const times = (n: number) => (n === 0 ? '—' : n === 1 ? 'once' : `${n} times`);
   return (
     <>
-      <p className="srow-text">Requests are answered by: <strong>{whereItRuns(baseUrl)}</strong>.</p>
+      <p className="srow-text">Requests are answered by: <strong>{onlyHere ? 'On this computer' : whereItRuns(baseUrl)}</strong>.</p>
       {loaded && rows.length === 0 ? (
         <p className="srow-text">Mobius has not read or changed anything in the last seven days.</p>
       ) : (
@@ -398,6 +420,7 @@ const ACCESS_APPS: ReadonlyArray<{ id: keyof AppAccess; label: string; help: { o
   { id: 'docs', label: 'Docs', help: { off: 'Mobius cannot open or change your documents.', ask: 'Mobius asks before it opens or changes a document.', read: 'Mobius opens your documents without asking, and asks before changing one.', act: 'Mobius opens and changes your documents without asking. You can still keep or discard each change.' } },
   { id: 'sheets', label: 'Sheets', help: { off: 'Mobius cannot open or change your workbooks.', ask: 'Mobius asks before it reads a workbook or changes one.', read: 'Mobius reads your workbooks without asking, and asks before changing a cell.', act: 'Mobius reads and changes your workbooks without asking. You can still keep or discard each change.' } },
   { id: 'mail', label: 'Mail', help: { off: 'Mobius cannot read your mail or draft replies.', ask: 'Mobius asks before it reads your mail. It may suggest drafts; only you send.', read: 'Mobius reads your mail without asking. It may suggest drafts; only you send.', act: 'Mobius reads your mail without asking. It may suggest drafts; only you send.' } },
+  { id: 'messages', label: 'Messages', help: { off: 'Mobius cannot read your chats.', ask: 'Mobius asks before it reads a channel or chat. Only you send.', read: 'Mobius reads your chats without asking. Only you send.', act: 'Mobius reads your chats without asking. Only you send.' } },
   { id: 'slides', label: 'Slides', help: { off: 'Mobius cannot open or change your decks.', ask: 'Mobius asks before it opens or changes a deck.', read: 'Mobius opens your decks without asking, and asks before changing one.', act: 'Mobius opens and changes your decks without asking. You can still keep or discard what it changed.' } },
   { id: 'tasks', label: 'Tasks', help: { off: 'Mobius cannot see or change your task lists.', ask: 'Mobius asks before it reads or changes your tasks.', read: 'Mobius reads your task lists without asking, and asks before changing them.', act: 'Mobius reads and changes your task lists without asking.' } },
   { id: 'calendar', label: 'Calendar', help: { off: 'Mobius cannot see or change your calendars.', ask: 'Mobius asks before it reads your calendar or adds to it.', read: 'Mobius reads your calendars without asking, and asks before adding or changing an event.', act: 'Mobius reads your calendars and adds or changes events without asking. It never invites anyone.' } },
@@ -410,9 +433,10 @@ const ACCESS_APPS: ReadonlyArray<{ id: keyof AppAccess; label: string; help: { o
   { id: 'video', label: 'Video', help: { off: 'Mobius cannot see or change your cuts.', ask: 'Mobius asks before it reads or changes a cut.', read: 'Mobius reads your cuts without asking, and asks before changing one.', act: 'Mobius changes your cuts without asking. Clips are never changed, and you can keep or discard each change.' } },
   { id: 'studio', label: 'Music', help: { off: 'Mobius cannot open or change your songs.', ask: 'Mobius asks before it opens or changes a song.', read: 'Mobius opens your songs without asking, and asks before changing one.', act: 'Mobius changes your songs without asking. It writes notes, never audio, and you can keep or discard each change.' } },
   { id: 'photo', label: 'Photo', help: { off: 'Mobius cannot see or change your photos’ edits.', ask: 'Mobius asks before it reads or changes a photo’s edits.', read: 'Mobius reads your photos’ edits without asking, and asks before changing them.', act: 'Mobius changes your photos’ edits without asking. The pictures themselves are never changed.' } },
+  { id: 'canvas', label: 'Paint', help: { off: 'Mobius cannot see or add to your pictures in Paint.', ask: 'Mobius asks before it looks at a picture or adds layers to it.', read: 'Mobius looks at your pictures without asking, and asks before adding layers.', act: 'Mobius adds layers to your pictures without asking. Your own layers are never changed, and you can keep or discard each.' } },
   { id: 'code', label: 'Code', help: { off: 'Mobius cannot open, change or test your projects.', ask: 'Mobius asks before it opens or changes a file. It may run the test command you chose.', read: 'Mobius opens your project files without asking, and asks before changing one. It may run the test command you chose.', act: 'Mobius opens and changes your project files without asking. You can still keep or discard each change.' } },
   { id: 'publish', label: 'Page layout', help: { off: 'Mobius cannot open or change your publications.', ask: 'Mobius asks before it opens or changes a publication.', read: 'Mobius opens your publications without asking, and asks before changing one.', act: 'Mobius opens and changes your publications without asking. You can still keep or discard what it changed.' } },
-  { id: 'motion', label: 'Motion', help: { off: 'Mobius cannot open or change your animations.', ask: 'Mobius asks before it opens or changes a animation.', read: 'Mobius opens your animations without asking, and asks before changing one.', act: 'Mobius opens and changes your animations without asking. You can still keep or discard what it changed.' } },
+  { id: 'motion', label: 'Motion', help: { off: 'Mobius cannot open or change your animations.', ask: 'Mobius asks before it opens or changes an animation.', read: 'Mobius opens your animations without asking, and asks before changing one.', act: 'Mobius opens and changes your animations without asking. You can still keep or discard what it changed.' } },
   { id: 'cad', label: 'CAD', help: { off: 'Mobius cannot open or change your parts.', ask: 'Mobius asks before it opens or changes a part.', read: 'Mobius opens your parts without asking, and asks before changing one.', act: 'Mobius opens and changes your parts without asking. You can still keep or discard what it changed.' } },
   { id: 'scene', label: '3D', help: { off: 'Mobius cannot open or change your scenes.', ask: 'Mobius asks before it opens or changes a scene.', read: 'Mobius opens your scenes without asking, and asks before changing one.', act: 'Mobius opens and changes your scenes without asking. You can still keep or discard what it changed.' } },
   { id: 'circuits', label: 'Circuits', help: { off: 'Mobius cannot open or change your circuits.', ask: 'Mobius asks before it opens or changes a circuit.', read: 'Mobius opens and runs your circuits without asking, and asks before changing one.', act: 'Mobius opens and changes your circuits without asking. You can still keep or discard what it changed.' } },
@@ -485,7 +509,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
     return (
       <>
         <Row path={path('privacy-report')} title="Privacy report" description="What Mobius read and changed in the last seven days, by app, and where your requests are answered." highlight={highlight === 'privacy-report'}>
-          <PrivacyReport baseUrl={settings?.baseUrl ?? ''} />
+          <PrivacyReport baseUrl={settings?.baseUrl ?? ''} onlyHere={settings?.onlyHere === true} />
         </Row>
         <Row path={path('key-storage')} title="Key storage" description="Whether your API key is stored encrypted by the system or only kept until you quit." highlight={highlight === 'key-storage'}>
           <p className="srow-text">{storage}</p>
@@ -1090,6 +1114,7 @@ function ShortcutRow({ action, bindings, onChange, note }: { action: ShortcutAct
   const binding = bindings[action];
   const label = SHORTCUT_INFO[action].label;
 
+  useKeyboardClaim(capturing);
   useEffect(() => {
     if (!capturing) return undefined;
     // Before anything else sees the key, so pressing a shortcut here does not also run it.
@@ -1594,7 +1619,7 @@ function NameSheet({ onCancel, onSave }: { onCancel: () => void; onSave: (name: 
 /** Show, hide and reorder the sidebar's apps. At least one stays, so the sidebar is never empty. */
 function SidebarAppsEditor({ value: saved, onChange }: { value: SidebarApp[]; onChange: (apps: SidebarApp[]) => void }) {
   // Search folded into Ctrl+K: a list saved before that may still name it, so it is left out here and dropped on the next change.
-  const value: SidebarApp[] = saved.filter((id) => id !== 'search');
+  const value: SidebarApp[] = saved.filter((id) => id !== 'search' && isAvailable(id as AppId));
   const hidden = SIDEBAR_APPS.filter((id) => id !== 'search' && !value.includes(id));
   const move = (id: SidebarApp, by: -1 | 1) => {
     const at = value.indexOf(id);
@@ -1614,15 +1639,15 @@ function SidebarAppsEditor({ value: saved, onChange }: { value: SidebarApp[]; on
             <label className="sidebar-app-show">
               <input type="checkbox" checked={shown} disabled={shown && value.length === 1}
                 onChange={(e) => onChange(e.target.checked ? [...value, id] : value.filter((v) => v !== id))} />
-              <svg viewBox="0 0 20 20" aria-hidden="true" data-app={id}>{APP_ICONS[id]}</svg>
-              <span>{appName(id)}</span>
+              <svg viewBox="0 0 20 20" aria-hidden="true" data-app={id}>{APP_ICONS[id as AppId]}</svg>
+              <span>{appName(id as AppId)}</span>
             </label>
             {shown && (
               <span className="sidebar-app-order">
-                <button type="button" className="strip-btn" aria-label={`Move ${appName(id)} up`} disabled={at === 0} onClick={() => move(id, -1)}>
+                <button type="button" className="strip-btn" aria-label={`Move ${appName(id as AppId)} up`} disabled={at === 0} onClick={() => move(id, -1)}>
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 12 4-4 4 4" /></svg>
                 </button>
-                <button type="button" className="strip-btn" aria-label={`Move ${appName(id)} down`} disabled={at === value.length - 1} onClick={() => move(id, 1)}>
+                <button type="button" className="strip-btn" aria-label={`Move ${appName(id as AppId)} down`} disabled={at === value.length - 1} onClick={() => move(id, 1)}>
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" /></svg>
                 </button>
               </span>

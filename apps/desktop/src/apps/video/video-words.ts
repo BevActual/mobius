@@ -1,4 +1,4 @@
-import { cutLength, isCard, MAX_CAPTIONS, shotLength, speedOf, type Caption, type Cut } from './cut-format';
+import { cutLength, isCard, MAX_CAPTIONS, shotLength, speedOf, type Caption, type Cut } from '../../common/media/cut-format';
 
 /** Captions written from what is said: which parts of which clips to listen to, and the words back on the film. */
 

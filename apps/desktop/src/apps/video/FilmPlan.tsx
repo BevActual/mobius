@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import type { FilmPart, FilmPlan } from '@mobius/shared';
-import { changeTarget } from '../../actions';
+import { changeTarget } from '../../common/work/actions';
 import { goOn, leaveOut, makeFilm, putBack, stopFilm } from './film-maker';
 import { isShown, kept, lengthOf, paidParts, priceWords, quoteOf, rowsOf, totalOf, unfinished, willMake, type FilmMeans, type FilmRow } from './film-plan';
-import type { HubTarget } from '../../search-hub';
+import type { HubTarget } from '../../common/work/search-hub';
 import { useFilm, useFilmMeans } from './useFilm';
 import { nearestSeconds, shotsCost } from './video-shots';
-import { useCover } from '../../work-cover';
+import { useCover } from '../../common/library/work-cover';
 import { Button } from '../../ui';
 import './film-plan.css';
 
@@ -58,7 +58,7 @@ export function FilmPlanCard({ project, onOpenItem }: { project: string; onOpenI
   const total = totalOf(plan, means), paid = paidParts(plan, means), rows = rowsOf(plan, means), left = unfinished(plan);
   const skipped = plan.parts.filter((p) => p.out && (quoteOf(p, means).cost ?? 0) > 0);
   const run = (job: Promise<unknown>) => { setProblem(''); void job.catch((e: Error) => setProblem(e.message)).finally(() => void film.load()); };
-  const without = (ids: string[], out: boolean) => film.save({ ...plan, parts: plan.parts.map((p) => (ids.includes(p.id) ? { ...p, out } : p)) });
+  const { without } = film;
   const outNow = (p: FilmPart) => p.out || (set && Boolean(quoteOf(p, means).cannot));
   const spent = plan.parts.reduce((n, p) => n + (p.state === 'made' ? p.cost ?? 0 : 0), 0);
   return (

@@ -105,13 +105,7 @@ impl Bridge {
         let first = args.first().and_then(Value::as_str).unwrap_or("");
         let place = |p: &str| format!("{folder}/{p}");
         let Some(way) = self.showing() else {
-            let done = self.notes_call(real, event, method, args);
-            if matches!(method, "move" | "renameNotebook")
-                && let Some(to) = done.get("path").or_else(|| done.get("name")).and_then(Value::as_str)
-            {
-                let _ = self.ways.moved(&place(first), &place(to));
-            }
-            return done;
+            return self.notes_call(real, event, method, args);
         };
         let held = self.ways.holds(&way.id, &place(first));
         match method {
@@ -142,13 +136,7 @@ impl Bridge {
     pub(super) fn task_lists_call(&self, method: &str, args: &[Value]) -> Value {
         let text = |i: usize| args.get(i).and_then(Value::as_str).unwrap_or("");
         let Some(way) = self.showing() else {
-            let done = self.tasks_call(&self.tasks, method, args);
-            if method == "renameList"
-                && let Some(to) = done["name"].as_str()
-            {
-                let _ = self.ways.moved(&list_file(text(0)), &list_file(to));
-            }
-            return done;
+            return self.tasks_call(&self.tasks, method, args);
         };
         if method == "lists" {
             let list = self.tasks_call(&self.tasks, method, args);
@@ -170,32 +158,36 @@ impl Bridge {
         self.showing().filter(|w| self.ways.holds(&w.id, &format!("designs/{design}"))).map(|w| json!({ "ok": false, "message": format!("Switch to {} at the left to save this as a website.", w.other) }))
     }
 
+    fn sheets_app<'a>(&'a self, sheets: &'a Sheets) -> crate::apps::sheets::Sheets<'a> {
+        crate::apps::sheets::Sheets { sheets, emit: &self.emit }
+    }
+
     pub(super) fn workbooks_call(&self, method: &str, args: &[Value]) -> Value {
         let first = args.first().and_then(Value::as_str).unwrap_or("");
         let Some(way) = self.showing() else {
-            let done = self.sheets_call(&self.sheets, method, args);
-            if method == "renameWorkbook"
-                && let Some(to) = done.get("name").or_else(|| done.get("workbook")).and_then(Value::as_str)
-            {
-                let _ = self.ways.moved(&format!("sheets/{first}"), &format!("sheets/{to}"));
-            }
-            return done;
+            return self.sheets_done(method, args);
         };
         if method == "list" {
-            let list = self.sheets_call(&self.sheets, method, args);
+            let list = self.sheets_app(&self.sheets).call(method, args);
             return self.ways.overlaid(&way.id, "sheets", list.clone()).unwrap_or(list);
         }
         if !matches!(method, "createWorkbook" | "importXlsx") && self.ways.holds(&way.id, &format!("sheets/{first}")) {
             if method == "renameWorkbook" {
                 return self.not_here(&way);
             }
-            let mut done = self.sheets_call(&self.sheets_of_way(&way.id), method, args);
+            let mut done = self.sheets_app(&self.sheets_of_way(&way.id)).call(method, args);
             if done["cells"].is_array() {
                 done["way"] = json!({ "id": way.id, "name": way.name });
             }
             return done;
         }
-        self.sheets_call(&self.sheets, method, args)
+        self.sheets_done(method, args)
+    }
+
+    fn sheets_done(&self, method: &str, args: &[Value]) -> Value {
+        let done = self.sheets_app(&self.sheets).call(method, args);
+        if method == "shift" { self.cells_follow(args, &done); }
+        done
     }
 
     fn not_here(&self, way: &Way) -> Value {
@@ -290,11 +282,11 @@ impl Bridge {
     /// A tool of a chat that is trying another way. None: it only looks at something the copy does not hold, and runs
     /// as it always does.
     pub(super) fn tool_in_way(&self, tool: &str, args: &Value, conversation: &str, heard: Option<&Heard>) -> Option<Result<Value, String>> {
-        if tool == crate::ways_tools::START {
+        if tool == crate::spaces::ways_tools::START {
             return Some(self.start_way(args, conversation));
         }
         let way = self.way_of_turn(conversation);
-        if tool == crate::ways_tools::SAY {
+        if tool == crate::spaces::ways_tools::SAY {
             let Some(way) = way else { return Some(Err("No other way is being tried in this chat. ways.start starts one.".into())) };
             return Some(self.say_facts(&way, args));
         }
@@ -313,7 +305,6 @@ impl Bridge {
                 }
                 let mut args = args.clone();
                 args["path"] = json!(path);
-                let drawn = path.starts_with("slides/") || path.starts_with("designs/");
                 let before = std::fs::read_to_string(workspace.root().join(&path)).ok();
                 let mut done = workspace.run(tool, &args);
                 if let Ok(said) = done.as_mut() {
@@ -323,8 +314,9 @@ impl Bridge {
                     {
                         said.push_str(&wrong);
                     }
-                    if drawn && let Some(seen) = look::after_change(workspace.root(), &path, before.as_deref(), look::text::shared()) {
-                        said.push_str(&seen);
+                    let now = std::fs::read_to_string(workspace.root().join(&path)).unwrap_or_default();
+                    for check in crate::apps::checks_after(tool, &path) {
+                        said.push_str(&check(&crate::apps::Changed { root: workspace.root(), path: &path, before: before.as_deref(), now: &now }).unwrap_or_default());
                     }
                     self.changed_here(&thing);
                 }
@@ -360,7 +352,7 @@ impl Bridge {
             _ if is_task_tool(tool) => self.tasks_tool_in_way(&way, tool, args, heard).map(|r| r.map(Value::String)),
             // What only looks through everything looks at the real files, and says which have a copy here.
             "files.list" | "files.search" | "notes.search" | "search.everything" | "search.similar" | "sheets.list" => {
-                let done = if tool == "sheets.list" { self.sheets.run(tool, args) } else { self.workspace.run(tool, args) };
+                let done = if tool == "sheets.list" { self.sheets.run(tool, args) } else { self.workspace.run_closed(tool, args, &self.closed_in(conversation)) };
                 said(done.map(|said| with_copies(&said, &way)))
             }
             _ if tool.starts_with("sheets.") => {
@@ -374,13 +366,13 @@ impl Bridge {
                     return None;
                 }
                 let sheets = self.sheets_of_way(id);
-                let done = if crate::data_tools::is_data_tool(tool) { crate::data_tools::run(tool, args, &sheets, &self.databases) } else { sheets.run(tool, args) };
+                let done = if crate::data::data_tools::is_data_tool(tool) { crate::data::data_tools::run(tool, args, &sheets, &self.databases) } else { sheets.run(tool, args) };
                 if done.is_ok() && tool == "sheets.write" {
                     self.changed_here(&thing);
                 }
                 said(done)
             }
-            _ if crate::ways_tools::refused(tool, may_change_workspace(tool)) => Some(Err(only_these(&way))),
+            _ if crate::spaces::ways_tools::refused(tool, may_change_workspace(tool)) => Some(Err(only_these(&way))),
             _ => None,
         }
     }

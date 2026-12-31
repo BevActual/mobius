@@ -5,11 +5,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Recording, RecordingKind, RecordingSource } from '@mobius/shared';
 import { isNotesFailure } from '@mobius/shared';
-import { EmptyState } from '../../EmptyState';
-import { APP_ICONS } from '../../Rail';
-import { cutLength, locate, overlayTimeAt, shotStart, shotTimeAt, type Cut } from '../video/cut-format';
-import { captionAt } from '../video/cut-captions';
-import { drawFrame, exportSize } from '../video/video-export';
+import { EmptyState } from '../../common/basics/EmptyState';
+import { APP_ICONS } from '../../common/basics/Rail';
+import { cutLength, locate, overlayTimeAt, shotStart, shotTimeAt, type Cut } from '../../common/media/cut-format';
+import { captionAt } from '../../common/media/cut-captions';
+import { drawFrame, exportSize } from '../../common/media/video-export';
 import { filmFrom, filmOf, firstWords, lengthWords, pausesOfRecording, pauseWords, zoomsOf } from './recorder-film';
 import { byDay, cutSeconds, recordingPicture, shotFile, shownOf, trackSource, type RecorderPlace, type RecorderState } from './recorder-state';
 import { toBase64, type Part } from './recorder-capture';

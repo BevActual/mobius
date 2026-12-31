@@ -278,7 +278,7 @@ pub(crate) fn web_data() -> Option<PathBuf> {
 /// Where a window was last put, in logical pixels, if that spot is still on one of the screens. Its size is kept
 /// within `min` and a sensible largest size.
 fn kept_place(app: &tauri::AppHandle, file: &std::path::Path, min: (f64, f64)) -> Option<(f64, f64, f64, f64)> {
-    let kept = mobius_store::file::read_json(file)?;
+    let kept = mobius_save::read_json::<Value>(file)?;
     let get = |k: &str| kept.get(k).and_then(Value::as_f64).filter(|v| v.is_finite());
     let (x, y, w, h) = (get("x")?, get("y")?, get("width")?.clamp(min.0, 8000.0), get("height")?.clamp(min.1, 5000.0));
     // Its top-left corner must be well inside a screen, so a screen since unplugged never hides it.
@@ -295,17 +295,17 @@ fn kept_place(app: &tauri::AppHandle, file: &std::path::Path, min: (f64, f64)) -
 fn keep_window_place(window: &tauri::Window, file: &std::path::Path) {
     let maximized = window.is_maximized().unwrap_or(false);
     if maximized || window.is_minimized().unwrap_or(false) {
-        let mut kept = mobius_store::file::read_json(file).unwrap_or_else(|| serde_json::json!({}));
+        let mut kept = mobius_save::read_json(file).unwrap_or_else(|| serde_json::json!({}));
         if !maximized || kept.get("maximized") == Some(&Value::Bool(true)) || !kept.is_object() {
             return;
         }
         kept["maximized"] = Value::Bool(true);
-        mobius_store::file::write_json(file, &kept);
+        mobius_save::keep(file, &kept);
         return;
     }
     let (Ok(scale), Ok(at), Ok(size)) = (window.scale_factor(), window.outer_position(), window.inner_size()) else { return };
     let (at, size) = (at.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
-    mobius_store::file::write_json(file, &serde_json::json!({ "x": at.x, "y": at.y, "width": size.width, "height": size.height, "maximized": false }));
+    mobius_save::keep(file, &serde_json::json!({ "x": at.x, "y": at.y, "width": size.width, "height": size.height, "maximized": false }));
 }
 
 /// The main window as the title row sees it.
@@ -632,7 +632,7 @@ fn keep_tabs(notify: mobius_browser::tabs::Notify, file: Option<PathBuf>) -> mob
             let session = mobius_browser::session::session_of(&payload);
             let mut kept = last.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if *kept != session {
-                mobius_store::file::write_json(&file, &session);
+                mobius_save::keep(&file, &session);
                 *kept = session;
             }
         }
@@ -732,6 +732,8 @@ pub fn run() {
                 chromium_start::say_it_failed(app.handle(), &data_dir);
                 return Ok(());
             }
+            let version = app.package_info().version.to_string();
+            let updated = mobius_host::start::look_after_update(&data_dir, &version);
             let handle = app.handle().clone();
             let slot: Arc<OnceLock<Arc<Bridge>>> = Arc::new(OnceLock::new());
             let (status_slot, note_slot, request_slot) = (slot.clone(), slot.clone(), slot.clone());
@@ -759,10 +761,13 @@ pub fn run() {
             let emit: mobius_host::bridge::Emit = Arc::new(move |name, payload| {
                 let _ = emit_handle.emit(name, payload);
             });
-            let secret_store: Arc<dyn mobius_host::secrets::Secrets> =
-                if std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1") { Arc::new(mobius_host::secrets::FileSecrets::new(data_dir.join("test-secrets.json"))) } else { Arc::new(mobius_host::secrets::Pieces(secrets::OsSecrets)) };
+            let secret_store: Arc<dyn mobius_host::sign_in::secrets::Secrets> =
+                if std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1") { Arc::new(mobius_host::sign_in::secrets::FileSecrets::new(data_dir.join("test-secrets.json"))) } else { Arc::new(mobius_host::sign_in::secrets::Pieces(secrets::OsSecrets)) };
             let bridge = Arc::new(Bridge::new(core.clone(), data_dir.clone(), emit, secret_store));
             let _ = slot.set(bridge.clone());
+            if updated {
+                bridge.after_update(&version);
+            }
             bridge.share_self();
             bridge.start_models();
             bridge.start_schedules();
@@ -827,7 +832,7 @@ pub fn run() {
             let window_file = data_dir.join("window.json");
             let keep_window = !test_mode || std::env::var("MOBIUS_KEEP_WINDOW").is_ok_and(|v| v == "1");
             let kept = if keep_window { kept_place(app.handle(), &window_file, (720.0, 480.0)) } else { None };
-            let maximised = keep_window && mobius_store::file::read_json(&window_file).is_some_and(|v| v["maximized"] == true);
+            let maximised = keep_window && mobius_save::read_json::<Value>(&window_file).is_some_and(|v| v["maximized"] == true);
             let (width, height) = kept.map_or((width, height), |(_, _, w, h)| (w, h));
             let mut builder = WindowBuilder::new(app, "main").title("Mobius").inner_size(width, height).min_inner_size(720.0, 480.0).visible(!hidden);
             // The interface's title row is the window's title bar: no system one on Windows and Linux (the edges still
@@ -902,10 +907,11 @@ pub fn run() {
             if !test_mode {
                 bridge.seed_places();
             }
+            bridge.watch_tasks();
             // The first tab: an address given for tests, or a blank page.
             let start = std::env::var("MOBIUS_START_URL").ok().filter(|_| test_mode);
             let reopened = if restore_tabs && start.is_none() {
-                mobius_store::file::read_json(&tabs_file).map_or(0, |kept| mobius_browser::session::restore(&browser, &kept, &|url| bridge.page_now(url)))
+                mobius_save::read_json(&tabs_file).map_or(0, |kept| mobius_browser::session::restore(&browser, &kept, &|url| bridge.page_now(url)))
             } else {
                 0
             };
@@ -1015,8 +1021,10 @@ pub fn run() {
                     "clipboard" => serde_json::json!(arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default()),
                     "theme" => serde_json::json!(probe_window.theme().map(|t| if t == tauri::Theme::Dark { "dark" } else { "light" }).unwrap_or("light")),
                     // The launcher from anywhere, as its key opens it over another program.
+                    // On the main thread, as the key's news comes: what is asked there must not wait for that thread.
                     "launcher" => {
-                        float::toggle(probe_window.app_handle());
+                        let app = probe_window.app_handle().clone();
+                        let _ = probe_window.run_on_main_thread(move || float::toggle(&app));
                         serde_json::Value::Null
                     }
                     // What happens to its window once it has gone unused for a while.
@@ -1190,7 +1198,7 @@ mod holder_tests {
         let dir = std::env::temp_dir().join(format!("mobius-holders-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("cell.png");
-        std::fs::write(&file, b"png").unwrap();
+        mobius_save::whole(&file, b"png").unwrap();
         let held = std::fs::File::open(&file).unwrap();
         let names = super::file_holders(std::slice::from_ref(&file));
         assert!(names.iter().any(|n| n.contains(&format!("({})", std::process::id()))), "{names:?}");
@@ -1228,15 +1236,10 @@ fn ui_state(method: &str, args: &[Value], file: &std::path::Path) -> Result<Valu
             if text.len() > UI_STATE_MAX {
                 return Err(invalid("Too much view state to keep."));
             }
-            let part = file.with_extension("json.part");
-            std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, file)).map_err(|e| invalid(&format!("The view state could not be saved: {e}")))?;
+            mobius_save::whole(file, text).map_err(|e| invalid(&format!("The view state could not be saved: {e}")))?;
             Ok(Value::Null)
         }
-        "load" => Ok(std::fs::read_to_string(file)
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .filter(Value::is_object)
-            .unwrap_or(Value::Null)),
+        "load" => Ok(mobius_save::read_json::<serde_json::Map<String, Value>>(file).map_or(Value::Null, Value::Object)),
         _ => Err(serde_json::json!({ "kind": "not_available", "message": "Not a view state call." })),
     }
 }

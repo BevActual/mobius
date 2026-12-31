@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { isNotesFailure } from '@mobius/shared';
-import { MAX_SCALE, MIN_SCALE, drawnRect, pullCorner, type Overlay } from './cut-format';
-import { type ClipPicture } from './clip-picture';
-import { onPaint, paintOf } from '../paint/paint-link';
+import { MAX_SCALE, MIN_SCALE, drawnRect, pullCorner, type Overlay } from '../../common/media/cut-format';
+import { type ClipPicture } from '../../common/media/clip-picture';
+import { onPaint, paintOf } from '../../common/media/paint-link';
 import { Segmented, Switch } from '../../ui';
 import { VideoRange } from './VideoRange';
 
@@ -30,7 +30,7 @@ export function useDrawn(overlays: readonly Overlay[] | undefined): (v: Overlay)
     // What is no longer in the film is let go of: its pictures are large.
     setGot((was) => Object.fromEntries(Object.entries(was).filter(([k]) => keys.includes(k))));
     for (const k of keys) void read(k);
-    const again = (name: string) => { for (const k of keys) if (paintOf(k.slice(1)) === name) void read(k); };
+    const again = (name: string | null) => { for (const k of keys) if (name === null || paintOf(k.slice(1)) === name) void read(k); };
     const own = onPaint((news) => again(news.to ?? news.name));
     const mobius = window.mobius.paint?.onChanged?.((c) => again(c.name));
     return () => { live = false; own(); mobius?.(); };

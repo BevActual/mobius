@@ -1,0 +1,11 @@
+{
+  "id": "views",
+  "name": "Dashboards",
+  "group": "Software and data",
+  "modeOf": "database",
+  "also": "Dashboard Views Live view Overview Widgets Tiles",
+  "things": [
+    { "kind": "dashboard", "label": "Dashboard", "one": "dashboard", "many": "dashboards", "folder": "views", "ends": [".json"], "page": false, "calls": "views", "tells": "path", "sync": true }
+  ],
+  "mobiusNone": "A dashboard shows other apps’ things, each under that app’s own level"
+}

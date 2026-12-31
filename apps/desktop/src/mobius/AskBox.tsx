@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Activity } from './activity';
-import { chosenRange, markChosen } from '../chosen-words';
+import { chosenRange, markChosen } from '../common/pages/chosen-words';
 import { askTurn } from './ask-steps';
 import { useDictation } from '../composer/useDictation';
 import type { Item } from './conversation';
-import { withoutToolTags } from '../markdown';
+import { withoutToolTags } from '../common/pages/markdown';
 import { MobiusAnswerReview } from '../apps/messages/messages-mobius';
-import { MobiusMark } from '../MobiusMark';
+import { MobiusMark } from '../common/basics/MobiusMark';
 import { RichText } from './RichText';
 import { Popover, useMenuCounted } from '../ui';
 

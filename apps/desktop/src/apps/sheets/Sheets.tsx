@@ -1,18 +1,23 @@
-import { RowMark } from '../../RowMark';
-import { noteView, viewOf } from '../docs/doc-places';
-import { EmptyState } from '../../EmptyState';
-import { SheetPreview } from '../../StartChoices';
-import { SHEET_STARTS } from '../../starts';
-import { ContextMenu } from '../../ContextMenu';
+import { saveBeforeQuit, saveTypedOnHandBack } from '../../common/basics/saveBeforeQuit';
+import { RowMark } from '../../common/library/RowMark';
+import { noteView, viewOf } from '../../common/pages/doc-places';
+import { EmptyState } from '../../common/basics/EmptyState';
+import { SheetPreview } from '../../common/library/StartChoices';
+import { SHEET_STARTS } from '../../common/library/starts';
+import { ContextMenu } from '../../common/basics/ContextMenu';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import type { CellChange, RuleTone, SheetChart, SheetLost, SheetName, SheetStyles, SheetView } from '@mobius/shared';
-import { onCommand } from '../../commands';
-import { SHOW_COMMENTED } from '../../Comments';
+import { useWideWindow } from '../../common/basics/wide-window';
+import { useIn, useInEntry } from '../../common/between/handing';
+import { tableOf } from '../../common/between/hand-table';
+import { onCommand } from '../../common/basics/commands';
+import { SHOW_COMMENTED } from '../../common/pages/Comments';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from '../../review/ReviewStrip';
+import { turnShown } from '../../review/shown-turn';
 import { AppSidebar, SidebarSearch } from '../../ui/AppSidebar';
-import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, nextError, parseRange, nextShownRow, replaceIn, grouped, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isFigure, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, regionAround, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTableHtml, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
-import { useUndoKeys } from '../../undo-keys';
+import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, cellShown, nextError, parseRange, nextShownRow, replaceIn, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isFigure, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, regionAround, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTableHtml, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
+import { useUndoKeys } from '../../common/basics/undo-keys';
 import { grow, mergeMap, merged, mergeNames, parseMerges, shiftMerges, shiftSizes, stepFrom, touchesMerge, unmerged } from './sheets-merge';
 import { cellsBack, stillChanged } from '../../review/put-back';
 import { readAfter, readBefore } from '../../review/readBefore';
@@ -28,20 +33,22 @@ import { withoutTotal } from './sheets-compare';
 import { pivotStyles, tableAround } from './sheets-pivot';
 import './sheets.css';
 import { onSheetWritten, type SheetsState } from './useSheets';
-import { arrive } from '../../arrive';
+import { arrive } from '../../common/basics/arrive';
 import { rowsOf, useRowsToDraw } from './sheets-rows';
-import { FILTERS_KEY, readKept, useFiltered, writeKept } from './sheets-filtered';
+import { FILTERS_KEY, readKept, TYPING_KEY, useFiltered, writeKept } from './sheets-filtered';
 import { COL_W, textWidth, useSheetSums } from './sheets-sums';
 import { ChangeBar, WhyThis } from '../../review/ReviewBar';
-import { SideNew, type Start } from '../../SideNew';
-import { FromMobius } from '../../FromMobius';
-import { useOnlySpace, type ListSpace } from '../notes/NotesSidebar';
+import { SideNew, type Start } from '../../common/library/SideNew';
+import { FromMobius } from '../../common/between/FromMobius';
+import { useOnlySpace, type ListSpace } from '../../common/library/NotesSidebar';
 import { onFindKey } from '../../ui/find-box';
-import { Button, Chart, Dialog, Menu, PanelTab, PointMenu, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useToolbarTabs, UndoToast, type MenuEntry } from '../../ui';
-import { SheetsBar, type CellStyles } from './SheetsBar';
-import { AppGlance, useGlanceSlot } from '../../PanelSlots';
+import { Button, Chart, Dialog, Menu, PanelTab, PointMenu, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, ONE_BAR, useContextualTab, useNoSide, useOneBar, useToolbarTabs, UndoToast, type MenuEntry, useListPlace } from '../../ui';
+import { SheetsBar, StylePanel, type CellStyles } from './SheetsBar';
+import { AppGlance, useGlanceSlot } from '../../common/basics/PanelSlots';
 import { afterPaint } from '../../ui/frame';
-import { saveToPdfs } from '../../save-pdf';
+import { saveToPdfs } from '../../common/pages/save-pdf';
+import { useMadeWorld } from '../../common/made/made-data';
+import { cellsCard } from './sheets-kept';
 import { KeptSteps } from '../../review/kept-steps';
 
 /** The open sheet's selection, for the Glance in the Mobius panel: the grid publishes it, the panel's Glance reads it. */
@@ -137,12 +144,8 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = n
       </nav>
       {sheets.justTrashed && createPortal(<UndoToast text={`Moved “${sheets.justTrashed.name}” to the Trash`} onUndo={() => void sheets.restoreWorkbook()} onDismiss={sheets.clearJustTrashed} />, document.body)}
       {sheets.renamingWorkbook && <RenameWorkbook name={sheets.renamingWorkbook} onClose={() => sheets.setRenamingWorkbook(null)} onRename={async (next) => {
-        const was = sheets.renamingWorkbook!;
-        const done = await sheets.renameWorkbook(was, next);
-        if (typeof done === 'string') return done;
-        // The space it was in keeps it under its new name.
-        if (space?.holds(was) && done.name !== was) { space.remove(was); space.add(done.name, done.name); }
-        return null;
+        const done = await sheets.renameWorkbook(sheets.renamingWorkbook!, next);
+        return typeof done === 'string' ? done : null;
       }} />}
       {bookMenu && (
         <ContextMenu x={bookMenu.x} y={bookMenu.y} label={bookMenu.name} onClose={() => setBookMenu(null)} items={[
@@ -316,13 +319,21 @@ function BesideChange({ grid, at, children }: { grid: HTMLDivElement | null; /**
 const NO_SHARE: readonly MenuEntry[] = [];
 /** The open sheet: a grid of cells, the formula bar above it, and its sheets as tabs below. */
 export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_SHARE }: { sheets: SheetsState; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; /** Ask Mobius about the chosen cells, in the card by them (as Ctrl+Shift+J). */ onAsk?: () => void; /** Sending the workbook out: the one-row bar's Share. */ share?: readonly MenuEntry[] }) {
-  const one = useOneBar();
+  const one = useOneBar(), keepOnDesk = useMadeWorld().keep;
+  // With no side bar (docs/design/desk.md) the grid fills the window: the cell and what is in it stand in the bar where
+  // there is room, and the sheets and the sums float over the grid's foot.
+  const noSide = useNoSide() && one;
+  const listAt = useListPlace();
+  const fieldInBar = useWideWindow(1160) && noSide;
+  const inTheBar = (field: ReactNode) => (fieldInBar ? <ToolbarControls label="Cell" tab={ONE_BAR}><div className="one-bar-field">{field}</div></ToolbarControls> : field);
   const data = sheets.data;
   const [anchor, setAnchor] = useState<Pos>({ r: 0, c: 0 });
   const [focus, setFocus] = useState<Pos>({ r: 0, c: 0 });
   const [edit, setEdit] = useState<Edit | null>(null);
   /** The edit already put in the cell or given up, so losing the focus does not put it in again. */
   const ended = useRef<Edit | null>(null);
+  /** Puts what is being typed in its cell as the sheet goes, as this drawing of the grid has it. */
+  const leavingNow = useRef<(() => Promise<void>) | null>(null);
   // Enter after Tabs goes to the next row's cell under the one the Tabs began in, as in Excel, so a table is typed row
   // by row. It holds only while the Tabs follow one another: `at` is the cell the last one led to.
   const tabs = useRef<{ from: number; at: Pos } | null>(null);
@@ -500,13 +511,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const { used, headerOn, footerAt, filterTo, hidden, fitted, numberHead, groupedCols, errorCount, paints } = useSheetSums(data, { header, formats, filters });
   // Subtotals count only the rows in view; what the filter itself looks at stays the sheet's own.
   const values = useFiltered(data, hidden);
-  const display = (r: number, c: number) => {
-    // A share typed as 10% stays 10%, not the 0.1 formulas count with.
-    if ((formats[c] ?? 'auto') === 'auto' && /^-?[\d.,]+%$/.test(raw(r, c))) return raw(r, c);
-    // A day a formula came to reads as one; one that was typed stays as it was.
-    if ((formats[c] ?? 'auto') === 'auto' && raw(r, c).startsWith('=') && /^\d{4}-/.test(shown(r, c))) return formatted(shown(r, c), 'date');
-    return groupedCols.has(c) ? grouped(shown(r, c)) : formatted(shown(r, c), formats[c]);
-  };
+  const display = (r: number, c: number) => cellShown(raw(r, c), shown(r, c), formats[c], groupedCols.has(c));
   // A selection takes in whole every merged block it touches.
   const sel = grow(rangeOf(anchor, focus), merges);
   const select = (a: Pos, b: Pos = a) => { setAnchor(a); setFocus(b); };
@@ -518,7 +523,31 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const height = Math.max(40, used.rows + 20, focus.r + 10, fillTo ? fillTo.r + 5 : 0);
   // The header stays put at the top, and the chosen cell and the one being typed in are there wherever the view is.
   const rows = useRowsToDraw(gridEl, height, heights, hidden, [...(headerOn ? [0] : []), focus.r, sel.r1, ...(edit ? [edit.at.r] : [])], merges);
-  useEffect(() => { select({ r: 0, c: 0 }); setEdit(null); setPick(null); setFinding((f) => (f ? { ...f, at: 0 } : f)); }, [data?.workbook, data?.sheet]);
+  // Words still being typed go in their cell on every way out: another app, sheet or workbook, the tab closed, Mobius
+  // quitting. The grid is then taken away without its editor losing the focus first, so nothing else would commit them.
+  const leave = useRef<(() => Promise<void>) | null>(null);
+  leavingNow.current = null;
+  useLayoutEffect(() => { leave.current = leavingNow.current; });
+  useLayoutEffect(() => () => { if (sheets.nowAt(place) === place) void leave.current?.(); }, [place]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => saveBeforeQuit(async () => { await leave.current?.(); }), []);
+  useEffect(() => saveTypedOnHandBack(async () => { await leave.current?.(); }), []);
+  // Another sheet opens on its first cell; this one with another name stays where it is, with what is being typed in it.
+  const shownPlace = useRef(place);
+  useEffect(() => {
+    const was = shownPlace.current;
+    shownPlace.current = place;
+    if (was && was !== place && sheets.nowAt(was) === place) return;
+    select({ r: 0, c: 0 }); setEdit(null); setPick(null); setFinding((f) => (f ? { ...f, at: 0 } : f));
+  }, [place]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Words that couldn't be put in their cell are there again, still being typed.
+  const [notPutIn, setNotPutIn] = useState(0);
+  useEffect(() => {
+    const kept = place && !edit ? readKept<Edit>(TYPING_KEY)[place] : undefined;
+    if (!kept) return;
+    writeKept(TYPING_KEY, place, undefined);
+    select(kept.at);
+    setEdit({ ...kept, where: 'cell' });
+  }, [place, notPutIn, edit === null]); // eslint-disable-line react-hooks/exhaustive-deps
   // A workbook just made takes the keyboard, once the menu or button it was made from has let go of it.
   useEffect(() => {
     if (!data || sheets.justMade.current !== data.workbook) return undefined;
@@ -611,8 +640,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   }, [review?.conversation, kept, data?.workbook, data?.sheet, data?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const keepAll = async () => {
     if (!review) return;
-    const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
-    const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
+    const id = await turnShown(review.conversation, 'sheets');
     if (id) keepTurn(id, 'sheets');
     setKept(true);
   };
@@ -671,7 +699,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   if (!data) {
     return (
       <section className="sheet-page empty" aria-label="Sheet">
-        <EmptyState app="sheets" label="No workbook open" title={sheets.workbooks.length ? 'No workbook open' : 'No workbooks yet'} line="Choose one on the left, or start a new one." action={{ label: 'New workbook', run: () => void sheets.createWorkbook('Workbook') }}
+        <EmptyState app="sheets" label="No workbook open" title={sheets.workbooks.length ? 'No workbook open' : 'No workbooks yet'} line={`Choose one ${listAt}, or start a new one.`} action={{ label: 'New workbook', run: () => void sheets.createWorkbook('Workbook') }}
           starts={SHEET_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <SheetPreview cells={s.cells} />, run: () => void sheets.startWorkbook(s) }))} />
       </section>
     );
@@ -700,16 +728,20 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     return true;
   };
   const cellsOf = (changes: readonly Change[]) => changes.map((ch) => ({ r: ch.row, c: ch.col }));
-  const apply = async (changes: Change[], record = true) => {
+  /** Makes the changes; false when they couldn't be made. */
+  const apply = async (changes: Change[], record = true): Promise<boolean> => {
     const real = changes.filter((ch) => ch.text !== raw(ch.row, ch.col));
-    if (locked(cellsOf(real))) return;
-    if (real.length === 0) return;
+    if (locked(cellsOf(real))) return false;
+    if (real.length === 0) return true;
+    const step: Step = { kind: 'cells', before: real.map((ch) => ({ ...ch, text: raw(ch.row, ch.col) })), after: real };
     if (record) {
-      steps.undo.push({ kind: 'cells', before: real.map((ch) => ({ ...ch, text: raw(ch.row, ch.col) })), after: real });
+      steps.undo.push(step);
       steps.redo = [];
       setTick((t) => t + 1);
     }
-    await sheets.set(real);
+    const made = await sheets.set(real, place).catch(() => false);
+    if (!made && record && steps.undo.includes(step)) { steps.undo.splice(steps.undo.indexOf(step), 1); setTick((t) => t + 1); }
+    return made;
   };
   // Merged blocks, row heights and column widths move with the rows and columns around them.
   const shiftView = (what: 'row' | 'column', at: number, insert: boolean) => {
@@ -815,16 +847,31 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     tabs.current = null;
     return was && was.at.r === at.r && was.at.c === at.c ? was.from : at.c;
   };
+  /** Puts what was typed in its cell; what couldn't be written is kept, to be typed on. */
+  const putIn = async (typing: Edit) => {
+    if (await apply([{ row: typing.at.r, col: typing.at.c, text: closeFormula(typing.text) }])) return;
+    writeKept(TYPING_KEY, sheets.nowAt(place), typing);
+    setNotPutIn((n) => n + 1);
+  };
+  /** The sheet was protected while this was typed: it can't go in, and stays being typed. */
+  const refused = ({ at, text }: Edit) => closeFormula(text) !== raw(at.r, at.c) && !isOpen(at.r, at.c);
   // Going back to the grid takes the focus from the editor, whose blur would commit the same edit a second time.
   const commit = (then: Pos | null) => {
     if (!edit || ended.current === edit) return;
+    if (refused(edit)) { locked([edit.at]); return; }
     ended.current = edit;
-    const { at, text } = edit;
     setEdit(null);
     setPick(null);
-    void apply([{ row: at.r, col: at.c, text: closeFormula(text) }]);
+    void putIn(edit);
     if (then) select(then);
     grid.current?.focus();
+  };
+  leavingNow.current = async () => {
+    if (!edit || ended.current === edit) return;
+    ended.current = edit;
+    setEdit(null);
+    setPick(null);
+    await putIn(edit);
   };
   const cancel = () => { ended.current = edit; setEdit(null); setPick(null); grid.current?.focus(); };
   const typed = (text: string, caret: number) => { setEdit((e) => (e ? { ...e, text, caret } : e)); setPick(null); setSuggest(0); };
@@ -851,6 +898,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   };
   const canPick = () => edit !== null && (wantsRef(edit.text, edit.caret) || (pick !== null && edit.caret === pick.end));
   const onEditorKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Ctrl+Tab is the next tab's, as everywhere in Mobius.
+    if (e.key === 'Tab' && (e.ctrlKey || e.metaKey)) return;
     if (fnMatches.length) {
       if (e.key === 'ArrowDown') { setSuggest((i) => (i + 1) % fnMatches.length); e.preventDefault(); return; }
       if (e.key === 'ArrowUp') { setSuggest((i) => (i - 1 + fnMatches.length) % fnMatches.length); e.preventDefault(); return; }
@@ -873,6 +922,13 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     // Rows a filter hides are not what the person sees chosen, so they are left as they are.
     for (let r = g.r0; r <= g.r1; r++) if (!hidden.has(r)) for (let c = g.c0; c <= g.c1; c++) if (raw(r, c)) out.push({ row: r, col: c, text: '' });
     void apply(out);
+  };
+  /** The picked cells, or the whole sheet with one cell picked, as a table for another app ("Use in…"). */
+  const handOver = (whole: boolean) => {
+    const g = whole || (sel.r0 === sel.r1 && sel.c0 === sel.c1) ? { r0: 0, c0: 0, r1: used.rows - 1, c1: used.cols - 1 } : { ...sel, r1: Math.min(sel.r1, used.rows - 1), c1: Math.min(sel.c1, used.cols - 1) };
+    const inView = (of: (r: number, c: number) => string) => block(g, of).filter((_, i) => !hidden.has(g.r0 + i));
+    const table = tableOf(inView(display), headerOn && g.r0 === 0, inView(shown));
+    return { from: { title: data.sheet === 'Sheet 1' ? data.workbook : data.sheet, path: `sheets/${data.workbook}/${data.sheet}.csv` }, table: () => Promise.resolve(table) };
   };
   const copyRange = (g: Range, e?: ClipboardEvent<HTMLDivElement>) => {
     // Only the rows in view are copied; with some left out, formulas would look at the wrong rows, so what they came to is.
@@ -982,7 +1038,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     if (hide.length === 0) delete next[c]; else next[c] = hide;
     keepFilters(next);
   };
-  const toggleProtect = () => { setProtect(!protect); setEdit(null); keepView({ protect: !protect || undefined }); setNotice(protect ? 'Unprotected: its cells can be changed again.' : nextOpen(data.styles, focus) ? 'Protected: only the cells left open can be changed. Tab goes from one to the next.' : 'Protected: its cells can’t be changed until you unprotect it.'); };
+  const toggleProtect = () => { if (!protect) commit(null); setProtect(!protect); keepView({ protect: !protect || undefined }); setNotice(protect ? 'Unprotected: its cells can be changed again.' : nextOpen(data.styles, focus) ? 'Protected: only the cells left open can be changed. Tab goes from one to the next.' : 'Protected: its cells can’t be changed until you unprotect it.'); };
   const toggleFreeze = () => { setFreeze(!freeze); writeKept(FREEZE_KEY, place, freeze ? undefined : true); keepView({ freeze: !freeze }); };
   const setWidth = (c: number, w: number | undefined) => {
     setWidths((cur) => {
@@ -1102,7 +1158,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
       // A merged block is one cell to the arrows: they go past its far edge.
       const byBlock = blockAt.has(`${focus.r}:${focus.c}`) || blockAt.has(`${focus.r + dr}:${focus.c + dc}`);
       go(mod ? jump(data.cells, focus.r, focus.c, dr, dc, Math.max(height, used.rows + 1), width - 1) : byBlock ? stepFrom(focus, dr, dc, blockAt) : { r: dr ? nextShownRow(focus.r, dr, hidden, height + 200) : focus.r, c: focus.c + dc });
-    } else if (k === 'Tab') { const to = (protect && nextOpen(data.styles, focus, e.shiftKey)) || stepFrom(focus, 0, e.shiftKey ? -1 : 1, blockAt); select(tabbed(focus, { r: to.r, c: Math.max(0, to.c) }, e.shiftKey)); } else if (k === 'Home') { go(mod ? { r: 0, c: 0 } : { r: focus.r, c: 0 }); } else if (k === 'End') { go(mod ? dataEnd() : { r: focus.r, c: Math.max(0, (data.cells[focus.r]?.length ?? 1) - 1) }); } else if (k === 'PageDown' || k === 'PageUp') { go({ r: focus.r + (k === 'PageDown' ? 20 : -20), c: focus.c }); } else if (k === 'Enter' || k === 'F2') { startEdit(raw(focus.r, focus.c)); } else if (k === 'Delete' || k === 'Backspace') { clearRange(sel); } else if (k === 'Escape') { select(focus); } else if (mod && k.toLowerCase() === 'a') { select({ r: 0, c: 0 }, dataEnd()); } else if (mod && k.toLowerCase() === 'z') { void (e.shiftKey ? redo() : undo()); } else if (mod && k.toLowerCase() === 'y') { void redo(); } else if (mod && k.toLowerCase() === 'd') { fillOver('down'); } else if (mod && k.toLowerCase() === 'r') { fillOver('right'); } else if (e.shiftKey && k === ' ') { select({ r: sel.r0, c: 0 }, { r: sel.r1, c: Math.max(width - 1, used.cols - 1) }); } else if (mod && k === ' ') { select({ r: 0, c: sel.c0 }, { r: Math.max(used.rows - 1, height - 1), c: sel.c1 }); } else if (k.length === 1 && !mod && !e.altKey) {
+    } else if (k === 'Tab' && !mod) { const to = (protect && nextOpen(data.styles, focus, e.shiftKey)) || stepFrom(focus, 0, e.shiftKey ? -1 : 1, blockAt); select(tabbed(focus, { r: to.r, c: Math.max(0, to.c) }, e.shiftKey)); } else if (k === 'Home') { go(mod ? { r: 0, c: 0 } : { r: focus.r, c: 0 }); } else if (k === 'End') { go(mod ? dataEnd() : { r: focus.r, c: Math.max(0, (data.cells[focus.r]?.length ?? 1) - 1) }); } else if (k === 'PageDown' || k === 'PageUp') { go({ r: focus.r + (k === 'PageDown' ? 20 : -20), c: focus.c }); } else if (k === 'Enter' || k === 'F2') { startEdit(raw(focus.r, focus.c)); } else if (k === 'Delete' || k === 'Backspace') { clearRange(sel); } else if (k === 'Escape') { select(focus); } else if (mod && k.toLowerCase() === 'a') { select({ r: 0, c: 0 }, dataEnd()); } else if (mod && k.toLowerCase() === 'z') { void (e.shiftKey ? redo() : undo()); } else if (mod && k.toLowerCase() === 'y') { void redo(); } else if (mod && k.toLowerCase() === 'd') { fillOver('down'); } else if (mod && k.toLowerCase() === 'r') { fillOver('right'); } else if (e.shiftKey && k === ' ') { select({ r: sel.r0, c: 0 }, { r: sel.r1, c: Math.max(width - 1, used.cols - 1) }); } else if (mod && k === ' ') { select({ r: 0, c: sel.c0 }, { r: Math.max(used.rows - 1, height - 1), c: sel.c1 }); } else if (k.length === 1 && !mod && !e.altKey) {
       // Typing over a cell starts a new value, as in any spreadsheet.
       startEdit(k);
     } else return;
@@ -1159,9 +1215,11 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     { label: 'Copy', keys: 'Ctrl+C', run: back(() => document.execCommand('copy')) },
     { label: 'Paste', keys: 'Ctrl+V', run: back(() => void navigator.clipboard?.readText().then((t) => { if (t) pasteText(t); }).catch(() => {})) },
     { label: 'Clear', keys: 'Delete', run: back(() => clearRange(sel)) },
+    { label: 'Use in…', disabled: used.rows === 0, run: () => useIn([handOver(false)]) },
     { ...mergeEntry, separated: true },
     ...sortEntries.map((e, i) => (i === 0 ? { ...e, separated: true } : e)),
     ...tableEntries.map((e, i) => (i === 0 ? { ...e, separated: true } : e)),
+    ...(keepOnDesk ? [{ label: 'Keep on the Desk', separated: true, run: back(() => keepOnDesk(cellsCard(data, sel))) }] : []),
     ...(sheets.canStyle && sheets.canView ? [{ label: 'Leave open when protected', separated: true, disabled: protect, icon: check(allOpen(data.styles, sel)), run: back(() => void styleCells({ open: !allOpen(data.styles, sel) })) }] : []),
   ];
   const focusStyle = data.styles?.[cellName(focus.r, focus.c)];
@@ -1287,7 +1345,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const oneCell = oneBlock !== undefined && oneBlock.r0 === sel.r0 && oneBlock.c0 === sel.c0 && oneBlock.r1 === sel.r1 && oneBlock.c1 === sel.c1;
   const showBar = multi && !oneCell && !chosenChart && !edit && !finding && !menu && !colMenu && !filterPop && !fillTo;
   return (
-    <section className="sheet-page" aria-label={`Sheet: ${data.sheet}`}>
+    <section className="sheet-page" data-no-side={noSide || undefined} aria-label={`Sheet: ${data.sheet}`}>
       {printing && createPortal(
         <div className="sheets-print" role="presentation">
           <h1>{data.sheet}</h1>
@@ -1311,7 +1369,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
           ],
           remove: () => { void sheets.setCharts([{ at: chart.at, remove: true }]); setChosenChart(null); },
         } : null}
-        name={wholeSheet} share={share} tools={[{ label: 'Cells', entries: [...cellTools, { label: 'Find and replace', keys: 'Ctrl+H', run: () => openFind(true) }] }, ...functionGroups.map((g) => ({ label: g.label, entries: g.entries }))]} />}
+        name={wholeSheet} share={[useInEntry(() => handOver(true), { detail: 'The sheet, as a table', disabled: used.rows === 0 }), ...share]} tools={[{ label: 'Cells', entries: [...cellTools, { label: 'Find and replace', keys: 'Ctrl+H', run: () => openFind(true) }] }, ...functionGroups.map((g) => ({ label: g.label, entries: g.entries }))]} />}
       {!one && <>
       <SheetToolbarTabs />
       <ChartTab when={chart !== null} />
@@ -1434,7 +1492,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
         </>
       )}
       </>}
-      <div className="sheet-formula-row">
+      {inTheBar(<div className="sheet-formula-row" data-in-bar={fieldInBar || undefined}>
         {nameBox !== null ? (
           <input className="sheet-address sheet-name-box" aria-label="Name box" value={nameBox} autoFocus spellCheck={false} list="sheet-names"
             onChange={(e) => setNameBox(e.target.value)} onBlur={() => setNameBox(null)}
@@ -1462,7 +1520,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
           onKeyDown={onEditorKey}
           onBlur={(e) => { if (edit?.where === 'bar' && e.relatedTarget !== cellInput.current) commit(null); }}
         />
-      </div>
+      </div>)}
       {finding && (
         <div className="sheet-find" role="search" aria-label="Find in sheet">
           <svg className="sheet-find-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 3.5a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM12.2 12.2 16.5 16.5" /></svg>
@@ -1761,8 +1819,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
       <SheetTabs sheets={sheets} status={stats && <SelectionStat stats={stats} />} />
       {/* Format (the inspector's right panel, hidden until asked for): how the picked columns show their numbers, and
           whether the first row is a header. The same choices are in a column's menu. */}
-      <PanelTab id="format" name="Format" shown={false}>
-        <div className="sheet-format">
+      <PanelTab id="format" name={noSide ? 'Style' : 'Format'} shown={false}>
+        {noSide && cellStyles && <StylePanel s={cellStyles} close={() => undefined} kept />}
+        <div className="sheet-format" onMouseDown={(e) => { if (noSide) e.preventDefault(); /* The keys stay in the grid. */ }}>
           <h3 className="sheet-format-head">{sel.c0 === sel.c1 ? `Column ${columnName(sel.c0)}` : `Columns ${columnName(sel.c0)} to ${columnName(sel.c1)}`}</h3>
           <div role="radiogroup" aria-label="Number format" className="sheet-format-list">
             {NUMBER_FORMATS.map((f) => (

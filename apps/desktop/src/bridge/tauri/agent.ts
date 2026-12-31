@@ -8,7 +8,7 @@ export function agentCalls(): AgentBridge {
   const lastTurn = coalesced((conversation: string) => call('changes', 'lastTurn', [conversation], () => ({ checkpoint: null, files: [] })));
   // So are a turn's steps and the list of turns (the panel's step Undo, every review bar's ask, the review strip): each
   // read snapshots the workspace under the host's checkpoint lock, so a pile of them held the next turn's own checkpoint
-  // back for 13 s on a slow runner (studio.spec's demo ask, docs/developers/testing.md).
+  // back for 13 s on a slow runner (music.spec's demo ask, docs/developers/testing.md).
   const steps = coalesced((conversation: string) => call('changes', 'steps', [conversation], () => ({ ok: true as const, steps: [] })));
   const turns = coalesced((conversation: string) => call('changes', 'turns', [conversation], () => ({ ok: true as const, turns: [] })));
   return {
@@ -28,6 +28,9 @@ export function agentCalls(): AgentBridge {
       rewind: (conversation, start) => call('changes', 'rewind', [conversation, start], () => refused),
       undoRewind: (conversation, undo) => call('changes', 'undoRewind', [conversation, undo], () => refused),
       kept: (conversation, start, folder) => call('changes', 'kept', [conversation, start, folder ?? ''], () => refused),
+      keptTurns: () => call('changes', 'keptTurns', [], () => refused),
+      onKept: (listener) => on('mobius:kept', listener),
+      waiting: (since = 0) => call('changes', 'waiting', [since], () => refused),
     },
     schedules: {
       list: () => call('schedules', 'list', [], () => []),
@@ -51,6 +54,7 @@ export function agentCalls(): AgentBridge {
     agent: {
       send: (conversation, text, context, options) => call('agent', 'send', options && (options.plan || options.ask || options.quick || options.mode || options.app || (options.images && options.images.length > 0) || (options.reads && options.reads.length > 0) || options.finish || (options.tools && options.tools.length > 0) || options.runEverything) ? [conversation, text, context ?? null, options] : [conversation, text, context ?? null], () => refused),
       models: () => call('agent', 'models', [], () => refused),
+      setOnlyHere: (on) => call('agent', 'setOnlyHere', [on], () => refused),
       setModel: (model) => call('agent', 'setModel', [model], () => refused),
       // Listening on this computer takes a 16 kHz WAV: when the host asks for one, the recording is converted and sent again.
       transcribe: async (audio, mime) => {

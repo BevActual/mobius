@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CalendarEvent } from '@mobius/shared';
 import { isNotesFailure } from '@mobius/shared';
-import { addDays, changedSince, isoDay } from './calendar-view';
+import { addDays, changedSince, isoDay } from '../../common/time/calendar-view';
 import { KEPT_EVENT, fileKept, keepTurn, turnId } from '../../review/ReviewStrip';
+import { turnShown } from '../../review/shown-turn';
 
 /** Mobius's last turn changed these calendars, and the change waits to be kept. */
 export type CalendarReview = { conversation: string; calendars: readonly string[] };
@@ -50,8 +51,7 @@ export function useCalendarReview(review: CalendarReview | null, version: unknow
 
   const keep = async () => {
     if (!review) return;
-    const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
-    const id = last && 'checkpoint' in last ? turnId(review.conversation, last.checkpoint) : null;
+    const id = await turnShown(review.conversation, 'calendar');
     // Only Calendar's part: what the turn changed in other apps still waits there.
     if (id) keepTurn(id, 'calendar');
     setChanged([]);

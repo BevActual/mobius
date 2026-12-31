@@ -4,7 +4,7 @@
  * `## Sources` list of links. While Mobius works, the page holds the question and a line saying so.
  */
 import type { Item } from '../../../mobius/conversation';
-import { parseInline, plainText, safeHref, type Inline } from '../../../markdown';
+import { parseInline, plainText, safeHref, type Inline } from '../../../common/pages/markdown';
 
 export type Depth = 'quick' | 'thorough' | 'deep';
 export const DEPTHS: { id: Depth; label: string; detail: string; sources: number }[] = [

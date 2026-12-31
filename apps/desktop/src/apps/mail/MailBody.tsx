@@ -3,9 +3,10 @@ import { EditorContent } from '@tiptap/react';
 import { useSteadyEditor } from '../../editor/editor-steady';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
+import { PageOrderedList } from '../../common/pages/list-read';
 import { Placeholder } from '@tiptap/extensions';
 import { swapWords } from '../../mobius/second-look-edit';
-import { ownMarked } from '../notes/note-files';
+import { ownMarked } from '../../common/library/note-files';
 import { Button, Dialog, TextField } from '../../ui';
 
 /** What the draft asks of the message box: formatting, a snippet at the caret, the caret to the start. */
@@ -34,7 +35,7 @@ export function linkAddress(typed: string): string | null {
 /**
  * The message as it will read: bold, italic, links and lists shown as they go out, typed with the usual keys
  * (Ctrl+B, Ctrl+I, Ctrl+Shift+8 and 7) or the Draft tab. It is kept as Markdown, which the host sends as HTML beside
- * the plain text (crates/mobius-host/src/mail/rich.rs). `value` is only what the person writes: a signature or quote
+ * the plain text (crates/mobius-host/src/apps/mail/rich.rs). `value` is only what the person writes: a signature or quote
  * stays outside (mail-body.ts).
  */
 /** Which formatting the caret is in, for the Draft tab's buttons to show pressed. */
@@ -65,7 +66,8 @@ export function MailBody({ value, onChange, onBlur, onSnippets, onSend, onMarks,
     // closed and put back when the next one opened, and each time the whole window was styled again (editor-base.css).
     injectCSS: false,
     extensions: [
-      StarterKit.configure({ link: { openOnClick: false, autolink: true, protocols: ['mailto'] } }),
+      StarterKit.configure({ orderedList: false, link: { openOnClick: false, autolink: true, protocols: ['mailto'] } }),
+      PageOrderedList,
       Markdown.configure({ marked: ownMarked() }),
       Placeholder.configure({ placeholder: 'Write your message' }),
     ],

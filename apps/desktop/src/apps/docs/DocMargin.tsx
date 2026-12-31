@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { NoteComment } from '@mobius/shared';
-import { MobiusMark } from '../../MobiusMark';
-import { markChosen } from '../../chosen-words';
-import { quoteAt, type NoteCommentsState } from '../notes/NoteComments';
-import { relativeTime } from '../../relative-time';
+import { MobiusMark } from '../../common/basics/MobiusMark';
+import { markChosen } from '../../common/pages/chosen-words';
+import { quoteAt, type NoteCommentsState } from '../../common/pages/NoteComments';
+import { relativeTime } from '../../common/time/relative-time';
 import { stackCards } from './doc-stack';
 
 /** Under this width the page keeps its room: only the comment being read shows, over the page under its words. */

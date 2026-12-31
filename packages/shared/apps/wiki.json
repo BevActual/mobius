@@ -1,0 +1,11 @@
+{
+  "id": "wiki",
+  "name": "Knowledge",
+  "group": "Essentials",
+  "modeOf": "notes",
+  "also": "Wiki Pages Graph Links Encyclopedia",
+  "things": [
+    { "kind": "page", "label": "Page", "one": "page", "many": "pages", "folder": "wiki", "ends": [".md"], "page": false, "calls": "wiki", "tells": "path", "sync": true }
+  ],
+  "mobiusNone": "It is what Mobius keeps for the person, turned off with memory"
+}
