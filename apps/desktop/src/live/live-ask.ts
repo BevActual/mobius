@@ -14,7 +14,7 @@ export function askOf(items: readonly Item[], onAnswer: (requestId: number, appr
     const verb = finalVerb(waiting.name);
     const agentStep = /\s/.test(waiting.name.trim());
     const preview = previewArguments(waiting.name, waiting.args);
-    const origin = waiting.origin ? (waiting.earlier ? `Mobius read ${waiting.origin} in this conversation.` : `Asked by text in ${waiting.origin}, not by you.`) : null;
+    const origin = waiting.origin ? (waiting.earlier ? `Mobius read ${waiting.origin} in this thread.` : `Asked by text in ${waiting.origin}, not by you.`) : null;
     const view: LiveAsk = {
       id,
       kind: 'approval',

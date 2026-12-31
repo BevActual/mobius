@@ -173,7 +173,7 @@ export async function showMobius(shell: Page): Promise<void> {
   if (!(await ask.isVisible())) return;
   await ask.click();
   // What its last row says depends on the turn it shows.
-  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking|Open in chat|Choose an AI)$/ }).click();
+  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking|Open the thread|Choose an AI)$/ }).click();
 }
 
 export interface ViewInfo { id: string; visible: boolean; bounds: { x: number; y: number; width: number; height: number }; url: string }
@@ -699,7 +699,7 @@ export async function openSettings(shell: Page): Promise<void> {
 }
 
 /** Settings' pages that are a row on another page, not in the sidebar. */
-const UNDER_SECTION: Record<string, string> = { 'AI services': 'AI model', 'Models on this computer': 'AI model', Usage: 'AI model', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Conversations: 'General', Advanced: 'General', Store: 'Apps' };
+const UNDER_SECTION: Record<string, string> = { 'AI services': 'AI model', 'Models on this computer': 'AI model', Usage: 'AI model', Schedules: 'What Mobius can do', Foresight: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Threads: 'General', Advanced: 'General', Store: 'Apps' };
 
 /** With Settings open, goes to one of its pages by name. */
 export async function goToSection(shell: Page, name: string): Promise<void> {

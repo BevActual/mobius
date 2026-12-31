@@ -36,7 +36,7 @@ const openApp = async (name: string) => {
 };
 const shell = () => mobius!.shell;
 const composer = (): Locator => shell().getByRole('textbox', { name: 'Message Mobius' });
-const list = (): Locator => shell().getByRole('complementary', { name: 'Chats' });
+const list = (): Locator => shell().getByRole('complementary', { name: 'Threads' });
 const log = (): Locator => shell().getByRole('log', { name: 'Conversation' });
 const say = async (text: string) => {
   await expect(shell().getByRole('button', { name: 'Stop' })).toHaveCount(0);
@@ -114,7 +114,7 @@ test('a bot is made, its sessions use its instructions and model, and other sess
   expect(JSON.stringify(first.messages)).toContain('Be brief.');
   expect(JSON.stringify(first.messages)).toContain('Always cite sources.');
   // A plain session keeps the usual setup.
-  await barTools(shell()).getByRole('button', { name: 'New chat' }).click();
+  await barTools(shell()).getByRole('button', { name: 'New thread' }).click();
   await openAgents();
   await fromMenu('Mobius', 'New session');
   await say('hello plain');
@@ -182,7 +182,7 @@ test('removing a bot asks first, takes its sessions with it, and leaves the othe
   await newBot('Temp');
   await say('to the bot');
   await expect(log().locator('.msg.assistant')).toHaveText('bot said');
-  await barTools(shell()).getByRole('button', { name: 'New chat' }).click().catch(() => undefined);
+  await barTools(shell()).getByRole('button', { name: 'New thread' }).click().catch(() => undefined);
   await openAgents();
   await fromMenu('Mobius', 'New session');
   await say('to mobius');
@@ -249,12 +249,12 @@ test('searching the sessions shows only matches, even inside a folded group', as
   await say('pears are green');
   await expect(log().locator('.msg.assistant')).toHaveText('two');
   await list().getByRole('button', { name: /^Writer/ }).first().click();
-  const search = list().getByRole('searchbox', { name: 'Search chats' });
+  const search = list().getByRole('searchbox', { name: 'Search threads' });
   await search.fill('PEARS');
   await expect(list()).toContainText('pears are green');
   await expect(list()).not.toContainText('apples are red');
   await search.fill('nothing like this');
-  await expect(list()).toContainText('No chat matches');
+  await expect(list()).toContainText('No thread matches');
   await search.fill('');
   await expect(list()).toContainText('apples are red');
 });

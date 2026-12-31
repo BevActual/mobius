@@ -61,7 +61,7 @@ export function CodeTasksPanel({ tasks, focus }: { tasks: CodeTasksProps; /** Ch
                 <div className="code-tasks-detail muted" role="status">{r.detail}</div>
                 <div className="code-cp-meta code-tasks-acts">
                   <button type="button" className="btn quiet" title={`Open the worktree on ${r.branch} as the project`} onClick={() => tasks.open(r.project)}>Open</button>
-                  {r.onChat && <button type="button" className="btn quiet" onClick={r.onChat}>Chat</button>}
+                  {r.onChat && <button type="button" className="btn quiet" onClick={r.onChat}>Thread</button>}
                   <span className="code-cp-gap" />
                   {r.acts}
                 </div>

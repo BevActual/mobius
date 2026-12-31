@@ -12,7 +12,7 @@ see every shortcut it has.
 | Ctrl+, | Open Settings |
 | Ctrl+Shift+\ | Show two apps side by side, or one |
 | Ctrl+Alt+M | Talk to Mobius from any program; press again to stop |
-| Ctrl+Alt+O | Open your chat over any program, ready to type in |
+| Ctrl+Alt+O | Open your thread over any program, ready to type in |
 | Ctrl+Shift+Space | Dictate in the message box: hold and let go to stop, or tap to start and tap again to stop |
 | Shift+Tab (in the message box) | Next mode: Agent, Ask, Plan, Research, then the app's own mode |
 | Alt+Enter (in the message box) | Send in the background: the result waits on Home |

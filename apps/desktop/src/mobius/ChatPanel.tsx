@@ -583,7 +583,7 @@ function useAltHeld(): boolean {
 function Shell({ variant, empty, children }: { variant: 'panel' | 'full'; empty: boolean; children: React.ReactNode }) {
   const alt = useAltHeld();
   return variant === 'full' ? (
-    <section className="chat full" role="region" aria-label="Agent conversation" data-empty={empty || undefined}>{children}</section>
+    <section className="chat full" role="region" aria-label="Agent thread" data-empty={empty || undefined}>{children}</section>
   ) : (
     <aside className="chat" aria-label="Agent" data-empty={empty || undefined} data-alt={alt || undefined}>{children}</aside>
   );
@@ -915,7 +915,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
         {lead}{mark}
         {variant === 'full' && !needsSetup ? (
           <span className="chat-titles">
-            <span className="chat-title">{conversations.find((c) => c.id === activeConversation)?.title ?? 'New chat'}</span>
+            <span className="chat-title">{conversations.find((c) => c.id === activeConversation)?.title ?? 'New thread'}</span>
             <span className="chat-sub">Mobius</span>
           </span>
         ) : variant === 'panel' && (!needsSetup || menuItems.length > 0) ? (
@@ -931,7 +931,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
         <div className="chat-head-actions">
           {/* New chat and Pop out; the title lists every chat, and the Mobius button shows and hides the panel. */}
           {variant === 'panel' && !needsSetup && !mark && !threads && (
-            <button type="button" className="head-icon" aria-label="New chat" title="New chat" onClick={onNewConversation}>
+            <button type="button" className="head-icon" aria-label="New thread" title="New thread" onClick={onNewConversation}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
             </button>
           )}

@@ -152,10 +152,15 @@ function writeLayout(app: string, layout: SavedLayout) {
 }
 
 /** A dock's size within its range. `room` is the content's height, for the bottom dock. */
-export function clampDock(dock: PanelDock, size: number, room = Infinity): number {
+export function clampDock(dock: PanelDock, size: number, room = Infinity, least: number = DOCK_SIZE.bottom.min): number {
   if (dock !== 'bottom') return Math.round(Math.min(DOCK_SIZE[dock].max, Math.max(DOCK_SIZE[dock].min, size)));
-  const max = Math.max(DOCK_SIZE.bottom.min, Math.floor(room * DOCK_SIZE.bottom.maxShare));
-  return Math.round(Math.min(max, Math.max(DOCK_SIZE.bottom.min, size)));
+  const max = Math.max(least, Math.floor(room * DOCK_SIZE.bottom.maxShare));
+  return Math.round(Math.min(max, Math.max(least, size)));
+}
+/** The least the bottom dock may be: lower than usual when everything in it says it works in less (Photo's strip). */
+export function leastBottom(shown: readonly PanelSpec[]): number {
+  const own = shown.map((p) => p.min?.height ?? DOCK_SIZE.bottom.min);
+  return own.length ? Math.min(DOCK_SIZE.bottom.min, Math.max(...own)) : DOCK_SIZE.bottom.min;
 }
 
 /** One place in a dock: a panel on its own, or a tab group's shown panels with the one in front. */
@@ -409,10 +414,10 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   const leftSize = atLeast('left', left, clampDock('left', saved.size.left ?? left.find((p) => p.size)?.size ?? DOCK_SIZE.left.initial));
   const bottom = panels.filter(docked('bottom'));
   const rightSize = atLeast('right', right, clampDock('right', saved.size.right ?? right.find((p) => p.size)?.size ?? DOCK_SIZE.right.initial));
-  const bottomSize = atLeast('bottom', bottom, clampDock('bottom', saved.size.bottom ?? bottom.find((p) => p.size)?.size ?? DOCK_SIZE.bottom.initial, mainHeight.current), mainHeight.current);
+  const bottomSize = atLeast('bottom', bottom, clampDock('bottom', saved.size.bottom ?? bottom.find((p) => p.size)?.size ?? DOCK_SIZE.bottom.initial, mainHeight.current, leastBottom(bottom)), mainHeight.current);
   const resize = (dock: PanelDock, size: number | undefined) => update((was) => {
     const next = { ...was.size };
-    if (size === undefined) delete next[dock]; else next[dock] = clampDock(dock, size, mainHeight.current);
+    if (size === undefined) delete next[dock]; else next[dock] = clampDock(dock, size, mainHeight.current, dock === 'bottom' ? leastBottom(bottom) : undefined);
     return { ...was, size: next };
   });
   // Close in a tab group's header hides the whole group.

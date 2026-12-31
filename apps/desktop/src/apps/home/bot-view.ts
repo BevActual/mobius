@@ -27,7 +27,7 @@ export function mayTouch(access: AppAccess, permission: string): string {
 export function botFromConversation(title: string, firstAsk: string | null): { name: string; instructions: string; model: string } {
   const name = title.trim().slice(0, 40) || 'New agent';
   const ask = (firstAsk ?? '').trim();
-  return { name, instructions: ask ? `Do this, as in the conversation “${name}”: ${ask}` : '', model: '' };
+  return { name, instructions: ask ? `Do this, as in the thread “${name}”: ${ask}` : '', model: '' };
 }
 
 /** Every model id in the catalog, once each, in the order shown: the Model field's suggestions. */

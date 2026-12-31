@@ -26,7 +26,7 @@ async function start(replies: ModelReply[]): Promise<Launched> {
 const shell = () => mobius!.shell;
 const composer = (): Locator => shell().getByRole('textbox', { name: 'Message Mobius' });
 const log = (): Locator => shell().getByRole('log', { name: 'Conversation' });
-const list = (): Locator => shell().getByRole('complementary', { name: 'Chats' });
+const list = (): Locator => shell().getByRole('complementary', { name: 'Threads' });
 const say = async (text: string) => {
   // A message typed while the previous turn is still finishing is not sent, so wait for it to end.
   await expect(mobius!.shell.getByRole('button', { name: 'Stop' })).toHaveCount(0);
@@ -48,7 +48,7 @@ test('the launcher opens the Agent as a full app: the page is hidden and the sid
   // The page shows once it has loaded, a moment after the window.
   await expect.poll(async () => (await visibleViews()).length).toBe(1);
   await openApp('Agent');
-  await expect(shell().getByRole('region', { name: 'Agent conversation' })).toBeVisible();
+  await expect(shell().getByRole('region', { name: 'Agent thread' })).toBeVisible();
   await expect(shell().getByRole('complementary', { name: 'Agent', exact: true })).toHaveCount(0);
   await expect(shell().getByRole('textbox', { name: 'Address or question' })).toHaveCount(0);
   await expect.poll(async () => (await visibleViews()).length).toBe(0);
@@ -73,7 +73,7 @@ test('the conversation list shows saved conversations, switches, starts new ones
   await openApp('Agent');
   await say('Alpha topic');
   await expect(log().locator('.msg.assistant')).toHaveText('Alpha reply.');
-  await barTools(shell()).getByRole('button', { name: 'New chat' }).click();
+  await barTools(shell()).getByRole('button', { name: 'New thread' }).click();
   await expect(log().locator('.msg')).toHaveCount(0);
   await say('Beta topic');
   await expect(log().locator('.msg.assistant')).toHaveText('Beta reply.');
@@ -119,7 +119,7 @@ test('settings opens over the Agent app and closes back to it', async () => {
   await expect(page.getByRole('heading', { name: 'Browser', level: 2 })).toBeVisible();
   await shell().keyboard.press('Escape');
   await expect(page).toHaveCount(0);
-  await expect(shell().getByRole('region', { name: 'Agent conversation' })).toBeVisible();
+  await expect(shell().getByRole('region', { name: 'Agent thread' })).toBeVisible();
   expect(await visibleViews()).toHaveLength(0);
 });
 

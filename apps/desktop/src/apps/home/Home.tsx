@@ -229,7 +229,7 @@ export function Home({ space, moved, rows, today = [], changed, activity, progre
     setBusy((cur) => new Set(cur).add(id));
     void run().finally(() => setBusy((cur) => { const left = new Set(cur); left.delete(id); return left; }));
   };
-  const name = (c: ConversationInfo) => c.title.trim() || 'New chat';
+  const name = (c: ConversationInfo) => c.title.trim() || 'New thread';
   // A quiet word at the row's end on hover says what a press does.
   const go = (word: string) => <span className="desk-go" aria-hidden="true">{word}</span>;
   const itemRow = (item: InboxItem) => (
@@ -462,7 +462,7 @@ export function Home({ space, moved, rows, today = [], changed, activity, progre
               <Icon app="tasks" />
               <span className="desk-stack">
                 <span className="desk-name">{moved.spaces === 1 ? 'Your project is a space' : `Your ${moved.spaces} projects are spaces`}, chosen at the top of the list on the left</span>
-                <span className="desk-sub">Choose it to see its chats, links and files on Home. Its goal and milestones are in Tasks, and its name and rules in Space settings. The timeline is gone.</span>
+                <span className="desk-sub">Choose it to see its threads, links and files on Home. Its goal and milestones are in Tasks, and its name and rules in Space settings. The timeline is gone.</span>
               </span>
               <button type="button" className="desk-act" data-primary onClick={moved.onShow}>Show</button>
               <button type="button" className="desk-act" onClick={moved.onDismiss}>Got it</button>

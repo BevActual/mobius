@@ -146,7 +146,7 @@ export function useLayout(w: WithWorkTabs) {
   // Each own-list app's panel, made once: its body is drawn from the latest render through the ref.
   const ownListRef = useRef<(id: AppId) => ReactNode>(() => null);
   // Activity's list filters its page (which is the region named Activity), so the panel is named for that.
-  const homeListName = sideMode === 'activity' ? 'Filter' : sideMode === 'bots' ? 'Agents' : sideMode === 'changes' ? 'Changes' : 'Chats';
+  const homeListName = sideMode === 'activity' ? 'Filter' : sideMode === 'bots' ? 'Agents' : sideMode === 'changes' ? 'Changes' : 'Threads';
   // Mail (marked): below about 1200px wide, Mailboxes starts hidden so the list and the message keep their room; the
   // Panels menu (or the top bar) brings it back, and a choice made there is kept.
   const roomy = useWideWindow(1200);

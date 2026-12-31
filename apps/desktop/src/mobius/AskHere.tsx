@@ -136,7 +136,7 @@ export function AskHere({ picked, here, app, chat: chatId, onClose, onContinue, 
       }).catch(() => undefined);
     } else if (kind === 'failed' || kind === 'cancelled') {
       setState('failed');
-      setProblem(kind === 'cancelled' ? 'Stopped.' : 'Mobius could not answer that. Try again, or continue in the chat.');
+      setProblem(kind === 'cancelled' ? 'Stopped.' : 'Mobius could not answer that. Try again, or continue in the thread.');
     }
   }), []);
   // A press outside closes it and goes no further (it would land on the restored words: a toolbar's Italic, say).
@@ -207,7 +207,7 @@ export function AskHere({ picked, here, app, chat: chatId, onClose, onContinue, 
         {onReplace && state === 'done' && shown && <button type="button" className="btn" onClick={() => onReplace(shown)}>Replace selection</button>}
         {state === 'done' && shown && <button type="button" className="btn ghost" onClick={() => { void navigator.clipboard?.writeText(plainAnswer(shown)).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000); }, () => undefined); }}>{copied ? 'Copied' : 'Copy'}</button>}
         <span className="sr-only" role="status">{copied ? 'Copied the answer' : ''}</span>
-        {asked && state !== 'working' && <button type="button" className="btn ghost" onClick={() => onContinue(chat.current)}>Continue in chat</button>}
+        {asked && state !== 'working' && <button type="button" className="btn ghost" onClick={() => onContinue(chat.current)}>Continue in a thread</button>}
         <span className="ask-here-keys" aria-hidden="true"><KeyCaps keys="Esc" /> to close</span>
       </div>
     </div>

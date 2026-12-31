@@ -334,7 +334,7 @@ test('a comment stands beside its words, and the page takes the middle again whe
 test('Home has the short bar, and View gives the old look back and the new one again', async () => {
   await start();
   await goToPlace(shell(), 'Home');
-  await named(['New chat']);
+  await named(['New thread']);
   // Home is where you ask, so there is no second way to ask in its bar.
   await expect(shell().locator('.one-ask')).toHaveCount(0);
   await runTool(shell(), 'New look');

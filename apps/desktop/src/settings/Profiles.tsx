@@ -22,7 +22,7 @@ export function ProfilesPane({ subpage, highlight }: { subpage: string; highligh
     return false;
   };
   return (
-    <Row path={settingPath('advanced', subpage, 'profiles')} title="Profiles" description="Keep parts of your life apart: each profile has its own conversations, notes, tasks, memory, schedules and settings. Downloaded models are shared." highlight={highlight === 'profiles'}>
+    <Row path={settingPath('advanced', subpage, 'profiles')} title="Profiles" description="Keep parts of your life apart: each profile has its own threads, notes, tasks, memory, schedules and settings. Downloaded models are shared." highlight={highlight === 'profiles'}>
       {state && (
         <ul className="schedule-list" aria-label="Profiles">
           {state.list.map((p) => (

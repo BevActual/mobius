@@ -67,7 +67,7 @@ The Browser's own spaces are linked to these spaces: a space holds pages and doc
 
 ## Mobius knows the space
 
-Each turn in one of a space's threads (a chat begun on its Home or beside one of its documents), Mobius is told what
+Each turn in one of a space's threads (one begun on its Home or beside one of its documents), Mobius is told what
 the space holds, next to what its memory page says (`space_context` in `crates/mobius-center/src/spaces/projects.rs`):
 
 - what it is for, where it stands (status, due day, priority, milestones not reached) and its Tasks list;
@@ -79,14 +79,14 @@ Only names and places, at most 40 things and 40 links: Mobius reads a thing when
 there before asking which document the person means. Everything in it is wrapped as data, not instructions, as the
 memory page is, and `<<<` or `>>>` inside a title or the page is broken up (`fenced`) so it cannot close that wrapping.
 
-## What a chat reads of other spaces
+## What a thread reads of other spaces
 
-"Only what I bring in" (Andrew, 29 December 2026). A chat in one space reads a thing that only another space has once the
-person attached it in that chat, or sent a message there with it open. From then on it is open to that chat, and to no
-other. What is in no space, or in the chat's own as well, is read as before, and so is everything by a chat in no space.
+"Only what I bring in" (Andrew, 29 December 2026). A thread in one space reads a thing that only another space has once the
+person attached it in that thread, or sent a message there with it open. From then on it is open to that thread, and to no
+other. What is in no space, or in the thread's own as well, is read as before, and so is everything by a thread in no space.
 
 The engine holds this, not the prompt (`crates/mobius-center/src/spaces/apart.rs`). What a space has is what it holds, its
-Tasks list, its folder in `projects/` and its memory page. For a chat in another space:
+Tasks list, its folder in `projects/` and its memory page. For a thread in another space:
 
 - a tool that reads or changes one of these is refused, with the space's name and what the person can do;
 - searches, the list of all tasks and the list of all comments leave them out, and a search says that it did;

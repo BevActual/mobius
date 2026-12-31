@@ -12,10 +12,10 @@ export function trayShown(list: readonly ConversationInfo[], finishedAway: boole
   const needs = list.filter((c) => c.activity === 'needs_you' || c.waiting > 0);
   const working = list.filter((c) => c.activity === 'working' && !needs.includes(c));
   const items = [
-    ...needs.map((c) => ({ id: c.id, title: c.title || 'New conversation', status: 'Needs you' })),
-    ...working.map((c) => ({ id: c.id, title: c.title || 'New conversation', status: 'Working' })),
+    ...needs.map((c) => ({ id: c.id, title: c.title || 'New thread', status: 'Needs you' })),
+    ...working.map((c) => ({ id: c.id, title: c.title || 'New thread', status: 'Working' })),
   ].slice(0, 8);
-  if (needs.length > 0) return { state: 'needs', tooltip: needs.length === 1 ? `Mobius needs you: ${items[0]!.title}` : `Mobius needs you in ${needs.length} conversations`, items };
+  if (needs.length > 0) return { state: 'needs', tooltip: needs.length === 1 ? `Mobius needs you: ${items[0]!.title}` : `Mobius needs you in ${needs.length} threads`, items };
   if (working.length > 0) return { state: 'working', tooltip: working.length === 1 ? `Mobius is working: ${items[0]!.title}` : `Mobius is working on ${working.length} things`, items };
   if (finishedAway) return { state: 'done', tooltip: 'Mobius finished', items };
   return { state: 'idle', tooltip: 'Mobius', items };

@@ -77,7 +77,7 @@ describe('menus', () => {
     c.do.agent.stop = vi.fn();
     const stop = find(buildMenus(c), 'stop')!;
     expect(stop).toMatchObject({ disabled: false, keys: 'mod+.' });
-    expect(buildMenus(c).map((m) => m.label)).toContain('Conversation');
+    expect(buildMenus(c).map((m) => m.label)).toContain('Thread');
     stop.run();
     expect(c.do.agent.stop).toHaveBeenCalledOnce();
   });

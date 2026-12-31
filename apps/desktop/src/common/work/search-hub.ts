@@ -117,7 +117,7 @@ export function hubResults(sources: HubSources, query: string, filter: HubFilter
   if (want('conversation')) {
     for (const c of sources.conversations) {
       if (searching && !matches(c.title, ws)) continue;
-      out.push({ key: `c:${c.id}`, kind: 'conversation', title: c.title || 'New conversation', where: 'Conversation', when: c.updated_ms, target: { app: 'agent', conversation: c.id } });
+      out.push({ key: `c:${c.id}`, kind: 'conversation', title: c.title || 'New thread', where: 'Thread', when: c.updated_ms, target: { app: 'agent', conversation: c.id } });
     }
   }
   if (want('note')) {
