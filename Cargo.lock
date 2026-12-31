@@ -5467,6 +5467,7 @@ dependencies = [
  "objc2-app-kit",
  "percent-encoding",
  "png",
+ "raw-window-handle",
  "reqwest",
  "rfd",
  "rustls",

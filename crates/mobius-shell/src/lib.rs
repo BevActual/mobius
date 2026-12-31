@@ -93,6 +93,12 @@ impl SystemDialogs {
     where
         F: Future<Output = Option<rfd::FileHandle>> + Send + 'static,
     {
+        // Over the window the person asked from, which is the one in front.
+        #[cfg(windows)]
+        let open = {
+            let from = self.handle.windows().into_values().find(front::is).and_then(|w| w.hwnd());
+            move |dialog| open(choose_file::over(dialog, from.unwrap_or(0)))
+        };
         choose_file::ask(|work| { let _ = self.handle.run_on_main_thread(work); }, |dialog| Box::pin(open(dialog)))
     }
 }

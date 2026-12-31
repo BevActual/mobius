@@ -63,6 +63,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 zune-jpeg = "0.4"
 
 [target.'cfg(windows)'.dependencies]
+# The form in which rfd takes the window its boxes are over (src/choose_file.rs). Already in the build.
+raw-window-handle = "0.6"
 # Chromium (CEF), which draws the windows and the Browser's pages. Building it needs CMake and Ninja.
 cef = "156.3"
 # Only so the build script learns where CEF's files are (DEP_CEF_DLL_WRAPPER_CEF_DIR) and copies them beside the shell.
