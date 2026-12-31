@@ -73,7 +73,7 @@ export const homeApp = (id: AppId): AppId => findApp(id)?.modeOf ?? id;
 /** Every word an app is found by, those of what is folded into it too: "flashcards" finds Notes. */
 export const wordsOf = (app: AppInfo): string => [app, ...APPS.filter((a) => a.modeOf === app.id)].map((a) => `${a.name} ${a.also ?? ''}`).join(' ').trim();
 
-/** Always there: Home (the agent) and Mobius's own apps. Every other app is added from Abilities. */
+/** Always there: the Desk (the agent) and Mobius's own apps. Every other app is added from Abilities. */
 export const CORE_APPS: readonly AppId[] = ['agent', 'skills', 'files', 'views'];
 /** The apps a new install starts with, beside the core ones (the same list as the preferences' default). */
 export const DEFAULT_APPS: readonly AppId[] = ['notes', 'tasks', 'calendar', 'mail', 'docs', 'browser'];

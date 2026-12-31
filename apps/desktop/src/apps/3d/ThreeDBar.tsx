@@ -114,13 +114,13 @@ export function sceneTools({ hand, onHand, mode, act, modifiers, solids, grow, c
   return { hands, groups };
 }
 
-/** `desk`: the tools stand over the view instead (SceneTools.tsx); the bar keeps Add, the name and Share, and Ctrl+K finds every tool. */
-export function ThreeDBar({ desk = false, ...bar }: SceneBar & { desk?: boolean }) {
-  const { part, onPart, add, name, share, more } = bar, { hands, groups } = sceneTools(bar);
+/** The tools stand over the view (SceneTools.tsx); the bar keeps Add, the name and Share, and Ctrl+K finds every tool. */
+export function ThreeDBar(bar: SceneBar) {
+  const { add, name, share, more } = bar, { hands, groups } = sceneTools(bar);
   const all = (p: ScenePart) => groups[p].flat().flatMap(row);
   const drawn = new Set([...all('build'), ...all('look'), ...all('render')].map((e) => e.label));
   return <>
-    <OneBarTools app="scene" add={add} name={name} {...(desk ? {} : { fixed: hands, modes: { label: 'Work on', now: part, items: PARTS, choose: (id: string) => onPart(id as ScenePart) }, groups: groups[part] })}
+    <OneBarTools app="scene" add={add} name={name}
       tools={[{ label: 'Build', entries: [...hands.flatMap(row), ...all('build')] }, { label: 'Look', entries: all('look') }, { label: 'Animate', entries: all('animate') }, { label: 'Render', entries: [...all('render'), ...share.filter((e) => !drawn.has(e.label))] }, { label: 'Scene', entries: more }]} />
     <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', title: 'Export: a picture, a film or a glTF file', icon: I.share, menu: share }} /></OneBarEnd>
   </>;

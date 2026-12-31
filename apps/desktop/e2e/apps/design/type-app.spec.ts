@@ -145,7 +145,7 @@ test('pairs are kerned, the font is exported and installs, and a UFO goes out an
   await shell().getByRole('textbox', { name: 'Pair to kern' }).fill('HO');
   await shell().getByRole('button', { name: 'Add pair' }).click();
   await expect.poll(() => face().kerning).toEqual([{ left: 'H', right: 'O', value: -40 }]);
-  await side().getByRole('spinbutton', { name: 'H then O' }).fill('-60');
+  await view().getByRole('spinbutton', { name: 'H then O' }).fill('-60');
   await expect.poll(() => face().kerning[0]?.value).toBe(-60);
   await shot('04-kerning.png');
 
@@ -217,10 +217,8 @@ test('typefaces are listed in Design beside the designs: one opens in place, and
   await expect.poll(() => fs.readdirSync(path.join(userData, 'workspace', 'type', 'Fonts')).filter((f) => f.endsWith('.json')).length).toBe(2);
   await row('Harbour').click();
   await expect(view()).toBeVisible();
-  // A design opens on its canvas; its layers come with Ctrl+\.
+  // A design opens on its canvas.
   await row('Poster').click();
   await expect(view()).toHaveCount(0);
   await expect(shell().getByRole('application', { name: 'Canvas' })).toBeVisible();
-  await shell().keyboard.press('Control+\\');
-  await expect(shell().getByRole('navigation', { name: 'Layers', exact: true })).toBeVisible();
 });

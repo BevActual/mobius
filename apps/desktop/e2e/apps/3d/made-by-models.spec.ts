@@ -42,7 +42,7 @@ const shell = () => mobius!.shell;
 const view = (): Locator => shell().getByRole('region', { name: '3D: Still life' });
 const canvas = (): Locator => view().getByRole('application', { name: '3D view' });
 /** One of Scene's ways of working, and a tool of the bar. */
-const part = (name: 'Build' | 'Look' | 'Animate' | 'Render') => shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name, exact: true }).click();
+const part = (name: 'Build' | 'Look' | 'Animate' | 'Render') => shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name, exact: true }).first().click();
 const tool = (name: string) => barTools(shell()).or(shell().locator('.scene-tools')).getByRole('button', { name, exact: true }).first();
 const shot = async (name: string) => {
   if (!process.env.MOBIUS_SCREENS) return;

@@ -191,10 +191,9 @@ export function buildFileMenu(c: MenuContext): Menu {
 }
 
 /**
- * The app's own menu, in its Home tab until the app's round gives it tabs of its own: what was the app's menu in the
- * title row, with the Notes sort order (once in View) and the Browser's Find.
+ * The app's own menu, under its name at the top left: the app's menu, with the Notes sort order (once in View) and the Browser's Find.
  */
-export function buildHomeMenu(c: MenuContext): Menu | null {
+export function buildOwnMenu(c: MenuContext): Menu | null {
   if (c.place) return null;
   const own = appMenu(c);
   if (!own) return null;

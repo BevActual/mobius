@@ -26,9 +26,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 .app { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--context) minmax(0, 1fr); height: 100%; background: var(--shell); }
-/* Every row spans the window, the tabs' column at the left too when it shows (data-work-side, below). Said here for every
-   child rather than there: a rule for "any child of .app with that attribute" styles the whole window again each time the
-   attribute comes or goes, which it does on switching between an app with a left dock and one without. */
+/* Every row spans the window. */
 .app > * { grid-column: 1 / -1; }
 
 /* The strip: as thin as possible. The operating system draws the window buttons into the space reserved on the right. */
@@ -638,7 +636,7 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
   .working-label { -webkit-text-fill-color: var(--ink); background: none; }
 }
 
-/* Polish pilot, the glow look (View › Glow and shimmer): Mobius shows it is at work on the thing it is touching. The
+/* Polish pilot, the glow look: Mobius shows it is at work on the thing it is touching. The
    app it works in gets a band of colour travelling round its edge, every hue in turn like the mark's three bands, with
    a soft light just inside; the line saying what it is doing shimmers. Reduce Motion: the edge stays, still. */
 @property --edge-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
@@ -2768,24 +2766,7 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .shared-mark { display: inline-flex; flex: none; width: 16px; height: 16px; color: var(--muted); }
 .shared-mark svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-/* Work tabs (docs/design/work-tabs.md; off unless chosen in View › Work tabs): a tab for each thing open, in a row of
-   their own above the title row. The row is the window's top edge: it starts with the Go button and ends with the
-   window's buttons. */
-.work-tabs { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; flex: 1; -webkit-app-region: no-drag; }
-.work-tab-name { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; padding: 0 2px 0 8px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: default; }
-.work-tab-name:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-/* A full row: each tab narrows to its icon before any is cut off; the one showing keeps its name. */
-@container (max-width: 64px) {
-  .work-tab-name { justify-content: center; padding: 0; }
-}
-/* Work tabs at the left (a trial): a list of what is open, in the left dock's place. Its button at the title row's
-   start shows and hides it; while it shows, the app's own left panels step aside (PanelLayout, WorkSideContext). */
-/* As wide as the list is in a left dock (DOCK_SIZE.left.initial, 248) with its margins, so it keeps its width going
-   from an app with a dock (Docs, Board) to one without (the Browser). */
-.work-tabs[data-side] { flex-direction: column; align-items: stretch; gap: var(--sp-1); min-height: 0; }
-/* A row here reads as a row of the app's own list under it: the same size, colour and indent. */
-.work-side-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
-/* The space switcher and the profile switcher share the top row of the list at the left. */
+/* The profile switcher. */
 .work-profile { flex: none; width: 24px; height: 24px; margin-right: 4px; border: 0; border-radius: 50%; background: hsl(var(--profile-hue, 220) 45% 46%); color: #fff; font: inherit; font-size: var(--fs-xs, 11px); font-weight: 600; line-height: 24px; text-align: center; cursor: default; }
 .work-profile:hover, .work-profile[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--sel); }
 .work-profile:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }

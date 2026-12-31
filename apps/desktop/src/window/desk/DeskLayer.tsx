@@ -24,6 +24,7 @@ import { DeskThread, ThreadBar } from './DeskThread';
 import { barArrived, barLeaving } from './desk-glide';
 import { cameFrom, growInto, handLeaving, moveOn, placesOf, type Places } from './desk-motion';
 import { alsoIn, byUse, isBlank, keepRows, keepView, needWords, noteUsed, openIn, readRows, readUsed, readView, thingOf, withReply, withSpaces, type DeskThing, type DeskView } from './desk-view';
+import { ProfileButton } from '../../ui/ProfileButton';
 import { useInbox } from './useInbox';
 import { addressOf } from '../../apps/browser/web-address';
 import { keyOfFile } from '../../things';
@@ -228,6 +229,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
             {empty ? <h1 className="dk-hello">{homeGreeting(now)}</h1> : (
               <h1>{adding && <PointMenu x={adding.x} y={adding.y} label="Add a widget" entries={addable} onClose={() => setAdding(null)} />}<Menu label="Spaces" entries={spaceRows} trigger={<button type="button" className="dk-space" aria-label={`Space: ${name}`}>{name}<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M5 7.500 9 11.500l4-4" /></svg></button>} /></h1>
             )}
+            <ProfileButton onManage={() => w.openSettingsAt('profiles')} />
             {!empty && view === 'open' && things.length > 0 && (
               <button type="button" className="dk-shape" aria-pressed={rows} aria-label="Compact list" title={rows ? 'Show cards' : 'Show a compact list'} onClick={() => chooseRows(!rows)}>
                 <svg viewBox="0 0 20 20" aria-hidden="true">{rows ? <><rect x="3.500" y="3.500" width="5" height="5" rx="1" /><rect x="11.500" y="3.500" width="5" height="5" rx="1" /><rect x="3.500" y="11.500" width="5" height="5" rx="1" /><rect x="11.500" y="11.500" width="5" height="5" rx="1" /></> : <path d="M3.500 5.500h13M3.500 10h13M3.500 14.500h13" />}</svg>

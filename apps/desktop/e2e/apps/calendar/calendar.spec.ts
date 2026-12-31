@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { deskFrom, launch, openSettings, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData, goToSection } from '../../harness';
+import { deskFrom, findBy, launch, openSettings, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData, goToSection } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 let fixture: Fixture;
@@ -690,30 +690,25 @@ test('a task is on the day it is planned for and on its deadline, and one lights
   await expect.poll(() => shell().evaluate(async () => { const got = await window.mobius.tasks!.read('Inbox'); return 'tasks' in got ? got.tasks.find((t) => t.text === 'Hold 8 packs')?.done : null; })).toBe(true);
 });
 
-test('a picked event brings its tools to the menu under the calendar\'s name, and Duplicate copies it', async () => {
+test('a picked event keeps what can be done with it a name away, and Duplicate copies it', async () => {
   fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
   fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:review\r\nDTSTART:${ics(today())}T150000\r\nDURATION:PT1H\r\nSUMMARY:Budget review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
   await start();
   await tools().getByRole('radio', { name: 'Week' }).click();
-  const name = shell().locator('.one-bar').getByRole('button', { name: /^File: / });
-  const menu = shell().locator('.ui-menu:visible').last();
-  await name.click();
-  await expect(menu.getByRole('menuitem', { name: 'New event' })).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: 'Duplicate' })).toHaveCount(0);
+  const finds = async (does: string): Promise<Locator> => (await findBy(shell(), does)).getByRole('option', { name: new RegExp(`^${does}`) });
+  await expect(await finds('Duplicate')).toHaveCount(0);
   await shell().keyboard.press('Escape');
-  await expect(menu).toHaveCount(0);
-  // A click opens the event; once it is closed, the event stays picked and what can be done with it is in the menu.
+  // A click opens the event; once it is closed, the event stays picked and Ctrl+K has what can be done with it.
   await page().getByRole('button', { name: /^Budget review/ }).first().click();
   await shell().keyboard.press('Escape');
   await expect(shell().getByRole('dialog', { name: 'Event', exact: true })).toHaveCount(0);
-  await name.click();
-  for (const does of ['Edit', 'Duplicate', /^Move to /, 'Record meeting', 'Delete the event']) await expect(menu.getByRole('menuitem', { name: does }).first()).toBeVisible();
+  for (const does of ['Edit', 'Record meeting', 'Delete the event']) { await expect((await finds(does)).first()).toBeVisible(); await shell().keyboard.press('Escape'); }
   await expect(tools().getByRole('button', { name: 'Today', exact: true })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) {
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-event.png') });
   }
-  await menu.getByRole('menuitem', { name: 'Duplicate' }).click();
+  await (await finds('Duplicate')).first().click();
   await expect.poll(() => (fs.readFileSync(file('Work'), 'utf8').match(/SUMMARY:Budget review/g) ?? []).length).toBe(2);
 });
 

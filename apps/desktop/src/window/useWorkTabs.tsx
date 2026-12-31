@@ -39,7 +39,7 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
   const place = settingsOpen ? 'Settings' : inBrowser ? (active?.title || appName(app)) : inActivity ? 'Activity' : inChanges ? 'Changes' : inAgents ? (agentView?.kind === 'new' ? 'New agent' : shownAgent?.name ?? 'Agents') : inAgent ? (conversation.list.find((c) => c.id === conversation.id)?.title || (projects.list.some((p) => p.threads.includes(conversation.id)) ? `New thread in ${projects.list.find((p) => p.threads.includes(conversation.id))!.name}` : '' /* Home's start page: the Go button already says Home. */)) : inNotes ? appName(app) /* Notes (marked, panel look): its notebook in grey beside it; the page's title is its first line */ : inDocs ? appName(app) /* Docs (marked, panel look): the document's title in grey beside it */ : inSlides && slides.page ? deckTitle(slides.text, slides.page.path, slides.page.title || appName(app)) : inSheets && sheets.data ? sheets.data.workbook : inSkills && skills.open ? `/${skills.open.name}` : inSkills ? abilitiesTitle(extPlace === 'apps' ? storeItemOpen : null) : inVideo && video.project ? video.project : inMusic && songs.page ? songs.page.title : inPhoto && photos.browsing ? (photos.album ? albumTitle(photos.album) : appName(app)) : inPhoto && photos.open ? photoName(photos.open.path) /* Photo thread: a copy says so */ : inPaint && paint.open ? paint.open.name : inDesign && designs.page ? designs.page.title : inWhiteboard && boards.page ? boards.page.title : filedPage ? (filedPage.title || appName(app)) : inViews && views.page ? views.page.title : inResearch && research.page && !askingResearch ? liveTitle(research.text, research.page.title || appName(app)) : inReader && reading.page ? (reading.page.title || appName(app)) : inDatabase && databases.open ? databasePlace(databases) : inTerminal ? (terminal.cwd ? `~/${terminal.cwd}` : 'Terminal') : inCode ? (code.open?.path.split('/').pop() ?? code.project ?? appName(app)) : inMail ? (mail.accounts.length === 0 ? 'Inbox' /* no account: no split to name yet */ : mailPlace(mail.view)) : inMessages ? (chatSpaceSetup ? 'Mobius space' : chat.channel ? channelLabel(chat.channel) : '') /* Messages: the open conversation */ : inTasks ? appName(app) /* Tasks: the list is in grey beside it */ : inCalendar ? appName(app) /* Calendar: its range is in grey beside it */ : inFiles ? filesTitle(files) /* Files: the open folder */ : inWiki ? (wikiPlace.kind === 'shared' ? 'Suggested changes' : wikiPlace.kind === 'recent' ? 'Recent changes' : wikiPlace.kind === 'graph' ? 'Graph' : wikiPlace.kind === 'of' ? (kindInfo(wikiPlace.of)?.plural ?? 'Pages') : wikiPlace.kind === 'wanted' ? 'Wanted pages' : wikiPlace.kind === 'drafts' ? 'New pages' : wiki.page ? liveTitle(wiki.text, wiki.page.title || appName(app)) : appName(app)): inBrowser ? appName(app) : '';
   // The tab of what is showing: the document's own name where the title row keeps that in grey (Docs, Notes, Tasks).
   const workLabel = inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName(app)) : inNotes && notes.page ? liveTitle(notes.text, notes.page.title || appName(app))
-    : inTasks ? (tasks.view.kind === 'list' ? tasks.view.name : smartName(tasks.view.id)) : inCode && code.project ? (code.folders.length > 1 ? `${code.folders[0]!.name} +${code.folders.length - 1}` : code.project) /* Code: one tab per project (or folders open together), its files in the app */ : inDatabase && databases.open ? databases.open.split('/').pop()! : inAgent && !place ? 'Home' : place || appName(app);
+    : inTasks ? (tasks.view.kind === 'list' ? tasks.view.name : smartName(tasks.view.id)) : inCode && code.project ? (code.folders.length > 1 ? `${code.folders[0]!.name} +${code.folders.length - 1}` : code.project) /* Code: one tab per project (or folders open together), its files in the app */ : inDatabase && databases.open ? databases.open.split('/').pop()! : inAgent && !place ? 'Desk' : place || appName(app);
   // The thing itself, where the app can say: its tab then goes back to it, not to whatever the app shows by then.
   const pageRef = (of: AppId, page: { path: string; title: string } | null | undefined) => (page ? JSON.stringify({ app: of, path: page.path, title: page.title }) : '');
   const workRef = inBrowser ? (active ? workPageRef(active) : '') : inAgent && !inAgents ? (place && conversation.id ? JSON.stringify({ app: 'agent', conversation: conversation.id }) : '') : inDocs ? pageRef('docs', docs.page) : inNotes ? pageRef('notes', notes.page) : inSlides ? pageRef('slides', slides.page) : inDesign ? pageRef('design', designs.page) : inWhiteboard ? pageRef('board', boards.page)
@@ -176,7 +176,7 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
         const { state, next } = workSentAway(workNow.current, id, made.id);
         const showing = workNow.current.active === id;
         setWork(state);
-        if (showing) { if (next) goToWorkNow.current(next); else { setWork(workShowing(state, 'agent', 'Home')); openApp('agent'); } }
+        if (showing) { if (next) goToWorkNow.current(next); else { setWork(workShowing(state, 'agent', 'Desk')); openApp('agent'); } }
         // The next one of the same app takes its place on screen; otherwise it is put away, so it is open once.
         if (next?.app !== tab.app || !showing) await store.putAway(path.path);
       }).catch(() => undefined);
@@ -220,8 +220,8 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
     const { state, next } = workClosed(work, id);
     setWork(state);
     if (id !== work.active) return;
-    // The last tab closed leaves Home, as a browser's last tab leaves its start page.
-    if (!next) { setWork(workShowing(state, 'agent', 'Home')); openApp('agent'); return; }
+    // The last tab closed leaves the Desk, as a browser's last tab leaves its start page.
+    if (!next) { setWork(workShowing(state, 'agent', 'Desk')); openApp('agent'); return; }
     goToWork(next);
   };
   // Every other tab closed, or those after one: that tab is shown when the one showing went with them.
@@ -230,7 +230,7 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
     // The pages among them close in the Browser too.
     for (const t of work.tabs) { const page = workPageOf(t); if (page !== null && !state.tabs.some((x) => x.id === t.id)) window.mobius.browser.close(page); else if (page === null && !state.tabs.some((x) => x.id === t.id)) sayGone(t); }
     setWork(state);
-    if (state.active === null) { setWork(workShowing(state, 'agent', 'Home')); openApp('agent'); }
+    if (state.active === null) { setWork(workShowing(state, 'agent', 'Desk')); openApp('agent'); }
     if (state.active !== work.active) chooseWork(id);
   };
   // Ctrl+Tab and the close key, when the tabs are shown (the bar's switch, read as the key is pressed).

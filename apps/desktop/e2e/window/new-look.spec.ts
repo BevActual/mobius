@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runTool, goTo, goToPlace, launch, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
+import { openNamed, runTool, goTo, goToPlace, launch, startFixture, type Fixture, type Launched, removeTestData } from '../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
 
 // The new look (src/new-look.ts), in Docs: the one-row bar, the Ask box and comments beside their words.
@@ -377,14 +377,14 @@ test('the tools are glass over the page, and solid for anyone who asks for more 
 });
 
 test('wherever the bar is empty it moves the window, in every app: no gap that takes a press for nothing', async () => {
-  // An app with nothing in it opens on the Desk, which has no bar.
+  // A workbook and a picture, so that every one has a bar: an app with nothing to open stays on the Desk.
   fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv'), 'Item,Amount\nRent,1200\n');
   fs.mkdirSync(path.join(userData, 'workspace', 'photos', 'Lisbon'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'photos', 'Lisbon', 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
   await start();
   for (const app of ['Docs', 'Browser', 'Mail', 'Sheets', 'Photo', 'Files']) {
-    await goTo(shell(), app);
+    if (app === 'Sheets') await openNamed(shell(), 'Ledger'); else await goTo(shell(), app);
     await expect(shell().locator('.one-bar')).toBeVisible();
     const dead = () => shell().locator('.one-bar').evaluate((bar) => {
       const box = bar.getBoundingClientRect(), tools = bar.querySelector('.one-start')!.getBoundingClientRect(), found = new Set<string>();

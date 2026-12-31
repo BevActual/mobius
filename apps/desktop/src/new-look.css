@@ -146,8 +146,8 @@
 .one-field { display: grid; gap: 6px; width: 280px; padding: 6px; font-size: var(--fs-sm); color: var(--muted); }
 .one-field input { height: 34px; padding: 0 12px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font: inherit; font-size: var(--fs-md); }
 
-.one-start .work-side-btn, .one-start .work-side-btn[aria-pressed="true"] { background: none; border-radius: 10px; }
-.one-start .work-side-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.one-start .side-list-btn { background: none; border-radius: 10px; }
+.one-start .side-list-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 
 /* ---- The page: the window's full height, its top strip under the bar. What a page scrolls passes under the strip. */
 .app[data-one] > .body { grid-row: 1 / -1; }

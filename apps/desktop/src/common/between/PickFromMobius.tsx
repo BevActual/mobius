@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import type { FoundEntry } from '@mobius/shared';
 import { Button, Dialog } from '../../ui';
-import { Look } from '../library/FilesRecent';
+import { Look } from '../library/FileLook';
 import { goesAs, MOST_BYTES, offered, workbookOf, workspaceFile, type Accept } from './file-out';
 import { shownName } from '../library/files-view';
 import { appName } from '../../apps';

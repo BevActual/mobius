@@ -1,7 +1,7 @@
 import { forgetLink, linkOf, moveLink } from './drive-links';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { FileEntry, FilePeek, FilesActionResult, FoundEntry, TrashEntry } from '@mobius/shared';
-import { Look } from '../../common/library/FilesRecent';
+import { Look } from '../../common/library/FileLook';
 import { firstPage, lookAt } from '../../common/library/file-cover';
 import { appForFile } from '../../common/between/open-file';
 import { RichText } from '../../mobius/RichText';
@@ -634,7 +634,7 @@ function TagDots({ tags }: { tags: readonly TagColour[] | undefined }) {
   const names = tags.map((t) => tagOf(t).name).join(', ');
   return <span className="files-tags" role="img" aria-label={`Tags: ${names}`} title={names}>{tags.map((t) => <Dot key={t} color={tagOf(t).tone} />)}</span>;
 }
-/** A grid tile: what is inside the file, drawn small once it is on screen (FilesRecent's Look), or a folder's icon. */
+/** A grid tile: what is inside the file, drawn small once it is on screen (FileLook), or a folder's icon. */
 function FileTile({ path, type, modified }: { path: string; type: FileEntry['type']; modified: number | null | undefined }) {
   return <span className="files-tile" data-app={appOf(path) ?? undefined} aria-hidden="true">{type === 'file' && window.mobius.files?.peek ? <Look path={path} modified={modified ?? 0} /> : <FileIcon path={path} type={type} />}</span>;
 }

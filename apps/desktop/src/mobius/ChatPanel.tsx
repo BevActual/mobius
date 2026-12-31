@@ -474,8 +474,6 @@ export interface ChatPanelProps {
   onLive?: (on: boolean) => void;
   /** Where the person is, for the suggestions the message box offers. */
   surface?: SurfaceState;
-  /** A suggestion taken in the toolbar's Mobius slot, for the composer to run. */
-  take?: { label: string; n: number } | null;
   /** Opens what a finished tool made or changed (a task list, a note, a sheet). */
   onOpenItem?: (target: HubTarget) => void;
   state: ConversationState;
@@ -631,7 +629,7 @@ function InsertRow({ onInsert }: { onInsert: () => Promise<string | null> }) {
   );
 }
 
-export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, mark, onInsert, beside, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, onHide, onPopOut, lead, menuItems = [], below, onOpenVoice, hint, threads, onExpand }: ChatPanelProps) {
+export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, mark, onInsert, beside, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, onHide, onPopOut, lead, menuItems = [], below, onOpenVoice, hint, threads, onExpand }: ChatPanelProps) {
   useListeningSlow();
   const { draft, context, pictures, queue, setDraft, setContext, setPictures, setQueue } = useMessageBox(state.conversation);
   const shownThread = useRef({ id: state.conversation, begun: true });
@@ -1174,7 +1172,6 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             onOpenAbilities={onOpenAbilities}
             fieldRef={field}
             surface={surface}
-            take={take}
             here={hereShown}
             onRemoveHere={() => setHereOff(here?.key ?? null)}
             activity={activityOf(state)}

@@ -457,10 +457,7 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 .cal-clash { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: color-mix(in srgb, var(--danger) 10%, var(--paper)); color: var(--danger); font-size: var(--fs-sm); }
 
 /* ---- The new look (new-look.css): moving through time and the views stand over the calendar, with quick add under Add. */
-.cal-over { position: relative; z-index: 6; flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 48px; padding: 0 var(--sp-3); }
-.cal-over .cal-step { flex-direction: row; }
 /* A new event in words: a pop-up out of New event, its field as large as a title, what was understood under it. */
-.cal-over .ui-views { border-radius: 14px; }
 .app[data-one] .stage .calendar-page { padding-top: var(--bar-h); }
 /* An event opened to read: a little more room round it than the form has. */
 .cal-pop-layer > .cal-editor[data-pop][data-reading] { width: min(372px, calc(100vw - 24px)); outline: none; }

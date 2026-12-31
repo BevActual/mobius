@@ -90,6 +90,7 @@ test('a dock of panels slides back into its edge as it closes and out again as i
   await shell.keyboard.press('Enter');
   const dock = shell.locator('.ui-dock[data-dock="left"]');
   await expect(dock).toBeVisible();
+  await expect.poll(() => dockMotion(shell)).toEqual([]);
   await shell.keyboard.press('Control+\\');
   // Still drawn for a moment, narrowing to nothing (its gap to the page too) and out of reach meanwhile.
   expect(await dockMotion(shell)).toEqual([{ props: ['marginRight', 'opacity', 'width'], duration: 150 }]);

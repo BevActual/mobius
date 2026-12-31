@@ -1,7 +1,7 @@
 // The main window, part 14: the menus, and what the launcher finds and runs.
 import { setAppReflexes } from '../mobius/app-reflex';
 import { useCallback, useRef, useEffect } from 'react';
-import { type MenuContext, buildMenus, buildFileMenu, buildHomeMenu, menusAsData, findItem } from './menus';
+import { type MenuContext, buildMenus, buildFileMenu, buildOwnMenu, menusAsData, findItem } from './menus';
 import { sendCommand } from '../common/basics/commands';
 import { isNotesFailure, describeCombo, MAX_CONTEXT_ITEM_CHARS, parseLaunchChoice } from '@mobius/shared';
 import { APPS, isListed, isAvailable, appName, type AppId, findApp } from '../apps';
@@ -292,7 +292,7 @@ export function useMenus(w: WithAsking) {
   };
   const menus = buildMenus(menuContext);
   const fileMenu = buildFileMenu(menuContext);
-  const homeMenu = buildHomeMenu(menuContext);
+  const ownMenu = buildOwnMenu(menuContext);
   // The launcher finds every menu command by name. Going to apps is already there, and editing needs the place you
   // were typing in, so those are left out.
   const launcherCommands: LauncherCommand[] = menus.flatMap((m) => m.items.flatMap((i) => (i.kind === 'item' && !i.disabled && !i.id.startsWith('go-') && !['undo', 'redo', 'cut', 'copy', 'paste', 'select-all', 'launcher', 'all-apps'].includes(i.id)
@@ -435,7 +435,7 @@ export function useMenus(w: WithAsking) {
     if (item && !item.disabled) item.run();
   }), []);
   return {
-    menuContext, menus, fileMenu, homeMenu, composeTo, allCommands, launcherRecentIn, launcherMakeIn, launch,
+    menuContext, menus, fileMenu, ownMenu, composeTo, allCommands, launcherRecentIn, launcherMakeIn, launch,
     nativeMenus,
   };
 }

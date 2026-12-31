@@ -18,7 +18,7 @@ export function useSpaces(w: WithHandedWork) {
   } = w;
   const pageIcons = new Map(browser.tabs.filter((t) => t.icon).map((t) => [t.id, t.icon!]));
   // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
-  // Projects, as the list of open work at the left groups its tabs.
+  // Projects, as the Desk groups what is open.
   const workProjects = useMemo<WorkProject[]>(() => projects.list.map((p) => ({ id: p.id, name: p.name, threads: p.threads, ...(p.list ? { list: p.list } : {}), ...(p.links ? { links: p.links } : {}), ...(p.items ? { items: p.items } : {}) })), [projects.list]);
   // A space that has gone (its project deleted) is Everything again.
   const space = workProjects.some((p) => p.id === spaceChosen) ? spaceChosen : '';

@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 /** What common/ still takes from an app. */
 const COMMON_USES: Record<string, string> = {
   'between/file-out.ts': 'photo slides',
-  'library/FilesRecent.tsx': 'sheets slides',
+  'library/FileLook.tsx': 'sheets slides',
   'library/NotesSidebar.tsx': 'notes',
   'library/file-cover.ts': 'photo',
   'library/starts.ts': 'sheets',

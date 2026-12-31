@@ -63,6 +63,10 @@ describe('what the Desk shows', () => {
     expect(withReply([], mail, null, 'k')).toEqual([]);
   });
 
+  it('keeps a document that is in a window of its own, marked, with its space\'s others', () => {
+    expect(openIn([tab('a', { away: 'w1' }), tab('b')], [], '').map((t) => [t.tab, t.away])).toEqual([['a', true], ['b', undefined]]);
+  });
+
   it('gives one thing the same key open and kept, so its card is followed between the views', () => {
     const open = openIn([tab('a')], [], '')[0]!;
     expect(thingOf({ app: 'docs', ref: doc('a.md'), label: 'a' }).key).toBe(open.key);

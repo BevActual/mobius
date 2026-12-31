@@ -108,8 +108,9 @@ test('hiding finished tool steps keeps the ones that still need you', async () =
 test('the tab list, once hidden, stays hidden after a restart, and Ctrl+\\ brings it back', async () => {
   await start([]);
   const tabList = () => shell().getByRole('complementary', { name: 'Tabs' });
-  // Beside the page there is room for one of them: the list, or Mobius.
-  await shell().getByRole('button', { name: 'Close Mobius' }).click();
+  // It opens over the page, and is kept at the side from there.
+  await shell().keyboard.press('Control+Backslash');
+  await shell().getByRole('button', { name: 'Keep it open at the side' }).click();
   await expect(tabList()).toBeVisible();
   await shell().getByRole('button', { name: 'Hide Tabs' }).click();
   await expect(tabList()).toHaveCount(0);

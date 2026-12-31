@@ -1,4 +1,4 @@
-// The profile switcher at the top of the open-work list, as in other browsers: the open profile's initial, and a menu
+// The profile switcher at the top of the Desk, as in other browsers: the open profile's initial, and a menu
 // that switches to another (Mobius starts again with it: each profile has its own data, Chromium sign-ins and
 // extensions), adds one or manages them in Settings. Shown once there is more than one profile.
 import { useEffect, useState } from 'react';

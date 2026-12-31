@@ -67,7 +67,7 @@ test('Files shows the workspace as a drive, folder by folder, and a file opens i
   await expect(shell().getByRole('complementary', { name: 'Places' }).getByRole('region', { name: 'Folders' }).getByRole('button', { name: 'Notes' })).toHaveAttribute('aria-current', 'page');
   // The sidebar's search narrows the folder; the keyboard selects and opens.
   await find().fill('nothing like it');
-  await expect(page).toContainText('Nothing here matches');
+  await expect(shell().getByRole('region', { name: 'Found everywhere' })).toContainText('Nothing in the workspace is called');
   await find().fill('pla');
   const plan = page.getByRole('row', { name: 'Plan.md', exact: true });
   await plan.click();

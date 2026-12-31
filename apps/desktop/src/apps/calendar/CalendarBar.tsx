@@ -1,10 +1,8 @@
-import type { ReactNode } from 'react';
 import { BAR_ICONS as I, barIcon, OneBarTools, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
- * Calendar's tools in the one-row bar (docs/design/guide.md, The top bar): adding first, then what can be done with the
- * event picked out, joining its call first. Where you are in time and the views stand over the calendar
- * itself (`CalendarOver`).
+ * Calendar's tools in the one-row bar (docs/design/guide.md, The top bar), by name for Ctrl+K: what can be done with the
+ * event picked out, joining its call first, then adding. Where you are in time and the views stand in the bar itself.
  */
 const ICONS = {
   add: barIcon('M10 4.500v11M4.500 10h11'),
@@ -45,7 +43,3 @@ export function CalendarBar({ onAdd, onAddDetails, picked }: { /** In words. */ 
   return <OneBarTools app="calendar" groups={[]} tools={tools} />;
 }
 
-/** Over the calendar: moving through time on the left, how it shows on the right. */
-export function CalendarOver({ children }: { children: ReactNode }) {
-  return <div className="cal-over" role="group" aria-label="Calendar view">{children}</div>;
-}

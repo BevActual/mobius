@@ -122,7 +122,7 @@ export function App() {
     selectionMenu, setSelectionMenu, cover, webSelection, clipTarget, clipPages, clipToPage, address, addressDraft, setAddressDraft,
     notice, setNotice, submit, setAddressSuggesting, findOpen, finding, setFindOpen, inReader, reading, setToast,
     hasRight, chatOpen, setChatOpen, shows, notes, docs, slides, wiki, setWikiPlace, lastWaiting, keysReady, inDocs,
-    place, liveOn, activity, askOffers, askFromBox, homeMenu, menus, setSpaceSheet, fileMenu,
+    place, liveOn, activity, askOffers, askFromBox, ownMenu, menus, setSpaceSheet, fileMenu,
     workingElsewhere, work, homeTab,
     stepDesk, space, openThing, spaceNow,
     workInWindow, workToMain, bindings, inAgents, waitingTotal, launcherOpen, launcherWhole,
@@ -303,7 +303,7 @@ export function App() {
               without={settings !== null && settings.configured !== true && (!settings.baseUrl || settings.setupFailed === true)}
               setUp={settings?.configured === true ? 'Mobius is starting…' : <p>{appName(app)} works without an AI. Choose one, and you can ask for changes here in your own words.</p>} /> : undefined,
             // The app's own menu is under what is open's name; Ctrl+K finds these too (useOneBarCommands).
-            name: homeMenu && !settingsOpen ? moreEntries(homeMenu.items) : [],
+            name: ownMenu && !settingsOpen ? moreEntries(ownMenu.items) : [],
             window: windowRow,
             more: [...['view', 'window'].flatMap((id) => { const m = menus.find((x) => x.id === id); return m ? [{ label: m.label, entries: moreEntries(m.items) }] : []; }), ...(projects.available ? [{ label: 'Spaces', entries: [{ label: 'New space…', run: () => setSpaceSheet('new') }] }] : [])],
             panels: shellPanels,

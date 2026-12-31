@@ -19,7 +19,7 @@ const APPS: Array<[string, string, string, string]> = [
   ['Whiteboard', 'board', 'Offsite retro', 'Lisbon offsite: retro'],
   ['Rooms', 'rooms', 'Garden flat', 'Living room'],
   ['Motion', 'motion', 'Launch sting', 'Accent bar'],
-  ['3D', 'scene', 'Product shot', 'Key light'],
+  ['3D', 'scene', 'Product shot', 'Ask about this scene'],
   ['PDF', 'pdf', 'Flat lease', 'Page 1 of 2'],
 ];
 
