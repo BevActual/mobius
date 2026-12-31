@@ -52,8 +52,10 @@ export function DeskThread({ w, thread, panel, open, from }: { w: DeskWindow; th
   useLayoutEffect(() => {
     if (was.current.shape === 'card' && shape === 'page') { growFrom(box.current, was.current.at); moveOn(beside.current, from.current ?? new Map()); }
     from.current = null;
+    // Opened from a row or a card: the keys are in its message box, which could not take them while it was out of sight.
+    if (was.current.shape === 'none' && shape !== 'none') w.setFocusToken((n) => n + 1);
     was.current = { shape, at: null };
-  }, [shape, from]);
+  }, [shape, from]); // eslint-disable-line react-hooks/exhaustive-deps
   useGrowing(box, shape === 'card');
   // Its name once it has one of its own: until then it is the question right under it.
   const name = w.conversation.list.find((c) => c.id === w.conversation.id)?.title ?? '';

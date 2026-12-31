@@ -7,6 +7,7 @@
  * name and heights (TypeSpacing.tsx). The words are set in the font itself, compiled as you draw, so what they show is
  * what the exported font will do.
  */
+import { withSteps } from '@mobius/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { newItemIn } from '../../../common/library/NotesSidebar';
 import { TYPE_WORDS } from '../../../common/people/guest-words';
@@ -189,7 +190,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
     setChosen(made[0]!.name);
     setView('letters');
   };
-  const askFor = (words: string) => onAsk?.(typePrompt(words, path, face));
+  const askFor = (words: string) => onAsk?.(withSteps(words, typePrompt(words, path, face)));
   const tidy = () => { if (glyph) setGlyph(glyph.name, { ...glyph, contours: correctDirections(glyph.contours) }); };
 
   const tools: BarTool[] = [
@@ -274,7 +275,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
       {note && <p className="type-note" role="status">{note}</p>}
       {accenting && <AccentsDialog face={face} onClose={() => setAccenting(false)} onMake={(chars) => { setAccenting(false); makeAccents(chars); }} onDraw={(chars) => { setAccenting(false); addMarks(chars); }} />}
       <AddDialog open={adding} onOpenChange={setAdding} onAdd={(chars) => { setAdding(false); addGlyph(chars); }} />
-      <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(typePrompt(words, path, face)); }} />
+      <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(withSteps(words, typePrompt(words, path, face))); }} />
     </section>
   );
 }

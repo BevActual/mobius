@@ -781,13 +781,20 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
     const problem = await onRetry();
     if (problem) setActionProblem(problem);
   };
+  /** Words put in the box for the person to finish: an app's steps with them stay behind, and go along when they are sent. */
+  const [stepsFor, setStepsFor] = useState<{ box: string; steps: string } | null>(null);
+  const putWords = (text: string) => {
+    const { shown, steps } = splitSteps(text);
+    setDraft(shown);
+    setStepsFor(steps ? { box: shown, steps } : null);
+  };
   const edit = async () => {
     setActionProblem(null);
     const back = await onEdit();
     if ('error' in back) setActionProblem(back.error);
     else {
       const parts = splitContext(back.text);
-      setDraft(parts.text);
+      putWords(parts.text);
       setContext(parts.items);
       queueMicrotask(() => field.current?.focus());
     }
@@ -894,7 +901,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
     if (!incoming || incoming.token === taken) return;
     taken = incoming.token;
     const { item, text } = incoming;
-    if (text !== undefined) setDraft(text);
+    if (text !== undefined) putWords(text);
     if (item) setContext((items) => (items.some((i) => i.source === item.source && i.text === item.text) ? items : [...items, item].slice(-5)));
     queueMicrotask(() => field.current?.focus());
   }, [incoming]);
@@ -1149,6 +1156,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             startersIn={state.items.length === 0 ? starterSlot : null}
             startersAs={resting ? 'rows' : 'chips'}
             started={state.items.length > 0 && !(done && reviewed)}
+            stepsFor={stepsFor}
             draft={draft}
             onDraft={setDraft}
             context={context}

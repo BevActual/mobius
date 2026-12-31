@@ -5,7 +5,7 @@
  */
 import { pictureFile, useInEntry } from '../../common/between/handing';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { isNotesFailure } from '@mobius/shared';
+import { withSteps, isNotesFailure } from '@mobius/shared';
 import { onCommand } from '../../common/basics/commands';
 import { NotesSidebar, newItemIn, startPage, type SidebarWords } from '../../common/library/NotesSidebar';
 import { EmptyState } from '../../common/basics/EmptyState';
@@ -800,7 +800,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
         {finding && <CircuitFind where={() => (root.current!.querySelector('.ui-foot-tools button:last-of-type') ?? root.current!).getBoundingClientRect()} wire={ICONS.wire} onPart={(kind) => { if (mode !== 'circuit') chooseMode('circuit'); place(kind); }} onWire={wire.run} onClose={() => setFinding(false)} />}
         {menuAt && <PointMenu label="Part" x={menuAt.x} y={menuAt.y} entries={partMenu} onClose={() => setMenuAt(null)} />}
         {note && <div className="circ-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
-        <PanelTab id="inspector" name="Inspector" shown beside={beside} onSay={onAsk && chosen.size > 0 && !onBoard && !running ? (words) => onAsk(circuitPrompt(words, c, [...chosen], problems)) : undefined}>
+        <PanelTab id="inspector" name="Inspector" shown beside={beside} onSay={onAsk && chosen.size > 0 && !onBoard && !running ? (words) => onAsk(withSteps(words, circuitPrompt(words, c, [...chosen], problems))) : undefined}>
           {onBoard ? <BoardInspector state={board} part={placedPart} onMake={() => void makeBoard()} {...(onPart && window.mobius.circuits?.case ? { onCase: () => void makeCase() } : {})} onTurn={turnPlaced} />
             : running
             ? foot && r && canRun ? <CircuitCard circuit={c} part={chosenPart} runner={r} look={look} colors={colors} measure={netMeasure} shape={shape} probe={probe?.net ?? null} problems={problems} tools={groups.flat()} onShow={show} {...turning} />
@@ -809,7 +809,7 @@ function OpenCircuit({ circuits: notes, listPanels, onAsk, onSheet, onPart, onAl
                 onRename={(now) => { let ok = false; change((n) => { ok = rename(n, chosenPart.id, now); }); if (ok) setChosen(new Set([now])); else setNote(`${now} can’t be its name: it is taken, or has a space or a point in it.`); }} onTurn={() => turnRound()} onMirror={mirror} onDelete={takeAway} />
             : <CircuitInspector circuit={c} chosen={chosen.size} onDelete={takeAway} onTry={() => chooseMode('try')} canTry={canRun && listed.length > 0} more={foot && some ? <><Button onClick={() => turnRound()}>Turn</Button><Button onClick={mirror}>Mirror</Button></> : null} checks={one && !foot ? null : <Checks problems={problems} empty={!listed.length} known={!!window.mobius.circuits?.look} onShow={show} />} />}
         </PanelTab>
-        {onAsk && <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk(circuitPrompt(words, c, [...chosen], problems)); }} />}
+        {onAsk && <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk(withSteps(words, circuitPrompt(words, c, [...chosen], problems))); }} />}
       </section>
     </PanelLayout>
   );

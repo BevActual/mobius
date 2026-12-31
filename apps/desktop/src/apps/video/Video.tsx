@@ -33,7 +33,7 @@ import { BETWEENS, drawBetween } from '../../common/media/video-between';
 import { IN_SECONDS, TINTED, TITLE_COLOURS, TITLE_INS, TITLE_STYLES, drawTitle, titleFonts, TITLE_TINTS, type TitleIn } from '../../common/media/video-title';
 import { addCaption, captionAt, changeCaption, parseSrt, removeCaption, toSrt, withCaptions } from '../../common/media/cut-captions';
 import { cardSize, drawBars, drawCaption, drawFrame, exportFormat, exportName, exportSize, recordFilm, recorderSupports, renderCut, toBase64, type Over } from '../../common/media/video-export';
-import { isNotesFailure, type ShotTake } from '@mobius/shared';
+import { withSteps, isNotesFailure, type ShotTake } from '@mobius/shared';
 import { movedTo, type Piece } from './film-cuts';
 import { closeUp, filmPlaces } from './film-motion';
 import { filmLines, putBack, takeOutLines } from './film-words';
@@ -1549,7 +1549,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
       <input ref={clipsInput} type="file" accept="video/*,audio/*" multiple hidden aria-label="Clips to add" onChange={(e) => { const found = [...e.target.files ?? []]; e.target.value = ''; if (found.length) void video.addFiles(found); }} />
       <Menu menu={menu} onClose={() => setMenu(null)} />
       <PanelTab id="shot" name={foot && !sel && !selSound && !selOverlay ? 'Film' : 'Shot'} beside={sel ? shotLabel(selIndex) : selSound ? 'Sound' : selOverlay ? drawnSel ?? 'Over the shots' : null}
-        onSay={onAsk && sel && video.project ? (words) => onAsk(shotPrompt(words, video.project!, selIndex, sel)) : undefined}>{inspector}</PanelTab>
+        onSay={onAsk && sel && video.project ? (words) => onAsk(withSteps(words, shotPrompt(words, video.project!, selIndex, sel))) : undefined}>{inspector}</PanelTab>
       {(!foot || asked === 'make-shot') && <PanelTab id="make-shot" name="Make a shot">
         <MakeShot showing={making} video={video} shots={shots} cut={cut} index={selIndex >= 0 ? selIndex : index} t={t} aspect={aspect} frame={frame} onServices={onServices}
           onTry={(take) => void tryIt(take, cut.shots[selIndex >= 0 ? selIndex : index]?.id ?? null)}

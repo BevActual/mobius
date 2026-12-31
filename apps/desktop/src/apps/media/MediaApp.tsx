@@ -3,6 +3,7 @@
  * and audiobooks a person owns. The files stay in their folders; the shelves are worked out from their names and tags
  * (media-format.ts). Where each item was left, podcasts and playlists are kept in `media/library.json`.
  */
+import { withSteps } from '@mobius/shared';
 import { ELSEWHERE_WORDS, openElsewhere, windowPlays } from '../../common/media/clip-play';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { EmptyState } from '../../common/basics/EmptyState';
@@ -234,7 +235,7 @@ export function MediaView({ media, onAsk }: { media: MediaState; onAsk?: (prompt
       {menu && <PointMenu x={menu.x} y={menu.y} label={menu.label} entries={menu.entries} onClose={() => setMenu(null)} />}
       <FollowDialog open={following} onOpenChange={setFollowing} media={media} />
       <PlaylistDialog keys={naming} onClose={() => setNaming(null)} media={media} />
-      <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(mediaPrompt(words), catalogue(media.items)); }} />
+      <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(withSteps(words, mediaPrompt(words)), catalogue(media.items)); }} />
     </section>
   );
 }

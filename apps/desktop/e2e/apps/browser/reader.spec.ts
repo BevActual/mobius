@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,6 +21,13 @@ test.afterEach(async () => {
   await fixture.close();
   removeTestData(userData);
 });
+
+/** The Browser's list, by its key, with Read later and the feeds in it. It goes when the page is pressed. */
+const openList = async (shell: Page) => {
+  const list = shell.getByRole('dialog', { name: 'Tabs' });
+  if (!(await list.isVisible())) await shell.keyboard.press('Control+Shift+a');
+  await expect(list).toBeVisible();
+};
 
 test('a link is kept as just its words, read with Mobius, and archived when done', async () => {
   model = await startModel([says(['Casa Amora: nine rooms in Príncipe Real, breakfast included.'])]);
@@ -72,7 +79,7 @@ test('a link is kept as just its words, read with Mobius, and archived when done
   await article.getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: /Highlight/ }).click();
   await expect(article.locator('mark')).toHaveText('Breakfast included.');
   // Highlights collect in their own panel in the inspector, shown from the article's name.
-  await shell.locator('.one-file, .one-page').first().click();
+  await shell.getByRole('group', { name: 'Pages' }).getByRole('button', { name: /^File: / }).click();
   await shell.getByRole('menuitemcheckbox', { name: 'Highlights' }).click();
   await expect(shell.getByRole('region', { name: 'Highlights' })).toContainText('Breakfast included.');
   await expect.poll(() => fs.readFileSync(file, 'utf8')).toContain('==Breakfast included.==');
@@ -129,6 +136,7 @@ test('a site is followed by its feed, and its posts open as articles in the read
   await shell.keyboard.press('Enter');
 
   // Feeds sit under Read later in the tabs panel; + follows a site, and Reader finds the feed its page names.
+  await openList(shell);
   await shell.getByRole('button', { name: 'Follow a site' }).click();
   const page = shell.getByRole('region', { name: 'Reader' });
   await page.getByRole('textbox', { name: 'Site or feed to follow' }).fill(`${fixture.origin}/blog`);
@@ -138,6 +146,7 @@ test('a site is followed by its feed, and its posts open as articles in the read
   await expect(posts.getByRole('listitem')).toHaveCount(2);
   await expect(posts.getByRole('listitem').first()).toContainText('Nine rooms in Príncipe Real.');
   const side = shell.getByRole('list', { name: 'Feeds' });
+  await openList(shell);
   await expect(side.getByRole('button', { name: 'Slow Travel, 2 new' })).toBeVisible();
   const kept = path.join(userData, 'workspace', 'reading', 'feeds.json');
   await expect.poll(() => fs.existsSync(kept) && fs.readFileSync(kept, 'utf8')).toContain(`"url": "${fixture.origin}/feed.xml"`);
@@ -149,10 +158,12 @@ test('a site is followed by its feed, and its posts open as articles in the read
   await expect(article.getByRole('heading', { name: 'Casa Amora', level: 1 })).toBeVisible();
   await expect(article).toContainText('Breakfast included.');
   expect(fs.existsSync(path.join(userData, 'workspace', 'reading', 'Reading list', 'Casa Amora.md'))).toBe(true);
+  await openList(shell);
   await expect(side.getByRole('button', { name: 'Slow Travel, 1 new' })).toBeVisible();
   await expect.poll(() => fs.readFileSync(kept, 'utf8')).toContain('"saved": "Reading list/Casa Amora.md"');
 
   // Back to the feed: the post read is marked; opening it again opens the same article, not a second copy.
+  await openList(shell);
   await side.getByRole('button', { name: 'Slow Travel, 1 new' }).click();
   await expect(posts.getByRole('listitem').first()).toHaveAttribute('data-read', 'true');
   await posts.getByRole('button', { name: /^Casa Amora/ }).click();
@@ -160,11 +171,14 @@ test('a site is followed by its feed, and its posts open as articles in the read
   expect(fs.readdirSync(path.join(userData, 'workspace', 'reading', 'Reading list'))).toEqual(['Casa Amora.md']);
 
   // Mark all as read, from the feed's page; Unfollow from its row's menu.
+  await openList(shell);
   await side.getByRole('button', { name: 'All feeds, 1 new' }).click();
   await shell.getByRole('group', { name: 'Reader' }).getByRole('button', { name: 'Mark all as read' }).click();
   await expect(page.getByText('Nothing new')).toBeVisible();
+  await openList(shell);
   await side.getByRole('button', { name: 'Slow Travel, 0 new' }).click({ button: 'right' });
   await shell.getByRole('menuitem', { name: 'Unfollow' }).click();
+  await openList(shell);
   await expect(side).toContainText('Follow a site and its new posts show here.');
   await expect.poll(() => fs.readFileSync(kept, 'utf8')).not.toContain('feed.xml');
 });
@@ -175,6 +189,7 @@ test('feeds come in from another reader\'s OPML file and go out as one', async (
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
   await shell.keyboard.press('Enter');
+  await openList(shell);
   await shell.getByRole('button', { name: 'Follow a site' }).click();
   const page = shell.getByRole('region', { name: 'Reader' });
   await expect(page.getByRole('textbox', { name: 'Site or feed to follow' })).toBeVisible();
@@ -184,6 +199,7 @@ test('feeds come in from another reader\'s OPML file and go out as one', async (
   await shell.locator('input[data-opml]').setInputFiles({ name: 'feedly.opml', mimeType: 'text/x-opml', buffer: Buffer.from(opml) });
   await expect(page.getByRole('status').filter({ hasText: 'Following 2 new feeds.' })).toBeVisible();
   const side = shell.getByRole('list', { name: 'Feeds' });
+  await openList(shell);
   await expect(side.getByRole('button', { name: 'Slow Travel, 2 new' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Posts' }).getByRole('listitem')).toHaveCount(2);
   // Again: nothing new to follow.
@@ -241,6 +257,7 @@ test('Read later lists every page saved in an earlier version, and leaves out th
   await shell.keyboard.press('Enter');
   // The newest opens by itself, and the panel lists the rest: twelve at first, then all of them.
   await expect(shell.getByRole('article', { name: 'Article' })).toContainText('The words of Saved page 1.');
+  await openList(shell);
   const later = shell.getByRole('list', { name: 'Read later' });
   await expect(later.getByRole('listitem')).toHaveCount(12);
   await shell.getByRole('button', { name: 'Show all 14' }).click();
@@ -258,6 +275,7 @@ test('with nothing left in the Reading list, a page saved in another list still 
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
   await shell.keyboard.press('Enter');
+  await openList(shell);
   await expect(shell.getByRole('list', { name: 'Read later' })).toContainText('Made-up reading');
   await expect(shell.getByRole('article', { name: 'Article' })).toContainText('The words of Made-up reading.');
 });

@@ -1,7 +1,7 @@
 // The main window, part 7: work handed to Mobius (tasks and code tasks), what waits for an answer, and the launcher's home.
 import { deskOn } from './desk/desk-on';
 import { useState, useEffect, useRef, type ReactNode, useCallback } from 'react';
-import { botOfConversation, MAIN_BOT_ID, type UsageRow, type CodeCheck, isNotesFailure } from '@mobius/shared';
+import { withSteps, botOfConversation, MAIN_BOT_ID, type UsageRow, type CodeCheck, isNotesFailure } from '@mobius/shared';
 import { keepTurn } from '../review/ReviewStrip';
 import { type AppId, appName } from '../apps';
 import { doneText, type BackgroundDone, answerOf } from '../mobius/background';
@@ -102,7 +102,7 @@ export function useHandedWork(w: WithLayout, later: Later) {
         const task: CodeTask = { project: made.project, base, branch: made.branch, title };
         codeTasks.put(task);
         void code.reload();
-        const result = await conversation.assign(codeTaskPrompt(ask, task), [], 'code');
+        const result = await conversation.assign(withSteps(ask, codeTaskPrompt(ask, task)), [], 'code');
         if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
         handoffs.start(result.id, title, undefined, `${CODE_TASK_ITEM}${task.project}`);
         setToast(`Started on ${task.branch}, in a worktree of ${base}. It will be on the Desk to review when done.`);
@@ -175,7 +175,7 @@ export function useHandedWork(w: WithLayout, later: Later) {
           {checks?.some((c) => c.state === 'fail')
             ? act('Fix CI', 'Ask Mobius to fix the failing checks, in the same worktree', async () => {
               const failing = checks.filter((c) => c.state === 'fail');
-              const result = await conversation.assign(fixCiPrompt(task, failing), [], 'code');
+              const result = await conversation.assign(withSteps('Fix the failing checks', fixCiPrompt(task, failing)), [], 'code');
               if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
               handoffs.drop(run.conversation);
               codeTasks.put({ ...task, commit: undefined, fixes: (task.fixes ?? 0) + 1 });

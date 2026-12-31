@@ -1454,6 +1454,8 @@ test('things that fall: a ball pushed into a tower, its push drawn in the view, 
   fs.writeFileSync(file(), JSON.stringify(doc));
   await start();
   const falls = (name: string) => (object(name) as unknown as { falls?: { made: string; kg?: number; push?: number[] } }).falls, keys = (name: string) => (object(name) as unknown as { keys?: { frame: number; at: number[] }[] }).keys;
+  // The tower's parts are folded up, so the ball under them is in sight.
+  await outliner().getByRole('button', { name: 'Put away what is in Tower' }).click();
   await outliner().getByRole('button', { name: 'Ball, sphere' }).click();
   await part('Animate');
   await view().locator('.scene-stage').focus();

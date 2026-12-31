@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenu } from '../../../common/basics/ContextMenu';
-import { isNotesFailure } from '@mobius/shared';
+import { withSteps, isNotesFailure } from '@mobius/shared';
 import { NotesSidebar, newItemIn } from '../../../common/library/NotesSidebar';
 import { PUBLISH_WORDS } from '../../../common/people/guest-words';
 import { EmptyState } from '../../../common/basics/EmptyState';
@@ -859,7 +859,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
         { label: 'Delete', title: `Delete the ${KIND_NAMES[chosenItem.kind].toLowerCase()}`, icon: BAR_ICONS.trash, run: () => { change((p) => removeItems(p, new Set([chosenItem.id]))); setSelected(null); } },
       ]} />}
 
-      <PanelTab id="inspector" name="Inspector" shown beside={sel && !small ? `${KIND_NAMES[sel.item.kind]}${sel.master ? ` on master ${sel.master}` : ''}` : null} onSay={onAsk && sel ? (words) => { showPanel('mobius'); onAsk(framePrompt(words, sel.item.id, KIND_NAMES[sel.item.kind])); } : undefined}>
+      <PanelTab id="inspector" name="Inspector" shown beside={sel && !small ? `${KIND_NAMES[sel.item.kind]}${sel.master ? ` on master ${sel.master}` : ''}` : null} onSay={onAsk && sel ? (words) => { showPanel('mobius'); onAsk(withSteps(words, framePrompt(words, sel.item.id, KIND_NAMES[sel.item.kind]))); } : undefined}>
         <PublishInspector pub={pub} beside={strip} onCaption={addCaption} sel={sel} flowed={flowed} change={change} current={current} editing={editing} onNewMaster={newMaster}
           onLink={(story) => { setLinking(story); setTool('select'); }}
           onCarryOn={(story) => {
@@ -868,7 +868,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
             change((p) => { added = carryOn(p, story); });
             setNote(added === 1 ? 'Added a page for the rest of the words.' : `Added ${added} pages for the rest of the words.`);
           }}
-          onFit={onAsk ? (story, left) => { showPanel('mobius'); onAsk(fitPrompt(pub, story, left)); } : undefined}
+          onFit={onAsk ? (story, left) => { showPanel('mobius'); onAsk(withSteps('Fit the words to their frames', fitPrompt(pub, story, left))); } : undefined}
           onCrop={(it) => { void startCrop(it); desk.current?.focus(); }}
           onPicture={pick}
           onPageSetup={() => setSettingUp(true)} />

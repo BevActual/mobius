@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, removeTestData, type Launched, fromPage } from '../harness';
+import { launch, removeTestData, type Launched, openNamed } from '../harness';
 
 // Decks, boards and the other apps keeping one text per file, on the live copy (docs/design/live-documents.md,
 // live-text.ts). The other window is played by a second client of the host's live copy (window.mobius.live): it keeps
@@ -111,7 +111,7 @@ test('a deck another window opened first: changed here, it reaches that window, 
   mobius = await launch('about:blank', { userData });
   await expect(shell().locator('.core-status')).toHaveText('Core ready');
   await otherWindow('slides/Presentations/Offsite kickoff.md', DECK);
-  await go('Slides');
+  await openNamed(shell(), 'Offsite kickoff');
   const nav = shell().locator('.slides-page').getByRole('navigation', { name: 'Slides' });
   await expect(nav.getByRole('button')).toHaveCount(2);
   // The other window changes the first slide's title: it shows here.
@@ -142,8 +142,7 @@ test('a cell typed while the sheet changed somewhere else goes on top of that ch
   fs.writeFileSync(path.join(book, 'Gear.csv'), 'Item,Cost\nTent,120\nStove,\n');
   mobius = await launch('about:blank', { userData, tabsAt: 'top', lists: 'shown' });
   await expect(shell().locator('.core-status')).toHaveText('Core ready');
-  await go('Sheets');
-  await fromPage(shell(), 'Sheets', /^Camping/);
+  await openNamed(shell(), 'Camping');
   const grid = shell().getByRole('grid');
   await expect(grid.getByRole('gridcell', { name: 'B2', exact: true })).toHaveText('120');
   // Another window changes the tent's cost just as this one writes its cell: its write lands first, so this one's is

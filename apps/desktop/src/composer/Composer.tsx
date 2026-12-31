@@ -77,6 +77,8 @@ export interface ComposerProps {
   /** Home's message box: +, the permission, Talk, Dictate and Send. What is chosen now and then (mode, model, this
    *  computer, speaking aloud) is under +, and stands in the row only once it is brought out or set differently. */
   tidy?: boolean;
+  /** Words another place put in the box, with the steps that go along when they are sent. */
+  stepsFor?: { box: string; steps: string } | null;
   /** In an empty conversation: where three starters go, as plain text under the greeting, instead of chips here. */
   startersIn?: HTMLElement | null;
   /** How the ideas show where they are placed: centred chips (an empty chat), or rows of the panel's Actions list. */
@@ -158,7 +160,7 @@ function inMainWindow(): boolean {
 /** The last pictures dropped on the window that a composer took. */
 let droppedTaken = 0;
 
-export function Composer({ dropped = null, takeFocus = true, draft, onDraft, context, onContext, pictures, onPictures: setPictures, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, tidy = false, conversation }: ComposerProps) {
+export function Composer({ dropped = null, stepsFor = null, takeFocus = true, draft, onDraft, context, onContext, pictures, onPictures: setPictures, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, tidy = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -506,6 +508,7 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
   // Enter while a page or file is still being read sends once it is attached, so the message never goes without it.
   const sendWhenAdded = useRef(false);
   const starter = useRef<{ box: string; steps: string } | null>(null);
+  useEffect(() => { if (stepsFor) starter.current = stepsFor; }, [stepsFor]);
   const submit = (event?: FormEvent, background = false, later = false) => {
     event?.preventDefault();
     if (adding && canType && !listening && draft.trim().length > 0) {
@@ -527,7 +530,7 @@ export function Composer({ dropped = null, takeFocus = true, draft, onDraft, con
     // A starter's box words, finished by the person, are the message; its steps, with what they typed, go behind Details.
     const begun = starter.current;
     starter.current = null;
-    const text = begun && draft.startsWith(begun.box) ? withSteps(draft.trim(), begun.steps + draft.slice(begun.box.length).trim()) : draft;
+    const text = begun && draft.startsWith(begun.box) ? withSteps(draft.trim(), [begun.steps, draft.slice(begun.box.length).trim()].filter(Boolean).join(/\s$/.test(begun.steps) ? '' : '\n\n')) : draft;
     // While Mobius works: Enter tells it now, unless pictures go with it or Alt+Enter asks for after it finishes.
     const steerNow = !canSend && canSteer && !later && pictures.length === 0;
     // A plain command typed in Mobius ("open Calendar", "new note") runs at once, as Ctrl+K would, without the model.

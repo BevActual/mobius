@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { isNotesFailure, type MemoryItem, type WikiChange, type WikiVersion } from '@mobius/shared';
+import { withSteps, isNotesFailure, type MemoryItem, type WikiChange, type WikiVersion } from '@mobius/shared';
 import type { NotesState } from '../../../common/library/useNotes';
 import { useSharedChanges, whenWords } from '../../../common/people/folder-sharing';
 import { EmptyState } from '../../../common/basics/EmptyState';
@@ -177,7 +177,7 @@ export function WikiPage({ wiki, autoFocus, busy, onAsk }: { wiki: NotesState; a
   const sections = useMemo(() => pageSections(body), [body]);
   // Check against sources: Mobius re-reads the page's numbered sources and offers its fixes, dashed until kept.
   const check = path && onAsk ? (
-    <button type="button" className="doc-tool" aria-label="Check against sources" title="Check against sources: Mobius re-reads each source and offers fixes" disabled={busy} onClick={() => onAsk(checkPrompt(`wiki/${path}`, isoDay(new Date())))}>
+    <button type="button" className="doc-tool" aria-label="Check against sources" title="Check against sources: Mobius re-reads each source and offers fixes" disabled={busy} onClick={() => onAsk(withSteps('Check this page against its sources', checkPrompt(`wiki/${path}`, isoDay(new Date()))))}>
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5 8 14.5 16 5.5" /><path d="M3.5 3.5h6M3.5 6.5h3" /></svg>
     </button>
   ) : null;
@@ -185,7 +185,7 @@ export function WikiPage({ wiki, autoFocus, busy, onAsk }: { wiki: NotesState; a
   // The same three in the one-row bar: the check beside Style, an info box under Add, Versions under the page's name.
   const barOwn: DocBarOwn = {
     app: 'wiki',
-    tools: path && onAsk ? [{ label: 'Check against sources', title: 'Check against sources: Mobius re-reads each source and offers fixes', icon: CHECK_ICON, disabled: busy, run: () => onAsk(checkPrompt(`wiki/${path}`, isoDay(new Date()))) }] : [],
+    tools: path && onAsk ? [{ label: 'Check against sources', title: 'Check against sources: Mobius re-reads each source and offers fixes', icon: CHECK_ICON, disabled: busy, run: () => onAsk(withSteps('Check this page against its sources', checkPrompt(`wiki/${path}`, isoDay(new Date())))) }] : [],
     add: path && !head ? PAGE_KINDS.map((k, i) => ({ label: `Info box: ${k.name}`, separated: i === 0, run: () => setHead(newHead(k.id)) })) : [],
     name: canLook ? [{ label: 'Versions', checked: open, run: () => setOpen((o) => !o) }] : [],
   };
@@ -484,7 +484,7 @@ export function WantedPages({ wiki, onOpen, onAsk, busy = false }: { wiki: Notes
     <section className="skills-page wiki-page" aria-label="Wanted pages">
       <header className="kn-head"><h1>Wanted pages</h1></header>
       <p className="kn-lede">Pages your pages link to that are not written yet. Their links show red until they are.</p>
-      {onAsk && wanted.length > 0 && <div className="kn-drafts-acts"><button type="button" className="btn" disabled={busy} onClick={() => onAsk(draftPrompt(isoDay(new Date()), wiki.notebooks.flatMap((nb) => nb.pages.map((pg) => pg.title)), wanted.slice(0, 5).map((w) => w.title)))}>Draft {wanted.length === 1 ? 'it' : wanted.length <= 5 ? 'them' : 'the first five'} with Mobius</button></div>}
+      {onAsk && wanted.length > 0 && <div className="kn-drafts-acts"><button type="button" className="btn" disabled={busy} onClick={() => onAsk(withSteps(`Draft ${wanted.length === 1 ? 'the page that is missing' : 'the pages that are missing'}`, draftPrompt(isoDay(new Date()), wiki.notebooks.flatMap((nb) => nb.pages.map((pg) => pg.title)), wanted.slice(0, 5).map((w) => w.title))))}>Draft {wanted.length === 1 ? 'it' : wanted.length <= 5 ? 'them' : 'the first five'} with Mobius</button></div>}
       {wanted.length === 0 && <EmptyState app="wiki" title="Nothing wanted" line="Every page your pages link to is written." label="Nothing wanted" />}
       {wanted.length > 0 && (
         <ul className="wiki-lines" role="list" aria-label="Wanted pages">
@@ -494,7 +494,7 @@ export function WantedPages({ wiki, onOpen, onAsk, busy = false }: { wiki: Notes
                 <span className="wiki-line-text kn-red">{w.title}</span>
                 <span className="wiki-from-line">Linked from {w.from.map((f) => f.title).join(', ')}</span>
               </div>
-              {onAsk && <button type="button" className="btn" disabled={busy} title="Mobius drafts it from the Wikipedia article, with credit" onClick={() => onAsk(wikipediaPrompt(w.title, isoDay(new Date())))}>From Wikipedia</button>}
+              {onAsk && <button type="button" className="btn" disabled={busy} title="Mobius drafts it from the Wikipedia article, with credit" onClick={() => onAsk(withSteps(`Write a page about ${w.title} from Wikipedia`, wikipediaPrompt(w.title, isoDay(new Date()))))}>From Wikipedia</button>}
               <button type="button" className="btn" onClick={() => void write(w.path, w.title)}>Write it</button>
             </li>
           ))}

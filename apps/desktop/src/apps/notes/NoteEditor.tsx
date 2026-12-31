@@ -1,3 +1,4 @@
+import { withSteps } from '@mobius/shared';
 import { linesOf, listOf, useIn } from '../../common/between/handing';
 import { useHanded } from '../../common/between/useHanded';
 import { CarryOn } from '../../common/pages/CarryOn';
@@ -1413,7 +1414,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
           {meetingDone && (
             <div className="note-clip note-meeting" role="status">
               <span>The meeting is in this note.</span>
-              {onAsk && <button type="button" className="btn primary" onClick={() => { onAsk(meetingAsk(meetingDone.title, meetingDone.path)); setMeetingDone(null); }}>Fill in my notes</button>}
+              {onAsk && <button type="button" className="btn primary" onClick={() => { onAsk(withSteps('Fill in my notes from the meeting', meetingAsk(meetingDone.title, meetingDone.path))); setMeetingDone(null); }}>Fill in my notes</button>}
               <button type="button" className="btn" onClick={() => setMeetingDone(null)}>Done</button>
             </div>
           )}

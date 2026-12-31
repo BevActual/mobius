@@ -35,12 +35,15 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Docs');
   await shell().keyboard.press('Enter');
+  // With no document yet, Docs shows what can be started.
+  const starts = shell().getByRole('dialog', { name: 'Docs', exact: true });
+  await expect(editor().or(starts).first()).toBeVisible();
+  if (await starts.isVisible()) await starts.getByRole('button', { name: 'New document', exact: true }).click();
   await expect(editor()).toBeVisible();
 }
 
 test('a new document is written on the page with formatting and kept as Markdown, with its outline beside it', async () => {
   await start();
-  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'New document', exact: true }).click();
   await expect(page()).toBeVisible();
   await expect.poll(() => fs.existsSync(file('Documents/Untitled.md'))).toBe(true);
   await page().click();

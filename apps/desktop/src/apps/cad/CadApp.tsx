@@ -2,7 +2,7 @@ import { pictureFile, useInEntry } from '../../common/between/handing';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { canvasPicture, copyPicture, dataUrl, svgPicture } from './copy-picture';
 import { partShape } from './cad-give';
-import { isNotesFailure } from '@mobius/shared';
+import { withSteps, isNotesFailure } from '@mobius/shared';
 import { onCommand } from '../../common/basics/commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from '../../common/library/NotesSidebar';
 import { EmptyState } from '../../common/basics/EmptyState';
@@ -1112,7 +1112,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
       </SumsOf.Provider>
       <input ref={picker} type="file" accept=".step,.stp,.stl,.3mf,.dxf,model/step,model/stl,model/3mf,image/vnd.dxf" hidden aria-label="STEP, STL, 3MF or DXF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
       {note && <div className="cad-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
-      <PanelTab id="inspector" name={panelName} shown {...(desk ? { beside: strip ? null : panelName } : {})} onSay={onAsk && desk && !stressing && !milling ? (words) => onAsk(modelPrompt(words, part, sel, full)) : undefined}>
+      <PanelTab id="inspector" name={panelName} shown {...(desk ? { beside: strip ? null : panelName } : {})} onSay={onAsk && desk && !stressing && !milling ? (words) => onAsk(withSteps(words, modelPrompt(words, part, sel, full))) : undefined}>
         <SumsOf.Provider value={sums}><Sliding.Provider value={desk ? onMoving : null}>
         {stressing && stressSetup ? <StressPanel part={part} setup={stressSetup} edit={editStress} onCheckOther={(of) => { following.current = true; setStressing({ pick: part.stress?.of === of ? null : 'held', of }); }}
           pick={stressing.pick} onPick={(pick) => setStressing({ ...stressing, pick })} answer={answer} busy={stressBusy} failed={stressed?.text === stressText ? stressed?.failed ?? null : null} onCheck={() => void checkStress()}
@@ -1130,7 +1130,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
       </PanelTab>
       {checking && <PrintDialog onOpenChange={setChecking} part={part} path={path} mesh={full} {...(desk ? { onSave: () => void exportAs('3mf') } : {})} />}
       {listing && <PartsDialog onOpenChange={setListing} part={part} path={path} title={cad.page.title} onSheet={onSheet} onChoose={(id) => { setListing(false); setSelected(null); setComp(id); }} onCopied={() => setNote('Copied the parts list.')} />}
-      {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel?.name ?? null} onAsk={(words) => { setAsking(false); onAsk(modelPrompt(words, part, sel, full)); }} />}
+      {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel?.name ?? null} onAsk={(words) => { setAsking(false); onAsk(withSteps(words, modelPrompt(words, part, sel, full))); }} />}
       {(() => {
         const s = part.shapes.find((x) => x.id === outlining);
         return s && (s.kind === 'prism' || s.kind === 'turned') ? (

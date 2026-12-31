@@ -1,3 +1,4 @@
+import { splitSteps, withSteps } from '@mobius/shared';
 /**
  * Health (docs/apps/write-and-plan.md, Health): what a person eats, how they train and the numbers they keep an eye on, in plain
  * files (docs/agent/health.md). Three pages: Today, Workouts and Trends. Food typed in words is looked up in a table on
@@ -86,7 +87,10 @@ export function HealthView({ health: notes, onAsk }: { health: NotesState; onAsk
   }, [typed, view, nutrients, !!number, !!savedMeal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const happenedNow = useCallback((): Happened => now.current.happened ?? { food: [], sets: [], numbers: [] }, [now]);
-  const ask = (words: string, images?: string[]) => onAsk?.(`${words}\n\nMy health record is health/${path ?? ''}.`, images);
+  const ask = (words: string, images?: string[]) => {
+    const { shown, steps } = splitSteps(words);
+    onAsk?.(withSteps(shown, `${steps ? `${steps} ` : ''}My health record is health/${path ?? ''}.`), images);
+  };
 
   /** The first thing written down makes the record it goes in. */
   const start = async (): Promise<boolean> => {
@@ -153,7 +157,7 @@ export function HealthView({ health: notes, onAsk }: { health: NotesState; onAsk
     if (!small || !p) { setNote('That picture could not be read. A JPEG or PNG works.'); return; }
     const when = new Date(), r = await window.mobius.health?.attach?.(p, `Meal ${dateOf(when)} ${clockOf(when).replace(':', '.')}.jpg`, small.base64);
     if (!r || 'message' in r) { setNote(`The photo was not kept${r && 'message' in r ? `: ${r.message}` : '.'}`); return; }
-    onAsk?.(`This is a photo of what I ate${date === today ? '' : ` on ${date}`}. It is kept at health/${p.replace(/\.json$/, '')} files/${r.name}${' '}(look.picture shows it to you, if you don't see it here). Say what is on the plate, look each food up in the food table, and log the meal in Health: path health/${p}, photo "${r.name}", date ${date}${date === today ? `, time ${clockOf(when)}` : ''}, and a guess at the grams of each. In its note, say in one short sentence what a photo can't show.`, [small.dataUrl]);
+    onAsk?.(withSteps(`This is a photo of what I ate${date === today ? '' : ` on ${date}`}.`, `It is kept at health/${p.replace(/\.json$/, '')} files/${r.name}${' '}(look.picture shows it to you, if you don't see it here). Say what is on the plate, look each food up in the food table, and log the meal in Health: path health/${p}, photo "${r.name}", date ${date}${date === today ? `, time ${clockOf(when)}` : ''}, and a guess at the grams of each. In its note, say in one short sentence what a photo can't show.`), [small.dataUrl]);
   };
 
   /** Keeps a meal Mobius put there. One it put right takes the place of the meal it was made from. */

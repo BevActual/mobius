@@ -4,6 +4,7 @@
  * in the person's own Python or Node.js (Mobius installs nothing), in the notebook's folder, so files beside it can be
  * read; SQL cells (`%%sql <database>`) read the person's databases, and `%%sql sheet:<workbook>` a workbook's sheets. A table can be shown as a chart.
  */
+import { withSteps } from '@mobius/shared';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { NotebookVar } from '@mobius/shared';
 import { NotesSidebar, newItemIn, startPage } from '../../../common/library/NotesSidebar';
@@ -205,7 +206,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
       )}
       <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => {
         setAsking(false);
-        if (parsed) onAsk?.(notebookPrompt(words, notebookOutline(parsed), databases, books));
+        if (parsed) onAsk?.(withSteps(words, notebookPrompt(words, notebookOutline(parsed), databases, books)));
       }} />
     </section>
   );

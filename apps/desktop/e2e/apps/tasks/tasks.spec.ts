@@ -25,7 +25,6 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 const bar = (): Locator => shell().getByRole('toolbar', { name: 'Tools' });
 /** The tools in the bar, by name, in order. */
-const inBar = () => bar().getByRole('button').evaluateAll((all) => all.filter((b) => b.checkVisibility()).map((b) => b.getAttribute('aria-label')));
 const page = (): Locator => shell().locator('.tasks-page');
 /** A shared pop-up in Details (Repeat, List): open it and pick a choice by its words. */
 async function choose(scope: Locator, label: string, choice: string): Promise<void> {

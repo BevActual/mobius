@@ -186,7 +186,8 @@ test('furniture: choose a piece, put it by a wall, turn it, size it, move it, an
   await expect.poll(() => pieces().find((p) => p.kind === 'double-bed')?.turn).toBe(180);
 
   // The Inspector sizes it and colours it; Delete removes it, Undo brings it back.
-  await inspector().getByLabel('Width').fill('1.8');
+  await inspector().getByRole('slider', { name: 'Width' }).fill('180');
+  await inspector().getByRole('slider', { name: 'Width' }).press('Tab');
   await expect.poll(() => pieces().find((p) => p.kind === 'double-bed')?.w).toBe(1.8);
   await inspector().getByRole('button', { name: 'Navy' }).click();
   await expect.poll(() => pieces().find((p) => p.kind === 'double-bed')?.colour).toBe('#3f4a5a');

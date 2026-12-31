@@ -35,7 +35,7 @@ const over = () => shell().locator('.files-over');
 
 async function start(replies: ModelReply[] = []): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, stored: { 'mobius.files.view': 'list' }, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
 }
 async function openFiles(): Promise<void> {
@@ -56,7 +56,7 @@ test('Files shows the workspace as a drive, folder by folder, and a file opens i
   await notes.dblclick();
   await expect(title()).toHaveText('Notes');
   await page.getByRole('row', { name: 'Work', exact: true }).dblclick();
-  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › Notes › Work');
+  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('All files › Notes › Work');
   // Back and Forward, over the files, walk the folders visited; the sidebar lists the workspace's folders.
   await over().getByRole('button', { name: 'Back' }).click();
   await expect(title()).toHaveText('Notes');
@@ -140,7 +140,7 @@ test('what Mobius made is in Made by Mobius, dashed in the drive, until it is ke
   await side.getByRole('button', { name: /Made by Mobius/ }).click();
   const made = shell().getByRole('region', { name: 'Made by Mobius', exact: true });
   await expect(made.getByRole('option', { name: 'Work / Brief, from Mobius' })).toHaveAttribute('data-proposed');
-  await side.getByRole('button', { name: 'Workspace' }).click();
+  await side.getByRole('button', { name: 'All files' }).click();
   const page = shell().getByRole('region', { name: 'Files', exact: true });
   // A folder holding something from Mobius has an indigo dot here, and a count in the sidebar until it is looked in.
   await expect(page.getByRole('row', { name: 'notes, from Mobius' }).getByRole('img', { name: '1 from Mobius' })).toBeVisible();
@@ -378,10 +378,10 @@ test('several files are picked with Ctrl, Shift and Ctrl+A; Duplicate, Copy and 
   await row('Notes.md').click({ modifiers: ['Control'] });
   await row('Notes.md').press('Control+c');
   await row('Archive').dblclick();
-  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › Notes › Work › Archive');
+  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('All files › Notes › Work › Archive');
   // Alt+Up goes up a folder and back down, as in Explorer.
   await shell().keyboard.press('Alt+ArrowUp');
-  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › Notes › Work');
+  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('All files › Notes › Work');
   await row('Archive').dblclick();
   await page.getByRole('grid', { name: 'Files in this folder' }).or(page.getByText('This folder is empty')).first().waitFor();
   await shell().keyboard.press('Control+v');
@@ -516,7 +516,7 @@ test('the Trash lists what was trashed and where it was, puts it back there, and
   expect(fs.readFileSync(path.join(userData, 'workspace', 'notes', 'Work', 'Plan.md'), 'utf8')).toBe('# Plan\n');
 
   // Gone for good only after saying so: Cancel keeps it, Delete empties the Trash.
-  await side.getByRole('button', { name: 'Workspace' }).click();
+  await side.getByRole('button', { name: 'All files' }).click();
   await page.getByRole('row', { name: 'Notes', exact: true }).dblclick();
   await page.getByRole('row', { name: 'Work', exact: true }).dblclick();
   await page.getByRole('row', { name: 'Plan.md', exact: true }).click();
@@ -594,7 +594,7 @@ test('a drive on the person\'s own server: added from its address, browsed, and 
     await expect(title()).toHaveText('Shared');
     const budget = drive.getByRole('row', { name: 'Budget.csv', exact: true });
     await expect(budget).toContainText('CSV');
-    const workspaceRow = side.getByRole('button', { name: 'Workspace', exact: true });
+    const workspaceRow = side.getByRole('button', { name: 'All files', exact: true });
     let dataTransfer = await shell().evaluateHandle(() => new DataTransfer());
     await budget.dispatchEvent('dragstart', { dataTransfer });
     await workspaceRow.dispatchEvent('dragover', { dataTransfer });
@@ -696,7 +696,7 @@ test('Files pairs a folder with a drive, says how its sync stands, pauses, signs
     await expect(shell().getByRole('region', { name: 'Cloud drive' })).toBeVisible();
 
     // Sync is off until the person pairs a folder: right-click it, Sync with a drive…, Start syncing.
-    await side.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await side.getByRole('button', { name: 'All files', exact: true }).click();
     const files = shell().getByRole('region', { name: 'Files', exact: true });
     await files.getByRole('row', { name: 'Notes', exact: true }).click({ button: 'right' });
     await shell().getByRole('menuitem', { name: 'Sync with a drive…' }).click();
@@ -731,7 +731,7 @@ test('Files pairs a folder with a drive, says how its sync stands, pauses, signs
     await expect(line).toContainText('Up to date', { timeout: 20_000 });
 
     // Stop syncing asks first, and changes no files on either side.
-    await side.getByRole('button', { name: 'Workspace', exact: true }).click();
+    await side.getByRole('button', { name: 'All files', exact: true }).click();
     await files.getByRole('row', { name: 'Notes', exact: true }).click({ button: 'right' });
     await shell().getByRole('menuitem', { name: 'Stop syncing…' }).click();
     await shell().getByRole('alertdialog').getByRole('button', { name: 'Stop syncing' }).click();
@@ -779,7 +779,7 @@ test('Recents, search everywhere, favorites, adding files from the computer, and
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-recents.png') }); }
 
   // Search everywhere: from the Workspace, a file two folders down; Show in folder goes to it, picked.
-  await side().getByRole('button', { name: 'Workspace' }).click();
+  await side().getByRole('button', { name: 'All files' }).click();
   await shell().getByRole('searchbox', { name: 'Search this folder' }).fill('lisbon');
   await shell().getByRole('radiogroup', { name: 'Search in' }).getByRole('radio', { name: 'Everywhere' }).click();
   const found = shell().getByRole('grid', { name: 'Found everywhere' });
@@ -793,7 +793,7 @@ test('Recents, search everywhere, favorites, adding files from the computer, and
   await shell().getByRole('radiogroup', { name: 'Search in' }).waitFor({ state: 'detached' });
 
   // Favourites: a folder pinned to the sidebar from its menu, and taken off again.
-  await side().getByRole('button', { name: 'Workspace' }).click();
+  await side().getByRole('button', { name: 'All files' }).click();
   await page.getByRole('row', { name: 'Trips', exact: true }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Add to Favorites' }).click();
   const favourites = side().getByRole('region', { name: 'Favorites' });
@@ -879,7 +879,7 @@ test('column view: a column for each folder on the way down, the chosen folder�
   // → goes into it: the workspace becomes the column before, Notes marked in it.
   await page.getByRole('row', { name: 'Notes', exact: true }).press('ArrowRight');
   await expect(title()).toHaveText('Notes');
-  await expect(page.getByRole('list', { name: 'Workspace' }).getByRole('listitem', { name: 'Notes' })).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByRole('list', { name: 'All files' }).getByRole('listitem', { name: 'Notes' })).toHaveAttribute('aria-current', 'true');
   await page.getByRole('row', { name: 'Work', exact: true }).press('ArrowRight');
   await expect(page.getByRole('row', { name: 'Plan.md', exact: true })).toBeVisible();
   await page.getByRole('row', { name: 'Plan.md', exact: true }).click();
@@ -888,7 +888,7 @@ test('column view: a column for each folder on the way down, the chosen folder�
   await page.getByRole('row', { name: 'Plan.md', exact: true }).press('ArrowLeft');
   await expect(page.getByRole('row', { name: 'Work', exact: true })).toHaveAttribute('aria-selected', 'true');
   // A row in an earlier column: its folder opens with it chosen.
-  await page.getByRole('list', { name: 'Workspace' }).getByRole('listitem', { name: 'Notes' }).click();
+  await page.getByRole('list', { name: 'All files' }).getByRole('listitem', { name: 'Notes' }).click();
   await expect(title()).toHaveText('Workspace');
   await expect(page.getByRole('row', { name: 'Notes', exact: true })).toHaveAttribute('aria-selected', 'true');
   // The view is remembered.
@@ -982,18 +982,18 @@ test('Go to folder takes a typed path, in any case, offers the folders that fit,
   await box.fill('NOTES/work/q4 PLANS');
   await box.press('Enter');
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › Notes › Work › Q4 plans');
+  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('All files › Notes › Work › Q4 plans');
   // The panel's search takes a folder's path too; other words stay a search.
   const search = shell().getByRole('complementary', { name: 'Places' }).getByRole('searchbox');
   await search.fill('notes/work');
   await search.press('Enter');
-  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › Notes › Work');
+  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('All files › Notes › Work');
   await expect(search).toHaveValue('');
   // From the folder's name too; ".." goes up from here.
   await runTool(shell(), 'Go to folder…');
   await box.fill('..');
   await box.press('Enter');
-  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › Notes');
+  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('All files › Notes');
 });
 
 test('the pictures view says what it is sorted by, and its menu changes it', async () => {

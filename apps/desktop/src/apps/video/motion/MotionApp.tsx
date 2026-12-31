@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { isNotesFailure } from '@mobius/shared';
+import { withSteps, isNotesFailure } from '@mobius/shared';
 import { onCommand } from '../../../common/basics/commands';
 import { newItemIn } from '../../../common/library/NotesSidebar';
 import { MOTION_WORDS } from '../../../common/people/guest-words';
@@ -573,7 +573,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
       )}
       {note && <div className="mo-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
 
-      <PanelTab id="inspector" name="Inspector" shown beside={sel ? `${sel.name}${chosenMove ? `, ${moveWords(phase, chosenMove).toLowerCase()}` : ''}` : null} onSay={onAsk && sel ? (words) => { showPanel('mobius'); onAsk(animatePrompt(words, comp, sel, time)); } : undefined}>
+      <PanelTab id="inspector" name="Inspector" shown beside={sel ? `${sel.name}${chosenMove ? `, ${moveWords(phase, chosenMove).toLowerCase()}` : ''}` : null} onSay={onAsk && sel ? (words) => { showPanel('mobius'); onAsk(withSteps(words, animatePrompt(words, comp, sel, time))); } : undefined}>
         <MotionPanel card={foot} comp={comp} sel={sel} time={time} keySel={keySel} page={page} phase={phase} onPage={setPage} onPhase={setPhase} change={change} onKey={setKeySel}
           onPlay={(from, to) => { setTime(Math.max(0, from - 0.15)); setUntil(Math.min(comp.stage.duration, to + 0.15)); setPlaying(true); }}
           onSettings={() => setSettingUp(true)} onSlide={() => setFromSlides(true)} onMobius={onAsk ? () => setAsking(true) : undefined} />
@@ -582,7 +582,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
         setAsking(false);
         if (!onAsk) return;
         showPanel('mobius');
-        onAsk(animatePrompt(words, comp, sel, time));
+        onAsk(withSteps(words, animatePrompt(words, comp, sel, time)));
       }} />
       <VideoDialog open={toVideo} onOpenChange={setToVideo} seconds={comp.stage.duration} onSend={(project) => { setToVideo(false); void sendToVideo(project); }} />
       <SlideDialog open={fromSlides} onOpenChange={setFromSlides} adding={comp.layers.length > 0} onMake={(deck, slideIndex) => { setFromSlides(false); void makeFromSlide(deck, slideIndex); }} />

@@ -83,23 +83,23 @@ async function ask(answer = 'In March it costs 1,300 less.'): Promise<void> {
   await shell().keyboard.type('we move the build to March?');
   await expect(box).toHaveText(/^What if we move the build to March\?$/).catch(async () => expect(box).toHaveValue('What if we move the build to March?'));
   await shell().keyboard.press('Enter');
-  await expect(shell().getByText(answer)).toBeVisible({ timeout: 20_000 });
+  await expect(shell().getByRole('log', { name: 'Conversation' }).getByText(answer)).toBeVisible({ timeout: 20_000 });
   await goToPlace(shell(), 'Desk');
+  // The answer is put away, so what the two ways hold is in full view.
+  const said = shell().getByRole('region', { name: 'Your answer' });
+  if (await said.isVisible()) await said.getByRole('button', { name: 'Close', exact: true }).click();
 }
 
 test('a space is tried another way, seen side by side and in its apps, then kept and put back', async () => {
   test.setTimeout(120_000);
   await begin(MARCH);
   await ask();
-  await shell().getByRole('button', { name: /New (chat|thread)/ }).first().click().catch(() => undefined);
   const both = shell().getByRole('region', { name: 'Two ways' });
   await expect(both).toContainText('Nothing real changes until you keep one.');
   await expect(both.getByRole('region', { name: 'In March' })).toContainText('53,200');
   await expect(both.getByRole('region', { name: 'As planned' })).toContainText('54,500');
   await expect(both.getByRole('button', { name: /Build brief/ })).toContainText('March 8');
   await expect(both.getByRole('button', { name: /P2 budget/ })).toContainText('Total 53,200, 1 more');
-  // Docs opened beside the chat, as anything Mobius changes does; Home has the window to itself again.
-  await shell().getByRole('button', { name: 'Close Docs pane' }).click();
   await screen('home');
   // Nothing real has changed.
   expect(kept('docs/Kestrel/Build brief.md')).toBe(BRIEF);
@@ -168,7 +168,6 @@ test('a space is tried another way, seen side by side and in its apps, then kept
 test('keeping things as planned leaves the real files alone, and the other way can be tried again or deleted', async () => {
   await begin(MARCH);
   await ask();
-  await shell().getByRole('button', { name: /New (chat|thread)/ }).first().click().catch(() => undefined);
   const both = shell().getByRole('region', { name: 'Two ways' });
   await both.getByRole('button', { name: 'Keep as planned' }).click();
   await expect(both).toHaveCount(0);
@@ -264,13 +263,11 @@ test('a deck, a design, a whiteboard and a task list are tried another way too',
     says(['All four are ready to look at.']),
   ]);
   await ask('All four are ready to look at.');
-  await shell().getByRole('button', { name: /New (chat|thread)/ }).first().click().catch(() => undefined);
   const both = shell().getByRole('region', { name: 'Two ways' });
   await expect(both.getByRole('button', { name: /^Pitch ?, Slides/ })).toContainText('Open in March');
   await expect(both.getByRole('button', { name: /^Poster ?, Design/ })).toContainText('Open in March');
   await expect(both.getByRole('button', { name: /^Ideas ?, Whiteboard/ })).toContainText('Order in March');
   await expect(both.getByRole('button', { name: /^Build ?, Tasks/ })).toContainText('due March 11');
-  await shell().getByRole('button', { name: 'Close Slides pane' }).click();
   await screen('four-home');
   for (const [file, text] of [['slides/Kestrel/Pitch.md', PITCH], ['designs/Kestrel/Poster.json', DESIGN], ['boards/Kestrel/Ideas.json', IDEAS], ['tasks/Build.md', TODO]] as const) expect(kept(file)).toBe(text);
 

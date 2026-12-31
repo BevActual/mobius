@@ -5,6 +5,7 @@
  * what came back in Answers. "Save as a web page" makes one HTML file that works anywhere with no server: whoever fills
  * it in sends back a small answer file, and "Bring in answers" adds it.
  */
+import { withSteps } from '@mobius/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NotesSidebar, newItemIn, startPage } from '../../../common/library/NotesSidebar';
 import { FORMS_WORDS } from '../../../common/people/guest-words';
@@ -282,7 +283,7 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
       <div className="forms-main">
         {one && !desk && <OverViews>{views}</OverViews>}
         {view === 'edit' && desk ? <FormsDesk key={path} form={form} title={title} chosen={chosen} table={answers} onChoose={setChosen} onChange={change} onAnswers={() => setView('answers')} onAddEvent={addEvent}
-          onSumUp={onAsk && ((q) => onAsk(formsPrompt(`Say in a few lines what people answered to "${q.title}", and change nothing`, path, form, table)))} />
+          onSumUp={onAsk && ((q) => onAsk(withSteps(`Say in a few lines what people answered to "${q.title}", and change nothing`, formsPrompt(`Say in a few lines what people answered to "${q.title}", and change nothing`, path, form, table))))} />
           : view === 'edit' ? <Editor form={form} title={title} chosen={chosen} onChoose={setChosen} onChange={change} onAdd={add} />
           : view === 'fill' ? <Fill key={path} form={form} title={title} onSubmit={submit} results={table} onAddEvent={addEvent} />
           : <AnswersView first={desk ? 'each' : 'summary'} form={form} table={table} loading={answers === null} onSend={() => setSending(true)} onFill={() => setView('fill')} onSave={() => void saveWebPage()} onPresent={() => setPresenting(true)} onAddEvent={addEvent} onDelete={(row) => void deleteAnswer(row)} />}
@@ -291,7 +292,7 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
       {note && <p className="forms-note" role="status">{note}{putBack && note === 'Deleted one answer.' && <button type="button" className="forms-note-undo" onClick={() => { const t = putBack; setPutBack(null); setNote(null); void writeAnswers(t); }}>Undo</button>}</p>}
       {presenting && <Present form={form} title={title} table={table} onClose={() => setPresenting(false)} />}
 
-      <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(formsPrompt(words, path, form, table)); }} />
+      <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(withSteps(words, formsPrompt(words, path, form, table))); }} />
       {sending && <SendDialog form={form} title={title} onClose={() => setSending(false)} onSave={async (send) => {
         setSending(false);
         const { send: _old, ...rest } = form;

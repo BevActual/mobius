@@ -735,7 +735,8 @@ test('an animation from Paint goes over the shots, see-through and still the one
   const page = shell().getByRole('img', { name: 'The leap, 320 × 180' });
   await expect(page).toBeVisible();
   await expect(shell().getByRole('group', { name: 'Timeline' })).toBeVisible();
-  await shell().waitForTimeout(500);
+  // The page comes to rest once the timeline under it has opened.
+  await expect.poll(async () => { const a = (await page.boundingBox())!.y; await shell().waitForTimeout(300); return (await page.boundingBox())!.y - a; }).toBe(0);
   const sheet = (await page.boundingBox())!, y = sheet.y + sheet.height / 2;
   await shell().mouse.move(sheet.x + sheet.width * 0.4, y);
   await shell().mouse.down();
@@ -937,7 +938,7 @@ test('cutting the pauses takes the quiet out of what is said, closes the film up
   await start();
   await expect(timeline().getByRole('option')).toHaveCount(2);
   await videoPart('Cut');
-  await shell().getByRole('button', { name: 'Cut the pauses' }).click();
+  await runTool(shell(), 'Cut the pauses');
   await expect(shell().getByRole('status').filter({ hasText: 'Cut 3 pauses' })).toContainText('seconds shorter');
   await expect(timeline().getByRole('option')).toHaveCount(3);
   await expect.poll(() => saved().shots.map((s) => s.clip)).toEqual(['voice.wav', 'voice.wav', 'terrace.webm']);
@@ -956,7 +957,7 @@ test('cutting the pauses takes the quiet out of what is said, closes the film up
   await expect(shell().getByRole('status').filter({ hasText: 'Cut 3 pauses' })).toHaveCount(0);
   // The picture alone, whose sound is off, has nothing to cut.
   await timeline().getByRole('option').nth(1).click();
-  await shell().getByRole('button', { name: 'Cut the pauses' }).click();
+  await runTool(shell(), 'Cut the pauses');
   await expect(shell().getByRole('status').filter({ hasText: 'plays without its sound' })).toBeVisible();
 });
 
@@ -1102,7 +1103,7 @@ test('color: a film look, a wheel, another shot matched, and the exported pictur
   // The still frame saved is what the viewer shows: drawn by the canvas with the same filter, not as it was shot.
   const picture = async () => {
     fs.rmSync(path.join(project(), 'Exports'), { recursive: true, force: true });
-    await shell().getByRole('button', { name: 'Save still frame' }).click();
+    await runTool(shell(), 'Save still frame');
     const dir = path.join(project(), 'Exports');
     await expect.poll(() => (fs.existsSync(dir) ? fs.readdirSync(dir).length : 0)).toBe(1);
     const png = fs.readFileSync(path.join(dir, fs.readdirSync(dir)[0]!)).toString('base64');
@@ -1139,8 +1140,8 @@ test('a title set in a style, coming in word by word, a second line, a wipe and 
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-transitions.png') }); }
   await videoPart('Titles');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-titles.png') }); }
-  await videoPart('Cut');
   await shell().keyboard.press('Escape');
+  await filmSettings();
   await shell().getByRole('checkbox', { name: 'Cinema bars' }).check();
   await expect.poll(() => (saved() as unknown as { bars?: boolean }).bars).toBe(true);
   await expect(shell().locator('.video-frame .video-title')).toContainText('A film by nobody');

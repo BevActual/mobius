@@ -205,7 +205,7 @@ test('in the panel beside the work, nothing in the message box overlaps while Mo
   expect(clashes).toEqual([]);
 });
 
-test('a chat begun from Home is not listed as about the note that was open before; one begun in the note is', async () => {
+test('a thread begun on the Desk is not listed as about the note that was open before; one begun in the note is', async () => {
   model = await startModel([says(['A quiet day.']), says(['Looks fine.'])]);
   mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;
@@ -219,8 +219,8 @@ test('a chat begun from Home is not listed as about the note that was open befor
   };
   await openPlan();
   await goToPlace(shell, 'Desk');
-  await composer.fill('How is my day?');
-  await composer.press('Enter');
+  await shell.getByRole('region', { name: 'The Desk' }).getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('How is my day?');
+  await shell.keyboard.press('Enter');
   await expect(shell.getByRole('log', { name: 'Conversation' })).toContainText('A quiet day.');
   await expect.poll(about).toEqual([]);
 

@@ -4,6 +4,7 @@
  * comes back is worked out from those by FSRS (fsrs.ts). Study shows today's cards, Cards edits them (plain cards,
  * cloze blanks, pictures), Progress shows what is coming. Mobius makes cards from a page in Notes, Docs or Knowledge.
  */
+import { withSteps } from '@mobius/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NotesSidebar, newItemIn, startPage } from '../../../common/library/NotesSidebar';
 import { CARDS_WORDS } from '../../../common/people/guest-words';
@@ -192,7 +193,7 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
         setOptions(false);
         change({ ...deck, newPerDay: newPerDay === (deck.newPerDay ?? NEW_PER_DAY) ? deck.newPerDay : newPerDay, retention: retention === RETENTION ? undefined : retention });
       }} />
-      <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(cardsPrompt(words, path, deck)); }} />
+      <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(withSteps(words, cardsPrompt(words, path, deck))); }} />
     </section>
   );
 }

@@ -27,7 +27,7 @@ import { COVERAGE_FILES, coverageArgs, readCoverage, type Coverage } from './cod
 import { linkOutput, packageManager, projectFile, projectTasks, type CodeTask, type OutputPlace } from './code-tasks';
 import { START_BRANCH_EVENT, branchWaits, takeBranchName } from './code-branch';
 import { EXTENSIONS_CHANGED } from './code-grammar';
-import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeEntry, type CodeSearchQuery, type CodeSearchResult, type CodeFound, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
+import { withSteps, isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeEntry, type CodeSearchQuery, type CodeSearchResult, type CodeFound, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
 import { TurnRunningContext } from '../../review/ReviewBar';
 import { SideNew, type Start } from '../../common/library/SideNew';
 import { GuestList } from '../../common/people/GuestList';
@@ -1488,7 +1488,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     edit: (line: number) => { if (!debug.breakpoints.get(path)?.some((b) => b.line === line)) debug.toggle(path, line); debug.edit({ path, line }); setShowDebug((n) => n + 1); },
   } : undefined);
   /** Fix with Mobius, for a problem in a file (the open one travels with the message; Mobius reads others itself). */
-  const fixFor = (path: string, problem: CodeProblem, project = code.project) => { if (onAsk && project) onAsk(fixPrompt(project, path, problem)); };
+  const fixFor = (path: string, problem: CodeProblem, project = code.project) => { if (onAsk && project) onAsk(withSteps(`Fix this: ${problem.message.split('\n')[0]!.slice(0, 200)}`, fixPrompt(project, path, problem))); };
   const fixIn = (state: CodeState | null) => (onAsk && !busy && state?.open ? (p: CodeProblem) => fixFor(state.open!.path, p, state.project) : undefined);
   /** Run buttons beside a pane's tests: the file saved first, then the project's test command narrowed to that test. */
   const runnerFor = (state: CodeState): ComponentProps<typeof CodeText>['runner'] => {
@@ -1915,7 +1915,7 @@ function PreviewNotice({ code, lsp, preview, onAsk, onDraft }: { code: CodeState
         <span className="ed-hover-mark" aria-hidden="true" />
         <span className="code-preview-text">The page has an error: {error.message}{where ? ` · ${where}` : ''}{more}</span>
         {file && <Button kind="quiet" onClick={() => void lsp.goTo({ path: file, line: Math.max(0, (error.line ?? 1) - 1), character: Math.max(0, (error.column ?? 1) - 1) })}>Go to it</Button>}
-        {onAsk && <Button kind="quiet" onClick={() => { onAsk(`The preview of the Code project "${project}" shows this error:\n${error.message}${where ? `\nat ${where}${error.column ? `:${error.column}` : ''}` : ''}${error.stack ? `\n${error.stack}` : ''}\nFind the cause in the project and fix it, then check the page with code.preview.`); preview.clearErrors(); }}>Fix with Mobius</Button>}
+        {onAsk && <Button kind="quiet" onClick={() => { onAsk(withSteps(`Fix this error on the page: ${error.message.split('\n')[0]!.slice(0, 200)}`, `The preview of the Code project "${project}" shows this error:\n${error.message}${where ? `\nat ${where}${error.column ? `:${error.column}` : ''}` : ''}${error.stack ? `\n${error.stack}` : ''}\nFind the cause in the project and fix it, then check the page with code.preview.`)); preview.clearErrors(); }}>Fix with Mobius</Button>}
         <button type="button" className="ed-peek-close" aria-label="Dismiss" onClick={preview.clearErrors}>×</button>
       </div>
     );

@@ -731,7 +731,7 @@ export async function openNamed(shell: Page, name: string): Promise<void> {
 export const fromPage = (shell: Page, app: string, name: string | RegExp): Promise<void> => shell.getByRole('dialog', { name: app, exact: true }).getByRole('button', { name }).first().click();
 
 /** Opens one of the places that are no app: the Desk, Activity, Store or Settings. */
-export async function goToPlace(shell: Page, name: 'Desk' | 'Activity' | 'Store' | 'Settings'): Promise<void> {
+export async function goToPlace(shell: Page, name: 'Desk' | 'Activity' | 'Agents' | 'Store' | 'Settings'): Promise<void> {
   if (name === 'Desk') return toDesk(shell);
   const launcher = await findBy(shell, name);
   await launcher.getByRole('option', { name: rowOf(name) }).first().click();

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { goTo, goToPlace, launch, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
+import { goToPlace, launch, startFixture, type Fixture, type Launched, removeTestData } from '../../harness';
 import { says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 let fixture: Fixture;
@@ -25,7 +25,7 @@ test.afterEach(async () => {
 async function start(replies: ModelReply[] = [], system = ''): Promise<void> {
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model', ...(system ? { MOBIUS_AGENT_SYSTEM: system } : {}) } });
-  await expect(shell().getByRole('region', { name: 'The Desk' })).toBeVisible({ timeout: 15_000 });
+  await goToPlace(shell(), 'Desk');
 }
 const shell = () => mobius!.shell;
 const composer = (): Locator => shell().getByRole('textbox', { name: 'Message Mobius' });
@@ -45,12 +45,13 @@ const say = async (text: string) => {
 const inHand = (): Locator => shell().getByRole('region', { name: 'Your answer' });
 /** Agents is found by its name: your agents at the left, the chosen one's page beside them. */
 const openAgents = async () => {
-  await goTo(shell(), 'Agents');
+  await goToPlace(shell(), 'Agents');
   await expect(list().getByRole('region', { name: 'Agents' })).toBeVisible();
 };
 /** Asked on the Desk's own field, with nothing in hand. */
 const askDesk = async (text: string) => {
   await goToPlace(shell(), 'Desk');
+  if (await inHand().isVisible()) await inHand().getByRole('button', { name: 'Close', exact: true }).click();
   const field = shell().getByRole('region', { name: 'The Desk' }).getByRole('combobox', { name: 'Find apps, pages and commands' });
   await field.fill(text);
   await shell().getByRole('option', { name: /Ask/ }).first().waitFor();
@@ -193,7 +194,7 @@ test('bots and their sessions are still there after a restart', async () => {
   await expect(log().locator('.msg.assistant')).toHaveText('kept');
   await mobius!.close({ keepUserData: true });
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'chat-model' } });
-  await expect(shell().getByRole('region', { name: 'The Desk' })).toBeVisible({ timeout: 15_000 });
+  await goToPlace(shell(), 'Desk');
   await openAgents();
   await expect(list().getByRole('region', { name: 'Agents' })).toContainText('Keeper');
   // Its model is on its page.
@@ -230,7 +231,7 @@ test('bots can be moved up and down, Mobius stays first, and the order is kept',
   await expect(shell().getByRole('menu')).toHaveCount(0);
   await mobius!.close({ keepUserData: true });
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'chat-model' } });
-  await expect(shell().getByRole('region', { name: 'The Desk' })).toBeVisible({ timeout: 15_000 });
+  await goToPlace(shell(), 'Desk');
   await openAgents();
   await expect.poll(names).toEqual(['Mobius', 'Gamma', 'Alpha', 'Beta']);
 });
@@ -258,8 +259,10 @@ test('a conversation can be made a bot: its form is filled in from it, says what
   expect(schedules.find((s) => s.title === 'Week planner')?.bot).toMatch(/^[a-z0-9]{6}$/);
 });
 
-test('a job sent to the server shows under Mobius in Agents and comes back to Home’s Inbox to keep', async () => {
-  await start();
+test('a job sent to the server shows under Mobius in Agents and comes back to the Desk to keep', async () => {
+  await start([says(['Good morning.'])]);
+  await askDesk('Good morning');
+  await expect(log().locator('.msg.assistant')).toHaveText('Good morning.');
   await shell().evaluate(() => {
     type Job = { id: string; ask: string; app: string | null; from: string; at: number; state: string; result?: string; changed?: string[]; updated: number; here: boolean };
     const w = window as unknown as { jobs: Job[]; kept: string[] };
@@ -291,11 +294,11 @@ test('a job sent to the server shows under Mobius in Agents and comes back to Ho
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'jobs-agents.png') }); }
 
   await goToPlace(shell(), 'Desk');
-  const inbox = shell().getByRole('group', { name: 'Needs you' });
+  const inbox = shell().getByRole('region', { name: 'Needs you', exact: true });
   await expect(inbox).toContainText('Tidy the meeting notes');
   await expect(inbox).not.toContainText('Summarize this week’s mail');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'jobs-inbox.png') }); }
-  await inbox.getByRole('button', { name: 'Keep Tidy the meeting notes' }).click();
+  await inbox.getByRole('button', { name: 'Keep: Tidy the meeting notes' }).click();
   await expect(inbox.getByText('Tidy the meeting notes')).toHaveCount(0);
   expect(await shell().evaluate(() => (window as unknown as { kept: string[] }).kept)).toEqual(['j1']);
 });

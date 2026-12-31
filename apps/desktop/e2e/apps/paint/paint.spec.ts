@@ -1810,8 +1810,8 @@ test('the picture runs to the window’s edge, with the tools and the brush over
   }
 });
 
-for (const withDesk of [true, false]) test(`with the Desk ${withDesk ? 'on' : 'off'}, nothing of the picture’s lies under the open thread or the layers in a smaller window`, async () => {
-  await start([], {}, undefined, {}, withDesk).then(() => fresh('Room', 1600, 1000));
+test('nothing of the picture’s lies under the open thread or the layers in a smaller window', async () => {
+  await start([], {}, undefined, {}).then(() => fresh('Room', 1600, 1000));
   const thread = shell().locator('.dock.right:not([hidden])'), column = shell().locator('.ui-dock[data-dock="right"]');
   const turn = async (open: boolean) => {
     if ((await thread.count() > 0) === open) return;
@@ -1824,12 +1824,11 @@ for (const withDesk of [true, false]) test(`with the Desk ${withDesk ? 'on' : 'o
   /** What stands over the picture and can't be pressed where it is, by name. (The zoom that has faded away is not there.) */
   const under = () => shell().evaluate(() => [...document.querySelectorAll<HTMLElement>('.paint-hold button, .paint-stroke button, .paint-layer-tools button, .paint-over .paint-zoom, .paint-zoom-now[data-shown] .paint-zoom')]
     .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && !e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }).map((e) => e.getAttribute('aria-label')));
-  for (const [width, open] of [[1304, false], [1304, true], [1087, false], ...(withDesk ? [[1087, true], [787, false], [787, true]] as const : [])] as const) {
+  for (const [width, open] of [[1304, false], [1304, true], [1087, false], [1087, true], [787, false], [787, true]] as const) {
     await resizeWindow(mobius!.app, width, 700);
     await turn(open);
     await expect.poll(under, { message: `${width} px, thread ${open ? 'open' : 'closed'}` }).toEqual([]);
   }
-  if (!withDesk) return;
   // The layers in their column take their room from the picture too.
   await shell().getByRole('button', { name: 'Keep open at the side' }).click();
   for (const [width, open] of [[787, false], [1087, false], [1087, true]] as const) {

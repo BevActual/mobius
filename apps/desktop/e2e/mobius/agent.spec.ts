@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { coreCall, coreHistory, crashCore, goButton, launch, startFixture, type Fixture, type Launched, showMobius } from '../harness';
+import { coreCall, coreHistory, crashCore, goTo, goToPlace, launch, startFixture, type Fixture, type Launched, showMobius } from '../harness';
 import { callsTool, dataOf, says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
 
 let fixture: Fixture;
@@ -204,35 +204,33 @@ test('a new person is set up in six screens, and setup does not come back once f
   await setup.getByRole('button', { name: 'Not now' }).click();
   await next.click();
   await setup.getByRole('button', { name: 'Start using Mobius' }).click();
-  await expect(setup).toHaveCount(0);
-  // Home is where a new person starts.
-  await expect(shell.locator('.app')).toHaveAttribute('data-app', 'agent');
+  await expect(shell.getByRole('button', { name: 'Start using Mobius' })).toHaveCount(0);
+  // The Desk is where a new person starts.
+  await expect(shell.getByRole('region', { name: 'The Desk' })).toBeVisible();
   await expect.poll(async () => { const p = await shell.evaluate(() => window.mobius.preferences.get()); return [p.approvalMode, p.setupDone]; }).toEqual(['smart', true]);
 
-  // With no AI chosen, Home offers one beside the apps, and leads back to setup.
-  await showMobius(shell);
-  await shell.getByRole('button', { name: 'Set up Mobius' }).click();
+  // With no AI chosen, the Desk offers one under Needs you, and leads back to setup.
+  const choose = shell.getByRole('region', { name: 'Needs you', exact: true }).getByRole('button', { name: 'Choose: Choose an AI for Mobius' });
+  await choose.click();
   await expect(setup.getByRole('heading', { name: 'Welcome to Mobius' })).toBeVisible();
   await setup.getByRole('button', { name: 'Close setup' }).click();
-  // Home keeps the apps in view and opens the choice in place.
-  await shell.getByRole('group', { name: 'Choose an AI' }).getByRole('button', { name: 'Choose an AI' }).click();
-  await expect(shell.getByRole('group', { name: 'Choose a model' })).toBeVisible();
+  await expect(choose).toBeVisible();
 
   const userData = mobius.userData;
   await mobius.close({ keepUserData: true });
   mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
-  await expect(mobius.shell.getByRole('group', { name: 'Choose an AI' })).toBeVisible({ timeout: 15_000 });
+  await goToPlace(mobius.shell, 'Desk');
+  await expect(mobius.shell.getByRole('region', { name: 'Needs you', exact: true })).toContainText('Choose an AI for Mobius');
   await expect(mobius.shell.getByRole('heading', { name: 'Welcome to Mobius' })).toHaveCount(0);
 });
 
-test('Set up later leaves only Home open, and the launcher draws the row Enter opens first', async () => {
+test('Set up later leaves the Desk with nothing open, and the launcher draws the row Enter opens first', async () => {
   mobius = await launch('about:blank', { newPerson: true });
   const { shell } = mobius;
   await shell.getByRole('button', { name: 'Set up later' }).click({ timeout: 15_000 });
-  await expect(shell.locator('.app')).toHaveAttribute('data-app', 'agent');
-  const work = shell.getByRole('complementary', { name: 'Open work' });
-  await expect(work.getByRole('tab')).toHaveCount(1);
-  await expect(work.getByRole('tab', { name: 'Home' })).toBeVisible();
+  const desk = shell.getByRole('region', { name: 'The Desk' });
+  await expect(desk).toBeVisible();
+  await expect(desk.getByRole('radio', { name: 'Open' })).toHaveCount(0);
 
   // With no AI chosen there is no Ask row, and settings match the word too.
   await shell.keyboard.press('Control+k');
@@ -244,8 +242,7 @@ test('Set up later leaves only Home open, and the launcher draws the row Enter o
   // Opened, the Browser's empty page is work like any other.
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('browser');
   await shell.keyboard.press('Enter');
-  await expect(work.getByRole('tab')).toHaveCount(2);
-  await expect(work.getByRole('tab', { name: 'Browser' })).toBeVisible();
+  await expect(shell.locator('.app')).toHaveAttribute('data-app', 'browser');
 });
 
 test('a saved model that cannot be set up offers the model choice, not a Connecting that never ends', async () => {
@@ -259,14 +256,14 @@ test('a saved model that cannot be set up offers the model choice, not a Connect
   expect((await mobius.shell.evaluate(() => window.mobius.agent.getSettings())).setupFailed).toBe(true);
 });
 
-test('with no AI, Home shows your apps and offers the choice in place, and the Ask box says the app works without one', async () => {
+test('with no AI, the Desk offers the choice and every app, and the Ask box says the app works without one', async () => {
   model = await startModel([says(['Configured.'])]);
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-'));
   fs.mkdirSync(path.join(userData, 'workspace', 'notes'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Launch day.md'), '# Launch day\n\nBring the banner.\n');
   mobius = await launch(fixture.origin + '/', { openMobius: false, userData });
   const { shell } = mobius;
-  await goButton(shell).click();
+  await shell.keyboard.press('Control+k');
   const launcher = shell.getByRole('dialog', { name: 'Launcher' });
   const find = launcher.getByRole('combobox', { name: 'Find apps, pages and commands' });
   // A setting called exactly what was typed comes before an app that only has the word among its others (Finance).
@@ -276,13 +273,11 @@ test('with no AI, Home shows your apps and offers the choice in place, and the A
   await find.fill('Launch day');
   await expect(launcher.getByRole('option', { selected: true })).toContainText('Launch day');
   await expect(launcher.getByRole('option', { selected: true })).toContainText('Note');
-  await find.fill('Home');
-  await shell.keyboard.press('Enter');
-  const apps = shell.getByRole('group', { name: 'Open an app' });
-  await expect(apps.getByRole('button', { name: 'All apps' })).toBeVisible({ timeout: 15_000 });
-  // No field that would take no typing, and nothing hides the apps.
+  await shell.keyboard.press('Escape');
+  await goToPlace(shell, 'Desk');
+  await expect(shell.getByRole('region', { name: 'Needs you', exact: true })).toContainText('Choose an AI for Mobius');
   await expect(composer()).toHaveCount(0);
-  await apps.getByRole('button', { name: 'Notes', exact: true }).click();
+  await goTo(shell, 'Notes');
   await shell.getByRole('button', { name: 'Ask Mobius', exact: true }).click();
   const box = shell.getByRole('dialog', { name: 'Ask Mobius' });
   await expect(box).toContainText('Notes works without an AI');

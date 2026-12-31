@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { goToSection, launch, openSettings, startFixture, type Fixture, type Launched, removeTestData, fromPage } from '../harness';
+import { goToSection, launch, openSettings, startFixture, type Fixture, type Launched, removeTestData, openNamed } from '../harness';
 
 /**
  * Two copies of Mobius, each with a workspace of its own, kept in step by a real Mobius server (crates/mobius-server)
@@ -108,8 +108,7 @@ test('two people typing in one document: each sees the other’s words come in, 
   const { ann, ben } = await two({ [at]: '# Plan\n\nFirst part.\n\nLast part.\n' });
   const text = (page: Page): Locator => page.locator('.doc-editor').getByRole('textbox', { name: 'Document text' });
   for (const { page } of [ann, ben]) {
-    await openApp(page, 'Docs');
-    await page.getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'Plan', exact: true }).click();
+    await openNamed(page, 'Plan');
     await expect(text(page)).toContainText('Last part.');
   }
   await text(ann.page).getByText('First part.').click();
@@ -137,8 +136,7 @@ test('two people filling in one sheet: every cell either typed is there at both'
   const { ann, ben } = await two({ [at]: 'Item,Cost\nHotel,320\nLunch,40\nTotal,=SUM(B2:B3)\n' });
   const cell = (page: Page, name: string): Locator => page.getByRole('grid').getByRole('gridcell', { name, exact: true });
   for (const { page } of [ann, ben]) {
-    await openApp(page, 'Sheets');
-    await fromPage(page, 'Sheets', /^Budget/);
+    await openNamed(page, 'Budget');
     await expect(cell(page, 'B4')).toHaveText('360');
   }
   const type = async (page: Page, name: string, value: string) => { await cell(page, name).click(); await page.keyboard.type(value); await page.keyboard.press('Enter'); };

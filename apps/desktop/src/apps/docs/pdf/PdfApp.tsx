@@ -11,7 +11,7 @@ import 'pdfjs-dist/web/pdf_viewer.css';
 import { pagesToPrint, printDoc } from '../../../common/pages/print-doc';
 import { onPrintKey } from '../../../ui/find-box';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { isNotesFailure } from '@mobius/shared';
+import { withSteps, isNotesFailure } from '@mobius/shared';
 import { NotesSidebar, newItemIn } from '../../../common/library/NotesSidebar';
 import { PDF_WORDS } from '../../../common/people/guest-words';
 import { EmptyState } from '../../../common/basics/EmptyState';
@@ -568,7 +568,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
       text += `\n--- Page ${i} ---\n${content.items.map((it) => ('str' in it ? it.str + (it.hasEOL ? '\n' : '') : '')).join('')}`;
     }
     if (fields.length === 0) { setNote('This PDF has no fields to fill in.'); return; }
-    onAsk(fillPrompt(`pdf/${path}`), `Fields (${fields.length}):\n${fieldsText(fields)}\n\nThe PDF's words:${text}`);
+    onAsk(withSteps('Fill in this form for me', fillPrompt(`pdf/${path}`)), `Fields (${fields.length}):\n${fieldsText(fields)}\n\nThe PDF's words:${text}`);
   });
 
   const ask = () => reading(async (pdf) => {
