@@ -620,8 +620,15 @@ test('with the Desk on, the tools are at the foot, a note says who wrote it, and
   await expect(foot()).toBeVisible();
   await board().getByLabel('Sticky: Walkable').click();
   await showInspector();
-  await expect(shell().getByLabel('About Sticky')).toContainText('Priya');
+  // The card has what a note is changed by most; its exact place and size are behind All settings.
+  const noteCard = shell().getByRole('group', { name: 'This note' });
+  await expect(noteCard).toContainText('By Priya');
+  await noteCard.getByRole('radio', { name: 'Blue' }).click();
+  await expect.poll(() => saved().items.find((x) => x.id === 's1')).toMatchObject({ color: 'blue' });
   await shot('board-desk-inspector.png');
+  await noteCard.getByRole('button', { name: 'All settings' }).click();
+  await expect(shell().getByLabel('About Sticky')).toContainText('Priya');
+  await shell().getByRole('button', { name: 'Fewer settings' }).click();
   await shell().keyboard.press('Escape');
 
   // In a small window everything at the foot is still there and stands clear of the zoom.

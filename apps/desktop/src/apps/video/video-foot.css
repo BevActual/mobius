@@ -8,8 +8,8 @@
 .video-page[data-foot] .video-screen { margin-right: 0; transition: margin-right var(--dur-med) var(--ease); }
 .video-page[data-foot] .video-capsule { transition: translate var(--dur-med) var(--ease); }
 @container video-page (min-width: 900px) {
-  .video-page[data-beside] .video-screen { margin-right: 272px; }
-  .video-page[data-beside] .video-capsule { translate: -136px 0; }
+  .video-page[data-beside] .video-screen { margin-right: calc(var(--beside-w) + var(--sp-1)); }
+  .video-page[data-beside] .video-capsule { translate: calc(var(--beside-w) / -2) 0; }
 }
 .video-page[data-foot] .video-viewer:fullscreen .video-screen { margin-right: 0; }
 
@@ -75,16 +75,13 @@
 .dock.inspector[data-beside] .video-inspector { padding-top: 0; }
 .video-inspector-head[data-page] { justify-content: flex-start; align-items: center; margin-left: calc(-1 * var(--sp-2)); }
 .video-inspector-head[data-page] svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.video-quick { display: grid; gap: var(--sp-4); }
-.video-quick-row { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-2); }
-.video-quick-row output { color: var(--muted); font-variant-numeric: tabular-nums; }
-/* The track goes the card's whole width; its ends keep room for the knob. */
+.video-quick { display: grid; gap: var(--sp-3); }
+.video-quick-pick { display: grid; gap: var(--sp-2); min-width: 0; }
+.video-quick-pick h3 { margin: 0; color: var(--ink); font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.video-quick-row { display: grid; grid-template-columns: 1fr auto; gap: 0; font-weight: var(--fw-medium); }
+.video-quick-row output { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .video-quick-row input { grid-column: 1 / -1; width: calc(100% + 24px); margin-inline: -12px; }
-.video-quick-pick { position: relative; display: flex; align-items: center; justify-content: space-between; min-height: var(--control-h); }
-.video-quick-pick select { height: var(--control-h); padding: 0 var(--sp-2); margin-right: calc(-1 * var(--sp-2)); border: 0; border-radius: var(--radius-control); appearance: none; background: none; color: var(--muted); font: inherit; text-align: right; text-align-last: right; cursor: pointer; }
-.video-quick-pick select:hover { background: var(--field); color: var(--ink); }
-.video-quick-pick select option { background: var(--raised); color: var(--ink); }
-.video-quick-parts { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-1); padding-top: var(--sp-3); border-top: var(--hairline-w) solid var(--line); }
+.video-quick-parts { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-1); }
 .video-quick-parts button { min-width: 0; height: 30px; padding: 0; border: 0; border-radius: 15px; background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .video-quick-parts button:hover { background: var(--sel); }
 .video-quick-parts button:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 1px; }

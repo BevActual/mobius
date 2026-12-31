@@ -9,8 +9,8 @@
 .db-page[data-desk] > :is(.db-result, .db-board, .db-gallery, .db-calendar) { margin-top: var(--sp-2); border-top: 0; }
 @container (min-width: 960px) {
   .app:has(.dock.inspector[data-beside]) .db-page[data-desk] > .db-result,
-  .app:has(.dock.inspector[data-beside]:not([hidden])) .db-page[data-desk] > :is(.db-gallery, .db-calendar) { margin-right: calc(268px + var(--sp-5)); }
-  .app:has(.dock.inspector[data-beside]:not([hidden])) .db-page[data-desk] > .db-board { padding-right: calc(268px + var(--sp-6)); }
+  .app:has(.dock.inspector[data-beside]:not([hidden])) .db-page[data-desk] > :is(.db-gallery, .db-calendar) { margin-right: calc(var(--beside-w) + var(--sp-5)); }
+  .app:has(.dock.inspector[data-beside]:not([hidden])) .db-page[data-desk] > .db-board { padding-right: calc(var(--beside-w) + var(--sp-6)); }
 }
 .db-page[data-desk] > .ui-undo { bottom: var(--foot-room); }
 .db-page[data-desk] > .db-work { bottom: var(--foot-room); }

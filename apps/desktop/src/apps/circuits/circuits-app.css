@@ -165,6 +165,3 @@
 .circ-line-of[data-quiet] svg { stroke: var(--muted); }
 .circ-line-of + .circ-line-of { margin-top: -6px; }
 .circ-does .muted { color: var(--muted); }
-/* A name and its value over the whole width of its line, as there is room for in a card. */
-.circ-card .ui-slider { grid-template-columns: minmax(0, 1fr) auto; min-height: 0; gap: 0 8px; }
-.circ-card .ui-slider > :not(.ui-slider-name, .ui-slider-value) { grid-column: 1 / -1; grid-row: 2; }

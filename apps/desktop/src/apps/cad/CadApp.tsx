@@ -1103,7 +1103,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
       </SumsOf.Provider>
       <input ref={picker} type="file" accept=".step,.stp,.stl,.3mf,.dxf,model/step,model/stl,model/3mf,image/vnd.dxf" hidden aria-label="STEP, STL, 3MF or DXF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
       {note && <div className="cad-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
-      <PanelTab id="inspector" name={panelName} shown {...(small ? { beside: strip ? null : panelName } : {})}>
+      <PanelTab id="inspector" name={panelName} shown {...(desk ? { beside: strip ? null : panelName } : {})} onSay={onAsk && desk && !stressing && !milling ? (words) => onAsk(modelPrompt(words, part, sel, mesh)) : undefined}>
         <SumsOf.Provider value={sums}><Sliding.Provider value={desk ? onMoving : null}>
         {stressing && stressSetup ? <StressPanel part={part} setup={stressSetup} edit={editStress} onCheckOther={(of) => { following.current = true; setStressing({ pick: part.stress?.of === of ? null : 'held', of }); }}
           pick={stressing.pick} onPick={(pick) => setStressing({ ...stressing, pick })} answer={answer} busy={stressBusy} failed={stressed?.text === stressText ? stressed?.failed ?? null : null} onCheck={() => void checkStress()}

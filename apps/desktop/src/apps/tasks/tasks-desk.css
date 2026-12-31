@@ -74,7 +74,7 @@
   .tasks-next { padding-top: var(--sp-5); }
 }
 /* The chosen task's details stand over the page at its right: where they would lie on the tasks, those make room. */
-@container tasks-desk (max-width: 1340px) and (min-width: 640px) { .app:has(.dock.inspector[data-beside]:not([hidden])) .tasks-page[data-desk]:not([data-day]) > .tasks-main { padding-right: calc(268px + var(--sp-8)); } }
-@container tasks-desk (max-width: 980px) and (min-width: 640px) { .app:has(.dock.inspector[data-beside]:not([hidden])) .tasks-page[data-desk] > .tasks-main { padding-right: calc(268px + var(--sp-8)); } }
+@container tasks-desk (max-width: 1340px) and (min-width: 640px) { .app:has(.dock.inspector[data-beside]:not([hidden])) .tasks-page[data-desk]:not([data-day]) > .tasks-main { padding-right: calc(var(--beside-w) + var(--sp-8)); } }
+@container tasks-desk (max-width: 980px) and (min-width: 640px) { .app:has(.dock.inspector[data-beside]:not([hidden])) .tasks-page[data-desk] > .tasks-main { padding-right: calc(var(--beside-w) + var(--sp-8)); } }
 @container tasks-desk (max-width: 560px) { .tasks-page[data-desk] > .tasks-main { padding-inline: var(--sp-5); } }
 @media (prefers-reduced-motion: reduce) { .tasks-goal-bar i { transition: none; } }
