@@ -314,7 +314,8 @@
 .files-looks { display: contents; }
 .files-find input:not([type='checkbox'], [type='radio']):focus-visible { outline: 0; box-shadow: none; }
 .files-table[data-view="pictures"] > .files-head { display: none; }
-.files-lately { margin: 0 0 var(--sp-4); font-size: 30px; line-height: 38px; font-weight: 700; letter-spacing: -0.025em; }
+.files-place { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 30px; line-height: 38px; font-weight: 700; letter-spacing: -0.025em; }
+.files-lately { margin: 0 0 var(--sp-3); font-size: 17px; line-height: 24px; font-weight: var(--fw-semibold); letter-spacing: -0.01em; }
 .files-line { display: grid; grid-template-columns: repeat(var(--files-n, 5), minmax(0, 1fr)); gap: var(--sp-6); align-items: end; }
 [role="rowgroup"] + .files-line, [role="rowgroup"] + .files-head { margin-top: var(--sp-8); }
 .app[data-one] .files-table .files-thing { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-width: 0; min-height: 0; padding: 0; background: none; box-shadow: none; }
