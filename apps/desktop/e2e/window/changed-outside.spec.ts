@@ -41,6 +41,10 @@ test.afterEach(async () => {
   await fixture.close();
   removeTestData(userData);
 });
+/** No save gets through: what is typed is in the live copy alone. */
+const noSaves = () => shell().evaluate(() => { const real = window.setTimeout; window.setTimeout = ((f: TimerHandler, ms?: number, ...rest: unknown[]) => real(f, ms === 500 ? 60_000 : ms, ...rest)) as typeof window.setTimeout; });
+/** What the decks in the folder hold. */
+const decks = () => fs.readdirSync(path.dirname(file())).filter((f) => f.endsWith('.md')).map((f) => fs.readFileSync(path.join(path.dirname(file()), f), 'utf8')).sort();
 const deleteFour = async () => { await slides().filter({ has: shell().locator('.slide-title', { hasText: 'four' }) }).click(); await shell().keyboard.press('Delete'); };
 
 test('a slide taken out by another program stays out when another is deleted here', async () => {
@@ -59,7 +63,7 @@ test('coming back to Mobius shows what another program did meanwhile', async () 
 
 test('typing not saved yet is still there after a reload, with what another program did', async () => {
   // No save gets through before the page goes: what is typed is in the live copy alone.
-  await shell().evaluate(() => { const real = window.setTimeout; window.setTimeout = ((f: TimerHandler, ms?: number, ...rest: unknown[]) => real(f, ms === 500 ? 60_000 : ms, ...rest)) as typeof window.setTimeout; });
+  await noSaves();
   await deleteFour();
   await expect.poll(names).toBe('one two three');
   await shell().waitForTimeout(300);
@@ -71,17 +75,51 @@ test('typing not saved yet is still there after a reload, with what another prog
 });
 
 test('the same slide changed here and by another program is asked about, and neither is lost', async () => {
-  await shell().evaluate(() => { const real = window.setTimeout; window.setTimeout = ((f: TimerHandler, ms?: number, ...rest: unknown[]) => real(f, ms === 500 ? 60_000 : ms, ...rest)) as typeof window.setTimeout; });
+  await noSaves();
   await deleteFour();
   await shell().waitForTimeout(300);
   fs.writeFileSync(file(), deck('one', 'two', 'three', 'four, by them'));
   await shell().reload();
   await expect(shell().getByRole('button', { name: 'Keep mine' }).first()).toBeVisible({ timeout: 25_000 });
   expect(saved()).toBe(deck('one', 'two', 'three', 'four, by them'));
+  // Mine is written down while the question stands; once it is in the file, its copy goes and theirs is beside it.
+  await expect.poll(() => decks().join('\0')).toContain(deck('one', 'two', 'three'));
   await shell().getByRole('button', { name: 'Keep mine' }).first().click();
   await expect.poll(saved).toBe(deck('one', 'two', 'three'));
-  const kept = fs.readdirSync(path.join(userData, 'workspace', 'slides'), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.md')).map((f) => fs.readFileSync(path.join(userData, 'workspace', 'slides', f), 'utf8'));
-  expect(kept).toContain(deck('one', 'two', 'three', 'four, by them'));
+  await expect.poll(decks).toEqual([deck('one', 'two', 'three', 'four, by them'), deck('one', 'two', 'three')].sort());
+});
+
+test('Mobius ends while the question is on screen: what was typed is still there', async () => {
+  // A deck keeps it as a copy beside it, a note among its versions.
+  await noSaves();
+  await deleteFour();
+  await shell().waitForTimeout(300);
+  fs.writeFileSync(file(), deck('one', 'two', 'three', 'four, by them'));
+  await shell().reload();
+  await expect(shell().getByRole('button', { name: 'Keep mine' }).first()).toBeVisible({ timeout: 25_000 });
+  await expect.poll(() => decks().length).toBe(2);
+  await mobius!.endNow();
+  expect(decks()).toEqual([deck('one', 'two', 'three', 'four, by them'), deck('one', 'two', 'three')].sort());
+  await mobius!.close({ keepUserData: true });
+  mobius = await launch(fixture.origin + '/', { userData });
+  await openIn('Notes');
+  const note = shell().locator('.ProseMirror').first();
+  await expect(note).toContainText('Last line.');
+  await shell().waitForTimeout(500);
+  await note.getByText('Last line.').click();
+  await shell().keyboard.press('Home');
+  await shell().keyboard.press('Shift+End');
+  await shell().keyboard.type('All of it mine.');
+  fs.writeFileSync(noteFile(), '# Plan\n\nFirst line.\n\nLast words, by them.\n');
+  await expect(shell().getByRole('button', { name: 'Keep mine' }).first()).toBeVisible({ timeout: 25_000 });
+  const versions = () => { const all = fs.readdirSync(path.join(userData, 'workspace'), { recursive: true, encoding: 'utf8' }); return all.filter((f) => f.includes('.versions') && f.endsWith('.md')).map((f) => fs.readFileSync(path.join(userData, 'workspace', f), 'utf8')); };
+  await expect.poll(() => versions().filter((v) => v.includes('All of it mine.')).length).toBe(1);
+  await mobius!.endNow();
+  await mobius!.close({ keepUserData: true });
+  mobius = await launch(fixture.origin + '/', { userData });
+  const back = await shell().evaluate(() => (window as unknown as { mobius: { notes: { versions(p: string): Promise<{ whenMs?: number; when?: number }[]> } } }).mobius.notes.versions('Work/Plan.md'));
+  expect(back.length).toBeGreaterThan(0);
+  expect(versions().join('\0')).toContain('All of it mine.');
 });
 
 test('a second window takes the deck over when the first closes, and writes nothing of its own', async () => {
