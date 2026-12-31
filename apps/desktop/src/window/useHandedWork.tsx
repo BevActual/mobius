@@ -36,7 +36,7 @@ export function useHandedWork(w: WithLayout, later: Later) {
   // The empty launcher's home: what waits for an answer, and the named agents at work now.
   const launcherHome = launcherOpen ? {
     waiting: [
-      ...conversation.list.filter((c) => c.waiting > 0).map((c) => ({ id: c.id, label: c.title || 'Untitled chat', detail: 'Needs your answer', app: 'agent' as AppId, run: () => { conversation.select(c.id); later.current.launch.openMobius(); } })),
+      ...conversation.list.filter((c) => c.waiting > 0).map((c) => ({ id: c.id, label: c.title || 'New thread', detail: 'Needs your answer', app: 'agent' as AppId, run: () => { conversation.select(c.id); later.current.launch.openMobius(); } })),
       ...[...changed].map((a) => ({ id: `changed-${a}`, label: `Changes in ${appName(a)}`, detail: 'Not kept yet', app: a, run: () => later.current.launch.openApp(a) })),
     ],
     agents: conversation.list.filter((c) => c.activity === 'working' && botOfConversation(c.id, botIds) !== MAIN_BOT_ID).map((c) => {
@@ -197,7 +197,7 @@ export function useHandedWork(w: WithLayout, later: Later) {
     const base = { project: t.project, title: t.title, branch: t.branch, ...(onChat ? { onChat } : {}) };
     if (run && chat && (chat.activity === 'working' || chat.waiting > 0 || chat.activity === 'needs_you')) {
       const needs = chat.waiting > 0 || chat.activity === 'needs_you' || taskProgress[run.conversation]?.needsYou === true;
-      return { ...base, state: needs ? 'needs-you' : 'working', detail: needs ? 'Needs you: open its chat' : progressText(taskProgress[run.conversation] ?? STARTING) };
+      return { ...base, state: needs ? 'needs-you' : 'working', detail: needs ? 'Needs you: open its thread' : progressText(taskProgress[run.conversation] ?? STARTING) };
     }
     const done = handoffs.done.find((d) => codeTaskOf(d.item) === t.project);
     const review = done ? codeReview(done) : null;

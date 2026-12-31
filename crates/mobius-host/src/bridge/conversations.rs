@@ -356,7 +356,7 @@ impl Bridge {
                         }
                         // Antigravity answered here before: the model picked now hears what was said.
                         if let Some(earlier) = self.antigravity.hand_over(&r.conversation) {
-                            r.context.insert(0, crate::assistant::context::Item { kind: "chat".into(), title: "Earlier in this chat, with Antigravity".into(), source: "antigravity".into(), text: earlier });
+                            r.context.insert(0, crate::assistant::context::Item { kind: "chat".into(), title: "Earlier in this thread, with Antigravity".into(), source: "antigravity".into(), text: earlier });
                         }
                         self.agent.send_remembering(&r, bot.as_ref().map(|b| (b.instructions.as_str(), b.model.as_str())), &self.instructions_with_code(&r))
                     }

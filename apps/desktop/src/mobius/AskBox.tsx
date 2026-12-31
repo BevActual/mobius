@@ -139,7 +139,7 @@ export function AskBox({ name, chat, items, busy, activity, offers, onAsk, onSto
           <div ref={foot} className="ask-box-foot">
             {needsYou ? <button type="button" className="one-pill" data-main onClick={() => onPanel(true)}>See what it needs</button>
               : busy ? <>{paused && onResume && <button type="button" className="one-pill" data-main onClick={resume}>Resume</button>}<button type="button" className="one-pill" onClick={onStop}>Stop</button><span>{paused ? 'Waiting while you type' : 'You can keep writing'}</span></>
-              : <><button type="button" className="one-pill" onClick={() => { setAskedIn(null); window.setTimeout(() => field.current?.focus(), 0); }}>Ask something else</button><button type="button" className="one-pill" onClick={() => onPanel(true)}>{waiting ? 'Open in chat' : 'Keep talking'}</button></>}
+              : <><button type="button" className="one-pill" onClick={() => { setAskedIn(null); window.setTimeout(() => field.current?.focus(), 0); }}>Ask something else</button><button type="button" className="one-pill" onClick={() => onPanel(true)}>{waiting ? 'Open the thread' : 'Keep talking'}</button></>}
           </div>
         </div>
       ) : without ? (

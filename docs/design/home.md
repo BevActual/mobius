@@ -11,7 +11,7 @@ The [Desk](desk.md) is being built to take this over. It is off, and until it is
    waiting for you".
 2. **Foresight.** What Mobius has ready before being asked, with Edit, Discard and Keep ([Foresight](foresight.md)).
    There only when something is ready.
-3. **Needs you.** Chats with a question or an approval (**Allow** in the row), work that finished in the background
+3. **Needs you.** Threads with a question or an approval (**Allow** in the row), work that finished in the background
    (**Keep all** or **Done**), jobs from the server, apps Mobius changed while you were away, suggested replies, sent
    mail with no answer, invitations, mail to answer, updates due, and what Mobius learned.
 4. **Today.** What is left of the day on the calendar, then tasks due or late.

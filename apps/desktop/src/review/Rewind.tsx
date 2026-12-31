@@ -10,7 +10,7 @@ export function rewindQuestion(later: number, apps: readonly string[], synced = 
   const change = apps.length === 0 ? 'Nothing in your apps will change.' : `${apps.join(', ')} will change.`;
   // Files in folders that sync with a drive change there too, at the next sync.
   const drives = synced === 0 ? '' : ` This also changes ${synced === 1 ? '1 file' : `${synced} files`} on your drive.`;
-  const stay = kept === 0 ? '' : ` ${kept === 1 ? '1 file you or another chat changed too stays as it is.' : `${kept} files you or another chat changed too stay as they are.`}`;
+  const stay = kept === 0 ? '' : ` ${kept === 1 ? '1 file you or another thread changed too stays as it is.' : `${kept} files you or another thread changed too stay as they are.`}`;
   return `${turns} ${change}${drives}${stay}`;
 }
 
@@ -104,7 +104,7 @@ export function Turns({ conversation, busy, version = 0, rewindTo }: {
         </div>
       )}
       {problem && <p className="review-problem" role="alert">{problem}</p>}
-      <ul className="clist turn-list" role="list" aria-label="Turns of this conversation">
+      <ul className="clist turn-list" role="list" aria-label="Turns of this thread">
         {turns.map((t, i) => (
           <li key={`${t.start}-${t.when}`} className="clist-item turn-row" aria-label={`Turn at ${when(t.when)}`}>
             <span className="turn-ask">{t.ask ? `“${t.ask}”` : 'A turn'}</span>

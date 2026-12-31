@@ -6,7 +6,7 @@ one you want. Nothing real changes until you do.
 ## Try another way
 
 1. Go to a [space's](../apps/write-and-plan.md#spaces-was-projects) Home and press **⋯**, then **Try it another way…**. Or
-   ask in any chat of the space: *What if we move the build to March?*
+   ask in any thread of the space: *What if we move the build to March?*
 2. Mobius makes a second copy of what the space holds (documents, notes, sheets, slides, designs, whiteboards and its task
    list), and changes that copy.
 3. The space's Home then shows both, side by side: the few facts that decide between them, and what is different in each

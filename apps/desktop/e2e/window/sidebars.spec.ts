@@ -83,8 +83,8 @@ test('the tabs panel can be dragged wider, within limits, and the Browser keeps 
   await expect(shell().getByRole('separator', { name: 'Resize the panels on the left' })).toHaveAttribute('aria-valuenow', '480');
 });
 
-test('the agent panel can float, from its All chats menu, and the choice is kept', async () => {
-  await agentPanel().getByRole('button', { name: 'All chats' }).click();
+test('the agent panel can float, from its All threads menu, and the choice is kept', async () => {
+  await agentPanel().getByRole('button', { name: 'All threads' }).click();
   await agentPanel().getByRole('menuitem', { name: 'Float Mobius' }).click();
   await expect.poll(async () => (await appearance()).rightSidebar).toBe('floating');
   await expect(right()).toHaveAttribute('data-floating', 'true');
@@ -112,14 +112,14 @@ test('a floating agent panel appears from the right edge and hides again', async
 
 test('Home keeps its chats in a panel of its own: on the left, hidden and shown again with Ctrl+\\, and kept that way', async () => {
   await goToPlace(shell(), 'Home');
-  const chats = shell().getByRole('region', { name: 'Chats' });
-  await expect(chats.getByRole('complementary', { name: 'Chats' })).toBeVisible();
+  const chats = shell().getByRole('region', { name: 'Threads' });
+  await expect(chats.getByRole('complementary', { name: 'Threads' })).toBeVisible();
   await expect(shell().locator('.dock.left')).toHaveCount(0);
   await shell().keyboard.press('Control+Backslash');
   await expect(chats).toHaveCount(0);
   await shell().keyboard.press('Control+Backslash');
   await expect(chats).toBeVisible();
-  await chats.getByRole('button', { name: 'Hide Chats' }).click();
+  await chats.getByRole('button', { name: 'Hide Threads' }).click();
   await expect(chats).toHaveCount(0);
   await goTo(shell(), 'Notes');
   await goToPlace(shell(), 'Home');

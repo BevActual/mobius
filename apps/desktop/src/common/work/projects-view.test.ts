@@ -82,7 +82,7 @@ describe('a space on Home', () => {
     expect(got.line).toBe('In progress · due Nov 10 · late');
     expect(got.late).toBe(true);
     expect(got.things.map((t) => t.label)).toEqual(['Offsite plan']);
-    expect(got.threads.map((t) => t.title)).toEqual(['New chat', 'Where to stay']);
+    expect(got.threads.map((t) => t.title)).toEqual(['New thread', 'Where to stay']);
     expect(got.links[0]!.host).toBe('hotel.example');
     // A space need not have a goal: no status and no day, no line.
     const plain = spaceOnHome({ id: 'p2', name: 'Personal', rules: {}, threads: [] }, [], now);

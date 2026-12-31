@@ -41,7 +41,7 @@ export function ConversationMenu({ conversations, active, onSelect, onNew, extra
   }, []);
   const chats = readItemChats();
   // A chat on an item is named by it until it has words of its own.
-  const title = conversations.find((c) => c.id === active)?.title || itemOfChat(chats, active) || (look ? look.until || 'New thread' : 'New chat');
+  const title = conversations.find((c) => c.id === active)?.title || itemOfChat(chats, active) || (look?.until || 'New thread');
   // The list opens under its button, moved left as far as it takes to stay inside the window (the panel is on the right).
   const [shift, setShift] = useState(0);
   useLayoutEffect(() => {
@@ -90,29 +90,29 @@ export function ConversationMenu({ conversations, active, onSelect, onNew, extra
     items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1 + (at < 0 ? 1 : 0))) % items.length]?.focus();
   };
   const groups = look ? look.groups(query) : chatGroups(conversations, Date.now(), query);
-  const all = look ? 'all threads' : 'all chats', find = look ? 'Find a thread' : 'Search chats', keys = look?.newKeys ?? newKeys;
+  const all = 'all threads', find = 'Find a thread', keys = look?.newKeys ?? newKeys;
   const fresh = (
     <button type="button" role="menuitem" className="convo-item convo-new" onClick={() => choose(onNew)}>
-      <span className="convo-item-title">{look ? 'New thread' : 'New chat'}</span>
+      <span className="convo-item-title">New thread</span>
       {keys && <span className="convo-item-time">{keys}</span>}
     </button>
   );
 
   return (
     <div className="convo">
-      <button ref={trigger} type="button" className={asTitle ? 'chat-title chat-title-btn chat-switch' : 'head-icon'} aria-label={asTitle ? `${title}: ${all}` : 'All chats'} aria-haspopup="menu" aria-expanded={open} title={asTitle ? `${title}: ${all}` : 'History'} onClick={() => setOpen((value) => !value)}>
+      <button ref={trigger} type="button" className={asTitle ? 'chat-title chat-title-btn chat-switch' : 'head-icon'} aria-label={asTitle ? `${title}: ${all}` : 'All threads'} aria-haspopup="menu" aria-expanded={open} title={asTitle ? `${title}: ${all}` : 'History'} onClick={() => setOpen((value) => !value)}>
         {asTitle
           ? <><span className="chat-switch-name">{title}</span><svg className="chat-switch-chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" /></svg></>
           : <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.5V10l2.5 1.8" /></svg>}
       </button>
       {open && (
-        <div ref={menu} className="convo-menu" role="menu" aria-label={look ? 'Threads' : 'Conversations'} data-threads={look ? true : undefined} onKeyDown={move} style={shift ? { left: shift } : undefined}>
+        <div ref={menu} className="convo-menu" role="menu" aria-label={'Threads'} data-threads={look ? true : undefined} onKeyDown={move} style={shift ? { left: shift } : undefined}>
           {conversations.length > 6 && (
             <input className="convo-search" type="search" placeholder={find} aria-label={find} value={query} onChange={(e) => setQuery(e.target.value)} />
           )}
           {!look && fresh}
           {conversations.length === 0 && <p className="convo-empty">Nothing saved yet</p>}
-          {query && groups.length === 0 && <p className="convo-empty">{look ? 'No thread matches' : 'No chat matches'}</p>}
+          {query && groups.length === 0 && <p className="convo-empty">No thread matches</p>}
           {groups.map((group) => (
             <div key={group.label} role="group" aria-label={group.label}>
               <p className="convo-group" aria-hidden="true">{group.label}</p>

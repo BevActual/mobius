@@ -3066,10 +3066,10 @@ fn antigravity_works_as_its_own_agent_in_the_panel() {
     let sent = |log: &serde_json::Value| log.as_array().unwrap().iter().filter(|l| l["method"] == "agent.send").map(|l| l["params"]["text"].as_str().unwrap_or("").to_owned()).collect::<Vec<_>>();
     let texts = sent(&c.call("test.log", json!({}), Duration::from_secs(5)).unwrap());
     assert_eq!(texts.len(), 1, "the core runs the turn now: {texts:?}");
-    assert!(texts[0].starts_with("carry on") && texts[0].contains("Earlier in this chat, with Antigravity") && texts[0].contains("Antigravity: Antigravity heard you (1)."), "{}", texts[0]);
+    assert!(texts[0].starts_with("carry on") && texts[0].contains("Earlier in this thread, with Antigravity") && texts[0].contains("Antigravity: Antigravity heard you (1)."), "{}", texts[0]);
     assert_eq!(call(&b, "agent", "send", json!(["c-ag", "and again"]))["ok"], true);
     let texts = sent(&c.call("test.log", json!({}), Duration::from_secs(5)).unwrap());
-    assert!(!texts[1].contains("Earlier in this chat"), "told once: {}", texts[1]);
+    assert!(!texts[1].contains("Earlier in this thread"), "told once: {}", texts[1]);
     let listed = call(&b, "agent", "conversations", json!([]));
     assert_eq!(listed.as_array().unwrap().iter().filter(|r| r["id"] == "c-ag").count(), 1, "listed once: {listed}");
     call(&b, "providers", "use", json!(["antigravity", "auto"]));

@@ -383,10 +383,10 @@ export function ConversationSidebar({ conversations: everything, archived = [], 
   // Runs that are waiting for you, Mobius's own among them, as From Mobius counts everywhere else.
   const waiting = conversations.filter((c) => c.activity === 'needs_you' || c.waiting > 0).length;
   return (
-    <AppSidebar label="Chats" className="agent-side">
+    <AppSidebar label="Threads" className="agent-side">
       {/* Agents and Activity open from the rail; the sidebar shows the list of the one you are in. */}
       {/* Search on its own row, as in Mail; the pin goes on the first section's quiet heading. */}
-      {searchable && <SidebarSearch label="Search chats" placeholder="Search chats" value={query} onChange={setQuery} />}
+      {searchable && <SidebarSearch label="Search threads" placeholder="Search threads" value={query} onChange={setQuery} />}
       {mode === 'activity' && pin && <div className="side-head"><span className="side-title">Activity</span><span className="side-actions">{pin}</span></div>}
       {mode === 'activity' ? (
         <ActivityBoard conversations={conversations} active={active} onSelect={onSelect} onDelete={removeChat} onOpenSchedules={onOpenSchedules} />
@@ -404,7 +404,7 @@ export function ConversationSidebar({ conversations: everything, archived = [], 
           </SidebarSection>
         </>
       ) : shown.length === 0 ? (
-        <p className="srow-empty side-empty">Nothing yet. Chats appear here once you send a message.</p>
+        <p className="srow-empty side-empty">Nothing yet. Threads appear here once you send a message.</p>
       ) : (
         <>
           {pin && <div className="side-head"><span className="side-actions">{pin}</span></div>}
@@ -462,7 +462,7 @@ export function ConversationSidebar({ conversations: everything, archived = [], 
               )}
             </section>
           )}
-          {needle && bots.every((bot) => !sessionsOf(bot.id).some((c) => c.title.toLowerCase().includes(needle))) && <p className="srow-empty side-empty">No chat matches “{query.trim()}”.</p>}
+          {needle && bots.every((bot) => !sessionsOf(bot.id).some((c) => c.title.toLowerCase().includes(needle))) && <p className="srow-empty side-empty">No thread matches “{query.trim()}”.</p>}
         </>
       )}
       {del.bar}
