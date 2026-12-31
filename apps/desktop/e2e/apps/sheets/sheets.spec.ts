@@ -463,8 +463,9 @@ test('a chart beside the grid never cuts off a column: with no room beside it, i
   // Column E, the long notes, shows whole: the charts start right of it, or are put away.
   const whole = async () => {
     const e = (await cell('E2').boundingBox())!;
-    const c = await charts.boundingBox();
-    return !c || c.x >= e.x + e.width - 1 || c.y >= e.y + e.height;
+    if (!(await charts.isVisible())) return true;
+    const c = (await charts.boundingBox())!;
+    return c.x >= e.x + e.width - 1 || c.y >= e.y + e.height;
   };
   expect(await whole()).toBe(true);
   // Narrower: still never covered.
