@@ -1,4 +1,4 @@
-import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from '../../ui';
+import { BAR_ICONS as I, barIcon, FootTools, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from '../../ui';
 
 /**
  * CAD's tools in the one-row bar (docs/design/guide.md, The top bar): making the shape, checking it and drawing it as
@@ -19,12 +19,17 @@ const ICONS = {
   stress: barIcon('M3.500 3.500v13M3.500 7h10.500c1.500 0 2.500 1 2.500 2.500M3.500 10.500h9M14.500 11.500v5M12.500 14.500l2 2 2-2'),
   parts: barIcon('M7.500 5.500h9M7.500 10h9M7.500 14.500h9M3.500 5.500h1M3.500 10h1M3.500 14.500h1'),
   mill: barIcon('M8 2.500h4v6.500l-2 2.500-2-2.500zM8 6l4-1.500M3.500 11.500v5h13v-5M6.500 14h7'),
+  choose: barIcon('M5.500 3.500l9.500 6-4.300 1.200-2.200 4z'),
+  look: barIcon('M3 10s2.500-5 7-5 7 5 7 5-2.500 5-7 5-7-5-7-5z', <circle cx="10" cy="10" r="2" />),
+  add: barIcon('M10 4.500v11M4.500 10h11'),
   sheet: barIcon('M3.500 4.500h13v11h-13zM6 7h3.500v3.500H6zM12 7h2v3.500h-2zM11 13h3'),
 };
+/** The tools as they stand at the foot of the view, where there is no side bar: a word under each that few know by its picture. */
+const SHORT: Partial<Record<string, string>> = { 'Check for printing': 'Printing', 'Parts list': 'Parts', 'Stress check': 'Stress', 'Back one step': 'Back', 'Forward one step': 'Forward', 'Make a drawing': 'Drawing', 'Save a picture': 'Picture' };
 export type CadAct = 'box' | 'cylinder' | 'prism' | 'face' | 'hole' | 'fillet' | 'chamfer' | 'shell' | 'measure' | 'print' | 'stress' | 'back' | 'on' | 'sheet' | 'mill' | 'parts' | 'picture';
 export interface CadDo { run: () => void; off?: boolean; on?: boolean }
 
-export function CadBar({ part, onPart, act, icons, add, name, share, more }: {
+export function CadBar({ part, onPart, act, icons, add, name, share, more, foot }: {
   part: CadPart;
   onPart: (part: CadPart) => void;
   act: Record<CadAct, CadDo>;
@@ -35,6 +40,8 @@ export function CadBar({ part, onPart, act, icons, add, name, share, more }: {
   share: readonly MenuEntry[];
   /** What has no place in the bar, for Ctrl+K. */
   more: readonly MenuEntry[];
+  /** With no side bar the tools stand at the foot of the view, with one for choosing and one for where the view looks from. */
+  foot?: { choose: CadDo; look: readonly MenuEntry[] } | undefined;
 }) {
   const does = (id: CadAct, label: string, title: string, icon: BarTool['icon'] = icons[id]): BarTool => { const d = act[id]; return { label, title, icon, run: d.run, ...(d.off ? { disabled: true } : {}), ...(d.on === undefined ? {} : { pressed: d.on }) }; };
   const measure = does('measure', 'Measure', 'Measure: between two points on the part (M)', ICONS.measure);
@@ -45,12 +52,20 @@ export function CadBar({ part, onPart, act, icons, add, name, share, more }: {
       [measure],
     ],
     check: [[measure, does('print', 'Check for printing', 'Check for printing: what would go wrong', ICONS.print), does('stress', 'Stress check', 'Stress check: whether it holds what it has to carry', ICONS.stress)], [does('back', 'Back one step', 'Back one step: the part before its last shape', ICONS.back), does('on', 'Forward one step', 'Forward one step: the next shape built again', ICONS.on)]],
-    drawing: [[does('sheet', 'Make a drawing', 'Make a drawing: the front, top and side with their sizes, to print or save as DXF', ICONS.sheet), does('parts', 'Parts list', 'Parts list: each component, how many, its material and weight', ICONS.parts), does('mill', 'Toolpaths', 'Toolpaths: mill it out of a block, with G-code for the machine', ICONS.mill), does('picture', 'Save a picture', 'Save a picture: the view as it is now, with the part’s files', I.picture)]],
+    drawing: [[does('sheet', 'Make a drawing', 'The drawing: the front, top and side with their sizes. Press for the 3D view', ICONS.sheet), does('parts', 'Parts list', 'Parts list: each component, how many, its material and weight', ICONS.parts), does('mill', 'Toolpaths', 'Toolpaths: mill it out of a block, with G-code for the machine', ICONS.mill), does('picture', 'Save a picture', 'Save a picture: what shows now, with the part’s files', I.picture)]],
   };
   const all = (p: CadPart): MenuEntry[] => groups[p].flat().map((t) => ({ label: t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }));
+  const [make, finish] = groups.shape as [BarTool[], BarTool[]];
+  const words = part !== 'shape';
+  const atFoot: BarTool[] = [
+    ...(part === 'shape' ? [{ label: 'Choose', title: 'Choose and move (Esc)', icon: ICONS.choose, run: foot?.choose.run ?? (() => undefined), pressed: !!foot?.choose.on }, ...make.slice(0, 3), finish[0]!, measure] : groups[part].flat().map((t) => ({ ...t, name: t.label, label: SHORT[t.label] ?? t.label }))),
+    ...(part === 'drawing' ? [] : [{ label: 'View', name: 'Look from', title: 'Look from: the front, the right, the top', icon: ICONS.look, menu: foot?.look ?? [] }]),
+    ...(part === 'shape' ? [{ label: 'More', name: 'Add a shape', title: 'More shapes, round and bevel edges, hollow, draw on a face', icon: ICONS.add, menu: add }] : []),
+  ];
   return <>
-    <OneBarTools app="cad" add={add} name={name} modes={{ label: 'Work on', now: part, items: PARTS, choose: (id) => onPart(id as CadPart) }} groups={groups[part]}
-      tools={[{ label: 'Shape', entries: all('shape') }, { label: 'Check', entries: all('check').filter((e) => e.label !== 'Measure') }, { label: 'Drawing', entries: [...all('drawing'), ...share] }, { label: 'CAD', entries: more }]} />
+    {foot && <FootTools label="Tools for the part" words={words} tools={atFoot} />}
+    <OneBarTools app="cad" add={foot ? [] : add} name={name} modes={{ label: 'Work on', now: part, items: PARTS, choose: (id) => onPart(id as CadPart) }} groups={foot ? [] : groups[part]}
+      tools={[...(foot ? [{ label: 'Add', entries: add }, { label: 'View', entries: foot.look }] : []), { label: 'Shape', entries: all('shape') }, { label: 'Check', entries: all('check').filter((e) => e.label !== 'Measure') }, { label: 'Drawing', entries: [...all('drawing'), ...share] }, { label: 'CAD', entries: more }]} />
     <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', title: 'Export: for a printer, or for another app', icon: I.share, menu: share }} /></OneBarEnd>
   </>;
 }
