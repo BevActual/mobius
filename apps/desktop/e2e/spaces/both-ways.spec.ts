@@ -185,6 +185,7 @@ test('keeping things as planned leaves the real files alone, and the other way c
 test('with the Desk on, a space is tried another way from its name, seen on its Desk and in its apps, and kept', async () => {
   test.setTimeout(120_000);
   deskFrom(userData, true);
+  put('wiki/Projects/Kestrel P2 build.md', '# Kestrel P2 build\n\n- Dock 2 opens at six.\n');
   model = await startModel(MARCH);
   mobius = await launch(fixture.origin + '/', { userData, openMobius: false, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
@@ -237,7 +238,7 @@ test('with the Desk on, a space is tried another way from its name, seen on its 
   await shell().keyboard.press('Alt+Home');
   await name.click();
   await shell().getByRole('menuitem', { name: 'Open its memory in Notes' }).click();
-  await expect(shell().getByRole('textbox', { name: 'Title' }).or(shell().locator('.one-file')).first()).toContainText(/Kestrel P2 build/);
+  await expect(shell().getByText('Dock 2 opens at six.')).toBeVisible();
 });
 
 const PITCH = '## Open in January\n\n- Four people\n\n---\n\n## Who comes\n\n- Ada\n';
