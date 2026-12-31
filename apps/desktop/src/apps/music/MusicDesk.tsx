@@ -24,7 +24,7 @@ const ICON = {
 const row = (t: BarTool): MenuEntry => ({ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) });
 
 /** The room the capsule wants in the bar beside the tools: with less, it floats over the song's foot instead. */
-const ROOM = { plain: 860, full: 1120 };
+const ROOM = { plain: 860, full: 1160 };
 
 export const capsuleFloats = (w: WithEditorPanels) => w.pageW < (w.full ? ROOM.full : ROOM.plain);
 
@@ -65,7 +65,7 @@ export function MusicDeskBar({ w, overView }: { w: WithEditorPanels; /** A clip 
   return <>
     <OneBarTools app="studio"
       add={[{ label: 'Sounds and loops…', icon: ICON.note, run: () => shellPanels.current?.toggle('library') }, ...trackAdds.map((e, i) => (i === 0 ? { ...e, separated: true } : e))]}
-      groups={[[playIt, allTools], full ? [automation, ...(live ? [session] : [split]), looped] : []]}
+      groups={[[playIt, allTools], full ? [...(live ? [session] : [automation, split]), looped, keys] : []]}
       name={[
         { label: 'Play it live', checked: live, run: () => setView('session') }, { label: 'Arrange it', checked: !live, run: () => setView('arrange') }, { label: 'Mix', run: mixer },
         { label: 'Speed and key…', separated: true, run: () => setSpeedAsked(true) }, { label: 'Show automation', checked: showAuto, run: () => setShowAuto((a) => !a) },

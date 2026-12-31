@@ -103,7 +103,7 @@ export function FootSound({ track, songPath, proposed, onTrack, lit, held, keybo
     { label: 'Volume', value: track.volume, min: 0, max: 1, step: 0.01, reset: 0.8, format: pct, help: 'How loud the track is.', moved: moved.get('volume'), proposed: proposed?.has('volume'), onChange: (v) => onTrack((t) => { t.volume = v; override(t, 'volume'); }, 'volume') },
   ];
   return (
-    <div className="studio-foot-body" role="region" aria-label="Sound">
+    <div className="studio-foot-body">
       {track.frozen && <p className="studio-dev-note" role="status">Frozen: this track plays its render. Unfreeze it from its menu to change its sound.</p>}
       <div className="studio-foot-knobs" role="group" aria-label="Main settings" inert={!!track.frozen} data-frozen={track.frozen || undefined}>
         {knobs.map((k) => <Knob key={k.label} {...k} />)}

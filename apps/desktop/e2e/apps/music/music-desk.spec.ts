@@ -1,0 +1,185 @@
+import { expect, test, type Page } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { barTools, deskFrom, launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../../harness';
+
+/** Music with the Desk on, as it opens by itself: docs/apps/create.md, Music. */
+const note = (pitch: number, start: number, length = 1) => ({ pitch, start, length, velocity: 0.8 });
+const SONG = { version: 2, tempo: 92, key: 'D minor', bars: 8, tracks: [
+  { id: 't1', name: 'Pad', instrument: 'pad', color: 'teal', volume: 0.8, clips: [{ id: 'c1', start: 0, length: 16, name: 'Warm pad', notes: [note(60, 0, 16), note(64, 0, 16)] }] },
+  { id: 't2', name: 'Drums', instrument: 'drums', color: 'amber', volume: 0.8, clips: [{ id: 'c2', start: 0, length: 32, notes: [note(36, 0)] }] },
+] };
+
+let fixture: Fixture;
+let mobius: Launched | undefined;
+let userData: string;
+const file = () => path.join(userData, 'workspace', 'studio', 'Songs', 'Night Drive.json');
+interface Saved { tempo: number; key: string; tracks: { volume: number; muted?: boolean; sound?: { cutoff: number }; fx?: { kind: string; mix: number }[] }[] }
+const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as Saved;
+
+test.beforeEach(async () => {
+  fixture = await startFixture();
+  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-music-desk-'));
+  fs.mkdirSync(path.dirname(file()), { recursive: true });
+  fs.writeFileSync(file(), JSON.stringify(SONG));
+  deskFrom(userData);
+});
+test.afterEach(async () => {
+  await mobius?.close();
+  mobius = undefined;
+  await fixture.close();
+  removeTestData(userData);
+});
+
+async function open(): Promise<Page> {
+  mobius = await launch(fixture.origin + '/', { userData });
+  const shell = mobius.shell;
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Night Drive');
+  await shell.getByRole('option', { name: /^Night Drive/ }).first().click();
+  await expect(shell.getByRole('list', { name: 'Tracks' })).toBeVisible();
+  return shell;
+}
+const foot = (shell: Page) => shell.getByRole('region', { name: 'Sound', exact: true });
+const place = (shell: Page, name: string) => shell.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name });
+
+test('the song takes the window, and one capsule plays it and sets its speed and key', async () => {
+  const shell = await open();
+  await expect(shell.getByRole('region', { name: 'Library' })).toHaveCount(0);
+  const playing = shell.getByRole('group', { name: 'Playing' });
+  await expect(playing.getByRole('status', { name: 'Position' })).toHaveText('1.1');
+  await expect(playing.getByRole('button', { name: '92 bpm, D minor' })).toBeVisible();
+
+  // The speed is typed digit by digit, and taken with Enter: 1 and 14 are on the way to 140, not speeds of their own.
+  await playing.getByRole('button', { name: '92 bpm, D minor' }).click();
+  const speed = shell.getByRole('dialog', { name: 'Speed and key' });
+  const tempo = speed.getByRole('spinbutton', { name: 'Tempo' });
+  await tempo.click();
+  await shell.keyboard.press('Control+a');
+  await shell.keyboard.press('Delete');
+  await expect(tempo).toHaveValue('');
+  await shell.keyboard.type('140');
+  await expect(tempo).toHaveValue('140');
+  await shell.keyboard.press('Enter');
+  await expect.poll(() => saved().tempo).toBe(140);
+  // Escape puts back what was there, one press of an arrow is one beat a minute, and leaving the box takes what is in it.
+  await shell.keyboard.press('Control+a');
+  await shell.keyboard.type('9');
+  await shell.keyboard.press('Escape');
+  await expect(tempo).toHaveValue('140');
+  await shell.keyboard.press('ArrowDown');
+  await expect.poll(() => saved().tempo).toBe(139);
+  await shell.keyboard.press('Control+a');
+  await shell.keyboard.type('1000');
+  await speed.getByRole('spinbutton', { name: 'Beats in a bar' }).click();
+  await expect.poll(() => saved().tempo).toBe(300);
+  await shell.keyboard.press('Escape');
+  await expect(playing.getByRole('button', { name: '300 bpm, D minor' })).toBeVisible();
+
+  await playing.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(playing.getByRole('status', { name: 'Position' })).not.toHaveText('1.1');
+  await playing.getByRole('button', { name: 'Pause' }).click();
+  await playing.getByRole('button', { name: 'To the start' }).click();
+  await expect(playing.getByRole('status', { name: 'Position' })).toHaveText('1.1');
+});
+
+test('the chosen track’s sound is at the foot, with its notes, effects and the mixer one press away', async () => {
+  const shell = await open();
+  const knobs = shell.getByRole('group', { name: 'Main settings' });
+  await expect(knobs.getByRole('slider')).toHaveCount(6);
+  await knobs.getByRole('slider', { name: 'Brightness' }).focus();
+  await shell.keyboard.press('End');
+  await expect.poll(() => saved().tracks[0]!.sound?.cutoff).toBe(12000);
+  // Space adds a reverb the first time it is turned up, and nothing before that.
+  expect(saved().tracks[0]!.fx ?? []).toEqual([]);
+  await knobs.getByRole('slider', { name: 'Space' }).focus();
+  await shell.keyboard.press('PageUp');
+  await expect.poll(() => saved().tracks[0]!.fx?.map((e) => [e.kind, e.mix])).toEqual([['reverb', 0.1]]);
+
+  // Keys to try the sound on, lit by what plays; a kit has its pads there.
+  const keys = shell.getByRole('group', { name: 'Keys of Pad' });
+  await expect(keys.locator('[data-on]')).toHaveCount(0);
+  await shell.getByRole('group', { name: 'Playing' }).getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(keys.getByRole('button', { name: 'C4', exact: true })).toHaveAttribute('data-on', 'true');
+  await shell.getByRole('group', { name: 'Playing' }).getByRole('button', { name: 'Pause' }).click();
+  await expect(keys.locator('[data-on]')).toHaveCount(0);
+  await shell.getByRole('listitem', { name: 'Drums' }).locator('.studio-track-no').click();
+  await expect(knobs.getByRole('slider', { name: 'Pitch' })).toBeVisible();
+  await expect(foot(shell).getByRole('button', { name: /^Kick/ })).toBeVisible();
+
+  await place(shell, 'Notes').click();
+  await expect(shell.getByRole('grid', { name: 'Notes of Drums' })).toBeVisible();
+  await place(shell, 'Effects').click();
+  await expect(foot(shell).getByRole('button', { name: 'Add effect', exact: true })).toBeVisible();
+  await shell.keyboard.press('Control+Alt+m');
+  await expect(place(shell, 'Mixer')).toHaveAttribute('aria-checked', 'true');
+  // Put away and brought back, on what it showed.
+  await foot(shell).getByRole('button', { name: 'Hide', exact: true }).click();
+  await expect(foot(shell)).toHaveCount(0);
+  await shell.keyboard.press('Control+j');
+  await expect(place(shell, 'Mixer')).toHaveAttribute('aria-checked', 'true');
+});
+
+test('sounds, effects and the mixer can stay open at the side, and Music remembers it', async () => {
+  let shell = await open();
+  await barTools(shell).getByRole('button', { name: 'Add', exact: true }).click();
+  await shell.getByRole('menuitem', { name: 'Sounds and loops…' }).click();
+  const library = shell.getByRole('region', { name: 'Library' });
+  await expect(library).toBeVisible();
+  await shell.keyboard.press('Escape');
+  await expect(library).toHaveCount(0);
+
+  await place(shell, 'Effects').click();
+  await foot(shell).getByRole('button', { name: 'Keep open at the side' }).click();
+  const effects = shell.locator('[data-panel="device-side"]');
+  await expect(effects.getByRole('button', { name: 'Add effect', exact: true })).toBeVisible();
+  await expect(place(shell, 'Sound')).toHaveAttribute('aria-checked', 'true');
+  await expect(place(shell, 'Effects')).toHaveCount(0);
+  await barTools(shell).getByRole('button', { name: 'Add', exact: true }).click();
+  await shell.getByRole('menuitem', { name: 'Sounds and loops…' }).click();
+  await shell.getByRole('button', { name: 'Keep it open at the side' }).click();
+  await expect(library).toBeVisible();
+  await mobius!.close({ keepUserData: true });
+
+  shell = await open();
+  await expect(shell.getByRole('region', { name: 'Library' })).toBeVisible();
+  const again = shell.locator('[data-panel="device-side"]');
+  await expect(again).toBeVisible();
+  // Closed at the side, it is one of the foot's places again.
+  await again.getByRole('button', { name: /^(Hide|Close)/ }).click();
+  await expect(again).toHaveCount(0);
+  await expect(place(shell, 'Effects')).toBeVisible();
+});
+
+test('playing it live is one press away, and All tools brings the full set', async () => {
+  const shell = await open();
+  const bar = barTools(shell);
+  await bar.getByRole('button', { name: 'Play it live', exact: true }).click();
+  await expect(shell.getByRole('grid', { name: 'Clips' })).toBeVisible();
+  await bar.getByRole('button', { name: 'Play it live', exact: true }).click();
+  await expect(shell.getByRole('list', { name: 'Tracks' })).toBeVisible();
+
+  await expect(bar.getByRole('button', { name: 'Automation', exact: true })).toHaveCount(0);
+  await bar.getByRole('button', { name: 'All tools', exact: true }).click();
+  await bar.getByRole('button', { name: 'Automation', exact: true }).click();
+  await expect(shell.getByRole('listitem', { name: 'Main' })).toBeVisible();
+  await bar.getByRole('button', { name: 'Automation', exact: true }).click();
+  await shell.getByRole('slider', { name: 'Pad volume' }).first().focus();
+  await shell.keyboard.press('Home');
+  await expect.poll(() => saved().tracks[0]!.volume).toBe(0);
+  // Nothing is lost without it: every tool has a row under the song's name or with Ctrl+K.
+  await bar.getByRole('button', { name: 'All tools', exact: true }).click();
+  await shell.getByRole('button', { name: 'File: Night Drive' }).click();
+  for (const row of ['Play it live', 'Arrange it', 'Mix', 'Speed and key…', 'Show automation', 'Save as audio', 'Sounds and loops…', 'All songs…']) await expect(shell.getByRole('menuitem', { name: row }).or(shell.getByRole('menuitemcheckbox', { name: row })).first()).toBeVisible();
+  await shell.keyboard.press('Escape');
+});
+
+test('in a small window the capsule stands over the foot, and nothing is cut off', async () => {
+  const shell = await open();
+  await resizeWindow(mobius!.app, 740, 800);
+  const main = shell.locator('.studio-main');
+  await expect(main.getByRole('group', { name: 'Playing' })).toBeVisible();
+  await expect(shell.getByRole('group', { name: 'Main settings' }).getByRole('slider')).toHaveCount(6);
+  for (const name of ['Brightness', 'Volume']) await expect(shell.getByRole('group', { name: 'Main settings' }).getByRole('slider', { name })).toBeInViewport({ ratio: 1 });
+});

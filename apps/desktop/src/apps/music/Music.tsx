@@ -367,7 +367,7 @@ export function MusicEditor({ songs, review, working = false, listPanels = [], o
               {cycle && <span className="studio-cycle" role="img" aria-label={`Loop: ${loopWords}`} data-part={range ? true : undefined} style={{ left: cycle.from * bw, width: (cycle.to - cycle.from) * bw }} />}
               {Array.from({ length: Math.ceil(song.bars / ticks) }, (_, k) => k * ticks).map((b) => <span key={b} className="studio-ruler-bar" style={{ left: b * perBar * bw }}>{b + 1}</span>)}
             </div>
-            {song.tracks.length > 0 && (!noSide || !!song.locators?.length) && <>
+            {song.tracks.length > 0 && (!noSide || full || !!song.locators?.length) && <>
               <div className="studio-ruler-head" />
               <Sections song={song} perBar={perBar} bw={bw} shape={songShape} was={wasShape} changed={markedStretches} at={sectionAt} naming={naming} onNaming={setNaming} onJump={goToSection} onRename={nameSection}
                 onMove={(i, before) => change((s) => { moveSection(s, i, before); })} onEdge={(i, to) => change((s) => { moveLocator(s, sections[i]!.from, to); })} onMenu={sectionMenu} onAdd={addSectionMenu} onKey={sectionKey} />

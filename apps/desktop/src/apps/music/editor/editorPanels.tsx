@@ -77,7 +77,7 @@ export function editorPanels(w: WithSoundDrops & { shellPanels: { current: Panel
   const mixer = <MusicMixer song={song} selected={track?.id ?? null} onSelect={setSelected} setTrack={setTrack} setSong={change} source={mixSource} playing={playing} />;
   // With the Desk on the mixer is one of the foot's places, or stands open at the side; hiding it there puts it back in the foot.
   const mixerPanel: PanelSpec | null = !noSide ? { id: 'mixer', name: 'Mixer', dock: 'bottom', keys: 'mod+alt+m', size: 300, reveal: mixerReveal, render: () => mixer }
-    : aside.mixer ? { id: 'mixer-side', name: 'Mixer', dock: 'right', keys: 'mod+alt+m', shown: true, size: 420, reveal: mixerReveal, onHide: () => setAside('mixer', false), render: () => <div className="studio-aside">{mixer}</div> } : null;
+    : aside.mixer ? { id: 'mixer-side', name: 'Mixer', dock: 'right', keys: 'mod+alt+m', shown: true, size: 420, reveal: mixerReveal, onHide: () => { setAside('mixer', false); page.current?.focus(); }, render: () => <div className="studio-aside">{mixer}</div> } : null;
   const groovePanel: PanelSpec = { id: 'grooves', name: 'Groove Pool', dock: 'left', keys: 'mod+alt+6', reveal: grooveReveal, render: () => (
     <MusicGrooves song={song} setSong={change} />
   ) };
@@ -112,7 +112,7 @@ export function editorPanels(w: WithSoundDrops & { shellPanels: { current: Panel
   const foot: Detail = !noSide ? detail : detail === 'mixer' ? (aside.mixer ? 'sound' : 'mixer') : benchOpen && aside.device ? 'device' : detail === 'device' && aside.device ? 'sound' : detail;
   const footPlaces: Detail[] = ['sound', 'notes', ...(aside.device && !benchOpen ? [] : ['device' as const]), ...(aside.mixer ? [] : ['mixer' as const])];
   const FOOT_SIZE: Record<Detail, [number, number]> = { sound: [204, 178], notes: [340, 260], device: [420, 300], mixer: [320, 280] };
-  const devicePanel: PanelSpec | null = noSide && aside.device && track ? { id: 'device-side', name: 'Effects', dock: 'right', shown: true, size: 420, onHide: () => setAside('device', false), render: () => <div className="studio-aside" data-devices>{devices()}</div> } : null;
+  const devicePanel: PanelSpec | null = noSide && aside.device && track ? { id: 'device-side', name: 'Effects', dock: 'right', shown: true, size: 420, onHide: () => { setAside('device', false); page.current?.focus(); }, render: () => <div className="studio-aside" data-devices>{devices()}</div> } : null;
   const detailPanel: PanelSpec | null = editing && track && !(view === 'session' && !clip && foot === 'notes') ? { id: noSide ? 'foot' : 'detail', name: noSide ? 'Sound' : detail === 'notes' ? 'Clip' : 'Sound', dock: 'bottom', group: 'bottom', shown: true, size: noSide ? FOOT_SIZE[foot][0] : foot === 'notes' ? 340 : 440, ...(noSide ? { min: { height: FOOT_SIZE[foot][1] } } : {}), reveal: detailReveal, ...(noSide && view === 'arrange' ? {} : { onHide: () => setEditing(false) }), render: () => (
     <div ref={setEditorEl} className="studio-editor" data-instrument={track.instrument} style={{ '--tc': `var(--c-${track.color})` } as CSSProperties} {...deviceDrop(track.id)}>
       {noSide && <FootBar track={track} detail={foot} tabs={footPlaces} onDetail={(to) => { if (to === 'notes' && view === 'arrange') { const here = track.clips.find((c) => beat >= c.start && beat < c.start + c.length); openNotes(track.id, here ? beat : track.clips[0]?.start ?? 0, here?.id ?? null); } else setDetail(to); }} onTrack={(fn, tag) => setTrack(track.id, fn, tag ? `${tag}:${track.id}` : '')} onSounds={() => shellPanels.current?.toggle('library')}
@@ -268,7 +268,7 @@ export function editorPanels(w: WithSoundDrops & { shellPanels: { current: Panel
         const side = 'sidechain' in benchFx ? benchFx.sidechain : undefined;
         t.fx[at] = { id: benchFx.id, kind: 'device', on: benchFx.on, device: made, ...(side ? { sidechain: side } : {}) };
       })} />
-  ) : foot === 'mixer' ? mixer : foot === 'sound' ? (
+  ) : foot === 'mixer' ? <section aria-label="Mixer" className="studio-foot-mixer">{mixer}</section> : foot === 'sound' ? (
     <FootSound key={track.id} track={track} songPath={songs.page?.path ?? ''} proposed={proposedKeys} onTrack={(fn, tag) => setTrack(track.id, fn, tag ? `${tag}:${track.id}` : '')} lit={soundingNow()} held={heldPitches}
       keyboard={{ on: keyboard, title: keyboardTitle, toggle: toggleKeyboard, now: keysAt }} onHeard={(pitch, velocity) => { if (velocity > 0) hear(track.id, pitch, velocity); else unhear(track.id, pitch); }} />
   ) : foot === 'device' ? devices()

@@ -26,7 +26,7 @@ export function useEditorState(w: MusicEditorGiven) {
     songs, review, working,
   } = w;
   const one = useOneBar();
-  /** With the Desk on: the song takes the window, and the chosen track's sound stands at its foot (docs/reference/music-desk.md). */
+  /** With the Desk on: the song takes the window, and the chosen track's sound stands at its foot (docs/apps/create.md). */
   const noSide = useNoSide();
   /** The full set of tools in the bar and on the tracks, until it is put away again; kept on this computer. */
   const [full, setFullNow] = useState(() => kept(FULL_KEY) === '1');

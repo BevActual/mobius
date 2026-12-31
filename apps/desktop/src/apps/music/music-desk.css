@@ -104,10 +104,15 @@
 .studio-foot-key[data-black][data-on] { background: var(--strong); }
 .studio-foot-key:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 1px; z-index: 2; }
 .studio-foot-pads { flex: 1; min-width: 0; height: 100%; }
+/* Both rows of the kit show, however low the foot is. */
+.studio-foot-pads .ui-pads { height: 100%; }
+.studio-foot-pads .ui-pads-grid { grid-auto-rows: minmax(0, 1fr); height: 100%; }
+.studio-foot-pads .ui-pads .ui-pad-cell { width: auto; height: auto; min-height: 0; aspect-ratio: auto; }
+.studio-foot-pads .ui-pad-name { -webkit-line-clamp: 1; }
 
 /* The mixer or a track's devices, kept open at the side: in one column. */
 .studio-aside { height: 100%; min-height: 0; overflow: auto; }
-.studio-aside[data-devices] .studio-device-view { display: block; height: auto; }
+.studio-aside[data-devices] .studio-device-view { display: block; height: auto; min-height: 100%; }
 .studio-aside[data-devices] .studio-dev-info { display: none; }
 .studio-aside[data-devices] .studio-device { container-type: inline-size; display: block; height: auto; padding: var(--sp-3); overflow: visible; background: none; }
 .studio-aside[data-devices] .studio-dev-lock { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-3); height: auto; }
@@ -119,3 +124,6 @@
 .studio-aside[data-devices] .studio-card-front { width: 100%; height: 240px; }
 .studio-aside[data-devices] .studio-card-rest { writing-mode: horizontal-tb; }
 .studio-aside[data-devices] .studio-card-group { width: auto; }
+
+/* The mixer at the foot has a name of its own for screen readers, and no box. */
+.studio-foot-mixer { display: contents; }

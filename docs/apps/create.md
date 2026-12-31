@@ -530,6 +530,16 @@ A studio for writing, recording and mixing songs.
   tune** records you and writes what it hears as notes for a piano, **Play it in** opens a piano on your keys, **Drop in
   a sound** starts from a WAV, MP3, M4A, FLAC or MIDI file, and **Empty song** starts with nothing. **Start from a groove** in
   the Music menu brings the page back.
+- **With the Desk on**, the song takes the window. One capsule in the middle of the bar has To the start, Play, Record and
+  where you are; press its speed and key (**92 bpm, D minor**) to change them, tap the speed in, or turn on the metronome,
+  the count in and the loop. Type a speed and press Enter, or leave the box. In a small window the capsule stands over the
+  foot. At the foot is the chosen track's **Sound**: the six knobs that matter most, how loud it is, and keys (or a kit's
+  pads) to try it on, lit by what plays. **Notes**, **Effects** and **Mixer** beside it change what the foot shows; its
+  pin keeps Effects or the Mixer open at the window's side, and Music remembers that. **Add** has the kinds of track and
+  **Sounds and loops…**, the library, which can be kept open at the side too. **Play it live** goes to Session and back
+  (Alt+1, Alt+2). **All tools** brings back the whole set below: automation, split, loop, the mixer, export and the
+  tracks' own sliders. Without it, everything is still under the song's name at the top left, or with Ctrl+K. The rest of
+  this page says where things are with the Desk off.
 - **Songs** in the Songs panel, newest first, with **Sounds** below them: pick Drums, Bass, Piano, Pad or Lead to add a
   track of it to the open song. **Recorded** is real players: strings, violins, cellos, short strings, brass, horns,
   trombones, tuba, an upright piano and concert drums, each note a recording of the instrument. Choose which on the
