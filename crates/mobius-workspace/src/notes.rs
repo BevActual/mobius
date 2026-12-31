@@ -304,6 +304,7 @@ pub fn preview_of(content: &str) -> String {
     if is_locked(content) {
         return "Locked".to_owned();
     }
+    let content = &crate::follow::linked::plain(content);
     let mut fenced = false;
     let mut titled = false;
     for line in content.lines().skip(front_matter_lines(content)) {
@@ -1464,7 +1465,7 @@ impl Notes {
 
     /// A document's text for a copy that leaves Mobius, its citations and reference list in words (papers.rs).
     fn cited(&self, content: &str, mark: &str) -> Res<String> {
-        if self.root.file_name().is_some_and(|f| f == "docs") { crate::papers::Papers::new(&self.workspace).written_out(content, mark) } else { Ok(content.to_owned()) }
+        if self.root.file_name().is_some_and(|f| f == "docs") { crate::papers::Papers::new(&self.workspace).written_out(&crate::follow::linked::plain(content), mark) } else { Ok(content.to_owned()) }
     }
 
     fn word_bytes(&self, path: &str, content: &str, title: &str, look: Option<&Value>, comments: &[crate::docx::WordComment]) -> Res<Vec<u8>> {

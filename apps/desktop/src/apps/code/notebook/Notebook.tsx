@@ -14,6 +14,7 @@ import { Select } from '../../../ui/Field';
 import { Menu, type MenuEntry } from '../../../ui/Menu';
 import { Segmented } from '../../../ui/Segmented';
 import { Slider } from '../../../ui/Slider';
+import { copiedNumber, numberChosen } from '../../../common/between/number-source';
 import { useKeyboardClaim } from '../../../ui/keyboardClaim';
 import type { CodeState } from '../useCode';
 
@@ -64,10 +65,12 @@ let copiedCells: NbCell[] = [];
  * back in. A chosen cell takes Jupyter's keys: Up/Down or K/J choose, A/B add a cell above/below, D D deletes, M/Y turn
  * it into text/code, C/X/V copy, cut and paste cells, I I stops and 0 0 restarts.
  */
-export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, controls, empty, onRan }: {
+export function NotebookCells({ text, path, file, onText, onSave, onRaw, runner, sql, controls, empty, onRan }: {
   text: string;
   /** The notebook's place, so a new one starts fresh (and its kernel with it). */
   path: string;
+  /** Its file in the workspace, when it is a notebook of its own: a number copied from what it printed can keep up. */
+  file?: string;
   onText: (text: string, how: NotebookChange) => void;
   onSave?: () => void;
   /** Shows the file's JSON as text. */
@@ -107,6 +110,17 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
   const follow = useRef<string | null>(null);
   const typed = useRef<{ id: string; at: number } | null>(null);
   useEffect(() => { counter.current = Math.max(0, ...(nb?.cells.map((c) => c.count ?? 0) ?? [0])); setNote(null); setMissing(null); setEditing(null); setSelected(null); setTook({}); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** One number copied from what a cell printed remembers its line, for a document it is pasted into. */
+  const rememberCopied = (out: HTMLElement, cell: string) => {
+    const chosen = window.getSelection(), range = chosen?.rangeCount ? chosen.getRangeAt(0) : null;
+    if (!range || !out.contains(range.commonAncestorContainer)) return;
+    const before = document.createRange();
+    before.selectNodeContents(out);
+    before.setEnd(range.startContainer, range.startOffset);
+    const all = out.textContent ?? '', from = before.toString().length, open = all.lastIndexOf('\n', from - 1) + 1;
+    const line = all.slice(open).split('\n')[0]!, said = numberChosen(line, from - open, from - open + range.toString().length);
+    copiedNumber(said?.text ?? '', said && file ? { path: file, cell, line, start: said.start } : null);
+  };
   // A cell chosen from the keyboard takes the focus (the cell itself, not its text).
   useLayoutEffect(() => { if (picked) cellEls.current.get(picked.id)?.focus({ preventScroll: false }); }, [picked]);
 
@@ -385,7 +399,7 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
                         ? <pre key={k} className="nb-error"><strong>{o.name}</strong>{errorTrace(o.text, o.name)}</pre>
                         : o.kind === 'table'
                           ? <TableOutput key={k} table={o} chart={chartOf(cell)} n={i + 1} onChart={(c) => change(cell.id, (x) => withChart(x, c))} />
-                          : <pre key={k}>{shownText(o.text).replace(/\n$/, '')}</pre>))}
+                          : <pre key={k} onCopy={(e) => rememberCopied(e.currentTarget, cell.id)}>{shownText(o.text).replace(/\n$/, '')}</pre>))}
                   </div>
                 )}
               </div>

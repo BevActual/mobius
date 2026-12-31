@@ -2,6 +2,7 @@
 //! places written when they keep it (crates/mobius-workspace/src/follow.rs does the finding). Only the window asks:
 //! Mobius has no tool for it, and a note to someone is left as a draft.
 use super::*;
+use mobius_workspace::follow::linked;
 use mobius_workspace::follow::second::{self, Going, Heard, Known};
 use mobius_workspace::follow::{self, Everything, Letter, Writers};
 
@@ -31,6 +32,9 @@ impl Bridge {
             "note" => args.first().ok_or_else(|| "a message is needed".to_owned()).and_then(|draft| self.mail.save_draft(draft, "you")).inspect(|_| (self.emit)("mobius:mail-changed", json!({ "by": "person" }))),
             // Second look: what does not add up in a message or document about to go out. Only reads.
             "look" => args.first().filter(|v| v.is_object()).ok_or_else(|| "a message or a document is needed".to_owned()).map(|going| json!({ "ok": true, "found": self.second_look(going) })),
+            // Numbers in a document held against where they came from, and where one is as it is copied.
+            "sources" => Ok(json!({ "ok": true, "held": args.first().and_then(Value::as_array).into_iter().flatten().take(500).map(|l| linked::held(&self.data_dir.join("workspace"), &self.sheets, &l["from"], l["text"].as_str().unwrap_or(""))).collect::<Vec<_>>() })),
+            "source" => args.first().ok_or_else(|| "a number is needed".to_owned()).and_then(|a| linked::source(&self.sheets, a)).map(|from| json!({ "ok": true, "from": from })),
             // The document a message says is attached, put on the draft as a Word file. The person pressed Attach it.
             "attach" => match (text(0), text(1)) {
                 (Some(draft), Some(path)) => self.docs.word_copy(path).and_then(|(name, bytes)| self.mail.attach(draft, &name, &bytes)),
@@ -88,6 +92,10 @@ impl Bridge {
             .collect();
         drop(kept);
         let mut found = second::look(&Known { workspace: &self.data_dir.join("workspace"), calendar: &self.calendar, heard: &heard, today: chrono::Local::now().date_naive() }, &ask);
+        // Its numbers that are not what their sheet or notebook says now.
+        if let Some(list) = found.as_array_mut() {
+            list.extend(linked::moved(&self.data_dir.join("workspace"), &self.sheets, ask.text).into_iter().take(12));
+        }
         // The papers a document cites: which are missing, and which were not looked up yet. Nothing is asked online here.
         if ask.path.is_some_and(|p| p.starts_with("docs/"))
             && let Some(list) = found.as_array_mut()

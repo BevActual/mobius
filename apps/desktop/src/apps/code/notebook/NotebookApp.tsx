@@ -193,7 +193,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
     <section className="notebook-view" aria-label={`Notebook: ${notes.page.title}`}>
       <div className="notebook-main">
         {showContents && parsed && <ContentsPanel headings={notebookHeadings(parsed)} onClose={toggleContents} />}
-        <NotebookCells text={notes.text} path={path} onText={onText} runner={runner} sql={sql} controls={controls} onRan={refreshVars} />
+        <NotebookCells text={notes.text} path={path} file={`notebooks/${path}`} onText={onText} runner={runner} sql={sql} controls={controls} onRan={refreshVars} />
         {showVars && <VariablesPanel vars={vars} onClose={toggleVars} />}
       </div>
       {finding && parsed && (

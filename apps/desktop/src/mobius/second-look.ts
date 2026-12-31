@@ -45,7 +45,7 @@ function dayWords(iso: string | null, now: Date): string {
 }
 const onDay = (iso: string | null, now: Date) => { const d = dayWords(iso, now); return !d ? '' : /^(today|yesterday)$/.test(d) ? ` ${d}` : ` on ${d}`; };
 const firstName = (s: { name: string; email: string }) => (s.name.trim() || s.email.split('@')[0] || s.email).split(/[\s._]+/)[0]!.replace(/^./, (c) => c.toUpperCase());
-const appOf = (s: LookSource): Check['app'] => ('app' in s ? s.app : 'mail');
+const appOf = (s: LookSource): Check['app'] => ('app' in s ? s.app : s.in === 'notebook' ? 'code' : 'mail');
 
 /** "Veltro’s “Quote”", "“Build brief”", "P2 budget, row 4". */
 function named(s: LookSource): string {
@@ -60,6 +60,7 @@ export function targetOfSource(s: LookSource): HubTarget | null {
   switch (s.in) {
     case 'page': return { app: s.app, path: s.path, title: s.title };
     case 'cell': return { app: 'sheets', workbook: s.workbook, sheet: s.sheet };
+    case 'notebook': return { app: 'notebook', path: s.path, title: s.title };
     case 'event': return { app: 'calendar', date: s.on, event: s.id };
     default: return null;
   }
@@ -87,6 +88,7 @@ export function checkOf(f: LookFound, sharing: boolean, now = new Date()): Check
     return { ...base, app: 'docs', title: `${f.test} gives p ${f.to}`, detail: `${sharing ? 'This document' : 'This message'} says p ${f.words}. ${why}`,
       fix: f.swap ? { do: 'swap', to: f.to, label: `Change to ${gives}`, done: `Changed ${says} to ${gives}` } : sharing && !f.math ? { do: 'show', label: 'Show me', done: 'Shown' } : null };
   }
+  if (f.kind === 'moved') return { ...base, app: appOf(f.from), title: `${start(named(f.from))} says ${f.to} now`, detail: `${sharing ? 'This document' : 'This message'} says ${f.words}, which came from there.`, fix: swap(f.to) };
   if (f.kind === 'missing') return { ...base, app: 'docs', title: 'A paper you cite isn’t in your papers', detail: `The citation shows as missing: ${f.words}.`, paper: f.words, fix: { do: 'show', label: 'Show me', done: 'Shown' } };
   if (f.kind === 'papers') {
     const n = f.ids.length;

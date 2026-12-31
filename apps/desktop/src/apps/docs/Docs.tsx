@@ -80,6 +80,9 @@ import { Highlight } from '../../common/pages/note-highlight';
 import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
 import { docMath } from './doc-math';
+import { DocFroms } from './DocFrom';
+import { docFrom, putLinked, withoutFrom, type FromHere } from './doc-from';
+import { linkOf, sourceOfPasted } from '../../common/between/number-source';
 import { CiteBook, citeOnPage, docCite } from './doc-cite';
 import { DocCiting } from './DocCite';
 import { DocWatermark, WATERMARKS, watermarkOf } from './doc-watermark';
@@ -877,6 +880,8 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     setSelection({ text, top: Math.max(8, at.top - box.top - 44), left: Math.min(Math.max(8, at.left - box.left - 40), Math.max(8, box.width - 380)), below: end.bottom - box.top + 10 });
   };
   const [book] = useState(() => new CiteBook());
+  // The linked number pressed last (doc-from.ts): its card says where it comes from.
+  const [fromHere, setFromHere] = useState<FromHere | null>(null);
   const editor = useSteadyEditor({
     // Tiptap's own few rules are in editor-base.css, always loaded: injected, they were taken out when the last editor
     // closed and put back when the next one opened, and each time the whole window was styled again (editor-base.css).
@@ -921,6 +926,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       DocWatermark,
       // Papers cited, `[@key]`, and the reference list they make (doc-cite.ts).
       ...docCite(book),
+      ...docFrom((here) => setFromHere(here)),
       // Numbered captions, "Figure 1: …" and "Table 1: …" (doc-caption.ts); in Word, its Caption style and SEQ fields.
       DocCaption,
       SuggestAdd,
@@ -931,8 +937,14 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     content: '',
     editorProps: {
       attributes: { class: 'doc-page', 'aria-label': 'Document text', role: 'textbox', 'aria-multiline': 'true', spellcheck: 'true' },
-      handlePaste: (_view, event) => {
+      handlePaste: (view, event) => {
         const files = [...(event.clipboardData?.files ?? [])];
+        // A number copied from a sheet or a notebook comes with where it is from, so it can keep up.
+        const copied = files.length || isWiki ? null : sourceOfPasted(event.clipboardData?.getData('text/plain') ?? '');
+        if (copied && view.state.selection.$from.parent.inlineContent && !view.state.selection.$from.parent.type.spec.code) {
+          void linkOf(copied.from).then((from) => { const tr = from ? putLinked(view.state, copied.text, from) : null; view.dispatch(tr ?? view.state.tr.insertText(copied.text)); });
+          return true;
+        }
         if (!files.length) return false;
         filesIn.current(files);
         return true;
@@ -1127,7 +1139,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     return () => { scroller.removeEventListener('scroll', keep); editor.off('selectionUpdate', keep); };
   }, [scroller, editor, path, key]);
   // Counted when typing rests, not on every key: a long document's count takes longer than the key does.
-  const counted = useWhenPaused(docs.text, docs.page?.path);
+  const counted = useWhenPaused(withoutFrom(docs.text), docs.page?.path);
   const stats = useMemo(() => docStats(counted), [counted]);
   const chosenWords = view.chosen ? countWords(view.chosen) : 0;
 
@@ -1398,8 +1410,8 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       const checks = await Promise.race([lookAt({ text: docs.text, subject: docTitle(), path: `docs/${page}` }, true), new Promise<Check[]>((r) => { window.setTimeout(() => r([]), 1500); })]);
       if (checks.length > 0 && pathNow.current === page) { setChecking({ checks, how }); return; }
     }
-    if (how === 'markdown') { setNote((await copyText(docs.text)) ? 'Copied as Markdown.' : 'The document could not be copied.'); return; }
-    if (how === 'formatted') { setNote((await copyFormatted(editor?.getHTML() ?? docs.text, docs.text)) ? 'Copied. It pastes with its formatting.' : 'The document could not be copied.'); return; }
+    if (how === 'markdown') { setNote((await copyText(withoutFrom(docs.text))) ? 'Copied as Markdown.' : 'The document could not be copied.'); return; }
+    if (how === 'formatted') { setNote((await copyFormatted(editor?.getHTML() ?? withoutFrom(docs.text), withoutFrom(docs.text))) ? 'Copied. It pastes with its formatting.' : 'The document could not be copied.'); return; }
     if (how === 'print') { afterPaint(() => window.print()); return; }
     if (how === 'pdf') { afterPaint(() => void saveToPdfs(docTitle(), setNote)); return; }
     if (how === 'email-pdf') { afterPaint(() => void saveToPdfs(docTitle(), setNote, true)); return; }
@@ -1569,6 +1581,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
         </Dialog>
       )}
       {inFrame && editor && <DocSymbols open={symbols} onOpenChange={(o) => { setSymbols(o); if (!o) editor.commands.focus(); }} onPick={(char) => editor.chain().focus().insertContent(char).run()} />}
+      {editor && path && window.mobius.follow && !isWiki && <DocFroms editor={editor} path={path} text={docs.text} viewing={mode === 'viewing' || !!history} pressed={fromHere} onPressed={setFromHere} />}
       {editor && window.mobius.papers && !isWiki && <DocCiting editor={editor} book={book} viewing={mode === 'viewing' || !!history} />}
       {finding && editor && <DocFind editor={editor} replacing={finding.replacing} focusToken={finding.token} onClose={() => setFinding(null)} />}
       {docs.status === 'conflict' && (

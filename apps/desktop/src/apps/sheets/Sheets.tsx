@@ -9,6 +9,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExtern
 import { createPortal } from 'react-dom';
 import type { CellChange, RuleTone, SheetChart, SheetName, SheetView } from '@mobius/shared';
 import { useWideWindow } from '../../common/basics/wide-window';
+import { copiedNumber } from '../../common/between/number-source';
 import { useIn, useInEntry } from '../../common/between/handing';
 import { tableOf } from '../../common/between/hand-table';
 import { onCommand } from '../../common/basics/commands';
@@ -1015,6 +1016,8 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
     const inView = (rows: string[][]) => rows.filter((_, i) => !hidden.has(g.r0 + i));
     const values = inView(block(g, shown));
     const tsv = toTsv(values);
+    // One number remembers its cell for a document it is pasted into (number-source.ts).
+    copiedNumber(display(g.r0, g.c0), g.r0 === g.r1 && g.c0 === g.c1 && isFigure(shown(g.r0, g.c0)) ? { path: `sheets/${data.workbook}/${data.sheet}.csv`, at: cellName(g.r0, g.c0) } : null);
     clip.current = { tsv, cells: values.length < g.r1 - g.r0 + 1 ? values : block(g, raw), at: { r: g.r0, c: g.c0 } };
     if (e) {
       e.clipboardData.setData('text/plain', tsv);

@@ -32,14 +32,26 @@ export interface FollowBridge {
     look(going: LookGoing): Promise<{ ok: true; found: LookFound[] } | NotesFailure>;
     /** A document put on a draft as a Word file, without its comments. */
     attach(draft: string, path: string): Promise<MailDraft | NotesFailure>;
+    /** A copied number's place, with the words that name it, as a document keeps it. */
+    source(asked: NumberAsked): Promise<{ ok: true; from: NumberFrom } | NotesFailure>;
+    /** Numbers of a document held against where they came from, in their order. Only reads. */
+    sources(numbers: { from: NumberFrom; text: string }[]): Promise<{ ok: true; held: NumberHeld[] } | NotesFailure>;
   };
 }
+
+/** A cell of a sheet (`sheets/<workbook>/<sheet>.csv`), or a number in a line that a notebook's cell printed, `start` characters in. */
+export type NumberAsked = { path: string; at: string } | { path: string; cell: string; line: string; start: number };
+/** Where a document's number came from, as the document keeps it (crates/mobius-workspace/src/follow/linked.rs). */
+export interface NumberFrom { path: string; at?: string; row?: string; col?: string; cell?: string; near?: string; was?: string }
+/** `to` when its source says something else now, written as the document writes it; `gone` when it can't be found. */
+export interface NumberHeld { to?: string; gone?: true; source?: LookSource }
 
 /** Second look: where a different answer was found. */
 export type LookSource =
   | { in: 'sent' | 'received'; name: string; email: string; subject: string; day: string | null }
   | { in: 'page'; app: 'docs' | 'notes' | 'slides'; path: string; title: string; day: string | null }
   | { in: 'cell'; app: 'sheets'; workbook: string; sheet: string; row: number; title: string; day: string | null }
+  | { in: 'notebook'; path: string; title: string; day: string | null }
   | { in: 'event'; app: 'calendar'; title: string; id: string; on: string };
 /** `words` as written, in the line `text`; `to` is what the other place says, written the same way. */
 export type LookFound = { words: string; line: number; text: string } & (
@@ -48,6 +60,8 @@ export type LookFound = { words: string; line: number; text: string } & (
   | { kind: 'quiet'; from: LookSource }
   /** A p value its own test does not give. `to` is the one it gives; `half`: right if only one side was expected; `crosses`: it is on the other side of .05; `swap`: it can be written over where it stands; `math`: it is in an equation. */
   | { kind: 'chance'; to: string; test: string; half: boolean; crosses: boolean; swap: boolean; math: boolean }
+  /** A number that keeps up with a sheet or a notebook, which says something else now. */
+  | { kind: 'moved'; to: string; from: LookSource }
   /** A paper cited that is not in the library. */
   | { kind: 'missing' }
   /** Papers cited that nobody looked up yet. */

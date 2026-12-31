@@ -1,0 +1,11 @@
+/* A number that keeps up with a sheet or a notebook: a faint line under it says it can be pressed. */
+.doc-editor .doc-page .doc-from { text-decoration: underline dotted var(--line-strong) 1px; text-underline-offset: 4px; cursor: pointer; }
+.doc-editor .doc-page .doc-from:hover { text-decoration-color: currentColor; }
+/* Its source says something else now: what it says, and beside it what it would be. */
+.doc-editor .doc-page .doc-from-moved { color: var(--muted); text-decoration: line-through; }
+.doc-editor .doc-page .doc-from-to { margin-left: 0.3em; padding: 0 3px; border-radius: 4px; background: color-mix(in srgb, var(--c-green) 18%, transparent); color: var(--ink); user-select: none; }
+.doc-editor .doc-page .doc-from-gone { text-decoration: underline dotted var(--c-amber); }
+.doc-froms-row { display: flex; align-items: center; }
+.doc-froms-row .once-row { flex: 1; min-width: 0; }
+.doc-froms-acts { display: flex; flex: none; gap: var(--sp-1); }
+@media print { .doc-editor .doc-page .doc-from { color: inherit; text-decoration: none; } .doc-editor .doc-page .doc-from-to { display: none; } }
