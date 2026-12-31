@@ -4,6 +4,7 @@ import type { LiveApi, LiveSteps } from './live-document';
 export function host() {
   type Doc = { base: unknown | null; baseVersion: number; steps: Array<{ step: unknown; client: string }>; clients: string[] };
   const docs = new Map<string, Doc>();
+  const files = new Map<string, string>();
   let n = 0;
   const stepsListeners = new Set<(s: LiveSteps) => void>();
   const ownerListeners = new Set<(o: { path: string; owner: string | null }) => void>();
@@ -37,6 +38,8 @@ export function host() {
       return { ok: true, version: v, steps: after.map((s) => s.step), clients: after.map((s) => s.client) };
     },
     compact: async () => ({ ok: true }),
+    file: async (path) => ({ text: files.get(path) ?? null }),
+    fileIs: async (path, text) => { files.set(path, text); return {}; },
     leave: async (path, client) => {
       const d = docs.get(path)!;
       const was = d.clients[0];

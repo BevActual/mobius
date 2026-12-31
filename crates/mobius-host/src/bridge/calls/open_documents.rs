@@ -25,7 +25,7 @@ impl Bridge {
                 })
             }
             // The live copy of a document open in tabs and windows (live_docs.rs): each window's editor syncs through it.
-            ("live", "join" | "seed" | "push" | "since" | "compact" | "leave" | "alive") => {
+            ("live", "join" | "seed" | "push" | "since" | "compact" | "file" | "fileIs" | "leave" | "alive") => {
                 let now = std::time::Instant::now();
                 let s = |i: usize| arg(i).as_str().unwrap_or("").to_owned();
                 let n = |i: usize| arg(i).as_u64().unwrap_or(0);
@@ -41,6 +41,8 @@ impl Bridge {
                     }
                     "since" => self.live.since(&s(0), n(1)),
                     "compact" => self.live.compact(&s(0), &s(1), n(2), arg(3).clone(), now),
+                    "file" => self.live.file(&s(0)),
+                    "fileIs" => self.live.file_is(&s(0), s(1)),
                     "leave" => {
                         tell(self.live.leave(&s(0), &s(1)));
                         json!({ "ok": true })

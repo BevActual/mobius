@@ -156,6 +156,8 @@ export function shellCalls(): ShellBridge {
       push: (path, client, version, steps) => call('live', 'push', [path, client, version, steps], noLive),
       since: (path, version) => call('live', 'since', [path, version], noLive),
       compact: (path, client, version, doc) => call('live', 'compact', [path, client, version, doc], noLive),
+      file: (path) => call('live', 'file', [path], () => ({ text: null })),
+      fileIs: (path, text) => call('live', 'fileIs', [path, text], () => ({})),
       leave: (path, client) => call('live', 'leave', [path, client], () => ({})),
       alive: (clients) => call('live', 'alive', [clients], () => ({})),
       onSteps: (listener) => on('mobius:live-steps', listener),
