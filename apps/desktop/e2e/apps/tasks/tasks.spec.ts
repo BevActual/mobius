@@ -39,7 +39,7 @@ const todo = (): Locator => page().getByRole('list', { name: 'To do' });
 const file = (list: string) => path.join(userData, 'workspace', 'tasks', `${list}.md`);
 const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-/** Tasks as Mobius now is, with the Desk on and the lists kept open at the side. `old`: as it was before the Desk, which can still be chosen. */
+/** Tasks as Mobius now is, with the Desk on and the lists at the left. `old`: as it was before the Desk, which can still be chosen. */
 async function start(replies: ModelReply[] = [], { old = false } = {}): Promise<void> {
   if (!old) {
     // What a test's Mobius starts with (harness.ts), as those are only written where there are no choices yet.
@@ -56,7 +56,6 @@ async function start(replies: ModelReply[] = [], { old = false } = {}): Promise<
   await shell().keyboard.press('Enter');
   await expect(page()).toBeVisible();
   if (old) return;
-  // The lists stand at the left.
   await expect(lists()).toBeVisible();
 }
 

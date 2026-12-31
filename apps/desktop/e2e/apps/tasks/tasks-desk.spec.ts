@@ -175,3 +175,29 @@ test('in a small window, what is next is under the day', async () => {
   await shot('small');
   expect(await page().evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
+
+test('a chosen row reaches as far out as the events, and the offer of a list stands under its name', async () => {
+  aDay();
+  fs.writeFileSync(path.join(userData, 'projects.json'), JSON.stringify([{ id: 'kestrel', name: 'Kestrel P2', rules: {}, threads: [], status: 'in_progress' }]));
+  await start();
+  const left = async (at: Locator) => (await at.boundingBox())!.x;
+  const title = page().getByRole('heading', { level: 1 });
+  const row = page().locator('.tasks-day-work .task-line').first();
+  await row.click({ position: { x: 300, y: 8 } });
+  await shot('row-chosen');
+  const box = (await row.boundingBox())!, event = (await page().locator('.day-event').first().boundingBox())!;
+  expect(Math.round(box.x)).toBe(Math.round(event.x));
+  expect(Math.round(box.width)).toBe(Math.round(event.width));
+  expect(Math.abs(await left(row.locator('.task-check')) - await left(title))).toBeLessThan(1);
+
+  await shell().evaluate(() => localStorage.setItem('mobius.work.space', 'kestrel'));
+  await shell().reload();
+  await shell().getByRole('navigation', { name: 'Lists' }).getByRole('button', { name: /^P2 build/ }).click();
+  const offer = page().getByRole('button', { name: 'Use this list for Kestrel P2' });
+  for (const width of [1440, 900, 760]) {
+    await resizeWindow(mobius!.app, width, 800);
+    // The words, not the button's own padding.
+    await expect.poll(async () => Math.abs(await left(offer) + 8 - await left(title))).toBeLessThan(1);
+    await shot(`offer-${width}`);
+  }
+});
