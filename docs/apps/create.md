@@ -1583,6 +1583,15 @@ Homes drawn as a plan: walls, doors and windows, and the rooms they close round,
 English and in metres elsewhere (Settings > Rooms). A new home starts as one 6 × 4 m room
 with a door and a window.
 
+- **With the Desk on**: what makes things (walls, doors, windows, stairs and the furniture most homes have) is at the foot
+  of the plan, with **Find** for all the furniture. What you click has its settings in a card beside the plan. A piece's card says
+  how big it is and how much room is **left to walk past**, measured on the plan to the nearest wall or furniture (under 60 cm it
+  says "Only"), and has its color, a slider for its width, **Turn** and **Delete**; **Exact sizes** has the numbers. Under
+  the card stands the home in 3D as a small picture: **Walk around** opens it. Floors, the roof, **Rooms and sizes** and the
+  lists for Sheets are under the home's name.
+- **Measure** (M, at the right of the bar with the Desk on): click where to measure from, then where to. It takes hold of corners, wall
+  faces and furniture, and goes straight across when nearly straight; Alt measures just where you click. Esc clears it. Nothing is
+  added to the plan.
 - **Starting**: with no home yet, open **House above the bay**, a finished house, or start from a furnished studio apartment, one-bedroom apartment or garden
   office.
 - **Walls** (W): click where a wall starts, then each corner; walls snap to the 5 cm grid, to other walls' corners
@@ -1620,7 +1629,8 @@ with a door and a window.
   it looks now, a
   **glTF** file for Blender, SketchUp and others, all kept with the home's files; **Open in 3D** makes a 3D scene of
   the home to furnish, light and render. **Doors and windows in Sheets** lists them all, marked D1, W1 and so on, with
-  the rooms they are between, their sizes and areas, and a column for prices.
+  the rooms they are between, their sizes and areas, and a column for prices. With the Desk on,
+  **Shopping list in Sheets** lists the furniture: how many of each, for which room, how big, and a column for prices.
 - **Rooms with Mobius…** (under the home's name): say what to draw or change ("a two-bedroom apartment with an
   open kitchen", "split the living room to make a study") and Mobius changes the home, to keep or discard.
 - Homes are `rooms/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
