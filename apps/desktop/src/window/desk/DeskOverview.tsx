@@ -93,7 +93,7 @@ export function ThingRow({ thing, w, open, mark, children }: { thing: DeskThing;
 
 /** The Overview: what needs the person, what is ahead, what Mobius is doing, what to go on with, and the one thing Mobius made for them. */
 export function DeskOverview({ w, space, needs, carry, made, widgets, add, open, onSay, now }: { w: DeskWindow; space: string; needs: DeskNeeds; carry: readonly DeskThing[]; /** The card Mobius made, waiting in the spot. */ made: ReturnType<typeof useMadeSpot>; /** The view with this space's widgets. */ widgets: string | null; /** What can be added to them. */ add: readonly MenuEntry[]; open: (t: DeskThing) => void; /** Asks here with a made card's button, the card going along. */ onSay: (words: string, card: MadeCard) => void; now: Date }) {
-  const { calendar, tasks, conversation, ahead, openTarget, spaceInfo, taskProgress, activity, openSettingsAt } = w;
+  const { calendar, tasks, conversation, ahead, openTarget, spaceInfo, taskProgress, activity, openSettingsAt, cardsDue } = w;
   const [aside, setAside] = useState(false);
   const page = useRef<HTMLDivElement>(null);
   useGlide(page, space);
@@ -114,6 +114,10 @@ export function DeskOverview({ w, space, needs, carry, made, widgets, add, open,
         <span>{aheadLabel(c.at, c.timed, now)}</span><span className="dk-two"><b>{c.name}</b>{c.text && <span>{c.text}</span>}</span>
       </button></li>
     )),
+    ...(!space && cardsDue && cardsDue.count > 0 ? [
+      <li key="cards"><button type="button" className="dk-time" onClick={() => { const d = cardsDue.deck; if (d) openTarget({ app: 'cards', path: d.path, title: d.title }); else w.openApp('cards'); }}>
+        <span className="dk-two"><b>{cardsDue.count === 1 ? '1 card' : `${cardsDue.count} cards`} to study</b>{cardsDue.deck && <span>{cardsDue.deck.title}</span>}</span>
+      </button></li>] : []),
     ...needs.due.map((t) => (
       <li key={t.key} className="dk-due" data-key={t.key}>
         <button type="button" className="dk-tick" disabled={needs.busy.has(t.key)} aria-label={`Complete ${t.title}`} title="Tick it off" onClick={(e) => { const row = e.currentTarget.closest('li'); void needs.hold(t.key, () => foldWhile(row, async () => { await t.act(); })).then(next); }} />

@@ -568,7 +568,7 @@ how many cards are due.
   old or new). Each of its decks becomes a deck in the **Anki** folder: a note's first field is the front (cloze
   blanks kept), its second the back, its tags kept and its first picture shown with the card. Sounds and Anki's own
   schedule stay behind: the cards start fresh.
-- **Home** shows how many cards wait, under In your apps, and opens the deck with most of them.
+- **The Desk** says under Today how many cards wait, and opens the deck with most of them.
 - **Cards with Mobius…** (under the deck's name, or Ctrl+K): make cards from a note, a document or a Knowledge page,
   make cloze cards, or split long cards. The cards it adds wait for you to keep.
 
@@ -653,26 +653,25 @@ file, so any PDF reader shows them. See the plan, [pdf-app.md](../design/pdf-app
 
 ## Spaces (was Projects)
 
-Projects is no longer an app: each project is a **space**, chosen at the top of the list of open work at the left
-(View › Tabs › Left, the default). A space keeps one piece of work together: its tabs, documents, chats, rules,
+Projects is no longer an app: each project is a **space**, chosen from the name at the top left of [the Desk](../guide/the-desk.md).
+A space keeps one piece of work together: its tabs, documents, chats, rules,
 memory and files. Nothing moved on disk: `projects.json`, the folder under `projects/` in Files and the memory page
 under Projects in Knowledge keep their names.
 
-- **The making of…**, in the **⋯** on a space's Home, plays a short film of the space's work growing from nothing to what
+- **The making of…**, in the menu of a space's name on the Desk, plays a short film of the space's work growing from nothing to what
   it is now, to keep or cut in Video. See [The making of](../guide/the-making-of.md).
 - **Other spaces stay their own.** A chat in one space reads something kept only in another once you attach it there, or
   ask with it open. What is in no space is read everywhere, and so is everything by a chat outside spaces.
 - **Try it another way…**, in the same menu, asks Mobius to work a change through in a copy of what the space holds
   (documents, sheets, slides, designs, whiteboards, tasks), beside the real ones. See [Try it both ways](../guide/try-it-both-ways.md).
-- **New space…** and **Space settings…** are in the switcher's menu. Settings hold the name, what the space is for,
+- **New space…** and **Space settings…** are in the same menu. Settings hold the name, what the space is for,
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and
   chats stay where they are).
-- **Home in a space** is its front page: what it holds and what Mobius made in it, as cards that show what is inside, then
-  what needs you beside what is coming up, its links, its **threads** (move a conversation in and the space's
-  rules count in it; right-click and **Remove from space** to take it out), and its
-  memory (what Mobius proposes waits dashed until kept). Its ⋯ shows the folder in Files, opens the memory page in
-  Knowledge, and keeps the pieces beside the work with the space.
+- **A space's Desk** is its front page: what needs you, what is coming up, and what it holds to go on with. **Open** has
+  what is open in it, its **threads** too: **⋯** on a card puts a thread in another space, where that space's rules count,
+  or takes it out. The menu of the space's name shows its folder in Files, opens its memory page in Notes, and keeps the
+  pieces beside the work with the space. What Mobius proposes to remember waits under **Needs you**.
 - **Tracking is in Tasks:** the space's list carries its status, target day, progress and milestones at its head;
   **Details** has priority, start day, **Post update** and the earlier updates. Work in progress is due an update each
   week, and the Inbox says so.

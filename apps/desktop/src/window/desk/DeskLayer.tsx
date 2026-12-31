@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Rea
 import { recentItems } from '../../apps';
 import { homeGreeting } from '../../common/time/home-view';
 import { targetOfRef } from '../../common/work/search-hub';
-import { madeTitle, useMade } from '../../common/work/Projects';
+import { madeTitle, memoryPage, useMade } from '../../common/work/Projects';
 import { changeTarget } from '../../common/work/actions';
 import { useAnyMenuOpen, Menu, PointMenu, Segmented, UndoToast, WindowButtons, type MenuEntry } from '../../ui';
 import { NoCopyNotice, UpdateNotice } from '../../settings/UpdateNotice';
@@ -10,6 +10,9 @@ import type { MailMessage, ProjectInfo, MadeCard } from '@mobius/shared';
 import { grouped, pageOf, pinned } from '../work-tabs';
 import { CORE_LABEL, SPACE_KEY } from '../parts';
 import type { WithRequests } from '../useRequests';
+import { bringPiecesOf, forgetPiecesOf, keepPiecesWith, projectPieces, usePieces } from '../../common/between/pieces';
+import { SpaceWays } from '../spaces/SpaceWays';
+import { waysChoice } from '../spaces/useWays';
 import { useAddWidgets } from './desk-add';
 import { DeskBar } from './DeskBar';
 import { DeskOpen } from './DeskOpen';
@@ -182,6 +185,10 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   const listed = spaces.length > MANY ? spaces.filter((id) => !id || id === space || lately.indexOf(id) < MANY - 2) : spaces;
   const addable = useAddWidgets(space, spaceInfo?.name ?? 'Widgets', needs, w.setToast), [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
   const addHere = () => { choose('overview'); const at = page.current?.closest('.dk')?.querySelector('.dk-space')?.getBoundingClientRect(); if (at) window.setTimeout(() => setAdding({ x: at.left, y: at.bottom + 6 }), 0); };
+  // What is kept beside the work in a space comes back with it.
+  useEffect(() => { if (space) bringPiecesOf(space); }, [space]);
+  const beside = usePieces().filter((p) => p.by === 'you').length, keptBeside = projectPieces(space).length;
+  const way = waysChoice(w.ways);
   const spaceRows: MenuEntry[] = [
     ...listed.map((id): MenuEntry => { const n = needWords(needs.count(id)); return { label: workProjects.find((p) => p.id === id)?.name ?? 'Desk', checked: id === space, run: () => look(id), ...(n ? { keys: n } : {}) }; }),
     ...(listed.length < spaces.length ? [{ label: 'Find a space…', detail: `${spaces.length - listed.length} more, by name`, separated: true, run: () => window.setTimeout(focusField, 60) }] : []),
@@ -191,6 +198,10 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
       { label: 'Space settings…', separated: true, run: () => setSpaceSheet('settings') },
       { label: 'The making of…', run: () => setSpaceSheet('making') },
       { label: 'Show the folder in Files', run: () => { w.files.setPlace({ kind: 'folder', path: `projects/${spaceInfo.name}` }); w.openApp('files'); } },
+      { label: 'Open its memory in Notes', run: () => { w.setWikiPlace({ kind: 'page' }); w.openApp('wiki'); void w.wiki.open(memoryPage(spaceInfo), spaceInfo.name); } },
+      ...(window.mobius.ways && !way ? [{ label: 'Try it another way…', run: () => w.startWithMobius('What if ') }] : []),
+      ...(beside > 0 ? [{ label: 'Keep what’s beside with this space', separated: true, run: () => { keepPiecesWith(space); } }] : []),
+      ...(keptBeside > 0 ? [{ label: keptBeside === 1 ? 'Forget its piece' : `Forget its ${keptBeside} pieces`, separated: beside === 0, run: () => forgetPiecesOf(space) }] : []),
     ] : []),
   ];
   const card = useMadeSpot(space), widgets = usePinnedView(space);
@@ -217,6 +228,12 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
             )}
             {!empty && <Segmented label="View" className="dk-views" choices={[{ value: 'overview', label: 'Overview' }, { value: 'open', label: 'Open' }]} value={view} onChange={choose} />}
           </header>
+          {spaceInfo && (way || w.ways.last) && (
+            <div className="dk-ways" data-fades>
+              {way && <Segmented label="Which way every app shows" choices={way.choices} value={way.value} onChange={way.choose} />}
+              <SpaceWays key={space} ways={w.ways} onOpen={(path) => { const target = changeTarget(path); if (target) w.openTarget(target); }} />
+            </div>
+          )}
           <AboutContext.Provider value={about}>{empty ? null : view === 'overview' ? <DeskOverview w={w} space={space} needs={needs} carry={carry} made={card} widgets={widgets} add={addable} open={open} onSay={ask} now={now} /> : <DeskOpen w={w} space={space} name={name} things={things} also={also} open={open} rows={rows} />}</AboutContext.Provider>
         </div>
       </div>}

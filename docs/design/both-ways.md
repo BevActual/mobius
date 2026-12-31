@@ -5,14 +5,15 @@ Approved 24 December 2026, as drawn. For people: [the guide](../guide/try-it-bot
 
 ## Rules
 
-- **Nothing real changes until the person keeps a way**, on the space's Home. There is no tool for keeping one.
+- **Nothing real changes until the person keeps a way**, on the space's Desk (or its Home). There is no tool for keeping one.
 - **What was edited meanwhile is never lost.** Keeping joins the two edits: a page line by line, a design or a whiteboard
   thing by thing and field by field, a task list task by task. Where both changed the same place, the person chooses.
 - **Keeping can be undone** the same way: what was there before becomes a way of its own.
 - **What a way made is not deleted** by putting the other back.
 - The switch at the left always says which way the apps show. The drawing left both sides empty on Home, but the apps
-  beside Home still showed one of the two, so it says which.
-- **Keep** is the one filled button. While two ways are open they stand in place of the rest of the space's Home.
+  beside Home still showed one of the two, so it says which. With the Desk on it is on the space's Desk, and a button beside
+  the space's name in every app (`DeskBack.tsx`).
+- **Keep** is the one filled button. While two ways are open they stand in place of the rest of the space's Home, and first on its Desk.
 
 ## How it works
 
