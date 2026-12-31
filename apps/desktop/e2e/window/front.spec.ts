@@ -436,7 +436,7 @@ test('the empty places of the bar move the window, also while you are typing in 
     await shell.evaluate((url) => window.mobius.browser.open(url), fixture.origin + '/');
     await expect.poll(() => shell.evaluate(async () => (await window.mobius.browser.getState()).tabs.find((t) => t.active)?.loading)).toBe(false);
     const tab = await shell.evaluate(async () => (await window.mobius.browser.getState()).tabs.find((t) => t.active)!.id);
-    await runInPage(mobius.app, tab, `document.body.innerHTML = '<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>'; true`);
+    await runInPage(mobius.app, tab, `document.body.innerHTML = '<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>'; window.presses = []; addEventListener('pointerdown', (e) => window.presses.push(Math.round(e.clientX) + ',' + Math.round(e.clientY)), true); true`);
     const typed = () => runInPage(mobius.app, tab, `document.querySelector('textarea').value`);
     const { bounds } = await expectVisibleView(mobius.app);
     await shell.evaluate(() => (window as unknown as { mobius: { float: { showMain(): Promise<void> } } }).mobius.float.showMain());
@@ -444,9 +444,12 @@ test('the empty places of the bar move the window, also while you are typing in 
 
     const scale = await shell.evaluate(() => window.devicePixelRatio);
     const onScreen = async (x: number, y: number) => { const at = await windowAt(mobius.app); return { x: at.x + x * scale, y: at.y + y * scale }; };
+    let went = '';
     const intoPage = async () => {
       const middle = await onScreen(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-      press({ x: Math.min(980, Math.max(220, middle.x)), y: middle.y });
+      const at = { x: Math.min(980, Math.max(220, middle.x)), y: middle.y };
+      press(at);
+      went = `${Math.round(at.x)},${Math.round(at.y)} went to ${pressed.split('\n')[0]}`;
     };
     // One place in each part of the bar that is empty at the height of its middle, where people take hold of it.
     const places = await shell.evaluate(() => {
@@ -462,6 +465,7 @@ test('the empty places of the bar move the window, also while you are typing in 
       return [...found].map(([name, p]) => ({ name, x: p.x, y: p.y }));
     });
     expect(places.length).toBeGreaterThan(1);
+    console.log(`[front] the page is at ${JSON.stringify(bounds)}, the places: ${places.map((p) => `${p.name} ${p.x},${p.y}`).join('; ')}`);
 
     // Everything that went wrong, so one run says which places and which moments.
     const wrong: string[] = [];
@@ -477,7 +481,14 @@ test('the empty places of the bar move the window, also while you are typing in 
     const typing = async (name: string) => {
       const before = await typed();
       type('a ');
-      await expect.poll(typed, { timeout: 3000 }).toBe(`${before}a `).catch(() => wrong.push(`${name}: the page did not get what was typed`));
+      await expect.poll(typed, { timeout: 3000 }).toBe(`${before}a `).catch(async () => {
+        // Where the press on the page went, what the page saw of it, and who has the keyboard now.
+        const page = await runInPage(mobius.app, tab, `[window.presses.slice(-3).join(' '), document.hasFocus(), document.activeElement.tagName, innerWidth, document.querySelector('textarea').value.length].join(' | ')`);
+        const ours = await shell.evaluate(() => `${document.hasFocus()} ${document.activeElement?.tagName}.${document.activeElement?.className} "${document.activeElement?.getAttribute('aria-label') ?? ''}"`);
+        const at = await windowAt(mobius.app);
+        console.log(`[front] ${name}: window at ${at.x},${at.y}; the press at ${went}; the page: ${page}; Mobius: ${ours}`);
+        wrong.push(`${name}: the page did not get what was typed`);
+      });
     };
     for (const p of places) {
       await moveWindow(mobius.app, Math.round(500 - p.x * scale), TOP);
