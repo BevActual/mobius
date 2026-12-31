@@ -188,7 +188,7 @@ export function BoardFoot({ tools, tool, onTool, onPicture, more, shapes, shape,
       : <>{tool === 'shape' && <Pick label="Shape kind" now={shape} options={shapes.map((s) => ({ ...s, icon: shapeIcon(s.id) }))} onPick={onShape} />}<Colors now={paint} onColor={onColor} /></>;
   return (
     <div className="board-foot" {...HELD}>
-      <FootTools label="Whiteboard tools" tools={[
+      <FootTools label="On the board" tools={[
         { ...does('select'), title: 'Select (V): drag to move around, Shift-drag to choose several, double-click to add a note' }, does('pen'),
         { ...does('sticky'), icon: <span className="board-swatch" style={{ background: note.fill }} /> }, does('shape'), does('text'),
         { ...does('arrow'), icon: route === 'curve' ? barIcon('M4.500 15.500c6 0 3-9 10-9.500M11.500 3.500 15 6l-2.500 3.500') : ICONS.arrow },

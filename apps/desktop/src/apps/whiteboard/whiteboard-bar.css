@@ -69,6 +69,7 @@
 .canvas-page[data-desk] .canvas-section-title { margin-bottom: 8px; padding: 0; color: var(--ink); font-size: 26px; line-height: 1.2; letter-spacing: -0.01em; }
 .canvas-page[data-desk] .canvas-item[data-type="section"][data-color="grey"]:not(:hover, [data-selected]) { background: none; }
 .canvas-page[data-desk] :is(.canvas-review, .canvas-note) { bottom: 72px; }
+.canvas-page[data-desk] .board-zoom { bottom: 19px; }
 .canvas-page[data-desk] .canvas-hint { left: 50%; right: auto; bottom: 68px; translate: -50% 0; white-space: nowrap; }
 .board-todo { position: absolute; z-index: 4; left: 16px; bottom: 72px; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--sp-3); width: 300px; max-width: calc(100% - 32px); max-height: calc(100% - 150px); padding: var(--sp-4); border-radius: var(--radius-float); background: var(--raised); box-shadow: 0 0 0 var(--hairline-w) var(--line), 0 14px 40px -16px rgb(0 0 0 / 0.38); color: var(--ink); font-size: var(--fs-sm); cursor: default; }
 .board-todo ul { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; overflow-y: auto; list-style: none; }

@@ -313,12 +313,15 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     const carried = board ? movingWith(board, ids) : ids;
     if (carried.length) setGesture({ kind: 'move', ids: carried, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0 });
   };
+  /** Something was just put down by this press: its box to write in has the keys, and the press must not give them to the board. */
+  const placed = useRef(false);
   const pressEmpty = (e: ReactPointerEvent) => {
+    placed.current = false;
     if (e.button === 1 || (e.button === 0 && e.altKey)) { e.preventDefault(); setGesture({ kind: 'pan', startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y }); return; }
     if (e.button !== 0) return;
     setEditing(null);
     const p = toBoard(e.clientX, e.clientY);
-    if (tool === 'sticky' || tool === 'shape' || tool === 'text' || tool === 'section') { add(tool, p); return; }
+    if (tool === 'sticky' || tool === 'shape' || tool === 'text' || tool === 'section') { placed.current = true; add(tool, p); return; }
     if (tool === 'pen') { setSelected([]); setGesture({ kind: 'ink', points: [[p.x, p.y]] }); return; }
     setSelected([]);
     if (e.shiftKey) setGesture({ kind: 'marquee', x0: p.x, y0: p.y, x1: p.x, y1: p.y });
@@ -717,7 +720,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
     <section className="canvas-page" aria-label="Whiteboard" data-tool={tool} data-one={onBar || undefined} data-desk={foot || undefined} data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
       <ToolbarUndoFrom canUndo={history.canUndo} canRedo={history.canRedo} />
       {onBar ? <WhiteboardBar foot={foot} timer={startTimer} tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} voting={voting} onVote={toggleVoting} sections={sections.length} onPresent={() => show(0)} onTimeUp={() => setNote("Time's up.")}
-        name={[{ label: 'All boards', run: onAll }, { label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={foot ? [...templates, { label: 'Timer', run: () => setTimerAt(atFoot()) }, ...things] : templates} /> :
+        name={[{ label: foot ? 'Boards as pictures' : 'All boards', run: onAll }, { label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={foot ? [...templates, { label: 'Timer', run: () => setTimerAt(atFoot()) }, ...things] : templates} /> :
       <div className="canvas-bar" role="toolbar" aria-label="Whiteboard tools">
         <div className="canvas-tools" role="radiogroup" aria-label="Tool">
           {TOOLS.map((x) => (
@@ -786,6 +789,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
         aria-roledescription="whiteboard"
         tabIndex={0}
         onPointerDown={pressEmpty}
+        onMouseDown={(e) => { if (placed.current) { placed.current = false; e.preventDefault(); } }}
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
         onDrop={(e) => { const files = Array.from(e.dataTransfer.files); if (files.length) { e.preventDefault(); void addPictures(files, toBoard(e.clientX, e.clientY)); } }}
         onDoubleClick={(e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('canvas-world')) add('sticky', toBoard(e.clientX, e.clientY)); }}
@@ -904,6 +908,7 @@ function OpenBoard({ boards, review, canEmail = false, onAsk, onAll }: BoardProp
         {voting && (
           <div className="canvas-voting" role="group" aria-label="Voting" onPointerDown={(e) => e.stopPropagation()}>
             <span>Click an idea to give it a dot. Shift-click takes one back.</span>
+            {foot && <button type="button" className="btn" aria-haspopup="menu" onClick={() => setTimerAt(atFoot())}>Timer</button>}
             {voteResults(board).length > 0 && <button type="button" className="btn" onClick={() => change(clearVotes)}>Clear votes</button>}
             <button type="button" className="btn btn-primary" onClick={() => setVoting(false)}>Done</button>
           </div>
