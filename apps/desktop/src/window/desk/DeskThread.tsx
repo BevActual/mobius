@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { ConversationMenu } from '../../mobius/ConversationMenu';
-import type { MenuEntry } from '../../ui';
+import { Menu, type MenuEntry } from '../../ui';
 import { DeskBack } from './DeskBack';
+import { Dots } from './DeskParts';
 import { ThingCard } from './DeskOverview';
 import { useGrowing } from './desk-glide';
 import { growFrom, moveOn, type Places } from './desk-motion';
@@ -10,9 +11,14 @@ import type { DeskWindow } from './DeskLayer';
 import { firstWords } from './desk-threads';
 import type { DeskThreadState } from './useDeskThread';
 
-/** The bar of a thread opened as a page: back to the space, the thread's name with every other under it, and a new one. */
+/** The bar of a thread opened as a page: back to the space, the thread's name with every other under it, a new one, and the space it is in: that space's rules count in it. */
 export function ThreadBar({ w, thread, back }: { w: DeskWindow; thread: DeskThreadState; back: { waiting: number; menu: readonly MenuEntry[]; keys?: string; findKeys?: string } }) {
-  const { conversation, homeTab } = w;
+  const { conversation, homeTab, workProjects, projects } = w;
+  const inside = workProjects.find((p) => p.threads.includes(conversation.id));
+  const moves: MenuEntry[] = conversation.state.items.length === 0 ? [] : [
+    ...workProjects.filter((p) => p !== inside).map((p) => ({ label: `Put in ${p.name}`, run: () => void projects.addThread(p.id, conversation.id) })),
+    ...(inside ? [{ label: `Take out of ${inside.name}`, separated: workProjects.length > 1, run: () => void projects.removeThread(inside.id, conversation.id) }] : []),
+  ];
   return (
     <div className="dk-thread-bar">
       <DeskBack w={w} {...back} />
@@ -20,6 +26,7 @@ export function ThreadBar({ w, thread, back }: { w: DeskWindow; thread: DeskThre
       <button type="button" className="dk-round" aria-label="New thread" title={`New thread${thread.look.newKeys ? ` (${thread.look.newKeys})` : ''}`} onClick={() => homeTab.current()}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.500 10.500v4a1.500 1.500 0 0 1-1.500 1.500H6a1.500 1.500 0 0 1-1.500-1.500V6.500A1.500 1.500 0 0 1 6 5h4M9 11.500l.4-2 5.800-5.800 1.600 1.600L11 11.100z" /></svg>
       </button>
+      {moves.length > 0 && <Menu label="More for this thread" align="end" entries={moves} trigger={<button type="button" className="dk-round" aria-label="More for this thread" title="Put it in a space"><Dots /></button>} />}
     </div>
   );
 }

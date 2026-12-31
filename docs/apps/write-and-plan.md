@@ -669,8 +669,8 @@ under Projects in Knowledge keep their names.
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and
   chats stay where they are).
 - **A space's Desk** is its front page: what needs you, what is coming up, and what it holds to go on with. **Open** has
-  what is open in it, its **threads** too: **⋯** on a card puts a thread in another space, where that space's rules count,
-  or takes it out. The menu of the space's name shows its folder in Files, opens its memory page in Notes, and keeps the
+  what is open in it, and its **threads**: **⋯** beside a thread's name puts it in another space, where that space's
+  rules count, or takes it out. The menu of the space's name shows its folder in Files, opens its memory page in Notes, and keeps the
   pieces beside the work with the space. What Mobius proposes to remember waits under **Needs you**.
 - **Tracking is in Tasks:** the space's list carries its status, target day, progress and milestones at its head;
   **Details** has priority, start day, **Post update** and the earlier updates. Work in progress is due an update each

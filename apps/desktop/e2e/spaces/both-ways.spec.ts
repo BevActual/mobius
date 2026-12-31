@@ -192,6 +192,7 @@ test('with the Desk on, a space is tried another way from its name, seen on its 
   await shell().reload();
   await shell().waitForSelector('html[data-keys-ready]', { state: 'attached' });
   const name = shell().getByRole('button', { name: 'Space: Kestrel P2 build' });
+  await shell().keyboard.press('Alt+Home');
   await name.click();
   await shell().getByRole('menuitem', { name: 'Try it another way…' }).click();
   const box = shell().getByRole('textbox', { name: /Message/ });
@@ -219,17 +220,21 @@ test('with the Desk on, a space is tried another way from its name, seen on its 
   await shell().keyboard.press('Alt+Home');
   await both.getByRole('button', { name: 'Keep March' }).click();
   await shell().getByRole('dialog', { name: 'Keep March?' }).getByRole('button', { name: 'Keep March' }).click();
+  await expect(shell().getByRole('button', { name: 'Put “As planned” back' })).toBeVisible();
   await expect(both).toHaveCount(0);
   expect(kept('docs/Kestrel/Build brief.md')).toContain('March 8');
-  await expect(shell().getByRole('button', { name: 'Put “As planned” back' })).toBeVisible();
   // Its thread is the space's, and can be taken out of it.
   const threads = () => (JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8')) as { threads: string[] }[])[0]!.threads.length;
   expect(threads()).toBe(1);
   await shell().getByRole('radio', { name: 'Open', exact: true }).click();
-  await shell().getByRole('list', { name: 'Open in Kestrel P2 build' }).getByRole('button', { name: /^More for What if/ }).click();
+  await shell().getByRole('button', { name: '1 thread' }).click();
+  await shell().getByRole('menuitem', { name: /What if we move/ }).click();
+  await shell().getByRole('button', { name: 'More for this thread' }).click();
+  await screen('desk-thread');
   await shell().getByRole('menuitem', { name: 'Take out of Kestrel P2 build' }).click();
   await expect.poll(threads).toBe(0);
   // What the space remembers is under its name too.
+  await shell().keyboard.press('Alt+Home');
   await name.click();
   await shell().getByRole('menuitem', { name: 'Open its memory in Notes' }).click();
   await expect(shell().getByRole('textbox', { name: 'Title' }).or(shell().locator('.one-file')).first()).toContainText(/Kestrel P2 build/);
