@@ -50,6 +50,9 @@ test('split view shows two apps, follows the focused pane, swaps and closes', as
   await expect(left).toBeVisible();
   await expect(right).toBeVisible();
   await expect(shell().getByRole('separator', { name: 'Resize the panes' })).toHaveAttribute('aria-valuenow', '50');
+  // Under the bar, so that a pane's own buttons are clear of the window's.
+  const swap = (await right.getByRole('button', { name: 'Swap panes' }).boundingBox())!, close = (await shell().getByRole('group', { name: 'Window controls' }).boundingBox())!;
+  expect(swap.y).toBeGreaterThanOrEqual(close.y + close.height);
   // Clicking a pane makes it the one the toolbar and sidebar follow.
   // Its name, not the middle of the header, where (by window size) one of the app buttons can sit.
   await right.locator('.pane-name').click();

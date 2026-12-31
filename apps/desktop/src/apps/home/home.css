@@ -49,8 +49,6 @@ html .chat.full :is(.chat-scroll, .composer, .review-strip, .turn-summary, .turn
 .space-line .link-btn:hover { color: var(--ink); text-decoration: none; }
 .space-bar { width: 120px; height: 5px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--ink) 12%, transparent); }
 .space-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--ink); }
-.space-cards .files-recent { width: auto; margin: 0; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
-.space-cards .files-recent-card { max-width: none; }
 .space-cards .desk-head { display: flex; align-items: baseline; }
 .space-all { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-regular); cursor: default; }
 .space-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); margin-top: var(--sp-6); }

@@ -253,17 +253,13 @@
 .files-steps button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--ink); }
 .files-steps button:hover:not(:disabled) { background: var(--hover); }
 .files-steps button:disabled { color: var(--faint); }
-.files-steps button:focus-visible, .files-sort:focus-visible, .files-recent-card:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
+.files-steps button:focus-visible, .files-sort:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
 .files-steps svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .files-sort { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; margin-left: auto; padding: 0 9px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; cursor: default; }
 .files-sort:is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .files-sort svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .app[data-one] .files-table .files-row { border-radius: 10px; }
 .app[data-one] .files-table .files-row[aria-selected="true"] { background: var(--pick); }
-.files-recent { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-4); width: var(--files-col); margin-inline: auto; }
-.files-recent-card { min-width: 0; max-width: 260px; display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 0 10px; border: 0; border-radius: 13px; overflow: hidden; background: var(--raised); color: var(--ink); font: inherit; text-align: left; cursor: default; box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 14%, transparent), 0 10px 26px -16px rgba(20, 24, 40, 0.4); transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
-.files-recent-card:hover { transform: translateY(-2px); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 18%, transparent), 0 16px 32px -16px rgba(20, 24, 40, 0.5); }
-@media (prefers-reduced-motion: reduce) { .files-recent-card, .files-recent-card:hover { transform: none; transition: none; } }
 .files-recent-look { position: relative; display: grid; place-items: center; height: 116px; margin-bottom: 9px; overflow: hidden; background: linear-gradient(145deg, color-mix(in srgb, var(--app-tile, #8b93a5) 26%, var(--raised)), color-mix(in srgb, var(--app-tile, #8b93a5) 12%, var(--raised))); }
 .files-recent-look > img { width: 100%; height: 100%; object-fit: cover; }
 .files-recent-look .files-icon { width: 44px; height: 44px; color: color-mix(in srgb, var(--app-tile, #8b93a5) 80%, var(--ink)); stroke-width: 1; }

@@ -42,6 +42,9 @@
 .app[data-one][data-strip] { --strip-h: 28px; --bar-h: 84px; }
 .app[data-strip] > .one-bar { padding-top: var(--strip-h); }
 .app[data-strip] > .one-bar > .window-buttons { position: absolute; top: 0; right: 0; margin: 0; }
+/* Two apps side by side stand under the bar, each with its name over it: beside the window's buttons they sat on them. */
+.app[data-one] .stage[data-split] > :is(.pane, .split-divider) { top: var(--bar-h); }
+.app[data-one] .stage[data-split] > .pane > .pane-body { --bar-h: 0px; }
 .app[data-one]:not([data-settings]):has([data-under="dark"]):not(:has(:is(.dock.inspector:not([data-beside]), .dock.right, .ui-dock[data-dock="right"]):not([hidden]))) > .one-bar > .window-buttons { --ink: #f4f5f7; }
 
 /* ---- The row */
