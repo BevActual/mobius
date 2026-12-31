@@ -23,6 +23,7 @@ pub mod follow;
 pub mod formula;
 pub mod letters;
 pub mod look;
+pub mod health;
 pub mod index;
 pub mod making;
 pub mod notes;

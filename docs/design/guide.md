@@ -168,7 +168,7 @@ People move between pieces of work, not between apps, so what is open is one lis
 ## The suite
 
 Wherever apps are listed they are in seven groups, in this order: **Communication** (Mail, Calendar, Messages, Contacts),
-**Essentials** (Tasks, Notes, Files, Browser, Passwords, Media), **Business** (Docs, Sheets, Slides, Whiteboard, Money),
+**Essentials** (Tasks, Notes, Files, Browser, Passwords, Media, Health), **Business** (Docs, Sheets, Slides, Whiteboard, Money),
 **Engineering and architecture** (CAD, Circuits, Rooms), **Software and data** (Code, Database), **Design and art** (Design, Photo,
 Paint, 3D) and **Film and music** (Video, Music). Each app is in one group (`APP_GROUPS` in `apps.ts`), and a smaller app
 is in the group of the app it became part of. **Fields of work** in Store cut across the groups: the apps that suit

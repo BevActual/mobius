@@ -7,6 +7,7 @@ pub mod contacts;
 pub mod design;
 pub mod docs;
 pub mod files;
+pub mod health;
 pub mod media;
 pub mod messages;
 pub mod money;

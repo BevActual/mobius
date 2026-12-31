@@ -548,6 +548,40 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
 transactions and the receipts beside it in `<book> files/` (`<year>.csv`), which opens in Sheets or any spreadsheet. See the agent guide,
 [docs/agent/money.md](../agent/money.md), and the plan, [new-apps.md](../design/new-apps.md).
 
+## Health
+
+What you eat, how you train and the numbers you keep an eye on, in plain files on your own computer. It does the everyday part of what
+Apple Health, Cronometer and Strong do, in one place, and reads what they have already.
+
+- **Today**: calories left of a goal you chose, or what you ate when you have none; protein, carbs and fat; steps, sleep and
+  weight; the three vitamins or minerals that were lowest this week; what you ate and how you moved. ‹ › goes to another day.
+- **Type what you ate** in the field at the foot ("two eggs and toast"). Mobius finds it in a table of 8,789 foods on this computer, with no
+  AI, shows what it understood, and Enter puts it in; the card beside it has a slider for each amount. The same field takes "weight 181.2",
+  "slept 7h 20m", "6,412 steps" and "walked 28 min". What isn't in the table can be asked of Mobius. **Find** looks a food up.
+- **A photo of a meal** (the camera, or drop one on the page): Mobius says what is on it and guesses the amounts, the numbers come from
+  the table, and it waits for you to press **Keep**. It needs a model that sees pictures.
+- **Same as yesterday** puts yesterday's meals in again, and **Save as a meal** keeps one under Add.
+- **Vitamins and minerals**: eleven vitamins, eight minerals and fiber on a day, or an average day of the week or month,
+  against the amounts on US food labels or your own. Press one for where it came from and which foods have a lot. Where a food has no
+  number for something, Health says so.
+- **Workouts**: your week, your routines and the sets each muscle got in 7 days. In a workout each set has what you did last time
+  beside it and starts with those numbers; press the check and the rest timer starts. The card beside it has the plates for each side of
+  the bar, how the heaviest set has gone, and **How to do it**. "Did 8 at 135" in the field checks a set too. Ask there for a routine
+  ("a 30 minute upper body day") or for a swap.
+- **Trends**: any number over a month, three months or a year, with a line through its average; calories and sleep a day; the lift you do most.
+  **Track any number** adds blood pressure, your waist, or anything else. The field asks Mobius about them.
+- **Bring in a file** (under the record's name, or drop it on the page): Apple Health's export (your picture in Health, **Export All Health
+  Data**), and the CSV files of Cronometer (servings, biometrics, exercises), Strong and Hevy. You see what is in it first, and nothing comes in twice.
+- **Yours to turn off**: calories can be hidden everywhere (**Show calories**, under the record's name). There are no streaks, and no
+  goal unless you set one. A goal under 1,200 calories a day can't be set here.
+
+Health is not medical advice. Food facts are the US Department of Agriculture's (SR28), for foods in general, not brands; recipes, cooking and
+what a photo can't show make any count a rough one. Calories burned are not worked out.
+
+**Kept in:** `workspace/health/<folder>/<record>.json` (goals, meals, routines), with each year's food, sets and numbers beside it in
+`<record> files/` (`food-2026.csv`, `sets-2026.csv`, `numbers-2026.csv`) and your meal photos. It does not sync with a server. See the agent guide,
+[docs/agent/health.md](../agent/health.md).
+
 ## Cards
 
 Flashcards that come back just before you would forget them. Each card's next review is worked out by FSRS, the open

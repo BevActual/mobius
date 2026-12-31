@@ -252,7 +252,7 @@ pub enum Runs {
 }
 
 /// The cards, and each one's guide.
-const FILES: [(&str, Option<&str>); 37] = [
+const FILES: [(&str, Option<&str>); 38] = [
     (include_str!("../../../packages/shared/apps/board.json"), None),
     (include_str!("../../../packages/shared/apps/browser.json"), None),
     (include_str!("../../../packages/shared/apps/cad.json"), Some(include_str!("../../../docs/agent/cad.md"))),
@@ -266,6 +266,7 @@ const FILES: [(&str, Option<&str>); 37] = [
     (include_str!("../../../packages/shared/apps/design.json"), Some(include_str!("../../../docs/agent/design.md"))),
     (include_str!("../../../packages/shared/apps/docs.json"), None),
     (include_str!("../../../packages/shared/apps/forms.json"), Some(include_str!("../../../docs/agent/forms.md"))),
+    (include_str!("../../../packages/shared/apps/health.json"), Some(include_str!("../../../docs/agent/health.md"))),
     (include_str!("../../../packages/shared/apps/mail.json"), None),
     (include_str!("../../../packages/shared/apps/media.json"), Some(include_str!("../../../docs/agent/media.md"))),
     (include_str!("../../../packages/shared/apps/messages.json"), None),

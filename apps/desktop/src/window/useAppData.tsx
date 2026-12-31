@@ -92,6 +92,7 @@ export function useAppData() {
   const circuits = useNotes('circuits', used('circuits'));
   const nbooks = useNotes('notebooks', used('notebook') || used('code')); // Code's Explorer lists them.
   const books = useNotes('money', used('money'));
+  const health = useNotes('health', used('health'));
   const formsList = useNotes('forms', used('forms') || used('database') || used('views')); // Database's list has them too.
   const decks = useNotes('cards', used('cards') || used('notes')); // Notes' list has the decks too.
   const cardsDue = useCardsDue(decks.notebooks, used('cards') || used('notes'));
@@ -172,7 +173,7 @@ export function useAppData() {
   return {
     browser, coreStatus, bots, botIds, conversation, handoffs, codeTasks, archive, sideMode, setSideMode, agentView,
     setAgentView, agentRun, setAgentRun, appearance, newLook, downloads, preferences, bookmarks, notes, docs,
-    setOpened, used, slides, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, formsList, decks,
+    setOpened, used, slides, designs, boards, publish, motion, cad, scenes, homes, circuits, nbooks, books, health, formsList, decks,
     cardsDue, faces, pdfs, contacts, media, recorder, pw, views, research, reading, wiki, wikiIncoming, learnedMemory, projects,
     wikiPlace, setWikiPlace, databases, terminal, review, files, terminalFocus, setTerminalFocus, lastTerminal,
     askingResearch, setAskingResearch, photos, paint, songs, video, skills, sheets, code, mail, chat, chatSpaceSetup,
