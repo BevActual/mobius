@@ -66,6 +66,9 @@ function fadeCopy(node: HTMLElement | null) {
   void morphOut(copy, 'left').then(() => copy.remove());
 }
 
+/** Whether a menu other than `own` is open by now: it has the focus, and would close if that went elsewhere. */
+const anotherOpen = (own: HTMLElement | null) => [...document.querySelectorAll('.ui-menu[data-open]')].some((el) => el !== own && !el.hasAttribute('inert'));
+
 /**
  * Open state for a menu. Escape or a click elsewhere waits for the closing morph before the menu really goes; choosing
  * a row closes it at once (a copy fades in its place), then `onClosed` is called and the row runs.
@@ -78,7 +81,7 @@ function useMorphingOpen(initial: boolean, onClosed?: (elsewhere: boolean) => vo
   // it goes back to what had it before the menu opened, unless the person went on elsewhere while it was closing.
   const chose = useRef(false);
   const elsewhere = useRef(false);
-  const finalFocus = useCallback(() => !chose.current && !elsewhere.current, []);
+  const finalFocus = useCallback(() => !chose.current && !elsewhere.current && !anotherOpen(popup.current), []);
   const close = useCallback((after?: () => void) => {
     if (after) {
       if (chose.current) return;
@@ -186,6 +189,20 @@ export function PointMenu({ x, y, label, entries, onClose }: { x: number; y: num
 }
 
 /**
+ * Opens the menu of a button that is being pressed while another menu closes. The press may reach the button by itself or
+ * not, as the closing menu still covers the window or no longer does, so it is opened only if it is not yet, and the end
+ * of the same press doesn't shut it again.
+ */
+function openInstead(button: HTMLElement) {
+  if (button.getAttribute('aria-expanded') === 'true') return;
+  button.click();
+  const end = (e: MouseEvent) => { off(); if (button.contains(e.target as Node)) { e.stopPropagation(); e.preventDefault(); } };
+  const off = () => { document.removeEventListener('click', end, true); document.removeEventListener('pointerdown', off, true); };
+  document.addEventListener('click', end, true);
+  document.addEventListener('pointerdown', off, true);
+}
+
+/**
  * A menu that opens from a button. `trigger` is the button (its own label, icon and class); the menu is named `label`
  * for screen readers and placed below it, or wherever there is room.
  */
@@ -208,7 +225,7 @@ export function Menu({ label, entries, trigger, side = 'bottom', align = 'start'
       const next = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest<HTMLElement>('button[aria-haspopup="menu"]')).find((el) => el !== null);
       if (!next || next === button.current || next.closest('[role="menu"]')) return;
       close();
-      window.setTimeout(() => next.click(), 0);
+      window.setTimeout(() => openInstead(next), 0);
     };
     document.addEventListener('pointerdown', pressed, true);
     return () => document.removeEventListener('pointerdown', pressed, true);
