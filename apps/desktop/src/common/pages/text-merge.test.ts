@@ -57,6 +57,18 @@ describe('mergeFile', () => {
     expect(mergeFile(board([s1]), board([{ ...s1, text: 'Book a hall' }]), board([{ ...s1, text: 'Book no hall' }]))).toBeNull();
     expect(mergeFile(board([], { tags: ['a'] }), board([], { tags: ['a', 'b'] }), board([], { tags: ['a', 'c'] }))).toBeNull();
   });
+  it('puts a deck together slide by slide where its words cannot tell', () => {
+    const deck = (...names: string[]) => `${names.map((n) => `## ${n}`).join('\n\n---\n\n')}\n`;
+    const all = deck('one', 'two', 'three', 'four');
+    expect(mergeFile(all, deck('one', 'two', 'three'), deck('one', 'two', 'four'))).toBe(deck('one', 'two'));
+    expect(mergeFile(all, deck('one', 'two', 'four'), deck('one', 'two', 'three'))).toBe(deck('one', 'two'));
+    expect(mergeFile(all, deck('one', 'four'), deck('one', 'two', 'four', 'five'))).toBe(deck('one', 'four', 'five'));
+    expect(mergeFile(all, deck('one', 'two', 'three'), deck('one', 'two', 'three'))).toBe(deck('one', 'two', 'three'));
+    // One slide reworded here and there: only the person can say.
+    expect(mergeFile(all, deck('one', 'mine', 'three', 'four'), deck('one', 'theirs', 'three', 'four'))).toBeNull();
+    // Taken out there, reworded here.
+    expect(mergeFile(all, deck('one', 'two', 'mine', 'four'), deck('one', 'two', 'four'))).toBeNull();
+  });
   it('treats a page that only looks like JSON as text', () => {
     expect(mergeFile('[Plan](a)\n\nx\n', '[Plan](a) mine\n\nx\n', '[Plan](a)\n\nx y\n')).toBe('[Plan](a) mine\n\nx y\n');
   });

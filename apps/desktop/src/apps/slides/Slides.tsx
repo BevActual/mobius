@@ -33,7 +33,7 @@ import { Play } from './SlidesPlay';
 import { ASK_HERE } from '../../mobius/AskBox';
 import { boxParcel, slideParcel, outEntry } from './slides-out';
 import { FindReplaceDialog } from '../../common/pages/FindReplace';
-import { noteView, viewOf } from '../../common/pages/doc-places';
+import { keepView, keptView } from '../../common/pages/doc-places';
 import { countOnSlide, replaceInSlides } from './slides-find';
 import { onFindKey } from '../../ui/find-box';
 import { CHART_ORDER, chartTicks } from '../../ui/Chart';
@@ -749,8 +749,8 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (['INPUT',
 const NO_LIST: readonly PanelSpec[] = [];
 
 const NO_SHARE: readonly MenuEntry[] = [];
-/** The slide a deck was left on while Mobius is open; its first when it has not been open yet. */
-const slideLeft = (path: string | null): number => (path ? viewOf<number>(`slides:${path}`) ?? 0 : 0);
+/** The slide a deck was left on, before a restart too; its first when it has not been open yet. */
+const slideLeft = (path: string | null): number => { const n = path ? keptView<number>(`slides:${path}`) : 0; return typeof n === 'number' && n > 0 ? Math.floor(n) : 0; };
 export function SlidesEditor({ slides: deck, review, onTool, busy = false, listPanels = NO_LIST, share = NO_SHARE }: { slides: NotesState; review?: { conversation: string } | null; onTool?: (tool: SlidesTool, slide: number) => void; busy?: boolean; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Sending the deck out: the one-row bar's Share. */ share?: readonly MenuEntry[] }) {
   const one = useOneBar();
   // With no side bar (docs/design/desk.md) the slides are a strip at the foot, what to say stands under the slide, and
@@ -773,7 +773,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     setChosenIn(path);
     if (chosenIn === null || deck.nowAt(chosenIn) !== path) setAt(slideLeft(path));
   }
-  useEffect(() => { if (path) noteView(`slides:${path}`, chosen); }, [path, chosen]);
+  useEffect(() => { if (path) keepView(`slides:${path}`, chosen); }, [path, chosen]);
   const at = Math.max(0, Math.min(chosen, slides.length - 1));
   const [playing, setPlaying] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; i: number } | null>(null);

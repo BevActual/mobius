@@ -1,5 +1,5 @@
 import type { LiveApi, LiveSteps } from './live-document';
-import { ALIVE_MS } from './live-document';
+import { ALIVE_MS, heldHere } from './live-document';
 import { lineHunks } from '../common/pages/text-merge';
 
 /**
@@ -195,6 +195,7 @@ export class LiveText {
     // Typed while joining: it goes on top of the copy now shown.
     const now = this.app.text();
     if (now !== mine) this.changed(now);
+    heldHere(this.api, this.path, joined.client);
   }
 
   stop(): void {

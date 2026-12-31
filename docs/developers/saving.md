@@ -39,6 +39,20 @@ What is open goes on in the file where it is now, and the old file is not made a
 An app that keeps something open by its path or name listens to `onMoved`, and is added to `named_by` in `moved.rs` when its
 calls name things in a way of their own. `e2e/window/renamed-while-open.spec.ts` renames in each app while something is open.
 
+## A file another program changes while it is open
+
+Nobody tells Mobius: the workspace is not watched. A save carries the date of the version its text was made from, never the
+file's newest, so the engine refuses one made from an older version, and the window then puts the two together from the
+words both started from (`mergeIn` in `useNotes.ts`, `text-merge.ts`; a deck slide by slide where its words cannot tell).
+Where both changed the same words, the person chooses, and the one not chosen is kept. Coming back to the window reads the
+open page again.
+
+A page open live (`docs/design/live-documents.md`) is a copy in the engine that can outlive the page that made it, over a
+reload or into another window. The owner tells the engine what the file held each time it reads or writes it
+(`live.fileIs`); a window taking the copy over goes on from that (`live.file`, `follow` in `useNotes.ts`), so only what
+was typed and not saved counts as a change, and the file is looked at before it is written. `e2e/window/changed-outside.spec.ts`
+has the cases.
+
 ## What belongs to a file goes with it
 
 Some apps keep things beside a file, under its name: a photo's edits, a page's pictures, comments and versions, a database's
