@@ -437,7 +437,7 @@ const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.last
 /** Where a path may be moved: another folder, never itself, inside itself, or where it already is. */
 const canMoveInto = (path: string, folder: string) => folder !== path && !folder.startsWith(`${path}/`) && parentOf(path) !== folder;
 /** A folder as the person knows it: Workspace, an app's own folder by the app, otherwise its name. */
-const placeName = (folder: string) => (folder === '' ? 'Workspace' : folder.includes('/') ? folder.slice(folder.lastIndexOf('/') + 1) : folderName(folder));
+const placeName = (folder: string) => (folder === '' ? 'All files' : folder.includes('/') ? folder.slice(folder.lastIndexOf('/') + 1) : folderName(folder));
 /** A top-level folder by the app it holds ("Notes" for notes/), otherwise by its own name. */
 export const folderName = (name: string) => { const app = appOf(name); return app && !name.includes('/') ? appName(app) : name; };
 
@@ -613,7 +613,7 @@ function FolderColumn({ folder, chosen, sort, tags, onChoose }: { folder: string
   }, [folder]);
   const join = (name: string) => (folder ? `${folder}/${name}` : name);
   return (
-    <div className="files-column" role="list" aria-label={folder ? (folder.includes('/') ? folder.slice(folder.lastIndexOf('/') + 1) : folderName(folder)) : 'Workspace'}>
+    <div className="files-column" role="list" aria-label={folder ? (folder.includes('/') ? folder.slice(folder.lastIndexOf('/') + 1) : folderName(folder)) : 'All files'}>
       {sortEntries(entries ?? [], sort, folder).map((e) => {
         const path = join(e.name);
         const label = e.type === 'folder' && path === e.name ? folderName(e.name) : e.name;
@@ -721,10 +721,10 @@ export function FilePiece({ path }: { path: string }) {
 
 function FileInfo({ entry, here, count, onOpen, onCopyPath }: { entry: (FileEntry & { path: string }) | null; here: string; count: number; onOpen?: () => void; onCopyPath: (path: string) => void }) {
   const path = entry ? entry.path : here;
-  const name = entry ? entry.name : (here.split('/').pop() || 'Workspace');
+  const name = entry ? entry.name : (here.split('/').pop() || 'All files');
   const facts: [string, string][] = entry
     ? [['Kind', fileKind(entry.path, entry.type)], ...(entry.type === 'file' ? [['Size', size(entry.bytes)] as [string, string]] : []), ['Modified', entry.modified ? new Date(entry.modified).toLocaleString() : '—'], ['Where', entry.path.includes('/') ? entry.path.slice(0, entry.path.lastIndexOf('/')) : 'Workspace']]
-    : [['Kind', 'Folder'], ['Holds', count === 1 ? '1 item' : `${count} items`], ['Where', here || 'Workspace']];
+    : [['Kind', 'Folder'], ['Holds', count === 1 ? '1 item' : `${count} items`], ['Where', here || 'All files']];
   return (
     <div className="files-info" aria-label={`About ${name}`}>
       <div className="files-info-head"><FileIcon path={path || 'workspace'} type={entry?.type ?? 'folder'} /><strong>{name}</strong></div>

@@ -47,6 +47,8 @@ export function Note({ path, name }: { path: string; name: string }) {
   // The words and the note they were begun from, so a note changed on the computer meanwhile is not written over.
   const [writing, setWriting, forgetWriting] = useWriting<{ text: string; base: number } | null>(`note:${path}`, null);
   const [busy, setBusy] = useState(false);
+  // The computer sends no more than this of a note, and saving a part would lose the rest.
+  const tooLong = (n?.content.length ?? 0) >= 200_000;
   const waits = heldFor(held, (d) => d.act === 'notesave' && d.path === path)[0];
   const heldTicks = heldFor(held, (d) => d.act === 'notetick' && d.path === path);
   const text = waits?.doing.act === 'notesave' ? waits.doing.content : n?.content ?? '';
@@ -66,10 +68,11 @@ export function Note({ path, name }: { path: string; name: string }) {
   };
   return (
     <main className="screen">
-      <Bar name={n && /^#\s/m.test(n.content) ? '' : name} about={{ app: 'notes', id: path }} action={n && !n.locked && !writing && !waits ? { icon: 'pen', label: 'Edit', run: () => setWriting({ text: n.content, base: n.modified }) } : undefined} />
+      <Bar name={n && /^#\s/m.test(n.content) ? '' : name} about={{ app: 'notes', id: path }} action={n && !n.locked && !tooLong && !writing && !waits ? { icon: 'pen', label: 'Edit', run: () => setWriting({ text: n.content, base: n.modified }) } : undefined} />
       <div className="page grow">
         <From see={see} />
         {n?.locked && <p className="none">This note is locked. Open it on your computer.</p>}
+        {tooLong && <p className="none">This is the first part of a long note. Open it on your computer to read the rest or change it.</p>}
         {n && !n.locked && (writing && !waits ? <textarea className="note-edit" autoFocus aria-label={name} value={writing.text} onChange={(e) => setWriting({ ...writing, text: e.target.value })} />
           : <article className="note-words"><p className="why">Edited {whenOf(n.modified).includes(':') ? `at ${time(n.modified)}` : whenOf(n.modified)}</p><NoteWords text={text} onTick={tick} picture={(ref) => <Picture path={path} of={ref} />} /></article>)}
         {(waits || heldTicks.length > 0) && <p className="goes"><Icon name="clock" size={17} /><span>{waits?.problem ?? GOES}</span></p>}

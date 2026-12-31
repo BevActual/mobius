@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { expect, test, type Locator } from '@playwright/test';
 import { clipboardText, goToPlace, launch, startFixture, type Fixture, type Launched, turnEnded } from '../harness';
-import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
+import { callsTool, refuses, says, startModel, type ModelFixture, type ModelReply } from '../model-fixture';
 
 let fixture: Fixture;
 let model: ModelFixture | undefined;
@@ -53,6 +53,23 @@ test('Try again asks the same question again and replaces the answer', async () 
   await expect(log().locator('.msg.user')).toHaveCount(1);
   const last = model!.requests.at(-1)!.messages as Array<{ role: string; content: string }>;
   expect(last.filter((m) => m.role === 'user').map((m) => m.content)).toEqual(['Tell me something']);
+});
+
+test('a question the model cannot hold says so in plain words and leads to Context size', async () => {
+  const over = refuses(400, 'request (16803 tokens) exceeds the available context size (16384 tokens), try increasing it');
+  // With an earlier exchange, the second one is summed up first and the question asked once more.
+  await start([over, says(['Now it fits.']), over, says(['A summary.']), over]);
+  await say('What is in my Expenses sheet?');
+  const error = log().getByRole('alert');
+  await expect(error).toContainText('more than the model can take in at once');
+  await expect(error).not.toContainText('16803');
+  await shell().getByRole('button', { name: 'Try again' }).click();
+  await expect(log().locator('.msg.assistant')).toHaveText('Now it fits.');
+  await expect(error).toHaveCount(0);
+  await say('And in all of them?');
+  await expect(error).toContainText('more than the model can take in at once');
+  await shell().getByRole('button', { name: 'Context size', exact: true }).click();
+  await expect(shell().getByRole('combobox', { name: 'Context size' })).toBeVisible();
 });
 
 test('Edit puts the last message back in the box to be changed, and sending it replaces the exchange', async () => {

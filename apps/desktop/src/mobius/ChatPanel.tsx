@@ -25,7 +25,8 @@ import { clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type Messag
 import { bringAlong, lookedAt, nextToSend, useMessageBox } from './message-box';
 import { STOPPED_NOTE, endedWithReply, isReadTool, lastModelOf, proposedPlan, ranSince, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type TurnSeen, type findToolResult } from './conversation';
 import { MadeAnswer } from '../common/made/MadeParts';
-import { madeIn, shownCard } from './made-in';
+import { ComparedAnswer } from '../common/made/MadeCompared';
+import { comparedIn, comparedNow, madeIn, shownCard } from './made-in';
 import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
 import { activityOf, sayOfTurn, sayWhileWaiting } from './activity';
@@ -44,6 +45,8 @@ import { TurnStepsContext, useTurnStep, useTurnSteps } from './useTurnSteps';
 
 /** Why a step's Undo puts nothing back: what it changed was changed again since. Pressed even so, the host says why. */
 const LATER = 'That changed again after this step. Putting it back would lose those changes too.';
+/** The model could not hold the question (mobius-agent's TOO_LONG): the setting it names is one press away. */
+const tooLong = (text: string) => text.includes('larger Context size');
 
 const STATUS_TEXT: Record<ToolStatus, string> = {
   running: 'Running…',
@@ -507,7 +510,7 @@ export interface ChatPanelProps {
   activeConversation: string;
   onNewConversation: () => void;
   onSelectConversation: (id: string) => void;
-  onOpenSettings: (section?: 'safety') => void;
+  onOpenSettings: (section?: 'safety' | 'context-size') => void;
   /** Abilities, from the plus menu. */
   onOpenAbilities?: (() => void) | undefined;
   /** `full` is the Agent app: no conversation menu (the list is beside it) and a wide reading column. */
@@ -1022,6 +1025,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                     <div className="msg assistant" data-streaming={item.streaming}><RichText text={withoutToolTags(item.text)} /></div>
                   </ClaimChecks.Provider>
                   {!item.streaming && madeIn(state.items, index).map((card, i) => <MadeAnswer key={i} card={card} onSay={(words) => onSend(words, [])} />)}
+                  {!(state.busy && index > lastUser) && state.conversation && comparedIn(state.items, index).map((call, i) => <ComparedAnswer key={i} conversation={state.conversation!} call={call} onSay={(words) => onSend(words, [])} />)}
                   {!item.streaming && item.text !== '' && (() => { const from = replySources(state.items, index); return from.length > 0 ? <p className="msg-sources" title="The apps Mobius used for this reply">Based on <AppLinks names={from} onOpenItem={onOpenItem} /></p> : null; })()}
                   {!item.streaming && item.text !== '' && onOpenMail && !state.busy && index === state.items.findLastIndex((i) => i.kind === 'assistant') && replySources(state.items, index).includes('Mail') && <MailSources conversation={state.conversation} version={state.items.length} onOpen={onOpenMail} />}
                   {!item.streaming && item.text !== '' && (
@@ -1075,6 +1079,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                   {settled && index === state.items.length - 1 && lastUser >= 0 && (
                     <div className="msg-actions assistant" data-last>
                       <button type="button" className="msg-action" aria-label="Try again" onClick={() => void retry()}>Try again</button>
+                      {tooLong(item.text) && <button type="button" className="msg-action" onClick={() => onOpenSettings('context-size')}>Context size</button>}
                     </div>
                   )}
                 </Fragment>
@@ -1087,6 +1092,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
                 </Fragment>
               ),
             )}
+            {state.busy && state.conversation && comparedNow(state.items).map((call, i) => <ComparedAnswer key={`now-${i}`} conversation={state.conversation!} call={call} onSay={(words) => onSend(words, [])} />)}
             {state.items.length > 0 && <ReviewStrip conversation={state.conversation} busy={state.busy} onOpenItem={onOpenItem} onShown={onReviewShown} since={(() => { const last = state.items.findLast((item) => item.kind === 'user'); return last?.kind === 'user' ? last.at : undefined; })()} />}
             {actionProblem && <div className="msg error" role="alert">{actionProblem}</div>}
             {/* Paused (you have control): the control bar below says so, nothing here claims Mobius is working. */}

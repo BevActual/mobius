@@ -90,7 +90,7 @@ const SECTIONS: readonly SettingsSection[] = [
         row('second-model', 'If it is unavailable', 'Another model answers when the first is busy, down or cannot be reached.', 'fallback', 'backup', 'failover', 'second model', 'outage', 'rate limit'),
         row('quick-model', 'For quick jobs', 'A small, fast model for things like checking a step before it runs.', 'quick model', 'quick', 'fast model', 'small model', 'reviewer', 'smart approval', 'models by task', 'task model', 'cheap model'),
         row('best-fit', 'Best fit for each question', 'Short questions go to the model for quick jobs, and everything else to the main one.', 'automatic', 'best fit', 'route', 'cheaper', 'faster'),
-        row('effort', 'Effort', 'How hard the model is asked to think. Also in the message box. Only models that can reason use it.', 'reasoning', 'thinking', 'low', 'medium', 'high', 'effort'),
+        row('effort', 'Effort', 'How hard the model is asked to think, if it can. Also in the message box. On Default, a model on this computer answers straight away.', 'reasoning', 'thinking', 'low', 'medium', 'high', 'effort'),
       ] },
       { id: 'tasks', label: 'Pictures and sound', rows: [
         row('images', 'Pictures', 'Makes pictures for Photo, Design and Slides when you ask.', 'images', 'image generation', 'pictures', 'dall-e', 'gpt image', 'flux', 'generate image', 'art', 'models by task', 'image model'),

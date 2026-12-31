@@ -38,7 +38,7 @@ from what the tool returned: \"Added 3 tasks to P2 build\". If a result says it 
 the results do not show.";
 /// When an answer is better as a card to use. In the instructions and not only on the tool, because local models (Qwen3.5
 /// 4B and 9B) read the right things and then wrote the comparison out in words.
-const CARDS: &str = "If you have show.card: when your answer is several of the person's things, a pick between a few (offers, dates, names), or what happens if a number in their workbook changes, look them up first (their mail, notes, files; don't ask them for what you can find), then call show.card before you answer, and say only what matters beside it. A comparison written out in words is no use to them there: they want to press one. What they want on their Desk, or want you to keep an eye on, is also show.card, with on: desk. For one fact or plain talk, just answer.";
+const CARDS: &str = "If you have show.card: when your answer is several of the person's things, a pick between a few (offers, dates, names), or what happens if a number in their workbook changes, look them up first (their mail, notes, files; don't ask them for what you can find), then call show.card before you answer, and say only what matters beside it. A comparison written out in words is no use to them there: they want to press one. What they want on their Desk, or want you to keep an eye on, is also show.card, with on: desk. To compare things on the web (products, fares, places, plans), find their pages with web.search, then call web.table with the pages, and with the limit they gave (a height, a budget) in limit: it reads them and shows each fact with its source. For one fact or plain talk, just answer.";
 const MAX_MODEL_NAME_CHARS: usize = 200;
 /// How many recent turns Best fit's choice of the quick model is remembered for.
 const MAX_QUICK_TURNS: usize = 32;
@@ -228,6 +228,8 @@ pub struct Agent {
     quick_warming: Arc<AtomicBool>,
     /// What it was last told to read ahead, so it reads the same again after resting.
     quick_reads: Option<String>,
+    /// The main model answers on this computer.
+    main_here: bool,
     /// The model run on this computer, which may rest: asking it something loads it again.
     local: Option<Arc<LocalServer>>,
     /// Turns Best fit sent to the quick model, each with the rounds it has had.
@@ -431,7 +433,7 @@ fn host_error(error: &HostError) -> ExtensionError {
 impl Agent {
     pub fn new(inbox: SyncSender<Inbox>, store: Box<dyn ConversationStore>) -> Result<Self, mobius_core::model::ModelError> {
         let principal = Principal::new(PrincipalKind::Agent, "mobius-agent")?;
-        Ok(Agent { host: Host::with_store(principal, store, Box::new(mobius_core::core::system_clock())), provider: None, fallback: None, quick: None, quick_here: false, quick_warming: Arc::default(), quick_reads: None, local: None, quick_turns: VecDeque::new(), model: None, max_steps: DEFAULT_MAX_STEPS, inbox, queued: Vec::new(), outbound: HashMap::new(), next_outbound: 1, claude: ClaudeSetup::default(), windows: KnownWindows::default(), setup: 0, window_asked: false, window: None, base_system: String::new(), asking: crate::ask_each::Running::default(), only_here: Arc::default(), away: Away::default(), told_instead: None })
+        Ok(Agent { host: Host::with_store(principal, store, Box::new(mobius_core::core::system_clock())), provider: None, fallback: None, quick: None, quick_here: false, quick_warming: Arc::default(), quick_reads: None, main_here: false, local: None, quick_turns: VecDeque::new(), model: None, max_steps: DEFAULT_MAX_STEPS, inbox, queued: Vec::new(), outbound: HashMap::new(), next_outbound: 1, claude: ClaudeSetup::default(), windows: KnownWindows::default(), setup: 0, window_asked: false, window: None, base_system: String::new(), asking: crate::ask_each::Running::default(), only_here: Arc::default(), away: Away::default(), told_instead: None })
     }
 
     pub fn set_claude(&mut self, claude: ClaudeSetup) {
@@ -735,11 +737,21 @@ impl Agent {
                         if let Ok(Completion { usage: Some(usage), .. }) = &result {
                             inbox.send(Inbox::Usage { turn_id, kind: "chat", usage: usage.clone() }).ok();
                         }
+                        let tell_window = |inbox: &std::sync::mpsc::SyncSender<Inbox>| {
+                            if let Some((provider, model, setup)) = &ask_window
+                                && let Ok(Some(tokens)) = catch_unwind(AssertUnwindSafe(|| provider.window(model)))
+                            {
+                                inbox.send(Inbox::Window { setup: *setup, tokens }).ok();
+                            }
+                        };
+                        // Refused for its length: what the model holds is told first, so the turn can ask with less.
+                        let refused = result.as_ref().is_err_and(mobius_agent::compaction::is_context_overflow);
+                        if refused {
+                            tell_window(&inbox);
+                        }
                         inbox.send(Inbox::ModelDone { turn_id, result }).ok();
-                        if let Some((provider, model, setup)) = ask_window
-                            && let Ok(Some(tokens)) = catch_unwind(AssertUnwindSafe(|| provider.window(&model)))
-                        {
-                            inbox.send(Inbox::Window { setup, tokens }).ok();
+                        if !refused {
+                            tell_window(&inbox);
                         }
                     });
                 }
@@ -838,6 +850,12 @@ impl Agent {
         Ok(json!({ "job": answer_job, "at_once": at_once }))
     }
 
+    /// An app's mode that sorts and writes asks for little thinking, so its first change comes sooner. A model on this
+    /// computer doesn't think unless asked to, so there "low" would make it slower.
+    fn effort_of_mode(&self, effort: Option<&str>) -> Option<String> {
+        effort.map(|e| if e == "low" && self.main_here { mobius_agent::provider::NO_REASONING } else { e }.to_owned())
+    }
+
     /// The model's server said how much it holds: plan for that from the next request on.
     pub fn on_window(&mut self, setup: u64, tokens: usize) {
         if setup == self.setup && self.window.is_none() {
@@ -902,6 +920,7 @@ impl Agent {
         self.model = Some(model.to_owned());
         self.max_steps = max_steps;
         self.setup += 1;
+        self.main_here = is_here(&params.base_url);
         self.window_asked = false;
         self.window = window;
         self.host.set_context_window(window);
@@ -969,7 +988,7 @@ impl Extension for Agent {
                     self.warm_quick(core, reads.as_deref());
                 }
                 let to_quick = p.quick && p.model.is_none() && self.quick_model().is_some() && !self.quick_warming.load(Ordering::SeqCst);
-                let mut setup = TurnSetup { system, model: p.model.clone(), plan_only: p.plan, read_only: p.ask, images: p.images.clone(), project: p.project.clone().filter(|x| !x.is_empty()), reads, finish_on_changes: p.finish, tools: p.tools.clone(), app: p.app.clone().filter(|a| !a.is_empty() && a.len() <= 40 && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')), effort: p.effort.clone(), run_everything: p.run_everything, caps: p.caps.iter().take(8).filter(|(tool, _)| tool.len() <= 64).map(|(tool, most)| (tool.clone(), *most)).collect() };
+                let mut setup = TurnSetup { system, model: p.model.clone(), plan_only: p.plan, read_only: p.ask, images: p.images.clone(), project: p.project.clone().filter(|x| !x.is_empty()), reads, finish_on_changes: p.finish, tools: p.tools.clone(), app: p.app.clone().filter(|a| !a.is_empty() && a.len() <= 40 && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')), effort: self.effort_of_mode(p.effort.as_deref()), run_everything: p.run_everything, caps: p.caps.iter().take(8).filter(|(tool, _)| tool.len() <= 64).map(|(tool, most)| (tool.clone(), *most)).collect() };
                 // A model on this computer has read what a chat on Home starts with. A question from an
                 // app those tools do for gets the same, so its first question does not wait for other tools to be read (2.5 s).
                 if to_quick && self.quick_here && setup.app.as_deref().is_some_and(|app| self.host.home_covers(app)) {

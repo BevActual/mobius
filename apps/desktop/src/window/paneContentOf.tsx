@@ -1,6 +1,6 @@
 // The main window, part 16: what a pane draws for each app.
 import type { ReactNode } from 'react';
-import { MAX_CONTEXT_ITEM_CHARS, botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
+import { MAX_CONTEXT_ITEM_CHARS, botOfConversation, MAIN_BOT_ID, splitSteps } from '@mobius/shared';
 import { type AppId, askAbout } from '../apps';
 import { noteContext, sheetItem } from '../mobius/surface';
 import { ChatPanel } from '../mobius/ChatPanel';
@@ -55,7 +55,7 @@ export function paneContentOf(w: WithRequests) {
     setAgentView, setSideMode, inChanges, review, inActivity, activityFeed, spaceChat, 
     
     sendAsked, driveTasks, pieceCards,
-    debugTest, inMail, triageMail, handBack, saveSettings, setSetup, focusToken, talkToken, incoming, openSettings,
+    debugTest, inMail, triageMail, handBack, saveSettings, setSetup, focusToken, talkToken, incoming, setIncoming, openSettings,
     closeSettings, preferences, reloadSettings, inBrowser, inSheets, inPhoto, inVideo, inCode,
   } = w;
   /** What one pane draws for an app. Each app is on screen at most once, so its state is never split in two. */
@@ -263,7 +263,12 @@ export function paneContentOf(w: WithRequests) {
         return <MoneyView books={books} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
-          if (!ready || !books.page) { startWithMobius(prompt); return; }
+          // Not now: the words wait in the message box to be sent, and what they are about waits beside them.
+          if (!ready || !books.page) {
+            const { shown, steps } = splitSteps(prompt);
+            setIncoming({ token: Date.now(), text: shown, ...(steps ? { item: { kind: 'note', title: 'What this is about', source: 'Finance', text: steps } } : {}) });
+            return;
+          }
           void conversation.send(prompt, [noteContext({ path: books.page.path, title: books.page.title, text: books.text, folder: 'money' })]);
         }} />;
       case 'motion':

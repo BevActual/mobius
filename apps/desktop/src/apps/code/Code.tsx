@@ -34,7 +34,6 @@ import { GuestList } from '../../common/people/GuestList';
 import type { Guest } from '../../common/people/guest-pages';
 import { AppSidebar, Button, PanelLayout, SidebarRow, SidebarSection, type MenuEntry, type PanelSpec } from '../../ui';
 import { CodeBar, DebugOver } from './CodeBar';
-import { setCodePart, useCodePart, type CodeWay } from './code-part';
 import { CodeFoot } from './CodeFoot';
 import { NothingToUndo } from './text/EditorUndo';
 import { Compare, Line, Suggestion, forgetKeptParts, type FileParts } from './CodeCompare';
@@ -102,11 +101,10 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
   const [closedUp, setClosedUp] = useState<ReadonlySet<string>>(new Set());
   const [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
   const [addingProject, setAddingProject] = useState<{ x: number; y: number } | null>(null);
-  const part: CodeWay = onlyChanges ? 'changes' : 'write';
   useEffect(() => onNew('remote-folder', () => { setNaming(null); setCloneForm(false); setRemoteForm(true); }), [onNew]);
   return (
     <AppSidebar label={onlyChanges ? 'Changes' : 'Explorer'} className="code-side">
-      {code.project && part !== 'changes' && (
+      {code.project && !onlyChanges && (
 <input className="side-search code-filter" type="search" aria-label="Filter files" placeholder="Find a file" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setFilter(''); if (e.key === 'Enter' && filter.trim()) firstMatch(); }} />
       )}
       {naming && (
@@ -139,11 +137,11 @@ export function CodeSidebar({ code: own, space, notebooks, onCode, pin, changed,
           {space && listed.length < code.projects.length && <li><button type="button" className="side-space" onClick={() => setEverywhere(true)}>Show every project</button></li>}
         </SidebarSection>
       )}
-      {code.project && code.git.repo && part === 'changes' && <GitBar code={code} {...(onReview ? { onReview } : {})} />}
-      {code.project && part === 'changes' && !code.git.repo && <p className="side-empty">This project isn’t a Git repository, so there are no changes to show.</p>}
-      {code.project && part === 'write' && !filter.trim() && <ChangedFiles code={code} />}
+      {code.project && code.git.repo && onlyChanges && <GitBar code={code} {...(onReview ? { onReview } : {})} />}
+      {code.project && onlyChanges && !code.git.repo && <p className="side-empty">This project isn’t a Git repository, so there are no changes to show.</p>}
+      {code.project && !onlyChanges && !filter.trim() && <ChangedFiles code={code} />}
       {code.project && !onlyChanges && window.mobius.code?.projectServers && <ProjectServersBar project={code.project} />}
-      {code.project && part !== 'changes' && (
+      {code.project && !onlyChanges && (
         <nav className="ui-side-section code-tree" aria-label="Files">
           <div className="side-head">
             <h3 className="side-title">Files</h3>
@@ -1236,7 +1234,6 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   }, [code.open?.path]);
   const splitRef = useRef<() => void>(() => {});
   splitFirst.current = code.open !== null;
-  const part = useCodePart();
   // Changes and History, asked for from the list (Versions), and Changes for a task's branch, which it then offers.
   const [showChanges, setShowChanges] = useState(0);
   const historyNow = useRef<() => void>(() => {});
@@ -1536,16 +1533,6 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const tasksPanel: PanelSpec | null = background ? { id: 'tasks', name: 'Background tasks', dock: 'right', shown: false, reveal: showTasks, render: () => <CodeTasksPanel tasks={background} focus={showTasks} /> } : null;
   const keysPanel: PanelSpec = { id: 'keys', name: 'Keyboard shortcuts', dock: 'right', shown: false, render: () => <KeysPanel /> };
   const outlinePanel: PanelSpec | null = code.open ? { id: 'outline', name: 'Outline', dock: 'right', shown: false, render: () => <OutlinePanel text={code.draft} lang={lang} onGo={(line) => jump.current?.(line)} /> } : null;
-  // The one-row bar's three ways of working (CodeBar). Changes opens on what changed, beside the last commit.
-  const toPart = (to: CodeWay) => {
-    setCodePart(to);
-    if (to === 'changes') {
-      const marks = code.git.repo ? [...gitMarks(code.git.changes)].filter(([, m]) => m.letter !== 'D') : [];
-      if (code.open && marks.some(([path]) => path === code.open?.path)) setCompare(true);
-      else if (marks[0]) { void code.openFile(marks[0][0]); askCompare(marks[0][0]); }
-    } else setCompare(false);
-    if (to === 'run') setShowTests((n) => n + 1);
-  };
   const tabCount = code.folders.reduce((n, f) => n + f.tabs.length, 0);
   const asSplit = code.open && code.open.text !== null && panes < MOST_PANES ? () => { if (code.open) addPane(code.open.path); } : null;
   const togglePreview = () => void preview.open().then(() => document.querySelector<HTMLTextAreaElement>('.code-page .ed-input')?.focus({ preventScroll: true }));
@@ -1574,7 +1561,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   return (
     <PanelLayout app="code" panels={[...listPanels, ...(changesPanel ? [changesPanel] : []), ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...(toolsPanel ? [toolsPanel] : []), ...(checkpointsPanel ? [checkpointsPanel] : []), ...(localHistoryPanel ? [localHistoryPanel] : []), ...(tasksPanel ? [tasksPanel] : []), keysPanel, ...bottomPanels]}>
     <section className="code-page" aria-label="Code" data-foot>
-      <CodeBar part={part} onPart={toPart} changes={code.git.repo ? code.git.changes.length : 0} mod={IS_MAC ? '⌘' : 'Ctrl+'}
+      <CodeBar mod={IS_MAC ? '⌘' : 'Ctrl+'}
         add={[
           { label: 'New file…', keys: keyLabel('N'), run: () => sendCommand('new-file') },
           { label: 'Open folder…', separated: true, run: () => void code.openFolder() }, { label: 'Clone repository…', run: () => sendCommand('clone-repo') },

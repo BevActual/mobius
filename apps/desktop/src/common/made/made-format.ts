@@ -1,5 +1,6 @@
 import { APP_CARDS, type ContextItem, type MadeCard, type MadeChoice, type MadeCount, type MadeRow } from '@mobius/shared';
 import type { AppId } from '../../apps';
+import { comparedWords, parseCompared } from './compared-format';
 import { nameIn, thingOf } from '../../things';
 import { systemLocale } from '../time/dates';
 import type { HubTarget } from '../work/search-hub';
@@ -49,13 +50,15 @@ export function parseMade(raw: unknown): MadeCard | null {
     const sheet = words(raw.what_if.sheet, 300), values = words(raw.what_if.values, 80), change = words(raw.what_if.change, 80), limit = words(typeof raw.what_if.limit === 'number' ? String(raw.what_if.limit) : raw.what_if.limit, 80);
     if (sheet && values) card.what_if = { sheet, values, ...(change ? { change } : {}), ...(limit ? { limit } : {}) };
   }
+  const compared = parseCompared(raw.compared);
+  if (compared) card.compared = compared;
   if (isObject(raw.shows)) { const from = words(raw.shows.from, 60), of = words(raw.shows.of, 400); if (from && of) card.shows = { from, of }; }
   const until = words(raw.until, 10), note = words(raw.note, 200);
   if (/^\d{4}-\d{2}-\d{2}$/.test(until)) card.until = until;
   if (note) card.note = note;
   const buttons = each(raw.buttons, 'label').map((b) => { const open = words(b.open, 400); return { label: words(b.label, 60), ...(open ? { open } : {}) }; }).filter((b) => b.label).slice(0, MOST_BUTTONS);
   if (buttons.length > 0) card.buttons = buttons;
-  return card.rows || card.shows || card.buttons || card.choices || card.what_if ? card : null;
+  return card.rows || card.shows || card.buttons || card.choices || card.what_if || card.compared ? card : null;
 }
 
 /** What a row or a button opens: a task by its words, or anything else by the reference that opens it. */
@@ -138,6 +141,7 @@ function madeWords(card: MadeCard): string {
     ...(card.until ? [`Until ${card.until}`] : []),
     ...(card.shows ? [`Shows ${card.shows.from} of ${card.shows.of}`] : []),
     ...(card.choices ?? []).map((c) => `- ${c.name}${c.price === undefined ? '' : `: ${priceWords(c, card.count, (n) => moneyWords(n, card.money)) || moneyWords(comesTo(c, 1), card.money)}`}${c.note ? `, ${c.note}` : ''}${c.open ? ` (${c.open})` : ''}`),
+    ...(card.compared ? comparedWords(card.compared) : []),
     ...(card.what_if ? [`Tries ${card.what_if.values} in ${card.what_if.sheet}`] : []),
     ...(card.rows ?? []).map((r) => `- ${r.done ? '[done] ' : ''}${r.text}${r.note ? `: ${r.note}` : ''}${r.open ? ` (${r.open})` : ''}`),
     ...(card.note ? [card.note] : []),

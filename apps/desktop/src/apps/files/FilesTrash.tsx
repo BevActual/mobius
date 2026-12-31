@@ -38,7 +38,7 @@ export function TrashPage({ files, bars }: { files: FilesState; bars: ReactNode 
     else if (e.key === 'Delete' && pick) { e.preventDefault(); ask(pick.held, `“${pick.name}”`); }
     else if (e.key === 'Backspace' && e.ctrlKey && !e.shiftKey && pick?.from) { e.preventDefault(); putBack(pick.held); }
   };
-  const where = (from: string) => { if (!from.includes('/')) return from ? 'Workspace' : '—'; const parent = from.slice(0, from.lastIndexOf('/')); return parent.split('/').map((p, i) => (i === 0 ? folderName(p) : p)).join(' › '); };
+  const where = (from: string) => { if (!from.includes('/')) return from ? 'All files' : '—'; const parent = from.slice(0, from.lastIndexOf('/')); return parent.split('/').map((p, i) => (i === 0 ? folderName(p) : p)).join(' › '); };
   const entries = (t: TrashEntry): MenuEntry[] => [
     ...(t.from ? [{ label: 'Put back', keys: 'Ctrl+Backspace', run: () => putBack(t.held) }] : []),
     { label: 'Delete immediately…', keys: 'Delete', danger: true, separated: true, run: () => ask(t.held, `“${t.name}”`) },

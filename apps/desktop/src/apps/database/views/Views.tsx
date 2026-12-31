@@ -71,7 +71,7 @@ export function setWidgetsPath(space: string, path: string | null): void {
 }
 
 /** Keeps a card as a widget of a space, or of the Desk, after those already there. Says how to take it back, or null when it could not be kept. */
-export const keepWidget = (space: string, name: string, card: MadeCard) => addWidget(space, name, 'card', { card });
+export const keepWidget = (space: string, name: string, card: MadeCard) => addWidget(space, name, 'card', { card, ...(card.compared ? { size: 'wide' as const } : {}) });
 /** Adds a widget to a space, or to the Desk, the same way. */
 export async function addWidget(space: string, name: string, kind: TileKind, fields: Parameters<typeof addTile>[2]): Promise<(() => Promise<void>) | null> {
   const api = window.mobius.views;

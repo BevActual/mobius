@@ -23,6 +23,8 @@ export const callsTool = (wireName: string, args: object = {}): ModelReply => ({
 });
 
 export interface ModelOptions {
+  /** Answers a request by what it asks, before the script's next reply: for questions asked at the same time. */
+  answers?: (body: string) => ModelReply | undefined;
   /** What GET /models lists. */
   models?: string[];
   /** What the speech endpoint answers: the words (several: one after another, by request), or a failing status. Without it the endpoint does not exist (404). */
@@ -73,7 +75,7 @@ export async function startModel(replies: ModelReply[], options: ModelOptions = 
         requests.push({});
       }
       authorization.push(req.headers.authorization);
-      const reply = queue.shift();
+      const reply = options.answers?.(raw) ?? queue.shift();
       if (!reply) {
         res.writeHead(500, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ error: { message: 'the script has no more replies' } }));

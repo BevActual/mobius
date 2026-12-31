@@ -183,10 +183,12 @@ async function runOnce(app, o, data, task, conversation) {
   const asks = [];
   let doneAt = 0;
   let state = 'working';
+  let failedWhy;
   for (const until = sentAt + o.timeout * 1000; Date.now() < until;) {
     await sleep(80);
     const info = (await app.call('agent', 'conversations', [])).find((c) => c.id === conversation);
     state = info?.activity ?? 'working';
+    failedWhy = info?.why;
     if (state === 'needs_you') {
       // Yes to each question, as a person who asked for the task would; the time it waits counts as waiting.
       for (const w of await app.call('agent', 'waiting', [conversation])) {
@@ -199,7 +201,8 @@ async function runOnce(app, o, data, task, conversation) {
     }
     if ((state === 'idle' || state === 'failed') && Date.now() - sentAt > 300) {
       const history = await app.call('agent', 'history', [conversation]);
-      if (history.length > before) { doneAt = Date.now(); break; }
+      // A failed first turn leaves nothing in the history.
+      if (state === 'failed' || history.length > before) { doneAt = Date.now(); break; }
     }
   }
   if (!doneAt) {
@@ -210,7 +213,7 @@ async function runOnce(app, o, data, task, conversation) {
   const answer = lastAnswer(history);
   const rows = timingRows(data, conversation, sentAt);
   const split = splitTurn(rows, sentAt, doneAt, asks);
-  const checked = state === 'failed' ? { ok: false, why: 'the turn failed' } : task.check(ws, answer, today);
+  const checked = state === 'failed' ? { ok: false, why: `the turn failed: ${failedWhy ?? 'no reason given'}` } : task.check(ws, answer, today);
   // A wrong run keeps what was said and done in it: a rare one is hard to have again.
   return { ...checked, ...split, asks: asks.length, answer: answer.slice(0, 400), ...(checked.ok ? {} : { said: history.slice(before) }) };
 }

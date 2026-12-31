@@ -150,7 +150,7 @@ export function useDrives(place: { kind: string; drive?: string; path?: string }
     setNotice(null);
     // The copy remembers the version it came from, so it can be saved back over it later.
     if (r.etag) keepLink(r.path, { drive: from, path, etag: r.etag });
-    if (!quiet) setCopied(`Copied “${nameOf(path)}” to ${into ? nameOf(into) : 'Workspace'}`);
+    if (!quiet) setCopied(`Copied “${nameOf(path)}” to ${into ? nameOf(into) : 'All files'}`);
     return r.path;
   };
   /** Saves the workspace copy `workspacePath` back over the drive file it came from, if that is still the version copied. */

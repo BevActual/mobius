@@ -602,7 +602,7 @@ test('a drive on the person\'s own server: added from its address, browsed, and 
     await workspaceRow.dispatchEvent('dragover', { dataTransfer });
     await expect(workspaceRow).toHaveAttribute('data-drop', 'true');
     await workspaceRow.dispatchEvent('drop', { dataTransfer });
-    await expect(shell().getByRole('status').filter({ hasText: 'Copied “Budget.csv” to Workspace' })).toBeVisible();
+    await expect(shell().getByRole('status').filter({ hasText: 'Copied “Budget.csv” to All files' })).toBeVisible();
     await expect.poll(() => fs.existsSync(path.join(userData, 'workspace', 'Budget.csv'))).toBe(true);
     expect(fs.readFileSync(path.join(userData, 'workspace', 'Budget.csv'), 'utf8')).toBe('Item,Cost\nVenue,900\n');
 
@@ -783,7 +783,6 @@ test('Recents, search everywhere, favorites, adding files from the computer, and
   // Search everywhere: from the Workspace, a file two folders down; Show in folder goes to it, picked.
   await side().getByRole('button', { name: 'All files' }).click();
   await find().fill('lisbon');
-  await shell().getByRole('radiogroup', { name: 'Search in' }).getByRole('radio', { name: 'Everywhere' }).click();
   const found = shell().getByRole('grid', { name: 'Found everywhere' });
   await expect(found.getByRole('row', { name: 'Lisbon plan.txt' })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-search-everywhere.png') }); }
@@ -1010,15 +1009,15 @@ test('the pictures view says what it is sorted by, and its menu changes it', asy
   await expect(page.getByRole('row', { name: 'Budget.md', exact: true })).toBeVisible();
   await shell().getByRole('group', { name: 'Look' }).getByRole('button', { name: 'Pictures' }).click();
   const names = () => page.locator('[role="row"][data-path]').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')));
-  expect(await names()).toEqual(['Budget.md', 'Plan.md']);
+  await expect.poll(names).toEqual(['Budget', 'Plan']);
   await page.getByRole('button', { name: 'Sort: Name' }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Size' }).click();
   // The largest first, as size is mostly wanted; the other way round is in the same menu.
   await expect(page.getByRole('button', { name: 'Sort: Size' })).toBeVisible();
-  await expect.poll(names).toEqual(['Budget.md', 'Plan.md']);
+  await expect.poll(names).toEqual(['Budget', 'Plan']);
   await page.getByRole('button', { name: 'Sort: Size' }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Smallest first' }).click();
-  await expect.poll(names).toEqual(['Plan.md', 'Budget.md']);
+  await expect.poll(names).toEqual(['Plan', 'Budget']);
 });
 
 test('the pictures view shows what is inside each file, in a folder and in Recents', async () => {
@@ -1104,7 +1103,7 @@ test('a picture saved beside a part opens as itself, and copied from Recents it 
   await expect.poll(() => fs.readFileSync(path.join(work, 'docs', 'Work', 'Site visit.md'), 'utf8'), { timeout: 15_000 }).toContain('Bracket');
   // A field that takes only words gets where the file is, as other programs do.
   await openFiles();
-  const search = shell().getByRole('complementary', { name: 'Places' }).getByRole('searchbox');
+  const search = find();
   await search.click();
   await shell().keyboard.press('Control+v');
   await expect(search).toHaveValue('cad/Parts/Bracket files/Bracket.png');

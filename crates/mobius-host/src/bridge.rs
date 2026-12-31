@@ -12,6 +12,7 @@ mod conversations;
 mod documents;
 mod follow;
 mod foresight;
+mod compare;
 mod made;
 mod media;
 mod models;
@@ -727,6 +728,8 @@ pub struct Bridge {
     brought: crate::spaces::apart::Brought,
     /// The card Mobius made that waits in each space's spot.
     made: crate::assistant::made::Made,
+    /// What was compared on the web in each thread, which its card there is drawn from.
+    compared: crate::assistant::compared::Compared,
     /// What moved lately, for a call that still names it by its old path (bridge/moved.rs).
     went: Mutex<std::collections::VecDeque<(String, String)>>,
     turn_history: Arc<crate::assistant::turn_history::TurnHistory>,
@@ -987,6 +990,7 @@ impl Bridge {
         );
         let brought = crate::spaces::apart::Brought::open(data_dir.join("brought.json"));
         let made = crate::assistant::made::Made::open(data_dir.join("made.json"));
+        let compared = crate::assistant::compared::Compared::open(data_dir.join("compared.json"));
         let turn_history = Arc::new(crate::assistant::turn_history::TurnHistory::open(data_dir.join("turn-history.json")));
         let drives = Arc::new(crate::apps::files::drives::Drives::new(&data_dir, secrets.clone()));
         let contact_accounts = Arc::new(crate::apps::contacts::contact_accounts::ContactAccounts::new(&data_dir, secrets.clone()));
@@ -1005,6 +1009,7 @@ impl Bridge {
         let bridge = Bridge {
             brought,
             made,
+            compared,
             mcp_server,
             chatgpt,
             secrets: secrets.clone(),
@@ -1403,6 +1408,7 @@ impl Bridge {
             ("accounts", _) => Ok(self.accounts_call(method, args)),
             ("agent", _) => self.agent_call(method, args),
             ("foresight", _) => self.foresight_call(method, args),
+            ("made", "compared" | "readAgain") => self.compared_call(method, args),
             ("made", _) => self.made_call(method, args),
             ("changes", _) => self.changes_call(method, args),
             ("signins", _) => Ok(self.signins_call(method, args)),

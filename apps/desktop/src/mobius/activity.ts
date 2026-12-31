@@ -98,6 +98,7 @@ const LABELS: Record<string, string> = {
   'design.edit': 'Changing a design',
   'look.check': 'Looking over what it made',
   'web.compare': 'Comparing sources',
+  'web.table': 'Comparing on the web',
   'files.read_document': 'Reading a document',
   'facts.check': 'Checking dates and numbers',
   'facts.calc': 'Working the numbers out',

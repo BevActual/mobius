@@ -9,6 +9,29 @@ export interface MadeChoice { name: string; price?: number; once?: number; note?
 export interface MadeCount { unit: string; start: number; to?: number }
 /** A workbook's column as bars to try numbers in: `sheet` is `sheets/<workbook>/<sheet>`, the rest headings (`limit` a number, a cell or the words beside it). */
 export interface MadeWhatIf { sheet: string; values: string; change?: string; limit?: string }
+/** Where a value stands: which source, and the words around it there. */
+export interface ComparedStands { n: number; words: string }
+/** One value found for a fact; `base` is its amount in its kind's base unit, `check` a price only one reading of a page stands behind. */
+export interface ComparedFound { value: string; from: ComparedStands[]; base?: number; kind?: string; check?: boolean }
+export interface ComparedThing { name: string; /** For each fact, what was found: more than one where pages disagree. */ cells: ComparedFound[][] }
+/** A page read, and why nothing came from it when nothing did. */
+export interface ComparedSource { n: number; url: string; title: string; why?: string }
+/** What the person has to stay within, slid on the card: `value` in `unit`, one of which is `per` of the base unit. */
+export interface ComparedLimit { label: string; fact: number; value: number; per: number; unit: string; kind: string; most: boolean }
+/** Things from the web side by side, as the engine found them on the pages (assistant/compared.rs). */
+export interface ComparedTable {
+  title: string;
+  facts: string[];
+  things: ComparedThing[];
+  sources: ComparedSource[];
+  limit?: ComparedLimit;
+  /** When the pages were read. */
+  at: number;
+  /** How many are still being read. */
+  reading?: number;
+  /** What it was made from, to read the pages again. */
+  asked: unknown;
+}
 /** A card Mobius made for the person, as it filled it in (docs/design/made-for-you.md). The window draws it. */
 export interface MadeCard {
   title: string;
@@ -18,6 +41,8 @@ export interface MadeCard {
   /** The currency's sign, $ when it isn't said. */
   money?: string;
   what_if?: MadeWhatIf;
+  /** Things compared across web pages; made by the engine and not by the model. */
+  compared?: ComparedTable;
   /** A live part from an app: `<app>/<id>` from its card (`shows` in packages/shared/apps/), and what it is of. */
   shows?: { from: string; of: string };
   /** The day it counts down to (YYYY-MM-DD). */
@@ -40,6 +65,11 @@ export interface MadeBridge {
     tick(space: string, at: number, row: number, done: boolean): Promise<{ ok: boolean }>;
     /** Where the things at these addresses are now: the same, where they were moved to, or null for a file that is gone. */
     places?(places: readonly string[]): Promise<(string | null)[]>;
+    /** The comparison a thread's `web.table` call made, as far as it is; null when there is none. */
+    compared?(conversation: string, call: unknown): Promise<ComparedTable | null>;
+    /** Reads its pages again. With no conversation it is a kept one, which the window saves itself. */
+    readAgain?(conversation: string, call: unknown): Promise<{ ok: boolean; table?: ComparedTable; error?: string }>;
+    onCompared?(listener: (change: { conversation: string }) => void): () => void;
     onChanged(listener: (change: { space: string }) => void): () => void;
   };
 }

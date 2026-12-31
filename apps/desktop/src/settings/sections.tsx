@@ -316,7 +316,7 @@ export function ModelSection({ subpage, highlight, settings, preferences, onPref
         <QuickPopUp quick={preferences.quickModel ?? ''} />
       </Row>
       <BestFit path={rowPath('model', subpage, 'best-fit')} highlight={highlight === 'best-fit'} ready={(preferences.quickModel ?? '') !== ''} />
-      <Row path={rowPath('model', subpage, 'effort')} title="Effort" description="How hard it is asked to think. Also in the message box. Only models that can reason use it." highlight={highlight === 'effort'}>
+      <Row path={rowPath('model', subpage, 'effort')} title="Effort" description="How hard it is asked to think, if it can. Also in the message box. On Default, a model on this computer answers straight away." highlight={highlight === 'effort'}>
         {/* A pop-up, like the other rows of this card: five choices side by side were the odd one out. */}
         <Select label="Effort" hideLabel value={preferences.reasoningEffort} onChange={(reasoningEffort: EffortChoice) => void onPreferences({ reasoningEffort })} choices={EFFORT_OPTIONS.map((o) => ({ value: o.id, label: o.label }))} />
       </Row>

@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import type { CodeWay } from './code-part';
 import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, usePanelEntries, type BarTool, type MenuEntry } from '../../ui';
 import { useOneBarShell } from '../../ui/AppFrame';
 
@@ -33,9 +32,6 @@ const AT_FOOT = ['Open folder…', 'Add folder to this project…', 'Clone repos
 
 /** A tool's presses, each null (or left out) while there is nothing for it to do. */
 export interface CodeBarProps {
-  part: CodeWay;
-  onPart: (part: CodeWay) => void;
-  changes: number;
   /** The folders in Projects, to switch between under the file's name. */
   projects: readonly MenuEntry[];
   add: readonly MenuEntry[];

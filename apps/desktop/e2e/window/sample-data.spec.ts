@@ -19,7 +19,7 @@ const APPS: Array<[string, string, string, string]> = [
   ['Whiteboard', 'board', 'Offsite retro', 'Lisbon offsite: retro'],
   ['Rooms', 'rooms', 'Garden flat', 'Living room'],
   ['Motion', 'motion', 'Launch sting', 'Accent bar'],
-  ['3D', 'scene', 'Product shot', 'Ask about this scene'],
+  ['3D', 'scene', 'Product shot', 'Product shot: all threads'],
   ['PDF', 'pdf', 'Flat lease', 'Page 1 of 2'],
 ];
 
@@ -64,6 +64,6 @@ test('the sample content opens in each app that would otherwise start blank', as
     const open = shell.getByRole('button', { name: new RegExp(`^File: ${sample}`) }), listed = shell.getByRole('button', { name: new RegExp(`^${sample}`) }).or(shell.getByText(sample, { exact: true })).first();
     await expect(open.or(listed).first()).toBeVisible();
     if (!(await open.isVisible())) await listed.click();
-    await expect(shell.getByText(shows).first(), `${name} shows ${sample}`).toBeVisible({ timeout: 10_000 });
+    await expect(shell.getByText(shows).or(shell.getByRole('button', { name: shows, exact: true })).first(), `${name} shows ${sample}`).toBeVisible({ timeout: 10_000 });
   }
 });

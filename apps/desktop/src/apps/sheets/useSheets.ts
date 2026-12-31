@@ -19,6 +19,11 @@ export interface SheetNews { cells: ReadonlySet<string> }
 /** Told of each sheet as Sheets' own write left it (whether or not the sheet is still on screen). */
 const written = new Set<(got: SheetData) => void>();
 export function onSheetWritten(f: (got: SheetData) => void): () => void { written.add(f); return () => { written.delete(f); }; }
+/** What was changed somewhere else before a write of ours: every such cell ("row:col"), and those the write went over, as they were. */
+export interface SheetElse { changed: ReadonlySet<string>; theirs: CellChange[] }
+/** Told when a sheet was found changed by another program, with the cells that differ. */
+const elsewhere = new Set<(place: string, changed: ReadonlySet<string>) => void>();
+export function onSheetElse(f: (place: string, changed: ReadonlySet<string>) => void): () => void { elsewhere.add(f); return () => { elsewhere.delete(f); }; }
 type Place = { workbook: string; sheet: string };
 const placeOf = (d: Place) => `${d.workbook}/${d.sheet}`;
 const versionKey = (d: { workbook: string; sheet: string; version: string }) => JSON.stringify([d.workbook, d.sheet, d.version]);
@@ -129,6 +134,36 @@ export function useSheets(active = true) {
     if (marked.size > 0 || JSON.stringify(d.charts ?? []) !== JSON.stringify(got.charts ?? [])) tell(marked);
   }), [api, refresh, inTurn, tell]);
 
+  // How often the sheet was found changed by another program, so a write knows when that came between.
+  const lookedNew = useRef(0);
+  // Another program can change the sheet's file, or one its formulas read, and nobody says so: coming back to Mobius looks again.
+  useEffect(() => {
+    if (!active || !api) return undefined;
+    let looking = false;
+    const look = () => {
+      if (looking || !live.current) return;
+      looking = true;
+      void inTurn(async () => {
+        const d = live.current;
+        if (!d) return;
+        const got = await api.read(d.workbook, d.sheet);
+        const now = live.current;
+        if (!now || placeOf(now) !== placeOf(d)) return;
+        // Taken away or renamed there: the page stays as it is, and the list tells.
+        if (isNotesFailure(got)) { await refresh(); return; }
+        if (got.version === d.version && JSON.stringify(got.values) === JSON.stringify(d.values)) return;
+        if (got.version !== d.version) {
+          lookedNew.current++;
+          for (const f of elsewhere) f(placeOf(d), changedCells(d.cells, got.cells));
+        }
+        live.current = got;
+        setData(got);
+      }).catch(() => undefined).finally(() => { looking = false; });
+    };
+    window.addEventListener('focus', look);
+    return () => window.removeEventListener('focus', look);
+  }, [active, api, inTurn, refresh]);
+
   useEffect(() => {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
     if (!active) return undefined;
@@ -215,11 +250,13 @@ export function useSheets(active = true) {
   /**
    * Sets cells, shown at once; a sheet that changed elsewhere meanwhile is read again instead. They go in the sheet at
    * `place`, or the one open now, also when another is opened before their turn comes. False when they couldn't be written.
+   * `onElse` is told, before they are written, when the sheet was changed somewhere else since the person saw it.
    */
-  const set = useCallback(async (cells: CellChange[], place?: string) => {
+  const set = useCallback(async (cells: CellChange[], place?: string, onElse?: (e: SheetElse) => void) => {
     const from = place ?? (live.current ? placeOf(live.current) : null);
     if (!api || from === null || cells.length === 0) return false;
     const isIt = (d: SheetData | null): d is SheetData => d !== null && placeOf(d) === went.current.now(from);
+    const seen = isIt(live.current) ? live.current.cells : null, looks = lookedNew.current;
     setData((cur) => (isIt(cur) ? { ...cur, cells: withCells(cur.cells, cells) } : cur));
     return inTurn(async () => {
       const read = async () => {
@@ -229,6 +266,12 @@ export function useSheets(active = true) {
       };
       let d = isIt(live.current) ? live.current : await read();
       if (!d) return false;
+      const over = (now: SheetData) => {
+        if (!seen || !onElse) return;
+        const changed = changedCells(seen, now.cells), text = (c: CellChange) => now.cells[c.row]?.[c.col] ?? '';
+        onElse({ changed, theirs: cells.filter((c) => changed.has(`${c.row}:${c.col}`) && text(c) !== c.text).map((c) => ({ ...c, text: text(c) })) });
+      };
+      if (looks !== lookedNew.current) over(d);
       let got = await api.set(d.workbook, d.sheet, cells, d.version, true);
       if (isNotesFailure(got) && got.conflict) {
         // The sheet changed elsewhere meanwhile (the same workbook open in another window, or Mobius): these cells are
@@ -236,6 +279,7 @@ export function useSheets(active = true) {
         const now = await read();
         if (now) {
           put(now);
+          over(now);
           d = now;
           got = await api.set(d.workbook, d.sheet, cells, now.version, true);
         }

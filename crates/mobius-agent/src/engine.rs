@@ -172,6 +172,8 @@ fn own_tools() -> Vec<ToolDef> {
     ]
 }
 
+type Spec = mobius_core::core::ToolSpec;
+
 fn tokens_of_tools(tools: &[mobius_core::core::ToolSpec]) -> usize {
     tools.iter().map(|t| compaction::tokens_of_text(&t.name) + compaction::tokens_of_text(&t.description) + compaction::tokens_of_text(&t.input_schema.to_string())).sum()
 }
@@ -361,6 +363,12 @@ const ROOMY_WINDOW: usize = 32_000;
 pub const EVERYDAY_TOOLS: &[&str] = &["files", "notes", "memory", "look", "facts"];
 /// Every tool is offered while they fill at most this part of the window; past it, only the app's.
 const TOOLS_SHARE: usize = 4;
+/// The most of the window, in percent, that the instructions and the tools may fill before some are held back. The
+/// estimate is about a tenth under what a model counts, and the question, the work and the answer need the rest.
+const FIXED_SHARE: usize = 65;
+/// Which kinds are held back first when the window is too small for all of them (`leave_room`): those a task can most
+/// often do without. Files' own are never held back.
+const FIRST_TO_GO: &[&str] = &["show", "look", "web", "memory", "mail", "calendar", "tasks"];
 /// Offered whenever they are there: pointing at what the agent talks about, the computer once the person turned it on
 /// (its tools are only there then), and the MCP servers the person added themselves (`mcp.<server>.<tool>`).
 const ALWAYS_TOOLS: &[&str] = &["show", "computer", "mcp"];
@@ -487,6 +495,9 @@ const NOTHING_SAID: &str = "(A check by Mobius, not written by the person.) Your
 /// What the person reads when the model made changes and, asked once more, still wrote nothing about them.
 const DONE_WITHOUT_A_WORD: &str = "(The model stopped without writing an answer. Its steps are listed above: check that everything you asked for is there.)";
 
+/// Why a turn failed whose request the model could not hold, with nothing left to make shorter.
+const TOO_LONG: &str = "This is more than the model can take in at once. Ask about less at a time. If the model runs on this computer, you can also choose a larger Context size in Settings and run the model again.";
+
 /// Why a turn failed that changed nothing and gave no answer, asked twice.
 const NO_ANSWER: &str = "The model stopped twice without writing an answer. Try again, or choose another model.";
 
@@ -522,6 +533,8 @@ pub struct Turn {
     summarizing: Option<usize>,
     /// A request was refused as too long once already in this turn.
     overflow_retried: bool,
+    /// The size of the last request, as this program counts it.
+    sent: usize,
     /// A model step that failed for a passing reason (no answer in time, a dropped connection, the service busy) was
     /// asked again, and no step has answered since.
     retried: bool,
@@ -822,7 +835,7 @@ impl Engine {
             setup.reads.iter().take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
         };
         let began = history.len() - 1;
-        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), kept: false };
+        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, sent: 0, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: None, began, corrected: None, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), kept: false };
         if !reads.is_empty() {
             // The reads need the core to run them: the caller goes on with `read_first`.
             turn.reads = Some(Reads { waiting: reads, ..Reads::default() });
@@ -900,12 +913,15 @@ impl Engine {
                 turn.overflow_retried = true;
                 match self.make_room(core, turn, true) {
                     Some(step) => step,
-                    None => self.fail(turn, error.to_string()),
+                    // The model's server has said meanwhile how little it holds, so fewer tools go with the request.
+                    None if self.size_of_request(core, turn) < turn.sent => self.call_model(core, turn),
+                    None => self.too_long(turn),
                 }
             }
             // Calls already ran while the answer was coming: they happened, so they are kept, and the model is asked
             // again with their results rather than the turn failing with changes it cannot account for.
             Err(_) if !turn.early.calls.is_empty() => self.on_model(turn, core, Ok(Completion { text: String::new(), tool_calls: Vec::new(), stop: crate::provider::StopReason::ToolUse, usage: None })),
+            Err(error) if compaction::is_context_overflow(&error) => self.too_long(turn),
             // A long turn should not be lost to a slow or dropped answer: the step is asked again, once after each
             // step that answered, with everything the turn found so far.
             Err(error) if passing(&error) && !turn.retried => {
@@ -1359,8 +1375,30 @@ impl Engine {
         turn.round = Round::default();
         let request = self.request(core, turn);
         let used = compaction::tokens_of(&request.system, &request.messages, &request.tools);
+        turn.sent = used;
         turn.events.push(AgentEvent::Context { used, limit: self.budget.context_tokens });
         Step::CallModel(request)
+    }
+
+    /// On a small window even the app's and the everyday tools can fill all of it: Home's with Sheets' came to 16,803
+    /// tokens on a model with 16,384, whose server refused every question about a sheet. Then the kinds in
+    /// `FIRST_TO_GO` are held back one after the other until the conversation has room. Those of the app the person is
+    /// in and those the conversation named or used stay.
+    fn leave_room(&self, system: &str, app: Option<&str>, so_far: &[String], mut outside: Vec<Spec>, extra: Vec<Spec>, mut held: Vec<Spec>) -> (Vec<Spec>, Vec<Spec>, Vec<Spec>) {
+        let own = own_kinds(app).unwrap_or_default();
+        let around = compaction::tokens_of_text(system) + tokens_of_tools(&extra);
+        for kind in FIRST_TO_GO {
+            if (around + tokens_of_tools(&outside)) * 100 <= self.budget.context_tokens * FIXED_SHARE {
+                break;
+            }
+            if own.contains(kind) || so_far.iter().any(|k| k == kind) {
+                continue;
+            }
+            let (stay, go): (Vec<_>, Vec<_>) = outside.into_iter().partition(|t| kind_of(&t.name) != *kind);
+            outside = stay;
+            held.extend(go);
+        }
+        (outside, extra, held)
     }
 
     /// Whether these tools would take more than `1 / TOOLS_SHARE` of the model's window.
@@ -1410,7 +1448,7 @@ impl Engine {
             let place = |t: &mobius_core::core::ToolSpec| so_far.iter().position(|k| *k == kind_of(&t.name));
             let (mut extra, held): (Vec<_>, Vec<_>) = rest.into_iter().partition(|t| place(t).is_some());
             extra.sort_by_key(place);
-            (outside, extra, held)
+            self.leave_room(&system, app, &so_far, outside, extra, held)
         } else {
             (outside, Vec::new(), Vec::new())
         };
@@ -1435,6 +1473,18 @@ impl Engine {
             max_tokens: None,
             format: None,
         }
+    }
+
+    /// Nothing is left to make shorter. The window is full, whatever this program counted: its count runs low.
+    fn too_long(&self, turn: &mut Turn) -> Step {
+        let limit = self.budget.context_tokens;
+        turn.events.push(AgentEvent::Context { used: limit, limit });
+        self.fail(turn, TOO_LONG.to_owned())
+    }
+
+    fn size_of_request(&self, core: &Core, turn: &Turn) -> usize {
+        let request = self.request(core, turn);
+        compaction::tokens_of(&request.system, &request.messages, &request.tools)
     }
 
     /// When the next request would be too big for the window: drop old tool output, and if that is not enough, ask

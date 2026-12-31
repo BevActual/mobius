@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { deskFrom, launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../../harness';
-import { startModel, type ModelFixture } from '../../model-fixture';
+import { says, startModel, type ModelFixture } from '../../model-fixture';
 
 /** Investing in Finance, with a stand-in for Alpaca on this computer: no real account, price or order is ever touched. */
 let fixture: Fixture;
@@ -463,4 +463,22 @@ test('a rule is written, tested on past years, and followed with practice money 
     await expect.poll(() => (book() as { plans?: unknown[] }).plans).toBeUndefined();
     expect(alpaca.orders).toHaveLength(1);
   } finally { await sec.close(); }
+});
+
+test('changing a rule in words sends those words, with what Mobius needs behind Details', async () => {
+  await model.close();
+  model = await startModel([says(['It buys $100 now.'])]);
+  await start({ plans: [{ id: 'dip', name: 'A dip', of: { kind: 'traded', most: 500 }, when: [{ kind: 'moved', by: -8, days: 5 }], buy: 20000, limit: 100000, sell: { days: 30 } }] });
+  await region('Your rules').getByRole('button', { name: /A dip/ }).click();
+  await view().getByRole('textbox', { name: 'Change the rule in your own words' }).fill('Buy 100 dollars instead of 200.');
+  await shell().keyboard.press('Enter');
+  const mine = shell().locator('.msg.user').last();
+  await expect(shell().locator('.msg.assistant').last()).toHaveText('It buys $100 now.');
+  await shot('19-changed-in-words');
+  await expect(mine.locator('details')).not.toHaveAttribute('open');
+  expect(await mine.evaluate((e) => e.firstChild!.textContent)).toBe('Buy 100 dollars instead of 200.');
+  const asked = JSON.stringify(model.requests.at(-1)!.messages);
+  expect(asked).toContain('Buy 100 dollars instead of 200.');
+  expect(asked).toContain('(id dip)');
+  expect(asked).toContain('Do not say what to buy or sell.');
 });

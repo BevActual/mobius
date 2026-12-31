@@ -40,7 +40,7 @@ test.afterEach(async () => { await mobius?.close(); mobius = undefined; await mo
 /** Mobius with the design open: it is the only one, so Design opens it. */
 async function open() {
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, stored: { 'mobius.layout.design.edit': { size: {}, shown: {}, kept: { layers: true } }, 'mobius.design.allSettings': '1' }, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });

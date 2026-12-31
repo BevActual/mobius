@@ -116,6 +116,7 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'files.read': return `read ${place(s('path'))}`;
     case 'files.read_document': return `read ${place(s('path'))}`;
     case 'web.compare': return `compare what ${Array.isArray(a.urls) ? a.urls.length : 'several'} pages say`;
+    case 'web.table': return `compare ${Array.isArray(a.things) ? a.things.filter((t) => typeof t === 'string').join(', ') : 'things'} on ${Array.isArray(a.urls) ? a.urls.length : 'several'} web pages`;
     case 'look.check': return `look over ${place(s('path'))}`;
     case 'look.picture': return `look at ${place(s('path'))}`;
     case 'search.similar': return `find what is like ${place(s('path'))}`;

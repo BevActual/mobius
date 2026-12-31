@@ -20,7 +20,7 @@ export function BetCard({ answer, onPlace }: { answer: MoneyAnswer & { yes: numb
       {price === null ? <p className="money-none">Nobody takes a bet on {side === 'yes' ? 'yes' : 'no'} now.</p> : <>
         <Slider label="Amount" value={amount} min={5} max={MOST} step={5} reset={20} format={(v) => dollars(v * 100, true)} onChange={setAmount} />
         <dl className="invest-facts"><div><dt>If you are right</dt><dd>you get {dollars(brings(amount * 100, price))}</dd></div><div><dt>If not</dt><dd>you lose {dollars(amount * 100, true)}</dd></div></dl>
-        <Slider label="Your guess" value={own} min={1} max={99} step={1} reset={Math.round(price * 100)} format={(v) => `${v}%`} onChange={setGuess} />
+        <Slider key={side} label="Your guess" value={own} min={1} max={99} step={1} reset={Math.round(price * 100)} format={(v) => `${v}%`} onChange={setGuess} />
         <p className="money-none">{off === 0 ? 'The same as what people are betting' : `${Math.abs(off)} ${Math.abs(off) === 1 ? 'point' : 'points'} ${off > 0 ? 'above' : 'below'} what people are betting`}</p>
         <Button kind="primary" onClick={() => { onPlace({ side, amount: amount * 100, price, guess: own / 100 }); setGuess(null); }}>Place the practice bet</Button></>}
     </aside>

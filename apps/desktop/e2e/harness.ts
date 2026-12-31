@@ -659,6 +659,7 @@ export function deskFrom(userData: string, showsFirst = false): void {
 }
 
 /** Goes to the Desk itself, whatever a window that starts there opened to (one with setup behind it and nothing kept opens in the Browser). */
+// An app under the Desk keeps its own way back, unseen: only one that shows counts.
 export async function toDesk(shell: Page): Promise<void> {
   const desk = shell.getByRole('region', { name: 'The Desk' }), back = shell.locator('.dk-back');
   await expect(desk.or(back).filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
