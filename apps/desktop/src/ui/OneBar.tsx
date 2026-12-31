@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
+import { describeCombo } from '@mobius/shared';
 import { ToolbarControls, ToolbarMode, useNoSide, useOneBarShell } from './AppFrame';
 import { Menu, type MenuEntry } from './Menu';
 import { DOCK_KEYS, LIST_KEY, usePanelEntries } from './PanelLayout';
@@ -93,8 +94,11 @@ const folded = (t: BarTool): MenuEntry[] => t.menu
   ? t.menu.map((e, i) => ({ ...e, separated: i === 0 || e.separated === true }))
   : [{ label: t.name ?? t.label, icon: t.icon, run: t.run ?? (() => undefined), ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }];
 
+const onMac = () => typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
+/** A panel's own key as this computer writes it. */
+const describeKeys = (keys: string) => describeCombo(keys, onMac() ? 'darwin' : 'win32');
 /** The key of the app's list as it is shown: ⌘\\ on a Mac, Alt+L elsewhere. */
-const listKey = () => (typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? DOCK_KEYS.left.replace('mod+', '⌘') : LIST_KEY.replace(/^a|l$/g, (c) => c.toUpperCase()));
+const listKey = () => (onMac() ? DOCK_KEYS.left.replace('mod+', '⌘') : LIST_KEY.replace(/^a|l$/g, (c) => c.toUpperCase()));
 /** The least room a field in the bar has (`.one-bar-field`: Sheets' cell and what is in it), before tools fold for it; `data-least` says another. */
 const leastOf = (field: HTMLElement | null) => (field ? Number(field.dataset.least) || 260 : 0);
 /** About how wide the ways of working are as one button. */
@@ -184,7 +188,7 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
   // The panels an app has beside its work: shown and hidden from its file's name.
   // A list that opens over the page is not one of them: it is the name's first row.
   const lists = (shell.panels?.panels ?? []).filter((p) => p.over);
-  const panels = usePanelEntries({ app: shell.panels ? { ...shell.panels, panels: shell.panels.panels.filter((p) => !p.over) } : null, shell: [...shell.own] });
+  const panels = usePanelEntries({ app: shell.panels ? { ...shell.panels, panels: shell.panels.panels.filter((p) => !p.over) } : null, shell: [...shell.own], describeKeys });
   // Told on every drawing, so what a row does is always what it does now.
   const id = useRef(Symbol('bar')).current;
   useEffect(() => {
@@ -197,7 +201,7 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
     const listed = new Set(file.map((e) => e.label));
     // In Settings the panels are those of the app underneath, out of sight until it closes.
     const show = panels.length > 1 && app !== 'settings' ? panels.filter((e) => !listed.has(e.label) && !omit.includes(e.label)).map((e, i) => ({ ...e, separated: i === 0 })) : [];
-    const open = app === 'settings' ? [] : lists.map((p, i): MenuEntry => ({ label: `${p.name}…`, icon: BAR_ICONS.folder, ...(i === 0 ? { keys: listKey() } : {}), run: () => shell.panels!.toggle(p.id) }));
+    const open = app === 'settings' ? [] : lists.map((p, i): MenuEntry => ({ label: `${p.name}…`, icon: BAR_ICONS.folder, ...(p.keys ? { keys: describeKeys(p.keys) } : i === 0 ? { keys: listKey() } : {}), run: () => shell.panels!.toggle(p.id) }));
     const rows = [...file, ...show].map((e, i) => (i === 0 && open.length ? { ...e, separated: true } : e));
     setBar(id, { app, name: [...open, ...rows], tools: onceEach(open.length ? [{ label: 'File', entries: open }, ...own] : own, [...(show.length ? [{ label: 'Panels', entries: show }] : []), ...shell.more]) }, bare);
   });

@@ -115,7 +115,7 @@ test('the card has Message first, then what is between you, each thing opening w
     await expect(shell().getByRole('dialog').or(shell().getByRole('complementary')).getByText('One to one').first()).toBeVisible();
     await contacts();
     await ways.first().click();
-    await expect(shell().getByText('See you Thursday.')).toBeVisible();
+    await expect(shell().getByRole('log').getByText('See you Thursday.')).toBeVisible();
   } finally { await servers.close(); }
 });
 
