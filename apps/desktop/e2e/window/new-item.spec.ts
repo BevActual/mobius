@@ -52,8 +52,7 @@ test('Ctrl+N starts something new in each default app, ready to type in', async 
 
   await open(shell, 'Tasks');
   await shell.keyboard.press('Control+n');
-  await expect(shell.getByRole('textbox', { name: 'List name' })).toBeFocused();
-  await shell.keyboard.press('Escape');
+  await expect(shell.getByRole('textbox', { name: 'New task' })).toBeFocused();
 
   await open(shell, 'Calendar');
   await shell.keyboard.press('Control+n');

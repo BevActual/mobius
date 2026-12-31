@@ -102,6 +102,7 @@ test('a design is looked at as a website, put right and saved as web pages', asy
 test('a layer opens a web or email address on the website', async () => {
   test.setTimeout(60_000);
   const shell = await open();
+  await shell.keyboard.press('Control+\\');
   await shell.getByRole('button', { name: 'Write', exact: true }).first().click();
   await shell.getByRole('combobox', { name: 'On click' }).selectOption({ label: 'Open a web or email address' });
   const address = shell.getByRole('textbox', { name: 'Address' });

@@ -689,9 +689,6 @@ export function removeTestData(folder: string): void {
   try { fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* left behind */ }
 }
 
-/** The old Home's Go button. To go, with the last specs that name it. */
-export const goButton = (shell: Page) => shell.locator('.go-button');
-
 /** Ctrl+K, as a person would: the launcher over an app, or the Desk's own field, with `words` typed in it. */
 export async function findBy(shell: Page, words: string): Promise<Locator> {
   await shell.keyboard.press('Control+k');

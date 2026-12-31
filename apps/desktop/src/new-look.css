@@ -146,11 +146,6 @@
 .one-field { display: grid; gap: 6px; width: 280px; padding: 6px; font-size: var(--fs-sm); color: var(--muted); }
 .one-field input { height: 34px; padding: 0 12px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font: inherit; font-size: var(--fs-md); }
 
-/* The app's own icon leads the row: larger, and the launcher opens from it, so it needs no arrow. */
-.one-start .go-button { position: relative; padding: 0; gap: 4px; }
-.one-start .go-button .launcher-icon svg { width: 30px; height: 30px; padding: 5px; border-radius: 9px; }
-.one-start .go-button .launcher-dot { position: absolute; top: -2px; right: -2px; box-shadow: 0 0 0 2px var(--raised); }
-.one-start .go-button svg.go-button-chevron { display: none; }
 .one-start .work-side-btn, .one-start .work-side-btn[aria-pressed="true"] { background: none; border-radius: 10px; }
 .one-start .work-side-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 
@@ -278,4 +273,3 @@
 .app[data-one][data-settings] .settings-frame .ui-panels-main { padding-top: var(--bar-h); box-sizing: border-box; background: var(--page); }
 .app[data-one][data-settings] .settings-frame .ui-panels-content::before { display: none; }
 .app[data-one][data-settings] .one-own, .app[data-one][data-settings] .dock.inspector { display: none; }
-.app[data-one][data-settings] .one-start .go-button .launcher-icon svg[data-place="settings"] { background: var(--one-tint) !important; color: #fff !important; }

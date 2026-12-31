@@ -21,7 +21,7 @@ import {
   DotMatrix, DotCharacter,
   EmptyState, Busy,
 } from '../ui';
-import { GoButton, Launcher } from '../launcher/Launcher';
+import { Launcher } from '../launcher/Launcher';
 import type { AppId } from '../apps';
 
 /**
@@ -240,8 +240,7 @@ function LauncherDemo() {
   ];
   return (
     <div className="sheet-col">
-      <span className="sheet-note">The Go button leads the top bar; one dot while anything waits. It opens the launcher (Ctrl+K)</span>
-      <div className="sheet-row"><GoButton app="mail" waiting={4} keys="Ctrl+K" onOpen={noop} /><GoButton app="calendar" onOpen={noop} /></div>
+      <span className="sheet-note">The launcher (Ctrl+K)</span>
       <Launcher
         inline open now={now} onClose={noop} tabs={[]} onNewTab={noop} onActivateTab={noop} onOpenApp={noop} onAsk={noop}
         pinned={pinned} onPinned={setPinned} waiting={{ mail: 3, calendar: 1 }} recent={recent} onOpenRecent={noop}

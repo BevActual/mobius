@@ -271,9 +271,9 @@ test('layers are grouped and picked as one, and a frame with auto layout places 
   await canvas().focus();
   await shell().keyboard.press('Shift+Digit1');
   await canvas().getByLabel('Rectangle Card').click({ position: { x: 20, y: 100 } });
-  await expect(inspector().getByText('2 layers')).toBeVisible();
+  await expect(inspector().getByRole('heading', { name: '2 layers' })).toBeVisible();
   await canvas().getByLabel('Rectangle Card').click({ position: { x: 20, y: 100 }, modifiers: ['Control'] });
-  await expect(inspector().getByText('2 layers')).toHaveCount(0);
+  await expect(inspector().getByRole('heading', { name: '2 layers' })).toHaveCount(0);
   // Ctrl+Shift+G takes them out of it again.
   await tree.getByRole('button', { name: 'Group 1', exact: true }).click();
   await canvas().focus();

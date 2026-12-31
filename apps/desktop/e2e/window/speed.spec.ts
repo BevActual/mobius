@@ -63,8 +63,8 @@ async function switchTo(shell: Page, name: string, panel: string): Promise<numbe
         const w = window as unknown as { speedPressed: number };
         const shown = () => {
           const side = document.querySelector<HTMLElement>(`aside[aria-label="${panel}"]`);
-          const go = document.querySelector('.go-button')?.getAttribute('aria-label') ?? '';
-          return w.speedPressed >= 0 && !!side?.checkVisibility() && go.startsWith(`${name}.`);
+          const app = document.querySelector<HTMLElement>('.app')?.dataset.app;
+          return w.speedPressed >= 0 && !!side?.checkVisibility() && app === name.toLowerCase();
         };
         const given = performance.now();
         const look = () => {

@@ -69,6 +69,3 @@ describe('desk', () => {
     expect(list.map((x) => x.schedule.time)).toEqual(['20:00', '08:00']);
   });
 });
-
-describe('Home when Mobius has nothing waiting', () => {
-});

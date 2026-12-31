@@ -42,10 +42,10 @@ for (const scheme of ['light', 'dark'] as const) {
       await shell.getByRole('button', { name: /Show details:/ }).click();
       await shell.waitForTimeout(400);
       await shot('1-browser');
-      await shell.locator('.go-button').click();
+      await shell.keyboard.press('Control+k');
       await shell.waitForTimeout(300);
       await shot('2-launcher');
-      await shell.getByRole('dialog', { name: 'Launcher' }).getByRole('group', { name: 'Places' }).getByRole('option', { name: 'Home', exact: true }).click();
+      await shell.getByRole('dialog', { name: 'Launcher' }).getByRole('group', { name: 'Places' }).getByRole('option', { name: 'Desk', exact: true }).click();
       await shell.waitForTimeout(400);
       await shot('3-assistant');
       // Tasks, with a few tasks in two lists.

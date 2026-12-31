@@ -154,7 +154,7 @@ function Last({ subpage, highlight, preferences }: SectionProps) {
   const full = ready.length >= preferences.foresightMost;
   const cost = last ? costSays(last.usd) : '';
   return (
-    <Row path={settingPath('foresight', subpage, 'foresight-last')} title={looking ? 'Looking now' : last ? dateTimeLabel(last.at) : 'Not yet'} description={[last ? lookSays(last) : 'It has not looked at anything.', cost && `${cost}.`, on && full ? 'Home has all it may show for now.' : ''].filter(Boolean).join(' ')} highlight={highlight === 'foresight-last'}>
+    <Row path={settingPath('foresight', subpage, 'foresight-last')} title={looking ? 'Looking now' : last ? dateTimeLabel(last.at) : 'Not yet'} description={[last ? lookSays(last) : 'It has not looked at anything.', cost && `${cost}.`, on && full ? 'The Desk has all it may show for now.' : ''].filter(Boolean).join(' ')} highlight={highlight === 'foresight-last'}>
       <button type="button" className="btn" disabled={!on || looking || full} onClick={() => window.dispatchEvent(new Event(LOOK_NOW_EVENT))}>Look now</button>
     </Row>
   );

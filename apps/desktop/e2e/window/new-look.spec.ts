@@ -307,6 +307,8 @@ test('when Mobius needs a yes, Ask says so and shows where to give it', async ()
 test('a comment stands beside its words, and the page takes the middle again when it is done', async () => {
   await start();
   const left = async () => (await page().boundingBox())!.x;
+  // The page has come to rest.
+  await expect.poll(async () => { const a = await left(); await shell().waitForTimeout(100); return (await left()) - a; }).toBe(0);
   const middle = await left();
   await choose('Arrive on the 12th');
   await beside('Chosen words').getByRole('button', { name: 'Comment' }).click();
@@ -375,6 +377,11 @@ test('the tools are glass over the page, and solid for anyone who asks for more 
 });
 
 test('wherever the bar is empty it moves the window, in every app: no gap that takes a press for nothing', async () => {
+  // An app with nothing in it opens on the Desk, which has no bar.
+  fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv'), 'Item,Amount\nRent,1200\n');
+  fs.mkdirSync(path.join(userData, 'workspace', 'photos', 'Lisbon'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'photos', 'Lisbon', 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
   await start();
   for (const app of ['Docs', 'Browser', 'Mail', 'Sheets', 'Photo', 'Files']) {
     await goTo(shell(), app);

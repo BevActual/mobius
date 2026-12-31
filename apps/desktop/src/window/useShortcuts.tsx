@@ -59,8 +59,8 @@ export function useShortcuts(w: WithOpening) {
     void window.mobius.browser.open().then((id) => { ownTab(id); toAddress(false); });
   }, [toAddress]);
   // One kind of new tab (Andrew, 15 December 2026: "a new browser tab [should] just be like a new tab with the rest of
-  // our apps"): with the work tabs on, Ctrl+T and New tab open Home, the same as the list's +, in the Browser too. An
-  // address typed in Home's box opens the page in that tab (sendAsked). With the tabs off, Ctrl+T is the Browser's.
+  // our apps"): with the work tabs on, Ctrl+T and New tab open the Desk, in the Browser too. An
+  // address typed in its field opens the page in that tab (sendAsked). With the tabs off, Ctrl+T is the Browser's.
   const anyNewTab = useCallback(() => homeTab.current(), []);
   const { stepDesk, stepForward } = useDeskStep(w);
   const { openInSpace, makeIn } = useSpaceApp(w);

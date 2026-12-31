@@ -19,7 +19,6 @@ const COMMON_USES: Record<string, string> = {
   'library/starts.ts': 'sheets',
   'library/work-cover-draw.ts': '3d cad circuits design whiteboard',
   'media/video-export.ts': 'paint',
-  'work/Projects.tsx': 'notes',
   'work/actions.ts': 'database',
 };
 
@@ -33,7 +32,7 @@ const APP_USES: Record<string, string> = {
   database: 'money',
   docs: 'notes',
   health: 'money',
-  home: 'mail messages money store',
+  home: 'messages money',
   mail: 'files sheets tasks',
   messages: 'browser mail',
   music: 'notes',

@@ -25,6 +25,7 @@ import { barArrived, barLeaving } from './desk-glide';
 import { cameFrom, growInto, handLeaving, moveOn, placesOf, type Places } from './desk-motion';
 import { alsoIn, byUse, isBlank, keepRows, keepView, needWords, noteUsed, openIn, readRows, readUsed, readView, thingOf, withReply, withSpaces, type DeskThing, type DeskView } from './desk-view';
 import { useInbox } from './useInbox';
+import { addressOf } from '../../apps/browser/web-address';
 import { keyOfFile } from '../../things';
 import { madeItem } from '../../common/made/made-format';
 import { useMadeSpot } from '../../common/made/useMadeSpot';
@@ -139,7 +140,8 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
   };
   const ask = (text: string, about?: MadeCard) => {
     if (!text.trim()) return;
-    if (settings?.configured !== true) { UNASKED.current = text.trim(); setSetup('open'); return; }
+    // An address needs no model: it opens as a page (sendAsked).
+    if (settings?.configured !== true && !addressOf(text)) { UNASKED.current = text.trim(); setSetup('open'); return; }
     UNASKED.current = '';
     // The thread in hand still works, though nothing of it shows (begun elsewhere, or before Mobius was opened again): this
     // is a new one, and the other goes on.

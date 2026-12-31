@@ -556,7 +556,7 @@ test('the Browser keeps a space of tabs for the window’s space, and is in its 
   await expect.poll(browserSpace).toEqual({ names: ['Personal', 'Lisbon offsite'], current: 'Personal', linked: false });
 });
 
-test('an address typed on the Desk opens the page, not a thread', async () => {
+test('an address typed on the Desk opens the page, not a thread', { tag: '@shell', annotation: { type: 'needs the shell', description: 'a page in a tab' } }, async () => {
   model = await startModel([]);
   await start();
   await shell().keyboard.press('Control+t');

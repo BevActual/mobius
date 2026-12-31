@@ -1539,7 +1539,6 @@ test('one photo open keeps its albums at the left; put away while editing, they 
 test('Ctrl+F goes to the search box, bringing the albums back when they are put away', async () => {
   await start();
   const search = shell().getByRole('searchbox', { name: 'Search albums' });
-  await shell().keyboard.press('Control+\\');
   await expect(search).toHaveCount(0);
   await shell().keyboard.press('Control+f');
   await expect(search).toBeFocused();

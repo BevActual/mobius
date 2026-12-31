@@ -29,7 +29,7 @@ export function settingNamed(hit: Pick<SearchHit, 'label' | 'where'>, typed: str
 }
 import { aliasHit, cleanAlias, comboOf, keyHit, readShortcuts, shortcutFor, targetOf, withAlias, withKey, writeShortcuts, type Shortcut, type ShortcutTarget } from './launcher-shortcuts';
 import { callQuicklink, keepNamed, parseCreate, readQuicklinks, readSaved, readSnippets, withSaved, withoutSaved, writeQuicklinks, writeSaved, writeSnippets, type Quicklink, type SavedCommand, type Snippet } from './launcher-commands';
-import { DotCharacter, PointMenu, type CharacterState, type MenuEntry } from '../ui';
+import { DotCharacter, type CharacterState } from '../ui';
 import type { LauncherWidget } from './launcher-widgets';
 import { chosenEngine, fallbackName, onFallbacksChanged, readFallbacks, searchUrl, type FallbackSettings } from './launcher-fallbacks';
 import { stopFinding } from './launcher-sources';
@@ -1266,49 +1266,6 @@ export function Launcher({
       </dialog>
     </>
   );
-}
-
-/**
- * The Go button, leading the top bar: the open app's icon, its name in the tooltip and to assistive tech (Andrew, 21
- * November 2026: icon only, so the bar keeps its room for tools). It opens the launcher, and carries one dot while
- * anything waits in any app (the launcher shows which). It replaces the app rail.
- */
-export function GoButton({ app, name, waiting = 0, keys, onOpen, open, menu }: {
-  app: AppId | Place;
-  /** The name shown; by default the app's. */
-  name?: string;
-  /** How many things wait across every app. */
-  waiting?: number;
-  /** The launcher's keys, as this computer writes them, for the tooltip. */
-  keys?: string;
-  onOpen: () => void;
-  /** The launcher is open. */
-  open?: boolean;
-  /** What is for all of Mobius (Settings, Store, the window), on the right button. */
-  menu?: readonly MenuEntry[];
-}) {
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-  const place = (Object.keys(PLACE_NAMES) as string[]).includes(app) ? (app as Place) : undefined;
-  const label = name ?? (place ? PLACE_NAMES[place] : appName(app));
-  return (<>
-    <button
-      type="button"
-      className="go-button"
-      aria-haspopup="dialog"
-      aria-expanded={open ?? undefined}
-      aria-label={`${label}. Go to another app${waiting > 0 ? `. ${waiting} waiting` : ''}`}
-      title={keys ? `${label}: go to another app (${keys})` : `${label}: go to another app`}
-      onClick={onOpen}
-      {...(menu ? { onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); } } : {})}
-    >
-      <span className="launcher-icon" data-kind={place ? 'place' : 'app'} aria-hidden="true">
-        {place ? <svg viewBox="0 0 20 20" data-place={place}>{PLACE_ICONS[place]}</svg> : <svg viewBox="0 0 20 20" data-app={app}>{APP_ICONS[app]}</svg>}
-      </span>
-      {waiting > 0 && <span className="launcher-dot" aria-hidden="true" />}
-      <svg className="go-button-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 8.5 10 12l3.5-3.5" /></svg>
-    </button>
-    {menu && at && <PointMenu x={at.x} y={at.y} label="Mobius" entries={menu} onClose={() => setAt(null)} />}
-  </>);
 }
 
 /** After an app opens: unless the app already took the keyboard itself, the work area takes it. True when it moved. */

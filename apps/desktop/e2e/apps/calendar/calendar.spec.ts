@@ -24,10 +24,6 @@ test.afterEach(async () => {
 
 const shell = () => mobius!.shell;
 const page = (): Locator => shell().locator('.calendar-page');
-/** Calendar's tools in the one-row bar. */
-const bar = (): Locator => shell().getByRole('toolbar', { name: 'Tools' });
-/** The tools in the bar, by name, in order. */
-const inBar = () => bar().getByRole('button').evaluateAll((all) => all.filter((b) => b.checkVisibility()).map((b) => b.getAttribute('aria-label')));
 /** What stands over the calendar: where to go, the view, and quick add when it is open. */
 /** The field at the foot, and what it understood, over it. */
 const footField = () => shell().getByRole('textbox', { name: 'Add an event', exact: true });
@@ -694,23 +690,30 @@ test('a task is on the day it is planned for and on its deadline, and one lights
   await expect.poll(() => shell().evaluate(async () => { const got = await window.mobius.tasks!.read('Inbox'); return 'tasks' in got ? got.tasks.find((t) => t.text === 'Hold 8 packs')?.done : null; })).toBe(true);
 });
 
-test('a picked event brings its tools to the bar, and Duplicate copies it', async () => {
+test('a picked event brings its tools to the menu under the calendar\'s name, and Duplicate copies it', async () => {
   fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
   fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:review\r\nDTSTART:${ics(today())}T150000\r\nDURATION:PT1H\r\nSUMMARY:Budget review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
   await start();
   await tools().getByRole('radio', { name: 'Week' }).click();
-  await expect(bar().getByRole('button', { name: 'Duplicate' })).toHaveCount(0);
-  // A click opens the event; once it is closed, the event stays picked and its actions are in the bar.
+  const name = shell().locator('.one-bar').getByRole('button', { name: /^File: / });
+  const menu = shell().locator('.ui-menu:visible').last();
+  await name.click();
+  await expect(menu.getByRole('menuitem', { name: 'New event' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Duplicate' })).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  // A click opens the event; once it is closed, the event stays picked and what can be done with it is in the menu.
   await page().getByRole('button', { name: /^Budget review/ }).first().click();
   await shell().keyboard.press('Escape');
   await expect(shell().getByRole('dialog', { name: 'Event', exact: true })).toHaveCount(0);
-  await expect.poll(inBar).toEqual(['Edit', 'Duplicate', 'Move to a calendar', 'Record meeting', 'Delete the event']);
+  await name.click();
+  for (const does of ['Edit', 'Duplicate', /^Move to /, 'Record meeting', 'Delete the event']) await expect(menu.getByRole('menuitem', { name: does }).first()).toBeVisible();
   await expect(tools().getByRole('button', { name: 'Today', exact: true })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) {
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-event.png') });
   }
-  await bar().getByRole('button', { name: 'Duplicate' }).click();
+  await menu.getByRole('menuitem', { name: 'Duplicate' }).click();
   await expect.poll(() => (fs.readFileSync(file('Work'), 'utf8').match(/SUMMARY:Budget review/g) ?? []).length).toBe(2);
 });
 

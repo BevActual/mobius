@@ -57,7 +57,7 @@ export function BotForm({ initial, submitLabel, onSubmit, onSaved, onCancel, onO
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // How it starts: when you ask, or also at a time of day (a schedule, as in Settings › Schedules), or when mail comes
-  // from someone it looks out for (then it works on that mail on its own, and its result lands in Home's Inbox).
+  // from someone it looks out for (then it works on that mail on its own, and its result lands on the Desk's Inbox).
   const [starts, setStarts] = useState<Starts>(initial.mailFrom ? 'mail' : 'ask');
   const [time, setTime] = useState('08:00');
   const [days, setDays] = useState<'weekdays' | 'daily'>('weekdays');
