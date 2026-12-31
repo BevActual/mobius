@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, LOCAL_URL, otherWindows, removeTestData, startFixture, type Fixture, type Launched } from '../../harness';
+import { deskFrom, launch, LOCAL_URL, otherWindows, removeTestData, startFixture, type Fixture, type Launched } from '../../harness';
 import { standInForScreen } from '../../recorder-stand-in';
 
 let fixture: Fixture;
@@ -26,7 +26,8 @@ const shot = async (name: string) => {
 /** The colour in the middle of what is drawn: black when nothing was recorded. */
 const middle = (film: Locator) => film.evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(Math.round(c.width * 0.4), Math.round(c.height * 0.4), 1, 1).data; return d[0]! + d[1]! + d[2]!; });
 
-async function start(real = false): Promise<void> {
+async function start(real = false, desk = false): Promise<void> {
+  if (desk) deskFrom(userData);
   mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
   if (!real) await standInForScreen(shell(), userData);
   await shell().keyboard.press('Control+k');
@@ -328,6 +329,118 @@ test('only a part of the screen, a voice, and everything in the library by day',
   await expect(view().locator('.rec-toast')).toHaveText(/is in the Trash/, { timeout: 10_000 });
   await expect.poll(() => kept().map((n) => [n, fs.readdirSync(path.join(userData, 'workspace', 'recordings', n))])).toHaveLength(1);
   open.close();
+});
+
+test('with the Desk on: what is recorded is shown and chosen in one row, and nothing opens before it is pressed', async () => {
+  await start(false, true);
+  // What is opened is noted: a camera, a microphone, or a close look at the screen.
+  await shell().evaluate(() => {
+    const media = navigator.mediaDevices, plain = media.getUserMedia.bind(media), opened: string[] = [];
+    (window as unknown as { opened: string[] }).opened = opened;
+    media.getUserMedia = (ask) => { opened.push(typeof ask?.video === 'object' && 'mandatory' in ask.video ? 'screen' : ask?.video ? 'camera' : 'mic'); return plain(ask); };
+  });
+  const opened = () => shell().evaluate(() => (window as unknown as { opened: string[] }).opened);
+  const row = view().getByRole('toolbar', { name: 'What is recorded' });
+  await expect(view().getByRole('button', { name: /Screen 1, as it is now/ })).toBeVisible();
+  await expect(view().getByText('What you record is kept here, on this computer.')).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Voice' })).toHaveAttribute('aria-pressed', 'true');
+  await shot('d1-first.png');
+  expect(await opened()).toEqual([]);
+  await row.getByRole('button', { name: 'Camera' }).click();
+  await expect.poll(opened).toEqual(['camera']);
+  await expect(view().getByLabel('What the camera sees')).toBeVisible();
+  // The microphone was on already: off and on again opens it, to show how loud it is.
+  await row.getByRole('button', { name: 'Voice' }).click();
+  await row.getByRole('button', { name: 'Voice' }).click();
+  await expect.poll(opened).toEqual(['camera', 'mic']);
+  await row.getByRole('button', { name: /^What to record/ }).click();
+  await shell().getByRole('radio', { name: 'Window' }).click();
+  await shell().waitForTimeout(300);
+  await shot('d2-choose.png');
+  await shell().getByRole('button', { name: /Spring orders/ }).click();
+  await expect.poll(opened).toEqual(['camera', 'mic', 'screen']);
+  await expect(row.getByRole('button', { name: /What to record: .*Spring orders/ })).toBeVisible();
+  await shell().waitForTimeout(400);
+  await shot('d3-ready.png');
+  await row.getByRole('button', { name: 'Record', exact: true }).click();
+  const pill = view().getByRole('group', { name: 'Recording' });
+  await expect(pill.getByRole('timer')).toContainText('0:0', { timeout: 10_000 });
+  await shell().waitForTimeout(3500);
+  await shot('d4-recording.png');
+  // Begun again: the first goes to the Trash, and the clock starts from nothing.
+  await pill.getByRole('button', { name: 'Start again' }).click();
+  await expect(pill.getByRole('timer')).toHaveText('0:01', { timeout: 20_000 });
+  expect(kept()).toHaveLength(1);
+  await shell().waitForTimeout(2500);
+  await shell().emulateMedia({ colorScheme: 'dark' });
+  await shot('d4-recording-dark.png');
+  await shell().emulateMedia({ colorScheme: 'light' });
+  await pill.getByRole('button', { name: 'Stop' }).click();
+  await expect(shell().getByRole('complementary', { name: 'The finished film' })).toBeVisible({ timeout: 20_000 });
+  await shot('d5-film.png');
+  expect(aboutOf(kept()[0]!)).toMatchObject({ kind: 'screen', camera: true, sound: true });
+  // Back is Recorder's own page first, where neither is open again until it is pressed.
+  const before = (await opened()).length;
+  await bar('Back to Recorder').click();
+  await expect(view().getByRole('list', { name: 'Your recordings' }).getByRole('listitem')).toHaveCount(1);
+  await expect(view().getByRole('button', { name: 'See your camera' })).toBeVisible();
+  expect(await opened()).toHaveLength(before);
+  // A voice, then a screenshot from the bar.
+  await row.getByRole('button', { name: /^What to record/ }).click();
+  await shell().getByRole('radio', { name: 'Voice' }).click();
+  await shell().keyboard.press('Escape');
+  await view().getByRole('button', { name: 'Hear your microphone' }).click();
+  await shell().waitForTimeout(700);
+  await shot('d6-voice.png');
+  await row.getByRole('button', { name: 'Record', exact: true }).click();
+  await expect(view().getByText('Recording your voice')).toBeVisible({ timeout: 10_000 });
+  await shell().waitForTimeout(3000);
+  await pill.getByRole('button', { name: 'Stop' }).click();
+  await expect(view().getByRole('button', { name: 'Write down the words' })).toBeVisible({ timeout: 20_000 });
+  await bar('Screenshot').click();
+  await choose().getByRole('button', { name: 'Take it' }).click();
+  await expect(view().locator('.rec-shot canvas')).toBeVisible({ timeout: 15_000 });
+  // What draws the marks is at the foot.
+  await expect(view().getByRole('toolbar', { name: 'Mark it up' }).getByRole('button', { name: 'Arrow' })).toBeVisible();
+  await shot('d7-screenshot.png');
+  await bar('Back to Recorder').click();
+  await expect(view().getByRole('list', { name: 'Your recordings' }).getByRole('listitem')).toHaveCount(3);
+  await row.getByRole('button', { name: /^What to record/ }).click();
+  await shell().getByRole('radio', { name: 'Screen' }).click();
+  await shell().getByRole('button', { name: /Screen 1 1280/ }).click();
+  await shell().waitForTimeout(600);
+  await shot('d8-home.png');
+  await shell().emulateMedia({ colorScheme: 'dark' });
+  await shot('d8-home-dark.png');
+  await shell().emulateMedia({ colorScheme: 'light' });
+  const size = shell().viewportSize();
+  for (const width of [1000, 720]) { await shell().setViewportSize({ width, height: 720 }); await shot(`d9-${width}.png`); }
+  if (size) await shell().setViewportSize(size);
+  // Everything by day is under the name, with a step back of its own.
+  await shell().getByRole('button', { name: 'File: Recorder' }).click();
+  await shot('d10-name.png');
+  await shell().getByRole('menuitem', { name: 'Recordings by day' }).click();
+  await expect(view().getByRole('region', { name: 'Today' }).getByRole('listitem')).toHaveCount(3);
+  await shot('d11-all.png');
+  await bar('Back to Recorder').click();
+  await expect(row).toBeVisible();
+});
+
+test('with the Desk on, a Windows computer’s real screen is recorded from the page', async () => {
+  test.skip(process.platform !== 'win32', 'recording a screen needs Windows');
+  await start(true, true);
+  const row = view().getByRole('toolbar', { name: 'What is recorded' });
+  await expect(view().getByRole('button', { name: /as it is now. Look again/ })).toBeVisible({ timeout: 20_000 });
+  for (const name of ['Camera', 'Voice', 'Computer sound']) if (await row.getByRole('button', { name }).getAttribute('aria-pressed') === 'true') await row.getByRole('button', { name }).click();
+  // A close look, by the person's press: a picture taken by the window itself.
+  await view().getByRole('button', { name: /Look again/ }).click();
+  await expect.poll(() => view().locator('.rec-look-at img').evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 20_000 }).toBeGreaterThan(600);
+  await shot('d50-real.png');
+  await row.getByRole('button', { name: 'Record', exact: true }).click();
+  const pill = view().getByRole('group', { name: 'Recording' });
+  await expect(pill.getByRole('timer')).toHaveText(/0:0[4-9]/, { timeout: 30_000 });
+  await pill.getByRole('button', { name: 'Stop' }).evaluate((b: HTMLElement) => b.click());
+  await expect.poll(() => kept().map((n) => Number(aboutOf(n).seconds ?? 0) > 3), { timeout: 30_000 }).toEqual([true]);
 });
 
 test('the real screen of a Windows computer is recorded, and only when it is asked for', async () => {
