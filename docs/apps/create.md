@@ -1323,6 +1323,14 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - The top bar has **Build**, **Look**, **Animate** and **Render**, each with its own tools, and the view fills the window behind
   it. **Select**, **Move**, **Turn** and **Size** are there in all four: with Move in the hand, drag an object along the
   floor; with Turn, round; with Size, larger or smaller. With Select, a click chooses and a drag turns the view.
+- **With the Desk on** the scene fills the window and opens as its camera sees it, lit. **Select**, **Move**, **Turn** and
+  **Size** stand upright at the left (along the foot in a small window), with **Tools** (the cube), **Look** (the brush) and
+  **Objects** under them. Tools and Look open a panel with Build, Look, Animate and Render and every tool by name; its pin
+  keeps it at the side, and 3D remembers that. While you edit or sculpt, the tools for it stand there instead, and the tick
+  goes back. With Move in the hand, an **arrow** along each axis moves what is chosen that way alone. What is chosen has a
+  card beside it with its finish and the time of day; **All settings** shows the rest, and its first button keeps the card
+  at the side. **Light and sky**, in Look, has the light and the weather. At the foot are where the view looks from, the
+  scene's camera and **Take the picture** (F12).
 - **Add** (the + in the bar, or Shift+A where the pointer is): cube, sphere, cylinder, cone, torus, plane; a point light,
   a sun or a spot light; a camera (placed where the view is, looking the same way). New objects stand on the floor.
 - **Objects**, lights and cameras are listed on the left, with **Find an object** above them: click to choose one, Shift or Ctrl to choose more (the last one chosen is the
