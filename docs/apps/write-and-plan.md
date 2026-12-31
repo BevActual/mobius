@@ -159,6 +159,9 @@ unless it is overdue.
   Ctrl+↑ and Ctrl+↓ move it within its list.
 - **Tasks that wait for others**: in Details, **Waits for** picks the tasks in the same list that must be done first. The
   row says what it waits for, Anytime leaves it out until it can start, and ticking off the last one tells you it can.
+- **A list as a timeline**: **Timeline** beside a list's name shows each task as a bar from When to Deadline, with lines to
+  what waits for it and the space's milestones on top. Drag a bar to other days, or an end to make it longer or shorter; if
+  tasks that wait would then start too early, Tasks asks whether to move them too. Undo puts it all back.
 - **Several lines at once**: paste them into the add row and each becomes a task, with its day read and list marks left
   out. **Undo** takes them all back.
 - **Where a task came from**: one made from a note, an email or a web page shows it in Details; click it to go back there.

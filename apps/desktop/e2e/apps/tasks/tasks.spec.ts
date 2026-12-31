@@ -960,3 +960,77 @@ test('Set aside time opens a new event for the task on its planned day, and keep
   expect(kept()).toContain('X-MOBIUS-WITH:task Inbox/Send%20invoice%20Friday Send invoice Friday');
   expect(kept()).toMatch(new RegExp(`DTSTART[^\\n]*:${tomorrow.replaceAll('-', '')}T`));
 });
+
+/** The day `n` days from today, as a list file keeps it. */
+const inDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const timeline = (): Locator => page().getByRole('region', { name: /^Timeline of/ });
+const timelineBar = (name: string): Locator => timeline().getByRole('button', { name: new RegExp(`^${name}, `) });
+
+test('a list as a timeline: a bar is dragged, what waits for it moves too, and one Undo puts all of it back', async () => {
+  const before = [
+    '# P2 build', '', '## Cells', '',
+    `- [ ] Pay the deposit (due ${inDays(2)})`,
+    `- [ ] Hold 8 packs (when ${inDays(4)}) (due ${inDays(5)}) (after "Pay the deposit")`,
+    '', '## Build week', '',
+    `- [ ] Collect the packs (when ${inDays(6)}) (after "Hold 8 packs")`,
+    `- [ ] Load test (when ${inDays(12)}) (due ${inDays(13)}) (after "Collect the packs")`,
+    '- [ ] Check the straps', '',
+  ].join('\n');
+  fs.mkdirSync(path.dirname(file('P2 build')), { recursive: true });
+  fs.writeFileSync(file('P2 build'), before);
+  const read = () => fs.readFileSync(file('P2 build'), 'utf8');
+  await start();
+  await lists().getByRole('button', { name: /^P2 build/ }).click();
+  await page().getByRole('radio', { name: 'Timeline' }).click();
+  await expect(timeline().getByRole('heading')).toHaveText(['Cells', 'Build week', 'No day yet']);
+  await expect(timeline().locator('.tl-bar')).toHaveCount(4);
+  await expect(timeline().locator('.tl-lines path')).toHaveCount(3);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-timeline.png') }); }
+  // The lines' layer covers all the days, so none is cut off.
+  expect(await timeline().evaluate((el) => el.querySelector('.tl-lines')!.clientWidth >= el.querySelector('.tl-in')!.clientWidth)).toBe(true);
+
+  // Three days later: the two that must move are asked about, the one with room is not.
+  const bar = timelineBar('Pay the deposit');
+  const box = (await bar.boundingBox())!;
+  const day = (await timeline().locator('.tl-day').first().boundingBox())!.width;
+  const mouse = shell().mouse;
+  await mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await mouse.down();
+  await mouse.move(box.x + box.width / 2 + day * 1.5, box.y + 4, { steps: 4 });
+  await mouse.move(box.x + box.width / 2 + day * 3, box.y + 4, { steps: 4 });
+  await expect(timeline().locator('.tl-bar[data-new]')).toHaveCount(2);
+  await mouse.up();
+  const ask = page().getByRole('group', { name: 'Tasks that wait for this' });
+  await expect(ask).toContainText('2 tasks wait for this and would start too early');
+  await expect.poll(read).toContain(`Pay the deposit (due ${inDays(5)})`);
+  expect(read()).toContain(`Hold 8 packs (when ${inDays(4)}) (due ${inDays(5)})`);
+  await ask.getByRole('button', { name: 'Move them too' }).click();
+  await expect.poll(read).toContain(`Hold 8 packs (when ${inDays(6)}) (due ${inDays(7)})`);
+  await expect.poll(read).toContain(`Collect the packs (when ${inDays(8)})`);
+  expect(read()).toContain(`Load test (when ${inDays(12)}) (due ${inDays(13)})`);
+  await expect(page().locator('.ui-undo')).toContainText('Moved 3 tasks');
+  await page().locator('.ui-undo').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(read).toBe(before);
+
+  // The keyboard: Shift gives it a longer end, Enter keeps it. Left where they are, the others stay.
+  await timelineBar('Hold 8 packs').focus();
+  await shell().keyboard.press('Shift+ArrowRight');
+  await shell().keyboard.press('Shift+ArrowRight');
+  await shell().keyboard.press('Enter');
+  await expect(ask).toContainText('1 task waits for this');
+  await expect.poll(read).toContain(`Hold 8 packs (when ${inDays(4)}) (due ${inDays(7)})`);
+  await shell().keyboard.press('Escape');
+  await expect(ask).toHaveCount(0);
+  expect(read()).toContain(`Collect the packs (when ${inDays(6)})`);
+
+  // A task with no day goes where its row is pressed, a click on a bar opens its details, and the choice is kept.
+  await timeline().locator('.tl-empty').click({ position: { x: 4, y: 10 } });
+  await expect(timeline().getByRole('heading')).toHaveText(['Cells', 'Build week']);
+  await expect.poll(read).toMatch(/Check the straps \(when \d{4}-\d{2}-\d{2}\)/);
+  await timelineBar('Load test').click();
+  await expect(details()).toContainText('Load test');
+  await lists().getByRole('button', { name: /^Inbox/ }).click();
+  await expect(page().getByRole('radio', { name: 'Timeline' })).toBeChecked();
+  await shell().keyboard.press('n');
+  await expect(page().getByRole('textbox', { name: 'New task', exact: true })).toBeFocused();
+});

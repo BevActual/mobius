@@ -90,6 +90,26 @@ A task can wait for others in its list: "Send invites" for "Book the hall".
 - **Mobius** sets it with `after` in `tasks.add` and `tasks.update`; `tasks.list` gives `after`, and `waiting` for those
   still open. The host works out `waiting` (`tasks_of` in tasks.rs), so the window and Mobius always agree.
 
+## The timeline
+
+A list has **List** and **Timeline** beside its name, with the Desk on or off; the choice is kept on the device. Drawings approved 25 December 2026.
+
+- **A bar for each task**, from When to Deadline, in the list's colour; its solid end is the deadline. The rows keep the
+  list's order, headings, Show and Sort. Open tasks with no day come last, under "No day yet": a press on a day in their row
+  plans them for it. A done task stays through the week it ended in, and a subtask has a row when it has a day.
+- **The days a task is on** come from `common/time/task-days.ts`, which Calendar reads too, so both follow the same rules: one of the two
+  dates is one day; Someday is not a day; the same day twice is one mark, the deadline; a passed day stays where it is. Planned
+  for after its deadline, a task has no span: each day stands alone and the planned one is outlined in red. Calendar shows
+  `marksOf(task)`, never a bar.
+- **Lines** run from a task to those that wait for it. **Milestones** are the space's own, in a row at the top.
+- **Drag** a bar to move it, or an end to change that day alone; it never passes the other end. The change is kept when the
+  bar is let go. If tasks that wait would then start too early, their new days show dashed and a bar asks **Leave them** or
+  **Move them too** (`pushedBy`): only those that must move do, each to start the day after what it waits for, keeping its
+  length. One Undo puts everything back.
+- **Keyboard**: left and right move the focused bar, with Shift its last day, with Alt its first; Enter keeps it, Escape puts
+  it back; up and down go between bars; Space ticks the task off.
+- It opens on three weeks from this Monday and scrolls to whatever the list holds, up to a year from today either way.
+
 ## Tasks made in other apps
 
 Any app makes tasks from words through the same few files in `apps/desktop/src`, so a day is read the same everywhere:

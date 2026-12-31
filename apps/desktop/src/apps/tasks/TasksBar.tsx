@@ -1,4 +1,4 @@
-import { BAR_ICONS as I, barIcon, OneBarTools, OverMenu, useNoSide, useOneBarShell, type BarTool, type MenuEntry, type ToolList } from '../../ui';
+import { BAR_ICONS as I, barIcon, OneBarTools, OverMenu, Segmented, useNoSide, useOneBarShell, type BarTool, type MenuEntry, type ToolList } from '../../ui';
 
 /**
  * Tasks' tools in the one-row bar (docs/design/guide.md, The top bar): adding first, then what can be done with the
@@ -35,11 +35,20 @@ export interface TasksLook {
   filtered: string | null;
   sort: readonly MenuEntry[];
   sorted: string | null;
+  /** A list is shown as a list or as a timeline; null for a view across lists. */
+  as: { now: ListAs; set: (as: ListAs) => void } | null;
+}
+export type ListAs = 'list' | 'timeline';
+
+/** List or Timeline, beside a list's name in either bar. */
+export function TasksAs({ as }: Pick<TasksLook, 'as'>) {
+  return as && <Segmented className="tasks-as" label="Show the list as" value={as.now} onChange={as.set} choices={[{ value: 'list', label: 'List' }, { value: 'timeline', label: 'Timeline' }]} />;
 }
 
-export function TasksOver({ onHeading, filter, filtered, sort, sorted }: TasksLook) {
+export function TasksOver({ onHeading, filter, filtered, sort, sorted, as }: TasksLook) {
   return (
     <span className="tasks-over">
+      <TasksAs as={as} />
       {onHeading && <button type="button" className="over-menu" aria-label="New heading" title="New heading: a section in this list" onClick={onHeading}>Heading</button>}
       <OverMenu label="Show which tasks" name={`Show: ${filtered ?? 'All tasks'}`} now={filtered ?? 'All tasks'} on={filtered !== null} entries={filter} />
       <OverMenu label="Sort by" name={`Sort by: ${sorted ?? 'Manual'}`} now={sorted ? `By ${sorted.toLowerCase()}` : 'Sort'} on={sorted !== null} entries={sort} />

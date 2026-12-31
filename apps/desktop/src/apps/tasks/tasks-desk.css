@@ -5,7 +5,7 @@
  */
 .app[data-one] .stage .tasks-page[data-desk], .app[data-one] .pane-body .tasks-page[data-desk] { --check: 20px; --check-gap: 14px; container: tasks-desk / inline-size; }
 .tasks-page[data-desk] > .tasks-main { padding: calc(30px - var(--sp-5)) var(--sp-8) var(--foot-room); }
-.tasks-page[data-desk] > .tasks-main > * { max-width: 760px; }
+.tasks-page[data-desk]:not([data-as="timeline"]) > .tasks-main > * { max-width: 760px; }
 .tasks-page[data-desk] .tasks-head { align-items: baseline; margin-bottom: var(--sp-1); }
 .tasks-page[data-desk] .tasks-title { align-items: baseline; gap: 14px; padding-inline: 0; font-size: 36px; line-height: 44px; font-weight: var(--fw-semibold); }
 .tasks-page[data-desk] .tasks-title :is(.tasks-ring, .smart-icon) { display: none; }
@@ -26,7 +26,7 @@
 .tasks-page[data-desk] .task-subtasks .task-line { min-height: 38px; padding-block: 6px; }
 .tasks-page[data-desk] .task-subtasks .task-text { font-size: var(--fs-lg); }
 .tasks-page[data-desk] .tasks-group { margin-top: 26px; }
-.tasks-page[data-desk] .tasks-group-head { padding-bottom: 0; border-bottom: 0; font-size: 16px; font-weight: var(--fw-semibold); }
+.tasks-page[data-desk] .tasks-group-head { padding-left: 0; padding-bottom: 0; border-bottom: 0; font-size: 16px; font-weight: var(--fw-semibold); }
 .tasks-page[data-desk] .tasks-done { margin-top: 26px; }
 
 /* How far a space's list is, under the line that says it. */
