@@ -345,14 +345,14 @@
 .cad-ready > strong { display: flex; align-items: center; gap: 8px; font-weight: var(--fw-semibold); }
 :is(.cad-made, .cad-strip) .muted { color: var(--muted); }
 .cad-ready p { margin: 0; line-height: 1.45; }
-.cad-ready .ui-btn { margin-top: 4px; }
+.cad-ready > button { margin-top: 4px; }
 .cad-ready-tick svg { display: block; width: 18px; height: 18px; fill: none; stroke: var(--success); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The same as a strip under the view of a small window. */
 .cad-strip { display: grid; align-content: center; gap: 10px; height: 100%; box-sizing: border-box; padding: 10px 16px; }
 .cad-strip-head { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--fs-sm); }
-.cad-strip button:not(.ui-btn) { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; }
-.cad-strip button:not(.ui-btn):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+:is(.cad-strip-step, .cad-strip-ready) { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; }
+:is(.cad-strip-step, .cad-strip-ready):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .cad-strip-step { margin-left: -8px; font-size: var(--fs-md); font-weight: var(--fw-semibold) !important; }
 .cad-strip-step svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .cad-strip-ready { margin-left: auto; }

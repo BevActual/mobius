@@ -1227,6 +1227,18 @@ format is described in `apps/desktop/src/apps/video/motion/motion-format.ts`.
 
 3D parts for printing and making, built from solid shapes: a plate with holes, a bracket, a knob, a box with a lid.
 
+- **With the Desk on**, CAD opens on the part alone, large, with its width, depth and height drawn on it. The tools are a row
+  at the foot: **Choose**, **Box**, **Cylinder**, a drawn shape, **Hole**, **Measure**, where to **look from**, and **+** for every
+  other shape and finish. **Shape**, **Check** and **Drawing** stay in the bar; Check and Drawing bring their own tools to the foot.
+- **How it's made** (with the Desk on) is the one panel, at the right: each step in plain words with its size, such as "Ø 26 mm,
+  all through". Choose one and its sizes are sliders under it (one pull is one step to undo; click the number to type,
+  also a sum), with its name, place and copies folded away below. At its foot it says whether the part is **ready to
+  print**, or what is in the way, and about how much plastic it takes if printed solid in PLA. **Print it** checks the part
+  against your printer and saves a 3MF file for the printer's own app. How long a print takes only that app can say. A machine, or
+  a part with very fine curves, is checked when you press Print it. In a window under 1100 pixels wide the panel is a strip under the
+  part, and **All settings** opens the whole of it.
+- **With the Desk on**, the part's other work is in the menu under its name: all parts as pictures, the drawing sheet, bringing files in and saving
+  as STEP, STL or 3MF. What the rest of this page says of the list at the left and the inspector is in How it's made.
 - **Planetary gearbox**, offered where there are no parts yet and under **All parts**, is a finished one to open and take
   apart; opening it makes a file of your own.
 - **All parts**, in the menu under the part's name, shows every part as it is built, in its own color; the list at the
