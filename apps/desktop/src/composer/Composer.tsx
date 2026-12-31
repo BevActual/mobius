@@ -130,8 +130,6 @@ export interface ComposerProps {
   fieldRef: RefObject<HTMLTextAreaElement | null>;
   /** Where the person is: the message box suggests what is worth asking there. */
   surface?: SurfaceState;
-  /** A suggestion taken from the toolbar's Mobius slot: run as if its chip were pressed (`n` tells a second take from the first). */
-  take?: { label: string; n: number } | null;
   /** What is open here, which goes with the message unless removed (shown as the first chip). */
   here?: Here | null;
   onRemoveHere?: () => void;
@@ -157,7 +155,7 @@ function inMainWindow(): boolean {
 /** The last pictures dropped on the window that a composer took. */
 let droppedTaken = 0;
 
-export function Composer({ dropped = null, stepsFor = null, takeFocus = true, draft, onDraft, context, onContext, pictures, onPictures: setPictures, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
+export function Composer({ dropped = null, stepsFor = null, takeFocus = true, draft, onDraft, context, onContext, pictures, onPictures: setPictures, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -689,16 +687,6 @@ export function Composer({ dropped = null, stepsFor = null, takeFocus = true, dr
     go(withSteps(s.label, s.prompt), items, Object.keys(options).length > 0 ? options : undefined, false);
     setPictures([]);
   };
-  // A suggestion taken in the toolbar (the Mobius panel opens for it): run it once, the way its chip would be.
-  const taken = useRef(0);
-  useEffect(() => {
-    if (!take || take.n === taken.current) return;
-    const s = suggestions.find((x) => x.label === take.label);
-    if (!s) return;
-    taken.current = take.n;
-    void suggest(s);
-  });
-
   // The model's own name for the pill (the catalog's label, "Sonnet 5.5"), once the catalog has been read.
   const [currentLabel, setCurrentLabel] = useState('');
   // Effort sits behind one row in the model menu, opened in place.

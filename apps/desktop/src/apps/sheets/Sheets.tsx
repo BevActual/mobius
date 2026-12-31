@@ -324,7 +324,7 @@ function Grid({ sheets, review, working = false, onAsk, onSay, share = NO_SHARE 
   const [allStyle, setAllStyle] = useState(false);
   const listAt = useListPlace();
   const fieldInBar = useWideWindow(1160);
-  const inTheBar = (field: ReactNode) => (fieldInBar ? <ToolbarControls label="Cell"><div className="one-bar-field">{field}</div></ToolbarControls> : field);
+  const inTheBar = (field: ReactNode) => (fieldInBar ? <ToolbarControls label="Cell"><div className="one-bar-field" data-tauri-drag-region="">{field}</div></ToolbarControls> : field);
   const data = sheets.data;
   const place = data ? `${data.workbook}/${data.sheet}` : '';
   const [anchor, setAnchor] = useState<Pos>({ r: 0, c: 0 });

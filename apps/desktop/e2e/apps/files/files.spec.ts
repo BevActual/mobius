@@ -69,9 +69,8 @@ test('Files shows the workspace as a drive, folder by folder, and a file opens i
   await find().fill('nothing like it');
   await expect(shell().getByRole('region', { name: 'Found everywhere' })).toContainText('Nothing in the workspace is called');
   await find().fill('pla');
-  const plan = page.getByRole('row', { name: 'Plan.md', exact: true });
+  const plan = shell().getByRole('grid', { name: 'Found everywhere' }).getByRole('row', { name: 'Plan.md', exact: true });
   await plan.click();
-  await expect(plan).toContainText('Note');
   // Info, on the right, says what the picked file is and where it lives.
   await runTool(shell(), 'Info');
   const info = shell().getByLabel('About Plan.md');

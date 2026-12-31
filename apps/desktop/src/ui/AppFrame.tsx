@@ -242,7 +242,7 @@ export function ToolbarMode({ children, act = false }: { children: ReactNode; /*
 /** Something of the app's own in the bar's middle, beside its tools: a field, or how the work is shown. `label` names the group. */
 export function ToolbarControls({ label, children }: { label: string; children: ReactNode }) {
   const slot = useContext(ToolbarSlot);
-  return slot && createPortal(<div className="ui-toolbar-group" role="group" aria-label={label} data-name={label}>{children}</div>, slot);
+  return slot && createPortal(<div className="ui-toolbar-group" role="group" aria-label={label} data-name={label} data-tauri-drag-region="">{children}</div>, slot);
 }
 
 /** `useToolbarUndo` as an element, for an app whose undo is known only where its tools are drawn. */
