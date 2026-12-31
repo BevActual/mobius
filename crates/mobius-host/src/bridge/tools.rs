@@ -112,6 +112,9 @@ impl Bridge {
         if crate::data::data_tools::is_data_tool(tool) {
             return crate::data::data_tools::run(tool, &args, &self.sheets, &self.databases).map(Value::String);
         }
+        if tool == crate::assistant::compared::TABLE {
+            return self.compare_pages(&args, conversation).map(Value::String);
+        }
         if crate::assistant::web::is_web_tool(tool) {
             let allow_private = self.preference("agentPrivateUrls") == Value::Bool(true);
             let result = crate::assistant::web::run(tool, &args, allow_private);
