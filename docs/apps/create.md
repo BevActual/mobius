@@ -1720,7 +1720,7 @@ with a door and a window.
   it looks now, a
   **glTF** file for Blender, SketchUp and others, all kept with the home's files; **Open in 3D** makes a 3D scene of
   the home to furnish, light and render. **Doors and windows in Sheets** lists them all, marked D1, W1 and so on, with
-  the rooms they are between, their sizes and areas, and a column for prices. 
+  the rooms they are between, their sizes and areas, and a column for prices.
   **Shopping list in Sheets** lists the furniture: how many of each, for which room, how big, and a column for prices.
 - **Rooms with Mobius…** (under the home's name): say what to draw or change ("a two-bedroom apartment with an
   open kitchen", "split the living room to make a study") and Mobius changes the home, to keep or discard.
