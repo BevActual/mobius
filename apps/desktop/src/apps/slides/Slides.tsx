@@ -547,11 +547,11 @@ export async function deckForPowerPoint(markdown: string, title: string, deck?: 
 /** A table's cells, typed or pasted (from Sheets or Excel, or comma-separated), replacing the ones it has. */
 function TablePasteDialog({ table, onDone, onClose }: { table: TableData; onDone: (table: TableData) => void; onClose: () => void }) {
   const [text, setText] = useState(() => tableText(table));
-  const made = textTable(text, table.header);
+  const made = textTable(text, table.header, table);
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Table cells" description={`A row a line. Paste cells from Sheets or Excel, or type with commas. Up to ${MAX_TABLE_ROWS} rows of ${MAX_TABLE_COLS}.`} wide
       actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!made} onClick={() => { if (made) onDone(made); }}>Done</Button></>}>
-      <textarea className="slides-chart-table" aria-label="Table cells as text" value={text} spellCheck={false} rows={10} onChange={(e) => setText(e.target.value.slice(0, 40_000))} />
+      <textarea className="slides-chart-table" aria-label="Table cells as text" value={text} spellCheck={false} rows={10} onChange={(e) => setText(e.target.value.slice(0, Math.max(40_000, text.length)))} />
       {!made && <p className="field-error" role="alert">There are no cells yet.</p>}
     </Dialog>
   );
@@ -560,11 +560,11 @@ function TablePasteDialog({ table, onDone, onClose }: { table: TableData; onDone
 /** A chart's numbers, typed or pasted as a table (from Sheets, or comma-separated). */
 function ChartDataDialog({ chart, onDone, onClose }: { chart: ChartData; onDone: (chart: ChartData) => void; onClose: () => void }) {
   const [text, setText] = useState(() => chartTable(chart));
-  const made = tableChart(text, chart.type);
+  const made = tableChart(text, chart.type, chart);
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Chart data" description="A label and its values a row; the first row names the series. Paste cells from Sheets, or type with commas." wide
       actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!made} onClick={() => { if (made) onDone(made); }}>Done</Button></>}>
-      <textarea className="slides-chart-table" aria-label="Chart data table" value={text} spellCheck={false} rows={10} onChange={(e) => setText(e.target.value.slice(0, 20_000))} />
+      <textarea className="slides-chart-table" aria-label="Chart data table" value={text} spellCheck={false} rows={10} onChange={(e) => setText(e.target.value.slice(0, Math.max(20_000, text.length)))} />
       {!made && <p className="field-error" role="alert">There are no numbers to chart yet.</p>}
     </Dialog>
   );
