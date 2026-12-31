@@ -448,7 +448,7 @@ test('a window that holds one document has no left side and no open work, and ot
   await expect.poll(async () => (await asked('leave')).length).toBe(1);
   expect(fs.readFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Offsite plan.md'), 'utf8')).toContain('Bring a coat.');
   // Back to the main window from the menu under its name.
-  await shell().locator('.one-name').getByRole('button').click();
+  await shell().getByRole('button', { name: /^File: / }).click();
   await shell().getByRole('menuitem', { name: 'Move to main window' }).click();
   await expect.poll(() => asked('back')).toEqual([expect.objectContaining({ app: 'docs', label: 'Offsite plan' })]);
 });
