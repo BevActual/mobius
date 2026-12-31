@@ -49,7 +49,7 @@ describe('what Foresight holds', () => {
   it('takes away what else is ready of a kind it is told to leave out, and Undo brings all of it back', () => {
     const s = holding(thing('a'), thing('b', { kind: 'twice' }), thing('c', { kind: 'brief' }));
     const after = discard(s, 'a', 1).state, anything = reasons(thing('a'), 2)[1]!;
-    expect(anything.label).toBe('Anything from Money');
+    expect(anything.label).toBe('Anything from Finance');
     const less = leave(after, anything);
     expect(less.ready.map((r) => r.id)).toEqual(['c']);
     const back = putBack(less, s.ready[0]!, 0, anything, [s.ready[1]!]);

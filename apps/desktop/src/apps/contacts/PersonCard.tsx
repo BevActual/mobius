@@ -84,7 +84,7 @@ export function PersonCard({ p, now, people, chats, onPick, onEmail, onCall, onM
     <article className="ct-person" aria-label={p.name}>
       {back}
       <header className="ct-person-head">
-        <Avatar c={p} size={88} />
+        <Avatar c={p} size={104} />
         <div className="ct-person-name">
           <h2>{p.name}</h2>
           {p.nickname && <p>“{p.nickname}”</p>}
@@ -103,7 +103,7 @@ export function PersonCard({ p, now, people, chats, onPick, onEmail, onCall, onM
           <ul>
             {shown.map((r) => (
               <li key={r.key}>
-                <button type="button" className="ct-between-row" onClick={() => (r.event ? onOpenEvent(r.event) : r.target.app === 'mail' ? onOpenMail(r.target.id, r.title) : open(r.target))}>
+                <button type="button" className="ct-between-row" data-app={r.event ? 'calendar' : r.target.app} onClick={() => (r.event ? onOpenEvent(r.event) : r.target.app === 'mail' ? onOpenMail(r.target.id, r.title) : open(r.target))}>
                   {KIND[r.kind]}
                   <span className="ct-between-words"><span>{r.title}</span><span>{r.sub}</span></span>
                   {r.when && <span className="ct-between-when">{r.when}</span>}

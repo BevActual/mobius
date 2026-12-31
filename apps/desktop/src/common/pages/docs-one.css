@@ -33,8 +33,9 @@
 
 .app[data-one] .doc-editor .doc-page ::selection { background: color-mix(in srgb, var(--app-tile, var(--accent)) 30%, transparent); }
 ::highlight(mobius-chosen) { background-color: color-mix(in srgb, var(--app-docs) 30%, transparent); }
-/* What Mobius changed: the colored edge and light tint of every change of its (new-look.css), in place of dashes. */
-.app[data-one] .ProseMirror:is(.doc-page, .note-page) :is(.doc-change-new, .doc-change-old) { border: 0; border-radius: 0; padding-left: 22px; background: linear-gradient(#7480ff, #7480ff) left / 4px 100% no-repeat, var(--changed); }
+/* What Mobius changed: a thin colored mark at the side, and a light tint on what is new; what it replaces is only struck. */
+.app[data-one] .ProseMirror:is(.doc-page, .note-page) :is(.doc-change-new, .doc-change-old) { border: 0; border-radius: 0; padding-left: 22px; background: linear-gradient(#7480ff, #7480ff) left / 3px 100% no-repeat, linear-gradient(var(--changed), var(--changed)) 10px 0 / calc(100% - 10px) 100% no-repeat; }
+.app[data-one] .ProseMirror:is(.doc-page, .note-page) .doc-change-old { background: linear-gradient(#7480ff, #7480ff) left / 3px 100% no-repeat; }
 .app[data-one] .ProseMirror:is(.doc-page, .note-page) :is(ul, ol).doc-change-new { padding-left: 44px; }
 .app[data-one] .ProseMirror:is(.doc-page, .note-page) blockquote.doc-change-new { padding-left: 36px; }
 .app[data-one] .ProseMirror:is(.doc-page, .note-page) blockquote.doc-change-new::before { left: 21px; }

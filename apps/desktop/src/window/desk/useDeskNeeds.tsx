@@ -13,6 +13,9 @@ import { useFollowUps, waitingOn } from '../../apps/mail/mail-follow-ups';
 import { doneText, type BackgroundDone } from '../../mobius/background';
 import { jobLine, jobWaits, useServerJobs } from '../../mobius/server-jobs';
 import { smartView } from '../../common/time/tasks-view';
+import { codeTaskOf } from '../../apps/code/code-task';
+import { ABILITY_MIN_STEPS } from '../../apps/store/ability-offer';
+import { abilityKept, saveAsAbility } from './save-ability';
 import type { MenuEntry } from '../../ui';
 import type { DeskWindow } from './DeskLayer';
 
@@ -133,8 +136,8 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   });
 
   // ---- Work handed to Mobius that has finished.
-  // Read is done with: only one with changes to keep still waits once it has been opened.
-  const openRun = (run: BackgroundDone) => { if (run.kind !== 'brief' && run.files.length === 0) handoffs.drop(run.conversation); conversation.select(run.conversation); setFocusToken((n) => n + 1); };
+  // Read is done with: only one with changes to keep still waits once it has been opened, and a code task, whose review goes on from its row.
+  const openRun = (run: BackgroundDone) => { if (run.kind !== 'brief' && run.files.length === 0 && !codeTaskOf(run.item)) handoffs.drop(run.conversation); conversation.select(run.conversation); setFocusToken((n) => n + 1); };
   const runs = handoffs.done.filter((run) => ours(threadIn(run.conversation)));
   const brief = space ? undefined : runs.find((run) => run.kind === 'brief' && run.text && !run.stopped && !run.failed);
   /** One of the person's own agents did it, when it was not Mobius itself. */
@@ -145,8 +148,8 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
     return {
       key: `run:${run.conversation}`, app: review ? 'code' : 'agent', title: run.ask, line: review?.text ?? doneText(run.files, run, agentOf(run)), space: nameOf(threadIn(run.conversation)),
       verb: look ? 'Open' : keeps ? 'Keep all' : 'Put away', here: !look, open: () => openRun(run),
-      act: () => { if (look) openRun(run); else if (keeps) handoffs.keep(run); else handoffs.drop(run.conversation); },
-      more: [{ label: 'Open', run: () => openRun(run) }, ...(keeps || look ? [{ label: keeps ? 'Put away, keep nothing yet' : 'Put away', run: () => handoffs.drop(run.conversation) }] : [])],
+      act: () => { if (look) openRun(run); else if (keeps) { abilityKept(run); handoffs.keep(run); } else handoffs.drop(run.conversation); },
+      more: [{ label: 'Open', run: () => openRun(run) }, ...((run.steps ?? 0) >= ABILITY_MIN_STEPS && !review ? [{ label: 'Save as Ability', run: () => void saveAsAbility(w, run) }] : []), ...(keeps || look ? [{ label: keeps ? 'Put away, keep nothing yet' : 'Put away', run: () => handoffs.drop(run.conversation) }] : [])],
     };
   };
 
@@ -159,7 +162,7 @@ export function useDeskNeeds(w: DeskWindow, space: string, now: Date) {
   const needsAi = settings !== null && !settings.configured && (!settings.baseUrl || settings.setupFailed === true);
   const noMail = mail.accounts.length === 0, noCalendar = calendar.accounts.length === 0;
   const setup: Need[] = space ? [] : [
-    ...(needsAi ? [{ key: 'setup:ai', app: 'agent' as AppId, title: 'Choose an AI for Mobius', line: 'Every app works without one', verb: 'Choose', open: () => setSetup('open'), act: () => setSetup('open'), more: [], setup: true }] : []),
+    ...(needsAi ? [{ key: 'setup:ai', app: 'agent' as AppId, title: settings.setupFailed === true && settings.baseUrl ? 'The AI you chose could not be set up' : 'Choose an AI for Mobius', line: 'Every app works without one', verb: 'Choose', open: () => setSetup('open'), act: () => setSetup('open'), more: [], setup: true }] : []),
     ...((settings?.configured || needsAi) && (noMail || noCalendar) ? [{ key: 'setup:accounts', app: (noMail ? 'mail' : 'calendar') as AppId, title: noMail && noCalendar ? 'Connect your mail and calendar' : noMail ? 'Connect your mail' : 'Connect your calendar', line: 'Mobius can then plan around your real days',
       verb: 'Add', open: () => openSettingsAt(noMail ? 'mail' : 'calendar'), act: () => openSettingsAt(noMail ? 'mail' : 'calendar'), more: [], setup: true }] : []),
     ...(preferences.loaded && preferences.value.foresight === '' && settings?.configured === true && !noMail ? [{ key: 'setup:foresight', app: 'agent' as AppId, title: `Let Mobius get things ready: ${FORESIGHT}`, line: 'Up to three a day. You keep or discard them',

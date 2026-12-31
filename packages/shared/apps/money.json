@@ -1,8 +1,8 @@
 {
   "id": "money",
-  "name": "Money",
+  "name": "Finance",
   "group": "Business",
-  "also": "Budget Budgeting Finance Spending Bank Transactions Subscriptions YNAB Mint Quicken Actual Firefly Accounts",
+  "also": "Budget Budgeting Money Investing Stocks Shares Spending Bank Transactions Subscriptions YNAB Mint Quicken Actual Firefly Accounts",
   "things": [
     { "kind": "book", "label": "Book", "one": "money book", "many": "money books", "folder": "money", "ends": [".json", ".csv"], "page": true, "calls": "money", "tells": "path", "sync": true }
   ],

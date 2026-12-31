@@ -1,5 +1,5 @@
 import type { PageStart } from './starts';
-import { fillTemplate, isTemplate } from '../pages/docs-view';
+import { fillTemplate, folderForNew, isTemplate } from '../pages/docs-view';
 import { createdOf, sortPages, type NoteSort } from './note-sort';
 import { useCallback, useEffect, useMemo, useRef, useState, Fragment, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -40,7 +40,7 @@ const FILL_LATER = 350;
 /** A new page in `group`, or the first folder, or a folder made with the default name when there is none. */
 export function newItemIn(notes: NotesState, group: string | null | undefined, fallback?: string): void {
   const make = (own: string | null) => {
-    const into = group || own || notes.notebooks[0]?.name;
+    const into = group || own || folderForNew(undefined, notes.notebooks);
     if (into) void notes.createPage(into);
     else if (fallback) void notes.createNotebook(fallback).then((made) => { if (made) void notes.createPage(made); });
   };
@@ -188,7 +188,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
     ...(g.folder ? sharing.fileEntries(`${g.folder}/${pg.path}`) : []),
   ];
   const bookActions = notes.renameNotebook !== undefined || notes.trashNotebook !== undefined;
-  const openNotebook = (visiting && !visiting.apart ? visiting.state : notes).page?.path.split('/')[0] ?? notes.notebooks[0]?.name;
+  const openNotebook = folderForNew((visiting && !visiting.apart ? visiting.state : notes).page?.path, notes.notebooks);
   /** The guests with a folder of this name, for its menu and its New. */
   const guestsIn = (name: string) => guests.filter((g) => (g.folders ?? []).some((f) => f.name === name && f.pages.some((pg) => pg.path.startsWith(`${name}/`))));
   const guestEntries = (name: string) => guestsIn(name).flatMap((g) => [...(g.folderMenu?.(name) ?? []), ...(g.folder ? sharing.entries(`${g.folder}/${name}`).map((e, i) => ({ ...e, separated: i === 0 })) : [])]);

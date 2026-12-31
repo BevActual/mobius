@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../../harness';
+import { launch, removeTestData, resizeWindow, startFixture, toDesk, type Fixture, type Launched } from '../../harness';
 import { says, startModel, type ModelFixture } from '../../model-fixture';
 
 /** Notes with the Desk on: all notes as cards, one to write in first, and each card opens into its note and back. */
@@ -37,13 +37,9 @@ const text = () => shell().getByRole('textbox', { name: 'Note text' });
 const desk = () => shell().getByRole('region', { name: 'The Desk' });
 const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().mouse.move(5, 450); await shell().waitForTimeout(700); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `${name}.png`) }); } };
 async function start(): Promise<void> {
-  mobius = await launch('about:blank', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch('about:blank', { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Try the Desk');
-  await expect(shell().getByRole('option').first()).toHaveAccessibleName(/^Try the Desk/);
-  await shell().keyboard.press('Enter');
+  await toDesk(shell());
   await expect(desk()).toBeVisible();
 }
 async function toNotes(): Promise<void> {

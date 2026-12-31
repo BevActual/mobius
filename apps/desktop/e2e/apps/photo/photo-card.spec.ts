@@ -28,8 +28,8 @@ test.beforeEach(async () => {
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-photo-card-'));
   fs.mkdirSync(album(), { recursive: true });
   for (const name of [PHOTO, 'Evening.jpg', 'Ridge.jpg', 'Valley.jpg']) fs.copyFileSync(CLOUDS, path.join(album(), name));
-  fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ agentPrivateUrls: true, setupDone: true, approvalMode: 'manual', morningBrief: false, foresight: 'off', desk: 'on' }));
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ agentPrivateUrls: true, setupDone: true, approvalMode: 'manual', morningBrief: false, foresight: 'off' }));
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Photo');

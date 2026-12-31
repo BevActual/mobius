@@ -457,6 +457,16 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-list-only { display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: 6px 20px; font-size: var(--fs-sm); color: var(--muted); }
 .mail-list-only > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-list-all { flex: none; margin-left: auto; padding: 2px 6px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-weight: var(--fw-medium); cursor: default; }
+.app[data-no-side] .mail-page:not(.empty) > .mail-reading-pane.mail-reading-pane.mail-reading-pane { border-left: 0; }
+.app[data-no-side] .mail-list .mail-row { grid-template-columns: 40px minmax(0, 1fr) auto; min-height: 76px; border-radius: 16px; }
+.app[data-no-side] .mail-list .mail-row:hover { background: var(--group); }
+.app[data-no-side] .mail-list .mail-row:is([aria-selected="true"], [aria-selected="true"]:hover) { background: var(--row-pick); }
+.app[data-no-side] .mail-group-name { padding-bottom: 8px; color: var(--muted); }
+.app[data-no-side] .mail-subject.mail-subject { font-size: 32px; line-height: 38px; font-weight: 700; }
+/* What was said before the open email: each a soft row, no lines. */
+.app[data-no-side] .mail-earlier { display: grid; gap: 4px; margin-inline: -14px; border: 0; }
+.app[data-no-side] .mail-earlier > li { border: 0; border-radius: 14px; background: var(--group); }
+.app[data-no-side] .mail-earlier-head { padding-inline: 14px; }
 /* The email: who and when on one line, the others under the name, and the earlier ones with their faces. */
 .app[data-no-side] .mail-page .mail-reader { flex: 1 0 auto; }
 .app[data-no-side] .mail-page .mail-reader-who { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-3); }

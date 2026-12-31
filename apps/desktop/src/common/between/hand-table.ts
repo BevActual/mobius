@@ -62,10 +62,12 @@ const free = (name: string, taken: readonly string[]): string => {
 const got = <T>(answer: T): Exclude<T, { ok: false }> => { if (isNotesFailure(answer as never)) throw new Error((answer as { message: string }).message); return answer as Exclude<T, { ok: false }>; };
 type Cell = { row: number; col: number; text: string };
 
-/** Sheets made by one "Use in…", so Undo takes them out again. */
-export interface BroughtSheets { workbook: string; /** The workbook was made for them. */ fresh: boolean; sheets: { sheet: string; cells: Cell[] }[] }
+/** Sheets made in one go (by "Use in…", or by Sheets itself for a PivotTable), so Undo takes them out again. */
+export interface BroughtSheets { workbook: string; /** The workbook was made for them. */ fresh: boolean; /** The sheet they were made from, in the same workbook: Undo goes back to it. */ from?: string; sheets: { sheet: string; cells: Cell[] }[] }
 const brought = new Map<string, BroughtSheets>();
-/** What "Use in…" made this sheet with ("workbook/sheet"), told once: Sheets' first step of undo there. */
+/** Tells of a sheet made with these cells, for Undo there. */
+export const madeSheet = (b: BroughtSheets): void => { brought.set(`${b.workbook}/${b.sheets.at(-1)!.sheet}`, b); };
+/** What this sheet ("workbook/sheet") was made with, told once: Sheets' first step of undo there. */
 export function broughtHere(place: string): BroughtSheets | undefined {
   const b = brought.get(place);
   brought.delete(place);
@@ -90,9 +92,8 @@ export async function onNewSheets(tables: readonly { table: HandTable; title: st
     if (!t.header) await api.view?.(made.name, made.sheet, { header: false });
     all.sheets.push({ sheet: made.sheet, cells });
   }
-  const last = `${all.workbook}/${all.sheets.at(-1)!.sheet}`;
-  brought.set(last, all);
-  return `sheets/${last}.csv`;
+  madeSheet(all);
+  return `sheets/${all.workbook}/${all.sheets.at(-1)!.sheet}.csv`;
 }
 
 /** Whether a sheet still holds what it was made with, and nothing else. */

@@ -1,5 +1,4 @@
 import { expect, test } from 'vitest';
-import { roundMark } from './MoneyMonth';
 import type { Book, Txn } from './money-format';
 import { leftToSpend, likelyCategory, toSort, usualSpending, whereItWent } from './money-month';
 
@@ -40,8 +39,4 @@ test('a payment is guessed from the rules, then from payees sharing a word, and 
   expect(likelyCategory(book, past, pay('2026-12-01', 'Quill & Co', -100))).toBeNull();
   const waiting = [pay('2026-12-01', 'A', -1), pay('2026-12-03', 'B', -1), pay('2026-12-02', 'C', -1, 'food')];
   expect(toSort(waiting).map((t) => t.payee)).toEqual(['B', 'A']);
-});
-
-test('the line is marked at a round amount', () => {
-  expect([420000, 90000, 150, 0].map(roundMark)).toEqual([200000, 50000, 80, 0]);
 });

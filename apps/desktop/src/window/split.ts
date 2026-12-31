@@ -22,6 +22,11 @@ export function saveShare(share: number): void {
 const PANES_KEY = 'mobius.split.panes';
 /** The apps the second pane changes to by itself, to follow what Mobius works on. */
 const PAIRABLE: readonly AppId[] = ['browser', 'agent', 'mail', 'notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar'];
+const MET_KEY = 'mobius.desk.met';
+/** The first start since Mobius opens to the Desk, for someone who used it before: it opens there, not on the app that was in front. */
+export const firstOnDesk = (): boolean => { try { return localStorage.getItem(MET_KEY) === null && localStorage.getItem(PANES_KEY) !== null; } catch { return false; } };
+export const deskMet = (): void => { try { localStorage.setItem(MET_KEY, '1'); } catch { /* said again next time */ } };
+
 export function loadPanes(): readonly [AppId, AppId | null] {
   try {
     const saved: unknown = JSON.parse(window.localStorage.getItem(PANES_KEY) ?? 'null');

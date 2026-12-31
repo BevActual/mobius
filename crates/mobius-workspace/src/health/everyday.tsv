@@ -1,0 +1,267 @@
+Egg|eggs|whole egg	01123	50	egg
+Fried egg|eggs fried	01128	46	egg
+Boiled egg|hard boiled egg|soft boiled egg	01129	50	egg
+Poached egg	01131	50	egg
+Scrambled eggs|scrambled egg	01132	61	egg
+Omelet|omelette	01130	122	omelet
+Egg white|egg whites	01124	33	egg white
+Egg yolk	01125	17	yolk
+Toast|white toast|slice of toast	18070	25	slice
+Whole wheat toast|wheat toast|brown toast|wholemeal toast	18076	25	slice
+Sourdough toast	18030	29	slice
+White bread|bread	18069	29	slice
+Whole wheat bread|brown bread|wholemeal bread|wheat bread	18075	32	slice
+Multigrain bread|seeded bread	18036	24	slice
+Rye bread	18060	32	slice
+Sourdough bread|sourdough|French bread|baguette	18029	50	slice
+Pita|pita bread	18041	60	pita
+Tortilla|flour tortilla|wrap	18364	48	tortilla
+Corn tortilla	18449	26	tortilla
+Dinner roll|bread roll|roll	18342	28	roll
+Burger bun|hamburger bun|hot dog bun	18350	44	bun
+Bagel	18001	99	bagel
+English muffin	18258	57	muffin
+Croissant	18239	57	croissant
+Blueberry muffin|muffin	18274	113	muffin
+Pancake|pancakes	18293	38	pancake
+Waffle|waffles	18367	75	waffle
+Oatmeal|porridge|cooked oats	08121	234	cup
+Oats|dry oats|rolled oats	08120	40	half cup
+Granola	08037	61	half cup
+Cheerios	08013	28	cup
+Corn flakes|cornflakes	08020	28	cup
+Raisin bran	08060	59	cup
+Frosted flakes	08069	42	cup
+White rice|rice|white rice, cooked	20045	158	cup
+Brown rice	20037	202	cup
+Fried rice	36602	137	cup
+Pasta|spaghetti|noodles|penne|macaroni	20121	140	cup
+Quinoa	20137	185	cup
+Couscous	20029	157	cup
+Baked potato|potato|jacket potato	11356	173	potato
+Mashed potatoes|mashed potato|mash	11371	210	cup
+French fries|fries|chips and fries	36014	117	serving
+Hash browns|hash brown	11370	78	half cup
+Sweet potato|baked sweet potato	11508	130	sweet potato
+Milk|whole milk	01077	244	cup
+2% milk|reduced fat milk|semi skimmed milk	01079	244	cup
+1% milk|low fat milk	01082	244	cup
+Skim milk|nonfat milk|skimmed milk|fat free milk	01085	245	cup
+Almond milk|unsweetened almond milk	14091	262	cup
+Soy milk|soymilk	16139	243	cup
+Chocolate milk	01102	250	cup
+Greek yogurt|nonfat greek yogurt|greek yoghurt	01256	170	container
+Yogurt|plain yogurt|yoghurt	01116	227	cup
+Fruit yogurt|strawberry yogurt	01121	170	container
+Cottage cheese	01015	113	half cup
+Cheddar|cheddar cheese|cheese|slice of cheese	01009	28.35	slice
+American cheese	01042	28	slice
+Mozzarella|mozzarella cheese	01026	28.35	ounce
+Parmesan|parmesan cheese	01032	5	tablespoon
+Feta|feta cheese	01019	28.35	ounce
+Swiss cheese	01040	28.35	slice
+Goat cheese	01159	28.35	ounce
+Cream cheese	01017	14.5	tablespoon
+Butter	01001	14.2	tablespoon
+Margarine	04610	14	tablespoon
+Cream|half and half	01049	15	tablespoon
+Heavy cream|whipping cream	01053	15	tablespoon
+Sour cream	01056	12	tablespoon
+Ice cream|vanilla ice cream	19095	132	cup
+Chicken breast|chicken|grilled chicken|roast chicken	05064	120	breast
+Chicken thigh	05098	116	thigh
+Chicken drumstick|drumstick|chicken leg	05069	105	drumstick
+Chicken wing|chicken wings|wings	05103	34	wing
+Fried chicken	05058	140	piece
+Chicken tenders|chicken nuggets|chicken fingers	36034	100	serving
+Ground beef|hamburger patty|beef patty|mince	23573	85	patty
+Lean ground beef	23474	85	patty
+Steak|sirloin steak|sirloin|beef	36013	166	steak
+Ribeye|ribeye steak	23266	209	steak
+Pork chop	10038	157	chop
+Pork tenderloin|pork	10061	85	serving
+Bacon	10862	11.5	slice
+Ham	07029	28	slice
+Turkey|turkey breast|roast turkey	05220	85	serving
+Sliced turkey|turkey slices|deli turkey	07081	15	slice
+Ground turkey	05306	82	patty
+Sausage|breakfast sausage|sausages	07064	23	link
+Italian sausage	07089	83	link
+Hot dog|frankfurter|hotdog	07022	50	frankfurter
+Salmon|cooked salmon	15237	178	fillet
+Smoked salmon	15077	28.35	ounce
+Tuna|canned tuna|tuna in water	15121	85	serving
+Tuna salad	15128	103	half cup
+Cod	15016	180	fillet
+Tilapia|white fish|fish	15262	87	fillet
+Trout	15116	143	fillet
+Sardines	15088	85	serving
+Shrimp|prawns	15151	85	serving
+Tofu	16126	126	half cup
+Tempeh	16114	83	half cup
+Hummus	16158	30	2 tablespoons
+Falafel	16138	17	piece
+Black beans|beans	16015	86	half cup
+Kidney beans	16033	89	half cup
+Pinto beans	16043	86	half cup
+Baked beans	16006	127	half cup
+Refried beans	36418	148	cup
+Lentils	16070	198	cup
+Chickpeas|garbanzo beans	16057	82	half cup
+Edamame	11212	78	half cup
+Apple|apples	09003	182	apple
+Banana|bananas	09040	118	banana
+Orange|oranges	09200	131	orange
+Tangerine|mandarin|clementine|satsuma	09218	76	tangerine
+Grapefruit	09112	123	half
+Strawberries|strawberry	09316	152	cup
+Blueberries|blueberry	09050	148	cup
+Raspberries|raspberry	09302	123	cup
+Grapes	09132	151	cup
+Pineapple	09266	165	cup
+Mango	09176	165	cup
+Peach|peaches	09236	150	peach
+Pear|pears	09252	178	pear
+Plum|plums	09279	66	plum
+Watermelon	09326	152	cup
+Cantaloupe|melon	09181	160	cup
+Kiwi|kiwi fruit|kiwifruit	09148	69	kiwi
+Avocado|half an avocado	09037	100	half
+Raisins	09298	36	quarter cup
+Date|dates|medjool dates	09421	24	date
+Applesauce	09401	122	half cup
+Carrots|carrot	11124	61	carrot
+Broccoli	11091	78	half cup
+Tomato|tomatoes	11529	123	tomato
+Cherry tomatoes	11529	149	cup
+Cucumber	11205	52	half cup
+Onion|onions	11282	58	half cup
+Red pepper|bell pepper|pepper	11821	92	cup
+Green pepper	11333	92	cup
+Lettuce|salad|green salad|salad leaves|romaine	11251	47	cup
+Spinach	11457	30	cup
+Cooked spinach	11458	90	half cup
+Kale	11234	130	cup
+Cabbage	11110	75	half cup
+Cauliflower	11136	62	half cup
+Corn|sweetcorn|corn on the cob	11168	103	ear
+Peas|green peas	11313	80	half cup
+Green beans	11053	125	cup
+Mushrooms	11263	54	half cup
+Asparagus	11012	90	half cup
+Brussels sprouts|sprouts	11099	78	half cup
+Celery	11143	40	stalk
+Zucchini|courgette	11478	90	half cup
+Butternut squash|squash	11486	205	cup
+Eggplant|aubergine	11210	99	cup
+Beets|beetroot	11081	85	half cup
+Garlic	11215	3	clove
+Olives	09193	4.4	olive
+Pickle|pickles|dill pickle	11937	35	spear
+Almonds	12061	28.35	handful
+Walnuts	12155	28.35	handful
+Cashews	12085	28.35	handful
+Pistachios	12151	28.35	handful
+Pecans	12142	28.35	handful
+Mixed nuts|nuts|trail mix	12137	28.35	handful
+Peanuts	16090	28.35	handful
+Sunflower seeds	12037	28.35	handful
+Pumpkin seeds	12016	28.35	handful
+Chia seeds|chia	12006	12	tablespoon
+Flaxseed|flax seeds	12220	10.3	tablespoon
+Peanut butter|pb	16098	16	tablespoon
+Almond butter	12195	16	tablespoon
+Olive oil|oil	04053	13.5	tablespoon
+Canola oil|vegetable oil	04582	14	tablespoon
+Coconut oil	04047	13.6	tablespoon
+Mayonnaise|mayo	04025	13.8	tablespoon
+Ranch|ranch dressing	04639	15	tablespoon
+Italian dressing|salad dressing|dressing|vinaigrette	04114	14.7	tablespoon
+Ketchup|catsup	11935	17	tablespoon
+Mustard	02046	5	teaspoon
+Soy sauce	16123	16	tablespoon
+Salsa	06164	36	2 tablespoons
+Tomato sauce|marinara|pasta sauce|marinara sauce	06931	132	half cup
+Honey	19296	21	tablespoon
+Sugar	19335	4.2	teaspoon
+Jam|jelly|preserves	19297	20	tablespoon
+Maple syrup|syrup	19353	20	tablespoon
+Milk chocolate|chocolate|chocolate bar	19120	44	bar
+Dark chocolate	19904	28.35	ounce
+Potato chips|chips|crisps	19411	28	ounce
+Tortilla chips|corn chips	19056	28.35	ounce
+Popcorn	19034	24	3 cups
+Pretzels	19047	28.35	ounce
+Granola bar|cereal bar	19020	28	bar
+Crackers|saltines	18228	14.9	5 crackers
+Graham cracker|graham crackers	18173	15	cracker
+Chocolate chip cookie|cookie|cookies|chocolate chip cookies	18159	12.9	cookie
+Oatmeal cookie|oatmeal raisin cookie	18184	15	cookie
+Brownie|brownies	18151	56	brownie
+Doughnut|donut|doughnuts|donuts	18250	45	doughnut
+Cheesecake	18147	80	piece
+Apple pie|pie	18301	125	piece
+Angel food cake	18088	50	piece
+Chocolate pudding|pudding	19183	108	container
+Pizza|cheese pizza|slice of pizza	21271	96	slice
+Pepperoni pizza	21274	96	slice
+Hamburger|burger	21109	110	burger
+Cheeseburger	21091	115	burger
+Chicken sandwich	21102	187	sandwich
+Fish sandwich	21105	220	sandwich
+Bean burrito	21061	185	burrito
+Burrito|beef burrito	21064	241	burrito
+Taco|tacos|hard taco	21082	69	taco
+Soft taco	36061	134	taco
+Nachos	21080	222	serving
+Quesadilla|cheese quesadilla	36052	194	quesadilla
+Enchilada	36050	137	enchilada
+Tamale	36056	179	tamale
+Mac and cheese|macaroni and cheese	36017	210	serving
+Spaghetti and meatballs	36038	268	2 cups
+Lasagna|lasagne	22977	228	2 pieces
+Chili|chilli|chili con carne	36037	182	serving
+Chicken noodle soup|chicken soup	06419	248	cup
+Tomato soup	06559	248	cup
+Mushroom soup|cream of mushroom soup	06443	248	cup
+Ramen|instant noodles|instant ramen	06583	81	package, dry
+Egg roll|spring roll	36601	89	roll
+General tso's chicken	36618	200	serving
+Kung pao chicken	36619	200	serving
+Lo mein|chow mein	36625	136	cup
+Coleslaw	36035	108	serving
+Onion rings	36036	130	serving
+Coffee|black coffee|cup of coffee|americano	14209	237	cup
+Espresso	14210	30	shot
+Tea|black tea|cup of tea	14355	237	cup
+Green tea	14278	245	cup
+Herbal tea|chamomile tea|mint tea	14381	237	cup
+Hot chocolate|cocoa|hot cocoa	01105	250	cup
+Orange juice|oj	09209	249	cup
+Apple juice	09016	248	cup
+Grape juice	09135	253	cup
+Coke|cola|soda|pepsi|pop	14148	370	can
+Diet coke|diet cola|diet soda|coke zero	14146	355	can
+Lemon-lime soda|sprite|lemon lime soda	14145	369	can
+Ginger ale	14136	366	can
+Sparkling water|club soda|seltzer	14121	355	can
+Water|glass of water	14411	237	glass
+Energy drink|red bull	14154	258	can
+Coconut water	14090	245	cup
+Beer	14003	356	can
+Light beer	14006	354	can
+Red wine|wine|glass of wine	14096	147	glass
+White wine	14106	147	glass
+Whiskey|vodka|gin|rum|tequila|shot	14037	42	shot
+Protein powder|whey protein|protein shake|scoop of protein	14066	32	scoop
+Flat white|cappuccino	01077:180+14210:45	225	cup
+Latte|caffe latte	01077:300+14210:45	345	cup
+Coffee with milk|white coffee|coffee and milk	14209:207+01079:30	237	cup
+Tea with milk|tea and milk	14355:207+01079:30	237	cup
+Peanut butter and jelly sandwich|pb and j|peanut butter sandwich|pb&j	18069:58+16098:32+19297:20	110	sandwich
+Ham and cheese sandwich|ham sandwich	18069:58+07029:56+01009:28	142	sandwich
+Turkey sandwich	18069:58+07081:60+11251:12+04025:14	144	sandwich
+Tuna sandwich|tuna salad sandwich	18069:58+15128:100	158	sandwich
+Grilled cheese|grilled cheese sandwich|cheese toastie	18069:58+01009:57+01001:14	129	sandwich
+Toast with butter|buttered toast|toast and butter	18070:25+01001:7	32	slice
+Avocado toast	18030:35+09037:75	110	slice

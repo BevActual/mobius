@@ -82,6 +82,28 @@ test('Shape, Check and Drawing change the tools at the foot, and a check is left
   await expect(steps().getByRole('button', { name: 'Plate, adds' })).toBeVisible();
 });
 
+test('cutting a part away to look inside changes neither what it measures and weighs nor whether it can be printed', async () => {
+  // 300 mm tall: too tall for the printer, also while its top is cut away.
+  await steps().getByRole('button', { name: 'Boss, adds' }).click();
+  await steps().getByLabel('Height', { exact: true }).fill('293');
+  await steps().getByLabel('Height', { exact: true }).press('Enter');
+  const size = view().getByLabel('Size', { exact: true }), volume = view().getByLabel('Volume', { exact: true });
+  await expect(size).toHaveText('100 × 60 × 300 mm');
+  await expect(printing()).not.toContainText('Ready to print');
+  await expect(printing()).toContainText('of PLA');
+  const [cm3, says] = [await volume.textContent(), await printing().textContent()];
+  await shell().getByRole('radio', { name: 'Check', exact: true }).click();
+  await view().getByRole('button', { name: 'Cut away' }).click();
+  await shell().getByRole('dialog', { name: 'Cut away' }).getByRole('switch', { name: 'From the top' }).click();
+  await expect.poll(() => (JSON.parse(fs.readFileSync(file(), 'utf8')) as { section?: { z?: number } }).section?.z).toBeGreaterThan(0);
+  await shell().keyboard.press('Escape');
+  await shell().waitForTimeout(1500);
+  await shot('cad-desk-cut.png');
+  await expect(size).toHaveText('100 × 60 × 300 mm');
+  await expect(volume).toHaveText(cm3!);
+  await expect(printing()).toHaveText(says!);
+});
+
 test('in a small window how it’s made is a strip under the part, with the whole panel one press away', async () => {
   await resizeWindow(mobius!.app, 720, 760);
   const strip = shell().locator('.cad-strip');

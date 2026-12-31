@@ -34,6 +34,8 @@ export interface BarTool {
   panel?: (close: () => void) => ReactNode;
   /** The app's inspector panel with the same and more, by its id (`PanelTab`): the small panel offers to keep it open at the side, and while it is there the tool puts it away. */
   side?: string;
+  /** With no side bar that panel is a card beside the work (Sheets' Style): the tool opens the card itself, and the small panel is for elsewhere. */
+  card?: boolean;
   pressed?: boolean;
   disabled?: boolean;
   /** A small number on it: how many wait there. */
@@ -54,6 +56,7 @@ export function OneTool({ tool, align = 'start' }: { tool: BarTool; align?: 'sta
   const [open, setOpen] = useState(false);
   const beside = useInspector(), noSide = useNoSide(), atSide = tool.side !== undefined && beside.open && beside.active === tool.side;
   if (atSide) return <OneTool align={align} tool={{ label: tool.label, icon: tool.icon, title: `Put ${tool.label} away from the side`, pressed: true, run: () => beside.setOpen(false) }} />;
+  if (noSide && tool.card && beside.panels.some((p) => p.id === tool.side)) return <OneTool align={align} tool={{ label: tool.label, icon: tool.icon, title: tool.title ?? tool.label, pressed: false, run: () => beside.show(tool.side!) }} />;
   const opens = tool.menu || tool.panel;
   const button = (
     <button type="button" className="one-tool" aria-label={tool.name ?? tool.label} title={tool.title ?? tool.name ?? tool.label} disabled={tool.disabled}

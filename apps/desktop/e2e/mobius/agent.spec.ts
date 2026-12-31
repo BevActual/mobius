@@ -269,7 +269,7 @@ test('with no AI, Home shows your apps and offers the choice in place, and the A
   await goButton(shell).click();
   const launcher = shell.getByRole('dialog', { name: 'Launcher' });
   const find = launcher.getByRole('combobox', { name: 'Find apps, pages and commands' });
-  // A setting called exactly what was typed comes before an app that only has the word among its others (Money).
+  // A setting called exactly what was typed comes before an app that only has the word among its others (Finance).
   await find.fill('accounts');
   await expect(launcher.getByRole('option').first()).toContainText('Settings');
   // A note's whole name comes before the settings that only share a word with it.
@@ -354,7 +354,7 @@ test('if the core restarts, the agent is set up again by itself', async () => {
 test('a web page cannot reach the agent, and the shell cannot call the core directly', async () => {
   await start([says(['x'])]);
   const keys = await mobius!.shell.evaluate(() => Object.keys(window.mobius).sort());
-  expect(keys).toEqual(['accounts', 'agent', 'app', 'appearance', 'boards', 'bookmarks', 'bots', 'browser', 'browserSettings', 'cad', 'calendar', 'cards', 'changes', 'circuits', 'clipboard', 'code', 'comments', 'computer', 'contacts', 'context', 'core', 'databases', 'defaultBrowser', 'designs', 'docs', 'downloads', 'drives', 'extensions', 'files', 'float', 'follow', 'foresight', 'forms', 'googleDrive', 'history', 'live', 'liveBar', 'made', 'mail', 'media', 'meeting', 'memory', 'menu', 'messages', 'models', 'money', 'motion', 'mp4', 'music', 'notebooks', 'notes', 'notices', 'paint', 'papers', 'passwords', 'pdf', 'phone', 'photos', 'pieces', 'platform', 'preferences', 'profiles', 'projects', 'providers', 'publish', 'reading', 'recording', 'recordings', 'research', 'rooms', 'scene', 'schedules', 'serverSync', 'settingsByMobius', 'share', 'sheets', 'signins', 'sitePermissions', 'skills', 'slides', 'songs', 'space', 'startup', 'surface', 'system', 'tasks', 'terminal', 'tray', 'type', 'uiEngine', 'uiState', 'updates', 'usage', 'video', 'views', 'voice', 'ways', 'wiki', 'window', 'windows']);
+  expect(keys).toEqual(['accounts', 'agent', 'app', 'appearance', 'boards', 'bookmarks', 'bots', 'browser', 'browserSettings', 'cad', 'calendar', 'cards', 'changes', 'circuits', 'clipboard', 'code', 'comments', 'computer', 'contacts', 'context', 'core', 'databases', 'defaultBrowser', 'designs', 'docs', 'downloads', 'drives', 'extensions', 'files', 'float', 'follow', 'foresight', 'forms', 'googleDrive', 'health', 'history', 'live', 'liveBar', 'made', 'mail', 'media', 'meeting', 'memory', 'menu', 'messages', 'models', 'money', 'motion', 'mp4', 'music', 'notebooks', 'notes', 'notices', 'paint', 'papers', 'passwords', 'pdf', 'phone', 'photos', 'pieces', 'platform', 'preferences', 'profiles', 'projects', 'providers', 'publish', 'reading', 'recording', 'recordings', 'research', 'rooms', 'scene', 'schedules', 'serverSync', 'settingsByMobius', 'share', 'sheets', 'signins', 'sitePermissions', 'skills', 'slides', 'songs', 'space', 'startup', 'surface', 'system', 'tasks', 'terminal', 'tray', 'type', 'uiEngine', 'uiState', 'updates', 'usage', 'video', 'views', 'voice', 'ways', 'wiki', 'window', 'windows']);
   const coreKeys = await mobius!.shell.evaluate(() => Object.keys(window.mobius.core).sort());
   expect(coreKeys).toEqual(['getStatus', 'onStatus']);
   const outcomes = await mobius!.shell.evaluate(async () => ({

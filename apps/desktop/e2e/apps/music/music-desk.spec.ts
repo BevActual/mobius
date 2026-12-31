@@ -108,8 +108,10 @@ test('the chosen track’s sound is at the foot, with its notes, effects and the
   await expect(knobs.getByRole('slider', { name: 'Pitch' })).toBeVisible();
   await expect(foot(shell).getByRole('button', { name: /^Kick/ })).toBeVisible();
 
+  if (process.env.MOBIUS_SCREENS) await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'music-desk.png') });
   await place(shell, 'Notes').click();
   await expect(shell.getByRole('grid', { name: 'Notes of Drums' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'music-desk-notes.png') });
   await place(shell, 'Effects').click();
   await expect(foot(shell).getByRole('button', { name: 'Add effect', exact: true })).toBeVisible();
   await shell.keyboard.press('Control+Alt+m');

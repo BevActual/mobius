@@ -21,11 +21,11 @@ Presentations, played as Keynote plays them.
 - **The bar** has **Add** (a slide, from a layout or plain, and what goes on it), **Format**, **Text**, **Shape** and **Picture**, with **Comments**, **Play** and **Share** at the right. Pick
   something on the slide and its own tools take their place: colors, **Smaller** and **Bigger**, **Arrange**, **Delete
   box**, and what a table, chart, clip or line needs. Rest the pointer on an icon for its name and keys.
-- **With the Desk on**, Slides has no side bar: the slides are a strip at the foot, and what you will say is under the
+- Slides has no side bar: the slides are a strip at the foot, and what you will say is under the
   slide. The bar keeps **Add** and **Play**; **Format** is under the deck's name. Pick something on the slide and its tools
   stand beside it: **font**, **size** in points, **bold** and **color**, what a table, chart, clip, line or picture has of
   its own, **⋯** for the rest, and Mobius for its words. Ctrl+K finds each of them by name.
-- **Time for the talk** (with the Desk on, in Format's **Deck** pane) is how many minutes you have. In the presenter view
+- **Time for the talk** (in Format's **Deck** pane) is how many minutes you have. In the presenter view
   (**P** in Play) each slide gets its share by how much its notes say, and a line under the slide says whether you are on
   time, ahead or behind. With no time set it shows only the clock.
 - **The slides** are in the left panel, the chosen one at 16:9 to edit, and its presenter notes in the panel under it (Ctrl+J
@@ -73,7 +73,7 @@ Frames on a canvas, as in Sketch and Figma.
   Each shape becomes a path with its fill and border, a shape with holes becomes an Exclude group so the holes stay,
   and the whole picture one group named after its title or file. Gradients come with it; text and filters are left out; an SVG
   with no shapes Design can read is placed as a picture instead.
-- **With the Desk on**, nothing stands at the sides. The tools are at the foot of the canvas: move, frame, rectangle,
+- Nothing stands at the sides. The tools are at the foot of the canvas: move, frame, rectangle,
   oval, pen and text, with the other shapes, pictures, comments and React components behind **More**. What you choose has
   a card beside it with the settings that matter first: its color, corners, height, what opens when it is pressed and its
   shadow, or a text's font, weight and size, and a line to tell Mobius what to change. **All settings** shows the whole
@@ -241,7 +241,7 @@ Your pictures, with edits you can always take back.
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
   their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
   Enter saves.
-- **With the Desk on** there is no side bar, and the ways to edit stand in a card at the photo's right, as icons: **Adjust**,
+- There is no side bar, and the ways to edit stand in a card at the photo's right, as icons: **Adjust**,
   **Filters**, **Crop** and **Retouch**, with **Fill**, **Snapshots** and **Show clipping** behind **⋯**. Adjust starts with
   what is used most: **Improve** lets Photo set the light and color (press it again to take that off), and under it are
   **Brightness**, **Contrast**, **Shadows**, **Highlights**, **Warmth** and **Color**. They change all of the photo, or the part
@@ -380,7 +380,7 @@ library and for adjusting photos.
   goes to its place by itself; hold Space to move the picture about (or **H** for the hand).
 - Over the picture stand the settings of the tool in hand: the brush, the color, and sliders for **Size** (or **[** and
   **]**) and **Opacity**. The zoom is at their right.
-- With the Desk on, the picture runs to the window's edges and the tools lie over it. At the left stand the tools, and under
+- The picture runs to the window's edges and the tools lie over it. At the left stand the tools, and under
   them the brush's size, strength and color (press the brush again for the brushes). **Adjust**, **Image** and **Guides**
   are in the bar, and so is **Layers**, a small card at the lower right that **Keep open at the side** turns into a
   column. What a tool needs beyond that shows at the foot while you hold it. **Ctrl+0** shows the whole picture; **Fill the
@@ -542,7 +542,7 @@ A studio for writing, recording and mixing songs.
   tune** records you and writes what it hears as notes for a piano, **Play it in** opens a piano on your keys, **Drop in
   a sound** starts from a WAV, MP3, M4A, FLAC or MIDI file, and **Empty song** starts with nothing. **Start from a groove** in
   the Music menu brings the page back.
-- **With the Desk on**, the song takes the window. One capsule in the middle of the bar has To the start, Play, Record and
+- The song takes the window. One capsule in the middle of the bar has To the start, Play, Record and
   where you are; press its speed and key (**92 bpm, D minor**) to change them, tap the speed in, or turn on the metronome,
   the count in and the loop. Type a speed and press Enter, or leave the box. In a small window the capsule stands over the
   foot. At the foot is the chosen track's **Sound**: the six knobs that matter most, how loud it is, and keys (or a kit's
@@ -551,7 +551,7 @@ A studio for writing, recording and mixing songs.
   **Sounds and loops…**, the library, which can be kept open at the side too. **Play it live** goes to Session and back
   (Alt+1, Alt+2). **All tools** brings back the whole set below: automation, split, loop, the mixer, export and the
   tracks' own sliders. Without it, everything is still under the song's name at the top left, or with Ctrl+K. The rest of
-  this page says where things are with the Desk off.
+  this page says what each does; where it names a side panel, All tools shows it.
 - **Songs** in the Songs panel, newest first, with **Sounds** below them: pick Drums, Bass, Piano, Pad or Lead to add a
   track of it to the open song. **Recorded** is real players: strings, violins, cellos, short strings, brass, horns,
   trombones, tuba, an upright piano and concert drums, each note a recording of the instrument. Choose which on the
@@ -846,7 +846,7 @@ Record your screen, your camera or your voice, take screenshots, and have them r
   camera, your microphone and the sound of any program on the computer can go with the screen, and it can wait three
   seconds first. Mobius steps out of the picture, and a small bar over your other programs shows how long it has run, with
   Pause, Discard and Stop.
-- **With the Desk on**, Recorder opens on a large picture of what will be recorded, with one row under it: the screen or
+- Recorder opens on a large picture of what will be recorded, with one row under it: the screen or
   window, your camera, your voice and the computer's sound, then Record. Your camera and microphone stay closed until you
   press them. Waiting three seconds, and which camera or microphone, are under the name at the top left. While it records
   you see how loud it is, and Start again begins afresh. Your newest recordings are at the foot.
@@ -896,7 +896,7 @@ A code editor for projects in your workspace.
   project's files as a tree, with the changed ones above it, and Search and Problems. **Changes** has the branch, each changed file,
   **Commit…** and **Push**, and Compare, History, Pull requests and Local history. **Run** has the project's tasks, and Tests,
   Debug, Console and Preview. **Run…**, **Split** and **Terminal** are there in all three.
-- **With the Desk on**, Code opens on the file alone. One capsule at the foot has **Run** (it runs what you ran last, or asks;
+- Code opens on the file alone. One capsule at the foot has **Run** (it runs what you ran last, or asks;
   the arrow beside it has the other ways: another task, Debug, the page, the console), what the last test run found, how many
   files changed since the last commit, and **Terminal**. Each opens what it names, and what you leave open is open next time.
   Files, the branch and earlier versions are in the list under the name (Alt+L), and Split and Compare are in the name's menu.
@@ -1115,12 +1115,12 @@ A board for thinking out loud. (It was called Board before.)
 
 - Stickies, shapes, text, sections, arrows, pen lines and pictures, on a board you pan and zoom. The tools are in the
   bar; how near you are is at the bottom left, with **Fit** to see the whole board.
-- **With the Desk on** the tools stand at the foot of the board instead: Select, Pen, the note in the color it will have,
+- The tools stand at the foot of the board instead: Select, Pen, the note in the color it will have,
   Shape, Text, Arrow and Picture, and after them how the one in your hand works (its color, which shape, how the arrow
   runs). Under **+** are Section, **Add a layout…**, **Vote**, **Timer…**, **Present** and **Find things to do**. The bar
   keeps the board's name, Undo, Mobius and Share. **Boards as pictures**, under the name, is what is called All boards
   below.
-- **Who wrote it** stands at the foot of a note made with the Desk on, once you have given the name people see you by
+- **Who wrote it** stands at the foot of a note, once you have given the name people see you by
   (Settings, Sync, Invite). Yours say You. Without a name nothing is written.
 - **Find things to do** looks through the notes when you ask: one that says a day ("by Friday"), has a box to tick, or lies
   in a section called To do is listed, and **Add to Tasks** puts them in your Inbox. Nothing is added before that.
@@ -1172,7 +1172,7 @@ list, among the documents.
 - **Pictures** fill their frame or show whole, and are kept in a `<publication> files` folder beside it. Double-click
   one (or **Move in frame** in the inspector) to crop it: drag the picture inside its frame, scroll to zoom where the
   pointer is, and see what is cut off faintly around it. Arrows nudge it, + and - zoom, Enter or Esc is done.
-- **With the Desk on**, the pages are a strip at the foot, paired as they face each other, and the page or the pair in
+- The pages are a strip at the foot, paired as they face each other, and the page or the pair in
   hand fills the window (the percentage at the bottom right fits it again after a zoom). **Add** (+) has the frames,
   shapes and lines to draw, a page and a page number. Click a picture or a frame and its settings stand beside it:
   **Replace**, **Crop**, **Zoom**, **Corners** (rounded, in millimetres) and **Add a caption**, with place and size folded
@@ -1253,17 +1253,17 @@ format is described in `apps/desktop/src/apps/video/motion/motion-format.ts`.
 
 3D parts for printing and making, built from solid shapes: a plate with holes, a bracket, a knob, a box with a lid.
 
-- **With the Desk on**, CAD opens on the part alone, large, with its width, depth and height drawn on it. The tools are a row
+- CAD opens on the part alone, large, with its width, depth and height drawn on it. The tools are a row
   at the foot: **Choose**, **Box**, **Cylinder**, a drawn shape, **Hole**, **Measure**, where to **look from**, and **+** for every
   other shape and finish. **Shape**, **Check** and **Drawing** stay in the bar; Check and Drawing bring their own tools to the foot.
-- **How it's made** (with the Desk on) is the one panel, at the right: each step in plain words with its size, such as "Ø 26 mm,
+- **How it's made** is the one panel, at the right: each step in plain words with its size, such as "Ø 26 mm,
   all through". Choose one and its sizes are sliders under it (one pull is one step to undo; click the number to type,
   also a sum), with its name, place and copies folded away below. At its foot it says whether the part is **ready to
   print**, or what is in the way, and about how much plastic it takes if printed solid in PLA. **Print it** checks the part
   against your printer and saves a 3MF file for the printer's own app. How long a print takes only that app can say. A machine, or
   a part with very fine curves, is checked when you press Print it. In a window under 1100 pixels wide the panel is a strip under the
   part, and **All settings** opens the whole of it.
-- **With the Desk on**, the part's other work is in the menu under its name: all parts as pictures, the drawing sheet, bringing files in and saving
+- The part's other work is in the menu under its name: all parts as pictures, the drawing sheet, bringing files in and saving
   as STEP, STL or 3MF. What the rest of this page says of the list at the left and the inspector is in How it's made.
 - **Planetary gearbox**, offered where there are no parts yet and under **All parts**, is a finished one to open and take
   apart; opening it makes a file of your own.
@@ -1400,7 +1400,7 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - The top bar has **Build**, **Look**, **Animate** and **Render**, each with its own tools, and the view fills the window behind
   it. **Select**, **Move**, **Turn** and **Size** are there in all four: with Move in the hand, drag an object along the
   floor; with Turn, round; with Size, larger or smaller. With Select, a click chooses and a drag turns the view.
-- **With the Desk on** the scene fills the window and opens as its camera sees it, lit. **Select**, **Move**, **Turn** and
+- The scene fills the window and opens as its camera sees it, lit. **Select**, **Move**, **Turn** and
   **Size** stand upright at the left (along the foot in a small window), with **Tools** (the cube), **Look** (the brush) and
   **Objects** under them. Tools and Look open a panel with Build, Look, Animate and Render and every tool by name; its pin
   keeps it at the side, and 3D remembers that. While you edit or sculpt, the tools for it stand there instead, and the tick
@@ -1637,7 +1637,7 @@ board you can have made.
 - **Try it** (**2**) runs the circuit. Lights glow, and a press on a wire shows its voltage and puts it on the graph. Press buttons and
   switches on the page, make it darker for a light sensor, slide a resistor's value, and see what changes. Fast
   circuits are slowed down so you can follow them; the bar's **Speed** changes that. **Space** pauses.
-- **With the Desk on**, the parts are at the foot of the page, and **Find** there searches all of them ("knob", "555"). **Run** at the top right
+- The parts are at the foot of the page, and **Find** there searches all of them ("knob", "555"). **Run** at the top right
   starts the circuit and **Stop** ends it. A card says what it does ("It blinks twice a second"), shows the voltage at the
   light, and has sliders for the values that make it so; press a part or a wire to see that one instead. Drawing, Board
   and Shopping list are under the circuit's name. In a small window, press the sentence to open the card.
@@ -1674,13 +1674,13 @@ Homes drawn as a plan: walls, doors and windows, and the rooms they close round,
 English and in metres elsewhere (Settings > Rooms). A new home starts as one 6 × 4 m room
 with a door and a window.
 
-- **With the Desk on**: what makes things (walls, doors, windows, stairs and the furniture most homes have) is at the foot
+- What makes things (walls, doors, windows, stairs and the furniture most homes have) is at the foot
   of the plan, with **Find** for all the furniture. What you click has its settings in a card beside the plan. A piece's card says
   how big it is and how much room is **left to walk past**, measured on the plan to the nearest wall or furniture (under 60 cm it
   says "Only"), and has its color, a slider for its width, **Turn** and **Delete**; **Exact sizes** has the numbers. Under
   the card stands the home in 3D as a small picture: **Walk around** opens it. Floors, the roof, **Rooms and sizes** and the
   lists for Sheets are under the home's name.
-- **Measure** (M, at the right of the bar with the Desk on): click where to measure from, then where to. It takes hold of corners, wall
+- **Measure** (M, at the right of the bar): click where to measure from, then where to. It takes hold of corners, wall
   faces and furniture, and goes straight across when nearly straight; Alt measures just where you click. Esc clears it. Nothing is
   added to the plan.
 - **Starting**: with no home yet, open **House above the bay**, a finished house, or start from a furnished studio apartment, one-bedroom apartment or garden
@@ -1720,7 +1720,7 @@ with a door and a window.
   it looks now, a
   **glTF** file for Blender, SketchUp and others, all kept with the home's files; **Open in 3D** makes a 3D scene of
   the home to furnish, light and render. **Doors and windows in Sheets** lists them all, marked D1, W1 and so on, with
-  the rooms they are between, their sizes and areas, and a column for prices. With the Desk on,
+  the rooms they are between, their sizes and areas, and a column for prices.
   **Shopping list in Sheets** lists the furniture: how many of each, for which room, how big, and a column for prices.
 - **Rooms with Mobius…** (under the home's name): say what to draw or change ("a two-bedroom apartment with an
   open kitchen", "split the living room to make a study") and Mobius changes the home, to keep or discard.
@@ -1741,7 +1741,7 @@ design.
   in this style**, which asks Mobius. **Add glyphs** in the bar adds glyphs for any characters you type.
 - **One letter**: click it to open it large, between its neighbors, with lines for the capitals, small letters and
   baseline. The other letters are along the foot; Esc or **All letters** goes back.
-- **With the Desk on**, Select and Pen are at the foot of the letter, its settings are in a card beside it, and the
+- Select and Pen are at the foot of the letter, its settings are in a card beside it, and the
   button at the top left goes back to **Letters**.
 - **Select**: drag points to move them (a point on the outline takes its handles with it), or drag round several.
   Arrows nudge by 1, Shift by 10; Delete removes points. Double-click a point to make it smooth or a corner.

@@ -7,7 +7,7 @@ see every shortcut it has.
 | Keys | What it does |
 | --- | --- |
 | Ctrl+K | Find apps, pages and commands (the launcher) |
-| Alt+Home | Go Home; press it again to go back to where you were |
+| Alt+Home | Go to the Desk; press it again to go back to where you were |
 | Ctrl+Space | The launcher from any app, even when Mobius is in the background |
 | Ctrl+, | Open Settings |
 | Ctrl+Shift+\ | Show two apps side by side, or one |
@@ -15,7 +15,7 @@ see every shortcut it has.
 | Ctrl+Alt+O | Open your thread over any program, ready to type in |
 | Ctrl+Shift+Space | Dictate in the message box: hold and let go to stop, or tap to start and tap again to stop |
 | Shift+Tab (in the message box) | Next mode: Agent, Ask, Plan, Research, then the app's own mode |
-| Alt+Enter (in the message box) | Send in the background: the result waits on Home |
+| Alt+Enter (in the message box) | Send in the background: the result waits on the Desk |
 | 1 to 4 (in the Mobius panel) | Pick one of the Actions, or answer a question by its number |
 | Ctrl+L | Go to the address bar (Browser) |
 | Ctrl+T | Open a new tab |

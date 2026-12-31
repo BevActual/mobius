@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { ColourWheel } from '../../common/media/ColourWheel';
 import { VideoRange } from './VideoRange';
-import { LOOKS, lookFilter, type Adjust, type Look, type Shot } from '../../common/media/cut-format';
-import { FILM_LOOKS, ZONES, colourfulness, matchGrade, matchTarget, tones, type Grade, type Zone } from '../../common/media/video-grade';
+import { FULL, looksOf, set100 } from './video-looks';
+import { lookFilter, type Shot } from '../../common/media/cut-format';
+import { ZONES, colourfulness, matchGrade, matchTarget, tones, type Grade, type Zone } from '../../common/media/video-grade';
 
 /** A picture drawn by a canvas as large as its box, drawn again whenever what it shows or its size changes. */
 export function Painted({ className, paint, scale = 1 }: { className: string; paint: (g: CanvasRenderingContext2D, w: number, h: number) => void; scale?: number }) {
@@ -57,12 +58,6 @@ export async function matched(shot: Shot, is: string, other: Shot, want: string)
   return { grade, saturation };
 }
 
-const set100 = (s: Shot, a: Adjust) => { if (a.brightness === 100 && a.contrast === 100 && a.saturation === 100) delete s.adjust; else s.adjust = a; };
-const FULL: Adjust = { brightness: 100, contrast: 100, saturation: 100 };
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-const wears = (s: Shot, l: (typeof FILM_LOOKS)[number]) => !s.look && Boolean(s.grade) && ZONES.every((z) => same(s.grade![z.id], l.grade[z.id])) && (s.grade!.temp ?? 0) === (l.grade.temp ?? 0) && (s.grade!.tint ?? 0) === (l.grade.tint ?? 0);
-const wearing = (l: (typeof FILM_LOOKS)[number]): Pick<Shot, 'grade' | 'adjust' | 'look'> => ({ look: undefined, grade: l.grade, adjust: { brightness: 100, contrast: l.contrast ?? 100, saturation: l.saturation ?? 100 } });
-
 /**
  * The Shot panel's color: a look to start from, shown on the shot's own picture; another shot to match; then the three
  * wheels and the sliders for whatever is left to do by hand.
@@ -79,9 +74,7 @@ export function VideoColour({ shot, still, others, set, every }: {
 }) {
   const [matching, setMatching] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const picture = (as: Shot) => (still ? { '--still': `url(${still})`, '--look': lookFilter(as) } as CSSProperties : undefined);
-  const film = FILM_LOOKS.find((l) => wears(shot, l));
-  const none = !shot.look && !shot.grade;
+  const looks = looksOf(shot, still, set);
   const grade = (tag: string, change: (g: Grade) => void) => set(`grade-${tag}`, (s) => { const g = { ...s.grade }; change(g); if (Object.keys(g).length) s.grade = g; else delete s.grade; });
   const wheel = (zone: Zone, tag: string, part: { h?: number; s?: number; l?: number }) => grade(tag, (g) => { const w = { h: 0, s: 0, l: 0, ...g[zone], ...part }; if (w.s || w.l) g[zone] = w; else delete g[zone]; });
   const match = (o: (typeof others)[number]) => {
@@ -104,9 +97,7 @@ export function VideoColour({ shot, still, others, set, every }: {
       <section className="video-group" aria-label="Look">
         <h3>Look</h3>
         <div className="video-looks" role="radiogroup" aria-label="Look">
-          <button type="button" role="radio" aria-checked={none} className="video-look" data-picture={still ? true : undefined} style={picture({ ...shot, look: undefined, adjust: undefined, grade: undefined })} onClick={() => set('look', (s) => { delete s.look; delete s.grade; delete s.adjust; })}>As shot</button>
-          {FILM_LOOKS.map((l) => <button key={l.id} type="button" role="radio" aria-checked={film === l} className="video-look" data-picture={still ? true : undefined} style={picture({ ...shot, ...wearing(l) })} onClick={() => set('look', (s) => { const w = wearing(l); delete s.look; s.grade = w.grade; set100(s, w.adjust!); })}>{l.name}</button>)}
-          {LOOKS.filter((l) => l.id).map((l) => <button key={l.id} type="button" role="radio" aria-checked={shot.look === l.id} className="video-look" data-picture={still ? true : undefined} style={picture({ ...shot, look: l.id as Look, adjust: undefined, grade: undefined })} onClick={() => set('look', (s) => { s.look = l.id as Look; delete s.grade; })}>{l.name}</button>)}
+          {looks.choices.map((l) => <button key={l.id} type="button" role="radio" aria-checked={looks.value === l.id} className="video-look" data-picture={still ? true : undefined} style={l.shown} onClick={() => looks.onPick(l.id)}>{l.name}</button>)}
         </div>
         {(shot.look || shot.adjust || shot.grade) && (
           <div className="video-pair">

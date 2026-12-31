@@ -103,7 +103,8 @@ test('a part goes into a new scene at its true size, and again into the same one
 });
 
 test('making it can be stopped, and then nothing has changed', async () => {
-  put('motion/Club/Intro.json', { ...json('motion/Club/Intro.json'), stage: { w: 640, h: 360, fps: 30, duration: 60, background: '#101418' } });
+  // Ten minutes: a computer that is quick at films has one of a minute made before Cancel is pressed.
+  put('motion/Club/Intro.json', { ...json('motion/Club/Intro.json'), stage: { w: 640, h: 360, fps: 30, duration: 600, background: '#101418' } });
   await start();
   await use('Intro', 'Motion');
   await where().getByRole('button', { name: 'A new film' }).click();

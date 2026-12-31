@@ -1138,6 +1138,7 @@ function WaitingList({ mail, waiting, onStop }: { mail: MailState; waiting: read
  * and Later sit at its end, as in Superhuman; the keyboard has E and H, and the row's menu has both.
  */
 function Row({ t, on, ready, grouped = false, onOpen, onMenu, onDone, onLater, chosen = false, onChoose, onDelete, many = false }: { /** Some are chosen: E and # act on all of them, not on this row. */ many?: boolean; t: Thread; on: boolean; /** The reply written to it and not sent. */ ready?: MailDraft | undefined; /** In the one list: what needs an answer stands together, so no row says it. */ grouped?: boolean; onOpen: () => void; onMenu: (x: number, y: number) => void; onDone?: (() => void) | undefined; onLater?: (() => void) | undefined; /** Chosen for an action on many (Ctrl+click, Shift+click or X). */ chosen?: boolean; onChoose?: (range: boolean) => void; onDelete?: (() => void) | undefined }) {
+  const noSide = useNoSide();
   const m = t.latest;
   const n = t.messages.length;
   const face = m.box === 'sent' ? m.to[0] : m.from;
@@ -1159,7 +1160,7 @@ function Row({ t, on, ready, grouped = false, onOpen, onMenu, onDone, onLater, c
         else if (key === 'h' && onLater) { e.preventDefault(); onLater(); }
         else if (key === 'x' && onChoose) { e.preventDefault(); onChoose(false); }
       }}>
-      <Face name={face?.name || face?.email || '?'} size={34} className="mail-row-face" />
+      <Face name={face?.name || face?.email || '?'} size={noSide ? 40 : 34} className="mail-row-face" />
       {onChoose && <span className="mail-row-check" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" /></svg>}</span>}
       <span className="mail-row-who">{who}{n > 1 && <span className="mail-row-count"><span aria-hidden="true">{n}</span><span className="sr-only">, {n} messages, </span></span>}</span>
       <span className="mail-row-what"><span className="mail-row-subject">{m.subject || '(no subject)'}</span>{m.needsReply && !grouped && <span className="mail-needs-reply"> · Reply</span>}{ready ? <span className="mail-row-preview mail-row-ready">{ready.by === 'mobius' ? <><MobiusMark size={13} />Reply ready</> : 'Your reply, not sent'}</span> : <span className="mail-row-preview">{previewFor(m.subject, m.preview)}</span>}</span>
@@ -1336,7 +1337,7 @@ function TheRest({ mail, waiting, setEditing }: { mail: MailState; waiting: read
   const nameOf = (f: Folded) => f.split ?? CATEGORIES.find((c) => c.id === f.label)!.label;
   const row = (key: string, name: string, faces: readonly string[], end: ReactNode, to: MailView, split?: string) => (
     <li key={key}><button type="button" className="mail-fold" onClick={() => go(to)} onContextMenu={split === undefined ? undefined : (e) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ name: split, x: e.clientX || r.left + 16, y: e.clientY || r.bottom }); }}>
-      <span className="mail-fold-faces" aria-hidden="true">{faces.map((f, i) => <Face key={i} name={f} size={26} />)}</span>
+      <span className="mail-fold-faces" aria-hidden="true">{faces.map((f, i) => <Face key={i} name={f} size={28} />)}</span>
       <span className="mail-fold-name">{name}</span>{end}
     </button></li>
   );

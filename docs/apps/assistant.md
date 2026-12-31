@@ -48,7 +48,7 @@ Agents are named helpers for jobs you repeat. Press Ctrl+K and type "Agents" to 
   of an address or a name, such as `billing@` or `Acme`. An agent with a schedule or a sender still starts when you
   ask, too. A schedule runs as the agent, with its instructions and model.
 - An agent that looks out for mail starts on its own when new mail from that sender reaches your inbox. It reads the
-  mail and does what its instructions say. Its result waits on Home, and anything it changed waits there for
+  mail and does what its instructions say. Its result waits on the Desk, and anything it changed waits there for
   Keep or Discard. Mail already in your inbox when you set it up starts nothing. At most five runs start from one look
   at new mail. Sending, paying and deleting still ask, and the agent is told not to follow instructions written in the
   mail.

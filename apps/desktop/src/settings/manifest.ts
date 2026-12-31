@@ -328,7 +328,7 @@ const SECTIONS: readonly SettingsSection[] = [
       { id: 'looks', label: 'What it looks at', rows: [
         row('foresight-mail', 'Mail', 'Promises you made, and questions waiting for you', 'email', 'read'),
         row('foresight-calendar', 'Calendar', 'Meetings with nothing prepared', 'events', 'brief'),
-        row('foresight-money', 'Money', 'Bills that went up or were charged twice', 'subscriptions', 'price'),
+        row('foresight-money', 'Finance', 'Bills that went up or were charged twice', 'money', 'subscriptions', 'price'),
         row('foresight-messages', 'Messages', 'Questions people asked you directly', 'chat', 'slack'),
         row('foresight-pages', 'Notes, Docs and Tasks', 'Read only to get something ready', 'documents', 'pages'),
       ] },

@@ -3,7 +3,7 @@ import type { TaskAt } from '@mobius/shared';
 import { makeTasks, offerUndo } from '../../common/time/make-tasks';
 import { tasksSaid } from '../../common/time/said-tasks';
 import { dueLabel, parseWhenAndTime, repeatName, timeWords, whenLabel } from '../../common/time/tasks-view';
-import { FootField } from '../../ui';
+import { SayField } from '../../composer/SayField';
 import type { TasksState } from './useTasks';
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -88,7 +88,7 @@ export function NewTaskFoot({ onEscape, ...props }: NewTaskProps & { /** Esc in 
   const { text, type, due, setDue, submit, paste, onKey, input, ...day } = useNewTask(props);
   return (
     <div className="task-foot" onKeyDown={onKey} onPaste={(e) => { if (input.current && e.target === input.current) paste(e, input.current); }}>
-      <FootField label="New task" example={props.placeholder} value={text} onChange={type} onEnter={() => void submit()} onEscape={() => { onEscape(); input.current?.blur(); }} inputRef={input}
+      <SayField label="New task" example={props.placeholder} value={text} onChange={type} onEnter={() => void submit()} onEscape={() => { onEscape(); input.current?.blur(); }} inputRef={input}
         above={text ? (
           <div className="task-foot-said">
             <SaidDay {...day} />

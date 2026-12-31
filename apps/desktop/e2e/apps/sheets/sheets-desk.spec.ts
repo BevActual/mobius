@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../../harness';
+import { launch, removeTestData, resizeWindow, startFixture, toDesk, type Fixture, type Launched } from '../../harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from '../../model-fixture';
 
 let fixture: Fixture;
@@ -40,10 +40,9 @@ const find = async (what: string) => { await shell().keyboard.press('Control+k')
 
 async function start(replies: ModelReply[] = [], [w, h] = [1440, 900]): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, w!, h!);
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
-  await find('Try the Desk');
+  await toDesk(shell());
   await expect(shell().getByRole('region', { name: 'The Desk' })).toBeVisible();
   await find('P2 budget');
   await expect(cell('A2')).toHaveText('Battery packs');
@@ -178,4 +177,67 @@ test('every row of the workbook\'s name that opens a box opens it, and a workboo
   await expect(box).toHaveCount(0);
   await expect(shell().getByRole('button', { name: 'File: P3 budget' })).toBeVisible();
   expect(fs.existsSync(path.join(userData, 'workspace', 'sheets', 'P3 budget', 'Costs.csv'))).toBe(true);
+});
+
+test('Style is a card beside the grid: numbers and tables as pictures, fills, lines, the rest behind All settings, and words for Mobius', async () => {
+  await start();
+  await cell('B2').click();
+  await shell().keyboard.press('Shift+ArrowRight');
+  const tool = shell().getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Style' });
+  await tool.click();
+  const card = shell().getByRole('complementary', { name: 'Inspector' });
+  await expect(card.getByRole('heading', { name: 'Cost and Paid' })).toBeVisible();
+  await expect(card).toContainText('B2 to C2');
+  await card.getByRole('radiogroup', { name: 'Number format' }).getByRole('radio', { name: 'Money' }).click();
+  await expect(cell('B2')).toHaveText('$48,000.00');
+  await card.getByRole('radiogroup', { name: 'Fill' }).getByRole('radio', { name: 'Yellow' }).click();
+  await card.getByRole('group', { name: 'Words' }).getByRole('button', { name: 'Bold' }).click();
+  await expect(card.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(card.getByRole('radio', { name: 'Yellow' })).toHaveAttribute('aria-checked', 'true');
+  await shot('style');
+  // The keys are still the grid's: the card changes with the cells they choose.
+  await shell().keyboard.press('ArrowDown');
+  await expect(card.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'false');
+  await card.getByRole('button', { name: 'All settings' }).click();
+  await expect(card.getByRole('radiogroup', { name: 'Text' })).toBeVisible();
+  await expect(card.getByRole('switch', { name: 'First row is a header' })).toBeChecked();
+  await shot('style-all');
+  await card.getByRole('button', { name: 'Fewer settings' }).click();
+  await card.getByRole('radiogroup', { name: 'Table' }).getByRole('radio', { name: 'Green' }).click();
+  await expect(cell('A1')).toHaveCSS('font-weight', /[67]00/);
+  await shot('style-table');
+  await tool.click();
+  await expect(card).toBeHidden();
+});
+
+test('Undo takes a PivotTable\'s sheet out again, back to the table it was made of, each time one is made', async () => {
+  await start();
+  const undo = () => shell().getByRole('button', { name: 'Undo', exact: true });
+  const tab = (name: string) => shell().getByRole('tab', { name, exact: true });
+  const pivot = () => path.join(book(), 'Pivot.csv');
+  const make = async () => {
+    await tab('Timeline').click();
+    await cell('B2').click();
+    await shell().getByRole('button', { name: 'Add', exact: true }).click();
+    await shell().getByRole('menuitem', { name: 'PivotTable…' }).click();
+    await shell().getByRole('dialog', { name: 'PivotTable' }).getByRole('button', { name: 'Create' }).click();
+    await expect(tab('Pivot')).toHaveAttribute('aria-selected', 'true');
+    await expect(cell('A1')).toHaveText('Sum of Spent by Month');
+  };
+  await make();
+  await undo().click();
+  await expect(tab('Pivot')).toHaveCount(0);
+  await expect(tab('Timeline')).toHaveAttribute('aria-selected', 'true');
+  expect(fs.existsSync(pivot())).toBe(false);
+  // Made again under the same name, by the keys this time, with a change of one's own taken back first.
+  await make();
+  await cell('F9').click();
+  await shell().keyboard.type('mine');
+  await shell().keyboard.press('Enter');
+  await expect(cell('F9')).toHaveText('mine');
+  await shell().keyboard.press('Control+z');
+  await expect(cell('F9')).toHaveText('');
+  await shell().keyboard.press('Control+z');
+  await expect(tab('Pivot')).toHaveCount(0);
+  expect(fs.existsSync(pivot())).toBe(false);
 });

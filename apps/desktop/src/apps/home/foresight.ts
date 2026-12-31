@@ -18,7 +18,7 @@ export type ForesightApp = 'mail' | 'messages' | 'calendar' | 'money';
 export const KIND_APP: Record<ForesightKind, ForesightApp> = { promise: 'mail', question: 'mail', message: 'messages', brief: 'calendar', rose: 'money', twice: 'money', bigger: 'money' };
 /** A kind in the words of "Less of this?" and of what it has learned to leave out. */
 export const KIND_WORDS: Record<ForesightKind, string> = { promise: 'Promises in email', question: 'Questions in email', message: 'Questions in messages', brief: 'Meeting briefs', rose: 'Price rises', twice: 'Double charges', bigger: 'Unusually large charges' };
-export const APP_WORDS: Record<ForesightApp, string> = { mail: 'Mail', messages: 'Messages', calendar: 'Calendar', money: 'Money' };
+export const APP_WORDS: Record<ForesightApp, string> = { mail: 'Mail', messages: 'Messages', calendar: 'Calendar', money: 'Finance' };
 
 /** Something that may be worth doing, before anything is made for it. */
 export interface Found {

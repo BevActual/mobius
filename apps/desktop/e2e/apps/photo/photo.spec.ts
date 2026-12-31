@@ -24,7 +24,7 @@ test.beforeEach(async () => {
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-photo-'));
   fs.mkdirSync(album(), { recursive: true });
   fs.writeFileSync(path.join(album(), 'coastline.png'), PNG);
-  if (DESK) fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ agentPrivateUrls: true, setupDone: true, approvalMode: 'manual', morningBrief: false, foresight: 'off', desk: 'on' }));
+  if (DESK) fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ agentPrivateUrls: true, setupDone: true, approvalMode: 'manual', morningBrief: false, foresight: 'off' }));
 });
 test.afterEach(async () => {
   await mobius?.close();
@@ -77,7 +77,7 @@ async function exportNow(): Promise<void> {
 
 async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
+  mobius = await launch(fixture.origin + '/', { userData, desk: DESK, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   // Room for the whole toolbar, as on a laptop; a narrow window moves controls into the ⋯ menu.
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeEnabled({ timeout: 15_000 });

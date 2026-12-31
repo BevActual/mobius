@@ -1,5 +1,5 @@
 // What stands in the card beside the photo where Photo has no side bar: the ways to edit it, and the settings used most.
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { Menu, type MenuEntry } from '../../../ui';
 import type { Amount } from '../photo-edit';
 import { PHOTO_ICONS } from '../PhotoBar';
@@ -12,7 +12,6 @@ const MODES: readonly { id: Tab; name: string; title: string }[] = [
   { id: 'crop', name: 'Crop', title: 'Crop, straighten and turn' }, { id: 'retouch', name: 'Retouch', title: 'Retouch: clean up spots' },
 ];
 const MORE = 'M5 10h.010M10 10h.010M15 10h.010';
-const SEND = 'M10 15.500V5M5.500 9 10 4.500 14.500 9';
 
 /** Adjust, Filters, Crop and Retouch as icons, and what is wanted less often behind the last one. */
 export function EditModes({ tab, setTab, more }: { tab: Tab; setTab: (tab: Tab) => void; more: readonly MenuEntry[] }) {
@@ -64,17 +63,5 @@ export function FewSettings({ w, own, placed }: { w: WithParts; own: ReactNode; 
       {own}
       {ownPart && <button type="button" className="photo-delete" onClick={() => remove(ownPart.id)}>Remove this part</button>}</>}
     </>
-  );
-}
-
-/** What to change, in words, for Mobius: its change comes back marked, to keep or discard. */
-export function SayWhat({ onAsk, busy }: { onAsk: (words: string) => void; busy: boolean }) {
-  const [words, setWords] = useState('');
-  const send = (e: FormEvent) => { e.preventDefault(); const said = words.trim(); if (!said || busy) return; setWords(''); onAsk(said); };
-  return (
-    <form className="photo-say" aria-label="Ask Mobius for a change" onSubmit={send}>
-      <input type="text" aria-label="Say what to change" placeholder="Say what to change" value={words} maxLength={2000} onChange={(e) => setWords(e.target.value)} />
-      <button type="submit" aria-label="Ask Mobius" title={busy ? 'Mobius is working' : 'Ask Mobius (Enter)'} disabled={!words.trim() || busy}><Icon d={SEND} /></button>
-    </form>
   );
 }

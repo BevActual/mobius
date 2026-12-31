@@ -255,6 +255,7 @@ test('with the Desk on, the tools stand over the view, the card has the finish a
   await expect(card.getByText('Brass', { exact: true })).toBeVisible();
   await expect.poll(() => object('Cube')?.material).toEqual({ colour: '#b08a45', metal: 1, rough: 0.3 });
   await expect(card.getByLabel('Time')).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, '3d-card.png') }); }
   // The rest of the settings, and back.
   await expect(card.getByRole('slider', { name: 'Glass' })).toBeHidden();
   await card.getByRole('button', { name: 'All settings' }).click();

@@ -111,7 +111,7 @@ function Slider({ label, value, range, step, onCommit, format }: { label: string
 
 /** Each theme's own frame, panel and ink, for its picture; System shows Light and Dark side by side. */
 const THEME_PICTURE: Record<Exclude<ThemeChoice, 'system'>, { frame: string; paper: string; ink: string }> = {
-  light: { frame: '#f4f3ef', paper: '#ffffff', ink: '#1b1b1a' },
+  light: { frame: '#f5f5f5', paper: '#ffffff', ink: '#1b1b1a' },
   mid: { frame: '#c9c9c5', paper: '#e3e3e0', ink: '#121211' },
   dark: { frame: '#09090a', paper: '#121214', ink: '#ededef' },
   cool: { frame: '#171b21', paper: '#1e232b', ink: '#e6eaf0' },
@@ -191,7 +191,7 @@ const SIDEBAR_MODES: Array<{ id: SidebarMode; label: string }> = [{ id: 'attache
 const EFFORT_OPTIONS: Array<{ id: EffortChoice; label: string }> = [{ id: '', label: 'Default' }, { id: 'none', label: 'Off' }, { id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }];
 const TOOL_STEPS: Array<{ id: ToolSteps; label: string }> = [{ id: 'show', label: 'Show all' }, { id: 'hide-finished', label: 'Hide finished' }];
 
-export function AppearanceSection({ subpage, highlight, appearance, onAppearance }: SectionProps) {
+export function AppearanceSection({ subpage, highlight, appearance, onAppearance, preferences, onPreferences }: SectionProps) {
   const path = (row: string) => rowPath('appearance', subpage, row);
   const percent = (v: number) => `${Math.round(v * 100)}%`;
   const set = (change: Partial<AppearanceSettings>) => void onAppearance(change);
@@ -442,7 +442,8 @@ const ACCESS_APPS: ReadonlyArray<{ id: keyof AppAccess; label: string; help: { o
   { id: 'circuits', label: 'Circuits', help: { off: 'Mobius cannot open or change your circuits.', ask: 'Mobius asks before it opens or changes a circuit.', read: 'Mobius opens and runs your circuits without asking, and asks before changing one.', act: 'Mobius opens and changes your circuits without asking. You can still keep or discard what it changed.' } },
   { id: 'rooms', label: 'Rooms', help: { off: 'Mobius cannot open or change your home plans.', ask: 'Mobius asks before it opens or changes a plan.', read: 'Mobius opens your home plans without asking, and asks before changing one.', act: 'Mobius opens and changes your home plans without asking. You can still keep or discard what it changed.' } },
   { id: 'notebook', label: 'Notebook', help: { off: 'Mobius cannot open or change your notebooks.', ask: 'Mobius asks before it opens or changes a notebook.', read: 'Mobius opens your notebooks without asking, and asks before changing one.', act: 'Mobius opens and changes your notebooks without asking. You can still keep or discard what it changed.' } },
-  { id: 'money', label: 'Money', help: { off: 'Mobius cannot open or change your budgets and accounts.', ask: 'Mobius asks before it opens or changes a budget.', read: 'Mobius opens your budgets and accounts without asking, and asks before changing one.', act: 'Mobius opens and changes your budgets and accounts without asking.' } },
+  { id: 'health', label: 'Health', help: { off: 'Mobius cannot open or change what you eat, train and track.', ask: 'Mobius asks before it opens or changes your health record.', read: 'Mobius opens your health record without asking, and asks before changing it.', act: 'Mobius opens and changes your health record without asking.' } },
+  { id: 'money', label: 'Finance', help: { off: 'Mobius cannot open or change your budgets and accounts.', ask: 'Mobius asks before it opens or changes a budget.', read: 'Mobius opens your budgets and accounts without asking, and asks before changing one.', act: 'Mobius opens and changes your budgets and accounts without asking.' } },
   { id: 'forms', label: 'Forms', help: { off: 'Mobius cannot open or change your forms.', ask: 'Mobius asks before it opens or changes a form.', read: 'Mobius opens your forms without asking, and asks before changing one.', act: 'Mobius opens and changes your forms without asking. You can still keep or discard what it changed.' } },
   { id: 'cards', label: 'Cards', help: { off: 'Mobius cannot open or change your card decks.', ask: 'Mobius asks before it opens or changes a deck.', read: 'Mobius opens your card decks without asking, and asks before changing one.', act: 'Mobius opens and changes your card decks without asking. You can still keep or discard what it changed.' } },
   { id: 'type', label: 'Type', help: { off: 'Mobius cannot open or change your typefaces.', ask: 'Mobius asks before it opens or changes a typeface.', read: 'Mobius opens your typefaces without asking, and asks before changing one.', act: 'Mobius opens and changes your typefaces without asking. You can still keep or discard what it changed.' } },

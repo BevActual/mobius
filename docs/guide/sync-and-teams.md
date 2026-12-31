@@ -81,7 +81,7 @@ A team is a group of people with accounts on your server. Make one, join one fro
 ## Let the server do a job
 
 If the server also has a runner, the message box's **+** menu shows **Run on my server**. Mobius works on that request
-there, even with your computer shut. The result waits on Home to keep or discard, and a step that needs your OK
+there, even with your computer shut. The result waits on the Desk to keep or discard, and a step that needs your OK
 waits for you.
 
 **Settings:** **Settings › Sync and backup** (your computers, a server, your team, shared folders, the recovery key, and

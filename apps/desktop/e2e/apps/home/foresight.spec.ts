@@ -20,7 +20,7 @@ async function ready() {
     const letter = 'Hello,\n\nCould we go back to the old price?\n\nAna', brief = 'Where it stands\n- Packs are on the way';
     window.localStorage.setItem('mobius.foresight', JSON.stringify({
       ready: [
-        { ...base, id: 'fs-1', key: '1', kind: 'rose', title: 'Note asking Veltro Cloud for the old price', why: 'It went from $12 to $18', from: 'From your payments in Money', written: letter, work: { type: 'mail', to: '', cc: '', subject: 'Our price went up', replyTo: null, body: letter } },
+        { ...base, id: 'fs-1', key: '1', kind: 'rose', title: 'Note asking Veltro Cloud for the old price', why: 'It went from $12 to $18', from: 'From your payments in Finance', written: letter, work: { type: 'mail', to: '', cc: '', subject: 'Our price went up', replyTo: null, body: letter } },
         { ...base, id: 'fs-2', key: '2', kind: 'brief', title: 'One-page brief for the 1:00 PM Design review', why: 'Nothing was prepared for it yet', from: 'From the event in your calendar', written: brief, work: { type: 'doc', title: 'Design review brief', body: brief } },
       ],
       waiting: [], made: { day: '', count: 0 }, looked: [], leaves: [], discards: [], rewrites: [],

@@ -91,3 +91,17 @@ describe('holdsAll', () => {
     expect(holdsAll(base, '# Plan\n\nLast line.\n', '# The plan\n\nLast line.\n')).toBe(true);
   });
 });
+
+describe('a slide\'s box both changed', () => {
+  const box = (words: string, more = '') => `## One\n\n<!-- box: {"kind":"text","x":10${words && `,"text":"${words}"`}} -->${more}\n`;
+  it('keeps the words of both', () => {
+    expect(mergeFile(box('Three days'), box('Three days, mine'), box('Theirs. Three days'))).toBe(box('Theirs. Three days, mine'));
+  });
+  it('is asked about when both gave an empty box its words, as only one of the two would be read', () => {
+    expect(mergeFile(box(''), box('mine'), box('theirs'))).toBe(null);
+  });
+  it('is not asked about for a comment that could not be read before either', () => {
+    const odd = '<!-- box: {no} -->\n\n';
+    expect(mergeFile(odd + 'one two', odd + 'one two mine', odd + 'theirs one two')).toBe(odd + 'theirs one two mine');
+  });
+});

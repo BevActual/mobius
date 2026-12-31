@@ -15,6 +15,7 @@ const NO_FOLDER: &[(&str, &str)] = &[
     ("ways.start", "makes the space's copies; each change to one names its file"),
     ("ways.compare", "reads only what was changed in the copies"),
     ("facts.calc", "works sums out and reads no file"),
+    ("health.foods", "looks in the food table that comes with Mobius, and reads nothing of the person's"),
     ("papers.add", "adds to the library of papers, which is no app's folder"),
 ];
 
@@ -89,6 +90,7 @@ const NAMES_A_THING: &[(&str, &str)] = &[
     ("to:cad/ path:circuits/", "circuit.case"),
     ("path:scene/", "scene.check scene.look"),
     ("path:pdf/", "pdf.fill"),
+    ("path:health/", "health.log health.days"),
     ("path:publish/", "publish.check"),
     ("path:motion/", "motion.check"),
 ];
