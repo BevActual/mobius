@@ -33,27 +33,19 @@ const launchApp = async (name: string) => { await desk().getByRole('button', { n
 const shelf = (name: string) => desk().getByRole('dialog', { name, exact: true });
 const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(500); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `desk-${name}.png`) }); } };
 
-/** Mobius as it is today, then the Desk chosen from the launcher. */
+/** Mobius on the Desk itself, whatever it opened to. */
 async function start(url = fixture.origin + '/'): Promise<void> {
-  mobius = await launch(url, { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(url, { userData, desk: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible({ timeout: 15_000 });
-  await expect(desk()).toHaveCount(0);
-  await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Back to the Desk');
-  // Named in full, it is the first row and what Enter does.
-  await expect(shell().getByRole('option').first()).toHaveAccessibleName(/^Back to the Desk/);
-  await shell().keyboard.press('Enter');
+  await expect(desk().or(shell().getByRole('button', { name: 'Back to Desk' })).first()).toBeVisible({ timeout: 15_000 });
+  await expect(async () => { if (!(await desk().isVisible())) { await shell().keyboard.press('Alt+Home'); } await expect(desk()).toBeVisible({ timeout: 1_000 }); }).toPass({ timeout: 10_000 });
   await expect(desk()).toBeVisible();
 }
 
-test('the first morning is a greeting, the field and the apps; what is asked is answered there, and the old Home comes back', async () => {
+test('the first morning is a greeting, the field and the apps; what is asked is answered there', async () => {
   // As for someone new, no page is open: on Windows the other tests begin with one, and that is something to show.
   await start('about:blank');
   await expect(desk().getByRole('heading', { level: 1 })).toHaveText(/^Good /);
-  // The choice is on the disk at once, and the page's own copy, lost when Mobius ends all at once, is not needed.
-  await expect.poll(() => (JSON.parse(fs.readFileSync(path.join(userData, 'preferences.json'), 'utf8')) as { desk?: string }).desk).toBe('on');
-  await shell().evaluate(() => localStorage.removeItem('mobius.desk'));
   await shell().reload();
   await expect(desk()).toBeVisible({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
@@ -66,10 +58,6 @@ test('the first morning is a greeting, the field and the apps; what is asked is 
   await expect(desk().getByRole('region', { name: 'Your answer' }).getByText('The deposit, by Friday.')).toBeVisible();
   await shell().keyboard.press('Escape');
   await expect(field()).toBeFocused();
-  await field().fill('Go back to the old Home');
-  await shell().getByRole('option', { name: /^Go back to the old Home/ }).click();
-  await expect(desk()).toHaveCount(0);
-  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible();
 });
 
 test('a document opened from All apps is on Open and under Carry on, and closes from its card', async () => {

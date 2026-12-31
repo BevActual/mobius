@@ -11,17 +11,19 @@ type Listed = Pick<ConversationInfo, 'id' | 'title' | 'messages' | 'updated_ms'>
 
 /**
  * Every thread by the space it is in: this space's first, then the Desk's, then the others. The one about what is open
- * (each document keeps its own) stands before them all, unless it is the one showing.
+ * (each document keeps its own) stands before them all, unless it is the one showing. Those put away come last.
  */
-export function threadGroups<T extends Listed>(list: readonly T[], projects: readonly WorkProject[], space: string, query = '', about?: { id: string; label: string } | null): { label: string; chats: T[] }[] {
+export function threadGroups<T extends Listed>(list: readonly T[], projects: readonly WorkProject[], space: string, query = '', about?: { id: string; label: string } | null, archived: readonly string[] = []): { label: string; chats: T[] }[] {
   const q = query.trim().toLowerCase();
-  const found = list.filter((c) => c.messages > 0 && (!q || c.title.toLowerCase().includes(q))).sort((a, b) => b.updated_ms - a.updated_ms);
+  const all = list.filter((c) => c.messages > 0 && (!q || c.title.toLowerCase().includes(q))).sort((a, b) => b.updated_ms - a.updated_ms);
+  const found = all.filter((c) => !archived.includes(c.id));
   const own = about ? found.filter((c) => c.id === about.id) : [];
   const spaceOf = (id: string) => projects.find((p) => p.threads?.includes(id))?.id ?? '';
   const order = [space, ...(space ? [''] : []), ...projects.map((p) => p.id).filter((id) => id !== space)];
   return [
     { label: about ? `About ${about.label}` : '', chats: own },
     ...order.map((id) => ({ label: projects.find((p) => p.id === id)?.name ?? 'Desk', chats: found.filter((c) => spaceOf(c.id) === id && !own.includes(c)) })),
+    { label: 'Archived', chats: all.filter((c) => archived.includes(c.id)) },
   ].filter((g) => g.chats.length > 0);
 }
 

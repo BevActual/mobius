@@ -220,9 +220,6 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
   if (subpage === 'layout') {
     return (
       <>
-        <Row path={path('desk')} title="The Desk" description="Mobius opens to the Desk, and each app gives your work the whole window. Off brings back the old Home and the list at the left of every app." highlight={highlight === 'desk'}>
-          <Toggle label="The Desk" checked={preferences.desk !== 'off'} onChange={(on) => void onPreferences({ desk: on ? 'on' : 'off' })} />
-        </Row>
         <Row path={path('sidebar-apps')} title="Pinned apps" description="The apps pinned at the top of Go (Ctrl+K), in order. Ctrl+1 to Ctrl+9 open the first nine. The others are under Applications." highlight={highlight === 'sidebar-apps'}>
           <SidebarAppsEditor value={appearance.sidebarApps} onChange={(sidebarApps) => set({ sidebarApps })} />
         </Row>

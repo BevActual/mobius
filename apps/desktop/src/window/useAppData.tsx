@@ -46,7 +46,6 @@ import { useTasks } from '../apps/tasks/useTasks';
 import { useCalendar } from '../apps/calendar/useCalendar';
 import { loadPanes } from './split';
 import { ALONE } from './parts';
-import { useKeptDesk } from './desk/desk-on';
 
 export function useAppData() {
   const browser = useBrowser();
@@ -68,7 +67,6 @@ export function useAppData() {
   const downloads = useDownloads();
   const preferences = usePreferences();
   // The apps added from Abilities decide what opens, what the switcher lists and what loads.
-  useKeptDesk(preferences);
   setInstalledApps(preferences.value.installedApps);
   // Settings › General's week start and clock, for every date the apps write (dates.ts).
   setRegion(preferences.value);

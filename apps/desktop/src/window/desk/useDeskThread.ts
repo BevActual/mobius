@@ -57,7 +57,7 @@ export function useDeskThread(w: WithRequests, on: boolean, newKeys?: string): D
   const look: ThreadsLook = {
     groups: (query) => {
       const own = place && !inAgent ? readItemChats().items[place.key] : undefined;
-      return threadGroups(conversation.list, workProjects, space, query, own && own.id !== id ? own : null);
+      return threadGroups(conversation.list, workProjects, space, query, own && own.id !== id ? own : null, archive.archived);
     },
     until: firstWords(items),
     ...(newKeys ? { newKeys } : {}),

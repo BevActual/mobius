@@ -14,7 +14,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 - Recorder: recordings/<name>/about.json ("said": what was said); only the person records.
 - Photo edits: photos/<album>/<photo>.edits.json beside each photo (never change the pictures); photos.edit gives many photos one look. skills.read app:photo first.
 - Paint pictures: canvas/<picture>.ora (OpenRaster); use canvas.read and canvas.add_layers, never files.write.
-When changing one, keep the ids you leave alone; new things get new ids."#;
+When changing one, keep ids you leave alone; new things get new ids."#;
 
 /// The guide `skills.read` asked for by `app:<name>`, if that is what it asked for.
 #[must_use]

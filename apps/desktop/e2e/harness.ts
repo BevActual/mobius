@@ -109,7 +109,10 @@ export type AppHandle = object;
 /** close() answers whether the app ended by itself when asked to quit (false: it hung and was killed). */
 export interface Launched { app: AppHandle; shell: Page; userData: string; /** The program itself, on Windows: its window is drawn by processes of their own. */ pid?: number; /** Ends the program at once, as a crash or a power cut does: nothing gets to save. `close` still has to be called. */ endNow(): Promise<void>; close(options?: { keepUserData?: boolean }): Promise<boolean> }
 
-export async function launch(startUrl: string, options: { env?: Record<string, string>; userData?: string; /** Leave the choice of the Desk or the old Home as it is: with none made, Mobius opens to the Desk. */ desk?: boolean; /** Leave the agent's keep-out-of-local-addresses rule on, as a real person has it. */ realNetworkRules?: boolean; /** Start with the approval mode a new person gets (Propose), instead of Ask first, which most tests are written for, with setup's screens open over the window and the Mobius panel closed; with openMobius: true, setup is already done. */ newPerson?: boolean; /** Open the Mobius panel once the window is up, as most tests are about what Mobius does (the default). It starts closed for a person (Andrew, 24 November 2026); false leaves it so. */ openMobius?: boolean; /** The open work as a row at the top, for tests of an app's own list: with the open work at the left (the default) the Browser's list keeps only what is saved, and Docs, Notes and Sheets tuck theirs away while something is open. Chosen as View > Tabs > Top does, and kept for a restart. */ tabsAt?: 'top'; /** Docs, Notes and Sheets with their own list shown, as a person who has brought it back has them, for tests that pick documents from those lists with the open work at the left (where they start tucked away). */ lists?: 'shown' } = {}): Promise<Launched> {
+/** The test folders `deskFrom` was called for: they start on the Desk every time. */
+const startsOnDesk = new Set<string>();
+
+export async function launch(startUrl: string, options: { env?: Record<string, string>; userData?: string; /** Start on the Desk, as Mobius does; without it a test starts on the old Home it was written for. */ desk?: boolean; /** Leave the agent's keep-out-of-local-addresses rule on, as a real person has it. */ realNetworkRules?: boolean; /** Start with the approval mode a new person gets (Propose), instead of Ask first, which most tests are written for, with setup's screens open over the window and the Mobius panel closed; with openMobius: true, setup is already done. */ newPerson?: boolean; /** Open the Mobius panel once the window is up, as most tests are about what Mobius does (the default). It starts closed for a person (Andrew, 24 November 2026); false leaves it so. */ openMobius?: boolean; /** The open work as a row at the top, for tests of an app's own list: with the open work at the left (the default) the Browser's list keeps only what is saved, and Docs, Notes and Sheets tuck theirs away while something is open. Chosen as View > Tabs > Top does, and kept for a restart. */ tabsAt?: 'top'; /** Docs, Notes and Sheets with their own list shown, as a person who has brought it back has them, for tests that pick documents from those lists with the open work at the left (where they start tucked away). */ lists?: 'shown' } = {}): Promise<Launched> {
   const userData = options.userData ?? fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-'));
   // Every fixture page lives on this computer, so the tests start with the agent allowed to use local addresses. They
   // also start in Ask me first, so each tool the agent uses shows its approval, unless the test is about a new person,
@@ -118,17 +121,6 @@ export async function launch(startUrl: string, options: { env?: Record<string, s
   if (!options.realNetworkRules && !fs.existsSync(prefsFile)) {
     fs.mkdirSync(userData, { recursive: true });
     fs.writeFileSync(prefsFile, JSON.stringify(options.newPerson ? { agentPrivateUrls: true, morningBrief: false, foresight: 'off' } : { agentPrivateUrls: true, setupDone: true, approvalMode: 'manual', morningBrief: false, foresight: 'off' }));
-  }
-  // Mobius opens to the Desk. Most tests were written for the old Home and the apps' side bars, which stay for whoever
-  // goes back to them, so they start there; `desk: true` or `deskFrom` starts one on the Desk, as a person does.
-  if (!options.desk) {
-    try {
-      const was: unknown = fs.existsSync(prefsFile) ? JSON.parse(fs.readFileSync(prefsFile, 'utf8')) : {};
-      if (was && typeof was === 'object' && !Array.isArray(was) && !('desk' in was)) {
-        fs.mkdirSync(userData, { recursive: true });
-        fs.writeFileSync(prefsFile, JSON.stringify({ ...was, desk: 'off' }));
-      }
-    } catch { /* a test about a broken file keeps it */ }
   }
   // Setup's screens cover the window for someone new, so only a test about a new person that doesn't ask for the panel starts with them.
   const setupScreens = options.newPerson && !options.openMobius;
@@ -141,6 +133,14 @@ export async function launch(startUrl: string, options: { env?: Record<string, s
     }
   }
   const launched = LOCAL ? await launchLocal(userData, options.env ?? {}) : await launchTauri(startUrl, userData, options.env ?? {});
+  // Mobius opens to the Desk, for everyone. A test written for the old Home and the apps' side bars turns them on by a
+  // key nothing in Mobius sets (window/desk/desk-on.ts), until it is moved over; `desk: true` or `deskFrom` starts one as a person does.
+  const old = !options.desk && !startsOnDesk.has(userData) && process.env.MOBIUS_ON_DESK !== '1';
+  await launched.shell.evaluate(([key, on]) => {
+    if ((localStorage.getItem(key) === '1') === (on === '1')) return;
+    if (on === '1') localStorage.setItem(key, '1'); else localStorage.removeItem(key);
+    window.dispatchEvent(new Event('mobius:tests-old-home'));
+  }, ['mobius.tests.old-home', old ? '1' : '0'] as const);
   if (options.tabsAt === 'top') {
     await launched.shell.evaluate(() => {
       const key = 'mobius.toolbar.bar';
@@ -664,7 +664,8 @@ export function deskFrom(userData: string, showsFirst = false): void {
   // With no choices yet, the ones `launch` would have written: it writes none where there are some.
   const was = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>) : { agentPrivateUrls: true, setupDone: true, ...(showsFirst ? {} : { approvalMode: 'manual' }), morningBrief: false, foresight: 'off' };
   fs.mkdirSync(userData, { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ ...was, desk: 'on' }));
+  fs.writeFileSync(file, JSON.stringify(was));
+  startsOnDesk.add(userData);
 }
 
 export function removeTestData(folder: string): void {

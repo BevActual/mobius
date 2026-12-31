@@ -195,6 +195,7 @@ export function DeskLayer({ w: window_, thread, panel, back }: { w: WithRequests
     { label: 'Add a widget…', separated: true, run: addHere },
     ...(projects.available ? [{ label: 'New space…', run: () => setSpaceSheet('new') }] : []),
     ...(spaceInfo ? [
+      ...(spaceInfo.links ?? []).map((l, i) => ({ label: l.title || l.url, detail: 'Link', separated: i === 0, run: () => w.openTarget({ app: 'browser', url: l.url }) })),
       { label: 'Space settings…', separated: true, run: () => setSpaceSheet('settings') },
       { label: 'The making of…', run: () => setSpaceSheet('making') },
       { label: 'Show the folder in Files', run: () => { w.files.setPlace({ kind: 'folder', path: `projects/${spaceInfo.name}` }); w.openApp('files'); } },
