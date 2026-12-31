@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyPreset, defaultStage, newLayer, parseComposition, PRESETS, type Layer } from './motion-format';
-import { clearMove, limitsOf, moveOf, MOVES, moveWords, presence, retime, setMove, type Phase } from './motion-moves';
+import { bounceOf, clearMove, curveOf, LEAST_BOUNCE, limitsOf, moveOf, MOVES, moveWords, presence, retime, setBounce, setMove, type Phase } from './motion-moves';
 
 const stage = defaultStage();
 const layer = (kind: Layer['kind'] = 'text') => newLayer({ version: 1, stage, layers: [] }, kind, { x: 960, y: 500, w: 400, h: 200 });
@@ -75,4 +75,32 @@ it('a layer’s line is at the foot before it comes in and at rest after', () =>
   expect(at(0)).toBe(0);
   expect(at(0.5)).toBeGreaterThan(1);
   expect(at(2)).toBe(1);
+});
+
+describe('how far a pop bounces', () => {
+  for (const phase of ['in', 'out'] as Phase[]) {
+    it(`${phase}: is set and read back, keeps its time and size, and stays a pop`, () => {
+      const l = layer('ellipse');
+      setMove(stage, l, phase, 'pop');
+      const was = moveOf(l, phase)!;
+      for (const share of [0.4, 0.05, 0]) {
+        setBounce(l, phase, share);
+        expect(bounceOf(l, phase)).toBeCloseTo(Math.max(LEAST_BOUNCE, share), 2);
+        expect(moveOf(l, phase)).toEqual(was);
+      }
+      // Its line passes its size by as much, and starts and ends where it should.
+      setBounce(l, phase, 0.4);
+      const at = curveOf(l, phase)!, all = Array.from({ length: 101 }, (_, i) => at(i / 100));
+      expect(Math.max(...all)).toBeGreaterThan(1.3);
+      expect([at(0), at(1)].map((v) => Math.round(v * 100) / 100)).toEqual(phase === 'in' ? [0, 1] : [1, 0]);
+    });
+  }
+  it('a move that does not bounce has none to set', () => {
+    const l = layer();
+    setMove(stage, l, 'in', 'fade');
+    const was = structuredClone(l.props);
+    setBounce(l, 'in', 0.3);
+    expect(bounceOf(l, 'in')).toBeNull();
+    expect(l.props).toEqual(was);
+  });
 });

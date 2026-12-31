@@ -49,6 +49,18 @@ Lengths are pixels on the stage; times are seconds.
 - **Presets.** Fade in, Slide in (from any side), Pop, Spin, Fade out: keys added at the playhead, so a title is two
   clicks.
 
+## With the Desk
+
+Without a side bar ([Apps and the Desk](apps-and-the-desk.md)) Motion has the same places as Video: the stage large, play
+in a capsule over the timeline, and text, shapes and Add at its right end. Each move is a bar in the layer's color: press
+it to choose it, drag it to another time, pull its end to make it longer. The chosen move has a card beside the stage:
+
+- its line, drawn from the layer's own keys: how far along it is over the time it takes;
+- **Bounce**, for a pop: how far it goes past its size before it settles (the middle key of its scale);
+- how long it takes and when it starts, and the kinds of move as buttons. Look and All settings are a press further.
+
+A layer whose keys are not one of the known moves keeps its line in the timeline.
+
 ## Parts, one PR each
 
 1. **The app.** Compositions, the four layer kinds, the stage, the timeline with keys and eases, play and scrub, the
