@@ -915,13 +915,13 @@ impl Engine {
                     Some(step) => step,
                     // The model's server has said meanwhile how little it holds, so fewer tools go with the request.
                     None if self.size_of_request(core, turn) < turn.sent => self.call_model(core, turn),
-                    None => self.fail(turn, TOO_LONG.to_owned()),
+                    None => self.too_long(turn),
                 }
             }
             // Calls already ran while the answer was coming: they happened, so they are kept, and the model is asked
             // again with their results rather than the turn failing with changes it cannot account for.
             Err(_) if !turn.early.calls.is_empty() => self.on_model(turn, core, Ok(Completion { text: String::new(), tool_calls: Vec::new(), stop: crate::provider::StopReason::ToolUse, usage: None })),
-            Err(error) if compaction::is_context_overflow(&error) => self.fail(turn, TOO_LONG.to_owned()),
+            Err(error) if compaction::is_context_overflow(&error) => self.too_long(turn),
             // A long turn should not be lost to a slow or dropped answer: the step is asked again, once after each
             // step that answered, with everything the turn found so far.
             Err(error) if passing(&error) && !turn.retried => {
@@ -1473,6 +1473,13 @@ impl Engine {
             max_tokens: None,
             format: None,
         }
+    }
+
+    /// Nothing is left to make shorter. The window is full, whatever this program counted: its count runs low.
+    fn too_long(&self, turn: &mut Turn) -> Step {
+        let limit = self.budget.context_tokens;
+        turn.events.push(AgentEvent::Context { used: limit, limit });
+        self.fail(turn, TOO_LONG.to_owned())
     }
 
     fn size_of_request(&self, core: &Core, turn: &Turn) -> usize {
