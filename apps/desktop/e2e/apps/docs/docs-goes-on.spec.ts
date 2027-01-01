@@ -142,7 +142,7 @@ test('a checklist becomes tasks with their days from the bar over its lines, the
   expect(plan()).toContain('- [ ] Call Ruth by January 7\n- [x] Book the track\n- [ ] Pack the sled\n');
 });
 
-test('a document opens with nothing chosen, at the change that waits for an answer, and after that where it was left', async () => {
+test('a document opens with no picture chosen, at the change that waits for an answer, and after that where it was left', async () => {
   const was = `# Test plan\n\nWhat the sled costs.\n\n${Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of the plan.`).join('\n\n')}\n\nThat is all.\n`;
   put('docs/Work/Test plan.md', was);
   put('docs/Work/Other words.md', '# Other words\n\nNothing waits here.\n');

@@ -615,7 +615,7 @@ function NoteEditorNow({ notes, onOpen, onWiki, canEmail = false, onEvent, autoF
   backToPlace.current = () => {
     const kept = editor && !editor.isDestroyed && path ? placeOf(`notes:${path}`, editor.state.doc.content.size) : null;
     if (!kept || !editor) return;
-    editor.view.dispatch(openedAt(editor.state, kept.to));
+    editor.view.dispatch(openedAt(editor.state, kept.from, kept.to));
     const here = pageNow;
     const box = scrollerNow.current;
     box?.scrollTo({ top: kept.top });

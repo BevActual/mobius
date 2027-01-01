@@ -853,10 +853,10 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     placed.current = key;
     opening.current = opened ? key ?? null : opening.current;
     // Where this document was left, when it has been open before (doc-places.ts): going back to it by its tab shows
-    // it where it was, not from its top, with nothing chosen.
+    // it as it was, not from its top, but with no picture chosen.
     const kept = opened && path ? placeOf(`docs:${path}`, editor.state.doc.content.size) : null;
     if (kept) {
-      editor.view.dispatch(openedAt(editor.state, kept.to));
+      editor.view.dispatch(openedAt(editor.state, kept.from, kept.to));
       const scroller = section.current?.querySelector('.doc-scroll');
       scroller?.scrollTo({ top: kept.top });
       // Again once the page is laid out: pictures and tables give it its height after the text is in.

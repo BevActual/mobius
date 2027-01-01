@@ -1,18 +1,24 @@
 import { useEffect, type MutableRefObject } from 'react';
 import type { Editor } from '@tiptap/react';
 import type { Node as PmNode } from '@tiptap/pm/model';
-import { Selection, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { afterPaint } from '../../ui/frame';
 
-/* Where a page stands when it opens: a cursor and nothing chosen, at a change that waits for an answer if there is one. */
+/* Where a page stands when it opens: in its words as it was left, no picture chosen, at a change that waits for an answer if there is one. */
 
 /** The cursor at `pos`, or in the words nearest to it: never a picture, whose bar would lie over the page. */
 export function cursorNear(doc: PmNode, pos: number): Selection {
   const at = doc.resolve(Math.max(0, Math.min(pos, doc.content.size)));
   return Selection.findFrom(at, 1, true) ?? Selection.findFrom(at, -1, true) ?? Selection.atStart(doc);
 }
+/** What was chosen from `from` to `to` when the page was left: its words again, or a cursor where it was a picture. */
+function chosenAgain(doc: PmNode, from: number, to: number): Selection {
+  const [a, b] = [from, to].map((n) => doc.resolve(Math.max(0, Math.min(n, doc.content.size))));
+  const words = a!.parent.inlineContent && b!.parent.inlineContent && !(b!.pos - a!.pos === 1 && a!.nodeAfter?.isText === false);
+  return words ? TextSelection.between(a!, b!) : cursorNear(doc, to);
+}
 /** Puts it there as part of opening the page, not as an edit. */
-export const openedAt = (state: EditorState, pos: number): Transaction => state.tr.setSelection(cursorNear(state.doc, pos)).setMeta('mobius-load', true).setMeta('addToHistory', false);
+export const openedAt = (state: EditorState, from: number, to = from): Transaction => state.tr.setSelection(chosenAgain(state.doc, from, to)).setMeta('mobius-load', true).setMeta('addToHistory', false);
 
 /** Changes a page has opened at. Opened again, it is where it was left. */
 const shown = new Set<string>();
