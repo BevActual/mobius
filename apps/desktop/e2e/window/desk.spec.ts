@@ -1344,21 +1344,23 @@ test('the window’s own buttons answer the first press with a dialog or Ctrl+K 
 test('a change waits on its card and in its app after its thread is put away, and once kept it is gone from both', async () => {
   put('tasks/Round 1.md', '# Round 1\n\n- [ ] Track findings\n- [ ] Count them\n');
   put('docs/Documents/Plan files/Frame 1.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120"><rect width="320" height="120" fill="#7480ff"/></svg>');
-  put('docs/Documents/Plan.md', '# Plan\n\nWhat we do.\n\n![Frame 1.svg](Plan%20files/Frame%201.svg)\n');
+  put('docs/Documents/Sled.md', '# Sled hire\n\nWhat we do.\n\n![Frame 1.svg](Plan%20files/Frame%201.svg)\n');
   await model.close();
   model = await startModel([callsTool('tasks-update', { list: 'Round 1', task: 'Track findings', done: true }), says(['Ticked it off.'])]);
   await start();
-  for (const name of ['Plan', 'Round 1']) {
+  for (const [name, app, words] of [['Sled hire', 'docs', 'What we do.'], ['Round 1', 'tasks', 'Count them']] as const) {
     await field().fill(name);
     await desk().getByRole('option', { name: new RegExp(`^${name}`) }).first().click();
+    await expect(shell().locator('.app')).toHaveAttribute('data-app', app);
+    await expect(shell().getByText(words).first()).toBeVisible();
     await shell().keyboard.press('Alt+Home');
     await expect(desk()).toBeVisible();
   }
   await desk().getByRole('button', { name: 'Open', exact: true }).or(desk().getByRole('radio', { name: 'Open', exact: true })).first().click();
   const card = (name: string) => desk().getByRole('list', { name: 'Open in Desk' }).getByRole('listitem').filter({ hasText: name });
   // A page's card has its picture, and not the code for it.
-  await expect(card('Plan').locator('.files-recent-page img')).toBeVisible();
-  await expect(card('Plan')).not.toContainText('![');
+  await expect(card('Sled hire').locator('.files-recent-page img')).toBeVisible();
+  await expect(card('Sled hire')).not.toContainText('![');
   await expect(card('Round 1')).not.toContainText('Needs you');
   await field().fill('Tick off Track findings in Round 1');
   await field().press('Enter');
