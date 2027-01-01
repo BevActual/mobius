@@ -1163,7 +1163,7 @@ test('Mobius is locked when nobody is there, and opens for the person', async ()
   await expect(cover).toBeVisible();
   // Nothing under it is reached: not by a shortcut, not by what reads the window out.
   await shell().keyboard.press('Control+k');
-  await expect(shell().locator('.launcher')).toHaveCount(0);
+  await expect(shell().locator('dialog.launcher[open]')).toHaveCount(0);
   await expect(page()).toHaveCount(0);
   await cover.getByRole('button', { name: 'Open' }).click();
   await expect(cover).toContainText('Still locked. Try again.');
@@ -1175,5 +1175,13 @@ test('Mobius is locked when nobody is there, and opens for the person', async ()
   await cover.getByRole('button', { name: 'Open' }).click();
   await expect(cover).toHaveCount(0);
   await shell().keyboard.press('Control+k');
-  await expect(shell().getByRole('combobox', { name: /Find apps/ })).toBeVisible();
+  const find = shell().getByRole('combobox', { name: /Find apps/ });
+  await expect(find).toBeVisible();
+  // With the launcher open it is covered too, and is there again after.
+  await shell().evaluate(() => window.mobius.lock!.now());
+  await expect(cover).toBeVisible();
+  await expect(find).toBeHidden();
+  await cover.getByRole('button', { name: 'Open' }).click();
+  await expect(cover).toHaveCount(0);
+  await expect(find).toBeVisible();
 });

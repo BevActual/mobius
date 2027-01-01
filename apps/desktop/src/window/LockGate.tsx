@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { EmptyState } from '../common/basics/EmptyState';
 import { MobiusMark } from '../common/basics/MobiusMark';
@@ -32,11 +32,11 @@ export function LockGate({ locked: first, small = false }: { locked: boolean; /*
 }
 
 function Cover({ small }: { small: boolean }) {
-  const cover = useRef<HTMLDivElement>(null);
+  const cover = useRef<HTMLDialogElement>(null);
   const [asking, setAsking] = useState(false);
   const [said, setSaid] = useState('');
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const mine = cover.current;
     if (!mine) return;
     // Everything else in the window, and what is added to it while it is locked (a toast, a question of Mobius's).
@@ -47,11 +47,23 @@ function Cover({ small }: { small: boolean }) {
     close();
     const added = new MutationObserver(close);
     added.observe(document.body, { childList: true });
-    covering = mine;
+    // A modal one, as the launcher may stand open under it, and only the last one opened can be pressed. One that opens
+    // after it goes under it again.
     const before = document.activeElement;
-    mine.querySelector<HTMLElement>('.empty-state button, .lock-small')?.focus();
+    const onTop = () => { if (mine.open) mine.close(); mine.showModal(); mine.querySelector<HTMLElement>('.empty-state button, .lock-small')?.focus(); };
+    onTop();
+    const others = new MutationObserver((seen) => { if (seen.some((m) => m.target !== mine && (m.target as HTMLElement).hasAttribute('open'))) onTop(); });
+    others.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+    const again = () => { if (!mine.open) onTop(); };
+    mine.addEventListener('close', again);
+    // Even what is drawn above every layer is not seen (foot.css).
+    document.documentElement.dataset.locked = '';
+    covering = mine;
     return () => {
       added.disconnect();
+      others.disconnect();
+      mine.removeEventListener('close', again);
+      delete document.documentElement.dataset.locked;
       covering = null;
       for (const el of shut) el.inert = false;
       if (before instanceof HTMLElement) before.focus({ preventScroll: true });
@@ -67,7 +79,7 @@ function Cover({ small }: { small: boolean }) {
   }, []);
 
   return createPortal(
-    <div ref={cover} className="lock-cover" role="dialog" aria-modal="true" aria-label="Mobius is locked" data-small={small || undefined}>
+    <dialog ref={cover} className="lock-cover" onCancel={(e) => e.preventDefault()} aria-label="Mobius is locked" data-small={small || undefined}>
       {small ? <button type="button" className="lock-small" disabled={asking} onClick={() => void open()}><MobiusMark size={18} /> Mobius is locked. Open</button> : (
         <>
           <div className="window-stopped-bar" data-tauri-drag-region><WindowButtons /></div>
@@ -75,5 +87,5 @@ function Cover({ small }: { small: boolean }) {
           <p className="lock-said" role="status">{said}</p>
         </>
       )}
-    </div>, document.body);
+    </dialog>, document.body);
 }
