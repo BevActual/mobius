@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { ConversationInfo } from '@mobius/shared';
 import { useForesightState } from '../apps/home/foresight';
+import { useWatches } from '../common/watch/watches';
 import type { Moved } from './phone-apps';
 
 interface About { conversations: readonly ConversationInfo[]; foresight: boolean; onMoved: (to: Moved) => void }
@@ -26,14 +27,14 @@ export function usePhone(active: boolean, about: About): void {
     });
   }, [active]);
 
-  const { ready } = useForesightState();
-  const keys = [...about.conversations.filter((c) => c.waiting > 0).map((c) => `chat:${c.id}`), ...(about.foresight ? ready.map((r) => `ready:${r.id}`) : [])].join('\n');
+  const { ready } = useForesightState(), { told, ready: read } = useWatches();
+  const keys = [...told.map((t) => `told:${t.id}`), ...about.conversations.filter((c) => c.waiting > 0).map((c) => `chat:${c.id}`), ...(about.foresight ? ready.map((r) => `ready:${r.id}`) : [])].join('\n');
   const known = useRef<ReadonlySet<string> | null>(null);
   useEffect(() => {
-    if (!active) return;
+    if (!active || !read) return;
     const now = keys ? keys.split('\n') : [], was = known.current;
     known.current = new Set(now);
     // What waited already when Mobius opened isn't news, and someone looking at Mobius sees it here.
     if (was && newlyWaiting(was, now) && !document.hasFocus()) void window.mobius.phone?.tell().catch(() => undefined);
-  }, [active, keys]);
+  }, [active, keys, read]);
 }

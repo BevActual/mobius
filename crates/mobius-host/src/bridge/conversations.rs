@@ -20,6 +20,15 @@ fn project_page(project: &crate::spaces::projects::Project) -> String {
     format!("Projects/{}.md", crate::spaces::projects::folder_of(&project.name))
 }
 
+/// Told with a message sent from the Browser while a page is open. Without it a small model answered that it can't see
+/// "this page". Neither the address nor the title is here: both are the page's own words, and an address can hold a key.
+const PAGE_OPEN: &str = "The person is in the Browser with a web page open in front of them: \"this page\", \"here\", or an ask that names no other place is about that page, and you can see and use it. browser.read gives its words. To fill or press something on it, first browser.look, then browser.act. It may be another page, or changed, since you last looked: look again for each new ask about it. Never answer that you have no access to the page before trying.";
+
+/// Whether the tab in front shows a web page. A private one is left to the person to speak of.
+fn page_is_open(tabs: &[(String, String, String, bool)], private: impl Fn(&str) -> bool) -> bool {
+    tabs.iter().any(|(id, url, _, active)| *active && !private(id) && (url.starts_with("http://") || url.starts_with("https://")))
+}
+
 impl Bridge {
     /// A conversation's messages: what Mobius's own agent and Antigravity said in it, turn by turn in the order
     /// the person asked them (a chat can move between the two when the person picks another model).
@@ -80,8 +89,12 @@ impl Bridge {
 
     /// A turn's instructions: the conversation's, and when it was sent from Code with a project open, that project's
     /// own rule files (AGENTS.md, CLAUDE.md, .cursorrules), scanned first.
+    /// From the Browser with a page open, that there is one.
     pub(super) fn instructions_with_code(&self, r: &crate::assistant::agent::SendRequest) -> String {
         let usual = self.instructions_for(&r.conversation);
+        if r.app.as_deref() == Some("browser") && self.browser.get().is_some_and(|b| page_is_open(&b.list(), |tab| b.is_private(tab))) {
+            return format!("{usual}\n\n{PAGE_OPEN}");
+        }
         let Some(project) = r.code_project.as_deref().filter(|_| r.app.as_deref() == Some("code")) else { return usual };
         let Ok(dir) = self.code.project_dir(project) else { return usual };
         let beside: Vec<(&str, PathBuf)> = r.code_beside.iter().filter(|n| *n != project).filter_map(|n| Some((n.as_str(), self.code.project_dir(n).ok()?))).filter(|(_, d)| d.is_dir()).collect();
@@ -738,5 +751,20 @@ impl Bridge {
             }
             None => failed("Those settings are not valid."),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::page_is_open;
+
+    #[test]
+    fn a_model_is_told_of_the_page_in_front_but_not_of_a_private_or_empty_one() {
+        let tab = |id: &str, url: &str, active| (id.to_owned(), url.to_owned(), String::new(), active);
+        let private = |id: &str| id == "p";
+        assert!(page_is_open(&[tab("a", "", false), tab("b", "https://a.example/", true)], private));
+        assert!(!page_is_open(&[tab("a", "https://a.example/", false), tab("b", "", true)], private), "a new tab is in front");
+        assert!(!page_is_open(&[tab("p", "https://a.example/", true)], private));
+        assert!(!page_is_open(&[], private));
     }
 }

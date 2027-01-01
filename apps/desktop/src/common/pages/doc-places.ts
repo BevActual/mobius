@@ -1,5 +1,5 @@
 /**
- * Where you were in a document: how far down, and what was chosen. Kept while Mobius is open, so going back to a
+ * Where you were in a document: how far down, and what was chosen. Kept (useKeptPlace.ts), so going back to a
  * document (by its work tab, the launcher, its app's list) shows it as it was left, not from its top.
  */
 export interface DocPlace { top: number; from: number; to: number }
@@ -29,8 +29,8 @@ export function keptView<T>(key: string): T | null { return viewOf<T>(key) ?? (k
 
 /** The place kept, fitted to a document `size` long now (it may have been changed since). */
 export function placeOf(key: string, size: number): DocPlace | null {
-  const p = viewOf<DocPlace>(key);
-  if (!p) return null;
+  const p = keptView<DocPlace>(key);
+  if (!p || typeof p !== 'object') return null;
   const fit = (n: number) => Math.max(1, Math.min(Math.round(n), Math.max(1, size - 1)));
   return { top: Math.max(0, p.top), from: fit(p.from), to: fit(p.to) };
 }

@@ -1240,6 +1240,18 @@ fn with_many_tools_a_turn_is_offered_its_apps_and_adds_others_by_kind_for_the_re
 }
 
 #[test]
+fn asked_to_tell_when_something_happens_a_model_is_told_to_offer_to_watch_for_it() {
+    let mut w = world(10);
+    let long = "Does a thing in the app, carefully. ".repeat(400);
+    for name in ["files.read", "sheets.read", "db.query", "db.list", "watch.add"] {
+        w.core.register_tool(ToolSpec::new(name, &long, &format!("{}.read", name.split('.').next().unwrap())).unwrap(), Box::new(|_| Ok(json!([])))).unwrap();
+    }
+    let system = |ask: &str| request_of(&w.engine.start(&w.core, vec![], ask, 1).1).system.clone();
+    assert!(system("Tell me when B3 goes over 60").contains("offer to watch"));
+    assert!(!system("What is in B3?").contains("offer to watch"), "without the tools there is nothing to say");
+}
+
+#[test]
 fn a_turn_whose_words_name_an_app_is_offered_its_tools_at_once() {
     let mut w = world(10);
     let long = "Does a thing in the app, carefully. ".repeat(120);
@@ -1257,6 +1269,11 @@ fn a_turn_whose_words_name_an_app_is_offered_its_tools_at_once() {
     assert_eq!(mobius_agent::engine::kinds_named("turn off notifications"), ["settings"]);
     assert_eq!(mobius_agent::engine::kinds_named("bigger font please"), ["settings"]);
     assert!(mobius_agent::engine::kinds_named("Add a finding to my Findings database: typing in a new file opens Settings").iter().all(|k| *k == "db"), "only mentioned");
+    for ask in ["Tell me when the budget total in B3 goes over 60", "Let me know when my list gets a new row", "Keep an eye on the plan"] {
+        assert!(mobius_agent::engine::kinds_named(ask).contains(&"watch"), "{ask}");
+    }
+    assert_eq!(mobius_agent::engine::kinds_named("On the website http://127.0.0.1:8094/ pick the blue one"), ["web", "browser"]);
+    assert_eq!(mobius_agent::engine::kinds_named("tell me what 18% of 2,450 is"), Vec::<&str>::new());
     assert_eq!(mobius_agent::engine::kinds_named("make me a picture of a harbor"), ["photos", "images"]);
     assert_eq!(mobius_agent::engine::kinds_named("what do the comments say"), ["comments"]);
     assert!(mobius_agent::engine::kinds_named("Rename the 20 photos in the Lisbon trip folder").is_empty(), "photos as files");

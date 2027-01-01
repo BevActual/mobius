@@ -327,15 +327,15 @@ function usePagesKept(tabs: readonly BrowserTabState[], split: { first: string; 
 let historyAsked = false;
 
 /**
- * Where the list of pages opens over the page, it is only there while it is open. What it does beside drawing (above) and
+ * The list of pages is only there while it stands open at the left, or is opened over the page. What it does beside drawing (above) and
  * its keys go on here meanwhile: Ctrl+Shift+A finds a page, Ctrl+H opens History, Ctrl+Alt+Left and Right change the space.
  */
-function ListAway({ tabs, split, onList, onNewTab }: { tabs: readonly BrowserTabState[]; split: { first: string; second: string } | null; onList: () => void; onNewTab: () => void }) {
+function ListAway({ tabs, split, onList, onFind, onNewTab }: { tabs: readonly BrowserTabState[]; split: { first: string; second: string } | null; onList: () => void; /** The list, with the keyboard in its search. */ onFind: () => void; onNewTab: () => void }) {
   usePagesKept(tabs, split);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || !(e.ctrlKey || e.metaKey)) return;
-      if (e.shiftKey && !e.altKey && e.code === 'KeyA') { e.preventDefault(); onList(); }
+      if (e.shiftKey && !e.altKey && e.code === 'KeyA') { e.preventDefault(); onFind(); }
       else if (!e.shiftKey && !e.altKey && e.code === 'KeyH') { e.preventDefault(); historyAsked = true; onList(); }
       else if (e.altKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
@@ -553,8 +553,6 @@ export function BrowserSidebar({ tabs, onNewTab, downloads, pinnedPages, onPinPa
           </ul>
         )}
         <div className="tab-lists" onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) drag.end(); }}>
-          {/* Two halves, side by side where the list opens under the address: the pages, then what is kept. */}
-          <div className="tab-half">
           {(pinned.length > 0 || folders.length > 0) && (
             <section className="ui-side-section">
               <div className="side-head"><span className="side-title">Pinned</span></div>
@@ -587,8 +585,6 @@ export function BrowserSidebar({ tabs, onNewTab, downloads, pinnedPages, onPinPa
             </ul>
             {searching && open.length === 0 && pinned.length === 0 && saved.length === 0 && pastPages.length === 0 && <p className="tabs-empty">Nothing matches.</p>}
           </section>
-          </div>
-          <div className="tab-half">
           {onRead && (later.length > 0 || reading !== null) && (
             // Read later, as Safari's Reading List: an article opens in reader mode, in place of the page.
             <section className="ui-side-section read-later">
@@ -640,7 +636,6 @@ export function BrowserSidebar({ tabs, onNewTab, downloads, pinnedPages, onPinPa
               </button>
             </section>
           )}
-          </div>
         </div>
         <div className="tabs-foot">
           <div className="spaces-bar">
@@ -1076,6 +1071,9 @@ function BrowserPages({ app, url, active, tabs, split, reading, onRead, alone, a
   const pages = pagesHere(sp, tabs);
   const list = panels?.panels.find((p) => p.id === 'list');
   const openList = () => { if (list) panels?.toggle(list.id); };
+  const findPage = () => { if (list && panels) (panels.seek ?? panels.toggle)(list.id); };
+  // Standing at the left, the list has every page and New tab, so the bar has the open one's address alone.
+  const beside = list?.stands === true && list.shown;
   const show = (t: BrowserTabState) => { window.mobius.browser.activate(t.id); if (reading) onRead?.(); };
   const newTab = () => {
     void window.mobius.browser.open().then((id) => {
@@ -1088,8 +1086,8 @@ function BrowserPages({ app, url, active, tabs, split, reading, onRead, alone, a
   const title = url !== (active?.url ?? '') ? hostOf(url) : active?.title || (url ? hostOf(url) : 'New tab');
   return (
     <>
-      {!list?.shown && <ListAway tabs={tabs} split={split} onList={openList} onNewTab={newTab} />}
-      <PageRow pages={pages} active={active} alone={alone} onShow={show} onMenu={(t, x, y) => setMenu({ id: t.id, x, y })} onNewTab={newTab} onList={openList} listKeys={list?.keys ? describeCombo(list.keys, window.mobius.platform) : 'Alt+L'}
+      {!list?.shown && <ListAway tabs={tabs} split={split} onList={openList} onFind={findPage} onNewTab={newTab} />}
+      <PageRow pages={beside ? [] : pages} active={active} alone={alone} beside={beside} onShow={show} onMenu={(t, x, y) => setMenu({ id: t.id, x, y })} onNewTab={newTab} onList={openList} listKeys={list?.keys ? describeCombo(list.keys, window.mobius.platform) : 'Alt+L'}
         icon={<PageIcon app={app} tab={active} url={url} title={title} onMenu={(x, y) => { if (active) setMenu({ id: active.id, x, y }); }} />}>
         {children}
       </PageRow>

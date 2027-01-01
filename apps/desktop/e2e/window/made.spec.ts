@@ -404,3 +404,58 @@ test('Style stays open at the side in Docs and in Sheets: choice after choice, t
   await style.click();
   await expect(side).toBeHidden();
 });
+
+test('a question about a card on the Desk grows it into the answer, which can change it, and it folds back', async () => {
+  const trip = (rows: [string, string][]) => ({ title: 'Lisbon in March', rows: rows.map(([text, note]) => ({ text, note, done: false })) });
+  await start([
+    callsTool('show-card', { ...trip([['Thursday, March 11', 'Fly out at 9:35'], ['Friday at 10', 'The studio, in Alcântara'], ['Sunday the 14th', 'Fly home at 6:20 PM'], ['€660 of €900', 'Flights, hotel, getting around']]), on: 'desk' }),
+    says(['It is on your Desk.']),
+    callsTool('show-card', trip([['Thursday, March 11', 'Fly out at 9:35'], ['Friday at 10', 'The studio, in Alcântara'], ['Monday the 15th', 'Fly home at 6:20 PM'], ['€802 of €900', 'One more night is €142']])),
+    says(['It fits: €98 is left.']),
+    says(['The studio is a 14 minute walk.']),
+    callsTool('show-card', trip([['Thursday, March 11', 'Fly out at 9:35'], ['Tuesday the 16th', 'Fly home at noon']])),
+    says(['Two more nights.']),
+  ]);
+  await ask('Put my trip on my Desk');
+  await expect(desk().getByText('It is on your Desk.')).toBeVisible({ timeout: 20_000 });
+  await shell().keyboard.press('Escape');
+  await desk().getByRole('button', { name: 'Keep Lisbon in March' }).click();
+  const widget = desk().getByRole('region', { name: 'Widgets' }).locator('.dk-widget'), answer = desk().getByRole('region', { name: 'Your answer' }), grown = answer.getByRole('group', { name: 'Lisbon in March' });
+  await expect(widget.getByText('Sunday the 14th')).toBeVisible();
+  await shot('grow-before');
+  // It is named, so it is what is asked about: it grows into the answer, and is not in its place meanwhile.
+  await ask('Could I stay in Lisbon until Monday?');
+  await expect(grown).toBeVisible();
+  await expect(widget).toBeHidden();
+  await expect(grown.getByText('Monday the 15th')).toBeVisible({ timeout: 20_000 });
+  await expect(answer.getByText('It fits: €98 is left.')).toBeVisible();
+  expect(JSON.stringify(model.requests[2])).toContain('Sunday the 14th');
+  // The change is said once, in the card itself, and is only looked at until it is taken.
+  await expect(answer.getByText('Monday the 15th')).toHaveCount(1);
+  expect(fs.readFileSync(at('views/Desk/Widgets.json'), 'utf8')).not.toContain('Monday the 15th');
+  await shot('grow-answer');
+  await grown.getByRole('button', { name: 'Leave it as it was' }).click();
+  await expect(grown.getByText('Sunday the 14th')).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await expect(answer).toHaveCount(0);
+  await expect(widget).toBeVisible();
+  // Its own button opens it up with room to ask; taken this time, and taken back with Undo.
+  await widget.hover();
+  await widget.getByRole('button', { name: 'Ask about Lisbon in March' }).click();
+  await expect(grown.getByText('Sunday the 14th')).toBeVisible();
+  await shot('grow-ask');
+  await shell().keyboard.type('How far is the studio?');
+  await shell().keyboard.press('Enter');
+  await expect(answer.getByText('The studio is a 14 minute walk.')).toBeVisible({ timeout: 20_000 });
+  expect(JSON.stringify(model.requests.at(-1))).toContain('Sunday the 14th');
+  await shell().keyboard.type('And until Tuesday?');
+  await shell().keyboard.press('Enter');
+  await grown.getByRole('button', { name: 'Change the card' }).click();
+  // It folds back as it is now, and Undo puts back what was there.
+  await expect(answer).toHaveCount(0);
+  await expect(widget.getByText('Tuesday the 16th')).toBeVisible();
+  const undo = (await desk().locator('.ui-undo').boundingBox())!, field = (await desk().getByRole('combobox', { name: 'Find apps, pages and commands' }).boundingBox())!;
+  expect(undo.y + undo.height).toBeLessThanOrEqual(field.y);
+  await desk().getByRole('button', { name: 'Undo' }).click();
+  await expect(widget.getByText('Sunday the 14th')).toBeVisible();
+});

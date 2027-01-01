@@ -347,7 +347,7 @@ impl Bridge {
 }
 
 /// Refuses what is kept in another space, as `in_this_space` does for a tool that names one thing.
-fn not_elsewhere(closed: &mobius_workspace::files::Closed, path: &str) -> Result<(), String> {
+pub(super) fn not_elsewhere(closed: &mobius_workspace::files::Closed, path: &str) -> Result<(), String> {
     match closed.space_of(&crate::spaces::apart::key_of(path)) {
         Some(space) => Err(format!("it is kept in the person's space \"{}\", and this thread is in another", crate::spaces::projects::fenced(space))),
         None => Ok(()),

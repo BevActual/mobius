@@ -371,6 +371,13 @@ pub fn page(raw: &str, allow_private: bool) -> Result<Page, String> {
     Ok(Page { url: address.into(), title, text, labels })
 }
 
+/// A page whose code is already here, read from a browser, as `page` gives one.
+pub fn read_html(url: &str, html: &str) -> Page {
+    let (title, text) = whole_text(html);
+    let labels = shop::labels(html, &text);
+    Page { url: url.to_owned(), title, text, labels }
+}
+
 pub fn run(tool: &str, args: &Value, allow_private: bool) -> Result<String, String> {
     match tool {
         "web.search" => {

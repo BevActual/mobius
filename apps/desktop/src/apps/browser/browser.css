@@ -496,12 +496,18 @@
 @media (prefers-reduced-motion: reduce) { .page-loading { animation: none; } }
 @media (forced-colors: active) { .page-row { border: 1px solid CanvasText; } .page-open { outline: 2px solid Highlight; border-radius: 16px; } }
 
-/* The list of all pages, opened over the page: the pages at the left, what is kept at the right. Kept open at the side, or
-   in a small window, it is one column as before. */
-.tab-half { display: contents; }
-@media (min-width: 641px) {
-  .ui-over:has(.browser-side:not(.browser-history) .tab-half + .tab-half > *) { width: min(520px, calc(100% - 24px)); }
-  .ui-over .browser-side .tab-lists:has(> .tab-half + .tab-half > *) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--sp-3); align-items: start; }
-  .ui-over .browser-side .tab-half { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
-}
 .page-open > .findbar input:focus-visible { outline: none; box-shadow: none; }
+
+/* Standing at the left (`stands`), the tabs are the same list as in every other app: on the page's own ground, rows of one
+   height, the open one in the list's grey, and nothing between the list and its foot. */
+.app[data-one] .ui-dock[data-stands] .browser-side { --tab-row: var(--row-side); }
+.app[data-one] .ui-dock[data-stands] .browser-side :is(.tab, .from-mobius-filter) { border-radius: 12px; }
+.app[data-one] .ui-dock[data-stands] .browser-side :is(.tab:not([aria-current="page"]), .from-mobius-filter):hover { background: var(--group); }
+.app[data-one] .ui-dock[data-stands] .browser-side :is(.tab[aria-current="page"], .from-mobius-filter[aria-pressed="true"]) { background: var(--row-pick); }
+.app[data-one] .ui-dock[data-stands] .browser-side .favourite { border-radius: 12px; background: var(--group); box-shadow: none; }
+.app[data-one] .ui-dock[data-stands] .browser-side .favourite:hover { background: var(--row-pick); }
+.app[data-one] .ui-dock[data-stands] .browser-side .favourite[aria-current="page"] { background: var(--row-pick); }
+.app[data-one] .ui-dock[data-stands] .browser-side .tabs-foot { border-top: 0; }
+/* The list has the other pages then, so the address is the row itself rather than a field inside it. */
+.app[data-one] .page-row[data-beside] .page-open .address:not([data-editing]) input { background: none; }
+.app[data-one] .page-row[data-beside] .page-open .address:not([data-editing]) input:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }

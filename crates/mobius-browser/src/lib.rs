@@ -14,6 +14,7 @@ pub mod engine;
 pub mod extensions;
 pub mod favicon;
 pub mod find;
+pub mod glance;
 pub mod net_rules;
 pub mod page_actions;
 pub mod page_asks;

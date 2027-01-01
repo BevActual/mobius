@@ -731,6 +731,9 @@ impl AgentService {
                         info["why"] = json!(why);
                     }
                 }
+                if row.get("theirs") == Some(&Value::Bool(true)) {
+                    info["theirs"] = json!(true);
+                }
                 Some(info)
             })
             .collect();

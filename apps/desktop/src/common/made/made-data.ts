@@ -18,6 +18,9 @@ export interface MadeWorld {
   keep?: ((card: MadeCard) => void) | undefined;
 }
 
+/** The title of the card an answer changes, shown above it: the answer does not show it a second time. */
+export const ShownAbove = createContext<string | null>(null);
+
 const NOTHING: MadeWorld = { tasks: {}, events: [], tick: () => Promise.resolve(false), open: () => undefined, say: () => undefined, parts: {} };
 export const MadeWorldContext = createContext<MadeWorld>(NOTHING);
 export const useMadeWorld = (): MadeWorld => useContext(MadeWorldContext);

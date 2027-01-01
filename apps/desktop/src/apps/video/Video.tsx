@@ -8,6 +8,9 @@ import { ContextMenu, type ContextMenuItem } from '../../common/basics/ContextMe
 import { MAX_OVERLAYS, PLACES, addOverlay, changeDrawn, changeOverlay, removeOverlay, overlayLength, overlayTimeAt, type Overlay } from '../../common/media/cut-format';
 import { MAX_ZOOM, framingAt, pointNear, setFraming, type Framing } from '../../common/media/cut-points';
 import { backgroundCss, FILM_SIZES, MOVES, moveAt, moveToPoints, clipTimeAt, type FilmSize, type Move, CARD_COLOURS, MAX_CARD, MAX_SOUNDS, addSound, changeSound, removeSound, soundLength, soundTimeAt, type Sound, SHAPES, SPEEDS, cardInk, isCard, changedShots, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, timecode, MAX_DISSOLVE, type Cut, type Shape, type Shot, type TitleAt, type TitleSize } from '../../common/media/cut-format';
+import { keepView, keptView } from '../../common/pages/doc-places';
+import { useAtRest } from '../../common/pages/useKeptPlace';
+import { keepStop } from '../../common/pages/where-stopped';
 import { useFileReview } from '../../review/useFileReview';
 import type { VideoState } from './useVideo';
 import { ReviewActions, WhyThis } from '../../review/ReviewBar';
@@ -400,12 +403,22 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice, onOpe
       el.addEventListener('loadedmetadata', go, { once: true });
     });
   };
+  /** The cut a film opened with: it is shown where the film was left, and the next effect leaves it there. */
+  const openedWith = useRef<Cut | null>(null);
   useEffect(() => {
     setIndex(0); setT(0); setPlaying(false); setSelected(null); setSoundSel(null); setOverlaySel(null); player.current?.pause();
     history.current = emptyHistory();
-    if (cut.shots[0]) cue(0, cut.shots[0].in, false);
+    openedWith.current = cut;
+    // A film opens where it was left (Carry on, on the Desk), stopped.
+    const left = video.project ? keptView<number>(`video:${video.project}`) ?? 0 : 0, at = left > 0 && left < total ? locate(cut, left) : null;
+    if (at) { setT(left); cue(at.index, at.clipTime, false); } else if (cut.shots[0]) cue(0, cut.shots[0].in, false);
   }, [video.project]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!playing && cut.shots.length > 0) { const at = locate(cut, Math.min(t, total)); if (at) cue(at.index, at.clipTime, false); } }, [cut]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const opened = openedWith.current === cut; openedWith.current = null; if (!opened && !playing && cut.shots.length > 0) { const at = locate(cut, Math.min(t, total)); if (at) cue(at.index, at.clipTime, false); } }, [cut]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useAtRest(video.project, String(Math.round(t)), () => {
+    keepView(`video:${video.project}`, Math.round(t * 10) / 10);
+    keepStop(`video/${video.project}`, t >= 1 && total > 0 ? { words: `${timecode(Math.floor(t))} of ${timecode(Math.floor(total))}`, part: String(Math.round(t * 10) / 10) } : null);
+  });
 
   // A shot's speed and loudness change as they are set, without waiting for the next cue.
   useEffect(() => { const el = player.current; if (el && shot) { el.playbackRate = speedOf(shot); el.volume = shot.volume ?? 1; } }, [shot?.speed, shot?.volume, shot?.id]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -82,6 +82,9 @@ fn look(board: &Value, exists: &dyn Fn(&str) -> bool) -> Found {
             if ox > 0.0 && oy > 0.0 && ox * oy > (a.w * a.h).min(b.w * b.h) * 0.3 {
                 let (right, down) = (a.x + a.w + 20.0, a.y + a.h + 20.0);
                 f.wrong(format!("{} lies on top of {}. Move it clear: x {} or y {} is free of it.", b.who, a.who, looked::n(right), looked::n(down)));
+            } else if ox > 8.0 && oy > 8.0 {
+                let (right, down) = (a.x + a.w + 20.0, a.y + a.h + 20.0);
+                f.open(format!("{} lies over the edge of {}: x {} or y {} is free of it.", b.who, a.who, looked::n(right), looked::n(down)));
             }
         }
     }
@@ -119,5 +122,9 @@ mod tests {
         for part in ["color can't be \"red\"", "sticky s2 (\"Two\") lies on top of sticky s1 (\"One\"). Move it clear: x 200 or y 200", "note s3 (\"Three\") is left out", "shape can't be \"circle\"", "Plan files/a.png, which is not there", "goes to \"s9\", which is not on the board"] {
             assert!(all.contains(part), "{part}\n{all}");
         }
+        // Over an edge alone it may be meant, and touching is clear.
+        let two = |x: u32| look(&json!({ "items": [{ "id": "s1", "type": "sticky", "x": 0, "y": 0, "text": "One" }, { "id": "s2", "type": "sticky", "x": x, "y": 0, "text": "Two" }] }), &|_| true);
+        assert!(two(160).wrong.is_empty() && two(160).open[0].contains("over the edge of sticky s1 (\"One\"): x 200 or y 200"));
+        assert_eq!(two(180), Found::default());
     }
 }

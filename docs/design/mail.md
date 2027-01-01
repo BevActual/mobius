@@ -95,6 +95,24 @@ after its subject.
 first time still to come, with a day and time to change. One that names only a day, or days ("January 4 to 6"), gives them
 as an all-day event; without **All day**, it is at nine. An email that names none gets no guess: a day is chosen first.
 
+## At a glance
+
+Andrew, 1 January 2027, on making Mobius "seamless and magic": "Lets see it animated first", then "Go ahead".
+
+An email that says enough for it has **At a glance** beside its date: its days, costs and cities lift out of its words into one
+card over them (`MailLaid.tsx`), and go back into them when it closes.
+
+- **Found by rule, on this computer** (`mail-facts.ts`). No model is asked and nothing is sent: what stands there is the
+  email's own words. Quoted mail and signatures are left out, and so is a day that is only asked about ("if Monday suits you").
+- **Nothing is added up.** A total is there when the email gives one, last. "About €120" keeps its "about".
+- **A city counts only where the words say it is one**: after "to", "from", "in", or with its country or state. "Nice to meet
+  you" is no place.
+- **The map is Mobius's own Earth**, the one Maps has, so looking at it asks nothing of the web. It shows cities, not streets.
+  A line goes between two only where the email says so ("Porto to Lisbon").
+- **Each thing is a press from where it came from.** A cost or a city shows its words in the email; a day opens that day, where it
+  can be put in Calendar.
+- It is offered with three things of more than one kind, or a way between two cities, and never opens by itself.
+
 ## Done and Later on hover
 
 As in Superhuman, hovering a row in the Inbox shows Done and Later over its time, with their keys in the tooltips. They

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import earth from './data/earth.json';
+import earth from '../../common/earth/earth.json';
 import { parseMap, writeMap } from './maps-format';
 import { along, area, areaWords, bow, cityOfClock, countriesOf, distanceWords, findCities, metres, middle, readCities, readSpot, usesMiles } from './maps-geo';
 
@@ -67,7 +67,7 @@ it('the countries come out as closed shapes', () => {
 });
 describe('the countries', () => {
   it('are named where they are, and none is drawn across the whole map', async () => {
-    const all = countriesOf((await import('./data/earth.json')).default).features;
+    const all = countriesOf((await import('../../common/earth/earth.json')).default).features;
     const at = (name: string) => { const g = all.find((f) => f.properties?.['name'] === name)!.geometry as unknown as { type: string; coordinates: never }; return middle((g.type === 'Polygon' ? [g.coordinates] : g.coordinates as never[]).map((p: [number, number][][]) => p[0]!)).at.map(Math.round); };
     expect(at('Sweden')).toEqual([17, 63]);
     expect(at('Greenland')).toEqual([-41, 75]);
