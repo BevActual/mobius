@@ -1034,8 +1034,8 @@ test('a website has a rule of its own, and every website is asked about once for
 
 test('everything is backed up to a folder, and Mobius goes back to it', async () => {
   const drive = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-drive-'));
-  await start([], undefined, { MOBIUS_TEST_BACKUP_FOLDER: drive });
-  const userData = mobius!.userData;
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-backup-'));
+  await start([], userData, { MOBIUS_TEST_BACKUP_FOLDER: drive });
   const plan = path.join(userData, 'workspace', 'docs', 'Plan.md');
   fs.mkdirSync(path.dirname(plan), { recursive: true });
   fs.writeFileSync(plan, '# As it was');
@@ -1049,14 +1049,14 @@ test('everything is backed up to a folder, and Mobius goes back to it', async ()
   await expect.poll(() => shell().evaluate(() => window.mobius.preferences.get().then((p) => [p.backupWhen, p.backupTo]))).toEqual(['night', drive]);
   fs.writeFileSync(plan, '# Spoiled');
   await page().getByRole('button', { name: 'Choose…' }).click();
-  const dialog = shell().getByRole('dialog', { name: 'Go back to a backup' });
-  await expect(dialog.getByRole('radio')).toHaveCount(1);
+  const dialog = () => shell().getByRole('dialog', { name: 'Go back to a backup' });
+  await expect(dialog().getByRole('radio')).toHaveCount(1);
   await shell().evaluate(() => { (window.mobius.backup as { restart: () => Promise<void> }).restart = () => Promise.resolve(); });
-  await dialog.getByRole('button', { name: 'Go back and restart' }).click();
+  await dialog().getByRole('button', { name: 'Go back and restart' }).click();
   await expect.poll(() => fs.existsSync(path.join(userData, 'go-back.json')), { timeout: 30_000 }).toBe(true);
   // Nothing is replaced while Mobius is open.
   expect(fs.readFileSync(plan, 'utf8')).toBe('# Spoiled');
-  await mobius!.close();
+  await mobius!.close({ keepUserData: true });
   await start([], userData, { MOBIUS_TEST_BACKUP_FOLDER: drive });
   expect(fs.readFileSync(plan, 'utf8')).toBe('# As it was');
   await openSettings();
@@ -1064,5 +1064,5 @@ test('everything is backed up to a folder, and Mobius goes back to it', async ()
   await expect(row('Go back to a backup').getByRole('status')).toContainText('Mobius went back to today at');
   // What was there before going back is the newest backup now.
   await page().getByRole('button', { name: 'Choose…' }).click();
-  await expect(dialog.getByRole('radio')).toHaveCount(2);
+  await expect(dialog().getByRole('radio')).toHaveCount(2);
 });
