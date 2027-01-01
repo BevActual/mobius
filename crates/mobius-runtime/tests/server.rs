@@ -48,6 +48,7 @@ fn the_command_line_keeps_the_server_private_and_turns_on_tool_calls() {
     assert_eq!(args[at("--port") + 1], s.port.to_string());
     assert_eq!(args[at("-m") + 1], s.model.to_string_lossy());
     assert_eq!(args[at("-c") + 1], "8192");
+    assert_eq!(args[at("-np") + 1], "2", "the chat and a quick job beside it");
     assert_eq!(args[at("-ngl") + 1], "99");
     assert_eq!(args[at("--mmproj") + 1], "/m/mmproj-F16.gguf");
     assert!(args.iter().any(|a| a == "--jinja"), "the assistant needs tool calls");
