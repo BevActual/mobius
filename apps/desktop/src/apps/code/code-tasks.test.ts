@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { linkOutput, packageManager, parseJsonc, projectFile, projectTasks, vscodeTasks } from './code-tasks';
+import { fileTask, linkOutput, packageManager, parseJsonc, projectFile, projectTasks, vscodeTasks } from './code-tasks';
 
 describe('Run a task', () => {
+  it('runs the open file on its own where it is a program, and leaves a name a shell would misread', () => {
+    expect(fileTask('second.js')).toEqual({ command: 'node second.js', from: 'the open file', keep: false });
+    expect(fileTask('src/my tool.py')?.command).toBe('python3 "src/my tool.py"');
+    expect(fileTask('a.py', true)?.command).toBe('python a.py');
+    expect(fileTask('-x.sh')?.command).toBe('bash ./-x.sh');
+    for (const other of ['readme.md', 'app.ts', 'style.css', 'js', '$(rm).js', 'a"b.js']) expect(fileTask(other)).toBeNull();
+  });
+
   it('finds the scripts, Cargo commands and Makefile targets a project names', () => {
     const tasks = projectTasks({
       packageJson: JSON.stringify({ scripts: { build: 'tsc', dev: 'vite', test: 'vitest run', pretest: 'x', 'lint:fix': 'eslint --fix .', watch: 'tsc -w', bad: 3 } }),
