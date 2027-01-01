@@ -1,0 +1,133 @@
+{
+ "version": 2,
+ "tempo": 60,
+ "key": "C major",
+ "bars": 1,
+ "main": {
+  "volume": 1,
+  "fx": [
+   {
+    "id": "m",
+    "kind": "limiter",
+    "on": true,
+    "gain": 1,
+    "ceiling": -1,
+    "release": 0.05,
+    "truePeak": true,
+    "softClip": false
+   }
+  ]
+ },
+ "tracks": [
+  {
+   "id": "t1",
+   "color": "blue",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Synth",
+   "instrument": "analog",
+   "analog": {
+    "wave1": "triangle",
+    "wave2": "triangle",
+    "second": 0,
+    "sub": 0,
+    "noise": 0,
+    "cutoff": 3200,
+    "resonance": 0.1,
+    "drive": 0.1,
+    "filterEnv": 0,
+    "filterAttack": 0.001,
+    "filterDecay": 0.2,
+    "filterSustain": 1,
+    "track": 0.3,
+    "attack": 0.002,
+    "decay": 0.4,
+    "sustain": 0,
+    "release": 0.08,
+    "detune": 0
+   },
+   "volume": 0.8,
+   "clips": [
+    {
+     "id": "c1",
+     "start": 0,
+     "length": 4,
+     "name": "Synth",
+     "notes": [
+      {
+       "pitch": 60,
+       "start": 0,
+       "length": 0.18,
+       "velocity": 0.8,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 0
+        },
+        {
+         "beat": 0.16,
+         "value": 12
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "t2",
+   "color": "amber",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Air",
+   "instrument": "analog",
+   "analog": {
+    "wave1": "triangle",
+    "wave2": "triangle",
+    "second": 0,
+    "sub": 0,
+    "noise": 1,
+    "drift": 0,
+    "level": 11,
+    "cutoff": 900,
+    "resonance": 0.15,
+    "drive": 0,
+    "filterEnv": 0.5,
+    "filterAttack": 0.02,
+    "filterDecay": 0.14,
+    "filterSustain": 0,
+    "track": 0,
+    "attack": 0.02,
+    "decay": 0.14,
+    "sustain": 0,
+    "release": 0.06,
+    "detune": 0
+   },
+   "volume": 0.4,
+   "clips": [
+    {
+     "id": "c2",
+     "start": 0,
+     "length": 4,
+     "name": "Air",
+     "notes": [
+      {
+       "pitch": 127,
+       "start": 0,
+       "length": 0.16,
+       "velocity": 0.7,
+       "bend": [
+        {
+         "beat": 0,
+         "value": 7
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

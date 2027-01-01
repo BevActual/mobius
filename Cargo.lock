@@ -5717,6 +5717,7 @@ dependencies = [
  "symphonia-opus",
  "tempfile",
  "tract-onnx",
+ "vorbis-enc",
 ]
 
 [[package]]
@@ -11289,6 +11290,12 @@ dependencies = [
  "x25519-dalek",
  "zeroize",
 ]
+
+[[package]]
+name = "vorbis-enc"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f9bc2902a11f8e60b2c86a1dd69aa94439590852b81f5d34bcd73c6f6ed4394"
 
 [[package]]
 name = "vswhom"

@@ -562,7 +562,8 @@ A studio for writing, recording and mixing songs.
   track's device; they come with Mobius and need no download. A louder note is played louder, not just turned up. **From Mobius** lists songs with a part Mobius wrote that you have not kept yet. The
   last song you had open opens when you come back. Right-click a song to delete it; Music asks first.
 - **The top bar** holds **Add** (a track, or a MIDI file), Play (Space), Stop (twice, or Enter, to go back to the start)
-  and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end. Where the song is, its tempo,
+  and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end; **Export as a loop** there saves an Ogg that goes
+  round with no gap, for a game. Where the song is, its tempo,
   meter and key stand over the tracks, to read and to change, with the metronome (K).
 - **A song from words**, on the first page or under **Make**, **Song** in the Browser, makes a whole song with singing. Say
   what it is, write the words or leave them empty to have them written, and choose the voice and the length. It opens as

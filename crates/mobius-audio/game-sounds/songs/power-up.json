@@ -1,0 +1,157 @@
+{
+ "version": 2,
+ "tempo": 60,
+ "key": "C major",
+ "bars": 1,
+ "main": {
+  "volume": 1,
+  "fx": [
+   {
+    "id": "m",
+    "kind": "limiter",
+    "on": true,
+    "gain": 4,
+    "ceiling": -1,
+    "release": 0.05,
+    "truePeak": true,
+    "softClip": false
+   }
+  ]
+ },
+ "tracks": [
+  {
+   "id": "t1",
+   "color": "blue",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Synth",
+   "instrument": "analog",
+   "analog": {
+    "wave1": "pulse",
+    "wave2": "pulse",
+    "second": 0,
+    "sub": 0,
+    "noise": 0,
+    "cutoff": 2600,
+    "resonance": 0.1,
+    "drive": 0.1,
+    "filterEnv": 0,
+    "filterAttack": 0.001,
+    "filterDecay": 0.2,
+    "filterSustain": 1,
+    "track": 0.3,
+    "attack": 0.002,
+    "decay": 0.14,
+    "sustain": 0.1,
+    "release": 0.08,
+    "detune": 0,
+    "width": 0.3
+   },
+   "volume": 0.6,
+   "fx": [
+    {
+     "id": "r",
+     "kind": "reverb",
+     "on": true,
+     "size": 0.8,
+     "damp": 0.5,
+     "mix": 0.15
+    }
+   ],
+   "clips": [
+    {
+     "id": "c1",
+     "start": 0,
+     "length": 4,
+     "name": "Synth",
+     "notes": [
+      {
+       "pitch": 60,
+       "start": 0,
+       "length": 0.1,
+       "velocity": 0.6
+      },
+      {
+       "pitch": 64,
+       "start": 0.065,
+       "length": 0.1,
+       "velocity": 0.65
+      },
+      {
+       "pitch": 67,
+       "start": 0.13,
+       "length": 0.1,
+       "velocity": 0.7
+      },
+      {
+       "pitch": 72,
+       "start": 0.195,
+       "length": 0.1,
+       "velocity": 0.75
+      },
+      {
+       "pitch": 76,
+       "start": 0.26,
+       "length": 0.1,
+       "velocity": 0.8
+      },
+      {
+       "pitch": 79,
+       "start": 0.325,
+       "length": 0.1,
+       "velocity": 0.85
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "t2",
+   "color": "amber",
+   "pan": 0,
+   "muted": false,
+   "solo": false,
+   "name": "Bell",
+   "instrument": "mallet",
+   "mallet": {
+    "resonator": "bell",
+    "decay": 0.9,
+    "material": 0.8,
+    "hardness": 0.7,
+    "position": 0.3,
+    "noise": 0,
+    "noiseTone": 0.5,
+    "noiseLength": 0.05,
+    "vary": 0
+   },
+   "volume": 0.55,
+   "fx": [
+    {
+     "id": "r",
+     "kind": "reverb",
+     "on": true,
+     "size": 1,
+     "damp": 0.5,
+     "mix": 0.2
+    }
+   ],
+   "clips": [
+    {
+     "id": "c2",
+     "start": 0,
+     "length": 4,
+     "name": "Bell",
+     "notes": [
+      {
+       "pitch": 84,
+       "start": 0.39,
+       "length": 0.7,
+       "velocity": 0.8
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
