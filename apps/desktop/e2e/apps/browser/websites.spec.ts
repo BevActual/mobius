@@ -6,7 +6,7 @@ import { callsTool, type ModelFixture } from '../../model-fixture';
 import { startWebPages, type WebPages } from '../../web-pages';
 import { act, commit, look, open, say, startSite, startWorker, type Site } from './website-jobs';
 
-/** Ten jobs on made-up websites, from the question in the panel to what the site receives (docs/design/websites.md). */
+/** Whole jobs on made-up websites, from the question in the panel to what the site receives (docs/design/websites.md). */
 test.skip(!process.env.MOBIUS_E2E_LOCAL, 'the made-up sites are pages of the local run (e2e/web-pages.ts)');
 
 let pages: WebPages;
@@ -204,6 +204,17 @@ test('someone who set the Browser to always ask is asked at every round', async 
     await expect.poll(() => shown.locator('#a').inputValue()).toBe(text);
   }
   await ends('Done.');
+});
+
+test('a site with a rule of its own is only looked at', async () => {
+  const s = await site({ '/': PAGE('My bank', '<label>Amount <input id="a"></label><p>Balance 1,204.50</p>') });
+  await start([open(s.origin), look(), act(s, (t) => [{ do: 'fill', n: t.n('Amount'), text: '900' }]),
+    (t) => { expect(t.last).toContain('you may only look on this website'); return say('The rest is yours to do.')(); }],
+  { websiteRules: [{ site: s.host.split(':')[0]!, rule: 'look' }] });
+  await ask('Move 900 to savings');
+  await ends('The rest is yours to do.');
+  await expect(use()).toHaveCount(0);
+  expect(await (await pages.page(new RegExp(s.host))).locator('#a').inputValue()).toBe('');
 });
 
 test('Take over stops it on the page, and the person’s own changes are seen when it goes on', async () => {

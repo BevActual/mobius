@@ -18,6 +18,9 @@ to page and attaches files from your workspace.
 **Settings › What Mobius can do › What Mobius may do in each app** sets Browser to **Always ask**: then Mobius asks at every
 round of steps, not once for the site. **Off** keeps it out of web pages.
 
+One website can have a rule of its own: **Ask every time**, or **Only look**, where Mobius reads the page and never
+fills in or presses anything. The rule covers all of that site.
+
 ## What it can't do
 
 - It can't see into some parts of a page that come from another site, such as a payment box. Those are yours to fill in.

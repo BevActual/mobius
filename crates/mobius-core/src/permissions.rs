@@ -158,7 +158,7 @@ impl Policy {
             return Verdict::Allow { consume: None };
         }
         let floor = self.is_floor(capability);
-        let rule = |effect: RuleEffect| self.rules.iter().chain(project).any(|r| r.effect == effect && r.capability == *capability && (resource_matches(r.resource.as_deref(), resource) || (effect != RuleEffect::Allow && is_the_folder(r.resource.as_deref(), resource))));
+        let rule = |effect: RuleEffect| self.rules.iter().chain(project).any(|r| r.effect == effect && r.capability == *capability && (resource_matches(r.resource.as_deref(), resource) || (effect != RuleEffect::Allow && (is_the_folder(r.resource.as_deref(), resource) || is_on_the_site(r.resource.as_deref(), resource)))));
         let denied_by_rule = rule(RuleEffect::Deny);
         let always_ask = principal.kind == PrincipalKind::Agent && rule(RuleEffect::Ask);
         let mut standing = false;
@@ -239,6 +239,20 @@ pub fn is_reversible(capability: &Capability) -> bool {
 /// rule that refuses or asks reaches that far; what is allowed is what is in the folder.
 fn is_the_folder(pattern: Option<&str>, resource: Option<&str>) -> bool {
     pattern.and_then(|p| p.strip_suffix("/*")).is_some_and(|folder| resource == Some(folder))
+}
+
+/// What the pattern of a rule for a whole website begins with: `site:claims.example`.
+pub const SITE: &str = "site:";
+/// Filling in and clicking on a website, and the step there that can't be taken back.
+pub const USE_A_SITE: &str = "browser.act";
+pub const FINISH_ON_A_SITE: &str = "browser.commit";
+
+/// Whether a call is on the website a rule is about: that host or one under it, whatever the scheme or the port. Only a
+/// rule that refuses or asks is written so; what is allowed names one exact origin.
+fn is_on_the_site(pattern: Option<&str>, resource: Option<&str>) -> bool {
+    let (Some(site), Some((_, rest))) = (pattern.and_then(|p| p.strip_prefix(SITE)), resource.and_then(|r| r.split_once("://"))) else { return false };
+    let host = rest.split(['/', ':']).next().unwrap_or_default().trim_end_matches('.').to_ascii_lowercase();
+    !site.is_empty() && (host == site || host.strip_suffix(site).is_some_and(|under| under.ends_with('.')))
 }
 
 /// `None` matches every resource. A pattern ending in `*` matches by prefix (write patterns as `https://host/*`,
@@ -375,6 +389,22 @@ mod tests {
             p.set_rules(vec![Rule { capability: cap("files.write"), resource: Some("notes/*".into()), effect }]);
             assert_eq!(p.evaluate(&[], NOW, &agent, &cap("files.write"), Some("notes")), on_folder, "{effect:?}");
             assert_eq!(p.evaluate(&[], NOW, &agent, &cap("files.write"), Some("notes 2")), Verdict::Ask, "{effect:?}");
+        }
+    }
+
+    #[test]
+    fn a_rule_for_a_website_covers_all_of_it_and_nothing_that_looks_like_it() {
+        let who = agent("main");
+        for (effect, want) in [(RuleEffect::Deny, Verdict::Deny), (RuleEffect::Ask, Verdict::AskPerson), (RuleEffect::Allow, Verdict::Ask)] {
+            let mut p = Policy::default_floors();
+            p.set_rules(vec![Rule { capability: cap("browser.act"), resource: Some("site:claims.example".into()), effect }]);
+            let on = |site: &str| p.evaluate(&[], NOW, &who, &cap("browser.act"), Some(site));
+            for site in ["https://claims.example", "http://claims.example", "https://claims.example:8443", "https://www.claims.example", "https://claims.example."] {
+                assert_eq!(on(site), want, "{site}");
+            }
+            for site in ["https://myclaims.example", "https://claims.example.evil.test", "https://evil.test"] {
+                assert_eq!(on(site), Verdict::Ask, "{site}");
+            }
         }
     }
 

@@ -1590,7 +1590,7 @@ impl Bridge {
                 if before["computerUse"] != value["computerUse"] {
                     self.offer_computer(value["computerUse"] == Value::Bool(true));
                 }
-                if before["appAccess"] != value["appAccess"] || before["computerUse"] != value["computerUse"] {
+                if ["appAccess", "computerUse", "websiteUse", "websiteRules"].iter().any(|k| before[k] != value[k]) {
                     if let Err(e) = self.core.call("permissions.set_rules", crate::assistant::access::rules_of(&value), Duration::from_secs(5)) {
                         eprintln!("[mobius] what Mobius may do in each app could not be set: {e:?}");
                     }

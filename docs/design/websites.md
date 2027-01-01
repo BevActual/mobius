@@ -17,6 +17,11 @@ and the files the card named. A later call is answered for the person only for t
 app set to **Always ask** is asked each time. The event says which of the two a yes means (`for_job`), so the card never
 promises more than it does.
 
+Settings keep two more things: `websiteUse` (`job`, or `ask` at every round) and `websiteRules` (a bare host, and `ask` or
+`look`). `access.rs` turns them into the core's rules, written `site:claims.example` for a whole site with its subdomains.
+They only make it stricter: where two rules meet, the stricter one counts. `look` refuses `browser.act` and
+`browser.commit`, and Mobius is told to say so and not to look for a way round. Mobius can't change either setting.
+
 ## In the page
 
 `page_look.js` and `page_act.js` (crates/mobius-browser) run in Mobius's own world of the page, apart from the page's

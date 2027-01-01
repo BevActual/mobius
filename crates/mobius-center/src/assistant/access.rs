@@ -62,6 +62,26 @@ pub fn rules(access: &Value) -> Value {
     json!({ "rules": out })
 }
 
+/// What the person set for using websites. Every one of these only makes it stricter: what can't be taken back is asked
+/// about every time anyway, and without a rule one yes covers a site for the job (the engine keeps that).
+fn on_websites(preferences: &Value) -> Vec<Value> {
+    use mobius_core::permissions::{FINISH_ON_A_SITE, SITE, USE_A_SITE};
+    let mut out = Vec::new();
+    if preferences["websiteUse"] == "ask" {
+        out.push(json!({ "capability": USE_A_SITE, "effect": "ask" }));
+    }
+    for r in preferences["websiteRules"].as_array().into_iter().flatten() {
+        let Some(site) = r["site"].as_str() else { continue };
+        let resource = format!("{}{site}", SITE);
+        if r["rule"] == "look" {
+            out.extend([USE_A_SITE, FINISH_ON_A_SITE].map(|c| json!({ "capability": c, "resource": resource, "effect": "deny" })));
+        } else {
+            out.push(json!({ "capability": USE_A_SITE, "resource": resource, "effect": "ask" }));
+        }
+    }
+    out
+}
+
 /// What Mobius may do in other programs once the person turns computer use on: look and act without asking each
 /// program. Pressing what sends, pays, deletes or confirms (computer.commit) is a floor and is asked every time.
 const COMPUTER: &[&str] = &["computer.list", "computer.read", "computer.open", "computer.focus", "computer.act"];
@@ -72,6 +92,7 @@ pub fn rules_of(preferences: &Value) -> Value {
     // Pointing at something on Mobius's own screen reads and changes nothing; nor does a card, whose rows are each
     // looked at under their own app's level (bridge/made.rs).
     if let Some(list) = all["rules"].as_array_mut() {
+        list.extend(on_websites(preferences));
         list.extend(["show.point", "show.card"].map(|c| json!({ "capability": c, "effect": "allow" })));
     }
     if preferences["computerUse"] == Value::Bool(true)
@@ -85,6 +106,20 @@ pub fn rules_of(preferences: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_website_may_be_asked_about_every_time_or_only_looked_at() {
+        let none = rules_of(&json!({ "appAccess": {}, "websiteUse": "job", "websiteRules": [] })).to_string();
+        assert!(!none.contains("browser."), "one yes covers the job");
+        let set = rules_of(&json!({ "appAccess": {}, "websiteUse": "ask", "websiteRules": [{ "site": "mybank.example", "rule": "look" }, { "site": "claims.example", "rule": "ask" }] }));
+        let web: Vec<Value> = set["rules"].as_array().unwrap().iter().filter(|r| r["capability"].as_str().unwrap().starts_with("browser.")).cloned().collect();
+        assert_eq!(web, [
+            json!({ "capability": "browser.act", "effect": "ask" }),
+            json!({ "capability": "browser.act", "resource": "site:mybank.example", "effect": "deny" }),
+            json!({ "capability": "browser.commit", "resource": "site:mybank.example", "effect": "deny" }),
+            json!({ "capability": "browser.act", "resource": "site:claims.example", "effect": "ask" }),
+        ]);
+    }
 
     #[test]
     fn computer_use_on_lets_mobius_look_and_act_but_never_covers_commit() {

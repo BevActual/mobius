@@ -1421,6 +1421,19 @@ fn run_everything_uses_a_site_but_still_asks_before_what_is_final_there() {
 }
 
 #[test]
+fn a_site_it_may_only_look_at_is_not_used_and_it_is_told_to_say_so() {
+    let (mut w, acts, _) = page_world();
+    w.core.set_rules(vec![mobius_core::permissions::Rule { capability: mobius_core::model::Capability::new("browser.act").unwrap(), resource: Some("site:claims.example".into()), effect: mobius_core::permissions::RuleEffect::Deny }]).unwrap();
+    let act = |id: &str, site: &str| call(id, "browser.act", json!({ "site": site, "steps": [] }));
+    let provider = ScriptedProvider::new(vec![calls("", vec![act("c1", "https://www.claims.example")]), calls("", vec![act("c2", "https://shop.example")])]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "file my claim", 1);
+    asks(&mut w, &mut turn, &provider, step);
+    assert_eq!(acts.load(Ordering::SeqCst), 0);
+    let told = serde_json::to_string(&provider.requests().last().unwrap().messages).unwrap();
+    assert!(told.contains("you may only look on this website"), "{told}");
+}
+
+#[test]
 fn an_app_set_to_always_ask_is_asked_at_each_round_on_a_site() {
     let (mut w, acts, _) = page_world();
     w.core.set_rules(vec![mobius_core::permissions::Rule { capability: mobius_core::model::Capability::new("browser.act").unwrap(), resource: None, effect: mobius_core::permissions::RuleEffect::Ask }]).unwrap();

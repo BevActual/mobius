@@ -18,6 +18,7 @@ use crate::message::{Message, ToolCall};
 use crate::proof;
 use crate::provider::{ChatRequest, Completion, ProviderError, ToolDef};
 use crate::review::{Verdict, parse_verdict, review_request};
+use crate::sites;
 use crate::sums;
 use crate::untrusted;
 
@@ -587,7 +588,7 @@ pub struct Turn {
     web_for_turn: bool,
     /// The sites the person allowed Mobius to use for this job, each with the files it may give them: browser.act runs
     /// there without asking again until the turn ends. What can't be taken back (browser.commit) still asks each time.
-    sites_for_turn: Vec<(String, Vec<String>)>,
+    sites_for_turn: Vec<sites::Job>,
     /// The calls of each capped tool let through this turn, by id: a call counted early is not counted again.
     ran: HashMap<String, HashSet<String>>,
     /// What the person said while Mobius worked, with when, not yet given to the model: it goes in before the next
@@ -1234,7 +1235,7 @@ impl Engine {
         if approved && core.take_for_turn(request_id) {
             turn.web_for_turn = true;
         }
-        if approved && parked.for_job && let Some(job) = site_job(&parked.call) {
+        if approved && parked.for_job && let Some(job) = sites::job_of(&parked.call) {
             turn.sites_for_turn.push(job);
         }
         if approved {
@@ -1643,7 +1644,7 @@ impl Engine {
                         continue;
                     }
                     // This site was allowed for this job, with these files: the same.
-                    if site_job(&call).is_some_and(|(site, files)| turn.sites_for_turn.iter().any(|(s, _)| *s == site) && files.iter().all(|f| turn.sites_for_turn.iter().any(|(s, given)| *s == site && given.contains(f))))
+                    if sites::covered(&call, &turn.sites_for_turn)
                         && !core.is_person_only(request_id)
                         && core.resolve(request_id, true, Duration::Once).is_ok()
                     {
@@ -1701,7 +1702,7 @@ impl Engine {
     fn ask_counting(&self, turn: &mut Turn, core: &Core, request_id: u64, call: ToolCall, remaining: VecDeque<ToolCall>, origin: Option<(String, bool)>, countdown_ms: Option<u64>) -> Step {
         let once_only = core.is_once_only(request_id);
         let (origin, earlier) = origin.map_or((None, false), |(o, e)| (Some(o), e));
-        let for_job = site_job(&call).is_some() && !core.is_person_only(request_id);
+        let for_job = sites::job_of(&call).is_some() && !core.is_person_only(request_id);
         turn.events.push(AgentEvent::NeedsApproval { request_id, call_id: call.id.clone(), tool: call.name.clone(), arguments: call.arguments.clone(), once_only, origin: origin.clone(), earlier, for_job, countdown_ms });
         turn.parked = Some(Parked { request_id, once_only, reviewing: false, origin, earlier, for_job, call, remaining });
         Step::AwaitApproval { request_id }
@@ -1748,7 +1749,7 @@ impl Engine {
         match core.invoke_in(&self.config.principal, &call.name, &call.arguments, person_only, project) {
             Ok(InvokeOutcome::Completed { result }) => Executed::Result { content: untrusted::wrap(&call.name, &call.arguments, &truncate(result.to_string())), is_error: false },
             Ok(InvokeOutcome::Failed { error: message }) => error(message),
-            Ok(InvokeOutcome::Denied { reason }) => error(format!("denied: {reason}")),
+            Ok(InvokeOutcome::Denied { reason }) => error(sites::refused(&call.name, &reason)),
             Ok(InvokeOutcome::NeedsApproval { request_id }) => Executed::Park(request_id),
             Ok(InvokeOutcome::Dispatch) => Executed::Dispatch,
             Err(CoreError::UnknownTool(name)) => error(format!("unknown tool: {name}")),
@@ -1798,16 +1799,6 @@ impl Engine {
 /// What Run everything still asks about: paying, sending or publishing to other people, deleting, reading secrets, and
 /// confirming in another program (which sends, pays or deletes there).
 pub const RUN_EVERYTHING_ASKS: [&str; 9] = ["browser.commit", "payments.pay", "mail.send", "messages.send", "code.push", "fs.delete", "secrets.read", "computer.commit", "drives.share"];
-
-/// The site a call would use, and the files it would give it, when the call is browser.act.
-fn site_job(call: &ToolCall) -> Option<(String, Vec<String>)> {
-    if call.name != "browser.act" {
-        return None;
-    }
-    let site = mobius_core::model::origin_of(call.arguments.get("site")?.as_str()?).ok()?;
-    let files = call.arguments.get("files").and_then(Value::as_array).into_iter().flatten().filter_map(|f| f.as_str().map(str::to_owned)).collect();
-    Some((site, files))
-}
 
 /// Whether the command a question is about may delete, push, publish or send, so Run everything still asks.
 fn runs_what_loses_or_sends(core: &Core, request_id: u64) -> bool {
