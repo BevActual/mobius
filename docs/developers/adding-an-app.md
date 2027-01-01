@@ -68,7 +68,7 @@ that place, so check each.
   it, and keeps or discards the change. See [Testing](testing.md).
 - [ ] Seed files for its demo moment in `demo/workspace/`.
 - [ ] A section in the right page under `docs/apps/` (by its group), and a screenshot row in the README. Add it to
-  the list in `apps/desktop/e2e/screens.spec.ts` so the light and dark pictures are made with the rest.
+  the list in `apps/desktop/e2e/window/screens.spec.ts` so the light and dark pictures are made with the rest.
 - [ ] A Learn lesson if it has something to teach (`apps/desktop/src/learn.ts`).
 
 ## Not built yet

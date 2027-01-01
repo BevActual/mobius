@@ -5,7 +5,7 @@
  *
  * It is plain data made with each app's own format code, so it is the same everywhere it is used: the preview bridge
  * (`npm run dev`, preview-store.ts) keeps it in memory, and the end-to-end screens write it into a test workspace
- * (e2e/screens.spec.ts, e2e/sample-data.spec.ts). Nothing here touches the DOM, so Node can run it too. Dates are worked
+ * (e2e/window/screens.spec.ts, e2e/window/sample-data.spec.ts). Nothing here touches the DOM, so Node can run it too. Dates are worked
  * out from `today`, so this month always has something in it. Every name, address and number is made up.
  */
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';

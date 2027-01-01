@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), productionCsp(tauri ? "'self' ipc: http://ipc.localhost media: http://media.localhost wss: ws://127.0.0.1:* ws://localhost:*" : "'self'")],
     build: {
       outDir: tauri ? 'dist/tauri' : 'dist/renderer', emptyOutDir: true,
-      // Source maps let e2e/speed.spec.ts name files in its profile; a release leaves them out (MOBIUS_SOURCEMAP=0), as
+      // Source maps let e2e/window/speed.spec.ts name files in its profile; a release leaves them out (MOBIUS_SOURCEMAP=0), as
       // the shell carries every file in dist/tauri inside itself.
       sourcemap: process.env.MOBIUS_SOURCEMAP !== '0', target: tauri ? 'es2022' : 'chrome140',
       // Fonts ship as files: inlined as data: URLs, the CSP (font-src falls back to 'self') refuses them.

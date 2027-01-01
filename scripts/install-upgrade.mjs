@@ -8,7 +8,7 @@
 //     (--order any: in any order).
 //   node scripts/install-upgrade.mjs tooltip --port 9555 --shot tip.png
 //     opens Settings and puts the real pointer on its search field until one of Chromium's own tooltips shows (the
-//     window an update must still close: e2e/quit-tooltip.spec.ts); fails when none shows.
+//     window an update must still close: e2e/window/quit-tooltip.spec.ts); fails when none shows.
 //
 // Only the debugging port on this computer is used: nothing here reaches the network.
 import fs from 'node:fs';
