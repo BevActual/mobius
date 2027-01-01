@@ -8,9 +8,11 @@ use bevy_ecs::prelude::*;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-/// Small steps in one sixtieth of a second, at most, and how much one script holds.
+/// Small steps in one sixtieth of a second, at most.
 const MOST: usize = 200_000;
-const HOLDS: usize = 20_000;
+/// How much one script holds at most, in lists and the values in them, and how long one list is.
+const HOLDS: usize = 50_000;
+const LIST: usize = 10_000;
 const CALLS: usize = 64;
 const LONG: usize = 2_000;
 
@@ -20,17 +22,23 @@ enum Held { List(Vec<Val>), Named(Vec<(Arc<str>, Val)>) }
 struct Frame { at: usize, holds: Vec<Val> }
 /// A script under way, with all it holds.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Running { script: Arc<Script>, it: Option<Arc<str>>, pile: Vec<Val>, frames: Vec<Frame>, held: Vec<Held>, line: u32, luck: u64, /** The lines that had their turn. */ pub lines: BTreeSet<u32> }
+pub struct Running { script: Arc<Script>, it: Option<Arc<str>>, pile: Vec<Val>, frames: Vec<Frame>, held: Vec<Held>, /** What all that weighs, and what it did when what nothing points to was last let go. */ weighs: usize, kept: usize, line: u32, luck: u64, /** The lines that had their turn. */ pub lines: BTreeSet<u32> }
 pub enum Stopped { Done, /** So many steps. */ Waits(u64), Wrong(String) }
 type Ok<T> = Result<T, String>;
 
 fn kind_of(v: &Val) -> &'static str { match v { Val::Nothing => "nothing", Val::Is(_) => "true or false", Val::Num(_) => "a number", Val::Words(_) => "words", Val::Thing(_) => "a thing", Val::List(_) => "a list", Val::Named(_) => "a set of values" } }
+/// Long words weigh more than a number.
+fn weight(v: &Val) -> usize { if let Val::Words(w) = v { 1 + w.len() / 64 } else { 1 } }
+impl Held {
+    fn values(&self) -> impl Iterator<Item = &Val> { let (l, n): (&[Val], &[(Arc<str>, Val)]) = match self { Held::List(l) => (l, &[]), Held::Named(n) => (&[], n) }; l.iter().chain(n.iter().map(|(_, v)| v)) }
+    fn weight(&self) -> usize { 1 + self.values().map(weight).sum::<usize>() }
+}
 fn so(v: &Val) -> bool { match v { Val::Nothing => false, Val::Is(b) => *b, Val::Num(n) => *n != 0.0 && !n.is_nan(), Val::Words(w) => !w.is_empty(), _ => true } }
 
 impl Running {
     pub fn new(script: Arc<Script>, it: Option<Arc<str>>) -> Running {
         let holds = script.parts.first().map_or(0, |p| p.holds);
-        Running { script, it, pile: Vec::new(), frames: vec![Frame { at: 0, holds: vec![Val::Nothing; holds] }], held: Vec::new(), line: 1, luck: 0, lines: BTreeSet::new() }
+        Running { script, it, pile: Vec::new(), frames: vec![Frame { at: 0, holds: vec![Val::Nothing; holds] }], held: Vec::new(), weighs: 0, kept: 0, line: 1, luck: 0, lines: BTreeSet::new() }
     }
     pub fn go(&mut self, world: &mut World) -> Stopped {
         match self.work(world) {
@@ -42,7 +50,28 @@ impl Running {
     fn take(&mut self) -> Val { self.pile.pop().unwrap_or(Val::Nothing) }
     fn num(&mut self) -> Ok<f64> { let v = self.take(); self.number(&v) }
     fn number(&self, v: &Val) -> Ok<f64> { match v { Val::Num(n) => Ok(*n), Val::Is(b) => Ok(f64::from(u8::from(*b))), other => Err(format!("a number is needed here, and this is {}.", kind_of(other))) } }
-    fn hold(&mut self, what: Held) -> Ok<usize> { if self.held.len() >= HOLDS { return Err("it holds too many lists.".into()) } self.held.push(what); Ok(self.held.len() - 1) }
+    fn hold(&mut self, what: Held) -> usize { self.weighs += what.weight(); self.held.push(what); self.held.len() - 1 }
+    /// Lets go of the lists and sets of values that nothing points to any more, and numbers the rest anew. Only between two
+    /// steps, when all that is in use lies on the pile or is kept by name.
+    fn tidy(&mut self) {
+        let mut now: Vec<Option<usize>> = vec![None; self.held.len()];
+        let mut left: Vec<usize> = Vec::new();
+        let mut found = |v: &mut Val, left: &mut Vec<usize>| if let Val::List(i) | Val::Named(i) = v {
+            let to = *now[*i].get_or_insert_with(|| { left.push(*i); left.len() - 1 });
+            *i = to;
+        };
+        for v in self.pile.iter_mut().chain(self.frames.iter_mut().flat_map(|f| &mut f.holds)) { found(v, &mut left) }
+        let mut kept: Vec<Held> = Vec::new();
+        // What is kept may point to more, which goes on the end of `left`.
+        while let Some(&i) = left.get(kept.len()) {
+            let mut one = std::mem::replace(&mut self.held[i], Held::List(Vec::new()));
+            match &mut one { Held::List(l) => for v in l { found(v, &mut left) }, Held::Named(n) => for (_, v) in n { found(v, &mut left) } }
+            kept.push(one);
+        }
+        self.held = kept;
+        self.weighs = self.held.iter().map(Held::weight).sum();
+        self.kept = self.weighs;
+    }
     fn words(&self, v: &Val) -> String {
         match v {
             Val::Nothing => "nothing".into(),
@@ -58,6 +87,7 @@ impl Running {
     fn work(&mut self, world: &mut World) -> Ok<Option<u64>> {
         let script = self.script.clone();
         for _ in 0..MOST {
+            if self.weighs > HOLDS * 2 { self.tidy(); if self.weighs > HOLDS { return Err("it holds too much in its lists.".into()) } }
             let Some(frame) = self.frames.last_mut() else { return Ok(None) };
             let at = frame.at;
             frame.at += 1;
@@ -78,15 +108,16 @@ impl Running {
                 Op::Not => { let v = self.take(); self.pile.push(Val::Is(!so(&v))) }
                 Op::Minus => { let n = self.num()?; self.pile.push(Val::Num(-n)) }
                 Op::With(with) => { let (b, a) = (self.take(), self.take()); let v = self.with(*with, &a, &b)?; self.pile.push(v) }
-                Op::List(n) => { let list = self.pile.split_off(self.pile.len().saturating_sub(*n)); let i = self.hold(Held::List(list))?; self.pile.push(Val::List(i)) }
-                Op::Named(names) => { let all = self.pile.split_off(self.pile.len().saturating_sub(names.len())); let i = self.hold(Held::Named(names.iter().cloned().zip(all).collect()))?; self.pile.push(Val::Named(i)) }
+                Op::List(n) => { let list = self.pile.split_off(self.pile.len().saturating_sub(*n)); let i = self.hold(Held::List(list)); self.pile.push(Val::List(i)) }
+                Op::Named(names) => { let all = self.pile.split_off(self.pile.len().saturating_sub(names.len())); let i = self.hold(Held::Named(names.iter().cloned().zip(all).collect())); self.pile.push(Val::Named(i)) }
                 Op::Get => { let (key, of) = (self.take(), self.take()); let v = self.get(&of, &key)?; self.pile.push(v) }
                 Op::Put => { let (v, key, of) = (self.take(), self.take(), self.take()); self.put(&of, &key, v.clone())?; self.pile.push(v) }
                 Op::Push => {
                     let (v, of) = (self.take(), self.take());
                     let Val::List(i) = of else { return Err(format!("only a list has .push(), and this is {}.", kind_of(&of))) };
                     let Held::List(l) = &mut self.held[i] else { continue };
-                    if l.len() >= HOLDS { return Err("the list is too long.".into()) }
+                    if l.len() >= LIST { return Err("the list is too long.".into()) }
+                    self.weighs += weight(&v);
                     l.push(v);
                     let n = l.len() as f64;
                     self.pile.push(Val::Num(n));
@@ -110,6 +141,8 @@ impl Running {
                     let seconds = if *n == 0 { 0.0 } else { self.num()? };
                     if !(0.0..=3600.0).contains(&seconds) { return Err("it waits from 0 to 3600 seconds.".into()) }
                     self.pile.push(Val::Nothing);
+                    // What waits is kept with every moment one can go back to, so it is kept small.
+                    if self.weighs > self.kept * 2 + 200 { self.tidy() }
                     return Ok(Some(((seconds * 60.0).round() as u64).max(1)));
                 }
                 Op::Say(word, n) => {
@@ -163,14 +196,15 @@ impl Running {
             Val::List(i) => {
                 let (Held::List(l), Val::Num(n)) = (&mut self.held[*i], key) else { return Err("a place in a list is a number.".into()) };
                 let n = *n as usize;
-                if n >= HOLDS { return Err("the list is too long.".into()) }
+                if n >= LIST { return Err("the list is too long.".into()) }
+                self.weighs += weight(&v) + (n + 1).saturating_sub(l.len());
                 if n >= l.len() { l.resize(n + 1, Val::Nothing) }
                 l[n] = v;
                 Ok(())
             }
             Val::Named(i) => {
                 let Held::Named(all) = &mut self.held[*i] else { return Ok(()) };
-                if let Some((_, had)) = all.iter_mut().find(|(n, _)| **n == *name) { *had = v } else if all.len() < HOLDS { all.push((name.as_str().into(), v)) }
+                if let Some((_, had)) = all.iter_mut().find(|(n, _)| **n == *name) { *had = v } else if all.len() < LIST { self.weighs += weight(&v); all.push((name.as_str().into(), v)) } else { return Err("the set of values is too long.".into()) }
                 Ok(())
             }
             other => Err(format!("{} cannot be given a “{name}”.", kind_of(other))),
@@ -218,7 +252,7 @@ impl Running {
                 let k = kind(first)?;
                 let gone = &world.resource::<Known>().changed;
                 let all = pack.stands().filter(|t| pack.kind(&t.kind) == Some(k) && !gone.get(t.id.as_str()).is_some_and(|c| c.gone)).map(|t| Val::Thing(t.id.as_str().into())).collect();
-                return Ok(Val::List(self.hold(Held::List(all))?));
+                return Ok(Val::List(self.hold(Held::List(all))));
             }
             Word::Near => {
                 let (at, k, far) = (self.spot(world, first)?, kind(&given[1])?, self.number(&given[2])?);
@@ -231,7 +265,7 @@ impl Running {
             Word::Place => {
                 let at = self.spot(world, first)?;
                 let all = [("x", at.x), ("y", at.y), ("z", at.z)].map(|(n, v)| (Arc::from(n), Val::Num(v))).to_vec();
-                return Ok(Val::Named(self.hold(Held::Named(all))?));
+                return Ok(Val::Named(self.hold(Held::Named(all))));
             }
             Word::Put | Word::Turn => {
                 let id = some(first)?;

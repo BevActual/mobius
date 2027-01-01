@@ -111,3 +111,19 @@ fn what_the_guide_tells_mobius_is_so() {
     assert!((at(&mut w, "door").z - 2.97).abs() < 0.04, "the door is {} up", at(&mut w, "door").z);
     for (word, ..) in play_world::code::WORDS { assert!(guide.contains(&format!("`{word}(")) || guide.contains(&format!("`{word}`")), "the guide leaves out {word}") }
 }
+
+#[test]
+fn a_script_goes_on_for_as_long_as_the_game_does() {
+    // It makes two places each step, and keeps a list in a list all the while.
+    let mut w = world("const kept = [[1, 2], {deep: [3]}]; let n = 0; while (true) { const p = place('' ? it : near(it, 'door', 50)); put(near(it, 'door', 50), {x: p.x + 0.0001, y: p.y, z: p.z}); n++; if (n % 6000 === 0) say(n + ' ' + kept[0][1] + kept[1].deep[0]); wait(); }");
+    let before = at(&mut w, "door").x;
+    let all = run(&mut w, 360.0);
+    assert_eq!(said(&all), ["6000 23", "12000 23", "18000 23"]);
+    assert!((at(&mut w, "door").x - before - 2.16).abs() < 0.01, "it went {} m", at(&mut w, "door").x - before);
+    // Within one step as well, and what is truly held is still not without an end.
+    assert_eq!(says("let p; for (let i = 0; i < 3000; i++) { p = [i, [i]]; p[900] = 1 } say(p[1][0])"), ["2999"]);
+    for code in ["const all = []; while (true) { const one = []; one[9000] = 1; all.push(one) }", "let all; while (true) all = [all, 1, 2, 3]", "const a = []; while (true) a.push('0123456789')"] {
+        let out = says(code);
+        assert!(out.len() == 1 && (out[0].contains("too much") || out[0].contains("too long")), "{out:?}");
+    }
+}
