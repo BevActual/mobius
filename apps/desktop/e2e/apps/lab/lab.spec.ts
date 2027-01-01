@@ -44,7 +44,7 @@ const zoom = (name: string) => shell().getByRole('radiogroup', { name: 'Zoom' })
 const files = () => { const dir = path.join(userData, 'workspace', 'lab', 'Lab'); return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')) : []; };
 const page = (name: string) => JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'lab', 'Lab', name), 'utf8')) as { text: string; changes: Record<string, unknown>[] };
 /** Pictures for the docs, of the real model where `MOBIUS_LAB_REAL` says where it is. */
-const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `lab-${name}.png`) }); } };
+const shot = async (name: string) => { if (process.env.MOBIUS_SCREENS) { await shell().mouse.move(720, 6); for (const scheme of ['light', 'dark'] as const) { await shell().emulateMedia({ colorScheme: scheme }); await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `lab-${name}${scheme === 'dark' ? '-dark' : ''}.png`) }); } await shell().emulateMedia({ colorScheme: 'light' }); } };
 
 async function start(env: Record<string, string>): Promise<void> {
   deskFrom(userData);
@@ -103,7 +103,7 @@ test('from the whole model to one layer, one head and one number', async () => {
   await expect(card().getByRole('list', { name: 'Likeliest next words' })).toBeVisible({ timeout: 60_000 });
   await zoom('Model');
   await expect(lab().getByRole('heading', { name: /^28 layers/ })).toBeVisible();
-  await expect(lab()).toContainText('Darker layers matter more', { timeout: 60_000 });
+  await expect(lab()).toContainText('Bluer layers matter more', { timeout: 60_000 });
   await expect(card()).toContainText('Apache 2.0');
   await shot('model');
   await lab().getByRole('button', { name: /^Layer 21/ }).click();
@@ -123,6 +123,9 @@ test('from the whole model to one layer, one head and one number', async () => {
   await table.focus();
   await shell().keyboard.press('ArrowRight');
   await expect(table).toHaveAccessibleName(/Row 18, column 26/);
+  await expect(card()).toContainText('One number on its own');
+  // The table is a picture of its own size, not an icon's.
+  expect((await table.boundingBox())!.width).toBeGreaterThan(600);
   await shot('numbers');
   await card().getByRole('slider', { name: 'Change it' }).focus();
   await shell().keyboard.press('End');

@@ -15,7 +15,7 @@ export function SentenceView({ pieces, layers, grid, nudge, target, onWord, onCe
   const last = pieces.length - 1;
   return (
     <div className="lab-sentence">
-      <p>What it would say next, after each layer</p>
+      <p>What it would say next, after each layer. The bluer, the surer; a blank says the same as above, or is not sure.</p>
       <div className="lab-grid" style={{ gridTemplateColumns: `52px repeat(${last}, minmax(0, 1fr)) minmax(112px, 1.35fr)` }}>
         <span />
         {pieces.map((p, i) => <button key={i} type="button" className="lab-word" aria-pressed={p.word === target?.word} title={`Change what it holds for “${p.text.trim()}”`} onClick={() => onWord(p.word)}>{p.text.trim() || '·'}</button>)}
@@ -35,13 +35,13 @@ export function SentenceView({ pieces, layers, grid, nudge, target, onWord, onCe
   );
 }
 
-/** Every layer as a slab, darker the more this answer needs it. */
+/** Every layer as a slab, bluer the more this answer needs it. */
 export function ModelView({ about, matter, sentence, page, onLayer }: { about: LabAnswer<'about'> | null; matter: LabAnswer<'matter'> | null; sentence: string; page: LabPage; onLayer: (layer: number) => void }) {
   const word = matter ? shown(matter.word) : '';
   return (
     <div className="lab-model">
       <h2>{LAYERS} layers{about ? `, ${Math.round(about.numbers / 1e6)} million numbers` : ''}</h2>
-      <p>{matter ? `Darker layers matter more to this answer: without them, “${word}” becomes less likely.` : 'Working out which layers this answer needs…'}</p>
+      <p>{matter ? `Bluer layers matter more to this answer: without them, “${word}” becomes less likely.` : 'Working out which layers this answer needs…'}</p>
       <div className="lab-slabs" role="group" aria-label="Layers">
         {range(LAYERS).map((l) => <button key={l} type="button" data-changed={page.changes.some((c) => c.layer === l + 1) || undefined} style={strong(matter ? weightOf(matter.chance, matter.without[l] ?? 0) : 0)} aria-label={`Layer ${l + 1}${matter ? `. Without it, ${word}: ${percent(matter.without[l] ?? 0)}` : ''}`} title={matter ? `Layer ${l + 1}. Without it, “${word}” is ${percent(matter.without[l] ?? 0)} likely.` : `Layer ${l + 1}`} onClick={() => onLayer(l + 1)}><span>{l === 0 || (l + 1) % 7 === 0 ? l + 1 : ''}</span></button>)}
       </div>

@@ -84,7 +84,7 @@ export function LabView({ lab: notes }: { lab: NotesState }) {
     if (!(await newPage(copy.text, copy))) { undo(); setNote('The copy could not be made.'); }
   };
   const enter = () => { const said = typed?.trim(); if (!kept || !said || said === kept.text) { setTyped(null); return; } setAim(null); change(withText(kept, said)); setTyped(null); };
-  const place: Place = { layer, head, ...cell }, given = numbers.answer?.values[cell.row - 1]?.[cell.column - 1];
+  const place: Place = { layer, head, ...cell }, shownNumbers = numbers.busy ? null : numbers.answer?.values ?? null, given = shownNumbers?.[cell.row - 1]?.[cell.column - 1];
 
   const more: MenuEntry[] = ready ? [{ label: 'Remove the model from this computer', run: () => void remove().then((r) => { if (!r.ok) setNote(r.message); }) }] : [];
   const bar = <OneBarTools app="lab" add={[{ label: 'New page', run: () => void newPage() }]} name={more} />;
@@ -121,7 +121,7 @@ export function LabView({ lab: notes }: { lab: NotesState }) {
             : zoom === 'sentence' ? <SentenceView pieces={pieces} layers={seen.layers} grid={grid} nudge={nudge} target={target} onWord={(word) => aimAt({ word, ...(nudge || word === target?.word ? {} : { toward: '' }) })} onCell={(l, word) => aimAt({ layer: l, word, ...(word === target?.word ? {} : { toward: '' }) })} onLayer={into} />
               : zoom === 'model' ? <ModelView about={about.answer} matter={matter.answer} sentence={sentence} page={page} onLayer={into} />
                 : zoom === 'layer' ? <LayerView layer={layer} head={head} pieces={pieces} heads={heads.answer && heads.of?.includes(`"layer":${layer}}`) ? heads.answer.heads : null} matter={matter.answer} page={page} onLayer={setLayer} onNumbers={() => go('numbers')} />
-                  : <NumbersView layer={layer} head={head} values={numbers.answer?.values ?? null} page={page} cell={cell} onCell={setCell} />}
+                  : <NumbersView layer={layer} head={head} values={shownNumbers} page={page} cell={cell} onCell={setCell} />}
         </div>
         {seen && problem && <p className="lab-problem" role="alert">{problem}</p>}
       </div>
