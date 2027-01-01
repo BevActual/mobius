@@ -413,7 +413,7 @@
 .settings-page :is(.settings-group-title, .conn-group-title) { margin-bottom: var(--sp-3); font-size: var(--fs-xl); font-weight: var(--fw-semibold); color: var(--ink); }
 .settings-page .settings-group .settings-card { border: 0; border-radius: 0; background: none; overflow: visible; }
 .settings-page .settings-group .settings-card .srow { padding: 14px 0; }
-.settings-page .settings-group .settings-card .srow:first-child { padding-top: 0; }
+.settings-page .settings-group .settings-card .srow:first-child:not(.job-card) { padding-top: 0; }
 .settings-page .settings-group .settings-card .srow + .srow::before { left: 0; }
 .settings-page .settings-group .settings-card > :is(.srow-text, p.srow-note, .srow-empty) { padding-inline: 0; }
 .settings-page .settings-card .srow-title, .settings-page .settings-link-words .srow-title { font-size: var(--fs-lg); font-weight: 550; }
@@ -448,7 +448,8 @@
 .job-icon[data-job="hearing"] { --job: var(--app-rooms); }
 .settings-page .job-card .srow-desc { order: 2; margin: 0; }
 .settings-page .job-card .srow-body > * { order: 3; }
-.settings-page .job-card .srow-body > .ui-select { order: 1; width: 100%; height: auto; padding: 0; border-radius: var(--radius-small); background: none; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.settings-page .job-card .srow-body > :is(.ui-field, .ui-select, [role="status"]) { order: 1; }
+.settings-page .job-card :is(.srow-body > .ui-field, .srow-body) > .ui-select { width: 100%; height: auto; padding: 0; border-radius: var(--radius-small); background: none; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
 .settings-page .job-card .ui-select > .ui-select-icon { display: none; }
 .settings-page .job-card .ui-select::after { content: 'Change'; position: absolute; right: var(--sp-3); top: var(--sp-3); height: 28px; padding: 0 var(--sp-3); border-radius: var(--radius-pill); background: var(--raised); font-size: var(--fs-sm); font-weight: var(--fw-medium); line-height: 28px; }
 .settings-page .job-card .ui-select:hover::after, .settings-page .job-card .ui-select[data-popup-open]::after { background: var(--fill-hover); }
@@ -463,3 +464,4 @@
 .settings-page .app-wall button { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); width: 100%; padding: var(--sp-2) 0; border: 0; border-radius: var(--radius-sheet); background: none; font: inherit; font-size: var(--fs-md); color: inherit; cursor: default; }
 .settings-page .app-wall button:hover { background: var(--soft); }
 .settings-page .app-wall .app-settings-icon { width: 56px; height: 56px; padding: 14px; border-radius: 14px; stroke-width: 1.5; }
+.settings-page .settings-card .job-card .srow-body > .srow-text { max-width: none; text-align: left; font-size: var(--fs-md); }

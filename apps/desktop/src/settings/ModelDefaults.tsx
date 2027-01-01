@@ -169,9 +169,9 @@ export function ImagesRow({ path, highlight, chosen }: { path: string; highlight
     setUsed(got?.chosen ?? '');
   }, []);
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load]);
-  const description = `Makes pictures for Photo, Design and Slides when you ask. ${chosen.startsWith(`${HERE}|`) ? 'It runs on this computer: free, and nothing is sent.' : 'Each picture may cost money on that service.'}`
-    // With no gateway that makes pictures, what to add says so under the row's help, where every row's help is.
-    + (choices?.length === 0 ? ' Add a key for OpenAI, OpenRouter or xAI in AI services first.' : '');
+  const description = `For Photo, Design and Slides. ${chosen.startsWith(`${HERE}|`) ? 'It runs on this computer: free, and nothing is sent.'
+    // With no gateway that makes pictures, what to add says so here, where the card says where it runs.
+    : choices?.length === 0 ? 'Add a key for OpenAI, OpenRouter or xAI in AI services first.' : 'Each picture may cost money on that service.'}`;
   if (choices === null) return <Row job="pictures" path={path} title="Pictures" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
   const choose = async (key: string) => {
     setProblem(null);
@@ -284,7 +284,8 @@ export function VideoModelRow({ path, highlight, chosen }: { path: string; highl
   // Asked again when it changes elsewhere too (Make a shot in Video chooses here as well).
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load, chosen]);
   const none = got?.choices.length === 0;
-  const description = `Makes shots for Video when you ask. ${got?.chosen.startsWith(`${HERE}|`) ? 'It runs on this computer: free, and nothing is sent.' : 'Each second costs money on that service.'}${none ? ' Add a key for OpenRouter, Google Gemini or xAI in AI services first.' : ''}`;
+  const description = got?.chosen.startsWith(`${HERE}|`) ? 'It runs on this computer: free, and nothing is sent.'
+    : none ? 'Makes shots. Add a key for OpenRouter, Google Gemini or xAI in AI services first.' : 'Each second costs money on that service.';
   const choose = async (key: string) => {
     const at = key.indexOf('|');
     const result = await window.mobius.providers?.useVideo?.(key.slice(0, at), key.slice(at + 1));
@@ -317,10 +318,10 @@ export function HearingRow({ path, highlight, chosen }: { path: string; highligh
   // Asked again when the choice changes: a model the person names joins the list.
   useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load, chosen]);
   const gateway = chosen.split('|')[0] ?? '';
-  const description = `Listens to a recording when Mobius needs to know how it feels. ${
+  const description = `Listens to how a recording feels. ${
     ON_THIS_COMPUTER.has(gateway) ? 'It runs on this computer: free, and nothing is sent.'
       : gateway === OWN_SERVER ? 'The sound is sent to your own server.'
-      : 'The sound is sent to that service and may cost money there. With None, nothing is sent.'}`;
+      : chosen ? 'The sound is sent to that service and may cost money there.' : 'With None, nothing is sent.'}`;
   if (got === null) return <Row job="hearing" path={path} title="Hearing" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
   const { services = [], url = '' } = got;
   // A model just chosen shows at once, by its name, while the list with it is on its way.

@@ -11,7 +11,7 @@ export interface SettingRow {
   keywords: readonly string[];
 }
 
-export interface SettingsSubpage { id: string; label: string; rows: readonly SettingRow[]; /** The page its heading opens, which then has no row among the links. */ leadsTo?: SectionId }
+export interface SettingsSubpage { id: string; label: string; rows: readonly SettingRow[]; /** Its rows need no heading: the page's own name says what they are. */ bare?: true; /** The page its heading opens, which then has no row among the links. */ leadsTo?: SectionId }
 
 export interface SettingsSection {
   id: SectionId;
@@ -24,6 +24,8 @@ export interface SettingsSection {
   parent?: SectionId;
   /** How many of its groups come before the rows that lead to other pages. All of them, unless said: a long list below would hide those rows. */
   linksAfter?: number;
+  /** What those rows are, over them. */
+  linksLabel?: string;
   /** Other names it is found by (Gateways was Providers). */
   keywords?: readonly string[];
 }
@@ -64,7 +66,7 @@ const SECTIONS: readonly SettingsSection[] = [
         row('chat-font', 'Thread font', 'The typeface used for messages.', 'conversation', 'font', 'typeface', 'serif', 'sans', 'monospace', 'mono', 'family'),
       ] },
       { id: 'layout', label: 'Layout', rows: [
-        row('sidebar-apps', 'Pinned apps', 'The apps pinned at the top of Go (Ctrl+K), in order. Ctrl+1 to Ctrl+9 open the first nine. The others are under Applications.', 'pin', 'pinned', 'apps', 'go', 'launcher', 'reorder', 'order', 'hide', 'show', 'customise', 'customize', 'ctrl+1', 'shortcut'),
+        row('sidebar-apps', 'Pinned apps', 'The apps at the top when you press Ctrl+K, in order. Ctrl+1 to Ctrl+9 open the first nine.', 'pin', 'pinned', 'apps', 'go', 'launcher', 'reorder', 'order', 'hide', 'show', 'customise', 'customize', 'ctrl+1', 'shortcut'),
         row('right-sidebar', 'Mobius panel', 'Docked keeps it beside the page. Floating shows it over the page when you move to the edge, and hides it again.', 'floating', 'attached', 'auto hide', 'autohide', 'pinned', 'sidebar', 'overlay', 'right', 'chat panel', 'agent panel', 'docked'),
         row('sidebar-size', 'Mobius panel size', 'Drag the edge of the Mobius panel to resize it, or focus the edge and use the arrow keys. Double-click puts the usual width back.', 'width', 'resize', 'wider', 'narrower', 'reset size'),
         row('density', 'List density', 'How tightly tabs and threads are packed.', 'conversation', 'compact', 'comfortable', 'spacing', 'sidebar', 'dense'),
@@ -83,7 +85,7 @@ const SECTIONS: readonly SettingsSection[] = [
     description: 'Which model does which job, and where it runs.',
     keywords: ['ai model', 'ai', 'models', 'capabilities', 'defaults', 'models by task'],
     subpages: [
-      { id: 'main', label: 'A model for each job', rows: [
+      { id: 'main', label: 'A model for each job', bare: true, rows: [
         row('chat-model', 'Model Mobius uses', 'The one that answers you and does the work, from your AI services or this computer.', 'chat model', 'model', 'chat model', 'default model', 'which model', 'switch model', 'gpt', 'claude', 'qwen', 'llama'),
         row('quick-model', 'For quick jobs', 'A small, fast model for things like checking a step before it runs.', 'quick model', 'quick', 'fast model', 'small model', 'reviewer', 'smart approval', 'models by task', 'task model', 'cheap model'),
         row('images', 'Pictures', 'Makes pictures for Photo, Design and Slides when you ask.', 'images', 'image generation', 'pictures', 'dall-e', 'gpt image', 'flux', 'generate image', 'art', 'models by task', 'image model'),
@@ -178,16 +180,21 @@ const SECTIONS: readonly SettingsSection[] = [
     label: 'What Mobius can do',
     description: 'How much Mobius does before it asks you, and a record of what it did.',
     keywords: ['approvals', 'safety', 'approvals and safety', 'permissions'],
-    linksAfter: 0,
+    linksAfter: 2,
+    linksLabel: 'On its own',
     subpages: [
-      { id: 'approvals', label: 'Approvals', rows: [
+      { id: 'approvals', label: 'Permission', rows: [
         row('approval-mode', 'Permission', 'How much Mobius does without asking: Ask me first, Show me first, Go ahead or Auto.', 'permission', 'ask me first', 'show me first', 'go ahead', 'ask each time', 'review changes', 'apply changes', 'auto', 'approval mode', 'smart approvals', 'manual', 'smart', 'off', 'yolo', 'permissions', 'prompts', 'confirm', 'ask', 'guardian', 'reviewer'),
+      ] },
+      { id: 'differs', label: 'Where it differs', rows: [
         row('app-access', 'What Mobius may do in each app', 'For the browser, notes and tasks: off, ask first, read without asking, or act without asking. Risky actions still ask.', 'per app', 'autonomy', 'access', 'permissions', 'browser', 'notes', 'tasks', 'off limits', 'read', 'act'),
         row('computer-use', 'Other programs on this computer', 'Let Mobius read and use other programs\u2019 windows. Sending, paying and deleting still ask. Off until you turn it on, here or with the screen button beside the message box.', 'computer use', 'control the computer', 'other apps', 'programs', 'windows', 'desktop', 'skydive', 'operator'),
+      ] },
+      { id: 'kept', label: 'Always allowed and always asked', rows: [
         row('always-allowed', 'Always allowed', 'Actions you chose to always allow. Remove one to be asked again.', 'revoke', 'permissions', 'grants', 'remove', 'allow'),
         row('each-time', 'Asked every time', 'Some actions can only ever be allowed one use at a time.', 'once', 'command', 'delete', 'secrets', 'click', 'type'),
       ] },
-      { id: 'activity', label: 'Activity', rows: [row('activity-log', 'Activity log', 'A record of what was asked, allowed and run. It never contains what was typed or read.', 'log', 'history', 'audit', 'events', 'record')] },
+      { id: 'activity', label: 'What it did', rows: [row('activity-log', 'Activity log', 'A record of what was asked, allowed and run. It never contains what was typed or read.', 'log', 'history', 'audit', 'events', 'record')] },
     ],
   },
   {

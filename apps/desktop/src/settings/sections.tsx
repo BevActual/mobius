@@ -222,7 +222,7 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
   if (subpage === 'layout') {
     return (
       <>
-        <Row path={path('sidebar-apps')} title="Pinned apps" description="The apps pinned at the top of Go (Ctrl+K), in order. Ctrl+1 to Ctrl+9 open the first nine. The others are under Applications." highlight={highlight === 'sidebar-apps'}>
+        <Row path={path('sidebar-apps')} title="Pinned apps" description="The apps at the top when you press Ctrl+K, in order. Ctrl+1 to Ctrl+9 open the first nine." highlight={highlight === 'sidebar-apps'}>
           <SidebarAppsEditor value={appearance.sidebarApps} onChange={(sidebarApps) => set({ sidebarApps })} />
         </Row>
         <Row path={path('right-sidebar')} title="Mobius panel" description="Docked keeps it beside the page. Floating shows it over the page when you move to the edge, and hides it again." highlight={highlight === 'right-sidebar'}>
@@ -530,12 +530,8 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
       </>
     );
   }
-  return (
+  if (subpage === 'differs') return (
     <>
-      <Row path={path('approval-mode')} title="Permission" description="How much Mobius does without asking. The same choice as Permission under the message box." highlight={highlight === 'approval-mode'}>
-        <Choice label="Permission" name="approval-mode" value={permission.id} options={PERMISSION_CHOICES} onChange={choosePermission} />
-        <p className="srow-text" data-testid="approval-mode-help">{PERMISSION_HELP[permission.id]}</p>
-      </Row>
       <Row path={path('app-access')} title="What Mobius may do in each app" description={different.length === 0 ? 'Every app follows your permission.' : 'Every app follows your permission, except these.'} highlight={highlight === 'app-access'}>
         <button type="button" className="btn" aria-expanded={everyApp} onClick={() => setEveryApp((v) => !v)}>{everyApp ? 'Show fewer' : 'Choose for an app'}</button>
         {(everyApp || different.length > 0) && (
@@ -564,6 +560,10 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
       <Row path={path('computer-use')} title="Other programs on this computer" description="Let Mobius read and use other programs' windows, not only its own apps. While this is on it clicks and types there without asking each time, whichever permission you chose, also Ask me first. Sending, paying, deleting and confirming there still ask every time, and password fields are never read or typed in. While it acts, a frame lights the screen; touch your mouse or keyboard to take over, or press Esc twice to stop it. The screen button beside the message box is the same switch." highlight={highlight === 'computer-use'}>
         <Toggle label="Let Mobius use this computer" checked={preferences.computerUse} onChange={(computerUse) => void onPreferences({ computerUse })} />
       </Row>
+    </>
+  );
+  if (subpage === 'kept') return (
+    <>
       <Row path={path('always-allowed')} title="Always allowed" description="Actions you chose to always allow. Remove one to be asked again." highlight={highlight === 'always-allowed'}>
         <GrantList label="Always allowed" grants={grants} onRemove={remove} empty="Nothing is always allowed. You are asked the first time." />
       </Row>
@@ -571,6 +571,12 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
         <p className="srow-text">Running commands, deleting files, reading secrets, clicking or typing on a web page, and pressing anything in another program that sends, pays, deletes or confirms ask each time, and cannot be set to always allow. Two things you turn on yourself make exceptions: Auto runs commands that only look, and Run everything answers some of these for you in one thread. Under Auto, sending or sharing that passes Mobius’s check counts down four seconds first, so you can stop it. A command Antigravity runs can be: choose Always allow on its question, and that exact command runs without asking from then on.</p>
       </Row>
     </>
+  );
+  return (
+    <Row path={path('approval-mode')} title="Permission" description="How much Mobius does without asking. The same choice as Permission under the message box." highlight={highlight === 'approval-mode'}>
+        <Choice label="Permission" name="approval-mode" value={permission.id} options={PERMISSION_CHOICES} onChange={choosePermission} />
+        <p className="srow-text" data-testid="approval-mode-help">{PERMISSION_HELP[permission.id]}</p>
+      </Row>
   );
 }
 

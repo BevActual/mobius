@@ -263,13 +263,14 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
   const split = current?.linksAfter ?? current?.subpages.length;
   const group = (page: SettingsSubpage) => current && (
     <section key={page.id} className="settings-group" aria-label={page.label} data-subpage={page.id}>
-    {(current.subpages.length > 1 || page.label !== current.label) && !(page.rows.length === 1 && page.rows[0]!.label === page.label) && <h3 className="settings-group-title">{page.leadsTo ? <button type="button" className="settings-group-link" onClick={() => go(page.leadsTo!)}><span>{page.label}</span><svg className="settings-link-go" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.500 3 7.500 6 4.500 9" /></svg></button> : page.label}</h3>}
+    {!page.bare && (current.subpages.length > 1 || page.label !== current.label) && !(page.rows.length === 1 && page.rows[0]!.label === page.label) && <h3 className="settings-group-title">{page.leadsTo ? <button type="button" className="settings-group-link" onClick={() => go(page.leadsTo!)}><span>{page.label}</span><svg className="settings-link-go" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.500 3 7.500 6 4.500 9" /></svg></button> : page.label}</h3>}
     <div className="settings-card"><PageBoundary key={`${section}.${page.id}`}><View subpage={page.id} highlight={highlight} onGo={(id, sub, row) => go(id, sub, row)} onOpen={(next) => { if (next) go(section, page.id, undefined, next); }} {...rest} /></PageBoundary></div>
   </section>
   );
   /** The rows that lead to the pages under this one. */
   const links = current && under.length > 0 && (
     <section className="settings-group" aria-label={`More in ${current.label}`}>
+      {current.linksLabel && <h3 className="settings-group-title">{current.linksLabel}</h3>}
       <ul role="list" className="settings-card settings-links">
         {under.map((item) => (
           <li key={item.id}>

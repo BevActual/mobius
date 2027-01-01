@@ -147,7 +147,8 @@ export function AppsSettings({ detail, onOpen, highlight, preferences, onPrefere
   if (detail) return <Empty>{appName(detail)} isn't added. Add it from Store to see its settings.</Empty>;
   return (
     <ul className="app-wall" aria-label="Apps">
-      {apps.map((app) => (
+      {/* Store is the row under them: it is where apps come from. */}
+      {apps.filter((app) => app.id !== 'skills').map((app) => (
         <li key={app.id}>
           <button type="button" title={summary(app)} onClick={() => onOpen?.(app.id)}><AppIcon id={app.id} />{app.name}</button>
         </li>
