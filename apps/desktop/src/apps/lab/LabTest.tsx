@@ -8,7 +8,7 @@ import type { NotesState } from '../../common/library/useNotes';
 import { Button, Checkbox, PanelTab, ToolbarUndoFrom } from '../../ui';
 import { Rows } from './LabCards';
 import { SmallerCopies } from './LabCopies';
-import { apart, besideBest, copyNames, gb, GROUP_NAMES, headline, inOrder, writeTest, type TestPage, type TestResult } from './test-format';
+import { apart, besideBest, copyNames, gb, GROUP_NAMES, headline, inOrder, oneAnswer, writeTest, type TestPage, type TestResult } from './test-format';
 
 const nothing = () => {};
 
@@ -103,7 +103,7 @@ export function TestView({ notes, page, bar, onModels }: { notes: NotesState; pa
     <div className="lab-inspector">
       {one.message ? <p>{one.message}</p> : <>
         <Rows rows={[['Right group', `${one.right} of ${one.said.length}`], ['Right about a question', `${one.asksRight} of ${one.said.length}`], ['Speed', `${Math.round(one.aMinute)} mails a minute`], ['Memory', gb(one.memory)]]} />
-        {besideBest(one, results, called) && <p>{besideBest(one, results, called)}</p>}
+        {(oneAnswer(one) || besideBest(one, results, called)) && <p>{oneAnswer(one) || besideBest(one, results, called)}</p>}
       </>}
       {sorts(one.id) && <p role="status">It sorts your mail now.</p>}
       <div className="lab-acts">

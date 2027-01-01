@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apart, besideBest, copyNames, headline, inOrder, modelName, NEW_TEST, parseTest, writeTest, type TestResult } from './test-format';
+import { apart, besideBest, copyNames, headline, inOrder, modelName, NEW_TEST, oneAnswer, parseTest, writeTest, type TestResult } from './test-format';
 
 const result = (id: string, right: number, memory: number, said: string[] = ['reply', 'later']): TestResult => ({ id, size: memory, right, asksRight: 0, aMinute: 20, memory, said });
 const called = (id: string) => id;
@@ -39,8 +39,14 @@ describe('what a model is called', () => {
 describe('what a test says', () => {
   it('who got the most right', () => {
     expect(headline([result('a', 70, 1), result('b', 60, 1)], called)).toBe('a got the most right');
-    expect(headline([result('a', 70, 1), result('b', 70, 1)], called)).toBe('a and b got the most right');
+    expect(headline([result('a', 70, 1), result('b', 70, 1)], called)).toBe('Both got 70 right');
+    expect(headline([result('a', 70, 1), result('b', 70, 1), result('c', 9, 1)], called)).toBe('a and b got the most right');
     expect(headline([{ ...result('a', 0, 1), message: 'no' }], called)).toBe('No model could do the test');
+  });
+  it('when one gave every mail the same answer', () => {
+    expect(oneAnswer(result('a', 29, 1, Array(76).fill('reply')))).toBe('It put every mail in Reply, so it isn’t telling them apart.');
+    expect(oneAnswer(result('a', 0, 1, Array(76).fill('')))).toBe('None of its answers could be used.');
+    expect(oneAnswer(result('a', 30, 1, [...Array(75).fill('reply'), 'later']))).toBe('');
   });
   it('when a smaller one is as good as far as the test can tell', () => {
     const all = [result('big', 71, 9.9e9), result('small', 69, 6.8e9), result('tiny', 50, 3e9)];

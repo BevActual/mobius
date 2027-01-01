@@ -67,12 +67,19 @@ export function headline(results: readonly TestResult[], called: (id: string) =>
   const done = results.filter((r) => !r.message), most = Math.max(...done.map((r) => r.right)), best = done.filter((r) => r.right === most);
   if (!best.length) return 'No model could do the test';
   if (done.length === 1) return `${called(best[0]!.id)} got ${most} of ${best[0]!.said.length} right`;
+  if (best.length === done.length) return `${done.length === 2 ? 'Both' : `All ${done.length}`} got ${most} right`;
   if (best.length === 1) return `${called(best[0]!.id)} got the most right`;
   return best.length === 2 ? `${called(best[0]!.id)} and ${called(best[1]!.id)} got the most right` : `${best.length} models got the most right`;
 }
 
 /** Fewer mails apart than this, and another try could turn it round. */
 export const CLOSE = 4;
+/** Said of a model that gave every mail one answer: what it has right is then only how many mails that answer happens to fit. */
+export function oneAnswer(one: TestResult): string {
+  const said = new Set(one.said), only = one.said[0] ?? '';
+  if (one.message || one.said.length < 10 || said.size !== 1) return '';
+  return only ? `It put every mail in ${GROUP_NAMES[only] ?? only}, so it isn’t telling them apart.` : 'None of its answers could be used.';
+}
 /** What to make of a model beside the best, in a sentence or two; nothing where the numbers say it. */
 export function besideBest(one: TestResult, results: readonly TestResult[], called: (id: string) => string): string {
   const done = results.filter((r) => !r.message && r.said.length), best = [...done].sort((a, b) => b.right - a.right || a.memory - b.memory)[0];

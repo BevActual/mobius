@@ -4,7 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fakeLlama, patterned, startHub } from '../../hub-fixture';
-import { deskFrom, launch, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../../harness';
+import { deskFrom, goToSection, launch, openSettings, removeTestData, resizeWindow, startFixture, type Fixture, type Launched } from '../../harness';
 
 /** Lab in a window, over a small made-up model with the layers and heads of the real one: what it says is nonsense, and how it is worked out is not. */
 let fixture: Fixture, mobius: Launched | undefined, userData: string, model: string;
@@ -190,7 +190,15 @@ test('two copies of a model do the mail test, side by side, and the results stay
   const sorter = () => shell().evaluate(async () => (await window.mobius.preferences.get()).mailModel);
   expect(await sorter()).toBe('local|acme/Little-9B-GGUF/Little-9B-Q4_K_M.gguf');
   await shot('test-in-use');
-  await card().getByRole('button', { name: 'Go back to the model you talk to' }).click();
+  // Settings says the same, with how it did.
+  await openSettings(shell());
+  await goToSection(shell(), 'AI model');
+  const row = shell().locator('[data-setting="model.jobs.mail-model"]');
+  await row.scrollIntoViewIfNeeded();
+  await expect(row).toContainText(`It got ${kept.results[1]!.right} of 76 right in Lab’s test.`);
+  await shot('test-settings');
+  await row.getByRole('button', { name: 'Open Lab' }).click();
+  await card().getByRole('button', { name: /^Go back to/ }).click();
   await expect(card().getByRole('button', { name: 'Use for sorting mail' })).toBeVisible();
   expect(await sorter()).toBe('');
 
