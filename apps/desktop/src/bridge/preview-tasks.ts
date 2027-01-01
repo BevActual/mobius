@@ -1,5 +1,5 @@
 import type { TaskAt, TaskChange, TaskFrom, TaskItem, TaskRepeat } from '@mobius/shared';
-import { nextRepeat } from '../task-repeat';
+import { nextRepeat } from '../apps/tasks/task-repeat';
 
 /**
  * The preview's Tasks: lists kept in memory for as long as the preview is open, so the app can be used and looked

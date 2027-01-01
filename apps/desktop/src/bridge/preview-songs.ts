@@ -1,4 +1,4 @@
-import { parseSong, writeSong, type Song, type SongNote, type Track } from '../song-format';
+import { parseSong, writeSong, type Song, type SongNote, type Track } from '../apps/music/song-format';
 
 /** The preview's songs are written as version 1 (one list of notes per track) and read into clips as a file would be. */
 type V1Song = Omit<Song, 'version' | 'tracks'> & { version: 1; tracks: (Omit<Track, 'clips'> & { notes: SongNote[] })[] };

@@ -1,8 +1,8 @@
 import type { HubTarget } from './search-hub';
 import { dayLabel } from './dates';
 import type { DbWork } from '@mobius/shared';
-import { databaseOfFile } from './db-view';
-import { saysOf } from './db-works';
+import { databaseOfFile } from './apps/database/db-view';
+import { saysOf } from './apps/database/db-works';
 import { hearsHere } from './hearing-here';
 
 /** Whether files.move names files by a pattern ("*receipt*"), so one move can be many files. */

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { ConversationInfo, ProjectInfo } from '@mobius/shared';
 import { changeTarget } from './actions';
 import { appName, type AppId } from './apps';
-import { Look } from './FilesRecent';
+import { Look } from './apps/files/FilesRecent';
 import { madeTitle, useMade } from './Projects';
 import { pathOfRef } from './projects-view';
 import { APP_ICONS } from './Rail';

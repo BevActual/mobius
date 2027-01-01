@@ -7,18 +7,18 @@
  * (anything else, given how to read and write it). Keep the words short; the label and description are searched.
  */
 import type { AppId } from '../apps';
-import { EVENT_LENGTHS, PREFS_DEFAULT as CALENDAR_DEFAULT, WORK_TIMES, WORK_WEEKS, calendarPrefs, eventLengthLabel, setCalendarPrefs, workTimeLabel, workWeekOf } from '../calendar-view';
-import { DAY_ALERTS } from '../calendar-alerts';
-import { birthdayAlert, setBirthdayAlert } from '../birthday-events';
-import { CODE_FONT_KEY, CODE_FONT_SIZES } from '../code-font';
-import { AUTOSAVE_CHOICES, AUTOSAVE_KEY } from '../code-autosave';
-import { READING_SIZES, READING_THEMES, keepLook, readLook } from '../reader-format';
-import { UNDO_SEND_KEY, UNDO_SEND_RANGE, UNDO_SEND_SECONDS } from '../mail-prefs';
-import { EXPORT_DEFAULTS, EXPORT_FORMATS as PHOTO_FORMATS, EXPORT_SIZES, readExportSettings } from '../photo-view';
-import { PAPERS as PHOTO_PAPERS, readPrintSettings } from '../photo-print';
-import { EXPORT_FORMAT as MUSIC_FORMAT, EXPORT_FORMATS as MUSIC_FORMATS } from '../studio-export';
-import { PRINTERS } from '../cad-format';
-import { usualUnits } from '../rooms-format';
+import { EVENT_LENGTHS, PREFS_DEFAULT as CALENDAR_DEFAULT, WORK_TIMES, WORK_WEEKS, calendarPrefs, eventLengthLabel, setCalendarPrefs, workTimeLabel, workWeekOf } from '../apps/calendar/calendar-view';
+import { DAY_ALERTS } from '../apps/calendar/calendar-alerts';
+import { birthdayAlert, setBirthdayAlert } from '../apps/calendar/birthday-events';
+import { CODE_FONT_KEY, CODE_FONT_SIZES } from '../apps/code/code-font';
+import { AUTOSAVE_CHOICES, AUTOSAVE_KEY } from '../apps/code/code-autosave';
+import { READING_SIZES, READING_THEMES, keepLook, readLook } from '../apps/browser/reader/reader-format';
+import { UNDO_SEND_KEY, UNDO_SEND_RANGE, UNDO_SEND_SECONDS } from '../apps/mail/mail-prefs';
+import { EXPORT_DEFAULTS, EXPORT_FORMATS as PHOTO_FORMATS, EXPORT_SIZES, readExportSettings } from '../apps/photo/photo-view';
+import { PAPERS as PHOTO_PAPERS, readPrintSettings } from '../apps/photo/photo-print';
+import { EXPORT_FORMAT as MUSIC_FORMAT, EXPORT_FORMATS as MUSIC_FORMATS } from '../apps/music/studio-export';
+import { PRINTERS } from '../apps/cad/cad-format';
+import { usualUnits } from '../apps/rooms/rooms-format';
 import type { SectionId } from './manifest';
 
 interface OptionBase {

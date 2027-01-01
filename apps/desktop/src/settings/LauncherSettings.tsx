@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { describeCombo, settleBindings } from '@mobius/shared';
-import { keepNamed, parseCreate, readQuicklinks, readSaved, readSnippets, writeQuicklinks, writeSaved, writeSnippets, type Quicklink, type Snippet } from '../launcher-commands';
-import { readShortcuts, writeShortcuts, type Shortcut } from '../launcher-shortcuts';
-import { clipboardHistoryOn, setClipboardHistory } from '../launcher-clipboard';
-import { BUILT_IN_FALLBACKS, SEARCH_ENGINES, fallbackName, moveFallback, readFallbacks, writeFallbacks, type AddressWords, type FallbackSettings, type SearchEngine } from '../launcher-fallbacks';
+import { keepNamed, parseCreate, readQuicklinks, readSaved, readSnippets, writeQuicklinks, writeSaved, writeSnippets, type Quicklink, type Snippet } from '../launcher/launcher-commands';
+import { readShortcuts, writeShortcuts, type Shortcut } from '../launcher/launcher-shortcuts';
+import { clipboardHistoryOn, setClipboardHistory } from '../launcher/launcher-clipboard';
+import { BUILT_IN_FALLBACKS, SEARCH_ENGINES, fallbackName, moveFallback, readFallbacks, writeFallbacks, type AddressWords, type FallbackSettings, type SearchEngine } from '../launcher/launcher-fallbacks';
 import { Select } from '../ui';
-import { WIDGETS, moveWidget, readWidgets, writeWidgets, type WidgetChoice } from '../launcher-widgets';
+import { WIDGETS, moveWidget, readWidgets, writeWidgets, type WidgetChoice } from '../launcher/launcher-widgets';
 import { settingPath } from './manifest';
 import { Empty, Row } from './primitives';
 import { Toggle, type SectionProps } from './sections';

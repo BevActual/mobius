@@ -1,5 +1,5 @@
 //! Notes devices: a Workbench device that a track's notes go through before its instrument, as a MIDI effect of kind
-//! `device` with `"for": "notes"` (apps/desktop/src/device-format.ts has the format and its checks). Its parts take
+//! `device` with `"for": "notes"` (apps/desktop/src/apps/music/device-format.ts has the format and its checks). Its parts take
 //! notes in and send notes on; a `wave` part moves another part's setting along the song's beats instead. Like the
 //! other MIDI effects it is worked out as the song loads, one note at a time, so the notes as written stay in the song.
 

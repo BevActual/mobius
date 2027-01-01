@@ -13,7 +13,7 @@ export interface TaskItem { /** What it was made from; absent when nothing. */ f
 export interface TaskFrom { kind: 'mail' | 'note' | 'doc' | 'page' | 'message' | 'board' | 'event'; id: string; title: string }
 /** How a task comes back once ticked off: its due date moves to the next one and it stays open. 'day', 'weekday',
  *  'week', 'month' or 'year'; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; any but
- *  chosen days may end ' after done' (counted from when it is ticked off). See apps/desktop/src/task-repeat.ts. */
+ *  chosen days may end ' after done' (counted from when it is ticked off). See apps/desktop/src/apps/tasks/task-repeat.ts. */
 export type TaskRepeat = string;
 /** A heading in a list (`## Packing`): the tasks after it, up to the next one, are its section. */
 export interface TaskHeading { line: number; text: string }

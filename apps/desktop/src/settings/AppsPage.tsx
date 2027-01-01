@@ -3,10 +3,10 @@ import { APPS, appName, isInstalled, isListed, type AppInfo } from '../apps';
 import { APP_ICONS } from '../Rail';
 import { appSettings, type AppOption, type NumberOption, type TextOption } from './app-settings';
 import { FOLDED_INTO_APP, settingPath, type SectionId } from './manifest';
-import { MailAccountsSettings } from '../MailAccounts';
-import { CalendarAccountsSettings } from '../CalendarAccounts';
-import { ContactsAccountsSettings } from '../ContactsAccounts';
-import { MessagesAccountsSettings } from '../MessagesAccounts';
+import { MailAccountsSettings } from '../apps/mail/MailAccounts';
+import { CalendarAccountsSettings } from '../apps/calendar/CalendarAccounts';
+import { ContactsAccountsSettings } from '../apps/contacts/ContactsAccounts';
+import { MessagesAccountsSettings } from '../apps/messages/MessagesAccounts';
 import { Empty, Row } from './primitives';
 import { AppAccessChoice, Choice, hasAppAccess, Toggle, type SectionProps } from './sections';
 

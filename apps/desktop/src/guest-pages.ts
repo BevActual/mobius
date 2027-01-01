@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import type { Notebook, NotePage } from '@mobius/shared';
 import type { AppId } from './apps';
-import type { SidebarWords } from './NotesSidebar';
+import type { SidebarWords } from './apps/notes/NotesSidebar';
 import type { MenuEntry } from './ui';
-import type { NotesState } from './useNotes';
+import type { NotesState } from './apps/notes/useNotes';
 
 /**
  * Things kept in a bigger app's list (docs/design/guide.md, Apps that live in another): study cards in Notes, PDFs and

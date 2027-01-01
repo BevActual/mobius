@@ -2,11 +2,11 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { settleBindings, botOfConversation } from '@mobius/shared';
 import type { AppId } from '../apps';
-import { useActivityFeed } from '../ActivityApp';
-import { useSchedules } from '../AgentPage';
-import type { EventFor } from '../calendar-view';
+import { useActivityFeed } from '../apps/home/ActivityApp';
+import { useSchedules } from '../apps/home/AgentPage';
+import type { EventFor } from '../apps/calendar/calendar-view';
 import { setShellBindings } from '../early-keys';
-import { type ExtensionPlace, useStoreItem } from '../Extensions';
+import { type ExtensionPlace, useStoreItem } from '../apps/store/Extensions';
 import { loadPanes, savePanes, loadByMobius, leavesSplit, saveByMobius, loadShare, companionFor } from '../split';
 import { useNarrowWindow, WORK_WINDOW, ALONE } from './parts';
 import type { WithAppData } from './useAppData';

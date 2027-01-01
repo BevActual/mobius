@@ -1,4 +1,4 @@
-//! Designs and decks laid out as their apps lay them out: `apps/desktop/src/design-format.ts` for designs, and for
+//! Designs and decks laid out as their apps lay them out: `apps/desktop/src/apps/design/design-format.ts` for designs, and for
 //! decks `slides-format.ts` with the slide's look in `styles.css` and `slides.css` (`.slide-face` and `.slide-box`).
 use serde_json::{Map, Value};
 

@@ -182,7 +182,7 @@ The Apps lead's apps view uses the same registry: it lets you jump to any item i
 
 1. **Recent and Find** (Builder). Record a Recent item inside `openTarget`, and open Recent rows through it. Pass `find`, built from `hubResults`, and open its results through `openTarget`. This fixes gaps 1 to 3 with code that already exists.
 2. **Look and feel** (above), **selection by item, sections, Top hit, "Show all in Search", Settings rows** (Design lead, in Launcher.tsx and launcher.css).
-3. **The source registry** (Builder, built: `apps/desktop/src/launcher-sources.ts`, with `useLauncherSource` for an app to register while it is mounted), then each app's `find` and `commands` (Apps lead).
+3. **The source registry** (Builder, built: `apps/desktop/src/launcher/launcher-sources.ts`, with `useLauncherSource` for an app to register while it is mounted), then each app's `find` and `commands` (Apps lead).
 4. **Narrowing to an app with Tab, `>`, and the actions menu** (Design lead).
 5. **Choice memory in ranking** (Design lead).
 6. **System-wide key** (Builder): the global shortcut and the launcher in the [floating Mobius](floating-mobius.md) are built. Hold to talk moved to Ctrl+Shift+Space (hold to talk, tap to toggle) so Ctrl+Space is free. Find and Commands work in the floating window too: it asks the main window as you type, and what is chosen goes back by id. Closing the window now leaves Mobius running in the tray (Quit Mobius in the tray ends it), opening Mobius again brings the same copy back, and the tray's **Start with Windows** (off until the person turns it on) starts it in the tray when they sign in.

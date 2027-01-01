@@ -1,6 +1,6 @@
 import type { AppId } from './apps';
 import { changeTarget } from './actions';
-import { scopeOf } from './ReviewStrip';
+import { scopeOf } from './review/ReviewStrip';
 import type { HubTarget } from './search-hub';
 
 /**

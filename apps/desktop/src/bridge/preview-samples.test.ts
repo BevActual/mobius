@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
-import { parseBook, readYear } from '../money-format';
-import { parseForm, readAnswers } from '../forms-format';
-import { parseDeck, readReviews } from '../cards-format';
-import { parseFace } from '../type-format';
-import { parseNotebook } from '../code-notebook';
-import { parsePublication } from '../publish-format';
-import { parseBoard } from '../board-format';
-import { parseHome } from '../rooms-format';
-import { parseComposition } from '../motion-format';
-import { parsePart } from '../cad-format';
-import { parseScene } from '../scene-format';
+import { parseBook, readYear } from '../apps/money/money-format';
+import { parseForm, readAnswers } from '../apps/database/forms/forms-format';
+import { parseDeck, readReviews } from '../apps/notes/cards/cards-format';
+import { parseFace } from '../apps/design/type/type-format';
+import { parseNotebook } from '../apps/code/code-notebook';
+import { parsePublication } from '../apps/docs/publish/publish-format';
+import { parseBoard } from '../apps/whiteboard/board-format';
+import { parseHome } from '../apps/rooms/rooms-format';
+import { parseComposition } from '../apps/video/motion/motion-format';
+import { parsePart } from '../apps/cad/cad-format';
+import { parseScene } from '../apps/3d/scene-format';
 import {
   BOARD_PATH, DECK_PATH, FACE_PATH, FORM_PATH, HOME_PATH, MONEY_BOOK, MOTION_PATH, NOTEBOOK_PATH, PART_PATH, SCENE_PATH,
   SAMPLE_ENTRIES, SAMPLE_SECRETS, sampleContacts, sampleFiles, sampleMedia, samplePdfs,

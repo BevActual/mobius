@@ -1,31 +1,31 @@
 // The main window, part 14: the menus, and what the launcher finds and runs.
-import { setAppReflexes } from '../app-reflex';
+import { setAppReflexes } from '../mobius/app-reflex';
 import { useCallback, useRef, useEffect } from 'react';
 import { type MenuContext, buildMenus, buildFileMenu, buildHomeMenu, menusAsData, findItem } from '../menus';
 import { sendCommand } from '../commands';
 import { describeCombo, MAX_CONTEXT_ITEM_CHARS, parseLaunchChoice } from '@mobius/shared';
 import { APPS, isListed, isAvailable, appName, type AppId, findApp } from '../apps';
-import type { FoundItem } from '../Launcher';
+import type { FoundItem } from '../launcher/Launcher';
 import { putAway, showPiece, showTarget } from '../pieces';
-import { DEFAULT_FOLDER } from '../Docs';
-import { isTemplate, templatesIn, fillTemplate, TEMPLATES_FOLDER, templateName } from '../docs-view';
-import { CODE_RUN_TASK_EVENT, CODE_SNIPPETS_EVENT, CODE_ZEN_EVENT } from '../Code';
-import { RESEARCH_FOLDER } from '../Research';
-import { saveToReader } from '../Reader';
-import { stepSpace, pageOutput } from '../Browser';
-import { pickFile, readFile } from '../note-files';
-import { calendarPrefs, setCalendarPrefs } from '../calendar-view';
+import { DEFAULT_FOLDER } from '../apps/docs/Docs';
+import { isTemplate, templatesIn, fillTemplate, TEMPLATES_FOLDER, templateName } from '../apps/docs/docs-view';
+import { CODE_RUN_TASK_EVENT, CODE_SNIPPETS_EVENT, CODE_ZEN_EVENT } from '../apps/code/Code';
+import { RESEARCH_FOLDER } from '../apps/docs/research/Research';
+import { saveToReader } from '../apps/browser/reader/Reader';
+import { stepSpace, pageOutput } from '../apps/browser/Browser';
+import { pickFile, readFile } from '../apps/notes/note-files';
+import { calendarPrefs, setCalendarPrefs } from '../apps/calendar/calendar-view';
 import { setNewLook } from '../new-look';
 import { loadBar } from '../ui/toolbarTabs';
-import { DEFAULT_LIST_NAME } from '../tasks-view';
+import { DEFAULT_LIST_NAME } from '../apps/tasks/tasks-view';
 import { type HubTarget, launcherFind, targetApp, targetOfRef } from '../search-hub';
-import { type LauncherCommand, sourceCommands, findInSources } from '../launcher-sources';
-import { useDailyLauncherSources, useMoreLauncherSources } from '../app-launcher';
-import { useNoteQuickOpen, recentNotes } from '../note-quick-open';
+import { type LauncherCommand, sourceCommands, findInSources } from '../launcher/launcher-sources';
+import { useDailyLauncherSources, useMoreLauncherSources } from '../launcher/app-launcher';
+import { useNoteQuickOpen, recentNotes } from '../apps/notes/note-quick-open';
 import { setCheckedLast } from '../checked-last';
-import { setNoteSort } from '../note-sort';
-import { noteTemplates, templatesNotebook, savedTemplates, KEPT_NOTE_TEMPLATES } from '../note-templates';
-import { setWorkingLook } from '../working-look';
+import { setNoteSort } from '../apps/notes/note-sort';
+import { noteTemplates, templatesNotebook, savedTemplates, KEPT_NOTE_TEMPLATES } from '../apps/notes/note-templates';
+import { setWorkingLook } from '../mobius/working-look';
 import type { WithAsking } from './useAsking';
 
 export function useMenus(w: WithAsking) {

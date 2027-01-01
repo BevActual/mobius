@@ -1,22 +1,22 @@
 // The main window, part 10: opening things: the launcher, Settings, links, and whatever a search or Mobius points at.
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { type AppId, noteRecentItem } from '../apps';
-import { feeds as readerFeeds } from '../ReaderFeeds';
+import { feeds as readerFeeds } from '../apps/browser/reader/ReaderFeeds';
 import { openOnChanges } from '../open-on-changes';
 import { toolTarget } from '../actions';
 import { opened as workOpened } from '../work-tabs';
 import { sameUrl, type WebLink, WEB_LINK_EVENT } from '../web-link';
 import { type Beside, besideUrlOk, BESIDE_EVENT } from '../beside';
 import { type HubTarget, targetApp, targetLabel, type LauncherSources } from '../search-hub';
-import { type LauncherAbout, selectionNow } from '../launcher-ask';
-import { useClipboardHistory } from '../launcher-clipboard';
-import { useSystemSearch } from '../launcher-system';
+import { type LauncherAbout, selectionNow } from '../launcher/launcher-ask';
+import { useClipboardHistory } from '../launcher/launcher-clipboard';
+import { useSystemSearch } from '../launcher/launcher-system';
 import { saveByMobius, followPane } from '../split';
-import { landOnItem } from '../board-landing';
+import { landOnItem } from '../apps/whiteboard/board-landing';
 import { type EmailFile, EMAIL_FILE_EVENT } from '../email-file';
 import { bringIn, type OpenFile, OPEN_FILE_EVENT } from '../open-file';
 import { takeFilePastes } from '../file-paste';
-import { OPEN_SOURCE_EVENT } from '../second-look';
+import { OPEN_SOURCE_EVENT } from '../mobius/second-look';
 import { type OpenPdf, OPEN_PDF_EVENT } from '../save-pdf';
 import { focusTaskRow, WORK_WINDOW, ALONE } from './parts';
 import type { WithMobiusPanel } from './useMobiusPanel';

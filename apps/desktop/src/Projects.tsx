@@ -7,7 +7,7 @@ import { ContextMenu } from './ContextMenu';
 import { PointMenu, ToolbarControls, useOneBar } from './ui';
 import { progressOf, projectThreads, ruleApps, threadLine } from './projects-view';
 import './projects.css';
-import type { WikiIncoming } from './Wiki';
+import type { WikiIncoming } from './apps/notes/knowledge/Wiki';
 import { changeTarget } from './actions';
 import { bringPiecesOf, forgetPiecesOf, keepPiecesWith, projectPieces, usePieces } from './pieces';
 

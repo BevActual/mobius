@@ -1,7 +1,7 @@
 //! Model (docs/design/model.md): a part made of shapes that add to it, cut into it or keep only what overlaps, in
 //! order, built with Manifold (the mesh kernel OpenSCAD uses, Apache-2.0). Sizes are millimetres.
 //!
-//! The part is one JSON file in `cad/<folder>/<name>.json`; `apps/desktop/src/cad-format.ts` reads and writes it. Here
+//! The part is one JSON file in `cad/<folder>/<name>.json`; `apps/desktop/src/apps/cad/cad-format.ts` reads and writes it. Here
 //! it is only built: its triangles for the window to draw, its volume and size, and STL, OBJ and 3MF to export.
 
 use manifold3d::{CrossSection, Manifold};

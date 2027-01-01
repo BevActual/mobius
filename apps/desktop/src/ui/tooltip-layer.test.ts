@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = path.dirname(here);
-const sheets = [...fs.readdirSync(src).map((f) => path.join(src, f)), ...fs.readdirSync(here).map((f) => path.join(here, f))].filter((f) => f.endsWith('.css'));
+const sheets = (fs.readdirSync(src, { recursive: true }) as string[]).filter((f) => f.endsWith('.css')).map((f) => path.join(src, f));
 const tokens = fs.readFileSync(path.join(src, 'tokens.css'), 'utf8');
 
 /** A z-index as a number: a plain number, or a --z-* token from tokens.css. */

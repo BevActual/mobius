@@ -1,6 +1,6 @@
 /** The preview's Paint app: one picture of two layers drawn when first asked for, and pictures kept in memory while it is open. */
 import type { PaintDoc, PaintHeard, PaintLayerData } from '@mobius/shared';
-import { readAnimation } from '../paint-animation';
+import { readAnimation } from '../apps/paint/paint-animation';
 
 const PICTURES = new Map<string, { doc: PaintDoc; modified: number }>();
 const png = (c: HTMLCanvasElement) => c.toDataURL('image/png').replace(/^data:[^,]*,/, '');

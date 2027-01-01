@@ -5,10 +5,10 @@ import { installTauriBridge } from './bridge/tauri';
 import { installPreviewBridge } from './bridge/preview';
 import { App } from './App';
 import { WindowBoundary } from './AppBoundary';
-import { FloatWindow, isFloatWindow } from './FloatWindow';
-import { LiveWindow, isLiveBarWindow } from './LiveWindow';
-import { RecorderBar, isRecorderBarWindow } from './RecorderBar';
-import { RecorderPin, isRecorderPinWindow } from './RecorderPin';
+import { FloatWindow, isFloatWindow } from './launcher/FloatWindow';
+import { LiveWindow, isLiveBarWindow } from './live/LiveWindow';
+import { RecorderBar, isRecorderBarWindow } from './apps/recorder/RecorderBar';
+import { RecorderPin, isRecorderPinWindow } from './apps/recorder/RecorderPin';
 import { MotionRoot } from './motion';
 import { startKeepingEarlyKeys } from './early-keys';
 import { preloadPreferences } from './usePreferences';
@@ -20,10 +20,10 @@ import { followSync } from './apart-id';
 import '@fontsource-variable/inter/opsz.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
 import './tokens.css';
-import './editor-base.css';
+import './editor/editor-base.css';
 import './styles.css';
 import './app-tiles.css';
-import './live.css';
+import './live/live.css';
 import './new-look.css';
 
 declare global {

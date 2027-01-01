@@ -17,7 +17,7 @@ words or from one that plays, changed while it runs, and shared as a web page.
 | `crates/mobius-play/world/src/starts.rs` | What a new game starts from: Lantern Island, or its first island alone |
 | `crates/mobius-play/web` | The engine as a web page: what the app shows, and what a shared game is made of |
 | `crates/mobius-host/src/games.rs`, `src/bridge/games.rs` | A game in the workspace: read, checked, tried, started, shared |
-| `apps/desktop/src/PlayApp.tsx`, `PlayGame.tsx`, `PlayPanels.tsx`, `play-format.ts` | The app |
+| `apps/desktop/src/apps/play/PlayApp.tsx`, `PlayGame.tsx`, `PlayPanels.tsx`, `play-format.ts` | The app |
 | `crates/mobius-play/maker` | The scripts that made those files, from 3D's own shapes and characters and Music's own song file |
 
 It is a workspace of its own, like `mobius-plugins`, because Bevy needs a newer Rust and a long build that the rest of

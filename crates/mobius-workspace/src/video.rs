@@ -17,7 +17,7 @@ type Res<T> = Result<T, String>;
 pub const FOLDER: &str = "video";
 pub const CUT: &str = "cut.json";
 const MAX_CUT: usize = 512 * 1024;
-/// What is said in the clips, phrase by phrase, so a film is listened to once (apps/desktop/src/film-words.ts).
+/// What is said in the clips, phrase by phrase, so a film is listened to once (apps/desktop/src/apps/video/film-words.ts).
 pub const WORDS: &str = "words.json";
 /// The shots Mobius made for the project: their words, model and cost, and the ones still being made (mobius-host's shots.rs).
 pub const MADE: &str = "made.json";

@@ -3,7 +3,7 @@ import { isNotesFailure, type CalendarWith, type TaskFrom, type TaskItem } from 
 import { APP_ICONS } from './Rail';
 import { targetOf, taskNow, taskOf } from './goes-with';
 import type { HubTarget } from './search-hub';
-import { dueLabel } from './tasks-view';
+import { dueLabel } from './apps/tasks/tasks-view';
 import './goes-with.css';
 
 const APP = { mail: 'mail', task: 'tasks', doc: 'docs', note: 'notes', page: 'browser', message: 'messages', board: 'board', event: 'calendar' } as const;

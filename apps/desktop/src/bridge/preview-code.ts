@@ -1,4 +1,4 @@
-import { searchFiles } from '../code-search';
+import { searchFiles } from '../apps/code/code-search';
 import type { CodeSearchQuery } from '@mobius/shared';
 /**
  * The preview's Code app: one project kept in memory while the preview is open, so the editor, its tabs, quick open

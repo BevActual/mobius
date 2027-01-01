@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NoteComment } from '@mobius/shared';
-import { commentLine, commentsOutline } from './NoteComments';
-import { noteContext } from './surface';
+import { commentLine, commentsOutline } from './apps/notes/NoteComments';
+import { noteContext } from './mobius/surface';
 
 const c = (id: string, text: string, more: Partial<NoteComment> = {}): NoteComment => ({ id, quote: 'May 14', text, by: 'you', whenMs: 1, resolved: false, ...more });
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CommentAnchor, CommentThread, ContextItem, Message } from '@mobius/shared';
-import { KEPT_EVENT } from './ReviewStrip';
-import { RichText } from './RichText';
+import { KEPT_EVENT } from './review/ReviewStrip';
+import { RichText } from './mobius/RichText';
 
 /**
  * Comments on anything in the shell, as in a design tool: a speech-bubble button (or C) turns comment mode on, a

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FoundEntry } from '@mobius/shared';
 import { Button, Dialog } from './ui';
-import { Look } from './FilesRecent';
+import { Look } from './apps/files/FilesRecent';
 import { goesAs, MOST_BYTES, offered, workbookOf, workspaceFile, type Accept } from './file-out';
-import { shownName } from './files-view';
+import { shownName } from './apps/files/files-view';
 import { appName } from './apps';
-import { ownerOf } from './review-view';
-import { agoLabel } from './desk-view';
+import { ownerOf } from './review/review-view';
+import { agoLabel } from './apps/home/desk-view';
 import './pick-from-mobius.css';
 
 /** What an app asks for: anything or only pictures, one or several, and the most each may weigh. */

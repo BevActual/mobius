@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { soundUrl } from '../useSpeech';
+import { soundUrl } from '../mobius/useSpeech';
 import { TAKES, voiceTakes, type Take } from './voice-takes';
 
 /** The takes of a new voice: press one to hear it, and Keep the one to have. */

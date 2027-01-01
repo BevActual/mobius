@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { describeAction } from './actions';
-import { toolLabel } from './activity';
+import { toolLabel } from './mobius/activity';
 import { setHearing, setListeningSlow } from './hearing-here';
 
 afterEach(() => { setHearing(''); setListeningSlow(false); });

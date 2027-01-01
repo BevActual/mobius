@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parsePart } from './cad-format';
+import { parsePart } from './apps/cad/cad-format';
 import { EXAMPLES } from './examples';
-import { parseEdits, writeEdits } from './photo-edit';
-import { parseHome } from './rooms-format';
-import { parseScene, writeScene } from './scene-format';
-import { parseSong } from './song-format';
+import { parseEdits, writeEdits } from './apps/photo/photo-edit';
+import { parseHome } from './apps/rooms/rooms-format';
+import { parseScene, writeScene } from './apps/3d/scene-format';
+import { parseSong } from './apps/music/song-format';
 
 describe('The example each app opens', () => {
   it('is whole in the app that opens it', async () => {

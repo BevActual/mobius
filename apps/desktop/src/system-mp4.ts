@@ -28,7 +28,7 @@ function jpegMaker(): Worker | null {
   maker = null;
   if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return null;
   try {
-    const worker = maker = new Worker(new URL('./film-jpeg.worker.ts', import.meta.url), { type: 'module' });
+    const worker = maker = new Worker(new URL('./apps/video/film-jpeg.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (e: MessageEvent<{ id: number; jpeg?: Uint8Array; error?: string }>) => {
       const want = wanted.get(e.data.id);
       wanted.delete(e.data.id);

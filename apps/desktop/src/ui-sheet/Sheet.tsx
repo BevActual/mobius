@@ -21,7 +21,7 @@ import {
   DotMatrix, DotCharacter,
   EmptyState, Busy,
 } from '../ui';
-import { GoButton, Launcher } from '../Launcher';
+import { GoButton, Launcher } from '../launcher/Launcher';
 import type { AppId } from '../apps';
 
 /**

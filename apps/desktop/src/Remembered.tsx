@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MemoryCategory, MemoryItem } from '@mobius/shared';
-import type { Item } from './conversation';
+import type { Item } from './mobius/conversation';
 import { createPortal } from 'react-dom';
 import { ContextMenu } from './ContextMenu';
-import { LoadingRows } from './Wiki';
-import { askWhy, setAskWhy } from './review-learn';
+import { LoadingRows } from './apps/notes/knowledge/Wiki';
+import { askWhy, setAskWhy } from './review/review-learn';
 import { UndoToast } from './ui';
-import './knowledge.css';
+import './apps/notes/knowledge/knowledge.css';
 
 /** The kinds of things Mobius remembers. */
 export const MEMORY_KINDS: { id: MemoryCategory; name: string }[] = [

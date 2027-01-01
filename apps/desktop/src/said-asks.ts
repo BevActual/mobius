@@ -4,7 +4,7 @@
  * one, so words that are not a time of the clock count only in a question.
  */
 import type { CalendarEvent } from '@mobius/shared';
-import { calendarPrefs, isoDay, isoTime, localDate } from './calendar-view';
+import { calendarPrefs, isoDay, isoTime, localDate } from './apps/calendar/calendar-view';
 import { saidTimes } from './said-times';
 
 export interface SaidAsk {
